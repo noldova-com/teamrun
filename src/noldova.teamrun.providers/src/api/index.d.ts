@@ -6318,6 +6318,7 @@ export declare class Resources {
   public static readonly timeoutParameterName: string;
   public static readonly delayParameterName: string;
   public static readonly maximumLengthParameterName: string;
+  public static readonly byteLimitParameterName: string;
   public static readonly maximumCountParameterName: string;
   public static readonly turnIdParameterName: string;
   public static readonly versionTimeoutParameterName: string;
