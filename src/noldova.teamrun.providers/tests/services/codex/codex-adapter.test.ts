@@ -2944,7 +2944,7 @@ export class CodexAdapterTests {
     Assert.areEqual("TeamRun does not handle the server request item/commandExecution/requestApproval.", answers[6]?.error?.message);
     Assert.areEqual("TeamRun does not handle the server request item/commandExecution/requestApproval.", answers[7]?.error?.message);
     Assert.areEqual(ApprovalKind.Tool, listener.asks[4]?.kind);
-    Assert.areEqual("thread-1:check-1:5|Allow the teamrun MCP server to run tool \"teamrun_check_provider\"?",
+    Assert.areEqual("thread-1:check-1:5|Allow the teamrun MCP server to run tool \"teamrun_check_provider\"? (provider_id: a1)",
       [listener.asks[4]?.providerRequestId, listener.asks[4]?.summary].join("|"));
     Assert.areEqual(JSON.stringify({ server: "teamrun", message: "Allow the teamrun MCP server to run tool \"teamrun_check_provider\"?", tool: "Check a provider",
       arguments: { provider_id: "a1" } }), JSON.stringify(listener.asks[4]?.payload));
