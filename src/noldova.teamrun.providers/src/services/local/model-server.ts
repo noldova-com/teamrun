@@ -1,0 +1,57 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { SignInCheck, type TurnRequest } from "@noldova/teamrun.core";
+import { AuthStatus, ProviderContextWindows, type ProviderMode, ProviderModel, ProviderModelList, RequestedSettings } from "@noldova/teamrun.protocol";
+import { FailureDescriber } from "../failure-describer.js";
+import type { LocalModel } from "./local-model.js";
+import { LocalResources } from "./local-resources.js";
+import { LocalSources } from "./local-sources.js";
+
+export class ModelServer {
+  public static async checkAsync(address: string): Promise<SignInCheck> {
+    try {
+      await LocalSources.listIdsAsync(address, AbortSignal.timeout(LocalResources.checkTimeout));
+      return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
+    }
+    catch (error) {
+      return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
+    }
+  }
+
+  public static async listAsync(address: string, modes: readonly ProviderMode[], defaultMode: string | null): Promise<ProviderModelList> {
+    let listed: readonly LocalModel[];
+    try {
+      listed = await LocalSources.listServerAsync(address, AbortSignal.timeout(LocalResources.checkTimeout));
+    }
+    catch {
+      return new ProviderModelList([], null, false, null, false, modes, defaultMode, false, null, true);
+    }
+    const models = listed.map((t, index) => new ProviderModel(t.id, t.name, t.description, [], index === 0, null, t.facts.images, null, {}, [], null,
+      ModelServer.windowsOf(t)));
+    return new ProviderModelList(models, true, models.length === 0, null, false, modes, defaultMode);
+  }
+
+  public static async withModelAsync(request: TurnRequest): Promise<TurnRequest> {
+    const provider = request.provider;
+    const requested = request.requested;
+    if (Object.isNull(provider) || Object.isNull(provider.serverAddress) || !Object.isNull(requested.model))
+      return request;
+    const [first] = await LocalSources.listIdsAsync(provider.serverAddress, AbortSignal.timeout(LocalResources.checkTimeout));
+    return Object.isUndefined(first) ? request : request.withRequested(new RequestedSettings(requested.kind, first, requested.effort, requested.speed,
+      requested.mode, requested.planFirst, requested.contextWindow));
+  }
+
+  private static windowsOf(model: LocalModel): ProviderContextWindows {
+    const length = model.facts.contextLength;
+    return Object.isNull(length)
+      ? new ProviderContextWindows([], LocalResources.smallestWindow, LocalResources.largestWindow, false)
+      : new ProviderContextWindows([length], length, length, true);
+  }
+}

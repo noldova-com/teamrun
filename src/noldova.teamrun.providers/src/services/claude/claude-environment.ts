@@ -32,6 +32,11 @@ export class ClaudeEnvironment {
     return environment;
   }
 
+  public static serverOf(address: string, model: string | null): Readonly<Record<string, string>> {
+    const models = Object.isNull(model) ? [] : Resources.claudeServerModelVariables.map(t => [t, model]);
+    return Object.fromEntries([[Resources.claudeBaseUrlVariable, address], [Resources.claudeAuthTokenVariable, Resources.claudeKeylessServerToken], ...models]);
+  }
+
   public static withholds(name: string): boolean {
     return ClaudeEnvironment.withholdsOutsideAChatTurn(name) && !ClaudeEnvironment.isOwnSetting(name);
   }

@@ -3426,6 +3426,14 @@ export declare class Resources {
    * `env` of the settings TeamRun passes too, which Claude Code applies after the person's own settings, so a global value can't cap it.
    */
   public static readonly claudeAutoCompactWindowVariable: string;
+  /** The variable that points a Claude Code provider with a server address at that model server. */
+  public static readonly claudeBaseUrlVariable: string;
+  /** The variable that holds Claude Code's token, which for a model server is `claudeKeylessServerToken`. */
+  public static readonly claudeAuthTokenVariable: string;
+  /** The fixed word `local`, a placeholder token for a model server without a key, so Claude Code asks for no sign-in; it is no secret. */
+  public static readonly claudeKeylessServerToken: string;
+  /** The variables that name the model a turn runs on a model server: the main model, the opus, sonnet and haiku defaults and the sub-agent model. */
+  public static readonly claudeServerModelVariables: readonly string[];
   /**
    * The context windows offered by name, in tokens: 200K, 400K and 1M, each up to the model's window.
    */
@@ -4409,6 +4417,17 @@ export declare class Resources {
   public static readonly appServerArgument: string;
   public static readonly codexConfigArgument: string;
   public static readonly codexAppsOffArgument: string;
+  /** The id of the model provider a Codex provider with a server address runs on, set with `-c` settings on its app-server's command line. */
+  public static readonly codexServerProviderId: string;
+  public static readonly codexModelProviderSetting: string;
+  public static readonly codexServerNameSetting: string;
+  public static readonly codexServerName: string;
+  public static readonly codexServerBaseUrlSetting: string;
+  /** The path added to the server address for Codex's `base_url`, since `Provider.serverAddress` leaves `/v1` off. */
+  public static readonly codexServerApiPath: string;
+  public static readonly codexServerWireApiSetting: string;
+  /** Codex's wire API on a model server: the OpenAI Responses API. */
+  public static readonly codexServerWireApi: string;
   public static readonly authArgument: string;
   public static readonly statusArgument: string;
   public static readonly logoutArgument: string;

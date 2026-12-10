@@ -1246,6 +1246,14 @@ export class Resources {
   public static readonly codexLoginStatusArguments: readonly string[] = ["login", "status"];
   public static readonly codexConfigArgument: string = "-c";
   public static readonly codexAppsOffArgument: string = "features.apps=false";
+  public static readonly codexServerProviderId: string = "teamrun-server";
+  public static readonly codexModelProviderSetting: string = "model_provider";
+  public static readonly codexServerNameSetting: string = "model_providers.teamrun-server.name";
+  public static readonly codexServerName: string = "TeamRun model server";
+  public static readonly codexServerBaseUrlSetting: string = "model_providers.teamrun-server.base_url";
+  public static readonly codexServerApiPath: string = "/v1";
+  public static readonly codexServerWireApiSetting: string = "model_providers.teamrun-server.wire_api";
+  public static readonly codexServerWireApi: string = "responses";
   public static readonly authArgument: string = "auth";
   public static readonly statusArgument: string = "status";
   public static readonly logoutArgument: string = "logout";
@@ -2464,6 +2472,11 @@ export class Resources {
   public static readonly claudeAutoCompactWindowMinimum: number = 100_000;
   public static readonly claudeAutoCompactWindowMaximum: number = 1_000_000;
   public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
+  public static readonly claudeBaseUrlVariable: string = "ANTHROPIC_BASE_URL";
+  public static readonly claudeAuthTokenVariable: string = "ANTHROPIC_AUTH_TOKEN";
+  public static readonly claudeKeylessServerToken: string = "local";
+  public static readonly claudeServerModelVariables: readonly string[] = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
   public static readonly claudeContextWindowPresets: readonly number[] = [200_000, 400_000, 1_000_000];
   public static readonly claudeContextDetail: "summary" = "summary";
   public static readonly claudeUsageTimeout: number = 10000;

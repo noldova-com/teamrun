@@ -23,6 +23,7 @@ import { LocalResources } from "./local-resources.js";
 import { LocalSession } from "./local-session.js";
 import { LocalSources } from "./local-sources.js";
 import { LocalTurn } from "./local-turn.js";
+import { ModelServer } from "./model-server.js";
 
 export class LocalAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind = new ProviderKind(LocalResources.kindId, LocalResources.displayName, true, false, null, null, false, null, false,
@@ -48,16 +49,10 @@ export class LocalAdapter implements IProviderAdapter {
     });
   }
 
-  public async checkSignIn(provider: Provider): Promise<SignInCheck> {
+  public checkSignIn(provider: Provider): Promise<SignInCheck> {
     if (Object.isNull(provider.serverAddress))
-      return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
-    try {
-      await LocalSources.listIdsAsync(provider.serverAddress, AbortSignal.timeout(LocalResources.checkTimeout));
-      return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
-    }
-    catch (error) {
-      return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
-    }
+      return Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    return ModelServer.checkAsync(provider.serverAddress);
   }
 
   public signIn(_provider: Provider, _signal: AbortSignal): Promise<void> {

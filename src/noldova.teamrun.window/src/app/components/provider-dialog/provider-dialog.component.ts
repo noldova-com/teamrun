@@ -109,6 +109,7 @@ export class ProviderDialogComponent {
     return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? String.empty : provider.serverAddress;
   });
   protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
+  protected readonly serverHint: Signal<string> = computed(() => Resources.serverAddressHintFor(this.kind()));
   protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
   protected readonly addressMessage: Signal<string | null> = computed(() => this.takesServerAddress()
     ? ServerAddressCheck.messageOf(this.serverAddress()) : null);

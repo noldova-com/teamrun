@@ -107,6 +107,19 @@ describe("ProviderAddComponent", () => {
     expect(ProviderCreateParams.fromJson(part.context.parametersOf(MethodName.ProviderCreate))).toMatchObject({ kind: "codex", label: "Laptop", profileDir: "D:\\mine" });
   });
 
+  it("gives Claude Code and Codex a server address hint of their own, which says their sign-in is used without an address", async () => {
+    const servedClaude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, null, false, false,
+      undefined, null, false, true, true, false, true);
+    const servedCodex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
+      false, true, true, true, true);
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [servedCodex.toJson(), servedClaude.toJson()]));
+
+    part.card("Claude Code").click();
+    await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-hint")).toBe(Resources.serverAddressHints.get("claude")));
+    part.card("Codex").click();
+    await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-hint")).toBe(Resources.serverAddressHints.get("codex")));
+  });
+
   it("asks a type that takes a server address for one, refuses a non-address, warns of an unencrypted one, and adds with it from Enter", async () => {
     part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), served.toJson()]));
     expect(part.root.querySelector(".nol-teamrun-add-server-address")).toBeNull();

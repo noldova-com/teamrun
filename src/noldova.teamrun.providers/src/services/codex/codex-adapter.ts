@@ -96,6 +96,7 @@ import { PowershellSession } from "../process/powershell-session.js";
 import { ProcessTree } from "../process/process-tree.js";
 import { AppServerClient } from "./app-server-client.js";
 import { CodexActivity } from "./codex-activity.js";
+import { ModelServer } from "../local/model-server.js";
 import { CodexAppServerProgram } from "./codex-app-server-program.js";
 import { CodexCommand } from "./codex-command.js";
 import { CodexCompactionReader } from "./codex-compaction.reader.js";
@@ -204,7 +205,7 @@ export class CodexAdapter implements IProviderAdapter {
     this.descriptor = new ProviderKind(Resources.codexKindId, Resources.codexDisplayName, true, true, null,
       new ProviderProfile(Resources.codexHomeVariable, null, UsualFolder.of(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName)),
       true, null, false, null, true, Resources.codexOwnMcpServersNote, ProviderAbilityTable.codex, false, false, undefined,
-      Resources.codexOwnMcpServersShortNote, false, true, true, true);
+      Resources.codexOwnMcpServersShortNote, false, true, true, true, true);
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName),
       Resources.codexProfileEntries);
     this.commands = new CommandSource(command, locate);
@@ -221,6 +222,8 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async checkSignIn(provider: Provider): Promise<SignInCheck> {
+    if (!Object.isNull(provider.serverAddress))
+      return ModelServer.checkAsync(provider.serverAddress);
     try {
       return await this.useClient(provider, async client => {
         const codexAccount = await this.readAccount(client);
@@ -236,6 +239,8 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async checkFoundSignIn(provider: Provider): Promise<SignInCheck> {
+    if (!Object.isNull(provider.serverAddress))
+      return ModelServer.checkAsync(provider.serverAddress);
     const command = this.commands.current;
     if (Object.isNull(command))
       return new SignInCheck(AuthStatus.Error, null, null, Resources.codexNotFound);
@@ -248,6 +253,8 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
+    if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
+      return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode);
     return this.useClient(provider, async client => {
       const catalog = await this.readCatalog(client, workingDirectory,
         t => CodexAdapter.withWindows(t, this.reportedWindows.get(CodexAdapter.windowKey(provider, t.id)) ?? null));
@@ -317,7 +324,8 @@ export class CodexAdapter implements IProviderAdapter {
     return this.runTurn(request, listener, signal);
   }
 
-  public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
+  public async runTurn(asked: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
+    const request = await ModelServer.withModelAsync(asked);
     const command = CodexCommand.of(request);
     const refused = Object.isNull(command) ? CommandRefusal.of(this.descriptor.displayName, request, t => Resources.codexCommandNames.includes(t)
       || t.startsWith(Resources.codexPromptCommandPrefix) ? Resources.codexListedCommandsAbility : null) : null;
@@ -582,6 +590,8 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async readPlanUsage(provider: Provider | null): Promise<PlanReading | null> {
+    if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
+      return null;
     try {
       const windows = await this.useClient(provider, async client => {
         const answer = await client.request(Resources.rateLimitsReadMethod, null, this.timings.requestTimeout);
@@ -1175,7 +1185,8 @@ export class CodexAdapter implements IProviderAdapter {
     if (!Object.isUndefined(existing))
       return existing;
 
-    const starting = this.startClient(Object.isNull(provider) ? null : provider.profileDir, this.originOf(provider), keepsOwnServers);
+    const starting = this.startClient(Object.isNull(provider) ? null : provider.profileDir, this.originOf(provider), keepsOwnServers,
+      CodexAdapter.serverArgumentsOf(provider));
     this.clients.set(key, starting);
     if (keepsOwnServers)
       this.keepingOwnServers.add(starting);
@@ -1192,7 +1203,7 @@ export class CodexAdapter implements IProviderAdapter {
     return starting;
   }
 
-  private async startClient(profileDir: string | null, origin: ProcessOrigin, keepsOwnServers: boolean): Promise<AppServerClient> {
+  private async startClient(profileDir: string | null, origin: ProcessOrigin, keepsOwnServers: boolean, server: readonly string[]): Promise<AppServerClient> {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.codexNotFound);
@@ -1204,18 +1215,19 @@ export class CodexAdapter implements IProviderAdapter {
     const program = this.serverProgram;
     const choice = Object.isNull(program) ? shared : await program.choose(command, environment, this.stopping.signal);
     try {
-      return await this.startOn(choice, command, environment, origin, keepsOwnServers);
+      return await this.startOn(choice, command, environment, origin, keepsOwnServers, server);
     }
     catch (error) {
       if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped)
         throw error;
       program.refuse(choice.download, FailureDescriber.describe(error));
-      return this.startOn(shared, command, environment, origin, keepsOwnServers);
+      return this.startOn(shared, command, environment, origin, keepsOwnServers, server);
     }
   }
 
-  private async startOn(choice: CodexServerChoice, command: ProcessCommand, environment: NodeJS.ProcessEnv, origin: ProcessOrigin, keepsOwnServers: boolean): Promise<AppServerClient> {
-    const server = choice.command;
+  private async startOn(choice: CodexServerChoice, command: ProcessCommand, environment: NodeJS.ProcessEnv, origin: ProcessOrigin, keepsOwnServers: boolean,
+    route: readonly string[]): Promise<AppServerClient> {
+    const server = choice.command.withArguments(...route);
     const client = new AppServerClient(
       (keepsOwnServers ? server : server.withArguments(Resources.codexConfigArgument, Resources.codexAppsOffArgument)).withOrigin(origin), environment, this.clientInfo,
       this.starter, this.timings, this.log);
@@ -1538,7 +1550,16 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private static keyOf(provider: Provider | null): string {
-    return Object.isNull(provider) ? Resources.defaultProfileKey : JSON.stringify([provider.id, provider.profileDir]);
+    return Object.isNull(provider) ? Resources.defaultProfileKey : JSON.stringify([provider.id, provider.profileDir, provider.serverAddress]);
+  }
+
+  private static serverArgumentsOf(provider: Provider | null): readonly string[] {
+    if (Object.isNull(provider) || Object.isNull(provider.serverAddress))
+      return [];
+    const settings = [[Resources.codexModelProviderSetting, Resources.codexServerProviderId], [Resources.codexServerNameSetting, Resources.codexServerName],
+      [Resources.codexServerBaseUrlSetting, `${provider.serverAddress}${Resources.codexServerApiPath}`],
+      [Resources.codexServerWireApiSetting, Resources.codexServerWireApi]];
+    return settings.flatMap(([name, value]) => [Resources.codexConfigArgument, `${name}=${JSON.stringify(value)}`]);
   }
 
   private static createExitHandler(client: AppServerClient, turn: CodexTurn): IExitHandler {

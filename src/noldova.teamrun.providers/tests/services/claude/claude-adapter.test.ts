@@ -30,6 +30,7 @@ import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { FailureStep } from "../../fixtures/failure-step.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
@@ -4373,5 +4374,39 @@ export class ClaudeAdapterTests {
     Assert.isNull(await host.createAdapter(host.environment, new ProcessCommand(host.directory.resolve("node"), [join(copy, "cli.js")])).readSignInCommand(host.createProvider()));
     Assert.isNull(await host.createAdapter(host.environment, null).readSignInCommand(host.createProvider()));
     Assert.areEqual(0, host.starter.started.length);
+  }
+
+  @TestMethod
+  public async runsOnItsModelServerWithAPlaceholderTokenAndAsksNoSignInOrPlanAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using server = await LocalChatServer.start();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withServerAddress(server.address);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+
+    const check = await adapter.checkSignIn(provider);
+    const found = await adapter.checkFoundSignIn(provider);
+    const list = await adapter.listModels(provider);
+    const plan = await adapter.readPlanUsage(provider);
+    const result = await adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), new AbortController().signal);
+    const options = host.factory.lastOptions;
+    server.models = [];
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-2", "none", null, []), SdkMessages.success("s-2", "done")]);
+    await adapter.runTurn(host.createRequest("Hello again", provider), new RecordingTurnListener(), new AbortController().signal);
+    const unlisted = host.factory.lastOptions;
+    await adapter.shutdown();
+    const variables = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
+
+    Assert.areEqual(JSON.stringify([AuthStatus.LoggedIn, AuthStatus.LoggedIn]), JSON.stringify([check.authStatus, found.authStatus]));
+    Assert.areEqual(LocalChatServer.MODEL, list.models.map(t => t.id).join(","));
+    Assert.isNull(plan);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(JSON.stringify([server.address, "local", ...Array.from({ length: 5 }, () => LocalChatServer.MODEL), LocalChatServer.MODEL]),
+      JSON.stringify([...variables.map(t => options?.env?.[t]), options?.model]));
+    Assert.areEqual(JSON.stringify([server.address, "local"]),
+      JSON.stringify([unlisted?.env?.["ANTHROPIC_BASE_URL"], unlisted?.env?.["ANTHROPIC_AUTH_TOKEN"]]));
+    Assert.areEqual(JSON.stringify([false, false]),
+      JSON.stringify([Object.hasOwn(unlisted?.env ?? {}, "ANTHROPIC_MODEL"), Object.hasOwn(unlisted ?? {}, "model")]));
   }
 }

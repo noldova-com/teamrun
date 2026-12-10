@@ -127,6 +127,7 @@ export class ProviderAddComponent {
   protected readonly serverHintId: string = "nol-teamrun-add-server-address-hint";
   protected readonly serverAddress: WritableSignal<string> = signal(String.empty);
   protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
+  protected readonly serverHint: Signal<string> = computed(() => Resources.serverAddressHintFor(this.kind()));
   protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
   protected readonly addressMessage: Signal<string | null> = computed(() => this.takesServerAddress()
     ? ServerAddressCheck.messageOf(this.serverAddress()) : null);

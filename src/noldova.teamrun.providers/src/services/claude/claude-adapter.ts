@@ -46,6 +46,7 @@ import { SharedMcpLaunch } from "../mcp/shared-mcp-launch.js";
 import { ReadOnlyMcpTools } from "../mcp/read-only-mcp-tools.js";
 import { ServedToolNames } from "../mcp/served-tool-names.js";
 import type { CommandRunner } from "../process/command-runner.js";
+import { ModelServer } from "../local/model-server.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
 import { ClaudeMcpServers } from "./claude-mcp-servers.js";
 import { ClaudeMemoryFolder } from "./claude-memory-folder.js";
@@ -148,10 +149,12 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public checkSignIn(provider: Provider): Promise<SignInCheck> {
-    return this.check(provider, {});
+    return Object.isNull(provider.serverAddress) ? this.check(provider, {}) : ModelServer.checkAsync(provider.serverAddress);
   }
 
   public async checkFoundSignIn(provider: Provider): Promise<SignInCheck> {
+    if (!Object.isNull(provider.serverAddress))
+      return ModelServer.checkAsync(provider.serverAddress);
     const check = await this.check(provider, { [Resources.claudeNonessentialTrafficVariable]: Resources.enabledValue });
     return new SignInCheck(check.authStatus, null, check.harnessVersion, check.error);
   }
@@ -177,6 +180,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public listModels(provider: Provider | null): Promise<ProviderModelList> {
+    if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
+      return ModelServer.listAsync(provider.serverAddress, ClaudeModes.all, Resources.acceptEditsPermissionMode);
     return this.control(provider, Resources.modelDiscoveryTimedOut, async (query, timeout) => {
       const signedIn = query.accountInfo().then(t => this.signInReader.signedIn(t), () => null);
       const models = await Promise.race([query.supportedModels(), timeout]);
@@ -199,6 +204,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public async readPlanUsage(provider: Provider | null): Promise<PlanReading | null> {
+    if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
+      return null;
     try {
       const windows = await this.control(provider, Resources.planUsageTimedOut, async (query, timeout) => ClaudeUsageReader.readPlan(
         await Promise.race([query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }), timeout])));
@@ -293,9 +300,10 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (Object.isNull(command))
       return ClaudeAdapter.fail(Resources.claudeNotFound);
 
-    const request = await this.withListedSpeed(asked, signal);
-    if (Object.isNull(request))
+    const listed = await this.withListedSpeed(asked, signal);
+    if (Object.isNull(listed))
       return new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null);
+    const request = await ModelServer.withModelAsync(listed);
 
     const effort = request.requested.effort as EffortLevel | null;
 
@@ -385,6 +393,11 @@ export class ClaudeAdapter implements IProviderAdapter {
     return { family, version: Object.isUndefined(minor) ? major : `${major}.${minor}` };
   }
 
+  private static serverEnvironmentOf(request: TurnRequest): Readonly<Record<string, string>> {
+    const provider = request.provider;
+    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? {} : ClaudeEnvironment.serverOf(provider.serverAddress, request.requested.model);
+  }
+
   private static windowsOf(reported: number | null): ProviderContextWindows | null {
     const ceiling = Math.min(reported ?? Resources.claudeAutoCompactWindowMaximum, Resources.claudeAutoCompactWindowMaximum);
     return ceiling < Resources.claudeAutoCompactWindowMinimum ? null
@@ -449,7 +462,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     return new ProviderKind(Resources.claudeKindId, Resources.claudeDisplayName, true, false, null,
       new ProviderProfile(Resources.claudeConfigDirVariable, Resources.claudeSignInCommand, usual, null, {}, {}, [usual]),
       true, null, false, null, false, Resources.claudeOwnMcpServersNote, ProviderAbilityTable.claude, false, false, undefined,
-      Resources.claudeOwnMcpServersShortNote, false, true);
+      Resources.claudeOwnMcpServersShortNote, false, true, true, false, true);
   }
 
   private ownFolderOf(passed: NodeJS.ProcessEnv, profileDir: string | null): string | null {
@@ -591,7 +604,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit);
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
-        .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)) };
+        .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),
+      ...ClaudeAdapter.serverEnvironmentOf(request) };
     const trusted = !request.isolated && await this.trustsAsync(request);
     const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
     if (shutdowns !== this.shutdowns) {
@@ -811,7 +825,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     return JSON.stringify([command.executable, request.provider?.id ?? null, profileDir, request.workingDirectory, request.instructions, request.requested.model,
       effort, request.requested.speed, request.requested.mode, request.requested.planFirst, request.requested.contextWindow, environment,
       request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools, request.scratchDirectory,
-      request.extraDirectories, request.memory?.followsTeammate ?? null]);
+      request.extraDirectories, request.memory?.followsTeammate ?? null, Object.isNull(request.provider) ? null : request.provider.serverAddress]);
   }
 
   private static writesScratch(scratch: string | null, toolName: string, input: Record<string, unknown>): boolean {
