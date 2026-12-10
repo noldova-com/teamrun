@@ -26,7 +26,7 @@ A teammate can be in several organizations, and a new teammate joins none until 
 
 Do one of these:
 
-- In the Explorer, under **Organizations**, choose an organization's name.
+- In the Explorer, under **Organizations**, choose an organization's name, or **Open organization** in its row's menu.
 - Choose **Show organization** in the View menu.
   It opens the first organization you have.
 
