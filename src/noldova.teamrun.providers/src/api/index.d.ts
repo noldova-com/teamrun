@@ -12268,6 +12268,29 @@ export declare class MuseAgent extends GeneralAcpAgent {
 /**
  * Runs Muse Code's chats through `MuseAgent` and the shared ACP client.
  */
+/**
+ * The local models kind: chats over the OpenAI-style API with a model on this computer, either one TeamRun starts with `llama-server` from the
+ * models folder or one a server the person runs offers, such as Ollama or LM Studio.
+ */
+export declare class LocalAdapter implements IProviderAdapter {
+  public readonly descriptor: ProviderKind;
+  public readonly modes: readonly ProviderMode[];
+  public readonly defaultMode: string | null;
+  public readonly explorerMode: string;
+  public readonly takesTeamRunTools: boolean;
+  /**
+   * @param environment The environment that names the models folder and the keys' variables.
+   */
+  public constructor(environment: NodeJS.ProcessEnv);
+  public checkSignIn(provider: Provider): Promise<SignInCheck>;
+  public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
+  public listModels(provider: Provider | null): Promise<ProviderModelList>;
+  public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
+  public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+  public forkSession(request: ForkRequest): Promise<ForkedSession>;
+  public shutdown(): Promise<void>;
+}
+
 export declare class MuseAdapter extends AcpAdapter {
   /**
    * @param command The `muse` to run, or `null` when none was found.
