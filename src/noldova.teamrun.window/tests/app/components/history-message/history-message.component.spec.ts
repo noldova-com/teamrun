@@ -2474,11 +2474,13 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([
-    new OrganizationPlaceCase("its own teammate, by its department", "org-bob", "bob", [], "· Operations"),
-    new OrganizationPlaceCase("its own teammate in no department, by the organization's name", "org-alice", "alice", [], "· My organization"),
-    new OrganizationPlaceCase("another teammate, by its title", "org-alice", "bob", [], "from Organization · Alice"),
-    new OrganizationPlaceCase("its default teammate, by its title", "org-bob", null, [], "from Organization · Bob"),
-    new OrganizationPlaceCase("its teammate in an organization that isn't listed, by its title", "org-elsewhere", "bob", [], "from Organization · Bob elsewhere")
+    new OrganizationPlaceCase("its own teammate, by its department", "org-bob", "bob", [], [], "· Operations"),
+    new OrganizationPlaceCase("its own teammate in no department, by the organization's name", "org-alice", "alice", [], [], "· My organization"),
+    new OrganizationPlaceCase("another teammate, by its title", "org-alice", "bob", [], [], "from Organization · Alice"),
+    new OrganizationPlaceCase("its default teammate, by its title", "org-bob", null, [], [], "from Organization · Bob"),
+    new OrganizationPlaceCase("its teammate no longer in the organization, by its title", "org-offline", "offline", [], [], "from Organization · Offline"),
+    new OrganizationPlaceCase("its teammate in an organization that isn't listed, by its title", "org-elsewhere", "bob", [], [],
+      "from Organization · Bob elsewhere")
   ])("names an Organization chat a message came from with $shown, and opens that chat", async ({ chatId, teammateId, label }) => {
     OrganizationChats.answer(context);
     await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));

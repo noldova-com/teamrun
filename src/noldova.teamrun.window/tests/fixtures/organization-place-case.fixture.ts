@@ -11,13 +11,16 @@ export class OrganizationPlaceCase {
   public readonly chatId: string;
   public readonly teammateId: string | null;
   public readonly names: readonly string[];
+  public readonly teammateIds: readonly string[];
   public readonly label: string;
 
-  public constructor(shown: string, chatId: string, teammateId: string | null, names: readonly string[], label: string) {
+  public constructor(shown: string, chatId: string, teammateId: string | null, names: readonly string[], teammateIds: readonly string[],
+    label: string) {
     this.shown = shown;
     this.chatId = chatId;
     this.teammateId = teammateId;
     this.names = names;
+    this.teammateIds = teammateIds;
     this.label = label;
   }
 }

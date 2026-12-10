@@ -54,6 +54,10 @@ export class SentMessageComponent {
     const reported = this.store.teammates().find(t => t.id === teammateId)?.name;
     return names.length > 0 || Object.isUndefined(reported) ? names : [reported];
   });
+  protected readonly recipientIds: Signal<readonly string[]> = computed(() => {
+    const { teammateIds, teammateId } = this.sent();
+    return teammateIds.length > 0 || Object.isNull(teammateId) ? teammateIds : [teammateId];
+  });
   protected readonly label: Signal<string> = computed(() => Resources.formatSentNames(this.recipients()));
   protected readonly toggleLabel: Signal<string> = computed(() => Resources.formatSentToggleLabel(this.chat()?.title ?? null));
   protected readonly isOpen: Signal<boolean> = computed(() => this.state().sentChoices().get(this.sent().sequence) ?? ChatDetails.otherChatsOpen());
@@ -66,9 +70,7 @@ export class SentMessageComponent {
   }
 
   protected chatLabelOf(chat: Chat): string {
-    const recipients = this.recipients();
-    const only = recipients.length === 1 ? this.store.teammates().find(t => t.name === recipients[0])?.id ?? null : null;
-    const place = OrganizationPlace.of(chat, only, this.organizations.organizations());
+    const place = OrganizationPlace.of(chat, this.recipientIds(), this.organizations.organizations());
     return Object.isNull(place) ? Resources.formatSentChat(chat.title) : Resources.formatOrganizationPlace(place);
   }
 

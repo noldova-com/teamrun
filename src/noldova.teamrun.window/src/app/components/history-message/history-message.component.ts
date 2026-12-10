@@ -445,7 +445,8 @@ export class HistoryMessageComponent implements OnInit {
     const chat = this.senderChat();
     if (Object.isNull(chat))
       return Resources.senderChatGone;
-    const place = OrganizationPlace.of(chat, sender.teammateId, this.organizations.organizations());
+    const place = OrganizationPlace.of(chat, Object.isNull(sender.teammateId) ? [] : [sender.teammateId],
+      this.organizations.organizations());
     return Object.isNull(place) ? Resources.formatSenderChat(chat.title) : Resources.formatOrganizationPlace(place);
   });
   protected readonly senderChat: Signal<Chat | null> = computed(() => {

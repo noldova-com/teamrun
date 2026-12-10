@@ -20,11 +20,12 @@ export class OrganizationChats {
     [new TeammatePlacement("bob", OrganizationParent.department("d1"), 0), new TeammatePlacement("alice", OrganizationParent.person, 1)]);
   public static readonly bob: Chat = OrganizationChats.chatOf("org-bob", "Organization · Bob", "my-organization", "bob");
   public static readonly alice: Chat = OrganizationChats.chatOf("org-alice", "Organization · Alice", "my-organization", "alice");
+  public static readonly removed: Chat = OrganizationChats.chatOf("org-offline", "Organization · Offline", "my-organization", "offline");
   public static readonly elsewhere: Chat = OrganizationChats.chatOf("org-elsewhere", "Organization · Bob elsewhere", "other-organization", "bob");
 
   public static answer(context: FakeWindowPartContext): void {
     context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson()]
-      : [OrganizationChats.bob, OrganizationChats.alice, OrganizationChats.elsewhere].map(u => u.toJson()))
+      : [OrganizationChats.bob, OrganizationChats.alice, OrganizationChats.removed, OrganizationChats.elsewhere].map(u => u.toJson()))
       .answer(MethodName.OrganizationList, () => [OrganizationChats.organization.toJson()]);
   }
 

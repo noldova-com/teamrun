@@ -25,7 +25,7 @@ import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("SentMessageComponent", () => {
-  const toFirst = new SentMessage(3, "c1", null, ["Bob", "Carol"], "@Bob check the release");
+  const toFirst = new SentMessage(3, "c1", null, ["Bob", "Carol"], ["bob", "carol"], "@Bob check the release");
   let part: SentMessagePart;
 
   afterEach(() => {
@@ -83,20 +83,20 @@ describe("SentMessageComponent", () => {
   });
 
   it("says a deleted chat in place of the link", async () => {
-    part = await SentMessagePart.createAsync(new SentMessage(0, "c-gone", null, ["Bob"], "Hi"));
+    part = await SentMessagePart.createAsync(new SentMessage(0, "c-gone", null, ["Bob"], ["bob"], "Hi"));
 
     expect([part.text(".sent-chat-gone"), part.root.querySelector(".sent-chat"), PartReads.one(part.root, ".sent-toggle").getAttribute("aria-label")])
       .toEqual([Resources.sentChatGone, null, "Message to a deleted chat"]);
   });
 
   it("names a teammate and leaves the chat out while the send's result isn't known", async () => {
-    part = await SentMessagePart.createAsync(new SentMessage(0, null, null, [], "Hi"));
+    part = await SentMessagePart.createAsync(new SentMessage(0, null, null, [], [], "Hi"));
 
     expect([part.text(".sent-toggle"), part.root.querySelector(".sent-chat, .sent-chat-gone")]).toEqual(["To a teammate", null]);
   });
 
   it("names a report the hand-off went to by its teammate when the result named no one", async () => {
-    part = await SentMessagePart.createAsync(new SentMessage(0, null, "bob", [], "Take the release"), t => void new TeammateFixture(t));
+    part = await SentMessagePart.createAsync(new SentMessage(0, null, "bob", [], [], "Take the release"), t => void new TeammateFixture(t));
 
     await Wait.until(() => expect(part.text(".sent-toggle")).toBe("To Bob"));
   });
@@ -104,7 +104,7 @@ describe("SentMessageComponent", () => {
   it("links a chat id in the message by the chat's title and opens that chat, and opens a file link from the chat's folder", async () => {
     const release = new Chat("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
     const text = "See chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f and [the notes](src/notes.md).";
-    part = await SentMessagePart.createAsync(new SentMessage(0, "c1", null, ["Bob"], text), t => void t.answer(MethodName.ChatList,
+    part = await SentMessagePart.createAsync(new SentMessage(0, "c1", null, ["Bob"], ["bob"], text), t => void t.answer(MethodName.ChatList,
       u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]));
     await part.toggleAsync();
     await Wait.until(() => expect(part.root.querySelector(".sent-text a.nol-markdown-file-link")).not.toBeNull(), MarkdownWait.coldImport);
@@ -119,7 +119,7 @@ describe("SentMessageComponent", () => {
 
   it("leaves a chat id the store doesn't know as plain text", async () => {
     const text = "See chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f for the plan.";
-    part = await SentMessagePart.createAsync(new SentMessage(0, "c1", null, ["Bob"], text), t => void t.answer(MethodName.ChatList,
+    part = await SentMessagePart.createAsync(new SentMessage(0, "c1", null, ["Bob"], ["bob"], text), t => void t.answer(MethodName.ChatList,
       () => [SampleData.conversation.toJson()]));
     await part.toggleAsync();
 
@@ -128,7 +128,7 @@ describe("SentMessageComponent", () => {
   });
 
   it("marks the teammates the message names as mentions", async () => {
-    part = await SentMessagePart.createAsync(new SentMessage(0, "c1", null, ["Bob"], "Ask @Bob, then @Offline."), t => void new TeammateFixture(t));
+    part = await SentMessagePart.createAsync(new SentMessage(0, "c1", null, ["Bob"], ["bob"], "Ask @Bob, then @Offline."), t => void new TeammateFixture(t));
     await Wait.until(() => expect(part.store.teammates()).toHaveLength(3));
     await part.toggleAsync();
 
@@ -140,7 +140,7 @@ describe("SentMessageComponent", () => {
   });
 
   it("names the teammate's place in the organization in place of its own Organization chat's title, and opens that chat from it", async () => {
-    part = await SentMessagePart.createAsync(new SentMessage(0, "org-bob", null, ["Bob"], "Hi"), t => {
+    part = await SentMessagePart.createAsync(new SentMessage(0, "org-bob", null, ["Bob"], ["bob"], "Hi"), t => {
       new TeammateFixture(t);
       OrganizationChats.answer(t);
     });
@@ -155,13 +155,17 @@ describe("SentMessageComponent", () => {
   });
 
   it.each([
-    new OrganizationPlaceCase("a report to a teammate in no department, by the organization's name", "org-alice", "alice", [], "· My organization"),
-    new OrganizationPlaceCase("more than the chat's teammate, by the chat's title", "org-bob", null, ["Bob", "Alice"], "in Organization · Bob"),
-    new OrganizationPlaceCase("another teammate than the chat's, by the chat's title", "org-bob", null, ["Alice"], "in Organization · Bob"),
-    new OrganizationPlaceCase("a name no teammate has, by the chat's title", "org-bob", null, ["Ghost"], "in Organization · Bob"),
-    new OrganizationPlaceCase("an organization that isn't listed, by the chat's title", "org-elsewhere", null, ["Bob"], "in Organization · Bob elsewhere")
-  ])("names an Organization chat a message went to for $shown", async ({ chatId, teammateId, names, label }) => {
-    part = await SentMessagePart.createAsync(new SentMessage(0, chatId, teammateId, names, "Hi"), t => {
+    new OrganizationPlaceCase("a report to a teammate in no department, by the organization's name", "org-alice", "alice", [], [], "· My organization"),
+    new OrganizationPlaceCase("its teammate under the name it had then, by its department", "org-bob", null, ["Robert"], ["bob"], "· Operations"),
+    new OrganizationPlaceCase("more than the chat's teammate, by the chat's title", "org-bob", null, ["Bob", "Alice"], ["bob", "alice"],
+      "in Organization · Bob"),
+    new OrganizationPlaceCase("another teammate than the chat's, by the chat's title", "org-bob", null, ["Alice"], ["alice"], "in Organization · Bob"),
+    new OrganizationPlaceCase("a teammate no longer in the organization, by the chat's title", "org-offline", null, ["Offline"], ["offline"],
+      "in Organization · Offline"),
+    new OrganizationPlaceCase("an organization that isn't listed, by the chat's title", "org-elsewhere", null, ["Bob"], ["bob"],
+      "in Organization · Bob elsewhere")
+  ])("names an Organization chat a message went to for $shown", async ({ chatId, teammateId, names, teammateIds, label }) => {
+    part = await SentMessagePart.createAsync(new SentMessage(0, chatId, teammateId, names, teammateIds, "Hi"), t => {
       new TeammateFixture(t);
       OrganizationChats.answer(t);
     });
