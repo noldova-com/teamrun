@@ -1062,6 +1062,7 @@ export class Resources {
     ["CheckpointMissing", "The checkpoint taken before that reply is gone, so no files were restored."],
     ["FolderMissing", "The project's folder is missing, so no files were restored."],
     ["HeldUp", "Another restore of the project's folder is running, or couldn't finish, so no files were restored."],
+    ["HomeFolder", "The project's folder is the home folder or holds it, which checkpoints never cover, so no files were restored."],
     ["MovedOn", "The project's files changed while the restore was being planned, so no files were restored."],
     ["LowDiskSpace", "There isn't enough disk space to restore the files, so none were restored."],
     ["RolledBack", "Another program changed a file while the restore ran, so every file was put back as it was."],
@@ -1111,7 +1112,8 @@ export class Resources {
   public static readonly checkpointTooLargeNote: string = "This folder is too large to checkpoint. Only the changes the teammate's own tools made are listed. "
     + "Rewinding to this reply won't restore its files. Rewinding to an earlier reply still restores the whole folder.";
   public static readonly checkpointRefusalClauses: ReadonlyMap<string, string> = new Map([["FolderMissing", "the folder wasn't found"],
-    ["HeldUp", "an earlier restore of the folder hasn't finished"], ["LowDiskSpace", "the disk is too full"]]);
+    ["HeldUp", "an earlier restore of the folder hasn't finished"], ["HomeFolder", "the folder is the home folder or holds it, which checkpoints never cover"],
+    ["LowDiskSpace", "the disk is too full"]]);
   public static readonly checkpointFailedClause: string = "taking it failed";
   public static readonly ignoresNotCheckedNote: string = "Couldn't check which files Git ignores in this chat's folder, so files it ignores may be listed among this reply's changes.";
   public static readonly uncomparedWorkingTree: string = "This chat's folder wasn't compared after this reply, so changes its commands made aren't listed.";
