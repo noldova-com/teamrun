@@ -1349,18 +1349,23 @@ export class ProvidersServiceTests {
     };
     const broken = ProvidersServiceTests.register(host, "broken", null, [join(home, ".broken")]);
     broken.refreshDescriptorAsync = () => Promise.reject(new Error("The environment couldn't be read."));
+    const refused = ProvidersServiceTests.register(host, "refused", null, [join(home, ".refused")]);
+    refused.refreshDescriptorAsync = () => Promise.reject("refused");
     ProvidersServiceTests.file(join(home, ".found"), "settings.json");
     ProvidersServiceTests.file(join(home, ".moved"), "settings.json");
     ProvidersServiceTests.file(join(home, ".broken"), "settings.json");
+    ProvidersServiceTests.file(join(home, ".refused"), "settings.json");
 
-    const found = await host.providers.discoverAsync(new ProviderProfileDiscoverParams(["found", "broken"]));
+    const found = await host.providers.discoverAsync(new ProviderProfileDiscoverParams(["found", "broken", "refused"]));
 
     Assert.areEqual([
       `found ${join(home, ".moved")} Fake provider true`,
       `found ${join(home, ".found")} found false`,
-      `broken ${join(home, ".broken")} broken false`
+      `broken ${join(home, ".broken")} broken false`,
+      `refused ${join(home, ".refused")} refused false`
     ].join("\n"), found.profiles.map(t => `${t.kind} ${t.profileDir} ${t.label} ${t.usual}`).join("\n"));
-    Assert.areEqual(JSON.stringify([Resources.formatDescriptorNotRefreshed("broken", "Error")]), JSON.stringify(host.log.lines));
+    Assert.areEqual(JSON.stringify([Resources.formatDescriptorNotRefreshed("broken", "Error"), Resources.formatDescriptorNotRefreshed("refused", "string")]),
+      JSON.stringify(host.log.lines));
   }
 
   @TestMethod
