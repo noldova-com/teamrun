@@ -6,11 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, type ChildProcessByStdio, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname } from "node:path";
+import type { Readable } from "node:stream";
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
+
 import { LocalResources } from "./local-resources.js";
 
 export class LlamaServerProcess {
@@ -59,15 +62,15 @@ export class LlamaServerProcess {
     LlamaServerProcess.endLeftover(pidFile);
     const port = await LlamaServerProcess.freePortAsync();
     const args = ["--model", modelFile, "--host", LocalResources.loopback, "--port", String(port), "--ctx-size", String(contextSize),
-      "--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on", "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--checkpoint-min-step", String(LocalResources.checkpointStep), "--threads", String(LocalResources.serverThreads), "--jinja", "--no-webui",
+      "--checkpoint-min-step", String(LocalResources.checkpointStep), "--threads", String(LocalResources.serverThreads), ...LocalResources.serverFlags,
       ...Object.isNull(projectorFile) ? [] : ["--mmproj", projectorFile]];
     const child = LlamaServerProcess.spawnServer(serverFile, args);
     if (!Object.isUndefined(child.pid))
       writeFileSync(pidFile, String(child.pid));
     const server = new LlamaServerProcess(child, `http://${LocalResources.loopback}:${String(port)}`, modelFile, contextSize, pidFile);
-    let log = "";
-    child.stderr?.setEncoding("utf8");
-    child.stderr?.on("data", (text: string) => {
+    let log = String.empty;
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (text: string) => {
       log = (log + text).slice(-4000);
     });
     const ended = new Promise<() => string>(resolve => {
@@ -102,7 +105,7 @@ export class LlamaServerProcess {
     rmSync(this.pidFile, { force: true });
   }
 
-  private static spawnServer(serverFile: string, args: readonly string[]): ChildProcess {
+  private static spawnServer(serverFile: string, args: readonly string[]): ChildProcessByStdio<null, null, Readable> {
     try {
       return spawn(serverFile, args, { cwd: dirname(serverFile), stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     }
@@ -113,9 +116,11 @@ export class LlamaServerProcess {
 
   private static async seesImagesAsync(address: string): Promise<boolean> {
     try {
-      const body: unknown = await (await fetch(`${address}${LocalResources.propsPath}`)).json();
-      const modalities: unknown = Object.isNullOrUndefined(body) || typeof body !== "object" ? null : Reflect.get(body, "modalities");
-      return !Object.isNullOrUndefined(modalities) && typeof modalities === "object" && Reflect.get(modalities, "vision") === true;
+      const props = JsonReader.parse(await (await fetch(`${address}${LocalResources.propsPath}`)).text());
+      if (!props.hasField(LocalResources.llamaModalitiesField))
+        return false;
+      const modalities = props.readObject(LocalResources.llamaModalitiesField);
+      return modalities.hasField(LocalResources.llamaVisionField) && modalities.readValue(LocalResources.llamaVisionField) === true;
     }
     catch {
       return false;

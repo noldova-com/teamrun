@@ -10,14 +10,12 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
+import type { JsonObject, JsonReader } from "@noldova/context.json";
 import { ApprovalKind } from "@noldova/teamrun.protocol";
-import type { LocalChatTool } from "./local-chat-stream.js";
 
-export interface LocalToolResult {
-  readonly output: string;
-  readonly isError: boolean;
-}
+import { LocalChatTool } from "../../models/local-chat-tool.js";
+import { LocalToolResult } from "../../models/local-tool-result.js";
+import { LocalResources } from "./local-resources.js";
 
 export class LocalTools {
   public static readonly readFile: string = "read_file";
@@ -25,23 +23,35 @@ export class LocalTools {
   public static readonly writeFile: string = "write_file";
   public static readonly editFile: string = "edit_file";
   public static readonly runCommand: string = "run_command";
+  public static readonly commandField: string = "command";
+  public static readonly pathField: string = "path";
+  private static readonly contentField: string = "content";
+  private static readonly offsetField: string = "offset";
+  private static readonly limitField: string = "limit";
+  private static readonly oldTextField: string = "old_text";
+  private static readonly newTextField: string = "new_text";
+  private static readonly projectFolder: string = ".";
+  private static readonly readLimit: number = 2000;
   private static readonly maxOutput: number = 20000;
   private static readonly commandTimeout: number = 120000;
 
   public static definitions(readOnly: boolean): readonly LocalChatTool[] {
-    const path = { type: "string", description: "A path relative to the project's folder, or absolute." };
-    const reading: LocalChatTool[] = [
-      LocalTools.tool(LocalTools.listFiles, "Lists the files and folders in a folder of the project.", { path }, ["path"]),
+    const path: JsonObject = { type: "string", description: "A path relative to the project's folder, or absolute." };
+    const text: JsonObject = { type: "string" };
+    const integer: JsonObject = { type: "integer" };
+    const reading = [
+      LocalTools.tool(LocalTools.listFiles, "Lists the files and folders in a folder of the project.", { path }, [LocalTools.pathField]),
       LocalTools.tool(LocalTools.readFile, "Reads a text file, with line numbers. Give offset and limit (lines) for a part of a long file.",
-        { path, offset: { type: "integer" }, limit: { type: "integer" } }, ["path"])];
+        { path, offset: integer, limit: integer }, [LocalTools.pathField])];
     if (readOnly)
       return reading;
     return [...reading,
-      LocalTools.tool(LocalTools.writeFile, "Writes a whole text file, creating it and its folders when missing.", { path, content: { type: "string" } }, ["path", "content"]),
+      LocalTools.tool(LocalTools.writeFile, "Writes a whole text file, creating it and its folders when missing.",
+        { path, content: text }, [LocalTools.pathField, LocalTools.contentField]),
       LocalTools.tool(LocalTools.editFile, "Replaces one exact, unique piece of text in a file with new text.",
-        { path, old_text: { type: "string" }, new_text: { type: "string" } }, ["path", "old_text", "new_text"]),
+        { path, old_text: text, new_text: text }, [LocalTools.pathField, LocalTools.oldTextField, LocalTools.newTextField]),
       LocalTools.tool(LocalTools.runCommand, process.platform === "win32" ? "Runs a PowerShell command in the project's folder and returns its output."
-        : "Runs a shell command in the project's folder and returns its output.", { command: { type: "string" } }, ["command"])];
+        : "Runs a shell command in the project's folder and returns its output.", { command: text }, [LocalTools.commandField])];
   }
 
   public static has(name: string): boolean {
@@ -54,84 +64,82 @@ export class LocalTools {
     return name === LocalTools.writeFile || name === LocalTools.editFile ? ApprovalKind.FileChange : null;
   }
 
-  public static async runAsync(name: string, input: JsonObject, folder: string, signal: AbortSignal): Promise<LocalToolResult> {
+  public static async runAsync(name: string, input: JsonReader, folder: string, signal: AbortSignal): Promise<LocalToolResult> {
     try {
       switch (name) {
-        case LocalTools.listFiles: {
-          const path = LocalTools.pathOf(input, folder);
-          return LocalTools.ok(readdirSync(path).map(t => statSync(join(path, t)).isDirectory() ? `${t}/` : t).join("\n"));
-        }
-        case LocalTools.readFile: {
-          const lines = readFileSync(LocalTools.pathOf(input, folder), "utf8").split("\n");
-          const offset = Math.max(1, typeof input["offset"] === "number" ? input["offset"] : 1);
-          const limit = typeof input["limit"] === "number" ? input["limit"] : 2000;
-          return LocalTools.ok(lines.slice(offset - 1, offset - 1 + limit).map((t, index) => `${String(offset + index)}\t${t}`).join("\n"));
-        }
-        case LocalTools.writeFile: {
-          const path = LocalTools.pathOf(input, folder);
-          mkdirSync(dirname(path), { recursive: true });
-          writeFileSync(path, String(input["content"] ?? ""));
-          return LocalTools.ok(`Wrote ${path}.`);
-        }
-        case LocalTools.editFile: {
-          const path = LocalTools.pathOf(input, folder);
-          const text = readFileSync(path, "utf8");
-          const old = String(input["old_text"] ?? "");
-          const count = old.length === 0 ? 0 : text.split(old).length - 1;
-          if (count !== 1)
-            return { output: `old_text was found ${String(count)} times in ${path}; it must be found exactly once.`, isError: true };
-          writeFileSync(path, text.replace(old, () => String(input["new_text"] ?? "")));
-          return LocalTools.ok(`Edited ${path}.`);
-        }
+        case LocalTools.listFiles:
+          return LocalTools.list(LocalTools.pathOf(input, folder));
+        case LocalTools.readFile:
+          return LocalTools.read(input, LocalTools.pathOf(input, folder));
+        case LocalTools.writeFile:
+          return LocalTools.write(LocalTools.pathOf(input, folder), input.readString(LocalTools.contentField));
+        case LocalTools.editFile:
+          return LocalTools.edit(LocalTools.pathOf(input, folder), input.readString(LocalTools.oldTextField), input.readString(LocalTools.newTextField));
         case LocalTools.runCommand:
-          return await LocalTools.commandAsync(String(input["command"] ?? ""), folder, signal);
+          return await LocalTools.commandAsync(input.readString(LocalTools.commandField), folder, signal);
         default:
-          return { output: `There's no tool ${name}.`, isError: true };
+          return LocalToolResult.failed(LocalResources.formatNoTool(name));
       }
     }
     catch (error) {
-      return { output: error instanceof Error ? error.message : String(error), isError: true };
+      return LocalToolResult.failed(error instanceof Error ? error.message : String(error));
     }
+  }
+
+  private static list(path: string): LocalToolResult {
+    return LocalToolResult.ok(readdirSync(path).map(t => statSync(join(path, t)).isDirectory() ? `${t}/` : t).join("\n"));
+  }
+
+  private static read(input: JsonReader, path: string): LocalToolResult {
+    const lines = readFileSync(path, "utf8").split("\n");
+    const offset = Math.max(1, input.hasField(LocalTools.offsetField) ? input.readInteger(LocalTools.offsetField) : 1);
+    const limit = input.hasField(LocalTools.limitField) ? input.readInteger(LocalTools.limitField) : LocalTools.readLimit;
+    return LocalToolResult.ok(lines.slice(offset - 1, offset - 1 + limit).map((t, index) => `${String(offset + index)}\t${t}`).join("\n"));
+  }
+
+  private static write(path: string, content: string): LocalToolResult {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+    return LocalToolResult.ok(`Wrote ${path}.`);
+  }
+
+  private static edit(path: string, oldText: string, newText: string): LocalToolResult {
+    const text = readFileSync(path, "utf8");
+    const count = oldText.length === 0 ? 0 : text.split(oldText).length - 1;
+    if (count !== 1)
+      return LocalToolResult.failed(`old_text was found ${String(count)} times in ${path}; it must be found exactly once.`);
+    writeFileSync(path, text.replace(oldText, () => newText));
+    return LocalToolResult.ok(`Edited ${path}.`);
   }
 
   private static commandAsync(command: string, folder: string, signal: AbortSignal): Promise<LocalToolResult> {
     return new Promise(done => {
+      const options = { cwd: folder, signal, timeout: LocalTools.commandTimeout, windowsHide: true };
       const child = process.platform === "win32"
-        ? spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], { cwd: folder, windowsHide: true })
-        : spawn("/bin/sh", ["-c", command], { cwd: folder });
-      let output = "";
-      const take = (chunk: Buffer): void => {
+        ? spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], options)
+        : spawn("/bin/sh", ["-c", command], options);
+      let output = String.empty;
+      child.stdout.on("data", (chunk: Buffer) => {
         output = (output + chunk.toString("utf8")).slice(-LocalTools.maxOutput);
-      };
-      child.stdout.on("data", take);
-      child.stderr.on("data", take);
-      const stop = (): void => {
-        child.kill();
-      };
-      const timer = setTimeout(stop, LocalTools.commandTimeout);
-      signal.addEventListener("abort", stop, { once: true });
+      });
+      child.stderr.on("data", (chunk: Buffer) => {
+        output = (output + chunk.toString("utf8")).slice(-LocalTools.maxOutput);
+      });
       child.once("error", error => {
-        clearTimeout(timer);
-        done({ output: error.message, isError: true });
+        done(LocalToolResult.failed(error.message));
       });
       child.once("close", code => {
-        clearTimeout(timer);
-        signal.removeEventListener("abort", stop);
-        done({ output: `${output.trimEnd()}\n[exit code ${String(code)}]`.trimStart(), isError: code !== 0 });
+        done(new LocalToolResult(`${output.trimEnd()}\n[exit code ${String(code)}]`.trimStart(), code !== 0));
       });
     });
   }
 
-  private static pathOf(input: JsonObject, folder: string): string {
-    const path = String(input["path"] ?? ".");
+  private static pathOf(input: JsonReader, folder: string): string {
+    const path = input.hasField(LocalTools.pathField) ? input.readString(LocalTools.pathField) : LocalTools.projectFolder;
     return isAbsolute(path) ? path : resolve(folder, path);
   }
 
-  private static ok(output: string): LocalToolResult {
-    return { output, isError: false };
-  }
-
-  private static tool(name: string, description: string, properties: object, required: readonly string[]): LocalChatTool {
-    return { type: "function", function: { name, description, parameters: { type: "object", properties, required } } };
+  private static tool(name: string, description: string, properties: JsonObject, required: readonly string[]): LocalChatTool {
+    return new LocalChatTool(name, description, { type: "object", properties, required: [...required] });
   }
 }

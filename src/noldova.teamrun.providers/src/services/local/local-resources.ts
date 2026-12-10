@@ -26,6 +26,8 @@ export class LocalResources {
   public static readonly largestWindow: number = 10_000_000;
   public static readonly windowPresets: readonly number[] = [8192, 16384, 32768, 65536, 131072, 262144];
   public static readonly checkTimeout: number = 5000;
+  public static readonly serverFlags: readonly string[] = ["--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on",
+    "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--jinja", "--no-webui"];
   public static readonly serverThreads: number = 8;
   public static readonly checkpointStep: number = 1024;
   public static readonly healthInterval: number = 250;
@@ -35,7 +37,8 @@ export class LocalResources {
   public static readonly maxSteps: number = 24;
   public static readonly chatIdPattern: RegExp = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
   public static readonly thinkingOff: string = "off";
-  public static readonly toolTextNote: string = "The model's server couldn't read this model's tool call, so TeamRun asked again and reads the tool calls itself.";
+  public static readonly toolTextNote: string =
+    "The model's server couldn't read this model's tool call, so TeamRun asked again and reads the tool calls itself.";
   public static readonly askMode: string = "ask";
   public static readonly readOnlyMode: string = "read-only";
   public static readonly allowAllMode: string = "allow-all";
@@ -84,6 +87,64 @@ export class LocalResources {
   public static readonly llamaContextField: string = "n_ctx";
   public static readonly llamaModalitiesField: string = "modalities";
   public static readonly llamaVisionField: string = "vision";
+  public static readonly answeredLength: number = 600;
+  public static readonly modelField: string = "model";
+  public static readonly messagesField: string = "messages";
+  public static readonly streamField: string = "stream";
+  public static readonly streamOptionsField: string = "stream_options";
+  public static readonly includeUsageField: string = "include_usage";
+  public static readonly toolsField: string = "tools";
+  public static readonly errorField: string = "error";
+  public static readonly usageField: string = "usage";
+  public static readonly promptTokensField: string = "prompt_tokens";
+  public static readonly completionTokensField: string = "completion_tokens";
+  public static readonly timingsField: string = "timings";
+  public static readonly choicesField: string = "choices";
+  public static readonly deltaField: string = "delta";
+  public static readonly indexField: string = "index";
+  public static readonly contentField: string = "content";
+  public static readonly reasoningContentField: string = "reasoning_content";
+  public static readonly reasoningField: string = "reasoning";
+  public static readonly reasoningEffortField: string = "reasoning_effort";
+  public static readonly mediumEffort: string = "medium";
+  public static readonly lowEffort: string = "low";
+  public static readonly templateArgumentsField: string = "chat_template_kwargs";
+  public static readonly enableThinkingField: string = "enable_thinking";
+  public static readonly roleField: string = "role";
+  public static readonly systemRole: string = "system";
+  public static readonly userRole: string = "user";
+  public static readonly assistantRole: string = "assistant";
+  public static readonly toolRole: string = "tool";
+  public static readonly toolCallsField: string = "tool_calls";
+  public static readonly toolCallIdField: string = "tool_call_id";
+  public static readonly typeField: string = "type";
+  public static readonly functionType: string = "function";
+  public static readonly functionField: string = "function";
+  public static readonly nameField: string = "name";
+  public static readonly argumentsField: string = "arguments";
+  public static readonly descriptionField: string = "description";
+  public static readonly parametersField: string = "parameters";
+  public static readonly textType: string = "text";
+  public static readonly textField: string = "text";
+  public static readonly imageUrlType: string = "image_url";
+  public static readonly imageUrlField: string = "image_url";
+  public static readonly urlField: string = "url";
+  public static readonly objectType: string = "object";
+  public static readonly inputSchemaField: string = "inputSchema";
+  public static readonly annotationsField: string = "annotations";
+  public static readonly readOnlyHintField: string = "readOnlyHint";
+  public static readonly isErrorField: string = "isError";
+  public static readonly imageType: string = "image";
+  public static readonly mimeTypeField: string = "mimeType";
+  public static readonly resourceField: string = "resource";
+  public static readonly uriField: string = "uri";
+  public static readonly unknownPart: string = "unknown";
+  public static readonly deniedOutput: string = "The person denied this.";
+  public static readonly unnamedTool: string = "the tool";
+  public static readonly summaryLength: number = 500;
+  public static readonly charactersPerToken: number = 4;
+  public static readonly againAttempt: string = "-again";
+  public static readonly blankLinesPattern: RegExp = /\n{3,}/gu;
   public static readonly ggufMagic: string = "GGUF";
   public static readonly ggufFirstVersion: number = 2;
   public static readonly ggufReadLimit: number = 64 * 1024 * 1024;
@@ -94,6 +155,22 @@ export class LocalResources {
   public static readonly ggufIntegerTypes: readonly number[] = [0, 1, 2, 3, 4, 5, 10, 11];
   public static readonly ggufSignedTypes: readonly number[] = [1, 3, 5, 11];
   public static readonly ggufSizes: readonly (number | undefined)[] = [1, 1, 2, 2, 4, 4, 4, 1, undefined, undefined, 8, 8, 8];
+
+  public static formatImageUrl(mediaType: string, data: string): string {
+    return `data:${mediaType};base64,${data}`;
+  }
+
+  public static formatToolResult(callId: string, output: string): string {
+    return `Result of ${callId}:\n${output}`;
+  }
+
+  public static formatSessionUnknown(file: string): string {
+    return `There's no local session at ${file}.`;
+  }
+
+  public static formatNoTool(name: string): string {
+    return `There's no tool ${name}.`;
+  }
 
   public static formatServerDown(address: string): string {
     return `The model server at ${address} isn't answering. Start it, or check the provider's server address in Providers.`;

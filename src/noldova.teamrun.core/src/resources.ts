@@ -853,6 +853,7 @@ export class Resources {
   public static readonly errorParameterName: string = "error";
   public static readonly actionParameterName: string = "action";
   public static readonly limitParameterName: string = "limit";
+  public static readonly keptTokensParameterName: string = "keptTokens";
   public static readonly resetsAtParameterName: string = "resetsAt";
   public static readonly messageIdParameterName: string = "messageId";
   public static readonly nativeKindParameterName: string = "nativeKind";

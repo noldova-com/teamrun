@@ -32,6 +32,7 @@ import type {
   ProfileSearch,
   ProviderKindVersions,
   SessionCarry,
+  SessionCompaction,
   SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
@@ -12288,6 +12289,12 @@ export declare class LocalAdapter implements IProviderAdapter {
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
   public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+  /**
+   * Waits for a turn running on the session, then rewrites its file: the system message, the summary as one user message,
+   * and the latest whole turns that fit the budget, counting four characters a token.
+   * @throws Error when the session has no file.
+   */
+  public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
   public forkSession(request: ForkRequest): Promise<ForkedSession>;
   public shutdown(): Promise<void>;
 }

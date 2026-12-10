@@ -21,6 +21,7 @@ import {
   type ProfileSearch,
   type QuestionAsk,
   type SessionCarry,
+  type SessionCompaction,
   type SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
@@ -51,6 +52,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public refreshDescriptorAsync?: () => Promise<void>;
   public readCompaction?: (provider: Provider | null, nativeSessionId: string) => Promise<string | null>;
   public carrySession?: (from: Provider | null, to: Provider, nativeSessionId: string) => Promise<SessionCarry>;
+  public compactSessionAsync?: (compaction: SessionCompaction, signal: AbortSignal) => Promise<void>;
   public lastListener: ITurnListener | null = null;
   public readonly checkedProviders: Provider[] = [];
   public readonly foundCheckedProviders: Provider[] = [];

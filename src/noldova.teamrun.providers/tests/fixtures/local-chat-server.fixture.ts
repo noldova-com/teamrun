@@ -10,23 +10,13 @@ import "@noldova/context.core";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
-export interface LocalChatServerCall {
-  readonly name: string;
-  readonly arguments: Readonly<Record<string, unknown>>;
-}
-
-export interface LocalChatServerAnswer {
-  readonly error?: string;
-  readonly reasoning?: string;
-  readonly text?: string;
-  readonly calls?: readonly LocalChatServerCall[];
-}
+import type { ILocalChatServerAnswer } from "../interfaces/i-local-chat-server-answer.js";
 
 export class LocalChatServer implements AsyncDisposable {
   public static readonly MODEL: string = "fake-model";
 
   private readonly server: Server;
-  private readonly answers: LocalChatServerAnswer[] = [];
+  private readonly answers: ILocalChatServerAnswer[] = [];
 
   public readonly bodies: Record<string, unknown>[] = [];
   public readonly facts: Map<string, string> = new Map();
@@ -52,7 +42,7 @@ export class LocalChatServer implements AsyncDisposable {
     return `http://127.0.0.1:${String(port)}`;
   }
 
-  public answer(...answers: readonly LocalChatServerAnswer[]): this {
+  public answer(...answers: readonly ILocalChatServerAnswer[]): this {
     this.answers.push(...answers);
     return this;
   }
@@ -98,7 +88,8 @@ export class LocalChatServer implements AsyncDisposable {
     if (!Object.isUndefined(answer.text))
       events.push({ choices: [{ delta: { content: answer.text } }] });
     (answer.calls ?? []).forEach((call, index) => events.push({
-      choices: [{ delta: { tool_calls: [{ index, id: `call-${String(this.bodies.length)}-${String(index)}`, function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] } }]
+      choices: [{ delta: { tool_calls: [{ index, id: `call-${String(this.bodies.length)}-${String(index)}`,
+        function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] } }]
     }));
     events.push({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } });
     return [200, "text/event-stream", `${events.map(t => `data: ${JSON.stringify(t)}\n\n`).join("")}data: [DONE]\n\n`];

@@ -61,8 +61,9 @@ export class LocalSources {
       const bytes = files.filter(t => t === file || (LocalResources.partPattern.test(t) && t.replace(LocalResources.partPattern, String.empty) === base))
         .reduce((total, t) => total + statSync(join(folder, t)).size, 0);
       const projector = LocalSources.projectorOf(base, projectors);
-      return new LocalModel(LocalResources.managedModelPrefix + base, LocalSources.nameOf(base), LocalResources.formatManagedDescription(LocalSources.sizeOf(bytes)),
-        null, base, join(folder, file), Object.isNull(projector) ? null : join(folder, projector),
+      const description = LocalResources.formatManagedDescription(LocalSources.sizeOf(bytes));
+      return new LocalModel(LocalResources.managedModelPrefix + base, LocalSources.nameOf(base), description, null, base, join(folder, file),
+        Object.isNull(projector) ? null : join(folder, projector),
         new LocalModelFacts(GgufHeader.contextLengthOf(join(folder, file)), !Object.isNull(projector)));
     });
   }
@@ -98,7 +99,8 @@ export class LocalSources {
   }
 
   private static async serverModelAsync(address: string, id: string, signal: AbortSignal): Promise<LocalModel> {
-    return new LocalModel(id, id, LocalResources.formatServerDescription(address), address, id, null, null, await LocalModelFacts.readAsync(address, id, signal));
+    const facts = await LocalModelFacts.readAsync(address, id, signal);
+    return new LocalModel(id, id, LocalResources.formatServerDescription(address), address, id, null, null, facts);
   }
 
   private static unanswered(): null {

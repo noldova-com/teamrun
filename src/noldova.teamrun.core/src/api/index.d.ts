@@ -714,6 +714,15 @@ export interface IProviderAdapter {
   carrySession?(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
 
   /**
+   * Compacts a session in place between turns, keeping its id: the summary goes in as one user message after the system message,
+   * followed by the latest turns kept whole within the budget; a turn still running on the session finishes first.
+   * @param compaction The session, the summary to put in, and the budget for the turns kept whole.
+   * @param signal Stops the compaction.
+   * @throws Error when the session is unknown, so the caller hands over to a new session instead.
+   */
+  compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+
+  /**
    * Writes the answer to a question posted through `ITurnListener.onQuestionsPosted` as the prompt the provider reads it in;
    * without it, the teammate gets the answer as plain text.
    * @param replyTo The posted ask's `providerRequestId`.
@@ -7403,6 +7412,44 @@ export declare class Guid {
   public toString(): string;
 
   private constructor(text: string);
+}
+
+/**
+ * What to compact in place: a native session, the summary that replaces its earlier turns, and the budget for the turns kept whole.
+ */
+export declare class SessionCompaction {
+  /**
+   * The provider whose profile holds the session, or `null` for the provider's default profile.
+   */
+  public readonly provider: Provider | null;
+  /**
+   * The native session to compact.
+   */
+  public readonly nativeSessionId: string;
+  /**
+   * The project folder the session works in.
+   */
+  public readonly workingDirectory: string;
+  /**
+   * The whole text put in for the earlier turns, its lead-in included.
+   */
+  public readonly summary: string;
+  /**
+   * How many tokens of the latest turns stay whole after the summary.
+   */
+  public readonly keptTokens: number;
+
+  /**
+   * Creates a compaction request.
+   * @param provider The provider whose profile holds the session, or `null` for the default profile.
+   * @param nativeSessionId The native session to compact.
+   * @param workingDirectory The project folder the session works in.
+   * @param summary The whole text put in for the earlier turns.
+   * @param keptTokens How many tokens of the latest turns stay whole; a whole number, 0 or more.
+   * @throws ArgumentException When the session id, folder or summary is blank.
+   * @throws ArgumentOutOfRangeException When `keptTokens` is negative or not a whole number.
+   */
+  public constructor(provider: Provider | null, nativeSessionId: string, workingDirectory: string, summary: string, keptTokens: number);
 }
 
 /**

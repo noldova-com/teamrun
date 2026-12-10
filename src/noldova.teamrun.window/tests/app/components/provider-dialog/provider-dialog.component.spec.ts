@@ -708,15 +708,15 @@ describe("ProviderDialogComponent", () => {
       null, "http://127.0.0.1:11434");
     await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()])
       .answer(MethodName.ProviderUpdate, u => provider.withServerAddress(ProviderUpdateParams.fromJson(u).serverAddress).toJson())
-      .answer(MethodName.ProviderCheck, () => provider.toJson()), provider);
+      .answer(MethodName.ProviderCheck, () => provider.withServerAddress("https://models.example.com").toJson()), provider);
 
     expect(field<HTMLInputElement>(".nol-teamrun-server-address").value).toBe("http://127.0.0.1:11434");
     await type(".nol-teamrun-server-address", "https://models.example.com ");
     await submit();
 
     expect(ProviderUpdateParams.fromJson(context.parametersOf(MethodName.ProviderUpdate)).serverAddress).toBe("https://models.example.com");
-    expect(store.providers().find(t => t.id === "a3")?.serverAddress).toBe("https://models.example.com");
     await Wait.until(() => expect(context.count(MethodName.ProviderCheck)).toBe(1));
+    expect(store.providers().find(t => t.id === "a3")?.serverAddress).toBe("https://models.example.com");
   });
 
   it("takes the server address only from its own field, and sends an empty one to clear it", async () => {

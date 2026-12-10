@@ -31,8 +31,10 @@ export class LocalModelFacts {
 
   private static async askAsync(address: string, id: string, signal: AbortSignal): Promise<LocalModelFacts> {
     const studio = await LocalModelFacts.readJsonAsync(`${address}${LocalResources.studioModelsPath}/${encodeURIComponent(id)}`, null, signal);
-    if (!Object.isNull(studio) && studio.hasField(LocalResources.studioTypeField))
-      return new LocalModelFacts(LocalModelFacts.studioContextOf(studio), studio.readString(LocalResources.studioTypeField) === LocalResources.studioVisionType);
+    if (!Object.isNull(studio) && studio.hasField(LocalResources.studioTypeField)) {
+      const sees = studio.readString(LocalResources.studioTypeField) === LocalResources.studioVisionType;
+      return new LocalModelFacts(LocalModelFacts.studioContextOf(studio), sees);
+    }
     const shown = await LocalModelFacts.readJsonAsync(`${address}${LocalResources.ollamaShowPath}`, JSON.stringify({ model: id }), signal);
     if (!Object.isNull(shown) && shown.hasField(LocalResources.ollamaCapabilitiesField)) {
       const running = await LocalModelFacts.readJsonAsync(`${address}${LocalResources.ollamaRunningPath}`, null, signal);
@@ -50,7 +52,8 @@ export class LocalModelFacts {
     const settings = props.readObject(LocalResources.llamaSettingsField);
     const context = settings.hasField(LocalResources.llamaContextField) ? settings.readInteger(LocalResources.llamaContextField) : null;
     const modalities = props.hasField(LocalResources.llamaModalitiesField) ? props.readObject(LocalResources.llamaModalitiesField) : null;
-    const images = !Object.isNull(modalities) && modalities.hasField(LocalResources.llamaVisionField) && modalities.readBoolean(LocalResources.llamaVisionField);
+    const images = !Object.isNull(modalities) && modalities.hasField(LocalResources.llamaVisionField)
+      && modalities.readBoolean(LocalResources.llamaVisionField);
     return new LocalModelFacts(Object.isNull(context) || context <= 0 ? null : context, images);
   }
 
@@ -74,7 +77,8 @@ export class LocalModelFacts {
   private static async readJsonAsync(url: string, body: string | null, signal: AbortSignal): Promise<JsonReader | null> {
     const timed = AbortSignal.any([signal, AbortSignal.timeout(LocalResources.probeTimeout)]);
     try {
-      const response = await fetch(url, Object.isNull(body) ? { signal: timed } : { method: LocalResources.postMethod, headers: LocalResources.jsonHeaders, body, signal: timed });
+      const response = await fetch(url, Object.isNull(body) ? { signal: timed }
+        : { method: LocalResources.postMethod, headers: LocalResources.jsonHeaders, body, signal: timed });
       return response.ok ? JsonReader.fromValue(await response.json()) : null;
     }
     catch {

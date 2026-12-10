@@ -24,6 +24,7 @@ export class LocalTurnUsage {
     this.inputTokens += promptTokens;
     this.outputTokens += completionTokens;
     const used = promptTokens + completionTokens;
-    return new ReplyUsage(this.inputTokens, this.outputTokens, null, Object.isNull(this.window) ? null : new ContextUsage(used, Math.max(this.window, used), null));
+    const context = Object.isNull(this.window) ? null : new ContextUsage(used, Math.max(this.window, used), null);
+    return new ReplyUsage(this.inputTokens, this.outputTokens, null, context);
   }
 }

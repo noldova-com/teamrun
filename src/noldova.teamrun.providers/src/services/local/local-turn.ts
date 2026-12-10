@@ -1,0 +1,220 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import "@noldova/context.core";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { ApprovalAsk, type ITurnListener, TurnDetail, type TurnRequest } from "@noldova/teamrun.core";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, type IMcpToolHost } from "@noldova/teamrun.protocol";
+
+import { ShellDialect } from "../../enums/shell-dialect.js";
+import type { LocalChatAnswer } from "../../models/local-chat-answer.js";
+import { LocalChatMessage } from "../../models/local-chat-message.js";
+import type { LocalChatTool } from "../../models/local-chat-tool.js";
+import { LocalContentPart } from "../../models/local-content-part.js";
+import { LocalHostResult } from "../../models/local-host-result.js";
+import { LocalHostTool } from "../../models/local-host-tool.js";
+import { LocalInstructions } from "../../models/local-instructions.js";
+import type { LocalToolCall } from "../../models/local-tool-call.js";
+import { LocalToolResult } from "../../models/local-tool-result.js";
+import { ShellStep } from "../../models/shell-step.js";
+import { DeltaStream } from "../delta-stream.js";
+import { FailureDescriber } from "../failure-describer.js";
+import { LocalChatStream } from "./local-chat-stream.js";
+import type { LocalModel } from "./local-model.js";
+import { LocalResources } from "./local-resources.js";
+import { LocalSession } from "./local-session.js";
+import type { LocalSources } from "./local-sources.js";
+import { LocalStepListener } from "./local-step-listener.js";
+import { LocalToolText } from "./local-tool-text.js";
+import { LocalTools } from "./local-tools.js";
+import { LocalTurnUsage } from "./local-turn-usage.js";
+
+export class LocalTurn {
+  public readonly id: string = randomUUID();
+  private readonly request: TurnRequest;
+  private readonly listener: ITurnListener;
+  private readonly signal: AbortSignal;
+  private readonly model: LocalModel;
+  private readonly address: string;
+  private readonly sees: boolean;
+  private readonly sources: LocalSources;
+  private readonly file: string;
+  private readonly thinking: boolean;
+  private readonly host: IMcpToolHost | null;
+  private readonly stream: DeltaStream;
+  private readonly usage: LocalTurnUsage;
+  private readonly history: LocalChatMessage[] = [];
+  private own: readonly LocalChatTool[] = [];
+  private tools: readonly LocalChatTool[] = [];
+  private free: ReadonlySet<string> = new Set<string>();
+  private asks: boolean = false;
+  private toolsAsText: boolean = false;
+
+  public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, address: string, sees: boolean,
+    window: number | null, sources: LocalSources, file: string) {
+    this.request = request;
+    this.listener = listener;
+    this.signal = signal;
+    this.model = model;
+    this.address = address;
+    this.sees = sees;
+    this.sources = sources;
+    this.file = file;
+    this.thinking = request.requested.effort === LocalResources.thinkingOn;
+    this.host = Object.isNull(request.tools) ? null : request.tools.host;
+    this.stream = new DeltaStream(listener, LocalResources.streamInterval);
+    this.usage = new LocalTurnUsage(window);
+  }
+
+  public async runAsync(resumed: boolean): Promise<void> {
+    await this.startAsync(resumed);
+    for (let step = 0; ; step++) {
+      if (step >= LocalResources.maxSteps) {
+        await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatTooManySteps(step), null, null));
+        return;
+      }
+      const answer = await this.answerAsync(step);
+      this.history.push(LocalChatMessage.assistant(answer.content, answer.toolCalls));
+      this.save();
+      if (answer.toolCalls.length === 0)
+        return;
+      const images: LocalContentPart[] = [];
+      for (const call of answer.toolCalls)
+        images.push(...await this.callAsync(call));
+      if (images.length > 0)
+        this.history.push(LocalChatMessage.user(LocalResources.toolImagesIntro, images));
+      this.save();
+    }
+  }
+
+  private async startAsync(resumed: boolean): Promise<void> {
+    const request = this.request;
+    if (resumed)
+      this.history.push(...LocalSession.load(this.file));
+    await this.listToolsAsync();
+    const instructions = Object.isNull(request.tools) && !Object.isNull(request.instructionsWithoutTools) ? request.instructionsWithoutTools
+      : request.instructions;
+    const split = this.history.length === 0 && !Object.isNull(instructions) ? LocalInstructions.split(instructions, request.workingDirectory) : null;
+    if (!Object.isNull(split) && split.fixed.length > 0)
+      this.history.push(LocalChatMessage.system(split.fixed));
+    const prompt = resumed || Object.isNull(request.freshPrompt) ? request.prompt : request.freshPrompt;
+    const images = this.sees ? request.attachments.filter(t => t.isImage) : [];
+    const dropped = request.attachments.length - images.length;
+    if (dropped > 0)
+      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(dropped), null, null));
+    const text = Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt);
+    this.history.push(LocalChatMessage.user(text, images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64")))));
+  }
+
+  private async listToolsAsync(): Promise<void> {
+    const request = this.request;
+    const mode = Object.isNull(request.requested.mode) ? LocalResources.askMode : request.requested.mode;
+    const readOnly = mode === LocalResources.readOnlyMode;
+    this.asks = !readOnly && mode !== LocalResources.allowAllMode;
+    if (request.isolated)
+      return;
+    this.own = LocalTools.definitions(readOnly);
+    const listed = Object.isNull(this.host) ? [] : (await this.host.listToolsAsync(this.signal)).map(t => LocalHostTool.fromJson(t));
+    const approved = Object.isNull(request.tools) ? [] : request.tools.approvedTools;
+    this.free = new Set([...approved, ...listed.filter(t => t.readOnly).map(t => t.name)]);
+    this.tools = [...this.own, ...listed.filter(t => !readOnly || t.readOnly).map(t => t.tool)];
+  }
+
+  private async answerAsync(step: number): Promise<LocalChatAnswer> {
+    let answer: LocalChatAnswer;
+    try {
+      answer = await this.sendAsync(step, this.toolsAsText, String.empty);
+    }
+    catch (error) {
+      if (this.toolsAsText || this.tools.length === 0 || !LocalToolText.isParseFailure(error))
+        throw error;
+      await this.stream.flushAsync();
+      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.toolTextNote, null, null));
+      this.toolsAsText = true;
+      answer = await this.sendAsync(step, true, LocalResources.againAttempt);
+    }
+    if (this.toolsAsText) {
+      const parsed = LocalToolText.parse(answer.content);
+      answer = answer.withCalls(parsed.text, parsed.calls);
+    }
+    await this.stream.flushAsync();
+    this.sources.noteTimings({ at: new Date().toISOString(), model: this.model.id, tools: this.tools.length, promptTokens: answer.promptTokens,
+      completionTokens: answer.completionTokens, timings: answer.timings });
+    const used = this.usage.add(answer.promptTokens, answer.completionTokens);
+    if (!Object.isNull(used))
+      await this.listener.onUsageAsync(used);
+    return answer;
+  }
+
+  private sendAsync(step: number, asText: boolean, attempt: string): Promise<LocalChatAnswer> {
+    const shown = new LocalStepListener(this.listener, this.stream, `${this.id}-text-${String(step)}${attempt}`,
+      `${this.id}-thought-${String(step)}${attempt}`, asText);
+    const messages = asText ? LocalToolText.withPrompt(this.history, this.tools) : this.history;
+    return LocalChatStream.sendAsync(this.address, this.model.remoteId, messages, asText ? [] : this.tools, shown, this.signal, this.thinking);
+  }
+
+  private async callAsync(call: LocalToolCall): Promise<readonly LocalContentPart[]> {
+    const input = call.input;
+    const reader = JsonReader.fromValue(input);
+    const itemId = `${this.id}-tool-${call.id}`;
+    const own = this.own.some(t => t.name === call.name);
+    const kind = own ? LocalTools.kindOf(call.name) : null;
+    const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
+    const command = call.name === LocalTools.runCommand ? LocalTurn.textOf(reader, LocalTools.commandField) : null;
+    const shell = Object.isNull(command) ? {} : new ShellStep(command, process.platform === "win32" ? ShellDialect.PowerShell : ShellDialect.Posix).toJson();
+    const path = LocalTurn.textOf(reader, LocalTools.pathField);
+    const target = Object.isNull(command) ? path : command;
+    const summary = target.length === 0 && Object.isNull(command) ? call.name : `${call.name}: ${target.slice(0, LocalResources.summaryLength)}`;
+    await this.listener.onDetailAsync(new TurnDetail(detailKind, summary, { tool: call.name, input, toolUseId: call.id, ...shell }, itemId));
+    const result = await this.resultAsync(call, input, own, kind, summary);
+    await this.listener.onDetailAsync(new TurnDetail(detailKind, summary,
+      { tool: call.name, input, toolUseId: call.id, ...shell, output: result.output, isError: result.isError }, itemId));
+    this.history.push(LocalChatMessage.tool(call.id, result.output));
+    return result.images;
+  }
+
+  private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null, summary: string): Promise<LocalToolResult> {
+    const offered = this.tools.some(t => t.name === call.name);
+    const askKind = !offered ? null : own ? kind : this.free.has(call.name) ? null : ApprovalKind.Tool;
+    if (this.asks && !Object.isNull(askKind) && !await this.allowedAsync(call.id, askKind, call.name, summary, input))
+      return LocalToolResult.failed(LocalResources.deniedOutput);
+    if (own)
+      return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal);
+    if (Object.isNull(this.host) || !offered)
+      return LocalToolResult.failed(LocalResources.formatNoTool(call.name));
+    try {
+      const result = LocalHostResult.fromJson(await this.host.callToolAsync(call.name, input, this.signal));
+      return new LocalToolResult(result.textFor(this.sees), result.isError, this.sees ? result.images : []);
+    }
+    catch (error) {
+      this.signal.throwIfAborted();
+      return LocalToolResult.failed(FailureDescriber.describe(error));
+    }
+  }
+
+  private async allowedAsync(id: string, kind: ApprovalKind, tool: string, summary: string, input: JsonObject): Promise<boolean> {
+    const ask = new ApprovalAsk(id, kind, tool, summary, { tool, input }, [
+      new ApprovalOption(LocalResources.allowDecision, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
+      new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)]);
+    return await this.listener.onApprovalRequested(ask, this.signal) === LocalResources.allowDecision;
+  }
+
+  private save(): void {
+    if (!this.request.isolated)
+      LocalSession.save(this.file, this.history);
+  }
+
+  private static textOf(reader: JsonReader, field: string): string {
+    if (!reader.hasField(field))
+      return String.empty;
+    const value = reader.readValue(field);
+    return Object.isString(value) ? value : String.empty;
+  }
+}

@@ -6,17 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmodSync, existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, truncateSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonObject } from "@noldova/context.json";
-import { ForkRequest, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
-import { ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings } from "@noldova/teamrun.protocol";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
+import { ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
+  from "@noldova/teamrun.protocol";
 import { LocalAdapter } from "@noldova/teamrun.providers";
 
-import { LocalChatServer, type LocalChatServerAnswer } from "../../fixtures/local-chat-server.fixture.js";
+import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import type { ILocalChatServerAnswer } from "../../interfaces/i-local-chat-server-answer.js";
+import type { ILocalTurnOptions } from "../../interfaces/i-local-turn-options.js";
 
 @TestClass
 export class LocalAdapterTests {
@@ -96,7 +99,8 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify([5, 0, 0]), JSON.stringify([0, 1, 2].map(t => turn.server.toolNames(t).length)));
     Assert.isTrue(String(turn.server.messages(1)[0]?.["content"]).startsWith("# Tools"));
     Assert.isTrue(String(turn.server.messages(2).at(-1)?.["content"]).endsWith("1\tseen"));
-    Assert.areEqual(JSON.stringify(["Reading.", "It says seen."]), JSON.stringify(turn.listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text)));
+    const texts = turn.listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text);
+    Assert.areEqual(JSON.stringify(["Reading.", "It says seen."]), JSON.stringify(texts));
     Assert.areEqual(0, turn.listener.asks.length);
   }
 
@@ -113,6 +117,48 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async compactsASessionInPlaceKeepingTheLatestWholeTurnsWithinTheBudgetAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." }, { text: "Third answer." },
+      { text: "Fourth answer." });
+    const first = await turn.runAsync({ prompt: "First question." });
+    const session = String(first.nativeSessionId);
+    await turn.runAsync({ prompt: "Second question.", resume: session });
+    await turn.runAsync({ prompt: "Third question.", resume: session });
+
+    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "Earlier work, in short.", 30),
+      new AbortController().signal);
+    const fourth = await turn.runAsync({ prompt: "Fourth question.", resume: session });
+
+    Assert.areEqual(session, fourth.nativeSessionId);
+    Assert.areEqual(JSON.stringify(["user Earlier work, in short.", "user Third question.", "assistant Third answer.", "user Fourth question."]),
+      JSON.stringify(turn.server.messages(3).map(t => `${String(t["role"])} ${String(t["content"])}`)));
+  }
+
+  @TestMethod
+  public async compactsASessionOnlyAfterTheTurnRunningOnItEndsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." }, { text: "Third answer." });
+    const first = await turn.runAsync({ prompt: "First question." });
+    const session = String(first.nativeSessionId);
+
+    const second = turn.runAsync({ prompt: "Second question.", resume: session });
+    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "Earlier work, in short.", 0),
+      new AbortController().signal);
+    await second;
+    await turn.runAsync({ prompt: "Third question.", resume: session });
+
+    Assert.areEqual(JSON.stringify(["user Earlier work, in short.", "user Third question."]),
+      JSON.stringify(turn.server.messages(2).map(t => `${String(t["role"])} ${String(t["content"])}`)));
+  }
+
+  @TestMethod
+  public async refusesToCompactASessionItDoesNotHaveAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+
+    await Assert.throwsAsync(() => turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, "no-such-session", turn.directory.path,
+      "Earlier work, in short.", 0), new AbortController().signal), Error);
+  }
+
+  @TestMethod
   public async asksBeforeATeamRunToolThatChangesThingsButNotBeforeAReadOnlyOrApprovedOneAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({
       calls: [{ name: "teamrun_read", arguments: {} }, { name: "teamrun_send", arguments: { text: "hi" } }, { name: "teamrun_rename", arguments: {} }]
@@ -125,6 +171,19 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify([[ApprovalKind.Tool, "teamrun_send"]]), JSON.stringify(turn.listener.asks.map(t => [t.kind, t.nativeKind])));
     Assert.areEqual("teamrun_read,teamrun_send,teamrun_rename", host.calls.join(","));
     Assert.areEqual("teamrun_send ran", turn.server.messages(1).find(t => t["tool_call_id"] === "call-1-1")?.["content"]);
+  }
+
+  @TestMethod
+  public async answersAnIsolatedTurnInOneCompletionWithoutToolsOrASavedSessionAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "A summary." });
+    const host = new LocalToolHost();
+
+    const result = await turn.runAsync({ isolated: true, tools: new TurnTools(host, []) });
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(1, turn.server.bodies.length);
+    Assert.areEqual(0, turn.server.toolNames(0).length);
+    Assert.isFalse(existsSync(join(turn.models.path, "local-sessions", `${String(result.nativeSessionId)}.json`)));
   }
 
   @TestMethod
@@ -280,7 +339,8 @@ export class LocalAdapterTests {
     const unknown = LocalAdapterTests.lastUsage(turn);
 
     Assert.areEqual(JSON.stringify([[10, 5, 15, 32768], [20, 10, 15, 32768]]),
-      JSON.stringify(served.map(t => [t["inputTokens"], t["outputTokens"], LocalAdapterTests.contextOf(t, "usedTokens"), LocalAdapterTests.contextOf(t, "windowTokens")])));
+      JSON.stringify(served.map(t => [t["inputTokens"], t["outputTokens"], LocalAdapterTests.contextOf(t, "usedTokens"),
+        LocalAdapterTests.contextOf(t, "windowTokens")])));
     Assert.areEqual(20000, LocalAdapterTests.contextOf(chosen, "windowTokens"));
     Assert.isNull(unknown["context"]);
   }
@@ -314,7 +374,8 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Forked answer." });
 
     const first = await turn.runAsync({ prompt: "First question." });
-    const fork = await turn.adapter.forkSession(new ForkRequest(null, turn.directory.path, first.nativeSessionId ?? "", "last", new RequestedSettings("local", null, null)));
+    const fork = await turn.adapter.forkSession(new ForkRequest(null, turn.directory.path, first.nativeSessionId ?? "", "last",
+      new RequestedSettings("local", null, null)));
     await turn.runAsync({ prompt: "Forked question.", resume: fork.nativeSessionId });
 
     Assert.areNotEqual(first.nativeSessionId, fork.nativeSessionId);
@@ -333,39 +394,36 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async failsTheTurnOfADownloadedModelWhenLlamaServerCannotStartAsync(): Promise<void> {
-    await using turn = await LocalTurn.startAsync();
-    const server = LocalAdapterTests.download(turn);
-    mkdirSync(dirname(server), { recursive: true });
-    writeFileSync(server, "not a program");
-
-    const result = await turn.runAsync({ managed: true });
-
-    Assert.areEqual("PROBE-A", String(result.error));
-  }
-
-  @TestMethod
-  public async probeExecutableAsync(): Promise<void> {
-    await using turn = await LocalTurn.startAsync();
-    const server = LocalAdapterTests.download(turn);
-    mkdirSync(dirname(server), { recursive: true });
-    writeFileSync(server, "not a program");
-    chmodSync(server, 0o755);
-
-    const result = await turn.runAsync({ managed: true });
-
-    Assert.areEqual("PROBE-B", String(result.error));
-  }
-
-  @TestMethod
-  public async probeDirectoryAsync(): Promise<void> {
+  public async failsTheTurnOfADownloadedModelWhenItsLlamaServerIsAFolderAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync();
     const server = LocalAdapterTests.download(turn);
     mkdirSync(server, { recursive: true });
 
     const result = await turn.runAsync({ managed: true });
 
-    Assert.areEqual("PROBE-C", String(result.error));
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.isTrue(String(result.error).startsWith(`llama-server couldn't start: spawn ${server} E`));
+  }
+
+  @TestMethod
+  public async failsTheTurnOfADownloadedModelWhenItsLlamaServerCannotRunAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const server = LocalAdapterTests.download(turn);
+    mkdirSync(dirname(server), { recursive: true });
+    writeFileSync(server, "not a program");
+    chmodSync(server, 0o755);
+    const held = openSync(server, "r+");
+
+    let result: TurnResult;
+    try {
+      result = await turn.runAsync({ managed: true });
+    }
+    finally {
+      closeSync(held);
+    }
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.isTrue(/^llama-server couldn't start: spawn [A-Z]+$/u.test(String(result.error)), String(result.error));
   }
 
   private static async describeAsync(turn: LocalTurn): Promise<unknown> {
@@ -384,9 +442,9 @@ export class LocalAdapterTests {
     return usage.toJson();
   }
 
-  private static contextOf(usage: JsonObject, field: string): unknown {
-    const context = usage["context"];
-    return Object.isNullOrUndefined(context) || typeof context !== "object" || Array.isArray(context) ? null : context[field];
+  private static contextOf(usage: JsonObject, field: string): number | null {
+    const context = JsonReader.fromValue(usage).readNullableObject("context");
+    return Object.isNull(context) ? null : context.readInteger(field);
   }
 
   private static gguf(architecture: string, contextLength: number): Buffer {
@@ -448,19 +506,6 @@ class LocalToolHost implements IMcpToolHost {
   }
 }
 
-interface LocalTurnOptions {
-  readonly mode?: string | null;
-  readonly prompt?: string;
-  readonly resume?: string | null;
-  readonly tools?: TurnTools;
-  readonly attachments?: readonly MessageAttachment[];
-  readonly instructions?: string;
-  readonly effort?: string;
-  readonly managed?: boolean;
-  readonly address?: string;
-  readonly contextWindow?: number;
-}
-
 class LocalTurn implements AsyncDisposable {
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
   public readonly models: TemporaryDirectory = new TemporaryDirectory();
@@ -482,7 +527,7 @@ class LocalTurn implements AsyncDisposable {
     return this.providerAt(null);
   }
 
-  public static async startAsync(...answers: readonly LocalChatServerAnswer[]): Promise<LocalTurn> {
+  public static async startAsync(...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers));
   }
 
@@ -490,18 +535,19 @@ class LocalTurn implements AsyncDisposable {
     this.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: true } });
   }
 
-  public runAsync(options: LocalTurnOptions): Promise<TurnResult> {
+  public runAsync(options: ILocalTurnOptions): Promise<TurnResult> {
     const requested = new RequestedSettings("local", null, options.effort ?? null, null, Object.isUndefined(options.mode) ? "ask" : options.mode, false,
       Object.isUndefined(options.contextWindow) ? null : options.contextWindow);
     const provider = options.managed === true ? this.managedProvider : Object.isUndefined(options.address) ? this.provider : this.providerAt(options.address);
     const request = new TurnRequest(provider, this.directory.path, options.prompt ?? "Go.", requested,
       options.resume ?? null, options.attachments ?? [],
-      options.instructions ?? null, null, {}, false, options.tools ?? null);
+      options.instructions ?? null, null, {}, false, options.tools ?? null, [], null, undefined, SharedMcpValues.none, null, options.isolated === true);
     return this.adapter.runTurn(request, this.listener, new AbortController().signal);
   }
 
   public providerAt(address: string | null): Provider {
-    return new Provider("p1", "local", "Fake", this.models.path, AuthStatus.LoggedIn, null, null, null, null, "2026-12-10T00:00:00Z", true, false, null, address);
+    return new Provider("p1", "local", "Fake", this.models.path, AuthStatus.LoggedIn, null, null, null, null, "2026-12-10T00:00:00Z", true, false, null,
+      address);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {
