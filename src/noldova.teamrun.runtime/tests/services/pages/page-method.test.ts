@@ -49,7 +49,7 @@ export class PageMethodTests {
   }
 
   @TestMethod
-  public async opensACanvasAtItsStagesAddressWithItsVersionsNewestFirstAndGivesItsOwnCanvasViewsTheOrigins(): Promise<void> {
+  public async opensACanvasAtItsStagesAddressWithItsVersionsNewestFirstItsStagesSizeAndFramesAndGivesItsViewsTheOrigins(): Promise<void> {
     using harness = new PagesHarness();
     harness.file("a.html", "<p>a</p>");
     const canvas = (await harness.callAsync("teamrun_canvas_create", { title: "Options" })).readObject("canvas").readString("id");
@@ -67,6 +67,10 @@ export class PageMethodTests {
       Assert.areEqual(`${canvas},2,1`, [view.page.id, view.version, kept.version].join(","));
       Assert.isTrue(view.address.startsWith(`${origin}/canvases/${canvas}?k=`));
       Assert.areEqual(`${view.address}&v=1`, kept.address);
+      const frames = view.frames
+        .map(t => `${t.title}@${String(t.x)},${String(t.y)} ${String(t.width)}x${String(t.height)} ${t.anchor.replace(t.artboardId, "id")}`);
+      Assert.areEqual("1376x920 A@48,48 1280x824 artboard-id", [`${String(view.width)}x${String(view.height)}`, ...frames].join(" "));
+      Assert.areEqual("96x96 0", `${String(kept.width)}x${String(kept.height)} ${String(kept.frames.length)}`);
       Assert.areEqual(`v1:${allowed};v3:${allowed};v1:${allowed};v1:${allowed}`, serving.allowed.map(t => `${t.viewId}:${t.origins.join(",")}`).join(";"));
     }
     finally {
