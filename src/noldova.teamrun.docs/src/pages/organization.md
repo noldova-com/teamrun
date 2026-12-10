@@ -82,7 +82,9 @@ Choose **Cards show** in the header to choose the fields for every card, under *
   Only providers that report plan usage show it; see [What each provider can do](provider-features.md).
 - **Last message:** the start of its latest finished reply.
 - **Model and effort**, by the provider's own ids, such as `gpt-5.5 · high`.
-- **Git branch**, **Pull requests**, **Documents** and **Artifacts** of the folders it works in.
+- **Git branch** of the folder it works in, and **Pull requests** of the folders it works in.
+- **Documents:** the names of the Markdown and text files (`.md`, `.markdown` and `.txt`) its finished replies changed and left in place, newest first, up to 20, or **None**.
+- **Artifacts:** the pages and canvases it edited, such as `Canvas: Pricing`, or **No artifacts yet**; see [Tools teammates use](tools.md#teamruns-own-tools).
 
 To choose for one card only, open that card's own menu (its tune button) and tick its fields under, for example, **Builder's card shows**.
 A card's own choice wins over the header's; **Use what every card shows** goes back, and **Clear every card's own choice**, in the header's menu, does it for every card.
