@@ -64,7 +64,6 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - The part gives every message's Markdown, a reply's and the person's own, and the wake and sub-agent texts, the link references the Git module's hosting modules provide for the chat's folder, through `GitLinkReferences.of` from `@noldova/git.window` (`ChatLinkReferences`).
   So a link to an item on GitHub or Azure DevOps looks the same whoever wrote it, and the message's text stays as typed, so the composer, an edit and Copy keep the plain URL.
   The hosting modules read, sign in and draw the items; with no hosting module running, links stay plain.
-  A chat with no folder of its own or project folder gets no references, so its links stay plain.
   The module manifest names `git-github` and `git-azure-devops` as optional dependencies.
 - It is built and tested in the Angular project in `src/`, the root's npm workspace, which installs those versions from the root's `package-lock.json`.
 - The app's window entry, `app/src/noldova.teamrun.window.app/src/main.ts`, gives the window the kit's code highlighting worker through Noldova Desktop's `providers`, started from `app/src/noldova.teamrun.window.app/src/code-highlighting.worker.ts`, which Angular's build bundles only from the app's own code.

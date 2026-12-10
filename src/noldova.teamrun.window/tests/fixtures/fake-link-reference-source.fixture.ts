@@ -6,19 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Signal, signal } from "@angular/core";
+import { type Signal, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type ILinkReferenceSource, type LinkReference, LinkReferenceMatch } from "@noldova/ui.components.angular";
 
 export class FakeLinkReferenceSource implements ILinkReferenceSource {
-  private readonly references: ReadonlyMap<string, Signal<LinkReference | null>>;
+  private readonly references: ReadonlyMap<string, WritableSignal<LinkReference | null>>;
   private readonly marks: ReadonlyMap<string, string>;
 
   public constructor(references: ReadonlyMap<string, LinkReference> = new Map(), marks: ReadonlyMap<string, string> = new Map()) {
-    const found = new Map<string, Signal<LinkReference | null>>();
+    const found = new Map<string, WritableSignal<LinkReference | null>>();
     for (const [url, reference] of references)
-      found.set(url, signal<LinkReference | null>(reference).asReadonly());
+      found.set(url, signal<LinkReference | null>(reference));
     this.references = found;
     this.marks = marks;
   }
@@ -30,7 +30,11 @@ export class FakeLinkReferenceSource implements ILinkReferenceSource {
 
   public find(url: string): Signal<LinkReference | null> | null {
     const found = this.references.get(url);
-    return Object.isUndefined(found) ? null : found;
+    return Object.isUndefined(found) ? null : found.asReadonly();
+  }
+
+  public fail(url: string): void {
+    this.references.get(url)?.set(null);
   }
 
   public findText(text: string): readonly LinkReferenceMatch[] {

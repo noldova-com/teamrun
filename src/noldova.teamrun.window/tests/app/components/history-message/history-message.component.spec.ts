@@ -72,8 +72,8 @@ import {
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 import { TerminalRunBusy, TerminalRunEnd, TerminalRunNotTypedException, TerminalRunOutcome, TerminalShellKind } from "@noldova/terminal.window";
-import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkReference, LinkReferenceImage, MessageComponent, ShellRun, ThemeMode,
-  TooltipDirective } from "@noldova/ui.components.angular";
+import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceState,
+  MessageComponent, ShellRun, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -6164,11 +6164,12 @@ describe("HistoryMessageComponent", () => {
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==");
     const replyText = `It closes ${pullUrl} and [the README issue](${issueUrl}), as https://example.com/a says.`;
     const chipTexts = ["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"];
+    const open = new LinkReferenceState("Open", new LinkReferenceColor("#1A7F37", "#1A7F3724"), new LinkReferenceColor("#3FB950", "#3FB9502E"));
     const known = new Map([
       [pullUrl, new LinkReference("octocat/hello-world#42", "Pull request", icon,
-        { title: "Fix the greeting", location: "octocat/hello-world #42", itemHref: pullUrl, locationHref: repositoryUrl })],
+        { state: open, title: "Fix the greeting", location: "octocat/hello-world #42", itemHref: pullUrl, locationHref: repositoryUrl })],
       [issueUrl, new LinkReference("octocat/hello-world#7", "Issue", icon,
-        { title: "Add a README", location: "octocat/hello-world #7", itemHref: issueUrl, locationHref: repositoryUrl })]
+        { state: open, title: "Add a README", location: "octocat/hello-world #7", itemHref: issueUrl, locationHref: repositoryUrl })]
     ]);
     const marks = new Map([["octocat/hello-world#42", pullUrl], ["octocat/hello-world#7", issueUrl]]);
     const reply = (text: string = replyText): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, text)]);
@@ -6177,11 +6178,13 @@ describe("HistoryMessageComponent", () => {
     const chips = (): HTMLAnchorElement[] => [...element().querySelectorAll<HTMLAnchorElement>("a.nol-link-reference-chip")];
     const plainLinks = (): string[] => [...element().querySelectorAll("a.nol-markdown-link:not(.nol-link-reference-chip)")].map(t => Required.of(t.textContent).trim());
     const card = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-link-reference-card");
+    let source: FakeLinkReferenceSource;
     let references: FakeGitLinkReferences;
     let withdraw: () => void;
 
     beforeEach(async () => {
-      references = new FakeGitLinkReferences(new FakeLinkReferenceSource(known, marks));
+      source = new FakeLinkReferenceSource(known, marks);
+      references = new FakeGitLinkReferences(source);
       withdraw = GitLinkReferences.provide(references);
       await Wait.until(() => expect(store().folderOf("c1")).toBe(SampleData.project.rootPath));
     });
@@ -6209,6 +6212,24 @@ describe("HistoryMessageComponent", () => {
 
       await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
       expect([chips(), references.folders]).toEqual([[], []]);
+    });
+
+    it("leaves every link plain when no hosting module gives link references", async () => {
+      withdraw();
+      render(reply());
+
+      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
+      expect(chips()).toEqual([]);
+    });
+
+    it("turns a chip back into the link as written when its read fails", async () => {
+      render(reply());
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+
+      source.fail(pullUrl);
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual([chipTexts[1]]));
+      expect(plainLinks()).toEqual([pullUrl, "https://example.com/a"]);
     });
 
     it("leaves every link plain when the chat's link references know none of them", async () => {
@@ -6298,7 +6319,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
       const parts = async (): Promise<HTMLAnchorElement[]> => {
         Required.of(chips()[0]).dispatchEvent(new PointerEvent("pointerenter"));
-        await Wait.until(() => expect(Required.of(card()).querySelector(".nol-link-reference-card-title a")).not.toBeNull(), MarkdownWait.coldImport);
+        await Wait.until(() => expect(card()?.querySelector(".nol-link-reference-card-title a") ?? null).not.toBeNull(), MarkdownWait.coldImport);
         return [...Required.of(card()).querySelectorAll<HTMLAnchorElement>("a.nol-link-reference-card-link")];
       };
       const pages = (await parts()).map(t => t.getAttribute("href"));
