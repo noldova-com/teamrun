@@ -4300,11 +4300,15 @@ describe("HistoryMessageComponent", () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [...listed, partial]));
     await frames(() => !Object.isNull(note()));
     const partialShown = [element().querySelectorAll("nol-teamrun-image-preview").length, note()?.textContent?.trim()];
+    const one = [Required.of(listed[0]), detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png", { toolUseId: "t1", isError: false }), partial];
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, one));
+    await frames(() => note()?.textContent?.trim() === Resources.formatUnconfirmedImages(1));
+    const oneShown = note()?.textContent?.trim();
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, listed));
     await frames(() => Object.isNull(note()));
 
-    expect([...partialShown, element().querySelectorAll("nol-teamrun-image-preview").length, note(), context.count(MethodName.WrittenImageRead)])
-      .toEqual([0, Resources.formatUnconfirmedImages(2), 0, null, 0]);
+    expect([...partialShown, oneShown, element().querySelectorAll("nol-teamrun-image-preview").length, note(), context.count(MethodName.WrittenImageRead)])
+      .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
   });
 
   it("keeps out a reply's written images when no project is open", async () => {

@@ -897,8 +897,11 @@ export class ReplyRunTests {
     utimesSync(join(folder, "shots", "old.png"), old, old);
     const conversation = await host.createConversationAsync(project);
     host.checkpoints.captureError = new Error("The folder couldn't be read.");
-    const listing = ["old.png", "new.png"].map(t => join(folder, "shots", t)).join("\n");
+    const listing = ["old.png", "new.png", "gone.png"].map(t => join(folder, "shots", t)).join("\n");
     host.adapter.steps = [
+      new TurnDetail(DetailKind.Command, "Write", { tool: "Write", input: { file_path: join(folder, "shots", "drawn.png"), content: "x" }, toolUseId: "use-write" },
+        "claude-write"),
+      () => writeFileSync(join(folder, "shots", "drawn.png"), "x"),
       new TurnDetail(DetailKind.Command, "Bash", { tool: "Bash", input: { command: "cp ~/shot.png shots/new.png && ls shots" }, toolUseId: "use-cp",
         writes: ["shots/new.png"], unnamedWrites: [] }, "claude-cp"),
       () => writeFileSync(join(folder, "shots", "new.png"), "this reply"),
@@ -908,7 +911,7 @@ export class ReplyRunTests {
     const reply = await ReplyRunTests.send(host, conversation.id);
     const reader = new WrittenImageReader();
 
-    Assert.areEqual(`${join(folder, "shots", "new.png")}|${join(folder, "shots", "old.png")}`,
+    Assert.areEqual(`${["drawn.png", "new.png"].map(t => join(folder, "shots", t)).join(",")}|${["old.png", "gone.png"].map(t => join(folder, "shots", t)).join(",")}`,
       `${reader.pathsOf(reply, folder).join(",")}|${reader.unconfirmedPathsOf(reply, folder).join(",")}`);
     Assert.isTrue(reply.details.some(t => t.text === Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason)));
   }
