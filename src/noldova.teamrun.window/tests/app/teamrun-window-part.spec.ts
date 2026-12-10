@@ -30,11 +30,13 @@ import { PagesViewComponent } from "../../src/app/components/pages/pages-view/pa
 import { ChangesViewComponent } from "../../src/app/components/changes-view/changes-view.component";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { AbilitiesPageComponent } from "../../src/app/components/abilities-page/abilities-page.component";
+import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
 import { AbilitySettingsRows } from "../../src/app/services/ability-settings-rows";
 import { ConversationPlaceholderComponent } from "../../src/app/components/conversation-placeholder/conversation-placeholder.component";
 import { ImageDocumentComponent } from "../../src/app/components/image-document/image-document.component";
 import { ComputerUseGrantsViewComponent } from "../../src/app/components/computer-use-grants-view/computer-use-grants-view.component";
 import { OutsideConnectionViewComponent } from "../../src/app/components/outside-connection-view/outside-connection-view.component";
+import { CanvasDocumentComponent } from "../../src/app/components/pages/canvas-document/canvas-document.component";
 import { PageDocumentComponent } from "../../src/app/components/pages/page-document/page-document.component";
 import { McpServersViewComponent } from "../../src/app/components/mcp-servers-view/mcp-servers-view.component";
 import { PlanViewComponent } from "../../src/app/components/plan-view/plan-view.component";
@@ -519,10 +521,12 @@ describe("TeamRun's window part", () => {
 
     expect(context.documents.map(t => [t.name, t.padding])).toEqual([["teamrun.conversation", ContentPadding.None], ["teamrun.image", ContentPadding.None],
       ["teamrun.organization", ContentPadding.None], ["teamrun.teammates", ContentPadding.None], ["teamrun.providers", ContentPadding.None], ["teamrun.mcpServers", ContentPadding.None],
-      ["teamrun.computerUseGrants", ContentPadding.None], ["teamrun.outsideConnection", ContentPadding.None], ["teamrun.page", ContentPadding.None]]);
+      ["teamrun.computerUseGrants", ContentPadding.None], ["teamrun.outsideConnection", ContentPadding.None], ["teamrun.page", ContentPadding.None],
+      ["teamrun.canvas", ContentPadding.None]]);
     expect(await Promise.all(context.documents.map(t => t.loadComponent())))
       .toEqual([ConversationComponent, ImageDocumentComponent, OrganizationViewComponent, TeammatesViewComponent,
-      ProvidersViewComponent, McpServersViewComponent, ComputerUseGrantsViewComponent, OutsideConnectionViewComponent, PageDocumentComponent]);
+      ProvidersViewComponent, McpServersViewComponent, ComputerUseGrantsViewComponent, OutsideConnectionViewComponent, PageDocumentComponent,
+      CanvasDocumentComponent]);
   });
 
   it("registers its placeholder without padding, which loads the text asking to choose or create a chat while none is open", async () => {
@@ -540,8 +544,9 @@ describe("TeamRun's window part", () => {
 
     await part.activateAsync(context);
 
-    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities"]);
+    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities", "teamrun.apiKeys"]);
     await expect(context.settingsPages[0]?.loadComponent()).resolves.toBe(AbilitiesPageComponent);
+    await expect(context.settingsPages[1]?.loadComponent()).resolves.toBe(ApiKeysPageComponent);
     expect([[...context.settingsRows.keys()], AbilitySettingsRows.of(context) === null]).toEqual([["teamrun.abilities"], false]);
     await part.deactivateAsync();
     expect(AbilitySettingsRows.of(context)).toBeNull();

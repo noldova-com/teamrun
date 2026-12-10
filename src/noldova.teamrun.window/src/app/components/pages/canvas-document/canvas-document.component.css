@@ -1,0 +1,61 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  background: var(--nol-panel);
+}
+
+.nol-teamrun-canvas-area {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.nol-teamrun-canvas-view {
+  position: absolute;
+  inset: 0;
+}
+
+.nol-teamrun-canvas-state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-content: center;
+  justify-items: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 1.875rem;
+  text-align: center;
+}
+
+.nol-teamrun-canvas-state-glyph {
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--nol-text-muted);
+  font-size: 2.5rem;
+}
+
+.nol-teamrun-canvas-state-heading {
+  margin: 0;
+  color: var(--nol-text-strong);
+  font-size: var(--nol-text-title);
+  font-weight: var(--nol-weight-emphasis);
+  overflow-wrap: anywhere;
+}
+
+.nol-teamrun-canvas-state-detail {
+  max-width: 26.25rem;
+  margin: 0;
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}

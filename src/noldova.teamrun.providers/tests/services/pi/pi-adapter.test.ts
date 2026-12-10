@@ -946,6 +946,18 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async takesTeamRunsToolsAddressAndTokenOutOfPisEnvironmentOnceRegisteredAndKeepsTheSenderTokenForItsShell(): Promise<void> {
+    const registered: unknown[] = [];
+
+    const left = await PiAdapterTests.loadExtensionAsync({ TEAMRUN_PI_TOOLS_URL: "http://127.0.0.1:4711/mcp", TEAMRUN_PI_TOOLS_TOKEN: "token-1",
+      TEAMRUN_SENDER_TOKEN: "sender-1" }, { on: () => undefined, registerMcpServer: (name: string, config: unknown) => registered.push([name, config]) });
+
+    Assert.areEqual(JSON.stringify([["TEAMRUN_SENDER_TOKEN"],
+      [["teamrun", { url: "http://127.0.0.1:4711/mcp", exposure: "direct", headers: { authorization: "Bearer token-1" } }]]]),
+      JSON.stringify([left, registered]));
+  }
+
+  @TestMethod
   public async keepsItsToolCallGateAndTheOtherServersWhenPiRefusesARegistration(): Promise<void> {
     const events: string[] = [];
     const tried: string[] = [];
@@ -961,7 +973,7 @@ export class PiAdapterTests {
     Assert.areEqual(JSON.stringify([["tool_call"], ["teamrun", "my-api", "my_api", "docs"]]), JSON.stringify([events, tried]));
   }
 
-  private static async loadExtensionAsync(environment: Readonly<Record<string, string>>, pi: object): Promise<void> {
+  private static async loadExtensionAsync(environment: Readonly<Record<string, string>>, pi: object): Promise<readonly string[]> {
     const names = Object.keys(environment);
     const saved = names.map(t => process.env[t]);
     Object.assign(process.env, environment);
@@ -970,6 +982,7 @@ export class PiAdapterTests {
       if (typeof extension.default !== "function")
         throw new Error("The extension exports no function.");
       extension.default(pi);
+      return names.filter(t => !Object.isUndefined(process.env[t]));
     }
     finally {
       names.forEach((name, index) => {
