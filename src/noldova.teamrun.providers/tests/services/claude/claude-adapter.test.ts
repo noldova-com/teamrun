@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, truncateSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { createRequire } from "node:module";
@@ -23,8 +24,9 @@ import {
 } from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings,
   Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, NodeProcessStarter, ProcessCommand, ProcessTerminator,
-  ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, ToolsUnavailableException } from "@noldova/teamrun.providers";
+import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand,
+  ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
+  ToolsUnavailableException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -51,6 +53,7 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
 import { WaitForInputStep } from "../../fixtures/wait-for-input-step.fixture.js";
 import { WaitForInterruptStep } from "../../fixtures/wait-for-interrupt-step.fixture.js";
+import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
 
 @TestClass
 export class ClaudeAdapterTests {
@@ -4569,18 +4572,21 @@ export class ClaudeAdapterTests {
     writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: personal }));
     const environment = { ...process.env, CLAUDE_CODE_USE_VERTEX: "1", ANTHROPIC_VERTEX_PROJECT_ID: "vertex-marker", AWS_BEARER_TOKEN_BEDROCK: "bedrock-marker",
       ANTHROPIC_FOUNDRY_API_KEY: "foundry-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+    const processes: StartedProcess[] = [];
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
-      new AgentSdkQueryFactory(new NodeProcessStarter(new ProcessTerminator(process.platform))), host.runner, host.versionReader, host.timings);
+      new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings);
     const request = host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768);
 
     const result = await adapter.runTurn(request, new RecordingTurnListener(), AbortSignal.timeout(90_000));
     await adapter.shutdown();
+    await Promise.all(processes.filter(t => !t.hasExited).map(t => once(t, Resources.exitEvent)));
 
     const sent = JSON.stringify(server.headers);
     Assert.isTrue(server.urls.some(t => t.startsWith("/v1/messages")), `${result.outcome} ${String(result.error)} ${JSON.stringify(server.urls)}`);
     Assert.areEqual(0, elsewhere.urls.length);
     Assert.isFalse(sent.includes("marker"), sent);
-    Assert.isTrue(server.headers.every(t => t.authorization === "Bearer local"), sent);
+    Assert.isFalse(sent.includes("x-api-key"), sent);
+    Assert.isTrue(server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/")).every(t => t.authorization === "Bearer local"), sent);
   }
 
   @TestMethod
