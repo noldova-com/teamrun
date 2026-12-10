@@ -121,6 +121,7 @@ It shows:
 - for a module's request, when it expires: five minutes after it was asked.
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
+A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 
