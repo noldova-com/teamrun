@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { TailOutput } from "../models/tail-output.js";
 import type { StartedProcess } from "../services/process/started-process.js";
 import type { IAcpTerminalExit } from "./i-acp-terminal-exit.js";
 
@@ -14,10 +15,8 @@ export interface IAcpTerminal {
   readonly process: StartedProcess;
   readonly launched: number;
   startedBy: number | null;
-  readonly limit: number;
   readonly exited: Promise<IAcpTerminalExit>;
-  output: string;
-  truncated: boolean;
+  readonly output: TailOutput;
   exit: IAcpTerminalExit | null;
   isTask: boolean;
   stopping: boolean;

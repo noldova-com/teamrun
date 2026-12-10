@@ -15,6 +15,7 @@ export class QuestionAsk {
   public readonly providerRequestId: string;
   public readonly nativeKind: string;
   public readonly questions: readonly ApprovalQuestion[];
+  public readonly summary: string;
   public readonly subAgent: string | null;
 
   public constructor(providerRequestId: string, nativeKind: string, questions: readonly ApprovalQuestion[], subAgent: string | null = null) {
@@ -25,6 +26,7 @@ export class QuestionAsk {
     this.providerRequestId = providerRequestId;
     this.nativeKind = nativeKind;
     this.questions = [...questions];
+    this.summary = questions[0].text;
     this.subAgent = subAgent;
   }
 }

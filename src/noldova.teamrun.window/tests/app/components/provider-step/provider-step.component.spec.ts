@@ -14,6 +14,7 @@ import {
   ProviderKind,
   ProviderKindInstallation,
   ProviderKindInstallState,
+  ProviderKindParams,
   ProviderProfile,
   SignInLinkPayload
 } from "@noldova/teamrun.protocol";
@@ -174,11 +175,69 @@ describe("ProviderStepComponent", () => {
     expect(part.labels).toEqual([]);
   });
 
-  it("offers nothing for a signed-out provider with no tool path whose type isn't installed", async () => {
+  it("offers Install, named for the provider, as the primary action for a provider with no tool path whose type isn't installed", async () => {
     part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "grok", true, null), ProviderStepPart.grok, true,
+      [new ProviderKindInstallation("grok", ProviderKindInstallState.NotInstalled)]);
+    const button = part.one(".nol-teamrun-step-install");
+
+    expect([part.labels, button.getAttribute("aria-label"), button.getAttribute("aria-busy"),
+      [...button.classList].some(t => /^nol-button-(outlined|secondary|text)$/u.test(t))])
+      .toEqual([[Resources.installLabel], Resources.formatKindAction(Resources.installLabel, "Desk"), null, false]);
+  });
+
+  it("holds Install busy while its type installs", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "grok", true, null), ProviderStepPart.grok, true,
+      [new ProviderKindInstallation("grok", ProviderKindInstallState.Installing, null, 420, 1000)]);
+
+    expect([part.labels, part.one(".nol-teamrun-step-install").getAttribute("aria-busy")]).toEqual([[Resources.installLabel], "true"]);
+  });
+
+  it("offers Sign in, not Install, for a provider that runs a chosen tool while its type isn't installed", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut), ProviderStepPart.grok, true,
+      [new ProviderKindInstallation("grok", ProviderKindInstallState.NotInstalled)]);
+
+    expect(part.labels).toEqual([Resources.signInLabel]);
+  });
+
+  it("offers nothing for a turned-off provider whose type isn't installed", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "grok", false, null), ProviderStepPart.grok, true,
       [new ProviderKindInstallation("grok", ProviderKindInstallState.NotInstalled)]);
 
     expect(part.labels).toEqual([]);
+  });
+
+  it("offers nothing for a provider with no tool path whose type can't be installed here", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "grok", true, null), ProviderStepPart.grok, true,
+      [new ProviderKindInstallation("grok", ProviderKindInstallState.Unavailable, "Installing Grok needs unzip.")]);
+
+    expect(part.labels).toEqual([]);
+  });
+
+  it("installs the type from Install, checks the provider once it's installed and offers Sign in in its place", async () => {
+    const install = new DeferredResponse();
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "grok", true, null), ProviderStepPart.grok, true,
+      [new ProviderKindInstallation("grok", ProviderKindInstallState.NotInstalled)]);
+    part.context.answer(MethodName.ProviderKindInstall, () => install.promise);
+
+    part.one(".nol-teamrun-step-install").click();
+    await Wait.until(() => expect(part.context.count(MethodName.ProviderKindInstall)).toBe(1));
+    const checked = part.context.count(MethodName.ProviderCheck);
+    install.resolve(new ProviderKindInstallation("grok", ProviderKindInstallState.Installed).toJson());
+    await Wait.until(() => expect(part.labels).toEqual([Resources.signInLabel]));
+
+    expect([ProviderKindParams.fromJson(part.context.parametersOf(MethodName.ProviderKindInstall)).kind, checked, part.context.count(MethodName.ProviderCheck),
+      ProviderIdParams.fromJson(part.context.parametersOf(MethodName.ProviderCheck)).providerId, part.reports]).toEqual(["grok", 0, 1, "a1", []]);
+  });
+
+  it("keeps Install and reports why when the type's install fails, checking nothing", async () => {
+    part = await ProviderStepPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedOut, null, "grok", true, null), ProviderStepPart.grok, true,
+      [new ProviderKindInstallation("grok", ProviderKindInstallState.NotInstalled)]);
+    part.context.fail(MethodName.ProviderKindInstall, "The download stopped: the connection closed.");
+
+    part.one(".nol-teamrun-step-install").click();
+    await Wait.until(() => expect(part.reports).toEqual(["The download stopped: the connection closed."]));
+
+    expect([part.labels, part.context.count(MethodName.ProviderCheck)]).toEqual([[Resources.installLabel], 0]);
   });
 
   it("holds Sign in while another action runs and lets it go once that action ends", async () => {

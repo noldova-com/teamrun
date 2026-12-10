@@ -134,6 +134,7 @@ export { TeammateCommand } from "../models/teammate-command.js";
 export { ConversationTitle } from "../models/conversation-title.js";
 export { TitleLanguage } from "../models/title-language.js";
 export { TitleModel } from "../models/title-model.js";
+export { SummaryPrompt } from "../models/summary-prompt.js";
 export { ToolCallImage } from "../models/tool-call-image.js";
 export { ToolCallPermission } from "../models/tool-call-permission.js";
 export { ToolCallRecord } from "../models/tool-call-record.js";
