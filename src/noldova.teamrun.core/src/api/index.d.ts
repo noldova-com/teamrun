@@ -5014,7 +5014,7 @@ export declare class Resources {
   public static readonly organizationRoleTeammateIdField: string;
   /** The field of a teammate's organization place for its manager: `manager`. */
   public static readonly managerField: string;
-  /** The field of a teammate's organization place for the units it is in or leads: `units`. */
+  /** The field of a teammate's organization place for the units it is in, leads or has under it: `units`. */
   public static readonly unitsField: string;
   /** The field of a teammate's organization place for its direct reports: `reports`. */
   public static readonly reportsField: string;
@@ -5022,6 +5022,18 @@ export declare class Resources {
   public static readonly chatsField: string;
   /** The field of a unit in a teammate's organization place for whether the teammate leads it: `leads`. */
   public static readonly leadsField: string;
+  /**
+   * The field of a unit in a teammate's organization place for whether it is under the teammate, its leader or members reporting
+   * to the teammate, rather than a unit the teammate is in or leads: `under`.
+   */
+  public static readonly underField: string;
+  /** The field of a unit in a teammate's organization place for its leader's id and name, or `null` for a unit with no leader: `leader`. */
+  public static readonly leaderField: string;
+  /**
+   * The field of a direct report in a teammate's organization place for the unit with no leader it reports through, its id and
+   * name, or `null` when it reports to the teammate directly: `through`.
+   */
+  public static readonly throughField: string;
   /** The field of an opened report chat for whether it was made: `made`. */
   public static readonly madeField: string;
   /**

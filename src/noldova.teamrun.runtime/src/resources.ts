@@ -420,8 +420,9 @@ export class Resources {
     + "with organization_id and unit_id or teammate_id, the chat sits under that unit or teammate of one of your organizations, "
     + "a unit's chat starting with its lead and members and its lead answering by default.";
   public static readonly organizationPlaceDescription: string = "Gives your place in each organization you belong to: your manager, "
-    + "the units you are in or lead, your direct reports, and their and your manager's Organization chats (null when none exists yet), "
-    + "and the chats placed under you.";
+    + "the units you are in, lead or have under you, each with its type and its leader (null when it has none), "
+    + "your direct reports, each with the unit without a leader it reports to you through (null when it reports to you directly), "
+    + "and their and your manager's Organization chats (null when none exists yet), and the chats placed under you.";
   public static readonly messageReportDescription: string = "Sends a message as from you to one of your direct reports in its Organization chat, "
     + "opening that chat when it doesn't exist yet and asking the person as teamrun_send_message does; pass work down one report at a time "
     + "and end your turn, since a new turn always brings the replies' last text once they end.";
