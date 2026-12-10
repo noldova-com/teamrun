@@ -11,7 +11,7 @@ This page covers what a reply shows and how you answer it.
 ### Its activity line
 
 One line says where the reply is, with a timer.
-It sits at the reply's end, under its newest text or step and just above its time and **Stop**, so new texts and steps appear above it:
+By default it sits at the reply's end, under its newest text or step and just above its time and **Stop**, so new texts and steps appear above it:
 
 - **Thinking…** and **Working for** *1m 3s* while it works;
 - **Saving a checkpoint…** while TeamRun saves the folder before the reply changes anything;
@@ -27,12 +27,13 @@ Each step a teammate takes, such as reading a file, running a command or editing
 Each run of steps between two texts, or before the first or after the last, folds into a line that names what it did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
 Open the line to see that run's steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
 
-While the reply works, the step running now shows on its **Working for** line.
+While the reply works, the step running now shows under its **Working for** line, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
 
 A step you denied shows **Denied**, not Failed.
 
-Text a teammate writes stays in its place, in the order it wrote it, while it works and after.
-To see only a finished reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details: the rest of the reply then folds under its **Worked for** line.
+By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
+To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
+With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, only its last text shows, with the rest folded under its **Worked for** line.
 
 ### What changed
 
