@@ -47,8 +47,10 @@ Even then, some requests still wait for you, each with a **Why you're asked** li
 
 - any other request TeamRun rates as high risk, such as one that acts outside the teammate's own terminals;
 - one whose answer would stay for the whole chat, or outlast this one call;
-- one that lets you take over from the teammate;
+- a high-risk one that lets you take over from the teammate; a lower-risk one is allowed once and not shown;
 - access to the screen or to an app, for computer use.
+
+Once you type, paste or change the folder in a terminal the teammate opened, its commands and keys there wait for you too, with the same **Why you're asked** line, for as long as that terminal stays open.
 
 Only you can choose an unrestricted mode: a teammate's message can't start a turn in one.
 
