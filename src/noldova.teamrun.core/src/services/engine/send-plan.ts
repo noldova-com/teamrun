@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Conversation, MessageSender, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
+import type { Chat, MessageSender, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 
 export class SendPlan {
-  public readonly conversation: Conversation;
+  public readonly chat: Chat;
   public readonly folder: WorkFolder;
   public readonly origin: ReplyWork | null;
   public readonly sender: MessageSender | null;
@@ -28,10 +28,10 @@ export class SendPlan {
   public readonly turns: number;
   public readonly turnLimit: number;
 
-  public constructor(conversation: Conversation, folder: WorkFolder, origin: ReplyWork | null, sender: MessageSender | null, group: ReplyWork[] | null,
+  public constructor(chat: Chat, folder: WorkFolder, origin: ReplyWork | null, sender: MessageSender | null, group: ReplyWork[] | null,
     mentions: readonly Teammate[], called: readonly Teammate[], participants: readonly Teammate[], defaultReply: RequestedSettings | null,
     providerId: string | null, hop: number, limit: number, turns: number = hop + 1, turnLimit: number = Number.POSITIVE_INFINITY) {
-    this.conversation = conversation;
+    this.chat = chat;
     this.folder = folder;
     this.origin = origin;
     this.sender = sender;

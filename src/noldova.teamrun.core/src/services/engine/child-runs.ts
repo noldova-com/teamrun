@@ -55,7 +55,7 @@ export class ChildRuns {
   private readonly startingCommands: Set<CommandRun> = new Set();
   private readonly writers: Map<string, Promise<void>> = new Map();
   private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
-  private readonly requireConversationAsync: IEngineCallbacks["requireConversationAsync"];
+  private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly requireWorkFolderAsync: IEngineCallbacks["requireWorkFolderAsync"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
@@ -77,7 +77,7 @@ export class ChildRuns {
     this.wakes = wakes;
     this.stoppedCommands = stoppedCommands;
     this.startedRequestedAsync = callbacks.startedRequestedAsync;
-    this.requireConversationAsync = callbacks.requireConversationAsync;
+    this.requireChatAsync = callbacks.requireChatAsync;
     this.requireWorkFolderAsync = callbacks.requireWorkFolderAsync;
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
@@ -107,8 +107,8 @@ export class ChildRuns {
     const started = await this.startedRequestedAsync(turn.message);
     const adapter = this.registry.get(started.kind);
     const requested = isExplorer ? ChildRuns.explorerRequested(started, adapter) : started;
-    const conversation = await this.requireConversationAsync(turn.message.conversationId);
-    const folder = await this.requireWorkFolderAsync(conversation, true);
+    const chat = await this.requireChatAsync(turn.message.chatId);
+    const folder = await this.requireWorkFolderAsync(chat, true);
     if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
     if (this.subAgentsOf(turn, []).filter(t => t.current.isRunning).length >= Resources.subAgentLimit)
@@ -116,8 +116,8 @@ export class ChildRuns {
     const root = ProjectActivity.rootOf(folder.path);
     const request = async (): Promise<TurnRequest> => {
       const shared = isExplorer ? SharedMcpSelection.none : await this.sharedOfAsync(turn.provider, turn.message.teammateId, folder.path);
-      const scratch = this.context.chatScratch.prepare(turn.message.conversationId);
-      const extras = await this.extraFoldersOfAsync(conversation, folder.path);
+      const scratch = this.context.chatScratch.prepare(turn.message.chatId);
+      const extras = await this.extraFoldersOfAsync(chat, folder.path);
       return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras,
         await this.memories.ofAsync(turn.message.teammateId, requested.kind));
@@ -136,7 +136,7 @@ export class ChildRuns {
     if (!isExplorer)
       this.writers.set(root, done);
     const settle = (): void => {
-      this.keptSessions.noteSession(turn.message.conversationId, requested.kind, child.nativeSessionId);
+      this.keptSessions.noteSession(turn.message.chatId, requested.kind, child.nativeSessionId);
       if (this.writers.get(root) === done)
         this.writers.delete(root);
       if (!this.state.replyRuns.has(turn)) {
@@ -177,8 +177,8 @@ export class ChildRuns {
     const refusal = starter.refusalOf(params.command);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, []);
-    const chatId = turn.message.conversationId;
-    const folder = await this.requireWorkFolderAsync(await this.requireConversationAsync(chatId), true);
+    const chatId = turn.message.chatId;
+    const folder = await this.requireWorkFolderAsync(await this.requireChatAsync(chatId), true);
     if (!this.state.replyRuns.has(turn) || turn.run.signal.aborted)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
     if ([...this.commands.values(), ...this.startingCommands].filter(t => t.chatId === chatId && t.isRunning).length >= Resources.commandLimit)
@@ -194,7 +194,7 @@ export class ChildRuns {
       this.startingCommands.delete(run);
     }
     if (Object.isNull(task))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatConversationNotFound(chatId), [chatId]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
     if (!this.state.replyRuns.has(turn) || turn.run.signal.aborted) {
       await tasks.endAsync(turn.message.id, new TaskEnd(run.key, BackgroundTaskStatus.Stopped, null));
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
@@ -273,8 +273,8 @@ export class ChildRuns {
         this.commands.delete(run.key);
       if (turn.run.isCancelled || this.state.closing)
         continue;
-      await this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Command, turn.message.conversationId, turn.message.id,
-        turn.message.conversationId, [run.id], ChatWakeState.Waiting, null, null, new Date().toISOString(),
+      await this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Command, turn.message.chatId, turn.message.id,
+        turn.message.chatId, [run.id], ChatWakeState.Waiting, null, null, new Date().toISOString(),
         ChatWakes.taskViewOf(ProtocolResources.wakeCommandTask, run.description, null, null)));
       const exit = run.endedWith;
       if (!Object.isNull(exit))
@@ -289,8 +289,8 @@ export class ChildRuns {
     for (const child of running) {
       if (turn.run.isCancelled || this.state.closing)
         continue;
-      await this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.SubAgent, turn.message.conversationId, turn.message.id,
-        turn.message.conversationId, [child.id], ChatWakeState.Waiting, null, null, new Date().toISOString(),
+      await this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.SubAgent, turn.message.chatId, turn.message.id,
+        turn.message.chatId, [child.id], ChatWakeState.Waiting, null, null, new Date().toISOString(),
         ChatWakes.taskViewOf(ProtocolResources.wakeSubAgentTask, child.current.description, null, null)));
       void child.ended.then(() => this.changeWork());
       if (!child.current.isRunning)
@@ -299,7 +299,7 @@ export class ChildRuns {
   }
 
   private async wakeForSubAgentAsync(turn: ReplyWork, child: SubAgentRun): Promise<void> {
-    await this.settleSafelyAsync(turn.message.conversationId, async () => {
+    await this.settleSafelyAsync(turn.message.chatId, async () => {
       const ended = child.current;
       const text = Resources.formatSubAgentWake(ended.description, child.id, ended.status, ended.summary);
       const view = ChatWakes.taskViewOf(ProtocolResources.wakeSubAgentTask, ended.description, Resources.formatSubAgentEnding(ended.status),

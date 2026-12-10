@@ -17,9 +17,9 @@ import {
   ChatFolderAttachParams,
   ChatMissingFolders,
   ChatPlace,
-  Conversation,
-  ConversationCreateParams,
-  ConversationIdParams,
+  Chat,
+  ChatCreateParams,
+  ChatIdParams,
   DepartmentCreateParams,
   DetailKind,
   ErrorCode,
@@ -52,7 +52,7 @@ export class WorkFoldersTests {
   @TestMethod
   public async addsEachFolderOnceKeepsThemWithTheChatAndGivesThePresentOnesToTheNextTurnBesideTheMainFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const api = WorkFoldersTests.folder(join(host.directory.path, "api"));
     const docs = WorkFoldersTests.folder(join(host.directory.path, "docs"));
     const gone = WorkFoldersTests.folder(join(host.directory.path, "gone"));
@@ -62,7 +62,7 @@ export class WorkFoldersTests {
     await WorkFoldersTests.changeAsync(host, MethodName.ChatFolderAdd, chat.id, docs);
     const again = await WorkFoldersTests.changeAsync(host, MethodName.ChatFolderAdd, chat.id, join(api, "."));
     rmSync(gone, { recursive: true });
-    const read = await host.conversations.findAsync(chat.id);
+    const read = await host.chats.findAsync(chat.id);
     const sent = await host.engine.sendAsync(await WorkFoldersTests.paramsAsync(host, chat.id, "Look around"));
     await host.engine.waitForIdle();
     const reply = await host.messages.findAsync(sent.replies[0]?.id ?? String.empty);
@@ -79,7 +79,7 @@ export class WorkFoldersTests {
   public async givesASubAgentsTurnOnlyThePresentExtraFoldersAndNamesThemInItsBrief(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const api = WorkFoldersTests.folder(join(host.directory.path, "api"));
     const gone = WorkFoldersTests.folder(join(host.directory.path, "gone"));
     await WorkFoldersTests.changeAsync(host, MethodName.ChatFolderAdd, chat.id, api);
@@ -104,7 +104,7 @@ export class WorkFoldersTests {
   @TestMethod
   public async removesAFolderLeavingItsFilesAndLeavesAChatWithoutThatFolderAsItIs(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const api = WorkFoldersTests.folder(join(host.directory.path, "api"));
     const docs = WorkFoldersTests.folder(join(host.directory.path, "docs"));
     await WorkFoldersTests.changeAsync(host, MethodName.ChatFolderAdd, chat.id, api);
@@ -124,7 +124,7 @@ export class WorkFoldersTests {
   @TestMethod
   public async givesATurnNoExtraFolderThatIsItsMainFolderAndATurnWithoutAnyNoNote(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = WorkFoldersTests.folder(join(host.directory.path, "site"));
     await WorkFoldersTests.changeAsync(host, MethodName.ChatFolderAdd, chat.id, site);
     await WorkFoldersTests.changeAsync(host, MethodName.ChatFolderAttach, chat.id, site);
@@ -139,7 +139,7 @@ export class WorkFoldersTests {
   @TestMethod
   public async checksTheExtraFoldersAndNamesTheMissingOnesInTheChatsOrder(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const kept = WorkFoldersTests.folder(join(host.directory.path, "kept"));
     const first = WorkFoldersTests.folder(join(host.directory.path, "first"));
     const second = WorkFoldersTests.folder(join(host.directory.path, "second"));
@@ -149,10 +149,10 @@ export class WorkFoldersTests {
     rmSync(first, { recursive: true });
 
     const checked = ChatMissingFolders.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderCheck,
-      new ConversationIdParams(chat.id).toJson()));
-    const empty = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+      new ChatIdParams(chat.id).toJson()));
+    const empty = await host.chats.createAsync(new ChatCreateParams(null, null));
     const none = ChatMissingFolders.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderCheck,
-      new ConversationIdParams(empty.id).toJson()));
+      new ChatIdParams(empty.id).toJson()));
 
     Assert.areEqual(`${chat.id} ${first},${second}`, `${checked.chatId} ${checked.missing.join(",")}`);
     Assert.areEqual(0, none.missing.length);
@@ -161,7 +161,7 @@ export class WorkFoldersTests {
   @TestMethod
   public async refusesAFolderThatIsntAnAbsolutePathToAFolderAndAnUnknownChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = WorkFoldersTests.folder(join(host.directory.path, "site"));
 
     const refused = [
@@ -169,18 +169,18 @@ export class WorkFoldersTests {
       await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, join(host.directory.path, "gone")).toJson()),
       await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams("missing", site).toJson()),
       await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderRemove, new ChatFolderAttachParams("missing", site).toJson()),
-      await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderCheck, new ConversationIdParams("missing").toJson())
+      await WorkFoldersTests.refusalAsync(host, MethodName.ChatFolderCheck, new ChatIdParams("missing").toJson())
     ];
 
     Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.NotFound, ErrorCode.NotFound, ErrorCode.NotFound].join(","),
       refused.join(","));
-    Assert.areEqual(0, (await host.conversations.findAsync(chat.id))?.extraFolders.length);
+    Assert.areEqual(0, (await host.chats.findAsync(chat.id))?.extraFolders.length);
   }
 
   @TestMethod
   public async givesAChatInAProjectItsExtraFoldersBesideTheProjectsFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const api = WorkFoldersTests.folder(join(host.directory.path, "api"));
 
     const added = await WorkFoldersTests.changeAsync(host, MethodName.ChatFolderAdd, chat.id, api);
@@ -194,14 +194,14 @@ export class WorkFoldersTests {
   @TestMethod
   public async attachesAFolderSoTheNextTurnRunsThereInPlaceCopyingNothingAndKeepsItThroughARead(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = WorkFoldersTests.filledFolder(join(host.directory.path, "site"), { "index.html": "<p>home</p>" });
     host.adapter.writeFiles = { "index.html": "<p>new</p>" };
 
     const before = host.listener.count(EventName.StateInvalidated);
     const attached = await WorkFoldersTests.attachAsync(host, chat.id, site);
     const invalidated = host.listener.count(EventName.StateInvalidated) - before;
-    const read = await host.conversations.findAsync(chat.id);
+    const read = await host.chats.findAsync(chat.id);
     await host.engine.sendAsync(await WorkFoldersTests.paramsAsync(host, chat.id, "Edit the page"));
     await host.engine.waitForIdle();
 
@@ -210,7 +210,7 @@ export class WorkFoldersTests {
     Assert.areEqual(site, host.adapter.requests[0]?.workingDirectory);
     Assert.areEqual("<p>new</p>", readFileSync(join(site, "index.html"), "utf8"));
     Assert.areEqual("index.html", readdirSync(site).join(","));
-    Assert.areEqual(0, await host.conversations.countFolderFilesAsync(new ConversationIdParams(chat.id)));
+    Assert.areEqual(0, await host.chats.countFolderFilesAsync(new ChatIdParams(chat.id)));
     Assert.areEqual(`${WorkFolder.attached(site).id} ${site}`, `${host.checkpoints.captures[0]?.folder.identity} ${host.checkpoints.captures[0]?.folder.path}`);
     Assert.areEqual(1, invalidated);
   }
@@ -218,7 +218,7 @@ export class WorkFoldersTests {
   @TestMethod
   public async replacesAndDetachesTheFolderSoEachNextTurnRunsInTheChosenFolderOrTheChatsOwnAgain(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const first = WorkFoldersTests.filledFolder(join(host.directory.path, "first"), {});
     const second = WorkFoldersTests.filledFolder(join(host.directory.path, "second"), { "kept.txt": "kept" });
     await WorkFoldersTests.attachAsync(host, chat.id, first);
@@ -226,8 +226,8 @@ export class WorkFoldersTests {
     const replaced = await WorkFoldersTests.attachAsync(host, chat.id, second);
     await host.engine.sendAsync(await WorkFoldersTests.paramsAsync(host, chat.id, "There"));
     await host.engine.waitForIdle();
-    const detached = Conversation.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ConversationIdParams(chat.id).toJson()));
-    const again = Conversation.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ConversationIdParams(chat.id).toJson()));
+    const detached = Chat.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson()));
+    const again = Chat.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(chat.id).toJson()));
     await host.engine.sendAsync(await WorkFoldersTests.paramsAsync(host, chat.id, "Home"));
     await host.engine.waitForIdle();
 
@@ -242,14 +242,14 @@ export class WorkFoldersTests {
   @TestMethod
   public async refusesAnotherChatsTurnInTheFolderWhileItsAttachIsChecked(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const other = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = WorkFoldersTests.filledFolder(join(host.directory.path, "site"), {});
     await WorkFoldersTests.attachAsync(host, other.id, site);
     host.folderStat.hold(site);
     const before = host.folderStat.paths.length;
 
-    const attaching = host.conversations.attachFolderAsync(new ChatFolderAttachParams(chat.id, site), t => host.projects.checkFolderAsync(t, null));
+    const attaching = host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, site), t => host.projects.checkFolderAsync(t, null));
     await host.until("the held folder check", () => host.folderStat.paths.length > before);
     const params = await WorkFoldersTests.paramsAsync(host, other.id, "Meanwhile");
     const refused = await Assert.throwsAsync(() => host.engine.sendAsync(params), ServiceException);
@@ -265,7 +265,7 @@ export class WorkFoldersTests {
   @TestMethod
   public async failsATurnWithoutStartingItsProviderWhenTheAttachedFolderIsGoneCantBeReadOrDoesntAnswer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = WorkFoldersTests.filledFolder(join(host.directory.path, "site"), {});
     await WorkFoldersTests.attachAsync(host, chat.id, site);
     const notes: string[] = [];
@@ -322,8 +322,8 @@ export class WorkFoldersTests {
     const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", folder));
     await host.organization.placeAsync(new TeammatePlaceParams(studio.id, ada.id, OrganizationParent.person, 0));
     const created = await host.dispatcher.dispatch(new Request("r", MethodName.ChatCreate,
-      new ConversationCreateParams(null, "Plan", null, new ChatPlace(studio.id, OrganizationParent.teammate(ada.id))).toJson()));
-    const chat = Conversation.fromJson(created.payload);
+      new ChatCreateParams(null, "Plan", null, new ChatPlace(studio.id, OrganizationParent.teammate(ada.id))).toJson()));
+    const chat = Chat.fromJson(created.payload);
 
     await host.engine.sendAsync(new MessageSendParams(chat.id, "Here", null, null, [], [], ada.id));
     await host.engine.waitForIdle();
@@ -345,7 +345,7 @@ export class WorkFoldersTests {
     await WorkFoldersTests.sendAsync(host, chat, "Here");
 
     Assert.isFalse(attached.hasErrors);
-    Assert.areEqual(own, Conversation.fromJson(attached.payload).attachedFolder);
+    Assert.areEqual(own, Chat.fromJson(attached.payload).attachedFolder);
     Assert.areEqual(own, host.adapter.requests[0]?.workingDirectory);
   }
 
@@ -389,8 +389,8 @@ export class WorkFoldersTests {
     return path;
   }
 
-  private static async changeAsync(host: CoreHost, method: MethodName, chatId: string, folder: string): Promise<Conversation> {
-    return Conversation.fromJson(await WorkFoldersTests.succeedAsync(host, method, new ChatFolderAttachParams(chatId, folder).toJson()));
+  private static async changeAsync(host: CoreHost, method: MethodName, chatId: string, folder: string): Promise<Chat> {
+    return Chat.fromJson(await WorkFoldersTests.succeedAsync(host, method, new ChatFolderAttachParams(chatId, folder).toJson()));
   }
 
   private static async refusalAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<string> {
@@ -403,8 +403,8 @@ export class WorkFoldersTests {
     return await host.engine.sendAsync(await WorkFoldersTests.paramsAsync(host, chatId, text));
   }
 
-  private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(conversationId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+  private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
+    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static async succeedAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {
@@ -420,8 +420,8 @@ export class WorkFoldersTests {
     return path;
   }
 
-  private static async attachAsync(host: CoreHost, chatId: string, folder: string): Promise<Conversation> {
-    return Conversation.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chatId, folder).toJson()));
+  private static async attachAsync(host: CoreHost, chatId: string, folder: string): Promise<Chat> {
+    return Chat.fromJson(await WorkFoldersTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chatId, folder).toJson()));
   }
 
   private static async noteOfAsync(host: CoreHost, sent: MessageSendResult): Promise<string> {

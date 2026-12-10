@@ -12,9 +12,9 @@ import { basename, isAbsolute, resolve } from "node:path";
 import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureCode, ToolFailureException, ToolRisk } from "@noldova/desktop.runtime";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
-import { FolderState, type IConversationsService, type IOrganizationService, type IProjectsService, type IProvidersService,
+import { FolderState, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService,
   type ITeammatesService } from "@noldova/teamrun.core";
-import { type Chat, ChatPlace, ConversationIdParams, ConversationMemberParams, MethodName, type Organization, OrganizationNodeKind, OrganizationParent, ProfileFolderPath, ProjectIdParams,
+import { type Chat, ChatPlace, ChatIdParams, ChatMemberParams, MethodName, type Organization, OrganizationNodeKind, OrganizationParent, ProfileFolderPath, ProjectIdParams,
   type Teammate } from "@noldova/teamrun.protocol";
 
 import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
@@ -27,16 +27,16 @@ export class ChangeSubjects {
   private static readonly placing: readonly MethodName[] = [MethodName.DepartmentCreate, MethodName.DepartmentMove, MethodName.TeammatePlace];
 
   private readonly projects: IProjectsService;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly teammates: ITeammatesService;
   private readonly providers: IProvidersService;
   private readonly organization: IOrganizationService;
   private readonly views: ReadonlyMap<MethodName, (payload: Readonly<Record<string, JsonValue>>) => Promise<ChangeView | null>>;
 
-  public constructor(projects: IProjectsService, conversations: IConversationsService, teammates: ITeammatesService, providers: IProvidersService,
+  public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,
     organization: IOrganizationService) {
     this.projects = projects;
-    this.conversations = conversations;
+    this.chats = chats;
     this.teammates = teammates;
     this.providers = providers;
     this.organization = organization;
@@ -148,9 +148,9 @@ export class ChangeSubjects {
       view.state, view.files);
   }
 
-  public async countFilesOfAsync(conversationId: string): Promise<number> {
+  public async countFilesOfAsync(chatId: string): Promise<number> {
     try {
-      return await this.conversations.countFolderFilesAsync(new ConversationIdParams(conversationId));
+      return await this.chats.countFolderFilesAsync(new ChatIdParams(chatId));
     }
     catch {
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.chatFilesNotCounted));
@@ -162,7 +162,7 @@ export class ChangeSubjects {
     if (Object.isNull(project))
       return null;
 
-    const chats = (await this.conversations.listAsync(new ProjectIdParams(project.id))).length;
+    const chats = (await this.chats.listAsync(new ProjectIdParams(project.id))).length;
     return new ChangeView(project.id, Resources.formatForgetProjectRequest(project.name, chats), [
       ChangeSubjects.detail(Resources.projectLabel, project.name),
       ChangeSubjects.detail(Resources.folderLabel, project.rootPath, PermissionDetailKind.Code),
@@ -181,7 +181,7 @@ export class ChangeSubjects {
 
   private async movedChatOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
     const reader = JsonReader.fromValue(payload);
-    const chat = await this.conversations.findAsync(reader.readString(Resources.conversationIdField));
+    const chat = await this.chats.findAsync(reader.readString(Resources.chatIdField));
     const project = await this.projects.findAsync(reader.readString(Resources.projectIdField));
     if (Object.isNull(chat) || Object.isNull(project))
       return null;
@@ -194,7 +194,7 @@ export class ChangeSubjects {
   }
 
   private async chatOfAsync(payload: Readonly<Record<string, JsonValue>>, format: (title: string, files: number) => string, countsFiles: boolean): Promise<ChangeView | null> {
-    const chat = await this.conversations.findAsync(JsonReader.fromValue(payload).readString(Resources.conversationIdField));
+    const chat = await this.chats.findAsync(JsonReader.fromValue(payload).readString(Resources.chatIdField));
     if (Object.isNull(chat))
       return null;
 
@@ -209,10 +209,10 @@ export class ChangeSubjects {
 
   private async memberOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
     const reader = JsonReader.fromValue(payload);
-    const params = new ConversationMemberParams(reader.readString(Resources.conversationIdField), reader.readString(Resources.teammateIdField));
-    const chat = await this.conversations.findAsync(params.conversationId);
+    const params = new ChatMemberParams(reader.readString(Resources.chatIdField), reader.readString(Resources.teammateIdField));
+    const chat = await this.chats.findAsync(params.chatId);
     const teammate = await this.teammates.findAsync(params.teammateId);
-    if (Object.isNull(chat) || Object.isNull(teammate) || Object.isNull(await this.conversations.findMemberAsync(params)))
+    if (Object.isNull(chat) || Object.isNull(teammate) || Object.isNull(await this.chats.findMemberAsync(params)))
       return null;
 
     return new ChangeView(`${chat.id}${Resources.nameSeparator}${teammate.id}`, Resources.formatRemoveTeammateRequest(teammate.name, chat.title), [
@@ -222,7 +222,7 @@ export class ChangeSubjects {
   }
 
   private async folderOfAsync(payload: Readonly<Record<string, JsonValue>>, view: (chat: Chat, folder: string) => Promise<ChangeView>): Promise<ChangeView | null> {
-    const chat = await this.conversations.findAsync(JsonReader.fromValue(payload).readString(Resources.conversationIdField));
+    const chat = await this.chats.findAsync(JsonReader.fromValue(payload).readString(Resources.chatIdField));
     if (Object.isNull(chat))
       return null;
     const folder = JsonReader.fromValue(payload).readString(Resources.folderField);

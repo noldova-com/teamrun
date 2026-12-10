@@ -20,12 +20,12 @@ export class ChatScratchFolders {
     this.root = join(dataDirectory, Resources.scratchDirectoryName);
   }
 
-  public pathOf(conversationId: string): string {
-    return join(this.root, conversationId);
+  public pathOf(chatId: string): string {
+    return join(this.root, chatId);
   }
 
-  public prepare(conversationId: string): string {
-    const folder = this.pathOf(conversationId);
+  public prepare(chatId: string): string {
+    const folder = this.pathOf(chatId);
     mkdirSync(folder, { recursive: true });
     return folder;
   }
@@ -36,7 +36,7 @@ export class ChatScratchFolders {
     return readdirSync(this.root, { withFileTypes: true }).filter(t => t.isDirectory()).map(t => t.name);
   }
 
-  public remove(conversationId: string): void {
-    rmSync(this.pathOf(conversationId), { recursive: true, force: true, maxRetries: Resources.removeRetries });
+  public remove(chatId: string): void {
+    rmSync(this.pathOf(chatId), { recursive: true, force: true, maxRetries: Resources.removeRetries });
   }
 }

@@ -9,10 +9,10 @@
 import { randomBytes } from "node:crypto";
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import { type Conversation, ConversationMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
+import { type Chat, ChatMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
   ObservedSettings, Provenance, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
 
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -38,7 +38,7 @@ import type { TurnState } from "./turn-state.js";
 
 export class WakeTurns {
   private readonly context: DatabaseContext;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
@@ -70,7 +70,7 @@ export class WakeTurns {
     followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
     readTurnLimit: () => number) {
     this.context = services.context;
-    this.conversations = services.conversations;
+    this.chats = services.chats;
     this.messages = services.messages;
     this.providers = services.providers;
     this.teammates = services.teammates;
@@ -100,14 +100,14 @@ export class WakeTurns {
   }
 
   public async startWakeAsync(source: Message, wake: TurnWake, ahead: boolean): Promise<WakeTurn | null> {
-    const conversation = await this.conversations.findAsync(source.conversationId);
-    if (Object.isNull(conversation) || (wake.compaction && !await this.compactsWhenIdleAsync(conversation)))
+    const chat = await this.chats.findAsync(source.chatId);
+    if (Object.isNull(chat) || (wake.compaction && !await this.compactsWhenIdleAsync(chat)))
       return null;
-    const folder = await this.findWorkFolderAsync(conversation, true);
+    const folder = await this.findWorkFolderAsync(chat, true);
     const teammate = Object.isNull(source.teammateId) ? null : await this.teammates.findAsync(source.teammateId);
     const provenance = source.provenance;
     if (this.state.closing || Object.isNull(folder) || Object.isNull(provenance) || (!Object.isNull(source.teammateId) && Object.isNull(teammate))
-      || (!Object.isNull(teammate) && Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(source.conversationId, teammate.id)))))
+      || (!Object.isNull(teammate) && Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id)))))
       return null;
     const provider = await this.findProviderAsync(provenance.providerId);
     const usual = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind) : null;
@@ -125,15 +125,15 @@ export class WakeTurns {
     const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
-    const turn = new WakeTurn(SenderEnvironment.of(token), await this.plansFirstAsync(source.conversationId, requested.kind, source.teammateId),
+    const turn = new WakeTurn(SenderEnvironment.of(token), await this.plansFirstAsync(source.chatId, requested.kind, source.teammateId),
       t => this.adoptSender(t, token), requested.mode);
-    const step = this.replyHops.get(source.conversationId)?.get(source.id);
+    const step = this.replyHops.get(source.chatId)?.get(source.id);
     if (Object.isUndefined(step) || this.state.closing)
       return null;
     const activity = this.context.projectActivity;
     const lease = activity.tryEnterTurn(folder.path);
     if (Object.isNull(lease)) {
-      const release = this.holdWake(source.id, source.conversationId, folder.path);
+      const release = this.holdWake(source.id, source.chatId, folder.path);
       try {
         await activity.whenReleasedAsync();
       }
@@ -143,10 +143,10 @@ export class WakeTurns {
       return this.startWakeAsync(source, wake, ahead);
     }
     const reply = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const current = await this.conversations.findAsync(source.conversationId, transaction);
-      if (Object.isNull(current) || current.projectId !== conversation.projectId || Object.isNull(await this.messages.findAsync(source.id, transaction)))
+      const current = await this.chats.findAsync(source.chatId, transaction);
+      if (Object.isNull(current) || current.projectId !== chat.projectId || Object.isNull(await this.messages.findAsync(source.id, transaction)))
         return null;
-      const created = new Message(Guid.createVersion7().toString(), source.conversationId, await this.messages.nextSequenceAsync(source.conversationId, transaction),
+      const created = new Message(Guid.createVersion7().toString(), source.chatId, await this.messages.nextSequenceAsync(source.chatId, transaction),
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
         now, null, null, [], teammate?.id ?? null, teammate?.name ?? null);
@@ -167,7 +167,7 @@ export class WakeTurns {
     this.state.runs.set(reply.id, item.run);
     this.state.turns.set(token, item);
     this.events.publish(new Event(EventName.MessageCreated, reply.toJson()));
-    const group = this.findGroup(source.conversationId);
+    const group = this.findGroup(source.chatId);
     if (!Object.isNull(group)) {
       this.state.join(group, [item]);
       activity.leave(lease);
@@ -180,10 +180,10 @@ export class WakeTurns {
     return turn;
   }
 
-  private async compactsWhenIdleAsync(conversation: Conversation): Promise<boolean> {
-    if (!this.readIdleCompaction() || conversation.sessionReset || !await this.isIdleAsync(conversation.id))
+  private async compactsWhenIdleAsync(chat: Chat): Promise<boolean> {
+    if (!this.readIdleCompaction() || chat.sessionReset || !await this.isIdleAsync(chat.id))
       return false;
-    return (await this.runningTasksAsync(conversation.id)).length === 0;
+    return (await this.runningTasksAsync(chat.id)).length === 0;
   }
 
   private followAhead(item: ReplyWork, wake: WakeTurn, folder: WorkFolder): void {
@@ -217,7 +217,7 @@ export class WakeTurns {
   private async followLeadsAsync(source: Message, reply: Message, now: string, transaction: SqlTransaction): Promise<void> {
     const watching: ChatWake[] = [];
     for (const state of [ChatWakeState.Waiting, ChatWakeState.Ready, ChatWakeState.Delivered, ChatWakeState.Undeliverable])
-      watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.conversationId));
+      watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.chatId));
     const newest: Map<string, ChatWake> = new Map();
     for (const wake of watching.toSorted((t, u) => t.createdAt.localeCompare(u.createdAt)))
       newest.set(wake.chatId, wake);

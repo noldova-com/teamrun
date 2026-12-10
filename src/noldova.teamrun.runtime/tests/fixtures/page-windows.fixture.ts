@@ -33,16 +33,16 @@ export class PageWindows implements IWindowsService {
     throw new Error("The tool sessions don't reload windows.");
   }
 
-  public isShown(_conversationId: string): boolean {
+  public isShown(_chatId: string): boolean {
     throw new Error("The tool sessions don't read the shown chats.");
   }
 
-  public onShown(_listener: (conversationId: string) => void): () => void {
+  public onShown(_listener: (chatId: string) => void): () => void {
     throw new Error("The tool sessions don't follow the shown chats.");
   }
 
-  public requestAsync(panel: PanelName, conversationId: string | null, open: boolean, callerConversationId: string | null): Promise<string> {
-    this.requests.push([panel, conversationId, open, callerConversationId]);
+  public requestAsync(panel: PanelName, chatId: string | null, open: boolean, callerChatId: string | null): Promise<string> {
+    this.requests.push([panel, chatId, open, callerChatId]);
     return Object.isNull(this.failure) ? Promise.resolve("w1") : Promise.reject(this.failure);
   }
 }

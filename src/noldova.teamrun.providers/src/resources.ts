@@ -2370,6 +2370,8 @@ export class Resources {
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
+  public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
+  public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
   public static readonly terminalShellNameKey: string = "shell_name";
   public static readonly terminalStatusKey: string = "status";

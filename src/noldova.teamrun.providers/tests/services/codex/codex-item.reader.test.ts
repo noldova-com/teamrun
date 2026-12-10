@@ -8,7 +8,7 @@
 
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import type { TurnDetail } from "@noldova/teamrun.core";
+import { Resources as CoreResources, type TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind, ReplyPlan } from "@noldova/teamrun.protocol";
 import { CodexItemReader, UsageValues } from "@noldova/teamrun.providers";
 
@@ -355,6 +355,28 @@ export class CodexItemReaderTests {
     Assert.areEqual("$ npm test\nuser rejected MCP tool call", failed?.text);
     Assert.areEqual(JSON.stringify({ server: "teamrun", denied: true, tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null,
       exitCode: null, status: "failed", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "user rejected MCP tool call" }), JSON.stringify(failed?.payload));
+  }
+
+  @TestMethod
+  public masksTheKeysOfAWriteToATerminalWhoseLastReportSaidItWaitedForASecretFromItsStartUntilItEnds(): void {
+    const reader = new CodexItemReader();
+    const read = { id: "m7", type: "mcpToolCall", server: "teamrun", tool: "terminal_read", arguments: { terminal_id: "t7" }, status: "completed",
+      error: null };
+    const write = { id: "m8", type: "mcpToolCall", server: "teamrun", tool: "terminal_write", arguments: { terminal_id: "t7", keys: "hunter2\r" },
+      error: null };
+    const sent = { content: [{ type: "text", text: "Sent the keys to terminal t7." }],
+      structuredContent: { terminal_id: "t7", name: null, shell_name: "Bash" } };
+
+    reader.readCompleted(JsonReader.fromValue({ ...read, result: { content: [], structuredContent: { terminal_id: "t7", is_awaiting_secret: true } } }));
+    const started = reader.readStarted(JsonReader.fromValue({ ...write, status: "inProgress", result: null }));
+    reader.readCompleted(JsonReader.fromValue({ ...read, result: { content: [], structuredContent: { terminal_id: "t7", is_awaiting_secret: false } } }));
+    const completed = reader.readCompleted(JsonReader.fromValue({ ...write, status: "completed", result: sent }));
+    const later = reader.readCompleted(JsonReader.fromValue({ ...write, id: "m9", arguments: { terminal_id: "t7", keys: "ls\r" }, status: "completed",
+      result: sent }));
+
+    Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`, "$ ls\\r\n"]),
+      JSON.stringify([started?.text, completed?.text, later?.text]));
+    Assert.isFalse(JSON.stringify([started?.payload, completed?.payload]).includes("hunter2"));
   }
 
   @TestMethod

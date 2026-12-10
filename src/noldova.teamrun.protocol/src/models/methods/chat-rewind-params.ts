@@ -25,10 +25,6 @@ export class ChatRewindParams {
     this.restoreFiles = restoreFiles;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatRewindParams {
     const reader = JsonReader.fromValue(value, path);
     return new ChatRewindParams(

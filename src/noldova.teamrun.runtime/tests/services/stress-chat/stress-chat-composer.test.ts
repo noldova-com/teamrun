@@ -29,7 +29,7 @@ export class StressChatComposerTests {
 
     Assert.areEqual(100, messages.length);
     Assert.areEqual(Array.from({ length: 100 }, (_, index) => index).join(","), messages.map(t => t.sequence).join(","));
-    Assert.isTrue(messages.every((t, index) => t.conversationId === "chat" && t.author === (index % 2 === 0 ? MessageAuthor.User : MessageAuthor.Provider)));
+    Assert.isTrue(messages.every((t, index) => t.chatId === "chat" && t.author === (index % 2 === 0 ? MessageAuthor.User : MessageAuthor.Provider)));
     Assert.isTrue(replies.every((t, index) => t.inReplyTo === requests[index]?.id));
     Assert.areEqual(100, new Set(messages.map(t => t.id)).size);
     Assert.areEqual(messages.map(t => t.id).join(","), messages.map(t => t.id).sort().join(","));

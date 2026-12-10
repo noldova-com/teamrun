@@ -37,17 +37,17 @@ export class McpToolCalls {
   private readonly modeIn: IEngineCallbacks["modeIn"];
   private readonly nameOf: IEngineCallbacks["nameOf"];
   private readonly cancelAsync: IEngineCallbacks["cancelAsync"];
-  private readonly requireConversationAsync: IEngineCallbacks["requireConversationAsync"];
+  private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks) {
     this.tools = services.tools;
-    this.members = new MemberTokens(services.conversations);
+    this.members = new MemberTokens(services.chats);
     this.sessions = state.sessions;
     this.toolModeOfAsync = callbacks.toolModeOfAsync;
     this.modeIn = callbacks.modeIn;
     this.nameOf = callbacks.nameOf;
     this.cancelAsync = callbacks.cancelAsync;
-    this.requireConversationAsync = callbacks.requireConversationAsync;
+    this.requireChatAsync = callbacks.requireChatAsync;
   }
 
   public async stopSessionAsync(session: string, reason: string): Promise<void> {
@@ -98,14 +98,14 @@ export class McpToolCalls {
   public async openToolsAsync(reply: Message, run: ReplyRun, sender: string | null, folder: WorkFolder, requested: RequestedSettings): Promise<TurnTools | null> {
     if (Object.isNull(this.tools))
       return null;
-    const token = await this.members.issueAsync(reply.conversationId, reply.teammateId);
-    const projectId = (await this.requireConversationAsync(reply.conversationId)).projectId;
-    const scope = Resources.formatToolScope(reply.conversationId, reply.teammateId);
+    const token = await this.members.issueAsync(reply.chatId, reply.teammateId);
+    const projectId = (await this.requireChatAsync(reply.chatId)).projectId;
+    const scope = Resources.formatToolScope(reply.chatId, reply.teammateId);
     const host: IMcpToolHost = {
       listToolsAsync: signal => this.listToolsOf(scope, signal),
       callToolAsync: (name, input, signal) => this.callToolOf(scope, name, input, signal)
     };
-    const session = this.tools.open(scope, reply.conversationId, folder.path, projectId,
+    const session = this.tools.open(scope, reply.chatId, folder.path, projectId,
       this.nameOf(reply), call => run.noteToolCall(call));
     const endpoint = Object.isNull(this.tools.endpoint) ? null : new McpEndpoint(this.tools.endpoint, this.sessionTokens, session.id);
     const tools = new TurnTools(host, this.tools.approvedTools, endpoint);

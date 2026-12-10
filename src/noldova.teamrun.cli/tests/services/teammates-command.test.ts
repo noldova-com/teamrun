@@ -13,9 +13,9 @@ import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
   AuthStatus,
   ContextUsage,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationMember,
+  ChatIdParams,
+  ChatListParams,
+  ChatMember,
   Department,
   Harness,
   MessageStatus,
@@ -172,7 +172,7 @@ export class TeammatesCommandTests {
     const eve = new Teammate("t5", "Eve", null, "a3", Harness.Provider, null, null, time, time);
     const finn = new Teammate("t6", "Finn", null, "a4", Harness.Provider, null, null, time, time);
     const windows = [new PlanWindow(PlanWindowName.FiveHour, 40, null), new PlanWindow(PlanWindowName.Weekly, null, null, 2, 10)];
-    const member = (chatId: string, teammateId: string): ConversationMember => new ConversationMember(chatId, teammateId, time, null, false);
+    const member = (chatId: string, teammateId: string): ChatMember => new ChatMember(chatId, teammateId, time, null, false);
     const members = [member("c1", "t1"), member("c1", "t2"), member("c2", "t1"), member("c4", "t4")];
     const acme = new Organization("o1", "Acme", null, 0, time, time, [new NodeType("u1", "Team", null, null, time, time)],
       [new Department("d1", "Devs", "u1", OrganizationParent.person, "t1", 0, time, time)],
@@ -186,8 +186,8 @@ export class TeammatesCommandTests {
       .answer("teamrun.providerList", () => [work.toJson(), home.toJson(), pilot.toJson(), desk.toJson()])
       .answer("teamrun.projectList", () => SampleData.listed.map(t => t.toJson()))
       .answer("teamrun.chatList", t => [SampleData.release, SampleData.notes, SampleData.scratch]
-        .filter(u => u.projectId === ConversationListParams.fromJson(t).projectId).map(u => u.toJson()))
-      .answer("teamrun.chatListMembers", t => members.filter(u => u.chatId === ConversationIdParams.fromJson(t).chatId).map(u => u.toJson()))
+        .filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()))
+      .answer("teamrun.chatListMembers", t => members.filter(u => u.chatId === ChatIdParams.fromJson(t).chatId).map(u => u.toJson()))
       .answer("teamrun.messageListOpen", () => [SampleData.reply("m9", "c1", 4, MessageStatus.Running, [], SampleData.alice).toJson()])
       .answer("teamrun.teammateUsageList", () => [
         new TeammateUsage("t1", "c1", "m8", time, time, new ReplyUsage(1200, 300, 0.02, new ContextUsage(4000, 200000, null))).toJson(),

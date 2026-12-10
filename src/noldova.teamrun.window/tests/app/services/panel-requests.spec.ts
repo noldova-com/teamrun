@@ -10,7 +10,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { windowPart } from "@noldova/browser.window";
 import browserPackage from "@noldova/browser.window/package.json";
 import {
-  Conversation,
+  Chat,
   EventName,
   MethodName,
   PanelAnsweredParams,
@@ -39,7 +39,7 @@ describe("PanelRequests", () => {
     .answer(MethodName.WindowFocused, () => null).answer(MethodName.WindowClosed, () => null).answer(MethodName.PanelAnswered, () => null);
   const sent = (method: MethodName, from: FakeWindowPartContext = context): readonly JsonValue[] =>
     from.requests.filter(t => t.method === FakeWindowPartContext.qualify(method)).map(t => t.parameters);
-  const reports = (): readonly (string | null)[] => sent(MethodName.WindowFocused).map(t => WindowFocusedParams.fromJson(t).shownConversationId);
+  const reports = (): readonly (string | null)[] => sent(MethodName.WindowFocused).map(t => WindowFocusedParams.fromJson(t).shownChatId);
   const focuses = (): readonly boolean[] => sent(MethodName.WindowFocused).map(t => WindowFocusedParams.fromJson(t).focused);
   const answers = (): readonly (readonly [string, string, PanelOutcome])[] => sent(MethodName.PanelAnswered).map(t => PanelAnsweredParams.fromJson(t))
     .map(t => [t.requestId, t.windowId, t.outcome] as const);
@@ -261,7 +261,7 @@ describe("PanelRequests", () => {
   });
 
   it("opens a chat's page with arguments the Browser's own command takes, for a chat in a project and one outside projects", async () => {
-    const inProject = new Conversation("0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "0199a1b2-c3d4-7e5f-8a9b-1c1d2e3f4a5b", "First", SampleData.timestamp,
+    const inProject = new Chat("0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "0199a1b2-c3d4-7e5f-8a9b-1c1d2e3f4a5b", "First", SampleData.timestamp,
       SampleData.timestamp);
     vi.spyOn(store, "conversation").mockImplementation(t => t === inProject.id ? inProject : null);
     const browser = new BrowserPartContext();

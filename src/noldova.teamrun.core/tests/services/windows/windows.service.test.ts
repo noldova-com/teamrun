@@ -30,7 +30,7 @@ export class WindowsServiceTests {
   @TestMethod
   public async asksTheWindowShowingTheCallersChatElseTheOneFocusedLast(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const [mine, other] = [await host.createConversationAsync(), await host.createConversationAsync()];
+    const [mine, other] = [await host.createChatAsync(), await host.createChatAsync()];
     const { service, listener } = WindowsServiceTests.create(host);
     service.focus(new WindowFocusedParams("w1", mine.id, true));
     service.focus(new WindowFocusedParams("w2", other.id, true));
@@ -44,14 +44,14 @@ export class WindowsServiceTests {
     Assert.areEqual(JSON.stringify(["w1", "w2", "w1"]), JSON.stringify([showing, last, refocused]));
     const sent = WindowsServiceTests.requests(listener);
     Assert.areEqual(JSON.stringify([[PanelName.Providers, null, true], [PanelName.Teammates, null, false], [PanelName.Chat, mine.id, true]]),
-      JSON.stringify(sent.map(t => [t.panel, t.conversationId, t.open])));
+      JSON.stringify(sent.map(t => [t.panel, t.chatId, t.open])));
     Assert.areEqual(3, new Set(sent.map(t => t.requestId)).size);
   }
 
   @TestMethod
   public async keepsTheFocusedWindowFirstWhenABackgroundWindowReportsItsChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const shown = await host.createConversationAsync();
+    const shown = await host.createChatAsync();
     const { service, listener } = WindowsServiceTests.create(host);
     service.focus(new WindowFocusedParams("background", null, true));
     service.focus(new WindowFocusedParams("focused", null, true));
@@ -159,7 +159,7 @@ export class WindowsServiceTests {
   @TestMethod
   public async refusesAChatPanelWithoutItsChatOrAnotherPanelWithOneWhenNoWindowIsOpen(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const { service } = WindowsServiceTests.create(host);
 
     const withoutChat = await Assert.throwsAsync(() => service.requestAsync(PanelName.Chat, null, true, null), ArgumentException);
@@ -230,7 +230,7 @@ export class WindowsServiceTests {
     const events = new EventHub();
     const listener = new RecordingEventListener();
     events.subscribe(listener);
-    return { service: new WindowsService(events, host.conversations, answerWait), listener };
+    return { service: new WindowsService(events, host.chats, answerWait), listener };
   }
 
   private static answerAll(service: WindowsService, listener: RecordingEventListener, outcome: PanelOutcome = PanelOutcome.Done): void {
