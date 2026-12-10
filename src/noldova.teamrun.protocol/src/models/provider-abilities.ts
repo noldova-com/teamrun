@@ -63,6 +63,9 @@ export class ProviderAbilities {
 
   public static readonly commands: readonly ProviderAbility[] = [ProviderAbility.CompactCommand, ProviderAbility.ListedCommands, ProviderAbility.BuiltInCommands, ProviderAbility.CustomCommands, ProviderAbility.LogoutCommand];
 
+  private static readonly nodePlatforms: ReadonlyMap<string, AbilityPlatform> = new Map([[Resources.nodeMacPlatform, AbilityPlatform.Mac],
+    [Resources.nodeLinuxPlatform, AbilityPlatform.Linux], [Resources.nodeWindowsPlatform, AbilityPlatform.Windows]]);
+
   public readonly cells: Readonly<Record<ProviderAbility, AbilityCell>>;
   public readonly platform: AbilityPlatform | null;
 
@@ -84,7 +87,7 @@ export class ProviderAbilities {
   }
 
   public forPlatform(platform: string): ProviderAbilities {
-    return new ProviderAbilities(this.cells, Object.values<string>(AbilityPlatform).includes(platform) ? platform as AbilityPlatform : null);
+    return new ProviderAbilities(this.cells, ProviderAbilities.nodePlatforms.get(platform) ?? null);
   }
 
   public static fromJson(value: unknown, path?: string): ProviderAbilities {

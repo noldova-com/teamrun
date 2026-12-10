@@ -6918,14 +6918,14 @@ export declare enum AbilityAnswer {
   NotChecked = "NotChecked"
 }
 
-/** A platform whose answer for an ability can differ from the others', by its Node.js name. */
+/** A platform whose answer for an ability can differ from the others'. */
 export declare enum AbilityPlatform {
   /** macOS. */
-  Mac = "darwin",
+  Mac = "Mac",
   /** Linux. */
-  Linux = "linux",
+  Linux = "Linux",
   /** Windows. */
-  Windows = "win32"
+  Windows = "Windows"
 }
 
 /** Where an ability that works comes from. */
@@ -7112,7 +7112,8 @@ export declare class ProviderAbilities {
   /**
    * The same answers for a platform.
    * @param platform A Node.js platform, such as `process.platform`.
-   * @returns The answers, whose `cellOf` answers for `platform`, or for none when it isn't an `AbilityPlatform`.
+   * @returns The answers, whose `cellOf` answers for `platform`'s `AbilityPlatform`: `darwin` is `Mac`, `linux` `Linux` and `win32` `Windows`; for none
+   *   for another platform.
    */
   public forPlatform(platform: string): ProviderAbilities;
 

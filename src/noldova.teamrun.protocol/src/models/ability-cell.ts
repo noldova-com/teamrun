@@ -15,15 +15,15 @@ import { AbilitySource } from "../enums/ability-source.js";
 import { Resources } from "../resources.js";
 
 export class AbilityCell {
+  public static readonly platformNames: Readonly<Record<AbilityPlatform, string>> = {
+    [AbilityPlatform.Mac]: Resources.abilityMacName, [AbilityPlatform.Linux]: Resources.abilityLinuxName, [AbilityPlatform.Windows]: Resources.abilityWindowsName
+  };
   private static readonly sources: Readonly<Record<AbilitySource, string>> = {
     [AbilitySource.Acp]: Resources.abilityAcpSource, [AbilitySource.AcpAddition]: Resources.abilityAcpAdditionSource,
     [AbilitySource.Outside]: Resources.abilityOutsideSource
   };
   private static readonly notes: Readonly<Record<AbilitySource, string>> = {
     [AbilitySource.Acp]: Resources.abilityAcpNote, [AbilitySource.AcpAddition]: Resources.abilityAcpAdditionNote, [AbilitySource.Outside]: Resources.abilityOutsideNote
-  };
-  public static readonly platformNames: Readonly<Record<AbilityPlatform, string>> = {
-    [AbilityPlatform.Mac]: Resources.abilityMacName, [AbilityPlatform.Linux]: Resources.abilityLinuxName, [AbilityPlatform.Windows]: Resources.abilityWindowsName
   };
 
   public readonly answer: AbilityAnswer;

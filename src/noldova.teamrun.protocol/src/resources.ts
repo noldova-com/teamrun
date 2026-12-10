@@ -714,6 +714,9 @@ export class Resources {
   public static readonly abilityMacName: string = "macOS";
   public static readonly abilityLinuxName: string = "Linux";
   public static readonly abilityWindowsName: string = "Windows";
+  public static readonly nodeMacPlatform: string = "darwin";
+  public static readonly nodeLinuxPlatform: string = "linux";
+  public static readonly nodeWindowsPlatform: string = "win32";
   public static readonly abilityPlatformSeparator: string = "; ";
   public static readonly questionWithoutAnswer: string = "A question offers options or takes the person's own text.";
   public static readonly answerChoiceInvalid: string = "An answer's choices are distinct and not blank.";

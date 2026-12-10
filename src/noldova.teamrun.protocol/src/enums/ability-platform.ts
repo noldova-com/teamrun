@@ -7,7 +7,7 @@
  */
 
 export enum AbilityPlatform {
-  Mac = "darwin",
-  Linux = "linux",
-  Windows = "win32"
+  Mac = "Mac",
+  Linux = "Linux",
+  Windows = "Windows"
 }

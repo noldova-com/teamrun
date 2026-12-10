@@ -89,7 +89,7 @@ export class AbilityCellTests {
     Assert.areEqual(JSON.stringify([mac.toJson(), cell.toJson(), cell.toJson()]),
       JSON.stringify([read.on(AbilityPlatform.Mac).toJson(), read.on(AbilityPlatform.Linux).toJson(), read.on(null).toJson()]));
     Assert.areEqual("Works, outside ACP; macOS: Can't; Windows: Not checked yet", read.labelEverywhere);
-    Assert.areEqual(JSON.stringify(["darwin", "win32"]), JSON.stringify(Object.keys(cell.toJson()["platforms"] as object)));
+    Assert.areEqual(JSON.stringify(["Mac", "Windows"]), JSON.stringify(Object.keys(cell.toJson()["platforms"] as object)));
     Assert.areEqual("Works, outside ACP", AbilityCell.works(AbilitySource.Outside).labelEverywhere);
     Assert.isFalse("platforms" in AbilityCell.works(AbilitySource.Outside).toJson());
   }

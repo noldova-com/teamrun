@@ -38,7 +38,8 @@ export class ProviderAbilitiesTests {
 
     Assert.areEqual(JSON.stringify([AbilityAnswer.Works, AbilityAnswer.Cannot, AbilityAnswer.Works, AbilityAnswer.Works]),
       JSON.stringify([shared, mac, shared.forPlatform("linux"), shared.forPlatform("aix")].map(t => t.cellOf(ProviderAbility.SeveralAccounts).answer)));
-    Assert.areEqual(JSON.stringify([null, AbilityPlatform.Mac, null]), JSON.stringify([shared.platform, mac.platform, shared.forPlatform("aix").platform]));
+    Assert.areEqual(JSON.stringify([null, AbilityPlatform.Mac, AbilityPlatform.Linux, AbilityPlatform.Windows, null, null]),
+      JSON.stringify([shared.platform, mac.platform, ...["linux", "win32", "aix", "Mac"].map(t => shared.forPlatform(t).platform)]));
     Assert.areEqual(JSON.stringify(several.toJson()), JSON.stringify(mac.cells[ProviderAbility.SeveralAccounts].toJson()));
     Assert.isNull(ProviderAbilities.fromJson({ cells: shared.toJson()["cells"] }).platform);
     Assert.throws(() => new ProviderAbilities(ProviderAbilitiesTests.cells, "aix" as AbilityPlatform), ArgumentException);
