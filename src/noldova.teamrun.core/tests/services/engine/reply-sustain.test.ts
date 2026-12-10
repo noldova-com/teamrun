@@ -11,7 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ConversationEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, AuthStatus, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, ConversationRewindParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Conversation, ConversationIdParams, ConversationMemberParams, ConversationRewindParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
   from "@noldova/teamrun.protocol";
 
@@ -962,6 +962,42 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async asksBeforeAHandOffMovesToAFallbackThatMustSummarizeTheChatAndSendsNothingWhenDenied(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { conversation, work, bob } = await ReplySustainTests.arrangeAsync(host, false);
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const third = await host.createProviderAsync("fake", "Third");
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", "Review", third.id, Harness.Provider, null, null));
+    for (const [teammate, mode] of [[alice, "ask"], [bob, "bypass"]] as const) {
+      await host.conversations.addMemberAsync(new ConversationMemberParams(conversation.id, teammate.id));
+      await host.conversations.setMemberModeAsync(new ChatMemberModeParams(conversation.id, teammate.id, mode));
+    }
+    host.adapter.readCompaction = (): Promise<string | null> => Promise.resolve(null);
+    await ReplySustainTests.ask(host, conversation, bob, "first-ask");
+    host.adapter.runsIsolated();
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
+    await ReplySustainTests.ask(host, conversation, bob, "compacting-ask");
+    host.adapter.extraDetails = [];
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, conversation, bob, "limit-ask");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { sustain: true }));
+    host.adapter.turnTexts = Array.from<readonly string[]>({ length: host.adapter.requests.length }).fill([]).concat([["@Bob go on"]]);
+
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice go", null, null, [], [alice.id]));
+    await host.until("the hand-off's card", async () => (await ReplySustainTests.cardsAsync(host, conversation, bob)).length === 1, host.runs());
+    const [card] = await ReplySustainTests.cardsAsync(host, conversation, bob);
+    Assert.isDefined(card);
+    Assert.areEqual(0, host.adapter.requests.filter(t => t.isolated).length);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.denyOptionId));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, host.adapter.requests.filter(t => t.isolated).length);
+    Assert.isFalse(host.adapter.requests.some(t => t.prompt.includes("go on")));
+  }
+
+  @TestMethod
   public async writesTeamRunsOwnSummaryOnTheEntryWhenTheSessionHasNoneAndReusesItForTheMoveBack(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { conversation, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
@@ -1437,6 +1473,11 @@ export class ReplySustainTests {
     const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
     const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
     return { conversation, work, spare, bob };
+  }
+
+  private static async cardsAsync(host: CoreHost, conversation: Conversation, teammate: Teammate): Promise<readonly Approval[]> {
+    const replies = (await ReplySustainTests.repliesAsync(host, conversation)).filter(t => t.teammateId === teammate.id);
+    return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
   }
 
   private static async ask(host: CoreHost, conversation: Conversation, teammate: Teammate, text: string): Promise<void> {

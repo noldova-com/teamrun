@@ -1158,9 +1158,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A teammate whose reply went ahead sees the waiting reply as it ended in its next prompt, since a resumed session's transcript also carries the earlier replies that ended after that teammate's previous reply started.
   Work that joins the chat while only waiting replies remain, such as a teammate's send or a wake reply, starts at once.
   A teammate whose reply has ended or was cancelled, or whose queued reply is a wake reply, which follows the provider's own turn rather than a prompt, gets a new reply to the handing one, queued after the others.
-  A hand-off asks the person first when it starts a teammate in a mode that allows more than the handing reply's: modes rank read-only (such as Plan), then those that ask before edits (such as Manual), then those that edit without asking (`ProviderMode.editsUnasked`, such as Accept edits or Codex's Default), then unrestricted ones.
-  The handed-off reply shows the card before its turn starts, naming both teammates and their modes, and starts only once allowed; denied, it ends with a note that it didn't start, and no turn runs.
+  A hand-off asks the person first when it starts a teammate in a mode that allows more than the handing reply's: modes rank read-only (such as Plan), then those that ask before edits (`ProviderMode.asksBeforeEdits`, such as Manual), then those that edit without asking (`ProviderMode.editsUnasked`, such as Accept edits, Codex's Default or Antigravity's Auto Edit), then unrestricted ones.
+  A target mode with none of these flags, such as a registry ACP agent's, or one its provider doesn't list, as before such an agent's first session, ranks as unrestricted, so a hand-off into it asks unless the sender's mode is unrestricted; a sender's mode TeamRun doesn't know ranks as read-only.
+  A teammate that plans first ranks as read-only: a sender until its reply carries an approved plan, a target until its plan is approved.
+  A reply that stands for several handing replies, such as a queued reply other hand-offs joined, or the teammate's that took over work after a usage limit, compares against the one that allows least.
+  The handed-off reply shows the card, at high risk, before its turn starts, naming both teammates and their modes, and starts only once allowed; denied, it ends with a note that it didn't start, and no turn runs.
   A hand-off to a mode that ranks the same or lower asks nothing.
+  A handed-off reply that continues after a usage limit on a fallback provider asks again when the fallback's mode ranks above both the sender's and the mode the reply ran in before.
+  A move to a fallback that must first summarize the chat asks before the summary request, so a denied hand-off sends nothing.
+  A reply stopped at the card ends cancelled, and one allowed keeps the start time it showed while asking.
   Teammates' instructions say how to address a teammate.
   A person's messages keep `@` inside quotation marks as a mention.
   The history marks in a teammate's reply or send the teammates it names outside quotation marks, whether it addresses them or not; a teammate named both inside and outside quotation marks is marked at both places, since the kit's markdown view marks a teammate's name wherever it appears.

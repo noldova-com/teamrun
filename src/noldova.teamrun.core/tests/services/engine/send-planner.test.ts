@@ -691,6 +691,8 @@ export class SendPlannerTests {
   @TestMethod
   public async startsNoOneInEitherChatWhenEachReplyNamesTheTeammateOfTheOtherChatInPassing(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createConversationAsync(project);
     const second = await host.createConversationAsync(project);
@@ -723,6 +725,8 @@ export class SendPlannerTests {
   @TestMethod
   public async startsNoOneWhenAReplyAddressesTheTeammateItsTurnSentToOrTheTeammateWhoseMessageItAnswers(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createConversationAsync(project);
     const second = await host.createConversationAsync(project);
@@ -755,6 +759,8 @@ export class SendPlannerTests {
   @TestMethod
   public async tellsATeammateThatAnAnswerToAnotherChatHandsWorkToThatTheMessageWasSentToTheAnswererAndWhatTheHandOffAsks(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createConversationAsync(project, "Release plan");
     const second = await host.createConversationAsync(project, "Fixes");
@@ -785,6 +791,8 @@ export class SendPlannerTests {
   @TestMethod
   public async startsATeammateThatAMessageFromAnotherChatAndAHandOffFromAnAnswerToItBothAddressOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createConversationAsync(project, "Release plan");
     const second = await host.createConversationAsync(project, "Fixes");

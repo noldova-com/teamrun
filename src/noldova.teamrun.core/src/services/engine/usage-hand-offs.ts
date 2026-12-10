@@ -93,6 +93,7 @@ export class UsageHandOffs {
       return new UsageHandOff(next, member);
     });
     if (!Object.isNull(next)) {
+      next.standIn(item);
       work.splice(index + 1, 0, next);
       this.state.runs.set(next.message.id, next.run);
       if (item.run.isCancelled)

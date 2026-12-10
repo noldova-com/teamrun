@@ -742,6 +742,8 @@ export class WakeTurnsTests {
   @TestMethod
   public async startsANewReplyForAHandOffToATeammateWhoseWakeReplyWaitsRatherThanJoiningIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const conversation = await host.createConversationAsync();
     const bob = await WakeTurnsTests.teammateAsync(host, "Bob");
     const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
@@ -932,6 +934,8 @@ export class WakeTurnsTests {
   @TestMethod
   public async refusesAnIdleCompactionWhileAHandOffGroupOfTheChatRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const conversation = await host.createConversationAsync();
     const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
     const bob = await WakeTurnsTests.teammateAsync(host, "Bob");

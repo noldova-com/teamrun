@@ -2393,6 +2393,10 @@ export declare class Resources {
    */
   public static readonly editsUnaskedField: string;
   /**
+   * The JSON field of whether a provider mode is one TeamRun knows asks before file edits.
+   */
+  public static readonly asksBeforeEditsField: string;
+  /**
    * The payload `tool` names of steps that only read, search or fetch: Claude Code's reading tools.
    */
   public static readonly readingTools: readonly string[];
@@ -13222,6 +13226,11 @@ export declare class ProviderMode {
    * from one that asks before edits asks the person first.
    */
   public readonly editsUnasked: boolean;
+  /**
+   * Whether TeamRun knows the mode asks before file edits, such as Claude's `default`; a mode with none of these flags, such as a registry ACP agent's,
+   * is one TeamRun doesn't know, and a hand-off into it asks the person first unless the sender's mode is unrestricted.
+   */
+  public readonly asksBeforeEdits: boolean;
 
   /**
    * Initializes a provider mode.
@@ -13231,13 +13240,16 @@ export declare class ProviderMode {
    * @param unrestricted Whether the mode lifts the provider's restrictions; `false` by default.
    * @param readOnly Whether the mode only reads and plans; `false` by default.
    * @param editsUnasked Whether the mode makes file edits without asking; `false` by default.
+   * @param asksBeforeEdits Whether TeamRun knows the mode asks before file edits; `false` by default.
    * @throws ArgumentException when the id or name is blank, or the description is blank rather than null.
    */
-  public constructor(id: string, name: string, description?: string | null, unrestricted?: boolean, readOnly?: boolean, editsUnasked?: boolean);
+  public constructor(id: string, name: string, description?: string | null, unrestricted?: boolean, readOnly?: boolean, editsUnasked?: boolean,
+    asksBeforeEdits?: boolean);
 
   /**
    * Reads a provider mode from untrusted JSON.
-   * @param value Object with `id`, `name`, the nullable `description`, `unrestricted`, `readOnly` and `editsUnasked`.
+   * @param value Object with `id`, `name`, the nullable `description`, `unrestricted` and `readOnly`, and the optional `editsUnasked` and
+   *   `asksBeforeEdits`, each `false` when missing, as from a runtime older than them.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The mode.
    * @throws JsonException for missing or incorrectly typed fields; the exception names the field's path.
@@ -13246,7 +13258,7 @@ export declare class ProviderMode {
 
   /**
    * Encodes the mode.
-   * @returns The object with `id`, `name`, the nullable `description`, `unrestricted`, `readOnly` and `editsUnasked`.
+   * @returns The object with `id`, `name`, the nullable `description`, `unrestricted`, `readOnly`, `editsUnasked` and `asksBeforeEdits`.
    */
   public toJson(): JsonObject;
 }

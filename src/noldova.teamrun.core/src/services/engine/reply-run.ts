@@ -257,6 +257,12 @@ export class ReplyRun implements ITurnListener {
     this.stopNote = Resources.formatTurnStopped(reason);
   }
 
+  public async endStoppedAsync(): Promise<void> {
+    await this.toolCalls;
+    await this.updateAsync(this.message.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
+    this.finished = true;
+  }
+
   public async answerAsync(note: string, moved: string | null = null, early: number | null = null): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
@@ -511,7 +517,7 @@ export class ReplyRun implements ITurnListener {
   private async startAsync(): Promise<void> {
     if (!Object.isNull(this.folder))
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
-    await this.updateAsync(this.message.withStart(ReplyRun.now()));
+    await this.updateAsync(this.message.withStart(this.run.startOnce(ReplyRun.now())));
   }
 
   private async captureAsync(): Promise<string | null> {

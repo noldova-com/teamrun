@@ -115,6 +115,12 @@ export class Resources {
   public static readonly handOffFromLabel: string = "From";
   public static readonly handOffToLabel: string = "To";
   public static readonly handOffModeUnknown: string = "its provider's default mode";
+  public static readonly handOffPlanningFirst: string = "its plan mode, until its plan is approved";
+  public static readonly handOffNoLevel: number = -1;
+  public static readonly handOffReadOnlyLevel: number = 0;
+  public static readonly handOffAsksLevel: number = 1;
+  public static readonly handOffEditsUnaskedLevel: number = 2;
+  public static readonly handOffUnrestrictedLevel: number = 3;
   public static readonly sendChatLabel: string = "Chat";
   public static readonly sendStartsLabel: string = "Starts";
   public static readonly sendFolderLabel: string = "Folder";

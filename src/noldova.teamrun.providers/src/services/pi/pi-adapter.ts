@@ -54,7 +54,7 @@ export class PiAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind;
   public readonly profileSearch: ProfileSearch = new ProfileSearch([], [Resources.piAuthFile]);
   public readonly modes: readonly ProviderMode[] = [
-    new ProviderMode(Resources.piAskMode, Resources.piAskModeName, Resources.piAskModeDescription),
+    new ProviderMode(Resources.piAskMode, Resources.piAskModeName, Resources.piAskModeDescription, false, false, false, true),
     new ProviderMode(Resources.piReadOnlyMode, Resources.piReadOnlyModeName, Resources.piReadOnlyModeDescription, false, true),
     new ProviderMode(Resources.piAllowAllMode, Resources.piAllowAllModeName, Resources.piAllowAllModeDescription, true)];
   public readonly defaultMode: string = Resources.piAskMode;

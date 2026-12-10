@@ -6700,6 +6700,13 @@ export declare class ActiveRun {
   public get signal(): AbortSignal;
 
   /**
+   * Reads when the reply started, keeping the first start, so that a card asked before its turn and the turn itself give the reply one start.
+   * @param now The time to record when the reply hasn't started yet, in ISO 8601.
+   * @returns The reply's first start, in ISO 8601.
+   */
+  public startOnce(now: string): string;
+
+  /**
    * True once {@link cancel} or {@link cancelAfterTurn} was called.
    */
   public get isCancelled(): boolean;
@@ -10900,6 +10907,12 @@ export declare class ReplyRun implements ITurnListener {
   public answerAsync(note: string): Promise<void>;
 
   /**
+   * Ends the reply as cancelled with no turn, as when Stop comes while a card asks before its turn starts.
+   * @returns A promise that settles once the reply is stored as cancelled.
+   */
+  public endStoppedAsync(): Promise<void>;
+
+  /**
    * @inheritdoc
    */
   public onStartedAsync(start: TurnStart): Promise<void>;
@@ -13573,6 +13586,12 @@ export declare class ReplyWork {
   public get handOffs(): readonly Message[];
 
   /**
+   * The replies this reply stands in for, as when another teammate's reply ran out of usage and handed its message to this one, with what they
+   * stood in for and the hand-offs they had joined; a hand-off check reads their teammates' modes as the senders'.
+   */
+  public get standsFor(): readonly Message[];
+
+  /**
    * Whether the reply's participant has started its turn.
    */
   public get isStarted(): boolean;
@@ -13600,6 +13619,13 @@ export declare class ReplyWork {
    * @param turns The hand-off's turns: the handing reply's `turns` and one; `hop` and one by default.
    */
   public join(handOff: Message, hop: number, turns?: number): void;
+
+  /**
+   * Records that this reply stands in for an outgoing one, as a usage hand-off does, so that the outgoing teammate's mode, and those it stood in
+   * for or had joined, still bound what this reply may start in without asking.
+   * @param outgoing The reply whose message this one answers instead.
+   */
+  public standIn(outgoing: ReplyWork): void;
 
   /**
    * Adds the teammates a send with this reply's sender token went to.

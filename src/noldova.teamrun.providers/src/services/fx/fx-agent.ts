@@ -77,7 +77,7 @@ export class FxAgent implements IAcpAgent {
   public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(Resources.fxAutoMode, Resources.fxAutoModeName, Resources.fxAutoModeDescription, false, false, true),
-    new ProviderMode(Resources.fxAskMode, Resources.fxAskModeName, Resources.fxAskModeDescription),
+    new ProviderMode(Resources.fxAskMode, Resources.fxAskModeName, Resources.fxAskModeDescription, false, false, false, true),
     new ProviderMode(Resources.fxFullAccessMode, Resources.fxFullAccessModeName, Resources.fxFullAccessModeDescription, true)];
   public readonly defaultMode: string | null = Resources.fxAutoMode;
   public readonly isolatedMode: string = Resources.fxAskMode;
