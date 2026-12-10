@@ -6,21 +6,34 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { PermissionAnswer, PermissionAsk, ReplyRun } from "@noldova/teamrun.core";
+import type { IPermissionDecider, PermissionAnswer, PermissionAsk } from "@noldova/teamrun.core";
 
-export class FakePermissionRun implements Pick<ReplyRun, "onPermissionRequested"> {
+export class FakePermissionRun implements IPermissionDecider {
   public readonly asks: PermissionAsk[] = [];
-  private readonly answer: PermissionAnswer;
+  private readonly answer: PermissionAnswer | null;
   private readonly abort: AbortController | null;
+  private readonly held: PromiseWithResolvers<void> = Promise.withResolvers();
+  private isHeld: boolean = false;
 
-  public constructor(answer: PermissionAnswer, abort: AbortController | null = null) {
+  public constructor(answer: PermissionAnswer | null, abort: AbortController | null = null) {
     this.answer = answer;
     this.abort = abort;
   }
 
-  public onPermissionRequested(ask: PermissionAsk, _signal: AbortSignal): Promise<PermissionAnswer> {
+  public hold(): void {
+    this.isHeld = true;
+  }
+
+  public release(): void {
+    this.held.resolve();
+  }
+
+  public async decideAsync(ask: PermissionAsk, _signal: AbortSignal): Promise<PermissionAnswer | null> {
     this.asks.push(ask);
-    this.abort?.abort();
-    return Promise.resolve(this.answer);
+    if (this.isHeld)
+      await this.held.promise;
+    if (!Object.isNull(this.abort))
+      this.abort.abort();
+    return this.answer;
   }
 }

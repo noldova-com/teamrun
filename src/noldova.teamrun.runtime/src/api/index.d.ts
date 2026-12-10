@@ -2720,8 +2720,8 @@ export declare class SharedMcpAccounts implements ISharedMcpAccounts {
    * Asks for the account that reaches the working folder's `origin` when the folder has one on `github.com` with a path and the GitHub module answers per
    * repository; else for the first account. A folder outside a repository leaves the first account quietly; an origin that can't be read for another
    * reason is logged and leaves the first account. An account other than the first is used only when `consent` allows it, asked with the account's
-   * login and the origin as `formatGitHubOrigin` writes it, and the first account's token is answered otherwise; a first account that is refused
-   * leaves the repository's account with no question.
+   * login and the origin as `formatGitHubOrigin` writes it, and the first account's answer, its token or its refusal, is given otherwise; that
+   * holds when the first account is refused too, so another account is never used without the chat's consent.
    * @param account The account the server signs in with.
    * @param workingDirectory The turn's working directory, or `null`.
    * @param consent The chat's consent to another account, or `null` where no one can be asked.

@@ -10,43 +10,49 @@ import "@noldova/context.core";
 import { PermissionDetail, PermissionDetailKind, PermissionPayload, PermissionRisk } from "@noldova/teamrun.protocol";
 
 import { PermissionAnswer } from "../../enums/permission-answer.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IGitHubAccountAnswers } from "../../interfaces/i-github-account-answers.js";
+import type { IPermissionDecider } from "../../interfaces/i-permission-decider.js";
 import type { ISharedMcpAccountConsent } from "../../interfaces/i-shared-mcp-account-consent.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import { Resources } from "../../resources.js";
-import type { ReplyRun } from "../engine/reply-run.js";
+import type { GitHubAccountAsks } from "./github-account-asks.js";
 
 export class ChatAccountConsent implements ISharedMcpAccountConsent {
   private readonly conversationId: string;
-  private readonly conversations: Pick<IConversationsService, "findAsync" | "setGitHubAccountAnswerAsync">;
-  private readonly run: Pick<ReplyRun, "onPermissionRequested">;
+  private readonly answers: IGitHubAccountAnswers;
+  private readonly decider: IPermissionDecider;
+  private readonly asks: GitHubAccountAsks;
   private readonly signal: AbortSignal;
 
-  public constructor(conversationId: string, conversations: Pick<IConversationsService, "findAsync" | "setGitHubAccountAnswerAsync">,
-    run: Pick<ReplyRun, "onPermissionRequested">, signal: AbortSignal) {
+  public constructor(conversationId: string, answers: IGitHubAccountAnswers, decider: IPermissionDecider, asks: GitHubAccountAsks, signal: AbortSignal) {
     this.conversationId = conversationId;
-    this.conversations = conversations;
-    this.run = run;
+    this.answers = answers;
+    this.decider = decider;
+    this.asks = asks;
     this.signal = signal;
   }
 
   public async allowsAsync(login: string, origin: string): Promise<boolean> {
-    const chat = await this.conversations.findAsync(this.conversationId);
+    return await this.asks.joinAsync(this.conversationId, login, () => this.askAsync(login, origin));
+  }
+
+  private async askAsync(login: string, origin: string): Promise<boolean> {
+    const chat = await this.answers.findAsync(this.conversationId);
     if (Object.isNull(chat))
       return false;
     const known = chat.gitHubAccountAnswerOf(login);
     if (!Object.isNull(known))
       return known;
-    const payload = new PermissionPayload(Resources.sendMessageModule, origin, PermissionRisk.Medium, [
+    const payload = new PermissionPayload(Resources.teamRunModule, origin, PermissionRisk.Medium, [
       new PermissionDetail(Resources.gitHubAccountLabel, PermissionDetailKind.Text, login),
       new PermissionDetail(Resources.gitHubOriginLabel, PermissionDetailKind.Text, origin)
     ]);
-    const answer = await this.run.onPermissionRequested(
+    const answer = await this.decider.decideAsync(
       new PermissionAsk(Resources.gitHubAccountAction, Resources.formatGitHubAccountTitle(login), payload.toJson(), true), this.signal);
-    if (this.signal.aborted)
+    if (this.signal.aborted || Object.isNull(answer))
       return false;
     const isAllowed = answer === PermissionAnswer.AllowedAlways;
-    await this.conversations.setGitHubAccountAnswerAsync(this.conversationId, login, isAllowed);
+    await this.answers.setGitHubAccountAnswerAsync(this.conversationId, login, isAllowed);
     return isAllowed;
   }
 }

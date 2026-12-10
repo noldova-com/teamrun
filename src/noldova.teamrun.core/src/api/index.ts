@@ -32,7 +32,9 @@ export type { IOpenedFile } from "../interfaces/i-opened-file.js";
 export type { ICheckpointsService } from "../interfaces/i-checkpoints.service.js";
 export type { ILog } from "../interfaces/i-log.js";
 export type { IMessagesService } from "../interfaces/i-messages.service.js";
+export type { IGitHubAccountAnswers } from "../interfaces/i-github-account-answers.js";
 export type { IPermissionAsker } from "../interfaces/i-permission-asker.js";
+export type { IPermissionDecider } from "../interfaces/i-permission-decider.js";
 export type { IProjectsService } from "../interfaces/i-projects.service.js";
 export type { IProvidersService } from "../interfaces/i-providers.service.js";
 export type { IProviderAdapter } from "../interfaces/i-provider-adapter.js";
@@ -222,6 +224,7 @@ export { ClearedPlansMigration } from "../models/migrations/cleared-plans-migrat
 export { PlacementNameOrderMigration } from "../models/migrations/placement-name-order-migration.js";
 export { SharedMcpServersService } from "../services/shared-mcp-servers/shared-mcp-servers.service.js";
 export { ChatAccountConsent } from "../services/shared-mcp-servers/chat-account-consent.js";
+export { GitHubAccountAsks } from "../services/shared-mcp-servers/github-account-asks.js";
 export { AcpAgentsService } from "../services/acp-agents/acp-agents.service.js";
 export { ComputerUseGrantsService } from "../services/computer-use-grants/computer-use-grants.service.js";
 export { NodeTimer } from "../services/node-timer.js";

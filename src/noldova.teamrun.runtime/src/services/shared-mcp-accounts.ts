@@ -66,7 +66,7 @@ export class SharedMcpAccounts implements ISharedMcpAccounts {
     if (!("token" in grant))
       return grant;
     const first = await access.accessAsync(signal);
-    if (!("token" in first) || first.login === grant.login)
+    if ("token" in first && first.login === grant.login)
       return grant;
     return !Object.isNull(consent) && await consent.allowsAsync(grant.login, Resources.formatGitHubOrigin(repository.host, repository.path)) ? grant : first;
   }

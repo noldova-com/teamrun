@@ -147,7 +147,7 @@ export class SharedMcpAccountsTests {
   }
 
   @TestMethod
-  public async asksNoOneWhenTheRepositorysAccountIsTheFirstIsRefusedOrTheFirstCantBeHad(): Promise<void> {
+  public async asksNoOneWhenTheRepositorysAccountIsTheFirstOrIsRefusedAndAsksWhenTheFirstCantBeHad(): Promise<void> {
     const access = new TwoAccounts();
     const origins = new Origins();
     const consent = new Consent();
@@ -157,14 +157,21 @@ export class SharedMcpAccountsTests {
     const same = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/first", consent);
     origins.origin = new RemoteAddress("github.com", "noldova-com/private");
     const unreached = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/private", consent);
+    const unasked = consent.asked.length;
     origins.origin = new RemoteAddress("github.com", "noldova-com/second");
     access.isFirstRefused = true;
-    const noFirst = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/second", consent);
+    const allowed = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/second", consent);
+    consent.isAllowed = false;
+    const refused = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/second", consent);
 
-    Assert.areEqual(JSON.stringify(["gho_first", String.empty, "gho_second"]), JSON.stringify([same.token, unreached.token, noFirst.token]));
+    Assert.areEqual(JSON.stringify(["gho_first", String.empty, "gho_second", String.empty]),
+      JSON.stringify([same.token, unreached.token, allowed.token, refused.token]));
     Assert.areEqual("No signed-in account reaches noldova-com/private.", unreached.needsSignIn);
-    Assert.areEqual(0, consent.asked.length);
+    Assert.areEqual("Sign in to GitHub in Settings, GitHub.", refused.needsSignIn);
+    Assert.areEqual(0, unasked);
+    Assert.areEqual(JSON.stringify(["hubot github.com/noldova-com/second", "hubot github.com/noldova-com/second"]), JSON.stringify(consent.asked));
   }
+
 
   @TestMethod
   public async asksForTheFirstAccountWithoutTheGitModuleAnOriginOnAHostAndPathOrAGitHubModuleThatKnowsRepositories(): Promise<void> {

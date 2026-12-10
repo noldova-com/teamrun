@@ -35,8 +35,9 @@ import type {
 } from "@noldova/teamrun.protocol";
 
 import type { FolderState } from "../enums/folder-state.js";
+import type { IGitHubAccountAnswers } from "./i-github-account-answers.js";
 
-export interface IConversationsService {
+export interface IConversationsService extends IGitHubAccountAnswers {
   listMembersAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<readonly ConversationMember[]>;
   addMemberAsync(params: ConversationMemberParams, transaction?: SqlTransaction): Promise<ConversationMember>;
   removeMemberAsync(params: ConversationMemberParams, transaction?: SqlTransaction): Promise<void>;

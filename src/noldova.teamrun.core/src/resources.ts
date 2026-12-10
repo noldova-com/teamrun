@@ -113,6 +113,7 @@ export class Resources {
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
   public static readonly sendChatLabel: string = "Chat";
   public static readonly gitHubAccountAction: string = "teamrun.gitHubAccount";
+  public static readonly teamRunModule: string = "teamrun";
   public static readonly gitHubAccountLabel: string = "Account";
   public static readonly gitHubOriginLabel: string = "Repository";
   public static readonly sendStartsLabel: string = "Starts";

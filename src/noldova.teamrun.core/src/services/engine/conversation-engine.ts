@@ -160,6 +160,7 @@ import { SustainAttempts } from "../sustain/sustain-attempts.js";
 import { HandoverSummaries } from "../sustain/handover-summaries.js";
 import { OrganizationService } from "../organization/organization.service.js";
 import { ChatAccountConsent } from "../shared-mcp-servers/chat-account-consent.js";
+import { GitHubAccountAsks } from "../shared-mcp-servers/github-account-asks.js";
 import { EngineServices } from "./engine-services.js";
 import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
@@ -176,6 +177,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
   private readonly adoptedSenders: Map<ReplyWork, string> = new Map();
   private readonly teammates: ITeammatesService;
   private readonly sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures();
+  private readonly gitHubAccountAsks: GitHubAccountAsks = new GitHubAccountAsks();
   private readonly state: TurnState = new TurnState();
   private readonly completions: Map<string, Promise<void>> = new Map();
   private readonly followed: Map<ReplyWork, Promise<void>> = new Map();
@@ -1136,7 +1138,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
 
   private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
     : Promise<SharedMcpSelection> {
-    return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, new ChatAccountConsent(chatId, this.conversations, run, signal))
+    const consent = new ChatAccountConsent(chatId, this.conversations, run, this.gitHubAccountAsks, signal);
+    return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, consent)
       ?? Promise.resolve(SharedMcpSelection.none);
   }
 

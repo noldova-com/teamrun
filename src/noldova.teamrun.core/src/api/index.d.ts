@@ -1136,6 +1136,17 @@ export interface ILog {
 }
 
 /**
+ * What asks the person on a reply and tells their decision apart from a failure; `ReplyRun` is one.
+ */
+export interface IPermissionDecider {
+  /**
+   * Asks the person and waits for their decision.
+   * @returns The option the person chose, or `null` when no one decided: the signal aborted, the reply ended or the ask couldn't be shown.
+   */
+  decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null>;
+}
+
+/**
  * What answers a Noldova Desktop permission request by asking the person on a running reply.
  */
 export interface IPermissionAsker {
@@ -1247,9 +1258,24 @@ export interface IProjectsService {
 }
 
 /**
+ * Reads a chat and saves its answer for a GitHub account, as a chat's consent to another account needs.
+ */
+export interface IGitHubAccountAnswers {
+  /**
+   * Reads the chat, or `null` when there is none.
+   */
+  findAsync(conversationId: string, transaction?: SqlTransaction): Promise<Conversation | null>;
+  /**
+   * Saves whether the chat allows the GitHub account, keeping its `updatedAt`.
+   * @throws ServiceException `NotFound` when there is no such chat.
+   */
+  setGitHubAccountAnswerAsync(conversationId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Conversation>;
+}
+
+/**
  * The conversation methods of the catalog over TeamRun's record, plus the lookup the engine needs.
  */
-export interface IConversationsService {
+export interface IConversationsService extends IGitHubAccountAnswers {
   /**
    * Lists memberships in join order; the conversation must exist.
    */
@@ -3018,6 +3044,10 @@ export declare class Resources {
    * The action a chat's ask before signing in to GitHub with an account other than the default names, `teamrun.gitHubAccount`.
    */
   public static readonly gitHubAccountAction: string;
+  /**
+   * The module TeamRun's own permission asks name, `teamrun`.
+   */
+  public static readonly teamRunModule: string;
   /**
    * The label of the GitHub account on that ask.
    */
@@ -10702,7 +10732,7 @@ export declare class ChatTitles {
   public shutdown(): Promise<void>;
 }
 
-export declare class ReplyRun implements ITurnListener {
+export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Initializes the run over the pending reply.
    * @param message The pending reply as persisted.
@@ -10879,6 +10909,15 @@ export declare class ReplyRun implements ITurnListener {
    * the reply ended.
    */
   public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
+
+  /**
+   * Shows the request as `onPermissionRequested` does and waits for the person's decision, telling it apart from a failure.
+   * @param ask The request.
+   * @param signal Aborts when the answer is no longer wanted; the approval is then withdrawn.
+   * @returns The option the person chose, as `Resources.permissionAnswers` maps it; `null` when no one decided: the signal aborted, the reply
+   * ended, the approval couldn't be saved, or the option is one the map doesn't know.
+   */
+  public decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null>;
 
   /**
    * @inheritdoc
@@ -12385,20 +12424,35 @@ export interface ISharedMcpAccountConsent {
 
 /**
  * A chat's consent to a GitHub account other than the first: it answers what the chat remembers for the account, and otherwise asks the person
- * on the turn's reply with Allow in this chat or Deny, naming the account and the repository, and remembers the answer in the chat. A question
- * the turn's end withdraws is answered as refused and isn't remembered.
+ * on the turn's reply with Allow in this chat or Deny, naming the account and the repository, and remembers the person's answer in the chat.
+ * Turns of one chat that need the same account at once share one question. A question the turn's end withdraws, or one that fails before
+ * the person decides, is answered as refused and isn't remembered.
  */
 export declare class ChatAccountConsent implements ISharedMcpAccountConsent {
   /**
    * Initializes the consent for one turn.
    * @param conversationId The chat.
-   * @param conversations Reads the chat and saves the answer.
-   * @param run The turn's reply, which shows the question.
+   * @param answers Reads the chat and saves the answer.
+   * @param decider The turn's reply, which shows the question.
+   * @param asks The questions in flight, shared by the engine's turns.
    * @param signal The turn's signal, which withdraws the question when it aborts.
    */
-  public constructor(conversationId: string, conversations: Pick<IConversationsService, "findAsync" | "setGitHubAccountAnswerAsync">,
-    run: Pick<ReplyRun, "onPermissionRequested">, signal: AbortSignal);
+  public constructor(conversationId: string, answers: IGitHubAccountAnswers, decider: IPermissionDecider, asks: GitHubAccountAsks, signal: AbortSignal);
   public allowsAsync(login: string, origin: string): Promise<boolean>;
+}
+
+/**
+ * The GitHub account questions in flight, one per chat and login, so turns of a chat that need the same account at once ask once.
+ */
+export declare class GitHubAccountAsks {
+  /**
+   * Joins the question in flight for the chat and login, or starts it with `ask`; it ends for everyone when `ask` settles.
+   * @param conversationId The chat.
+   * @param login The account.
+   * @param ask Asks, when no question for the two is in flight.
+   * @returns The question's answer.
+   */
+  public joinAsync(conversationId: string, login: string, ask: () => Promise<boolean>): Promise<boolean>;
 }
 
 /**
