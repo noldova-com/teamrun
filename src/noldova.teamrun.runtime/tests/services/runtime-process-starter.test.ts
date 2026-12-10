@@ -23,6 +23,30 @@ export class RuntimeProcessStarterTests {
   private static readonly TIMINGS: ProviderTimings = new ProviderTimings(2000, 2000, 2000, 2000, 100, 100, 100, 250, 100, 1, 10);
 
   @TestMethod
+  public async endsWithNoSignalForAnExitWithoutOneOrWithANameNodeDoesntKnow(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database, "/work");
+    const exits = [new ProcessExit(3, null), new ProcessExit(null, "SIGNOTKNOWN")];
+    context.startProcess = () => Promise.resolve({
+      processId: 42,
+      input: new PassThrough(),
+      output: new PassThrough(),
+      errors: new PassThrough(),
+      exited: Promise.resolve(exits.shift()),
+      stopAsync: () => Promise.resolve()
+    } as unknown as OwnedProcess);
+    const starter = new RuntimeProcessStarter(context, "/work", "linux");
+    const endOf = async (): Promise<unknown[]> => {
+      const child = starter.start(new ProcessCommand("tool", []), {}, null);
+      return await once(child, "exit");
+    };
+
+    const ended = [await endOf(), await endOf()];
+
+    Assert.areEqual(JSON.stringify([[3, null], [null, null]]), JSON.stringify(ended));
+  }
+
+  @TestMethod
   public async startsTheProgramThroughDesktopCoreInTheWorkFolderAndStopsItThere(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database, "/work");

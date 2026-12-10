@@ -3169,6 +3169,27 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
 }
 
 /**
+ * A served tool call in flight: its tool and input.
+ */
+export declare class ServedCall {
+  /**
+   * The tool's name.
+   */
+  public readonly tool: string;
+  /**
+   * The call's input.
+   */
+  public readonly input: JsonObject;
+
+  /**
+   * Initializes the call.
+   * @param tool The tool's name.
+   * @param input The call's input.
+   */
+  public constructor(tool: string, input: JsonObject);
+}
+
+/**
  * The served tool calls in flight across a part's turn sessions, by the id each call passes to the registry as its `callId`, so a
  * permission request can name the call that asked it.
  */
@@ -3192,7 +3213,7 @@ export declare class ServedCalls {
    * @param id The call's id, or `null`.
    * @returns The call's tool and input, or `null` for no id or one that isn't open.
    */
-  public find(id: string | null): { readonly tool: string; readonly input: JsonObject } | null;
+  public find(id: string | null): ServedCall | null;
 }
 
 /**
