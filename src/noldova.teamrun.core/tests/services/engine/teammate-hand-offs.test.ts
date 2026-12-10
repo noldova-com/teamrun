@@ -1261,6 +1261,33 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
+  public async asksBeforeAMessageRelayedThroughAnotherChatStartsATeammateInAModeThatAllowsMoreThanTheFirstSenders(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.sentAsync(host, "ask", "bypass");
+    await host.until("Bob's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat, bob.id)).length === 1, host.runs());
+    const carol = await host.teammates.createAsync(new TeammateCreateParams("Carol", "Carol's role", bob.providerId, Harness.Provider, null, null));
+    const third = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(third.id, carol.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(third.id, carol.id, "bypass"));
+    host.adapter.holdTurn = async request => {
+      if (request === host.adapter.requests[1])
+        await host.engine.sendAsync(new MessageSendParams(third.id, "@Carol ship it", null, null, [], [carol.id], null,
+          SenderEnvironment.read(request.environment)));
+    };
+    const [bobs] = await TeammateHandOffsTests.handOffCardsAsync(host, chat, bob.id);
+    Assert.isDefined(bobs);
+    await host.engine.decideAsync(new ApprovalDecideParams(bobs.id, Resources.allowOnceOptionId));
+
+    await host.until("Carol's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, third.id, carol.id)).length === 1, host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, third.id, carol.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatHandOffModeRequest("Carol", "bypass"), card.summary);
+    Assert.areEqual("Alice, in ask", PermissionPayload.fromJson(card.payload).details[0]?.value);
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async asksAgainWhenAHandedOffReplyContinuesAfterALimitOnAFallbackInAModeThatAllowsMore(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await TeammateHandOffsTests.continuedAsync(host, "ask", "ask");
