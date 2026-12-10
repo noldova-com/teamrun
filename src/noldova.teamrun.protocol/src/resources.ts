@@ -236,6 +236,9 @@ export class Resources {
   public static readonly shellOutputLanguageField: string = "shellOutputLanguage";
   public static readonly readOutputLanguageField: string = "readOutputLanguage";
   public static readonly readOutputNumberedField: string = "readOutputNumbered";
+  public static readonly patchField: string = "patch";
+  public static readonly patchedTools: readonly string[] = [Resources.editTool, Resources.multiEditTool, Resources.writeTool];
+  public static readonly newFilePatchStart: string = "@@ -0,0 ";
   public static readonly readOnlyField: string = "readOnly";
   public static readonly readingTools: readonly string[] = ["Read", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch"];
   public static readonly acpReadingKinds: readonly string[] = ["read", "search", "fetch"];

@@ -2550,6 +2550,13 @@ export class Resources {
   public static readonly signInStatusPath: string = "$.status";
   public static readonly toolInputPath: string = "$.input";
   public static readonly claudeStructuredContentPath: string = "$.tool_use_result.structuredContent";
+  public static readonly claudeToolResultPath: string = "$.tool_use_result";
+  public static readonly structuredPatchField: string = "structuredPatch";
+  public static readonly oldStartField: string = "oldStart";
+  public static readonly oldLinesField: string = "oldLines";
+  public static readonly newStartField: string = "newStart";
+  public static readonly newLinesField: string = "newLines";
+  public static readonly patchLinesField: string = "lines";
 
   public static readonly systemMessageType: "system" = "system";
   public static readonly assistantMessageType: "assistant" = "assistant";
@@ -4460,6 +4467,10 @@ export class Resources {
 
   public static formatPiTurnNotFound(entryId: string): string {
     return `Pi's session has no message ${entryId} to fork after.`;
+  }
+
+  public static formatPatchHunkHeader(oldStart: number, oldLines: number, newStart: number, newLines: number): string {
+    return `@@ -${oldStart},${oldLines} +${newStart},${newLines} @@`;
   }
 
   public static formatRolePrompt(instructions: string | null, prompt: string): string {

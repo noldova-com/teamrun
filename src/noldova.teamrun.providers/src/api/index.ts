@@ -113,6 +113,7 @@ export { CommandOptions } from "../models/command-options.js";
 export { ShellRedirect } from "../models/shell-redirect.js";
 export { ShellToken } from "../models/shell-token.js";
 export { WriteTargets } from "../models/write-targets.js";
+export { EditPatch } from "../models/edit-patch.js";
 export { CommandResult } from "../models/command-result.js";
 export { CommandSource } from "../models/command-source.js";
 export { HandlerSubscription } from "../models/handler-subscription.js";

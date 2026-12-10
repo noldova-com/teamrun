@@ -30,6 +30,7 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type Cont
 import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../../enums/shell-dialect.js";
+import { EditPatch } from "../../models/edit-patch.js";
 import { ReadStep } from "../../models/read-step.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
@@ -437,7 +438,7 @@ export class ClaudeTurn {
     this.tasks.noteResult(block.tool_use_id, result);
     const text = CommandOutputDecoder.decode(result).slice(0, Resources.maximumToolResultLength);
     await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(text) ? String.empty : text, { toolUseId: block.tool_use_id, isError: block.is_error ?? false,
-      ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {} }, id, parent?.itemId ?? null));
+      ...this.denied.has(block.tool_use_id) ? { [Resources.deniedField]: true } : {}, ...EditPatch.fieldsOf(structured) }, id, parent?.itemId ?? null));
   }
 
   private async reportPlanAsync(plan: TurnDetail | null, parent: IClaudeSubAgent | null = null): Promise<void> {
