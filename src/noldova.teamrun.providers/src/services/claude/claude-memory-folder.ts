@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -27,7 +28,7 @@ export class ClaudeMemoryFolder {
   }
 
   public static async placeAsync(memory: TurnMemory, workingDirectory: string, usualFolder: string, home: string): Promise<string> {
-    const name = ClaudeMemoryFolder.nameOf(ClaudeMcpServers.projectRootOf(workingDirectory));
+    const name = ClaudeMemoryFolder.nameOf(realpathSync(ClaudeMcpServers.projectRootOf(workingDirectory)));
     const own = ClaudeMemoryFolder.folderOf(memory.ownFolder, name);
     const usual = ClaudeMemoryFolder.folderOf(usualFolder, name);
     const target = memory.followsTeammate ? own : await ClaudeMemoryFolder.personsFolderAsync(usualFolder, home) ?? usual;

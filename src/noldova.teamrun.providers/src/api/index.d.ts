@@ -8731,7 +8731,7 @@ export declare class ClaudeMemoryFolder {
    */
   public static nameOf(root: string): string;
   /**
-   * Finds the memory folder for a turn and makes it: `projects/<name>/memory` in the teammate's own folder while the memory follows the teammate,
+   * Finds the memory folder for a turn and makes it, naming the project after its root's real path, links resolved: `projects/<name>/memory` in the teammate's own folder while the memory follows the teammate,
    * and otherwise the `autoMemoryDirectory` the person's own `settings.json` in the usual folder names, with `~/` for the home folder, or
    * `projects/<name>/memory` in the usual folder. When the folder differs from the one the teammate's last turn in the project used, as on its first
    * turn there or after the setting changed, the memory of the project in every profile folder, the usual folder and the teammate's own folder is
