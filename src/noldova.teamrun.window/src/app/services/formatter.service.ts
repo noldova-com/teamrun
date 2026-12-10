@@ -628,13 +628,18 @@ export class FormatterService {
     return String.isNullOrWhitespace(line) ? null : line;
   }
 
+  public liveOf(message: Message, followers: readonly Message[] = []): Message | null {
+    return [message, ...followers].findLast(t => this.isActive(t)) ?? null;
+  }
+
   public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = []): string {
-    if (this.isWaitingForTurn(message))
+    const live = this.liveOf(message, followers);
+    if (!Object.isNull(live) && this.isWaitingForTurn(live))
       return Resources.waitingForTurnLabel;
     if (Object.isNull(message.startedAt))
       return Resources.didNotStartLabel;
     const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
-    if (!this.isActive(message))
+    if (Object.isNull(live))
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)
       return Resources.stoppingLabel;
@@ -642,7 +647,7 @@ export class FormatterService {
       return Resources.formatSavingCheckpointFor(duration);
     if (activity === ReplyActivity.Compacting)
       return Resources.formatCompactingFor(duration);
-    const isWaitingForFirst = message.status === MessageStatus.Running && this.segments(message).length === 0;
+    const isWaitingForFirst = live.status === MessageStatus.Running && this.segments(live).length === 0;
     return activity === ReplyActivity.Thinking || isWaitingForFirst ? Resources.formatThinkingFor(duration) : Resources.formatWorkingFor(duration);
   }
 
