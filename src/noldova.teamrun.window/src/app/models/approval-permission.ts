@@ -14,6 +14,7 @@ import {
   ApprovalOutcome,
   ApprovalScope,
   type PermissionDetail,
+  PermissionDetailKind,
   PermissionPayload,
   PermissionRisk as RequestRisk
 } from "@noldova/teamrun.protocol";
@@ -66,16 +67,25 @@ export class ApprovalPermission {
     if (Object.isNull(detail.value))
       return Resources.formatPermissionDetail(detail.label, null);
     const value = UnseenCharacters.escape(detail.value);
-    return detail.isBare ? value : Resources.formatPermissionDetail(detail.label, value);
+    if (!ApprovalPermission.isShownBare(detail))
+      return Resources.formatPermissionDetail(detail.label, value);
+    if (detail.kind !== PermissionDetailKind.AgentText)
+      return value;
+    return value.split(Resources.lineBreak).map(t => `${Resources.agentTextLinePrefix}${t}`).join(Resources.lineBreak);
+  }
+
+  private static isShownBare(detail: PermissionDetail): boolean {
+    return detail.isBare && !Object.isNull(detail.value) && !String.isNullOrWhitespace(detail.value);
   }
 
   private static permissionOf(approval: Approval, requester: PermissionRequester, options: readonly PermissionOption[],
     answer: ApprovalAnswer | null, chatTitle: string | null): PermissionRequest {
     const payload = PermissionPayload.fromJson(approval.payload);
     const details = payload.details.map(t => ApprovalPermission.textOf(t));
+    const separator = payload.details.some(t => ApprovalPermission.isShownBare(t)) ? Resources.permissionBlockSeparator : Resources.lineBreak;
     return new PermissionRequest(approval.id, requester, approval.summary, ApprovalPermission.RISKS[payload.risk], {
       ...Object.isNull(payload.served) ? {} : { kind: Resources.formatServedRequester(payload.module, payload.served.tool, requester.name, chatTitle) },
-      ...details.length > 0 ? { details: details.join("\n") } : {},
+      ...details.length > 0 ? { details: details.join(separator) } : {},
       options,
       expiresAt: new Date(Date.parse(approval.createdAt) + Resources.permissionWaitMilliseconds),
       ...ApprovalPermission.state(answer)

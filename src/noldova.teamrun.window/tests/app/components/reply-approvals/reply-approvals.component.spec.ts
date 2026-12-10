@@ -634,7 +634,7 @@ describe("ReplyApprovalsComponent", () => {
       AppearanceFixture.expectPixels(content, 2 * Number.parseFloat(style.lineHeight));
     });
 
-    it("shows the details a module marks bare as their values alone, a commit's message and files, and keeps the others' labels", async () => {
+    it("shows the details a module marks bare as their values alone, each a block of its own, the message barred, and keeps the others' labels", async () => {
       context.answer(MethodName.ApprovalList, () => [moduleCard([{ label: "Message", kind: "AgentText", value: "Name the chat's folder", isBare: true },
         { label: "Files", kind: "Code", value: "M src/a.ts\nA src/b.ts", isBare: true }, { label: "Author", kind: "Text", value: "Site Author" }]).toJson()]);
       await render();
@@ -644,9 +644,9 @@ describe("ReplyApprovalsComponent", () => {
       const content = details.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-      expect(details.textContent).toBe("Name the chat's folder\nM src/a.ts\nA src/b.ts\nAuthor: Site Author");
+      expect(details.textContent).toBe("\u2502 Name the chat's folder\n\nM src/a.ts\nA src/b.ts\n\nAuthor: Site Author");
       expect(root().querySelector(".nol-permission-card-more")).toBeNull();
-      AppearanceFixture.expectPixels(content, 4 * Number.parseFloat(style.lineHeight));
+      AppearanceFixture.expectPixels(content, 6 * Number.parseFloat(style.lineHeight));
     });
 
     it("names under a served call's title its module, its tool, the teammate and the chat, never the action's ID, as the design draws it", async () => {
