@@ -16,6 +16,7 @@
 .nol-teamrun-projects {
   --nol-teamrun-group-indent: calc(var(--nol-space-2) + var(--nol-icon));
   --nol-teamrun-nested-step: calc(var(--nol-icon) + var(--nol-space-1));
+  --nol-section-header-space-above: var(--nol-row-gap, calc(2 * var(--nol-tab-inset)));
 
   flex: auto;
   min-height: 0;
@@ -54,10 +55,6 @@ nol-section-header + p.nol-teamrun-row,
 
 .nol-teamrun-projects > nol-section-header {
   --nol-section-header-height: var(--nol-tree-row-height);
-}
-
-.nol-teamrun-projects > :is(.nol-teamrun-drop-list, .nol-teamrun-organization-list) + nol-section-header {
-  margin-block-start: var(--nol-row-gap, calc(2 * var(--nol-tab-inset)));
 }
 
 .nol-teamrun-row:hover {
