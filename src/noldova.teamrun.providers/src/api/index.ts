@@ -267,6 +267,7 @@ export { OpencodeEnvironment } from "../services/opencode/opencode-environment.j
 export { OpencodeMcpServers } from "../services/opencode/opencode-mcp-servers.js";
 export { OpencodeLevelReader } from "../services/opencode/opencode-level.reader.js";
 export { MuseAdapter } from "../services/muse/muse-adapter.js";
+export { LocalAdapter } from "../services/local/local-adapter.js";
 export { MuseAgent } from "../services/muse/muse-agent.js";
 export { PiAdapter } from "../services/pi/pi-adapter.js";
 export { PiRpcClient } from "../services/pi/pi-rpc-client.js";

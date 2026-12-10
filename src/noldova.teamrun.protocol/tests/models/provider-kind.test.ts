@@ -40,7 +40,8 @@ export class ProviderKindTests {
     reportsLimits: true,
     carriesSessions: false,
     sessionsChecked: true,
-    apiKeyVendor: "OpenAI"
+    apiKeyVendor: "OpenAI",
+    takesServerAddress: true
   };
 
   @TestMethod
@@ -96,6 +97,20 @@ export class ProviderKindTests {
     Assert.isTrue(ProviderKind.fromJson(chooses.toJson()).choosesServerPath);
     Assert.isTrue(chooses.withNamesChats(true).choosesServerPath);
     Assert.areEqual("$.choosesServerPath", Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, choosesServerPath: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public saysWhetherAProviderOfTheKindCanNameAModelServer(): void {
+    const takes = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
+      false, false, true, false, null, true);
+
+    Assert.isTrue(ProviderKind.fromJson(ProviderKindTests.json).takesServerAddress);
+    Assert.isFalse(ProviderKind.fromJson({ ...ProviderKindTests.json, takesServerAddress: undefined }).takesServerAddress);
+    Assert.isFalse(new ProviderKind("codex", "Codex", true).takesServerAddress);
+    Assert.isTrue(ProviderKind.fromJson(takes.toJson()).takesServerAddress);
+    Assert.isTrue(takes.withNamesChats(true).takesServerAddress);
+    Assert.areEqual("$.takesServerAddress",
+      Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, takesServerAddress: "yes" }), JsonException).path);
   }
 
   @TestMethod

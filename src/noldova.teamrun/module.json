@@ -4,9 +4,9 @@
   "displayName": "TeamRun",
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
-  "dependencies": { "checkpoints": "0.0.18", "terminal": "0.0.20" },
+  "dependencies": { "checkpoints": "0.0.18", "terminal": "0.0.21" },
   "optionalDependencies": { "browser": "0.0.9", "computer-use": "0.0.3", "git": "0.0.39", "git-github": "0.0.39" },
-  "noldovaDesktop": ">=0.0.40 <0.1.0",
+  "noldovaDesktop": ">=0.0.42 <0.1.0",
   "contributes": {
     "methods": [
       "teamrun.teammateList", "teamrun.teammateCreate", "teamrun.teammateUpdate", "teamrun.teammateDelete", "teamrun.organizationList", "teamrun.organizationCreate", "teamrun.organizationUpdate", "teamrun.organizationDelete", "teamrun.organizationMove", "teamrun.organizationChatOpen", "teamrun.organizationPlaceRead", "teamrun.organizationReportChatOpen", "teamrun.departmentCreate", "teamrun.departmentUpdate",
@@ -33,7 +33,8 @@
     ],
     "events": [
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.messageCreated", "teamrun.messageUpdated",
-      "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.replyThinking", "teamrun.replyCheckpointStarted", "teamrun.replyCheckpointEnded", "teamrun.replyCompactionStarted", "teamrun.replyCompactionEnded", "teamrun.approvalCreated",
+      "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.replyThinking", "teamrun.replyCheckpointStarted", "teamrun.replyCheckpointEnded", "teamrun.replyCompactionStarted", "teamrun.replyCompactionEnded", "teamrun.replyRetrying",
+      "teamrun.replyRetryEnded", "teamrun.approvalCreated",
       "teamrun.approvalUpdated", "teamrun.providerUpdated", "teamrun.providerSignInsChanged", "teamrun.providerKindsChanged", "teamrun.providerKindInstallationChanged",
       "teamrun.chatRewound", "teamrun.chatDeleted", "teamrun.signInLink", "teamrun.planUsageUpdated", "teamrun.backgroundTaskUpdated",
       "teamrun.backgroundTaskOutput", "teamrun.backgroundTasksCleared", "teamrun.plansCleared", "teamrun.projectsLayoutUpdated", "teamrun.projectFolderChanged", "teamrun.attachedFolderChanged", "teamrun.composerDefaultUpdated",
@@ -54,7 +55,7 @@
     "menus": ["teamrun.chats"],
     "documents": ["teamrun.conversation", "teamrun.image", "teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection", "teamrun.page", "teamrun.canvas"],
     "placeholders": ["teamrun.noChat"],
-    "settings": ["teamrun.chainHopLimit", "teamrun.chainTurnLimit", "teamrun.titleModel", "teamrun.showLiveStep", "teamrun.showWakeReason", "teamrun.showTokenCounts", "teamrun.showLastTextOnly", "teamrun.openFailedSteps", "teamrun.otherChatMessages", "teamrun.sendKey", "teamrun.whileReplying", "teamrun.imageOpenMode", "teamrun.organizationMessageFlow", "teamrun.newTerminals", "teamrun.runOpensIn", "teamrun.defaultTeammate", "teamrun.manageTeammates", "teamrun.manageProviders", "teamrun.manageMcpServers", "teamrun.manageComputerUse", "teamrun.idleCompaction", "teamrun.claudeMemory", "teamrun.outsideSessions", "teamrun.outsidePort", "teamrun.connectOutsideAgents", "teamrun.dataFolder"],
+    "settings": ["teamrun.chainHopLimit", "teamrun.chainTurnLimit", "teamrun.preventSleep", "teamrun.titleModel", "teamrun.showLiveStep", "teamrun.showWakeReason", "teamrun.showTokenCounts", "teamrun.showLastTextOnly", "teamrun.openFailedSteps", "teamrun.otherChatMessages", "teamrun.sendKey", "teamrun.whileReplying", "teamrun.imageOpenMode", "teamrun.organizationMessageFlow", "teamrun.newTerminals", "teamrun.runOpensIn", "teamrun.defaultTeammate", "teamrun.manageTeammates", "teamrun.manageProviders", "teamrun.manageMcpServers", "teamrun.manageComputerUse", "teamrun.idleCompaction", "teamrun.claudeMemory", "teamrun.outsideSessions", "teamrun.outsidePort", "teamrun.connectOutsideAgents", "teamrun.dataFolder"],
     "settingsPages": ["teamrun.abilities", "teamrun.apiKeys"],
     "tools": [
       "teamrun_list_projects", "teamrun_list_chats", "teamrun_list_messages", "teamrun_read_content", "teamrun_read_cut", "teamrun_list_approvals", "teamrun_list_providers",

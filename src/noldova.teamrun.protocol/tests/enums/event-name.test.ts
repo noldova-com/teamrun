@@ -22,6 +22,8 @@ export class EventNameTests {
     Assert.areEqual("ReplyCheckpointEnded", EventName.ReplyCheckpointEnded);
     Assert.areEqual("ReplyCompactionStarted", EventName.ReplyCompactionStarted);
     Assert.areEqual("ReplyCompactionEnded", EventName.ReplyCompactionEnded);
+    Assert.areEqual("ReplyRetrying", EventName.ReplyRetrying);
+    Assert.areEqual("ReplyRetryEnded", EventName.ReplyRetryEnded);
     Assert.areEqual("ApprovalCreated", EventName.ApprovalCreated);
     Assert.areEqual("ApprovalUpdated", EventName.ApprovalUpdated);
     Assert.areEqual("ProviderUpdated", EventName.ProviderUpdated);

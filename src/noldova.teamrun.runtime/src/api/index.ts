@@ -11,6 +11,7 @@ export { RuntimeException } from "../exceptions/runtime.exception.js";
 export { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 export { ProcessNotStartedException } from "../exceptions/process-not-started.exception.js";
 export type { IAppWindowChanges } from "../interfaces/i-app-window-changes.js";
+export type { IAwakeContext } from "../interfaces/i-awake-context.js";
 export type { IChatPages } from "../interfaces/i-chat-pages.js";
 export type { IComputerUseAppDescription } from "../interfaces/i-computer-use-app-description.js";
 export type { IComputerUseApps } from "../interfaces/i-computer-use-apps.js";
@@ -77,6 +78,7 @@ export { ProviderKindRegistryFactory } from "../services/provider-kind-registry-
 export { ReplyFailureNotices } from "../services/reply-failure-notices.js";
 export { LastingWorkReport } from "../services/lasting-work-report.js";
 export { ReplyWork } from "../services/reply-work.js";
+export { ReplyAwake } from "../services/reply-awake.js";
 export { RequestedModeMethod } from "../services/requested-mode-method.js";
 export { RuntimePart } from "../services/runtime-part.js";
 export { RuntimeProcessStarter } from "../services/runtime-process-starter.js";

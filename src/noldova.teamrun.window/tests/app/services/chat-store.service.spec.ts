@@ -61,6 +61,7 @@ import {
   FirstLaunch,
   Harness,
   LinkedPaths,
+  ReplyRetryingPayload,
   Message,
   MessageAttachment,
   MessageAuthor,
@@ -285,7 +286,7 @@ describe("ChatStoreService", () => {
       "teamrun.messageSending", "teamrun.messageUpdated",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
-      "teamrun.replyCompactionStarted", "teamrun.replyThinking", "teamrun.signInLink",
+      "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
     ]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);
@@ -2448,7 +2449,39 @@ describe("ChatStoreService", () => {
     expect(seen).toEqual([["m2"], ["m2"], [], [], [], ["true"], [], []]);
   });
 
-  it("keeps a running reply saving its checkpoint or compacting through a catalog read that isn't a resync, and drops it once a read finds the reply ended", async () => {
+  it("shows a running reply's latest retry until its retries end, a detail comes, a resync or it ends, and ignores replies not running", async () => {
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]);
+    await store.initialize();
+    const retry = (messageId: string, attempt: number): void =>
+      context.emit(EventName.ReplyRetrying, new ReplyRetryingPayload(messageId, attempt, 10, "HTTP 529: overloaded").toJson());
+    const ended = (messageId: string): void => context.emit(EventName.ReplyRetryEnded, new MessageIdParams(messageId).toJson());
+    const retrying = (): string[] => [...store.retryingReplies()].map(([id, t]) => `${id} ${t.attempt}`);
+    const seen: string[][] = [];
+
+    retry("unknown", 1);
+    retry("m2", 1);
+    retry("m2", 2);
+    seen.push(retrying());
+    ended("unknown");
+    seen.push(retrying());
+    ended("m2");
+    seen.push(retrying());
+    retry("m2", 3);
+    context.emit(EventName.DetailAppended, new DetailEventPayload("m2", SampleData.detail(0, DetailKind.Text, "Hello")).toJson());
+    seen.push(retrying());
+    retry("m2", 4);
+    await expect(store.resync()).resolves.toBe(true);
+    seen.push([String(store.isWorking("c1")), ...retrying()]);
+    retry("m2", 5);
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Failed).toJson());
+    seen.push(retrying());
+    retry("m2", 6);
+    seen.push(retrying());
+
+    expect(seen).toEqual([["m2 2"], ["m2 2"], [], [], ["true"], [], []]);
+  });
+
+  it("keeps a running reply saving, compacting or retrying through a catalog read that isn't a resync, and drops it once a read finds the reply ended", async () => {
     let open = [SampleData.reply];
     context.answer(MethodName.MessageListOpen, () => open.map(t => t.toJson()));
     await store.initialize();
@@ -2461,13 +2494,14 @@ describe("ChatStoreService", () => {
     };
     context.emit(EventName.ReplyCheckpointStarted, new MessageIdParams("m2").toJson());
     context.emit(EventName.ReplyCompactionStarted, new MessageIdParams("m2").toJson());
+    context.emit(EventName.ReplyRetrying, new ReplyRetryingPayload("m2", 2, 10, "HTTP 529: overloaded").toJson());
 
     await read();
-    const kept = [saving(), compacting()];
+    const kept = [saving(), compacting(), [...store.retryingReplies().keys()]];
     open = [];
     await read();
 
-    expect([kept, saving(), compacting()]).toEqual([[["m2"], ["m2"]], [], []]);
+    expect([kept, saving(), compacting(), [...store.retryingReplies().keys()]]).toEqual([[["m2"], ["m2"], ["m2"]], [], [], []]);
   });
 
   it("keeps a checkpoint that starts while a first load or a resync reads, and applies the reply's latest checkpoint event after the read", async () => {

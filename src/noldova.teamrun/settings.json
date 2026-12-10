@@ -23,6 +23,17 @@
       "group": "Replies"
     },
     {
+      "name": "teamrun.preventSleep",
+      "title": "Prevent sleeping",
+      "description": "Keeps this computer from going to sleep on its own while any teammate is replying, including while a reply waits for you to answer a permission card, and lets it sleep again as soon as the last reply ends. Closing the lid, or putting the computer to sleep yourself, still puts it to sleep, and the screen can still turn off and lock. Off, the computer sleeps on its own schedule even while teammates work.",
+      "type": { "kind": "Boolean" },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Replies"
+    },
+    {
       "name": "teamrun.titleModel",
       "title": "Title model",
       "description": "The model that names a new chat from its first message, in a separate background session with no TeamRun tools, in its provider's most restricted mode, where every permission request is refused. Each new chat makes one extra request on that model, which counts against its plan. Same as the chat is the model answering that message: the mentioned one, or the first mentioned when there are several. When you choose a model, first messages also go to its provider. If it can't answer, the chat's model is asked, and if that fails too the title stays the message's first characters. Only providers that can name a chat are offered.",

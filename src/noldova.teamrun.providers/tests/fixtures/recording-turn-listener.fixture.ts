@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type {
-  ApprovalAsk, ITurnListener, QuestionAsk, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnStart, TurnSteer, TurnWake, WakeTurn
+  ApprovalAsk, ITurnListener, QuestionAsk, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn
 } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
@@ -18,6 +18,7 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly starts: TurnStart[] = [];
   public readonly titles: string[] = [];
   public readonly compactions: boolean[] = [];
+  public readonly retries: (TurnRetry | null)[] = [];
   public readonly timeline: string[] = [];
   public readonly details: TurnDetail[] = [];
   public readonly observations: ObservedSettings[] = [];
@@ -94,6 +95,10 @@ export class RecordingTurnListener implements ITurnListener {
   public onCompacting(compacting: boolean): void {
     this.compactions.push(compacting);
     this.timeline.push(compacting ? "compacting" : "compacted");
+  }
+
+  public onRetrying(retry: TurnRetry | null): void {
+    this.retries.push(retry);
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

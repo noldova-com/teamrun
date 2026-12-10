@@ -10,6 +10,7 @@ import type {
   FastModeDisabledReason,
   FastModeState,
   PermissionResult,
+  SDKAPIRetryMessage,
   SDKAssistantMessage,
   SDKMessage,
   SDKPartialAssistantMessage,
@@ -24,7 +25,8 @@ import type { ContentBlockParam, ToolResultBlockParam } from "@anthropic-ai/sdk/
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ApprovalAsk, type ITurnListener, QuestionAsk, TimeoutException, TurnDetail, TurnOutcome, TurnResult, TurnStart, UsageLimit } from "@noldova/teamrun.core";
+import { ApprovalAsk, type ITurnListener, QuestionAsk, TimeoutException, TurnDetail, TurnOutcome, TurnResult, TurnRetry, TurnStart,
+  UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type ContextUsage, DetailKind, ObservedSettings, type PlanWindow, ReplyUsage }
   from "@noldova/teamrun.protocol";
 import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
@@ -87,14 +89,17 @@ export class ClaudeTurn {
   private readonly notes: string[] = [];
   private readonly chosenWindow: number | null;
   private readonly modelName: string;
+  private readonly keyLabel: string | null;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
   private compacting: boolean = false;
+  private retrying: boolean = false;
 
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied: RoleApplication | null = null,
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<void>) | null = null, chosenWindow: number | null = null,
-    modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets()) {
+    modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
+    keyLabel: string | null = null) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -107,6 +112,7 @@ export class ClaudeTurn {
     this.chosenWindow = chosenWindow;
     this.modelName = modelName;
     this.terminalSecrets = terminalSecrets;
+    this.keyLabel = keyLabel;
   }
 
   public get turnListener(): ITurnListener {
@@ -187,7 +193,7 @@ export class ClaudeTurn {
   }
 
   public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent: string | null = null,
-    resultsIn: ClaudeTurn | null = null): Promise<PermissionResult> {
+    resultsIn: ClaudeTurn | null = null, reason: string | null = null): Promise<PermissionResult> {
     const payload = JsonReader.toJsonValue(input, Resources.toolInputPath);
     this.approvalCounter += 1;
     const requestId = [this.currentSessionId ?? Resources.pendingSessionId, String(this.approvalCounter)].join(Resources.requestIdSeparator);
@@ -197,7 +203,8 @@ export class ClaudeTurn {
       return { behavior: Resources.allowBehavior, updatedInput: input };
     const summary = ClaudeTurn.summarize(toolName, payload);
     const ask = new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary,
-      { tool: toolName, input: payload, ...Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent } }, ClaudeTurn.decisions());
+      { tool: toolName, input: payload, ...Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent },
+        ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } }, ClaudeTurn.decisions());
     const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
       (resultsIn ?? this).allowed.add(toolUseId);
@@ -218,6 +225,11 @@ export class ClaudeTurn {
 
   public async handle(message: SDKMessage, query: IClaudeQuery): Promise<void> {
     await this.deliverNotesAsync();
+    if (message.type === Resources.systemMessageType && message.subtype === Resources.apiRetrySubtype) {
+      this.handleRetry(message, query);
+      return;
+    }
+    this.endRetrying();
     if (message.type === Resources.systemMessageType) {
       if (message.subtype === Resources.initSubtype)
         await this.handleInit(message, query);
@@ -250,6 +262,29 @@ export class ClaudeTurn {
       await this.handleUserAsync(message);
     else if (message.type === Resources.resultMessageType)
       await this.handleResult(message, query);
+  }
+
+  private handleRetry(message: SDKAPIRetryMessage, query: IClaudeQuery): void {
+    if (!Object.isNull(this.keyLabel) && (message.error_status === Resources.unauthorizedStatus || message.error === Resources.authenticationFailedError)) {
+      this.refuse();
+      void query.interrupt().catch(() => undefined);
+      return;
+    }
+    if (!Number.isInteger(message.attempt) || message.attempt < 1 || !Number.isInteger(message.max_retries) || message.max_retries < message.attempt)
+      return;
+    this.retrying = true;
+    this.listener.onRetrying?.(new TurnRetry(message.attempt, message.max_retries, Resources.formatClaudeRetryReason(message.error_status, message.error)));
+  }
+
+  private endRetrying(): void {
+    if (!this.retrying)
+      return;
+    this.retrying = false;
+    this.listener.onRetrying?.(null);
+  }
+
+  private refuse(): void {
+    this.settle(TurnOutcome.Failed, Object.isNull(this.keyLabel) ? Resources.claudeSignInRefused : Resources.formatClaudeKeyRefused(this.keyLabel));
   }
 
   private reportCompacting(compacting: boolean): void {
@@ -328,6 +363,8 @@ export class ClaudeTurn {
     }
     if (message.error === Resources.rateLimitAssistantError && !Object.isNull(this.rejected))
       this.limit = this.rejected;
+    if (message.error === Resources.authenticationFailedError)
+      this.refuse();
 
     for (const [index, block] of message.message.content.entries()) {
       const position = this.deliveredBlocks + index;
@@ -540,7 +577,10 @@ export class ClaudeTurn {
       return;
     }
     if (message.subtype === Resources.successSubtype) {
-      this.settle(TurnOutcome.Completed, null);
+      if (message.is_error)
+        this.settle(TurnOutcome.Failed, String.isNullOrWhitespace(message.result) ? Resources.claudeNoResult : message.result);
+      else
+        this.settle(TurnOutcome.Completed, null);
       return;
     }
 
@@ -548,6 +588,7 @@ export class ClaudeTurn {
   }
 
   private settle(outcome: TurnOutcome, error: string | null): void {
+    this.endRetrying();
     if (!Object.isNull(this.currentOutcome))
       return;
     if (outcome === TurnOutcome.Failed && this.interrupted) {

@@ -89,6 +89,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly idleTimer: ITimer;
   private readonly log: ILog | null;
   private readonly keys: ClaudeKeyServer;
+  private readonly apiKeys: IProviderApiKeys | null;
   private readonly keyHelper: ClaudeKeyCommand = new ClaudeKeyCommand(process.platform);
   private readonly signInReader: ClaudeSignInReader = new ClaudeSignInReader();
   private readonly runs: Set<ClaudeRun> = new Set();
@@ -124,6 +125,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     this.log = log;
     this.idleTimer = idleTimer;
     this.keys = new ClaudeKeyServer(apiKeys, keyFolder);
+    this.apiKeys = apiKeys;
     this.kind = ClaudeAdapter.kindOf(UsualFolder.of(baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, homeDirectory));
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, homeDirectory),
       Resources.claudeProfileEntries);
@@ -504,11 +506,12 @@ export class ClaudeAdapter implements IProviderAdapter {
       await ServedToolNames.listAsync(request.tools, signal));
     let started = false;
     try {
+      const keyLabel = Object.isNull(request.provider) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readLabelAsync(request.provider);
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
         this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
-          ?? Resources.claudeDisplayName, chat.terminalSecrets);
+          ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel);
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
@@ -902,7 +905,8 @@ export class ClaudeAdapter implements IProviderAdapter {
           return { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied };
         return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
           ? { behavior: Resources.allowBehavior, updatedInput: input }
-          : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID);
+          : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,
+            ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent));
       },
       permissionMode: ClaudeAdapter.startModeOf(request),
       allowDangerouslySkipPermissions: mode === Resources.bypassPermissionMode,
@@ -941,6 +945,28 @@ export class ClaudeAdapter implements IProviderAdapter {
   private static async runsWithoutAskingAsync(tools: TurnTools, toolName: string, signal: AbortSignal): Promise<boolean> {
     const tool = toolName.slice(toolName.lastIndexOf(Resources.claudeMcpNameSeparator) + Resources.claudeMcpNameSeparator.length);
     return tools.approvedTools.includes(tool) || (await ReadOnlyMcpTools.listAsync(tools, signal).catch((): readonly string[] => [])).includes(tool);
+  }
+
+  public static askReasonOf(decisionReason: string | undefined, ruleTool: string | undefined, ruleContent: string | undefined): string | null {
+    const reasons: string[] = [];
+    const rule = Object.isUndefined(ruleTool) ? null : ClaudeAdapter.plainOf(Object.isUndefined(ruleContent) ? ruleTool
+      : Resources.formatClaudeAskRuleContent(ruleTool, ruleContent));
+    if (!Object.isNull(rule))
+      reasons.push(Resources.formatClaudeAskRule(rule));
+    const said = Object.isUndefined(decisionReason) ? null : ClaudeAdapter.plainOf(decisionReason);
+    if (!Object.isNull(said))
+      reasons.push(Resources.formatClaudeAskReason(said));
+    return reasons.length === 0 ? null : ClaudeAdapter.cutOf(reasons.join(" "));
+  }
+
+  private static plainOf(text: string): string | null {
+    const plain = text.replace(Resources.terminalEscapes, String.empty).replace(Resources.controlCharacters, " ").replace(Resources.spaceRuns, " ").trim();
+    return plain.length === 0 ? null : plain;
+  }
+
+  private static cutOf(text: string): string {
+    const cut = text.slice(0, Resources.maximumSummaryLength);
+    return cut.isWellFormed() ? cut : cut.slice(0, -1);
   }
 
   private static mcpServerOf(toolName: string): string | null {

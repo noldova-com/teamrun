@@ -28,6 +28,18 @@ export class ProviderCreateParamsTests {
   }
 
   @TestMethod
+  public carriesAServerAddressWhenOneIsGiven(): void {
+    const value = ProviderCreateParams.fromJson({ ...ProviderCreateParamsTests.json, serverAddress: "http://127.0.0.1:11434" });
+
+    Assert.areEqual("http://127.0.0.1:11434", value.serverAddress);
+    Assert.areEqual(JSON.stringify({ ...ProviderCreateParamsTests.json, serverAddress: "http://127.0.0.1:11434" }), JSON.stringify(value.toJson()));
+    Assert.isNull(ProviderCreateParams.fromJson(ProviderCreateParamsTests.json).serverAddress);
+    Assert.isNull(ProviderCreateParams.fromJson({ ...ProviderCreateParamsTests.json, serverAddress: null }).serverAddress);
+    Assert.areEqual("$.serverAddress",
+      Assert.throws(() => ProviderCreateParams.fromJson({ ...ProviderCreateParamsTests.json, serverAddress: 1 }), JsonException).path);
+  }
+
+  @TestMethod
   public rejectsInvalidArguments(): void {
     const valid = ProviderCreateParams.fromJson(ProviderCreateParamsTests.json);
 

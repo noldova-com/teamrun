@@ -32,6 +32,7 @@ import {
   DialogDescriptionDirective,
   DialogService,
   FieldMessageComponent,
+  FieldMessageKind,
   IconButtonComponent,
   InlineCodeComponent,
   LinkOpenEvent,
@@ -49,6 +50,7 @@ import { TakenKind } from "../../models/taken-kind";
 import { AcpAgentsBrowser } from "../../services/acp-agents-browser";
 import type { ChatStoreService } from "../../services/chat-store.service";
 import { OrganizationStoreService } from "../../services/organization-store.service";
+import { ServerAddressCheck } from "../../services/server-address-check";
 
 @Component({
   selector: "nol-teamrun-provider-dialog",
@@ -68,6 +70,7 @@ export class ProviderDialogComponent {
   protected readonly hintId: string = "nol-teamrun-profile-hint";
   protected readonly nameMessageId: string = "nol-teamrun-name-message";
   protected readonly binaryHintId: string = "nol-teamrun-binary-path-hint";
+  protected readonly serverHintId: string = "nol-teamrun-server-address-hint";
 
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
   public readonly chooseFolder: InputSignal<() => Promise<string | null>> = input.required<() => Promise<string | null>>();
@@ -104,6 +107,14 @@ export class ProviderDialogComponent {
   protected readonly kindOptions: Signal<readonly SelectOption[]> = computed(() => [...this.store().kinds().map(t => new SelectOption(t.id, t.displayName, null,
     this.takenKinds().has(t.id))),
     ...Object.isNull(this.provider()) ? [new SelectOption(Resources.acpRowKind, Resources.acpKindOption)] : []]);
+  protected readonly serverAddress: WritableSignal<string> = linkedSignal(() => {
+    const provider = this.provider();
+    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? String.empty : provider.serverAddress;
+  });
+  protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
+  protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
+  protected readonly addressMessage: Signal<string | null> = computed(() => ServerAddressCheck.messageOf(this.serverAddress()));
+  protected readonly addressKind: Signal<FieldMessageKind> = computed(() => this.addressRefused() ? FieldMessageKind.Error : FieldMessageKind.Warning);
   protected readonly choosesServerPath: Signal<boolean> = computed(() =>
     !Object.isNull(this.provider()) && this.store().kinds().some(t => t.id === this.kind() && t.choosesServerPath));
   protected readonly keyVendor: Signal<ApiKeyVendor | null> = computed(() => Object.isNull(this.provider()) ? null
@@ -156,6 +167,7 @@ export class ProviderDialogComponent {
   });
   protected readonly kindRefusal: Signal<string | null> = computed(() => [...this.takenKinds().values()].join(" ") || null);
   protected readonly canSave: Signal<boolean> = computed(() => !this.saving() && this.typeKind().length > 0 && !String.isNullOrWhitespace(this.label())
+    && !this.addressRefused()
     && (this.makesFolder() ? !Object.isNull(this.folderName()) : !String.isNullOrWhitespace(this.profileDir())));
 
   public constructor() {
@@ -226,6 +238,11 @@ export class ProviderDialogComponent {
       this.binaryPath.set(event.target.value);
   }
 
+  protected editServerAddress(event: globalThis.Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.serverAddress.set(event.target.value);
+  }
+
   protected async pickProfile(): Promise<void> {
     const folder = await this.chooseFolder()();
     if (!Object.isNull(folder))
@@ -248,10 +265,13 @@ export class ProviderDialogComponent {
     const provider = this.provider();
     const report = (message: string): void => this.error.set(message);
     const binaryPath = this.binaryPath().trim();
+    const address = this.serverAddress().trim();
     const apiKeyId = this.apiKeyId() || null;
     const saved = await (Object.isNull(provider)
-      ? store.addProvider(this.kind(), this.label().trim(), this.makesFolder() ? null : this.profileDir().trim(), report)
-      : store.updateProvider(provider.id, this.label().trim(), this.profileDir().trim(), this.choosesServerPath() ? binaryPath : null, report)
+      ? store.addProvider(this.kind(), this.label().trim(), this.makesFolder() ? null : this.profileDir().trim(), report, true,
+        this.takesServerAddress() && address.length > 0 ? address : null)
+      : store.updateProvider(provider.id, this.label().trim(), this.profileDir().trim(), this.choosesServerPath() ? binaryPath : null, report,
+        this.takesServerAddress() ? address : null)
         .then(async t => t && (Object.isNull(this.keyVendor()) || apiKeyId === provider.apiKeyId
           || await store.setProviderApiKey(provider.id, apiKeyId, report))));
     this.saving.set(false);

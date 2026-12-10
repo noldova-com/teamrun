@@ -1,0 +1,289 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+export class LocalResources {
+  public static readonly kindId: string = "local";
+  public static readonly displayName: string = "Local models";
+  public static readonly folderVariable: string = "NOLDOVA_MODELS_DIR";
+  public static readonly serverFolderVariable: string = "NOLDOVA_LLAMA_SERVER_DIR";
+  public static readonly folderSegments: readonly string[] = [".noldova", "models"];
+  public static readonly modelsFolderName: string = "models";
+  public static readonly serverFolderName: string = "llama-server";
+  public static readonly serverFileWindows: string = "llama-server.exe";
+  public static readonly serverFilePosix: string = "llama-server";
+  public static readonly pidFileName: string = "llama-server.pid";
+  public static readonly keyFileName: string = "llama-server.key";
+  public static readonly keyFileMode: number = 0o600;
+  public static readonly keyBytes: number = 32;
+  public static readonly keyFileFlag: string = "--api-key-file";
+  public static readonly keyFolderPrefix: string = "key-";
+  public static readonly newFileFlag: string = "wx";
+  public static readonly anyPort: string = "0";
+  public static readonly pidField: string = "pid";
+  public static readonly abortEvent: string = "abort";
+  public static readonly keyFileField: string = "keyFile";
+  public static readonly serverLogLength: number = 4000;
+  public static readonly listeningPattern: RegExp = /listening on http:\/\/127\.0\.0\.1:([1-9]\d*)\r?\n/u;
+  public static readonly serverVariables: readonly string[] = ["PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG",
+    "LC_ALL", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES"];
+  public static readonly authorizationHeader: string = "authorization";
+  public static readonly sessionsFolderName: string = "local-sessions";
+  public static readonly modelExtension: string = ".gguf";
+  public static readonly loopback: string = "127.0.0.1";
+  public static readonly windowsPlatform: string = "win32";
+  public static readonly contextSize: number = 65536;
+  public static readonly smallestWindow: number = 2048;
+  public static readonly largestWindow: number = 10_000_000;
+  public static readonly windowPresets: readonly number[] = [8192, 16384, 32768, 65536, 131072, 262144];
+  public static readonly checkTimeout: number = 5000;
+  public static readonly serverFlags: readonly string[] = ["--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on",
+    "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--jinja", "--no-webui", "--no-slots"];
+  public static readonly serverThreads: number = 8;
+  public static readonly checkpointStep: number = 1024;
+  public static readonly healthInterval: number = 250;
+  public static readonly startTimeout: number = 180000;
+  public static readonly probeTimeout: number = 1500;
+  public static readonly streamInterval: number = 50;
+  public static readonly maxSteps: number = 24;
+  public static readonly chatIdPattern: RegExp = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
+  public static readonly thinkingOff: string = "off";
+  public static readonly toolTextNote: string =
+    "The model's server couldn't read this model's tool call, so TeamRun asked again and reads the tool calls itself.";
+  public static readonly askMode: string = "ask";
+  public static readonly readOnlyMode: string = "read-only";
+  public static readonly allowAllMode: string = "allow-all";
+  public static readonly allowDecision: string = "allow";
+  public static readonly denyDecision: string = "deny";
+  public static readonly effortModels: RegExp = /gpt-oss/iu;
+  public static readonly thinkingOn: string = "on";
+  public static readonly thinkingLevels: readonly string[] = ["off", "on"];
+  public static readonly thinkingNames: Readonly<Record<string, string>> = { off: "Thinking off", on: "Thinking on" };
+  public static readonly helperFilePattern: RegExp = /^(mmproj|mtp|dflash)-/iu;
+  public static readonly projectorFilePattern: RegExp = /^mmproj-/iu;
+  public static readonly quantSuffix: RegExp = /-(Q\d[\w]*|IQ\d[\w]*|BF16|F16|F32|MXFP4)$/iu;
+  public static readonly propsPath: string = "/props";
+  public static readonly toolImagesIntro: string = "Images from the tool results above:";
+  public static readonly partPattern: RegExp = /-(\d{5})-of-(\d{5})\.gguf$/iu;
+  public static readonly firstPart: string = "00001";
+  public static readonly modelsPath: string = "/v1/models";
+  public static readonly chatPath: string = "/v1/chat/completions";
+  public static readonly healthPath: string = "/health";
+  public static readonly dataPrefix: string = "data:";
+  public static readonly doneData: string = "[DONE]";
+  public static readonly noModels: string = "No local model found. Put a GGUF file in the models folder, or add a server's address to this provider.";
+  public static readonly managedModelPrefix: string = "this-pc/";
+  public static readonly modelExtensionPattern: RegExp = /\.gguf$/iu;
+  public static readonly nameSeparatorPattern: RegExp = /[-_]/gu;
+  public static readonly dataField: string = "data";
+  public static readonly idField: string = "id";
+  public static readonly postMethod: string = "POST";
+  public static readonly noRedirects: NonNullable<RequestInit["redirect"]> = "error";
+  public static readonly jsonHeaders: Readonly<Record<string, string>> = { "content-type": "application/json" };
+  public static readonly studioModelsPath: string = "/api/v0/models";
+  public static readonly studioTypeField: string = "type";
+  public static readonly studioVisionType: string = "vlm";
+  public static readonly studioStateField: string = "state";
+  public static readonly studioLoadedState: string = "loaded";
+  public static readonly studioLoadedContextField: string = "loaded_context_length";
+  public static readonly ollamaShowPath: string = "/api/show";
+  public static readonly ollamaRunningPath: string = "/api/ps";
+  public static readonly ollamaCapabilitiesField: string = "capabilities";
+  public static readonly ollamaVisionCapability: string = "vision";
+  public static readonly ollamaModelsField: string = "models";
+  public static readonly ollamaNameField: string = "name";
+  public static readonly ollamaContextField: string = "context_length";
+  public static readonly ollamaParametersField: string = "parameters";
+  public static readonly ollamaContextParameterPattern: RegExp = /^num_ctx\s+(\d+)\s*$/mu;
+  public static readonly llamaSettingsField: string = "default_generation_settings";
+  public static readonly llamaContextField: string = "n_ctx";
+  public static readonly llamaModalitiesField: string = "modalities";
+  public static readonly llamaVisionField: string = "vision";
+  public static readonly answeredLength: number = 600;
+  public static readonly modelField: string = "model";
+  public static readonly messagesField: string = "messages";
+  public static readonly streamField: string = "stream";
+  public static readonly streamOptionsField: string = "stream_options";
+  public static readonly includeUsageField: string = "include_usage";
+  public static readonly toolsField: string = "tools";
+  public static readonly errorField: string = "error";
+  public static readonly usageField: string = "usage";
+  public static readonly promptTokensField: string = "prompt_tokens";
+  public static readonly completionTokensField: string = "completion_tokens";
+  public static readonly choicesField: string = "choices";
+  public static readonly deltaField: string = "delta";
+  public static readonly indexField: string = "index";
+  public static readonly contentField: string = "content";
+  public static readonly reasoningContentField: string = "reasoning_content";
+  public static readonly reasoningField: string = "reasoning";
+  public static readonly reasoningEffortField: string = "reasoning_effort";
+  public static readonly mediumEffort: string = "medium";
+  public static readonly lowEffort: string = "low";
+  public static readonly templateArgumentsField: string = "chat_template_kwargs";
+  public static readonly enableThinkingField: string = "enable_thinking";
+  public static readonly roleField: string = "role";
+  public static readonly systemRole: string = "system";
+  public static readonly userRole: string = "user";
+  public static readonly assistantRole: string = "assistant";
+  public static readonly toolRole: string = "tool";
+  public static readonly toolCallsField: string = "tool_calls";
+  public static readonly toolCallIdField: string = "tool_call_id";
+  public static readonly finishReasonField: string = "finish_reason";
+  public static readonly maxToolCalls: number = 64;
+  public static readonly maxServerModels: number = 200;
+  public static readonly probeBatch: number = 4;
+  public static readonly maxReadBytes: number = 4_000_000;
+  public static readonly maxLineLength: number = 16_000_000;
+  public static readonly lineTooLong: string = "The model server sent a line longer than 16 MB, so TeamRun stopped reading its answer.";
+  public static readonly answerCut: string = "The model server's answer ended before it finished.";
+  public static readonly turnIdField: string = "teamrun_turn_id";
+  public static readonly typeField: string = "type";
+  public static readonly functionType: string = "function";
+  public static readonly functionField: string = "function";
+  public static readonly nameField: string = "name";
+  public static readonly argumentsField: string = "arguments";
+  public static readonly descriptionField: string = "description";
+  public static readonly parametersField: string = "parameters";
+  public static readonly textType: string = "text";
+  public static readonly textField: string = "text";
+  public static readonly imageUrlType: string = "image_url";
+  public static readonly imageUrlField: string = "image_url";
+  public static readonly urlField: string = "url";
+  public static readonly objectType: string = "object";
+  public static readonly inputSchemaField: string = "inputSchema";
+  public static readonly annotationsField: string = "annotations";
+  public static readonly readOnlyHintField: string = "readOnlyHint";
+  public static readonly isErrorField: string = "isError";
+  public static readonly imageType: string = "image";
+  public static readonly mimeTypeField: string = "mimeType";
+  public static readonly resourceField: string = "resource";
+  public static readonly uriField: string = "uri";
+  public static readonly unknownPart: string = "unknown";
+  public static readonly deniedOutput: string = "The person denied this.";
+  public static readonly unnamedTool: string = "the tool";
+  public static readonly summaryLength: number = 500;
+  public static readonly charactersPerToken: number = 4;
+  public static readonly againAttempt: string = "-again";
+  public static readonly blankLinesPattern: RegExp = /\n{3,}/gu;
+  public static readonly ggufMagic: string = "GGUF";
+  public static readonly ggufFirstVersion: number = 2;
+  public static readonly ggufReadLimit: number = 64 * 1024 * 1024;
+  public static readonly ggufArchitectureKey: string = "general.architecture";
+  public static readonly ggufContextSuffix: string = ".context_length";
+  public static readonly ggufStringType: number = 8;
+  public static readonly ggufArrayType: number = 9;
+  public static readonly ggufIntegerTypes: readonly number[] = [0, 1, 2, 3, 4, 5, 10, 11];
+  public static readonly ggufSignedTypes: readonly number[] = [1, 3, 5, 11];
+  public static readonly ggufSizes: readonly (number | undefined)[] = [1, 1, 2, 2, 4, 4, 4, 1, undefined, undefined, 8, 8, 8];
+
+  public static formatImageUrl(mediaType: string, data: string): string {
+    return `data:${mediaType};base64,${data}`;
+  }
+
+  public static formatToolResult(callId: string, output: string): string {
+    return `Result of ${callId}:\n${output}`;
+  }
+
+  public static formatTurnNotFound(turnId: string): string {
+    return `The local session has no turn ${turnId} to fork from.`;
+  }
+
+  public static formatTooManyToolCalls(limit: number): string {
+    return `The model asked for more than ${String(limit)} tool calls in one answer.`;
+  }
+
+  public static formatMoreEntries(count: number): string {
+    return `… and ${String(count)} more`;
+  }
+
+  public static formatTooLargeToEdit(path: string): string {
+    return `${path} is larger than 4 MB, so edit_file won't load it; change it with run_command instead.`;
+  }
+
+  public static formatCommandLineQuery(pid: number): string {
+    return `(Get-CimInstance Win32_Process -Filter 'ProcessId=${String(pid)}').CommandLine`;
+  }
+
+  public static formatOwnerOnly(user: string): string {
+    return `${user}:(OI)(CI)F`;
+  }
+
+  public static formatSessionUnknown(file: string): string {
+    return `There's no local session at ${file}.`;
+  }
+
+  public static formatNoTool(name: string): string {
+    return `There's no tool ${name}.`;
+  }
+
+  public static formatServerDown(address: string): string {
+    return `The model server at ${address} isn't answering. Start it, or check the provider's server address in Providers.`;
+  }
+
+  public static formatServerDescription(address: string): string {
+    return `On ${address}`;
+  }
+
+  public static formatGgufType(type: number): string {
+    return `The GGUF file has a value of unknown type ${String(type)}.`;
+  }
+
+  public static formatGgufLength(length: number): string {
+    return `The GGUF file ends before ${String(length)} more bytes.`;
+  }
+
+  public static formatServerMissing(path: string): string {
+    return `llama-server isn't at ${path}.`;
+  }
+
+  public static formatBearer(key: string): string {
+    return `Bearer ${key}`;
+  }
+
+  public static formatServerFailed(reason: string): string {
+    return `llama-server couldn't start: ${reason}`;
+  }
+
+  public static formatServerEnded(code: number | null, log: string): string {
+    return `llama-server ended with ${String(code)} before it was ready: ${log}`;
+  }
+
+  public static formatServerSlow(seconds: number): string {
+    return `llama-server wasn't ready after ${String(seconds)} s.`;
+  }
+
+  public static formatAnswered(status: number, text: string): string {
+    return `The model's server answered ${String(status)}: ${text}`;
+  }
+
+  public static formatModelMissing(model: string): string {
+    return `The local model ${model} isn't available now. Choose another model.`;
+  }
+
+  public static readonly imageDropped: string = "[image: this model can't see images]";
+  public static readonly imageAttached: string = "[image: shown in the next message]";
+
+  public static formatPartDropped(type: string, uri: string | null = null): string {
+    return Object.isNull(uri) ? `[${type}: this model can't read this part]` : `[${type}: ${uri}]`;
+  }
+
+  public static formatChatContext(context: string, prompt: string): string {
+    return `<chat-context>\n${context}\n</chat-context>\n\n${prompt}`;
+  }
+
+  public static formatManagedDescription(size: string): string {
+    return `On this PC · ${size} · started by TeamRun`;
+  }
+
+  public static formatTooManySteps(steps: number): string {
+    return `Stopped after ${String(steps)} tool steps in one reply.`;
+  }
+
+  public static formatAttachmentsDropped(count: number): string {
+    return `${String(count)} attachment(s) weren't sent: this model reads text only, or the files aren't images.`;
+  }
+}

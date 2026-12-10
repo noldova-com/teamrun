@@ -94,6 +94,18 @@ describe("ApprovalPermission", () => {
       [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)]))).toBe("Explore the parser");
   });
 
+  it("says why Claude Code asks from a provider request's payload, escaped, and nothing for an empty or unreadable reason", () => {
+    const flip = String.fromCodePoint(0x202e);
+    const payloads: JsonValue[] = [{ tool: "Bash", askReason: `Claude Code says: removes ${flip}files` }, { tool: "Bash", askReason: " " },
+      { tool: "Bash", askReason: 3 }, { tool: "Bash", reason: "apply" }];
+    const asked = payloads.map(t => new Approval("ap1", "m2", ApprovalKind.Command, "Bash", "Bash: rm -rf build", t, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null));
+
+    expect(asked.map(t => ApprovalPermission.toRequest(t, "Alice", null, "Claude Code").details))
+      .toEqual(["Bash: rm -rf build\nWhy you're asked: Claude Code says: removes \\u{202E}files\nKind: Bash",
+        ...Array.from({ length: 3 }, () => "Bash: rm -rf build\nKind: Bash")]);
+  });
+
   it("shows a cut command whole from its payload, Claude's input command or Codex's command, and the summary when it holds no command", () => {
     const command = `echo ${"a".repeat(600)}`;
     const cut = [new Approval("ap1", "m2", ApprovalKind.Command, "Bash", `Bash: ${command.slice(0, 493)}…`, { tool: "Bash", input: { command } },

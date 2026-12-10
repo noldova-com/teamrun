@@ -35,6 +35,7 @@ import type {
   ProfileSearch,
   ProviderKindVersions,
   SessionCarry,
+  SessionCompaction,
   SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
@@ -1918,6 +1919,8 @@ export declare class ProviderAbilityTable {
   public static readonly fx: ProviderAbilities;
   /** The answers of Muse Code. */
   public static readonly muse: ProviderAbilities;
+  /** The answers of Local models: a model server or a model file TeamRun runs with its own llama-server. */
+  public static readonly local: ProviderAbilities;
   /** The answers of an ACP agent a person adds, from the registry or a local command. */
   public static readonly acpAgent: ProviderAbilities;
 }
@@ -5783,6 +5786,26 @@ export declare class Resources {
    * The `error` of the assistant message Claude Code writes when the account's rate limit stops a turn: `rate_limit`.
    */
   public static readonly rateLimitAssistantError: string;
+  /**
+   * The assistant error and retry error Claude Code reports when Anthropic refuses the key or the sign-in.
+   */
+  public static readonly authenticationFailedError: string;
+  /**
+   * The retry error Claude Code reports when it knows no more about the failure, which the retry reason leaves out.
+   */
+  public static readonly unknownAssistantError: string;
+  /**
+   * The HTTP status of a refused key or sign-in.
+   */
+  public static readonly unauthorizedStatus: number;
+  /**
+   * The system message subtype of a retry Claude Code reports.
+   */
+  public static readonly apiRetrySubtype: "api_retry";
+  /**
+   * The turn error when Anthropic refuses Claude Code's own sign-in.
+   */
+  public static readonly claudeSignInRefused: string;
   public static readonly imageGenerationItemType: string;
   public static readonly collabAgentToolCallItemType: string;
   public static readonly subAgentActivityItemType: string;
@@ -6017,6 +6040,12 @@ export declare class Resources {
    * name can widen a rule into a pattern.
    */
   public static readonly approvedToolNamePattern: RegExp;
+  /** Terminal escape sequences, such as colors and window titles, that a Claude Code ask's reason drops. */
+  public static readonly terminalEscapes: RegExp;
+  /** Runs of whitespace, which a Claude Code ask's reason shows as one space. */
+  public static readonly spaceRuns: RegExp;
+  /** The field of a Claude Code ask's payload that says why Claude Code asks. */
+  public static readonly askReasonField: string;
   /** The control characters an approval's summary replaces with spaces: C0, DEL, C1 and the bidirectional controls. */
   public static readonly controlCharacters: RegExp;
   /**
@@ -6475,6 +6504,22 @@ export declare class Resources {
   public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
+  /**
+   * Why Claude Code asks when an ask rule in the person's settings matched.
+   * @param rule The rule, as the tool or the tool with its content.
+   */
+  public static formatClaudeAskRule(rule: string): string;
+  /**
+   * An ask rule as Claude Code writes it, the tool with its content in parentheses.
+   * @param tool The rule's tool.
+   * @param content The rule's content.
+   */
+  public static formatClaudeAskRuleContent(tool: string, content: string): string;
+  /**
+   * Claude Code's own reason for an ask, such as its safety check's.
+   * @param reason The reason in plain words.
+   */
+  public static formatClaudeAskReason(reason: string): string;
   /**
    * The reason Claude Code gets for a sub-agent's tool use that TeamRun denies because the reply that started the sub-agent has ended and no reply in the
    * chat is running to ask in.
@@ -8155,6 +8200,14 @@ export declare class Resources {
    * @param errors The errors, possibly empty.
    * @returns The text.
    */
+  /**
+   * The turn error when Anthropic refuses the API key the provider runs on, naming its label and never its value.
+   */
+  public static formatClaudeKeyRefused(label: string): string;
+  /**
+   * Why Claude Code is retrying, such as `HTTP 429: rate limit`, `HTTP 529: overloaded` or `No response`.
+   */
+  public static formatClaudeRetryReason(status: number | null, error: string): string;
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string;
 
   /**
@@ -8789,6 +8842,17 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Interrupts and aborts every running turn.
    */
   public shutdown(): Promise<void>;
+
+  /**
+   * Why Claude Code asks for a tool in plain words, for the card's "Why you're asked" line: the person's ask rule that matched, then
+   * Claude Code's own reason, such as its safety check's, each with terminal escape sequences removed, control characters as spaces and
+   * runs of spaces as one; the joined reason is cut once at `Resources.maximumSummaryLength`, never between the two halves of a character.
+   * @param decisionReason The SDK's `decisionReason`, or `undefined`.
+   * @param ruleTool The tool the SDK's `matchedAskRule` names, or `undefined` when no ask rule matched.
+   * @param ruleContent That rule's content, such as a command pattern, or `undefined` for a rule on the whole tool.
+   * @returns The reason, or `null` when the SDK gives none.
+   */
+  public static askReasonOf(decisionReason: string | undefined, ruleTool: string | undefined, ruleContent: string | undefined): string | null;
 }
 
 /**
@@ -9597,9 +9661,11 @@ export declare class ClaudeChat {
    * @param signal The SDK's signal for the request.
    * @param toolUseId The SDK's id of the tool use.
    * @param agentId The SDK's id of the sub-agent asking, or `undefined` for the session's own request.
+   * @param reason Why Claude Code asks, which the request's payload carries; `null`, the default, when it gives no reason.
    * @returns The decision.
    */
-  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string): Promise<PermissionResult>;
+  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
+    reason?: string | null): Promise<PermissionResult>;
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
@@ -9651,10 +9717,15 @@ export declare class ClaudeTurn {
    * names what caps it: the model's own window, or else Claude Code's managed settings.
    * @param terminalSecrets The chat's terminals that last reported they wait for a secret, which the turn tells each result's report and asks
    * to mask a `terminal_write`'s keys; a new one by default.
+   * @param keyLabel The label of the API key the provider runs on, or `null`, the default, for its own sign-in. When Anthropic refuses the
+   * key or the sign-in, on Claude Code's first retry of it or on an assistant message that says so, the turn fails at once with a message
+   * naming the key's label, never its value, and stops Claude Code's retries. Any other retry Claude Code reports goes to the listener's
+   * `onRetrying` with its attempt, its maximum and why, and `null` once the turn goes on or ends. A result that succeeded but says it is an
+   * error fails the turn with its text.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets);
+    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null);
 
   /**
    * Where the turn reports.
@@ -9759,10 +9830,11 @@ export declare class ClaudeTurn {
    * @param subAgent The description of the sub-agent asking, which the request's payload, or its questions' `QuestionAsk`, names; `null`, the default, for the
    * turn's own.
    * @param resultsIn The turn that reports the tool's result, whose detail a denial marks; `null`, the default, for this turn.
+   * @param reason Why Claude Code asks, which the request's payload carries in `Resources.askReasonField`; `null`, the default, when it gives none.
    * @returns Allow with the unchanged input, or with the answers, or deny.
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent?: string | null,
-    resultsIn?: ClaudeTurn | null): Promise<PermissionResult>;
+    resultsIn?: ClaudeTurn | null, reason?: string | null): Promise<PermissionResult>;
 
   /**
    * Builds the turn's result, with the turn's id: the uuid of its last top-level transcript entry, an assistant or user message, or `null`
@@ -12683,6 +12755,45 @@ export declare class MuseAgent extends GeneralAcpAgent {
 /**
  * Runs Muse Code's chats through `MuseAgent` and the shared ACP client.
  */
+/**
+ * The local models kind: chats over the OpenAI-style API with a model on a model server. A provider with a `serverAddress` uses the server at that
+ * address, such as Ollama or LM Studio, and its sign-in check is whether that server answers; one without uses the GGUF files in the models folder,
+ * which TeamRun runs with `llama-server`. Each model offers the context window its server reports, or any window when the server doesn't say.
+ */
+export declare class LocalAdapter implements IProviderAdapter {
+  public readonly descriptor: ProviderKind;
+  public readonly modes: readonly ProviderMode[];
+  public readonly defaultMode: string | null;
+  public readonly explorerMode: string;
+  public readonly takesTeamRunTools: boolean;
+  /**
+   * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
+   * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;
+   * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
+   * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
+   * leftover `llama-server` is found; this computer's by default.
+   * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
+   * TeamRun starts it on the loopback address at a port the server picks, with a fresh key it reads from a file in a new folder only the
+   * person can read, removed once the server answers, and sends that key with each request. A leftover server is ended only when its
+   * command line names its key file.
+   * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
+   */
+  public constructor(environment: NodeJS.ProcessEnv, platform?: string, serverCommand?: ProcessCommand | null, startTimeout?: number);
+  public checkSignIn(provider: Provider): Promise<SignInCheck>;
+  public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
+  public listModels(provider: Provider | null): Promise<ProviderModelList>;
+  public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
+  public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+  /**
+   * Waits for a turn running on the session, then rewrites its file: the system message, the summary as one user message,
+   * and the latest whole turns that fit the budget, counting four characters a token.
+   * @throws Error when the session has no file.
+   */
+  public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+  public forkSession(request: ForkRequest): Promise<ForkedSession>;
+  public shutdown(): Promise<void>;
+}
+
 export declare class MuseAdapter extends AcpAdapter {
   /**
    * @param command The `muse` to run, or `null` when none was found.

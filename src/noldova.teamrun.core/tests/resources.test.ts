@@ -169,6 +169,7 @@ export class ResourcesTests {
     Assert.areEqual("The profile directory \"x\" is not absolute.", Resources.formatProfileDirNotAbsolute("x"));
     Assert.areEqual("The server path \"x\" is not absolute.", Resources.formatBinaryPathNotAbsolute("x"));
     Assert.areEqual("A provider of \"codex\" runs only the server TeamRun finds, so it takes no server path.", Resources.formatBinaryPathUnavailable("codex"));
+    Assert.areEqual("A provider of \"codex\" takes no server address.", Resources.formatServerAddressUnavailable("codex"));
     Assert.areEqual("Shared working-tree changes (may include other chats or tools): a.ts, b.ts", Resources.formatWorkingTreeChanges("a.ts, b.ts"));
     Assert.areEqual("Commands ran in or wrote to /tmp, outside this chat's folder; files they changed there without naming them aren't listed.",
       Resources.formatCommandsOutsideFolders("/tmp"));

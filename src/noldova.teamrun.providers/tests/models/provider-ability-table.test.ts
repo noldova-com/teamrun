@@ -16,7 +16,7 @@ export class ProviderAbilityTableTests {
   private static readonly rows: Readonly<Record<string, ProviderAbilities>> = {
     claude: ProviderAbilityTable.claude, codex: ProviderAbilityTable.codex, copilot: ProviderAbilityTable.copilot, grok: ProviderAbilityTable.grok,
     opencode: ProviderAbilityTable.opencode, cursor: ProviderAbilityTable.cursor, antigravity: ProviderAbilityTable.antigravity, pi: ProviderAbilityTable.pi,
-    fx: ProviderAbilityTable.fx, muse: ProviderAbilityTable.muse, acpAgent: ProviderAbilityTable.acpAgent
+    fx: ProviderAbilityTable.fx, muse: ProviderAbilityTable.muse, local: ProviderAbilityTable.local, acpAgent: ProviderAbilityTable.acpAgent
   };
 
   @TestMethod
