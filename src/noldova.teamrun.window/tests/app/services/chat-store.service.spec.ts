@@ -2915,6 +2915,15 @@ describe("ChatStoreService", () => {
     expect(context.noticeText()).toBeNull();
   });
 
+  it("rethrows a failure counting a project's checkpoints that isn't a failed read", async () => {
+    context.answer(MethodName.ProjectCheckpointCount, () => {
+      throw new TypeError("The store broke.");
+    });
+    await store.initialize();
+
+    await expect(store.countProjectCheckpointsAsync("p1")).rejects.toThrow("The store broke.");
+  });
+
   it("starts a chat without a project and lists it apart from each project's chats, also after a resync", async () => {
     const scratch = new Conversation("c3", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c3");
     let stored: readonly Conversation[] = [];

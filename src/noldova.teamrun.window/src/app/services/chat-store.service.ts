@@ -1413,7 +1413,8 @@ export class ChatStoreService {
       const count = await this.request(MethodName.ProjectCheckpointCount, new ProjectIdParams(projectId).toJson());
       return Object.isNumber(count) ? count : null;
     }
-    catch {
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
       return null;
     }
   }

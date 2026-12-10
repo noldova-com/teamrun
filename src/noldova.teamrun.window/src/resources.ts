@@ -2605,8 +2605,9 @@ export class Resources {
   public static formatForgetText(name: string, checkpoints: number | null = null): string {
     if (Object.isNull(checkpoints) || checkpoints === 0)
       return `"${name}" and every chat under it are removed from TeamRun. The folder itself stays.`;
-    const named = checkpoints === 1 ? "checkpoint" : `${checkpoints} checkpoints`;
-    return `"${name}", every chat under it and its ${named} are removed from TeamRun. The folder itself stays.`;
+    const named = checkpoints === 1 ? "its checkpoint, the saved state of its files that a rewind can put back, is"
+      : `its ${checkpoints} checkpoints, the saved states of its files that a rewind can put back, are`;
+    return `"${name}" and every chat under it are removed from TeamRun, and ${named} deleted from disk. The folder itself stays.`;
   }
 
   public static formatShowMore(count: number): string {

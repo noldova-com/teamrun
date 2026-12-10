@@ -1097,6 +1097,36 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(projectNames()).toEqual([SampleData.project.name]));
   });
 
+  it("opens the forget dialog at once and names the checkpoints once counted, but leaves a dialog closed before then, or with none, as it was", async () => {
+    let counting = new DeferredResponse();
+    await create(t => t.answer(MethodName.ProjectCheckpointCount, () => counting.promise));
+
+    await choose(projectRow(SampleData.otherProject.name), Resources.forgetProjectLabel);
+    await Wait.until(() => expect(dialogText()).toBe(Resources.formatForgetText(SampleData.otherProject.name)));
+    counting.resolve(37);
+    await Wait.until(() => expect(dialogText()).toBe(Resources.formatForgetText(SampleData.otherProject.name, 37)));
+    await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
+
+    counting = new DeferredResponse();
+    await choose(projectRow(SampleData.otherProject.name), Resources.forgetProjectLabel);
+    await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
+    counting.resolve(5);
+    await fixture.whenStable();
+    const closed = document.querySelector("nol-teamrun-confirm-dialog");
+
+    counting = new DeferredResponse();
+    await choose(projectRow(SampleData.otherProject.name), Resources.forgetProjectLabel);
+    counting.resolve(0);
+    await fixture.whenStable();
+    const none = dialogText();
+    await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
+
+    expect(closed).toBeNull();
+    expect(none).toBe(Resources.formatForgetText(SampleData.otherProject.name));
+    expect(context.count(MethodName.ProjectCheckpointCount)).toBe(3);
+    expect(context.count(MethodName.ProjectForget)).toBe(0);
+  });
+
   it("names its navigation landmark Projects", async () => {
     await create();
 
