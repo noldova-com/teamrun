@@ -439,16 +439,27 @@ export class AppServerClientTests {
   }
 
   @TestMethod
-  public async failsAndEndsAnAppServerWhoseLineOutgrowsTheMessageSizeLimit(): Promise<void> {
+  public async failsAnAppServerWhoseLineOutgrowsTheMessageSizeLimitAndIgnoresItsLaterOutputThoughItsStopFails(): Promise<void> {
     using host = new CodexTestHost();
-    const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "oversize" });
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const stops: string[] = [];
+    const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(started)), host.timings);
+    const starting = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
+    started.attach(7, new PassThrough(), output, new PassThrough(), () => {
+      stops.push("stop");
+      return Promise.reject(new Error("The stop failed."));
+    });
 
-    const failure = await Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
-    await client.waitForExit();
+    output.write("x".repeat(16 * 1024 * 1024 + 1));
+    const failure = await starting;
+    output.write(`${JSON.stringify({ id: 1, result: { userAgent: "codex/1.0.0" } })}\n`);
+    await Wait.until(() => stops.length === 1, "The app-server was not stopped.");
 
     Assert.areEqual(Resources.appServerMessageTooLarge, failure.message);
     Assert.isFalse(client.isAlive);
   }
+
 
   @TestMethod
   public async reportsInitializationFailures(): Promise<void> {

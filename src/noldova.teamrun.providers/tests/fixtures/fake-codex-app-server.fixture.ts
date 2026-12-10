@@ -296,10 +296,6 @@ export class FakeCodexAppServer {
     if (mode === "exit") {
       process.exit(3);
     }
-    if (mode === "oversize") {
-      process.stdout.write("x".repeat(17 * 1024 * 1024));
-      return;
-    }
     if (mode === "release" && released() === null) {
       FakeCodexAppServer.mark("initialize-held", String(id));
       const poll = setInterval(() => {

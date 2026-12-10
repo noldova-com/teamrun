@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { PassThrough } from "node:stream";
 import type { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PiRpcClient, PiRpcException, ProcessCommand, Resources } from "@noldova/teamrun.providers";
+import { PiRpcClient, PiRpcException, ProcessCommand, Resources, StartedProcess } from "@noldova/teamrun.providers";
 
+import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -126,20 +128,29 @@ export class PiRpcClientTests {
   }
 
   @TestMethod
-  public async failsWhatItWaitsForAndEndsAPiWhoseLineOutgrowsTheMessageSizeLimit(): Promise<void> {
-    using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "oversize" });
-    const client = host.createClient();
-
+  public async failsWhatItWaitsForWhenAPisLineOutgrowsTheMessageSizeLimitAndIgnoresItsLaterOutputThoughItsStopFails(): Promise<void> {
+    using host = new PiTestHost();
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const stops: string[] = [];
+    const client = new PiRpcClient(new ProcessCommand("pi", []), host.environment, null, new GivenProcessStarter(started), 50);
     client.start(null);
-    const waiting = Assert.throwsAsync(() => client.request("never", {}, 20000), PiRpcException);
-    await client.request("prompt", { message: "Go" }, 5000);
+    started.attach(7, new PassThrough(), output, new PassThrough(), () => {
+      stops.push("stop");
+      return Promise.reject(new Error("The stop failed."));
+    });
+    const waiting = Assert.throwsAsync(() => client.request("get_state", {}, 5000), PiRpcException);
+
+    output.write("x".repeat(16 * 1024 * 1024 + 1));
     const failure = await waiting;
-    await client.waitForExit();
+    output.write(`${JSON.stringify({ id: "teamrun-1", type: "response", command: "get_state", success: true, data: {} })}\n`);
+    await Wait.until(() => stops.length === 1, "Pi was not stopped.");
     const refused = await Assert.throwsAsync(() => client.request("get_state", {}, 5000), PiRpcException);
 
     Assert.areEqual(Resources.piMessageTooLarge, failure.message);
     Assert.areEqual(Resources.formatPiNotRunning("get_state"), refused.message);
   }
+
 
   @TestMethod
   public async endsAPiThatOutlivesTheGraceAfterItsInputClosesAndWritesNothingOnceInputHasClosed(): Promise<void> {
