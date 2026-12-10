@@ -98,7 +98,7 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.updateTeammateTool,
       Resources.updateTeammateTitle, Resources.updateTeammateDescription,
       TeamRunChanges.teammate({ [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.teammateIdDescription) }), [Resources.teammateIdArgument],
-      ToolRisk.Medium),
+      ToolRisk.Medium, ToolRisk.High),
     MethodName.TeammateUpdate, new Map([...TeamRunChanges.TEAMMATE, [Resources.teammateIdArgument, Resources.teammateIdField]]), true),
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.deleteTeammateTool,
       Resources.deleteTeammateTitle, Resources.deleteTeammateDescription,
@@ -191,14 +191,14 @@ export class TeamRunChanges {
   }, [], ToolRisk.Medium);
 
   private static changing(nextTool: string, name: string, title: string, description: string, properties: JsonObject, required: readonly string[],
-    risk: ToolRisk = ToolRisk.Low): IToolDescriptor {
+    risk: ToolRisk = ToolRisk.Low, maximum: ToolRisk = risk): IToolDescriptor {
     return {
       name,
       title,
       description,
       inputSchema: { type: "object", properties, required: [...required], additionalProperties: false },
       hints: { isReadOnly: false, isDestructive: risk !== ToolRisk.Low, isOpenWorld: false },
-      risk: { default: risk, maximum: risk },
+      risk: { default: risk, maximum },
       marksSending: true,
       deadline: { default: TeamRunChanges.DEADLINE, maximum: TeamRunChanges.MAXIMUM_DEADLINE },
       nextTool

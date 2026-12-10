@@ -40,6 +40,7 @@ import type {
   ToolCall,
   ToolFailure,
   ToolResult,
+  ToolRisk,
   ToolSession,
   WorkItem
 } from "@noldova/desktop.runtime";
@@ -2045,6 +2046,11 @@ export declare class ChangeView {
    * change sends in place of the given path; `null` when the change names none to send.
    */
   public readonly folder: string | null;
+  /**
+   * The risk the request asks at in place of the tool's default, as a teammate update that moves the teammate to another provider asks at High;
+   * `null` for the tool's default.
+   */
+  public readonly risk: ToolRisk | null;
 
   /**
    * Initializes the view.
@@ -2054,8 +2060,10 @@ export declare class ChangeView {
    * @param state The state as JSON.
    * @param files The files counted in a chat's own folder; `null`, the default, when the view counts none.
    * @param folder The folder to send in place of the given path; `null`, the default, when the change names none.
+   * @param risk The risk to ask at in place of the tool's default; `null`, the default, for the tool's default.
    */
-  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null);
+  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files?: number | null, folder?: string | null,
+    risk?: ToolRisk | null);
 }
 
 /**

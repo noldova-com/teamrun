@@ -236,6 +236,24 @@ export class MethodToolTests {
   }
 
   @TestMethod
+  public async asksAtHighRiskOffTheSessionForAnUpdateThatMovesATeammateToAnotherProviderAndAtMediumForAnyOtherUpdate(): Promise<void> {
+    const services = new ChangeServices();
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const tool = MethodToolTests.toolOf("teamrun_update_teammate", services, handler);
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v2" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v2", model: "m3", effort: "low" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v1" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", provider_id: "v1", model: "m2" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t2", { teammate_id: "t1", name: "Bea", role: "Lead", effort: "low" }, permissions));
+
+    Assert.areEqual(JSON.stringify([["High", false], ["High", false], ["Medium", false], ["Medium", false], ["Medium", false]]),
+      JSON.stringify(permissions.requests.map(t => [t.risk, t.isSessionOwned === true])));
+    Assert.areEqual(5, handler.payloads.length);
+  }
+
+  @TestMethod
   public async sendsAndShowsTheContextWindowACallNamesAndTheOneAnUpdateKeeps(): Promise<void> {
     const services = new ChangeServices();
     services.teammates[0] = new Teammate("t1", "Ada", "Reviewer", "v1", Harness.Provider, "m1", "high", MethodToolTests.at, MethodToolTests.at, "fast", null, 200_000);
