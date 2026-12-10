@@ -13,7 +13,7 @@ import {
 import "@noldova/context.core";
 import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonVariant, GraphemeText, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState, TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
+  ButtonComponent, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState, TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
   ToolCallStatus, ToolCallViews
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
@@ -81,6 +81,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly revealStep: InputSignal<number | null> = input<number | null>(null);
   public readonly revealStart: InputSignal<Date | null> = input<Date | null>(null);
   public readonly mentions: InputSignal<readonly MentionCandidate[]> = input<readonly MentionCandidate[]>([]);
+  public readonly references: InputSignal<ILinkReferenceSource | null> = input<ILinkReferenceSource | null>(null);
   public readonly shellRuns: InputSignal<boolean> = input<boolean>(false);
   public readonly chatTitleOf: InputSignal<(chatId: string) => string | null> = input<(chatId: string) => string | null>(() => null);
   public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();

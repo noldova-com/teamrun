@@ -10,7 +10,7 @@ import { Component, computed, effect, inject, input, type InputSignal, type Sign
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { type Conversation, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
+import { type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { Resources } from "../../../resources";
@@ -21,6 +21,7 @@ import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { GitHubReferenceSource } from "../../services/github-reference-source";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
@@ -48,6 +49,8 @@ export class WakeLineComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
+  protected readonly references: Signal<ILinkReferenceSource | null> =
+    GitHubReferenceSource.readerOf(this.context, () => this.store.folderOf(this.message().conversationId));
   protected readonly commandTask: string = ProtocolResources.wakeCommandTask;
   protected readonly chat: Signal<Conversation | null> = computed(() => {
     const chatId = this.received().chatId;

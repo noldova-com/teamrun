@@ -198,11 +198,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly column: MessageLayout = MessageLayout.Column;
   protected readonly footerEnd: MessageFooterPlacement = MessageFooterPlacement.End;
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
-  private readonly referenceSource: GitHubReferenceSource | null = GitHubReferenceSource.of(this.context);
-  protected readonly references: Signal<ILinkReferenceSource | null> = computed(() => {
-    const source = this.referenceSource;
-    return Object.isNull(source) ? null : source.readerFor(source.homeOf(this.store.folderOf(this.message().conversationId))());
-  });
+  protected readonly references: Signal<ILinkReferenceSource | null> =
+    GitHubReferenceSource.readerOf(this.context, () => this.store.folderOf(this.message().conversationId));
   protected readonly state: Signal<MessageControlState> = computed(() => this.store.messageControlsOf(this.message().conversationId, this.message().id) ?? this.local);
   protected readonly isPerson: Signal<boolean> = computed(() => this.message().author === MessageAuthor.User);
   protected readonly runsShell: Signal<boolean> = computed(() => !this.isPerson() && !Object.isNull(this.terminals));

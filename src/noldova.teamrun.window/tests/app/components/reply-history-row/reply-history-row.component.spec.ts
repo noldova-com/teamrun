@@ -13,6 +13,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
+import { HostAccount, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 import { ContentClip, ContentRange, DetailKind, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus, Provenance, ReplyPanel,
   ReplyPlan, ReplySummary, ReplyUsage } from "@noldova/teamrun.protocol";
 import { DefaultTheme, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
@@ -23,6 +24,7 @@ import { userEvent } from "vitest/browser";
 import { ReplyHistoryRowComponent } from "../../../../src/app/components/reply-history-row/reply-history-row.component";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { GitHubReferenceSource } from "../../../../src/app/services/github-reference-source";
 import { ReplyHistoryService } from "../../../../src/app/services/reply-history.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
@@ -470,6 +472,34 @@ describe("ReplyHistoryRowComponent", () => {
     expect(chosen).toBe(0);
     link("the code")?.closest("p")?.click();
     expect(chosen).toBe(1);
+  });
+
+  it("draws a GitHub link in a thought in the Activity panel as a chip when the person is signed in, and opens it on GitHub", async () => {
+    const issueUrl = "https://github.com/octocat/hello-world/issues/7";
+    const signedIn = HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])).toJson();
+    context.answerModule("git-github.readReference", () => new HostItem(new HostReference("git-github", "octocat", "hello-world", 7), ReferenceKind.Issue,
+      ReferenceState.Open, "Add a README", issueUrl, new HostPerson("octocat", null, null), Date.parse(SampleData.timestamp), null, 3, null).toJson());
+    context.answerModule("git-github.readSignIn", () => signedIn);
+    GitHubReferenceSource.register(context);
+    context.emitModule("git-github.signInChanged", signedIn);
+    const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, `Weighing the fix.\nIt lands in ${issueUrl} first.`, null, SampleData.timestamp)]);
+    const chips = (): string[] => [...element().querySelectorAll(".step-thought a.nol-link-reference-chip")].map(t => Required.of(t.textContent).trim());
+    try {
+      await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
+      fixture.componentRef.setInput("panel", ReplyPanel.Activity);
+      await fixture.whenStable();
+      await click("nol-teamrun-activity-block button.step");
+      await Wait.until(() => expect(element().querySelector(".step-thought a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
+      await Wait.until(() => expect(context.requests.filter(t => t.method === "git-github.readReference")).toHaveLength(1));
+
+      await Wait.until(() => expect(chips()).toEqual(["octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      within(element(), ".step-thought a.nol-link-reference-chip").click();
+
+      await Wait.until(() => expect(context.links).toEqual([issueUrl]));
+    } finally {
+      GitHubReferenceSource.release(context);
+    }
   });
 
   it("shows a plan's linked file in its folder in the Plan view when it doesn't open, and says so as the chat does when neither works", async () => {
