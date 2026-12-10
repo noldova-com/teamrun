@@ -22,6 +22,7 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -40,12 +41,7 @@ describe("ComputerUseGrantsViewComponent", () => {
   let fixture: ComponentFixture<ComputerUseGrantsViewComponent>;
   let grants: ComputerUseGrant[];
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The view has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const texts = (selector: string, root: ParentNode = element()): string[] => [...root.querySelectorAll(selector)].map(t => t.textContent?.trim() ?? "");
   const part = (root: ParentNode, selector: string): HTMLElement => {
     const found = root.querySelector<HTMLElement>(selector);
@@ -65,12 +61,7 @@ describe("ComputerUseGrantsViewComponent", () => {
     const image = icon(index);
     return image?.complete === true && image.naturalWidth > 0;
   };
-  const revokeButton = (index: number): HTMLButtonElement => {
-    const found = part(row(index), ".nol-teamrun-revoke");
-    if (!(found instanceof HTMLButtonElement))
-      throw new Error(`Row ${index}'s revoke control is no button.`);
-    return found;
-  };
+  const revokeButton = (index: number): HTMLButtonElement => PartReads.buttonOf(part(row(index), ".nol-teamrun-revoke"));
   const revoked = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ComputerUseGrantRevoke))
     .map(t => ComputerUseGrantIdParams.fromJson(t.parameters).grantId);
   const timeOf = (grant: ComputerUseGrant): string => DatePattern.format(new Date(grant.grantedAt), "MMM d, yyyy, h:mm a");

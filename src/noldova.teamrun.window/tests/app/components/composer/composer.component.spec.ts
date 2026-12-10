@@ -126,6 +126,7 @@ import { ResyncCase } from "../../../fixtures/resync-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SelectionLooks } from "../../../fixtures/selection-looks.fixture";
 import { SendKeyCase } from "../../../fixtures/send-key-case.fixture";
+import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { ThemeLook } from "../../../fixtures/theme-look.fixture";
@@ -1825,6 +1826,63 @@ describe("ComposerComponent", () => {
 
       await Wait.until(() => expect(failure()).toBe(Resources.logoutUnavailable));
       expect([confirmTitle(), sent(), box().value]).toEqual([undefined, [], "/logout"]);
+    });
+  });
+
+  describe("with /reset", () => {
+    beforeEach(async () => {
+      new TeammateFixture(context).teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, null, null, "t", "t"),
+        new Teammate("bob", "Bob", null, "a1", Harness.Provider, null, null, "t", "t")];
+      context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson()).answer(MethodName.MessageSend, answered);
+      await prepare();
+    });
+
+    it("resets the session of the teammate who answers the chat for /reset alone, the default one here, and sends nothing", async () => {
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
+
+      await type(" /Reset ");
+      await send();
+
+      await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual([null]));
+      expect([sent(), box().value]).toEqual([[], ""]);
+    });
+
+    it("resets the chosen teammate's session for a bare /reset in a chat that teammate answers", async () => {
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1", "alice"));
+      await render();
+
+      await type("/reset");
+      await send();
+
+      await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual(["alice"]));
+      expect(sent()).toEqual([]);
+    });
+
+    it("resets each teammate a /reset names once, and sends nothing", async () => {
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
+
+      await type("@Alice @Bob @Alice /reset");
+      await send();
+
+      await Wait.until(() => expect(SessionResets.teammatesOf(context)).toEqual(["alice", "bob"]));
+      expect([sent(), box().value]).toEqual([[], ""]);
+    });
+
+    it("sends /reset with other text or an attachment as a message, resetting nothing", async () => {
+      remember(new ComposerSettings("codex", "gpt-5", null, "a1"));
+      await render();
+
+      await type("/reset now");
+      await send();
+      await Wait.until(() => expect(sent().map(t => t.text)).toEqual(["/reset now"]));
+      await type("/reset");
+      await pick([new File(["hello"], "notes.txt", { type: "text/plain" })]);
+      await send();
+
+      await Wait.until(() => expect(sent().map(t => [t.text, t.attachments.length])).toEqual([["/reset now", 0], ["/reset", 1]]));
+      expect(SessionResets.teammatesOf(context)).toEqual([]);
     });
   });
 
@@ -6022,12 +6080,7 @@ describe("ComposerComponent", () => {
       await show();
       await type("ship it");
       await send();
-      const stop = (): HTMLButtonElement => {
-        const found = root().querySelector(".nol-teamrun-composer-stop");
-        if (!(found instanceof HTMLButtonElement))
-          throw new PartReadError("Stop is not shown.");
-        return found;
-      };
+      const stop = (): HTMLButtonElement => PartReads.buttonOf(root().querySelector(".nol-teamrun-composer-stop"));
       await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).not.toBeNull());
       const tooltip = (): string => fixture.debugElement.query(By.css(".nol-teamrun-composer-stop")).injector.get(TooltipDirective).text();
       const stopBefore = box(stop());

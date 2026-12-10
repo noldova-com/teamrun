@@ -23,6 +23,18 @@ export class PartReads {
     return found;
   }
 
+  public static inputOf(found: unknown): HTMLInputElement {
+    if (!(found instanceof HTMLInputElement))
+      throw new PartReadError("The part the spec reads isn't an input.");
+    return found;
+  }
+
+  public static imageOf(found: unknown): HTMLImageElement {
+    if (!(found instanceof HTMLImageElement))
+      throw new PartReadError("The part the spec reads isn't an image.");
+    return found;
+  }
+
   public static one(root: ParentNode, selector: string): HTMLElement {
     const found = root.querySelector<HTMLElement>(selector);
     if (Object.isNull(found))

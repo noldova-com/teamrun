@@ -107,6 +107,7 @@ import { OutsideLinkCase } from "../../../fixtures/outside-link-case.fixture";
 import { PaceCase } from "../../../fixtures/pace-case.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
 import { PlanFirstCase } from "../../../fixtures/plan-first-case.fixture";
 import { PlanStepShown } from "../../../fixtures/plan-step-shown.fixture";
@@ -173,12 +174,7 @@ describe("HistoryMessageComponent", () => {
   let shown: WritableSignal<boolean>;
   let fixture: ComponentFixture<HistoryMessageComponent>;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new PartReadError("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const store = (): ChatStoreService => TestBed.inject(ChatStoreService);
   const render = (message: Message): void => {
     fixture = TestBed.createComponent(HistoryMessageComponent);
@@ -210,12 +206,7 @@ describe("HistoryMessageComponent", () => {
       throw new PartReadError(`Nothing matches ${selector}.`);
     return found;
   };
-  const hostOf = <T>(component: ComponentFixture<T>): HTMLElement => {
-    const native: unknown = component.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new PartReadError("The component has no element.");
-    return native;
-  };
+  const hostOf = <T>(component: ComponentFixture<T>): HTMLElement => PartReads.elementOf(component.nativeElement);
   const messageView = (): MessageComponent => {
     const view: unknown = fixture.debugElement.query(By.directive(MessageComponent)).componentInstance;
     if (!(view instanceof MessageComponent))
@@ -1722,12 +1713,7 @@ describe("HistoryMessageComponent", () => {
       render(running);
       await Wait.until(() => expect(store().loaded()).toBe(true));
       fixture.detectChanges();
-      const stop = (): HTMLButtonElement => {
-        const found = element().querySelector(".nol-message-footer .cancel");
-        if (!(found instanceof HTMLButtonElement))
-          throw new PartReadError("Stop is not shown.");
-        return found;
-      };
+      const stop = (): HTMLButtonElement => PartReads.buttonOf(element().querySelector(".nol-message-footer .cancel"));
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
       await frames(() => !Object.isNull(element().querySelector(".activity-step")));
       const before = [box(".nol-message-footer .cancel"), box(".activity-line")];
@@ -3997,10 +3983,7 @@ describe("HistoryMessageComponent", () => {
     render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See the file.")], null,
       SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment(name, "application/octet-stream", 2048, saved)]));
     await Wait.until(() => expect(element().querySelector(".nol-message-attachment")).not.toBeNull(), MarkdownWait.coldImport);
-    const button = element().querySelector(".nol-message-attachment");
-    if (!(button instanceof HTMLButtonElement))
-      throw new PartReadError("The attached file shows no button.");
-    return button;
+    return PartReads.buttonOf(element().querySelector(".nol-message-attachment"));
   };
   for (const file of [
     new AttachedFileCase("opens a message's attached file with the system's default app when its button is clicked", "notes.txt", stored, null, null, true, [], null),
@@ -6554,9 +6537,7 @@ describe("HistoryMessageComponent", () => {
         await userEvent.hover(pullChip);
         await Wait.until(() => expect(cardText(".nol-link-reference-card-author")).toEqual(["monalisa"]), MarkdownWait.coldImport);
         const pictured = avatarOf();
-        const image = one("img.nol-avatar-image", pictured);
-        if (!(image instanceof HTMLImageElement))
-          throw new PartReadError("The author's avatar has no image.");
+        const image = PartReads.imageOf(one("img.nol-avatar-image", pictured));
         await image.decode();
         const border = Number.parseFloat(getComputedStyle(pictured).borderLeftWidth);
         const box = pictured.getBoundingClientRect();

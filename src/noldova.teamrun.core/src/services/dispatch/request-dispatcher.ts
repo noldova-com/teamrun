@@ -354,7 +354,7 @@ export class RequestDispatcher {
       case MethodName.ConversationSetMemberMode:
         return (await this.conversations.setMemberModeAsync(ChatMemberModeParams.fromJson(payload))).toJson();
       case MethodName.ConversationSetMemberSettings:
-        return (await this.conversations.setMemberSettingsAsync(ChatMemberSettingsParams.fromJson(payload))).toJson();
+        return (await this.engine.setMemberSettingsAsync(ChatMemberSettingsParams.fromJson(payload))).toJson();
       case MethodName.ConversationSetPlanFirst: {
         const params = ChatPlanFirstParams.fromJson(payload);
         const conversation = await this.conversations.setPlanFirstAsync(params);

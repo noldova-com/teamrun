@@ -36,6 +36,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { DialogActionsFixture } from "../../../fixtures/dialog-actions.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -50,12 +51,7 @@ describe("SharedMcpServerDialogComponent", () => {
   let fixture: ComponentFixture<SharedMcpServerDialogComponent>;
   let closes: boolean[];
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The dialog has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));

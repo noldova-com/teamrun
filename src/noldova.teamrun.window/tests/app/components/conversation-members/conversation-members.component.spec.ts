@@ -39,6 +39,7 @@ import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -411,8 +412,25 @@ describe("ConversationMembersComponent", () => {
     await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "B"]));
 
     expect(offered).toEqual(["Bob", Resources.formatUnavailable("Offline")]);
-    expect(memberActions).toEqual([Resources.removeMemberLabel]);
+    expect(memberActions).toEqual([Resources.resetSessionLabel, Resources.removeMemberLabel]);
     expect(data.members.map(t => t.teammateId)).toEqual(["bob"]);
+  });
+
+  it("resets a member's session from its own menu, and the default teammate's from the default avatar's", async () => {
+    await create();
+    context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson());
+
+    member("Alice").click();
+    await settle();
+    menuItem(Resources.resetSessionLabel).click();
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice`]));
+    Required.of(element().querySelector<HTMLButtonElement>(".nol-teamrun-default")).click();
+    await settle();
+    const defaultActions = menuItems().map(labelOf);
+    menuItem(Resources.resetSessionLabel).click();
+
+    await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice`, `${SampleData.conversation.id}/default`]));
+    expect(defaultActions).toEqual([Resources.resetSessionLabel]);
   });
 
   it("keeps a member's Remove disabled while a reply works in the conversation", async () => {
@@ -760,6 +778,34 @@ describe("ConversationMembersComponent", () => {
     afterEach(() => AppearanceFixture.reset());
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
+
+    it("rings the default avatar two borders wide inside its edge in the accent, Highlight under forced colours, when it takes focus from the keyboard, and fills it with the hover colour under the pointer", async () => {
+      await create();
+      const avatar = Required.of(element().querySelector<HTMLButtonElement>(".nol-teamrun-default"));
+      const resting = getComputedStyle(avatar).backgroundColor;
+      document.body.tabIndex = -1;
+      document.body.focus();
+      try {
+        await userEvent.tab();
+
+        const unit = FocusRing.borderWidthOf(element());
+        const ring = new FocusRing(avatar);
+        expect([document.activeElement === avatar, ring.style, ring.width, ring.color, ring.offset])
+          .toEqual([true, "solid", 2 * unit, FocusRing.colorOf(element(), forcedColors === "active" ? "Highlight" : "var(--nol-accent)"), -2 * unit]);
+      }
+      finally {
+        document.body.removeAttribute("tabindex");
+      }
+      await userEvent.hover(avatar);
+      try {
+        if (forcedColors === "none")
+          await Wait.until(() => expect(getComputedStyle(avatar).backgroundColor).toBe(TokenColor.read("--nol-hover", avatar)));
+        expect(resting).not.toBe(TokenColor.read("--nol-hover", avatar));
+      }
+      finally {
+        await userEvent.unhover(avatar);
+      }
+    });
 
     it("wraps a long refusal under Add's label inside the menu's end, keeping the menu within 32 rem", async () => {
       const reason = "its command line has no flag that adds a folder to a chat, and its settings file names the working folder only, so a second folder never reaches it";

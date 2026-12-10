@@ -188,6 +188,7 @@ export { ProjectImageReader } from "../services/engine/project-image.reader.js";
 export { SharedImages } from "../services/engine/shared-images.js";
 export { ConversationEngine } from "../services/engine/conversation-engine.js";
 export { ParticipantContext } from "../services/engine/participant-context.js";
+export { OfferedSettings } from "../models/offered-settings.js";
 export { CommandWrites } from "../services/engine/command-writes.js";
 export { CommandTargets } from "../models/command-targets.js";
 export { ToolWindows } from "../services/engine/tool-windows.js";
