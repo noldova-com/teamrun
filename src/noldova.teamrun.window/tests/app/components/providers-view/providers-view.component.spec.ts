@@ -15,9 +15,11 @@ import {
   AbilityCell,
   AcpAgentEntry,
   AcpAgentListing,
+  ApiKey,
+  ApiKeyVendor,
   AuthStatus,
-  Conversation,
-  ConversationCreateParams,
+  Chat,
+  ChatCreateParams,
   DiscoveredProfile,
   EventName,
   FirstLaunch,
@@ -349,6 +351,23 @@ describe("ProvidersViewComponent", () => {
     expect(row("Home").querySelector(".nol-teamrun-status-dot")?.getAttribute("aria-label")).toBe(Resources.providerStatusLabels[AuthStatus.Error]);
     expect(texts(".nol-teamrun-settings-view > .nol-teamrun-notice")).toEqual([Resources.namesNotice]);
     expect(element().querySelectorAll("details, .nol-teamrun-path, .nol-teamrun-kind-block")).toHaveLength(0);
+  });
+
+  it("reads the API keys once a provider runs on one and names the key in its row", async () => {
+    providers = [desk.withApiKey("k1")];
+    const team = new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp);
+    await create(t => t.answer(MethodName.ApiKeyList, () => [team.toJson()]));
+
+    await Wait.until(() => expect(texts(".nol-teamrun-api-key-in-use")).toEqual(["Runs on the API key Team"]));
+    expect(context.count(MethodName.ApiKeyList)).toBe(1);
+  });
+
+  it("names no key in the row of a provider that runs on one when the keys can't be read", async () => {
+    providers = [desk.withApiKey("k1")];
+    await create(t => t.disconnect(MethodName.ApiKeyList, "gone"));
+
+    await Wait.until(() => expect(context.count(MethodName.ApiKeyList)).toBe(1));
+    expect(texts(".nol-teamrun-api-key-in-use")).toEqual(["Runs on an API key"]);
   });
 
   it("heads a kind TeamRun doesn't list with its id, after the kinds it lists, in their ids' order", async () => {
@@ -3746,7 +3765,7 @@ describe("ProvidersViewComponent", () => {
         t.answer(MethodName.FirstLaunchFinish, () => new FirstLaunch(SampleData.timestamp).toJson())
           .answer(MethodName.TeammateCreate, u => new Teammate("t1", (u as { readonly name: string }).name, null, (u as { readonly providerId: string }).providerId,
             Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson());
-        SampleData.keepCreatedEmpty(t, () => new Conversation("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp));
+        SampleData.keepCreatedEmpty(t, () => new Chat("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp));
         configure(t);
       });
       store.welcome();
@@ -3941,7 +3960,7 @@ describe("ProvidersViewComponent", () => {
 
       expect(context.parametersOf(MethodName.TeammateCreate))
         .toMatchObject({ name: "Coder", role: null, providerId: SampleData.provider.id, model: null, effort: null, mode: null });
-      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ConversationCreateParams(null, null, "t1"));
+      expect(ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ChatCreateParams(null, null, "t1"));
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
       await Wait.until(() => expect(TestBed.inject(ComposerChoicesService).choiceOf("c7"))
         .toEqual(new ComposerSettings(SampleData.provider.kind, null, null, SampleData.provider.id, "t1")));

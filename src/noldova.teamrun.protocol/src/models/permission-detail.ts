@@ -16,8 +16,9 @@ export class PermissionDetail {
   public readonly label: string;
   public readonly kind: PermissionDetailKind;
   public readonly value: string | null;
+  public readonly isBare: boolean;
 
-  public constructor(label: string, kind: PermissionDetailKind, value: string | null) {
+  public constructor(label: string, kind: PermissionDetailKind, value: string | null, isBare: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(label, Resources.labelField);
     if ((kind === PermissionDetailKind.Secret) !== Object.isNull(value))
       throw new ArgumentException(Resources.secretValueMismatch, Resources.valueField);
@@ -25,6 +26,7 @@ export class PermissionDetail {
     this.label = label;
     this.kind = kind;
     this.value = value;
+    this.isBare = isBare;
   }
 
   public static fromJson(value: unknown, path?: string): PermissionDetail {
@@ -35,14 +37,16 @@ export class PermissionDetail {
     return new PermissionDetail(
       reader.readNonBlankString(Resources.labelField),
       reader.readOneOf(Resources.kindField, Object.values(PermissionDetailKind)),
-      reader.readNullableString(Resources.valueField));
+      reader.readNullableString(Resources.valueField),
+      reader.hasField(Resources.isBareField) ? reader.readBoolean(Resources.isBareField) : false);
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.labelField]: this.label,
       [Resources.kindField]: this.kind,
-      [Resources.valueField]: this.value
+      [Resources.valueField]: this.value,
+      ...this.isBare ? { [Resources.isBareField]: true } : {}
     };
   }
 }

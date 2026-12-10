@@ -27,7 +27,7 @@ import {
 } from "@noldova/desktop.runtime";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { type IPermissionAsker, PermissionAnswer, type PermissionAsk } from "@noldova/teamrun.core";
+import { Resources as CoreResources, type IPermissionAsker, PermissionAnswer, type PermissionAsk } from "@noldova/teamrun.core";
 import { PermissionPayload } from "@noldova/teamrun.protocol";
 import { PermissionAnswerer, Resources, RuntimeToolSession, ServedCalls } from "@noldova/teamrun.runtime";
 
@@ -39,15 +39,15 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 @TestClass
 export class PermissionAnswererTests {
   @TestMethod
-  public async asksThePersonWithTheRequestsModuleSubjectRiskAndDetailsLeavingOutASecretsValue(): Promise<void> {
+  public async asksThePersonWithTheRequestsModuleSubjectRiskAndDetailsLeavingOutASecretsValueAndKeepingWhichShowBare(): Promise<void> {
     const asker = new RecordingAsker(PermissionAnswer.AllowedOnce);
     const signal = new AbortController().signal;
 
     const decision = await new PermissionAnswerer(asker).answerAsync(new PermissionQuestion("notes", "session-1", "c1/default", {
       action: "notes.deleteItem", subject: "item-1", title: "Delete the note Groceries", risk: ToolRisk.High, options: [PermissionOption.AllowOnce, PermissionOption.Deny],
       details: [
-        { label: "Note", kind: PermissionDetailKind.Text, value: "Groceries" },
-        { label: "Command", kind: PermissionDetailKind.Code, value: "notes delete item-1" },
+        { label: "Note", kind: PermissionDetailKind.Text, value: "Groceries", isBare: false },
+        { label: "Command", kind: PermissionDetailKind.Code, value: "notes delete item-1", isBare: true },
         { label: "Token", kind: PermissionDetailKind.Secret, value: "not-kept" },
         { label: "Reason", kind: PermissionDetailKind.AgentText, value: "It is done." }
       ]
@@ -66,7 +66,7 @@ export class PermissionAnswererTests {
     Assert.areEqual(JSON.stringify({
       module: "notes", subject: "item-1", risk: "High", details: [
         { label: "Note", kind: "Text", value: "Groceries" },
-        { label: "Command", kind: "Code", value: "notes delete item-1" },
+        { label: "Command", kind: "Code", value: "notes delete item-1", isBare: true },
         { label: "Token", kind: "Secret", value: null },
         { label: "Reason", kind: "AgentText", value: "It is done." }
       ]
@@ -384,6 +384,26 @@ export class PermissionAnswererTests {
     Assert.areEqual(PermissionDecision.AllowedAlways, elsewhere.decision);
     Assert.isFalse(elsewhere.isRemembered);
     Assert.areEqual("session-1,session-3", asker.asks.map(t => t[0]).join(","));
+  }
+
+  @TestMethod
+  public async masksEachSecretDetailsValueWhereverTheServedCallsInputHoldsItAndLeavesTheRestAsItIs(): Promise<void> {
+    const asker = new RecordingAsker(PermissionAnswer.AllowedOnce);
+    const calls = new ServedCalls();
+    const typed = calls.open("browser_type", { ref: "e9", text: "hunter2", submit: true, keys: ["x hunter2 y", 3],
+      field: { value: "hunter2", name: "Password" } });
+    const answerer = new PermissionAnswerer(asker, calls);
+    const question = Object.assign(new PermissionQuestion("browser", "session-1", "c1/default", {
+      ...PermissionAnswererTests.request([PermissionOption.AllowOnce, PermissionOption.Deny], ToolRisk.Medium),
+      details: [{ label: "Password", kind: PermissionDetailKind.Secret, value: "hunter2" }, { label: "Empty", kind: PermissionDetailKind.Secret, value: "" }]
+    }), { callId: typed });
+
+    await answerer.answerAsync(question, new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify({ tool: "browser_type", input: { ref: "e9", text: CoreResources.maskedSecret, submit: true,
+      keys: [`x ${CoreResources.maskedSecret} y`, 3], field: { value: CoreResources.maskedSecret, name: "Password" } } }),
+      JSON.stringify(PermissionPayload.fromJson(asker.asks[0]?.[2].payload).served));
+    Assert.isFalse(JSON.stringify(asker.asks).includes("hunter2"));
   }
 
   @TestMethod

@@ -12,7 +12,7 @@ import { BackgroundTaskIdParams, Resources as ProtocolResources } from "@noldova
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ChatWake } from "../../models/chat-wake.js";
@@ -26,7 +26,7 @@ import type { EngineServices } from "./engine-services.js";
 import type { TurnState } from "./turn-state.js";
 
 export class LastingWorks {
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly state: TurnState;
   private readonly tasks: IBackgroundTasksService | null;
@@ -38,7 +38,7 @@ export class LastingWorks {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, tasks: IBackgroundTasksService | null, childRuns: ChildRuns,
     wakes: ChatWakes) {
-    this.conversations = services.conversations;
+    this.chats = services.chats;
     this.messages = services.messages;
     this.state = state;
     this.tasks = tasks;
@@ -65,7 +65,7 @@ export class LastingWorks {
     for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting))
       work.push(new LastingWork(Resources.lastingWakeKey + wake.id, Resources.formatLastingWake(await this.workerOfAsync(wake.sourceMessageId), await this.watchedOfAsync(wake))));
     for (const [key, held] of this.heldWakes)
-      if (Object.isNull(await this.conversations.findAsync(held.chatId)))
+      if (Object.isNull(await this.chats.findAsync(held.chatId)))
         this.heldWakes.delete(key);
       else
         work.push(new LastingWork(Resources.lastingHeldWakeKey + key, Resources.formatLastingHeldWake(await this.workerOfAsync(held.messageId), held.folderName)));
@@ -87,8 +87,8 @@ export class LastingWorks {
     };
   }
 
-  public forget(conversationIds: readonly string[]): void {
-    const held = [...this.heldWakes].filter(([, t]) => conversationIds.includes(t.chatId));
+  public forget(chatIds: readonly string[]): void {
+    const held = [...this.heldWakes].filter(([, t]) => chatIds.includes(t.chatId));
     for (const [key] of held)
       this.heldWakes.delete(key);
     if (held.length > 0)
@@ -107,6 +107,6 @@ export class LastingWorks {
       return Resources.formatWatchedCommand(named);
     if (wake.kind === ChatWakeKind.SubAgent)
       return Resources.formatWatchedSubAgent(named);
-    return Resources.formatWatchedReplies((await this.conversations.findAsync(wake.watchedChatId))?.title ?? wake.watchedChatId);
+    return Resources.formatWatchedReplies((await this.chats.findAsync(wake.watchedChatId))?.title ?? wake.watchedChatId);
   }
 }

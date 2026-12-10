@@ -11,11 +11,11 @@ import { mkdirSync } from "node:fs";
 
 import { AuthStatus, Event, EventName, RequestedSettings } from "@noldova/teamrun.protocol";
 
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
-import { ConversationTitle } from "../../models/conversation-title.js";
+import { ChatTitle } from "../../models/chat-title.js";
 import { SharedMcpValues } from "../../models/shared-mcp-values.js";
 import { TitleLanguage } from "../../models/title-language.js";
 import { TitleAsker } from "../../models/title-asker.js";
@@ -29,7 +29,7 @@ export class ChatTitles {
   private readonly asks: Map<string, AbortController> = new Map();
   private readonly firstTurns: Map<string, string> = new Map();
   private readonly running: Set<Promise<void>> = new Set();
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly providers: IProvidersService;
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
@@ -39,7 +39,7 @@ export class ChatTitles {
   private readonly timeout: number;
 
   public constructor(
-    conversations: IConversationsService,
+    chats: IChatsService,
     providers: IProvidersService,
     registry: ProviderKindRegistry,
     events: IEventSink,
@@ -47,7 +47,7 @@ export class ChatTitles {
     readChoice: () => string,
     log: ILog | null = null,
     timeout: number = Resources.titleAskTimeout) {
-    this.conversations = conversations;
+    this.chats = chats;
     this.providers = providers;
     this.registry = registry;
     this.events = events;
@@ -78,7 +78,7 @@ export class ChatTitles {
   }
 
   public async offerAsync(chatId: string, title: string): Promise<void> {
-    const text = ConversationTitle.ofAnswer(title);
+    const text = ChatTitle.ofAnswer(title);
     const opening = this.firstTurns.get(chatId);
     if (Object.isUndefined(opening) || Object.isNull(text) || !this.inLanguageOf(text, opening))
       return;
@@ -162,7 +162,7 @@ export class ChatTitles {
       const request = new TurnRequest(model.provider, this.folder, Resources.formatTitlePrompt(read),
         new RequestedSettings(model.kind, model.model, null, null, null), null, [], null, null, {}, false, null, [], null, undefined, SharedMcpValues.none, null, true);
       const answer = await Promise.race([ask(request, timed), stopped.promise]);
-      const title = Object.isNull(answer) ? null : ConversationTitle.ofAnswer(answer);
+      const title = Object.isNull(answer) ? null : ChatTitle.ofAnswer(answer);
       return Object.isNull(title) || !this.inLanguageOf(title, read) ? null : title;
     }
     catch {
@@ -179,7 +179,7 @@ export class ChatTitles {
   }
 
   private async applyAsync(chatId: string, title: string): Promise<void> {
-    if (!Object.isNull(await this.conversations.giveTitleAsync(chatId, title)))
+    if (!Object.isNull(await this.chats.giveTitleAsync(chatId, title)))
       this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 }

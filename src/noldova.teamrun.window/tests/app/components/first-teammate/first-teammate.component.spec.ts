@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AuthStatus, ConversationCreateParams, ErrorCode, Harness, MethodName, Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatCreateParams, ErrorCode, Harness, MethodName, Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
@@ -56,8 +56,8 @@ describe("FirstTeammateComponent", () => {
 
     expect([TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).name,
       TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
-      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
-      .toEqual(["Coder", "a1", new ConversationCreateParams(null, null, "t1")]);
+      ChatCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
+      .toEqual(["Coder", "a1", new ChatCreateParams(null, null, "t1")]);
   });
 
   it("marks a name it can't take and holds Start chatting until the name is valid", async () => {
@@ -133,8 +133,8 @@ describe("FirstTeammateComponent", () => {
 
     expect([drafted, TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).name,
       TeammateCreateParams.fromJson(part.context.parametersOf(MethodName.TeammateCreate)).providerId,
-      ConversationCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
-      .toEqual([ProviderChoice.ofProvider(lab, [SampleData.codex, SampleData.claude]).fullLabel, "Coder", "a2", new ConversationCreateParams(null, null, "t1")]);
+      ChatCreateParams.fromJson(part.context.parametersOf(MethodName.ChatCreate))])
+      .toEqual([ProviderChoice.ofProvider(lab, [SampleData.codex, SampleData.claude]).fullLabel, "Coder", "a2", new ChatCreateParams(null, null, "t1")]);
   });
 
   it("marks a name another teammate has taken until the name changes", async () => {

@@ -28,10 +28,6 @@ export class ChatResponderParams {
     this.start = start;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatResponderParams {
     const reader = JsonReader.fromValue(value, path);
     const responder = reader.readNullableObject(Resources.responderField);

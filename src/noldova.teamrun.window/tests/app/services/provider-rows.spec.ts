@@ -10,6 +10,8 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import {
+  ApiKey,
+  ApiKeyVendor,
   AuthStatus,
   DiscoveredProfile,
   EventName,
@@ -100,6 +102,17 @@ describe("ProviderRows", () => {
     expect([group.rows[0]?.accountDetail, group.rows[2]?.accountDetail]).toEqual([
       ["Ann@example.com", "Acme", Resources.formatProfileFolder("D:\\profiles\\a1")].join(Resources.titleSeparator),
       [Resources.disabledProviderHint, "Ann@example.com", "Acme", Resources.formatProfileFolder("D:\\profiles\\a3")].join(Resources.titleSeparator)]);
+  });
+
+  it("says which API key a provider runs on, by its name once the keys are listed, and none for a provider without one", async () => {
+    context.answer(MethodName.ApiKeyList, () => [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp).toJson()]);
+    const keyed = lounge.withApiKey("k1");
+    const before = rows.groupOf("claude", [keyed, desk]).rows.map(t => t.apiKey);
+
+    await store.listApiKeys();
+
+    expect([before, rows.groupOf("claude", [keyed, desk]).rows.map(t => t.apiKey)])
+      .toEqual([["Runs on an API key", null], ["Runs on the API key Team", null]]);
   });
 
   it("matches accounts by email or user name, and never matches two providers that report neither", () => {

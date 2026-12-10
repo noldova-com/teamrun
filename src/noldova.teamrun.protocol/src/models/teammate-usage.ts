@@ -38,10 +38,6 @@ export class TeammateUsage {
     this.usage = usage;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): TeammateUsage {
     const reader = JsonReader.fromValue(value, path);
     const usage = reader.readObject(Resources.usageField);

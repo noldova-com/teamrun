@@ -144,7 +144,7 @@ export class SubAgentsViewComponent {
     const stopRefusal = AbilityRefusal.of(kinds.find(t => t.id === preview.provenance?.requested.kind), ProviderAbility.StopSubAgent, Resources.stopSubAgentAction);
     return preview.details.filter(t => t.kind === DetailKind.SubAgent && Object.isNull(t.parentSequence)).flatMap(t => {
       const agent = this.formatter.subAgentOf(t);
-      return Object.isNull(agent) ? [] : [new SubAgentCard(new MessageFocus(preview.conversationId, preview.id, preview.sequence, false, t.sequence), agent,
+      return Object.isNull(agent) ? [] : [new SubAgentCard(new MessageFocus(preview.chatId, preview.id, preview.sequence, false, t.sequence), agent,
         Date.parse(t.createdAt), author, initials, this.store.teammateColor(preview.teammateId), isUnavailable, FormatterService.subAgentModel(agent, catalog),
         agent.isTeamRun ? null : stopRefusal)];
     });

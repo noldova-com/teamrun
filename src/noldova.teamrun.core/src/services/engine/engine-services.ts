@@ -7,7 +7,7 @@
  */
 
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -24,7 +24,7 @@ import type { TurnMemories } from "./turn-memories.js";
 export class EngineServices {
   public readonly context: DatabaseContext;
   public readonly projects: IProjectsService;
-  public readonly conversations: IConversationsService;
+  public readonly chats: IChatsService;
   public readonly messages: IMessagesService;
   public readonly approvals: IApprovalsService;
   public readonly providers: IProvidersService;
@@ -37,12 +37,12 @@ export class EngineServices {
   public readonly attachments: AttachmentStore;
   public readonly memories: TurnMemories;
 
-  public constructor(context: DatabaseContext, projects: IProjectsService, conversations: IConversationsService, messages: IMessagesService, approvals: IApprovalsService,
+  public constructor(context: DatabaseContext, projects: IProjectsService, chats: IChatsService, messages: IMessagesService, approvals: IApprovalsService,
     providers: IProvidersService, teammates: ITeammatesService, registry: ProviderKindRegistry, events: IEventSink, tools: ITurnToolSessions | null,
     log: ILog | null, checkpoints: ReplyCheckpoints | null, attachments: AttachmentStore, memories: TurnMemories) {
     this.context = context;
     this.projects = projects;
-    this.conversations = conversations;
+    this.chats = chats;
     this.messages = messages;
     this.approvals = approvals;
     this.providers = providers;

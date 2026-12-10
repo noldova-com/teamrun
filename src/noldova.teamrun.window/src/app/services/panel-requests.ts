@@ -95,8 +95,8 @@ export class PanelRequests {
   private act(payload: PanelRequestedPayload): void {
     if (payload.windowId !== this.windowId)
       return;
-    if (payload.panel === PanelName.Page && !Object.isNull(payload.conversationId)) {
-      const conversationId = payload.conversationId;
+    if (payload.panel === PanelName.Page && !Object.isNull(payload.chatId)) {
+      const conversationId = payload.chatId;
       void this.showChatPageAsync(conversationId, payload.open).catch((error: unknown) => {
         this.context.log(Resources.formatChatPageNotChanged(conversationId, error instanceof Error ? error.name : typeof error));
         return PanelOutcome.Failed;
@@ -134,9 +134,9 @@ export class PanelRequests {
     else if (!Object.isUndefined(page))
       page.close(this.context);
     else if (payload.open)
-      this.openConversation(payload.conversationId!);
+      this.openConversation(payload.chatId!);
     else
-      this.context.closeDocument(Resources.conversationDocumentName, payload.conversationId!);
+      this.context.closeDocument(Resources.conversationDocumentName, payload.chatId!);
     return PanelOutcome.Done;
   }
 

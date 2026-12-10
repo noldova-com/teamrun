@@ -65,10 +65,6 @@ export class BackgroundTask {
     this.commandCut = commandCut;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public get isRunning(): boolean {
     return this.status === BackgroundTaskStatus.Running;
   }

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { CommandContribution, type IWindowPartContext } from "@noldova/desktop.window";
-import { ConversationIdParams, EventName, MethodName, Resources as ProtocolResources, RunOutput } from "@noldova/teamrun.protocol";
+import { ChatIdParams, EventName, MethodName, Resources as ProtocolResources, RunOutput } from "@noldova/teamrun.protocol";
 import { TerminalOwners, TerminalRunOutput, type TerminalShellKind } from "@noldova/terminal.window";
 import type { ShellRun } from "@noldova/ui.components.angular";
 
@@ -43,7 +43,7 @@ export class ChatTerminals {
     this.runner = runner ?? this.owners;
     this.inline = inline?.(this.owners, { listAsync: t => this.listKeptAsync(t), save: (owner, run) => this.keepAsync(owner, run) }) ?? null;
     this.unwatch = store.onShownConversationChanged(t => this.show(t));
-    this.unwatchDeleted = context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.close(ConversationIdParams.fromJson(t).conversationId));
+    this.unwatchDeleted = context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.close(ChatIdParams.fromJson(t).chatId));
     this.show(store.shownConversationId());
   }
 
@@ -162,7 +162,7 @@ export class ChatTerminals {
   private async listKeptAsync(owner: string): Promise<readonly IStoredRun[]> {
     const conversationId = ChatTerminals.conversationOf(owner);
     try {
-      const listed = await this.context.requestAsync(Resources.formatQualifiedName(MethodName.RunOutputList), new ConversationIdParams(conversationId).toJson());
+      const listed = await this.context.requestAsync(Resources.formatQualifiedName(MethodName.RunOutputList), new ChatIdParams(conversationId).toJson());
       if (!Array.isArray(listed))
         throw new ListNotArrayException(Resources.formatValueKind(listed));
       return listed.map(t => RunOutput.fromJson(t)).map(t => ({

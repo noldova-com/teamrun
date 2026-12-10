@@ -144,8 +144,10 @@ export class ProviderRows {
     const tag = ProviderRows.planTagOf(provider.kind, ProviderRows.planOf(provider.identity, plan));
     const limits = Object.isNull(plan) ? [] : this.usage.limitsOf(plan);
     const limitsNote = Object.isNull(plan) || limits.length > 0 ? null : Resources.formatNoLimits(this.kindNameOf(provider.kind));
+    const apiKey = Object.isNull(provider.apiKeyId) ? null
+      : Resources.formatProviderApiKeyInUse(this.store.apiKeys()?.find(t => t.id === provider.apiKeyId)?.label ?? null);
     return new ProviderRow(provider, status, dot, account, detail, isNote, isFailed, isError, announcement, sameAccountAs, tag, limits, limitsNote, warning,
-      command);
+      command, apiKey);
   }
 
   private static planOf(identity: ProviderIdentity | null, usage: PlanUsage | null): string | null {

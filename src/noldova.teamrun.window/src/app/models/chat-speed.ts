@@ -27,7 +27,7 @@ export class ChatSpeed {
   public static ofMessage(message: Message): ChatSpeed | null {
     const provenance = message.provenance;
     const asked = !Object.isNull(provenance) && !Object.isNull(provenance.requested.speed);
-    return Object.isNull(provenance) ? null : new ChatSpeed(message.conversationId, message.teammateId, message.sequence,
+    return Object.isNull(provenance) ? null : new ChatSpeed(message.chatId, message.teammateId, message.sequence,
       asked ? provenance.observed.speedUnavailable : null, asked ? provenance.observed.speed : null);
   }
 

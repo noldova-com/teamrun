@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IPermissionDetail } from "@noldova/desktop.runtime";
+import type { IPermissionDetail, ToolRisk } from "@noldova/desktop.runtime";
 
 export class ChangeView {
   public readonly subject: string;
@@ -15,14 +15,16 @@ export class ChangeView {
   public readonly state: string;
   public readonly files: number | null;
   public readonly folder: string | null;
+  public readonly risk: ToolRisk | null;
 
   public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files: number | null = null,
-    folder: string | null = null) {
+    folder: string | null = null, risk: ToolRisk | null = null) {
     this.subject = subject;
     this.title = title;
     this.details = details;
     this.state = state;
     this.files = files;
     this.folder = folder;
+    this.risk = risk;
   }
 }

@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { IEventListener } from "@noldova/teamrun.core";
-import { ConversationIdParams, Event, EventName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, Event, EventName } from "@noldova/teamrun.protocol";
 import { EventCallback } from "@noldova/teamrun.runtime";
 
 @TestClass
@@ -20,9 +20,9 @@ export class EventCallbackTests {
       calls += 1;
     });
 
-    listener.onEvent(new Event(EventName.ChatDeleted, new ConversationIdParams("c1").toJson()));
+    listener.onEvent(new Event(EventName.ChatDeleted, new ChatIdParams("c1").toJson()));
     const afterOne = calls;
-    listener.onEvent(new Event(EventName.ChatRewound, new ConversationIdParams("c2").toJson()));
+    listener.onEvent(new Event(EventName.ChatRewound, new ChatIdParams("c2").toJson()));
 
     Assert.areEqual(1, afterOne);
     Assert.areEqual(2, calls);

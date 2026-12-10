@@ -27,7 +27,7 @@ export class TeammatesMigration extends SqlMigration {
       },
       constraints => constraints.addPrimaryKey(t => t.id));
     builder.createUniqueIndex<Teammate>(Resources.teammatesTable, t => t.name);
-    builder.createTable<{ readonly conversationId: string; readonly teammateId: string; readonly joinedAt: string }>(Resources.legacyConversationTeammatesTable,
+    builder.createTable<{ readonly conversationId: string; readonly teammateId: string; readonly joinedAt: string }>(Resources.legacyChatTeammatesTable,
       table => {
         table.addColumn(t => t.conversationId, Resources.textColumnType);
         table.addColumn(t => t.teammateId, Resources.textColumnType);
@@ -35,8 +35,8 @@ export class TeammatesMigration extends SqlMigration {
         table.addColumn(t => t.joinedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.conversationId, t => t.teammateId)
-        .addForeignKey<{ readonly id: string }>(t => t.conversationId, Resources.legacyConversationsTable, t => t.id)
+        .addForeignKey<{ readonly id: string }>(t => t.conversationId, Resources.legacyChatsTable, t => t.id)
         .addForeignKey<Teammate>(t => t.teammateId, Resources.teammatesTable, t => t.id));
-    builder.createIndex<{ readonly teammateId: string }>(Resources.legacyConversationTeammatesTable, t => t.teammateId);
+    builder.createIndex<{ readonly teammateId: string }>(Resources.legacyChatTeammatesTable, t => t.teammateId);
   }
 }

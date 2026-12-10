@@ -14,7 +14,7 @@ import {
   ApprovalScope,
   ApprovalStatus,
   AuthStatus,
-  Conversation,
+  Chat,
   DetailKind,
   Harness,
   Message,
@@ -35,9 +35,9 @@ export class SampleData {
   public static readonly site: Project = new Project("p1", "Site", "/work/site", SampleData.time);
   public static readonly docs: Project = new Project("p2", "Docs", "/work/docs", SampleData.time);
   public static readonly listed: readonly ProjectListing[] = [new ProjectListing(SampleData.site, false), new ProjectListing(SampleData.docs, true)];
-  public static readonly release: Conversation = new Conversation("c1", "p1", "Release", SampleData.time, SampleData.time);
-  public static readonly notes: Conversation = new Conversation("c2", "p2", "Notes", SampleData.time, SampleData.time);
-  public static readonly scratch: Conversation = new Conversation("c4", null, "Scratch", SampleData.time, SampleData.time, false, null, null, false, "/data/chats/c4");
+  public static readonly release: Chat = new Chat("c1", "p1", "Release", SampleData.time, SampleData.time);
+  public static readonly notes: Chat = new Chat("c2", "p2", "Notes", SampleData.time, SampleData.time);
+  public static readonly scratch: Chat = new Chat("c4", null, "Scratch", SampleData.time, SampleData.time, false, null, null, false, "/data/chats/c4");
   public static readonly alice: Teammate = new Teammate("t1", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", SampleData.time, SampleData.time);
   public static readonly chat: Teammate = new Teammate("t2", "Chat GPT", null, "a1", Harness.Provider, null, null, SampleData.time, SampleData.time);
   public static readonly provider: Provider = new Provider("a1", "codex", "Work", "/profiles/a1", AuthStatus.LoggedIn, null, null, null, null,
@@ -45,15 +45,15 @@ export class SampleData {
   public static readonly allow: ApprovalOption = new ApprovalOption("allow", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once);
   public static readonly deny: ApprovalOption = new ApprovalOption("deny", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once);
 
-  public static user(id: string, conversationId: string, sequence: number, text: string): Message {
-    return new Message(id, conversationId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)],
+  public static user(id: string, chatId: string, sequence: number, text: string): Message {
+    return new Message(id, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)],
       null, SampleData.time, null, SampleData.time);
   }
 
-  public static reply(id: string, conversationId: string, sequence: number, status: MessageStatus, details: readonly MessageDetail[] = [],
+  public static reply(id: string, chatId: string, sequence: number, status: MessageStatus, details: readonly MessageDetail[] = [],
     teammate: Teammate | null = null): Message {
     const open = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval].includes(status);
-    return new Message(id, conversationId, sequence, MessageAuthor.Provider, "m1", status, details,
+    return new Message(id, chatId, sequence, MessageAuthor.Provider, "m1", status, details,
       new Provenance(null, new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), null, false), SampleData.time,
       status === MessageStatus.Pending ? null : SampleData.time, open ? null : SampleData.time, [], teammate?.id ?? null, teammate?.name ?? null);
   }
