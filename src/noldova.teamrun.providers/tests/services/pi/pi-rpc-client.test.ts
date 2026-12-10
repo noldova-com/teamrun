@@ -158,6 +158,22 @@ export class PiRpcClientTests {
     Assert.areEqual(Resources.formatPiNotRunning("get_state"), refused.message);
   }
 
+  @TestMethod
+  public async handsItsExitOnlyToTheLastExitHandlerAndAtOnceToOneSetAfterItExited(): Promise<void> {
+    using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "exit" });
+    const client = host.createClient();
+    const seen: string[] = [];
+
+    client.start(null);
+    client.listenForExit(() => seen.push("first"));
+    client.listenForExit(exit => seen.push(`second ${String(exit.code)}`));
+    await client.request("prompt", { message: "Go" }, 5000);
+    await client.waitForExit();
+    client.listenForExit(null);
+    client.listenForExit(exit => seen.push(`late ${String(exit.code)}`));
+
+    Assert.areEqual(JSON.stringify(["second 3", "late 3"]), JSON.stringify(seen));
+  }
 
   @TestMethod
   public async endsAPiThatOutlivesTheGraceAfterItsInputClosesAndWritesNothingOnceInputHasClosed(): Promise<void> {

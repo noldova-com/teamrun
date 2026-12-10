@@ -12603,6 +12603,12 @@ export declare class PiRpcClient {
   public listen(onEvent: ((event: JsonReader) => Promise<void> | void) | null): void;
 
   /**
+   * Hands Pi's exit to one handler, such as the running turn, in place of the one before.
+   * @param onExit Receives the exit, at once when Pi has exited already, or `null` to drop it.
+   */
+  public listenForExit(onExit: ((exit: ProcessExit) => void) | null): void;
+
+  /**
    * Sends a command and resolves with its response's `data`, `{}` without one.
    * @throws {PiRpcException} When Pi isn't running, refuses the command, exits first or doesn't answer within the timeout.
    */

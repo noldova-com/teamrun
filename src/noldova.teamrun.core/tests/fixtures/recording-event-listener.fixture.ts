@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { Assert } from "@noldova/context.testing";
 import type { IEventListener } from "@noldova/teamrun.core";
 import type { Event } from "@noldova/teamrun.protocol";
 
@@ -30,6 +31,12 @@ export class RecordingEventListener implements IEventListener {
 
   public names(): readonly string[] {
     return this.events.map(t => t.name);
+  }
+
+  public last(): Event {
+    const event = this.events.at(-1);
+    Assert.isDefined(event);
+    return event;
   }
 
   public count(name: string): number {

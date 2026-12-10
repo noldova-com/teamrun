@@ -36,6 +36,7 @@ The pull request that then names the version here on `main` also adds the releas
 - **Organization:** a message a lead with a unit of its own sends to one of its reports is drawn from the lead's card down to that report, not from your card around the outside of the chart (#741).
 - **ACP terminals:** a command an ACP agent runs in TeamRun's terminal no longer copies all its kept output on every chunk it prints, so a noisy build no longer slows TeamRun; the output kept and its cut are as before (#58).
 - **Claude at shutdown:** a Claude chat that was still starting when TeamRun shut down could go on to start Claude Code, which then ran with nothing to stop it; such a chat now ends with the shutdown and starts nothing (#56).
+- **Pi:** a Pi kept running between a chat's turns no longer holds on to each earlier turn until it exits, so a long chat with Pi no longer grows TeamRun's memory turn by turn (#59).
 - **Codex and Pi:** a Codex app-server or Pi that writes a message over 16 MiB is stopped with that reason, as an ACP agent is, so it no longer grows TeamRun's memory without end, and Pi no longer copies all it has buffered on every chunk (#60).
 
 ## 0.0.19
