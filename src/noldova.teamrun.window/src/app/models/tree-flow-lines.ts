@@ -49,7 +49,7 @@ export class TreeFlowLines {
     if (shape === FlowLineShape.Grid && !Object.isNull(holder)) {
       if (box.top === Math.min(...this.cardsOf(holder).map(t => t.top)))
         return [new FlowPoint(x, box.top), ...this.overGrid(holder, x)];
-      return this.pastGrid(holder, box, this.sideOf(holder, box.left));
+      return this.alongRail(holder, box);
     }
     if ((shape === FlowLineShape.Bus || shape === FlowLineShape.Grid) && !Object.isNull(kid) && !Object.isNull(kids)) {
       const one = this.boxOf(kid);
@@ -64,6 +64,17 @@ export class TreeFlowLines {
       return [new FlowPoint(x, box.top), new FlowPoint(x, one.top), new FlowPoint(side, one.top), ...this.overGrid(grid, side)];
     }
     return [];
+  }
+
+  private alongRail(grid: Element, box: FlowBox): readonly FlowPoint[] {
+    const reports = this.boxOf(grid);
+    const x = box.left + box.width / 2;
+    const bar = box.top - TreeFlowLines.pixels(getComputedStyle(grid).rowGap) / 2;
+    const rail = Math.min(...this.cardsOf(grid).map(t => t.left)) - TreeFlowLines.gapOf(grid);
+    const top = reports.top + TreeFlowLines.pixels(getComputedStyle(grid, Resources.beforePseudo).height);
+    const middle = reports.left + reports.width / 2;
+    return [new FlowPoint(x, box.top), new FlowPoint(x, bar), new FlowPoint(rail, bar), new FlowPoint(rail, top), new FlowPoint(middle, top),
+      new FlowPoint(middle, reports.top)];
   }
 
   private pastGrid(grid: Element, box: FlowBox, side: number): readonly FlowPoint[] {

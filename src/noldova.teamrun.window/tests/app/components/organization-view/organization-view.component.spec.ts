@@ -2397,7 +2397,7 @@ describe("OrganizationViewComponent", () => {
       });
     });
 
-    it("routes a message to a report below the grid's first row along the bus and down the column gap beside it, a space-2 gap from the cards on either side", async () => {
+    it("routes a message to a report below the grid's first row along the bus, down the grid's left rail and along its own row's bar", async () => {
       const named = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
       const team = [named("fay", "Fay"), named("ada", "Ada"), named("eve", "Eve"), named("bea", "Bea"), named("dee", "Dee"), named("cy", "Cy")];
       await create(t => {
@@ -2413,23 +2413,20 @@ describe("OrganizationViewComponent", () => {
         const reports = one(".chart .tree > .reports");
         const middle = box(reports).left + box(reports).width / 2;
         const bus = box(reports).top + AppearanceFixture.measureLook("space-3") * scale;
-        const gap = AppearanceFixture.measureLook("space-2");
-        const eve = box(card("Eve"));
         const fay = box(card("Fay"));
-        const bea = box(card("Bea"));
+        const rail = box(card("Ada")).left - AppearanceFixture.measureLook("space-4") / 2 * scale;
+        const bar = fay.top - AppearanceFixture.measureLook("space-3") * scale;
         const shown = (one(".nol-teamrun-flow-overlay path").getAttribute("d") ?? "").split(/[ML]/u).filter(t => t.trim().length > 0)
           .map(t => t.trim().split(" ").map(u => Number.parseFloat(u)))
           .map(t => new FlowPoint(box(tree).left + (t.at(0) ?? Number.NaN) * scale, box(tree).top + (t.at(1) ?? Number.NaN) * scale));
-        const expected = [new FlowPoint(middle, box(reports).top), new FlowPoint(middle, bus), new FlowPoint(bea.left - gap, bus),
-          new FlowPoint(bea.left - gap, fay.top + gap), new FlowPoint(fay.left + fay.width / 2, fay.top + gap)];
+        const expected = [new FlowPoint(middle, box(reports).top), new FlowPoint(middle, bus), new FlowPoint(rail, bus), new FlowPoint(rail, bar),
+          new FlowPoint(fay.left + fay.width / 2, bar), new FlowPoint(fay.left + fay.width / 2, fay.top)];
 
         expect(shown.length).toBe(expected.length);
         expected.forEach((point, i) => {
           AppearanceFixture.expectPixels(shown.at(i)?.x ?? Number.NaN, point.x);
           AppearanceFixture.expectPixels(shown.at(i)?.y ?? Number.NaN, point.y);
         });
-        AppearanceFixture.expectPixels(fay.left - (bea.left - gap), gap);
-        AppearanceFixture.expectPixels(bea.left - gap - eve.right, gap);
       });
     });
 
