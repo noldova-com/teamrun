@@ -21,6 +21,8 @@ import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
+  public static readonly serverAddressInvalid: string =
+    "That isn't a server address; give one such as http://127.0.0.1:11434, with no user name, password, query or fragment.";
   public static readonly guidByteCount: number = 16;
   public static readonly guidEmptyText: string = "00000000-0000-0000-0000-000000000000";
   public static readonly guidGroupLengths: readonly number[] = [8, 4, 4, 4, 12];
@@ -396,6 +398,8 @@ export class Resources {
   public static readonly browserTextField: string = "text";
   public static readonly reasonParameterName: string = "reason";
   public static readonly fieldParameterName: string = "field";
+  public static readonly attemptParameterName: string = "attempt";
+  public static readonly maximumParameterName: string = "maximum";
   public static readonly shortParameterName: string = "short";
   public static readonly iconParameterName: string = "icon";
   public static readonly scopeParameterName: string = "scope";
@@ -916,6 +920,7 @@ export class Resources {
   public static readonly errorParameterName: string = "error";
   public static readonly actionParameterName: string = "action";
   public static readonly limitParameterName: string = "limit";
+  public static readonly keptTokensParameterName: string = "keptTokens";
   public static readonly resetsAtParameterName: string = "resetsAt";
   public static readonly messageIdParameterName: string = "messageId";
   public static readonly nativeKindParameterName: string = "nativeKind";
@@ -1640,6 +1645,10 @@ export class Resources {
 
   public static formatBinaryPathUnavailable(kind: string): string {
     return `A provider of "${kind}" runs only the server TeamRun finds, so it takes no server path.`;
+  }
+
+  public static formatServerAddressUnavailable(kind: string): string {
+    return `A provider of "${kind}" takes no server address.`;
   }
 
   public static formatMessageNotInChat(messageId: string, chatId: string): string {

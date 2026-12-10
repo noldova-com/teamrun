@@ -38,6 +38,7 @@ export class ProviderKind {
   public readonly carriesSessions: boolean;
   public readonly sessionsChecked: boolean;
   public readonly apiKeyVendor: ApiKeyVendor | null;
+  public readonly takesServerAddress: boolean;
 
   public constructor(
     id: string,
@@ -59,7 +60,8 @@ export class ProviderKind {
     reportsLimits: boolean = false,
     carriesSessions: boolean = true,
     sessionsChecked: boolean = false,
-    apiKeyVendor: ApiKeyVendor | null = null) {
+    apiKeyVendor: ApiKeyVendor | null = null,
+    takesServerAddress: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(displayName, Resources.displayNameField);
     if (!Object.isNull(signOutCommand))
@@ -93,6 +95,7 @@ export class ProviderKind {
     this.carriesSessions = carriesSessions;
     this.sessionsChecked = sessionsChecked;
     this.apiKeyVendor = apiKeyVendor;
+    this.takesServerAddress = takesServerAddress;
   }
 
   public get supportsResume(): boolean {
@@ -125,7 +128,7 @@ export class ProviderKind {
     return new ProviderKind(this.id, this.displayName, this.supportsSignInCheck, this.supportsSignIn, this.defaultModelName, this.profile, this.supportsSignOut,
       this.signOutCommand, this.signOutEndsWithCommand, this.oneAccountNote, this.followsOwnConfig, this.ownMcpServersNote, this.abilities, namesChats,
       this.confirmsSignInAtPrompt, this.untabled, this.ownMcpServersShortNote, this.choosesServerPath, this.reportsLimits,
-      this.carriesSessions, this.sessionsChecked, this.apiKeyVendor);
+      this.carriesSessions, this.sessionsChecked, this.apiKeyVendor, this.takesServerAddress);
   }
 
   public static fromJson(value: unknown, path?: string): ProviderKind {
@@ -156,7 +159,8 @@ export class ProviderKind {
       !reader.hasField(Resources.carriesSessionsField) || reader.readBoolean(Resources.carriesSessionsField),
       reader.hasField(Resources.sessionsCheckedField) && reader.readBoolean(Resources.sessionsCheckedField),
       reader.hasField(Resources.apiKeyVendorField) && !Object.isNull(reader.readNullableString(Resources.apiKeyVendorField))
-        ? reader.readOneOf(Resources.apiKeyVendorField, Object.values(ApiKeyVendor)) : null);
+        ? reader.readOneOf(Resources.apiKeyVendorField, Object.values(ApiKeyVendor)) : null,
+      reader.hasField(Resources.takesServerAddressField) && reader.readBoolean(Resources.takesServerAddressField));
   }
 
   private static profileFromJson(reader: JsonReader): ProviderProfile | null {
@@ -194,7 +198,8 @@ export class ProviderKind {
       [Resources.reportsLimitsField]: this.reportsLimits,
       [Resources.carriesSessionsField]: this.carriesSessions,
       [Resources.sessionsCheckedField]: this.sessionsChecked,
-      [Resources.apiKeyVendorField]: this.apiKeyVendor
+      [Resources.apiKeyVendorField]: this.apiKeyVendor,
+      [Resources.takesServerAddressField]: this.takesServerAddress
     };
   }
 }

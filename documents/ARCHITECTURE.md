@@ -541,6 +541,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Claude Code runs the helper through sh, and on Windows through cmd.exe, so the command sets `ELECTRON_RUN_AS_NODE` the way that shell does.
   What this doesn't stop: a command Claude Code runs in the same turn can run the helper itself and print the key, since it runs as the same user while the process lives.
   Claude Code's `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, which reads the key once from a pipe, would close that gap on Linux and macOS (#837), once Noldova Desktop can pass a process an extra pipe.
+  Claude Code retries a request Anthropic refused with 401, up to 10 times over minutes, so a Claude turn that runs on an API key ends as Failed on the first `api_retry` message that says the key was refused (status 401 or `authentication_failed`), and interrupts Claude Code to stop its retries; the error, `Resources.formatClaudeKeyRefused`, names the key's label from `IProviderApiKeys.readLabelAsync`, never its value, and points to Settings, API keys (#853).
+  A turn on the provider's own sign-in shows such a retry as any other, since Claude Code may be refreshing an expired subscription token, and fails only if Claude Code gives up, saying the sign-in was refused.
+  An assistant message with `authentication_failed` fails the turn the same way when Claude Code doesn't retry, and a result that succeeded but says it is an error fails it with its text.
+  The sign-in check runs only `claude auth status`, which sends the key nowhere, so a wrong key shows only once a reply uses it.
+  Any other retry (a rate limit, an overloaded service, a lost connection) goes to `ITurnListener.onRetrying` with Claude Code's attempt, its maximum and the reason, such as `HTTP 429: rate limit` or `No response`; `ReplyRun` publishes it as `ReplyRetrying`, never stored, and `ReplyRetryEnded` once the turn goes on or ends, and the reply's status line reads "Retrying (2 of 10)… HTTP 429: rate limit" in place of its working time until then, so a reply never looks hung.
   A provider's chat is reused only with the same `apiKeyId`, so a change of key starts a new process.
   A key that is missing from the secret store or can't be read makes the sign-in check an error that says so, and a turn fails with the same message before anything starts.
   With a key, `claude auth status --json` reports Claude Code signed in by API key, so Providers shows the provider running on that key; the check doesn't call the vendor's API, so a key the vendor refuses shows only when a turn fails.
@@ -773,6 +778,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   So a TeamRun started inside a Claude Code session passes none of that session's ids, account, email, executable, process or mode switches to a chat turn; a title session, a sign-in, a sign-out and a model listing keep none of them.
   A program already running keeps the environment it started with: Codex's one app-server per provider, or a Claude chat's open query, sees a change only once it starts again.
 - While any reply runs, the part holds one Noldova Desktop work item.
+  While `teamrun.preventSleep`, Prevent sleeping, is on, as it is by default, `ReplyAwake` also holds one ask to keep the computer from idle sleep through `keepAwake`, apart from the work item, so it never holds up a quit.
+  A reply waiting for the person's answer to a permission card still runs, so it keeps the ask; the ask ends when the last reply ends, and at once when the person turns the setting off.
+  Closing the lid or a sleep the person chooses still sleeps.
   Each rewind, move, install and sign-in request holds its own work item while it runs, so Noldova Desktop asks the person before quitting during one.
   On deactivation the part first refuses a new rewind or move as `Unavailable`, waits for the rewinds and the moves still running, then ends the replies and the providers' programs, and only then closes its connection; an install or a sign-in ends when its provider stops.
 - Work that runs apart from a reply holds a work item of its own, named for the teammate it belongs to, so Noldova Desktop's quit and update ask about it too: a background task still running, a sub-agent whose reply has ended, a chat wake still Waiting, and a wake held until its chat's folder is free, named by that folder.
@@ -1666,6 +1674,29 @@ Product names and trademarks, such as the providers' names above, belong to thei
   While TeamRun's own copy isn't installed, `AntigravityInstallation` starts the server on `PATH` once to read its version, and again only when that file changes: a server of 1.3.0 or newer counts as installed, so the kind isn't Not installed and Sign in shows, and the installation names it as `foundPath`; any other version leaves the kind Not installed, with that reason.
   A provider with a chosen path isn't marked Not installed, and its row's details end with the server it runs: its chosen path, or else the server found on `PATH`.
   The Binary path field is a text field, since Noldova Desktop has no file chooser yet, and only Edit has it, since a provider is added without one.
+- A Local models provider chats over the OpenAI-style API with a model on a model server, through `LocalAdapter`, with TeamRun's own tools and approvals.
+  Its kind's `takesServerAddress` gives Add provider and Edit a Server address field, its `Provider.serverAddress`: a model server such as Ollama or LM Studio, on this computer or the network.
+  Core keeps an `http:` or `https:` address with no user name, password, query or fragment, with its trailing slashes and `/v1` left off, refuses any other, without repeating it, and a kind without the flag, and an empty field clears it; like the Binary path, only the app's main process sets it, so a program a teammate runs can't send a provider's chats elsewhere.
+  A change card that moves teammates to a provider, or adds one on it, shows the provider's model server, and the card's state holds that address, so a card whose provider's address changed before it was applied is refused and asked again.
+  A provider moved to another address forgets its teammates' sessions, as a changed profile folder does, so a conversation never carries over to a server it wasn't held with, and a sign-in check that ran while the address changed is dropped.
+  TeamRun follows no redirect from a model server: one that answers with a redirect fails the request.
+  An `http:` address whose host isn't this computer (`localhost`, `127.x.x.x` or `[::1]`) shows a warning in the dialog and on the provider's row that the chats go over the network unencrypted.
+  A provider with an address checks it as its sign-in check, by listing `/v1/models` within a few seconds: one that answers is signed in, and its row shows the address; one that doesn't is an error, "The model server at … isn't answering.", and a turn on it fails with the same words before anything is sent; its model list is empty and marked partial.
+  Its models are the server's `/v1/models`, each with what the server says of the context it runs and whether it sees images: LM Studio's `/api/v0/models/<model>` (its loaded context, only while the model is loaded; `vlm` sees images), else Ollama's `/api/ps` context for a loaded model or a `num_ctx` in its `/api/show` parameters (a `vision` capability sees images), else `llama-server`'s `/props` (`n_ctx` and `modalities.vision`).
+  A reported context is the model's only window; when the server doesn't say, the model's windows are "not reported", from 2K to 10M tokens, and the teammate's own Context window, which the person sets, is the size TeamRun counts with, since TeamRun can't change an outside server's context.
+  A provider without an address runs the GGUF files in the models folder (`NOLDOVA_MODELS_DIR`, else `~/.noldova/models`) with `llama-server`: each file's window is up to the context length its GGUF header names, with the presets below it, and the teammate's Context window, else 64K or that length when smaller, is the `--ctx-size` TeamRun starts `llama-server` with; a file whose header doesn't name one offers any window, as an outside server's model does.
+  TeamRun starts `llama-server` on the loopback address without its slots endpoint, at a port the server picks (`--port 0`) and reads from the server's own log, so nothing else listening on a port is taken for it.
+  It gives the server a fresh key in a file it creates, never one already there, in a new folder only the person can read (`--api-key-file`; on Windows the folder's inherited access is replaced by the person's alone), removed once the server answers, so only TeamRun's requests reach the model; the key reaches that one process through the file and never goes on a command line or into an environment.
+  The pid file records the server's process and key file, and a leftover server from an earlier run is ended only when its command line still names that key file, so a reused process number never ends another program.
+  A start waits at most three minutes, and a turn cancelled while it waits for a server to start or for other turns to finish with it stops waiting at once.
+  The local tools read and list inside the chat's folder, its scratch folder and its extra folders without asking; a read or list elsewhere, or through a link that leads out of them, asks as a tool does, in Read-only and Ask alike, and only Allow all reads anywhere.
+  A list shows at most 1,000 entries and says how many more there are, a read reads at most 2,000 lines and 4 MB from the start of the file, and an edit refuses a file over 4 MB.
+  The model's commands start with the same environment a Claude Code or Codex teammate's commands start with, the person's environment without TeamRun's own runtime variables, which only the turn's own variables carry, with the turn's variables added; TeamRun doesn't strip variables by name, which would break the person's own tools and differ from every other provider.
+  `llama-server` starts with only `PATH`, the system and temporary folders, the home folder, the language, `LD_LIBRARY_PATH` and the GPU choice (`CUDA_VISIBLE_DEVICES`, `HIP_VISIBLE_DEVICES`).
+  A model server's list is read for at most 200 models, four at a time; an answer must end with `[DONE]` or a finish reason, or the turn fails as cut off, and an answer line over 16 MB or more than 64 tool calls fails it too.
+  Each turn's user message is stored with the turn's id, never sent to the model, so a fork keeps the conversation up to the end of the turn it forks at; a turn the session doesn't hold can't be forked.
+  An isolated question gets one answer: tool calls in it aren't run.
+  Each step of a turn reports the turn's input and output tokens so far and, when a window is known, the step's prompt and answer tokens as the context used in that window, so the context gauge and compaction read a local turn as any other.
 - A person adds an agent from the public ACP registry or a local ACP command through the "ACP agents…" entry that ends Add provider's "Provider type" list.
   Either opens the same search list; from Add provider, an agent added there becomes the chosen provider type once the list closes and the add and its reading of the list end, without waiting on the icons that reading fetches, and closing with none added keeps the type chosen before.
   The row's Browse opens a search list of the registry's agents for this computer, each with its icon, an SVG one drawn as a mask in the row's text colour since the registry's icons are single-colour SVGs and any other as an image, or else its first letter, name, version, description, About and Add, and under them the local commands and the form that adds one.
@@ -2477,58 +2508,58 @@ A kind's `singleAccount` reads its "Several accounts" row as `supportsFork` read
 A kind without a table gives the note it was given.
 This table shows a platform's own answer after the shared one, as `macOS: Can't`, and the Settings page shows it under the shared answer, naming the platform.
 
-| Ability | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Run and stop a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Resume a chat | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Rewind within the provider's session | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Works, outside ACP | Can't | Can't |
-| Compact the context | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Images in a message | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Files in a message | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Extra folders beside the main folder | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Can't | Not checked yet | Not checked yet | Can't | Works, outside ACP | Can't | Not checked yet |
-| Steer a message into a running turn | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Can't | Works, outside ACP | Can't | Can't |
-| Chat title written by the model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Can't | Can't |
-| Choose a model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP |
-| Choose an effort | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP |
-| Choose a fast speed | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not built yet | Can't | Works, ACP | Can't | Can't | Can't | Can't |
-| Choose a context size | Works, outside ACP | Works, outside ACP | Can't | Not built yet | Not built yet | Can't | Can't | Can't | Can't | Can't | Can't |
-| Plan mode | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't |
-| Read-only mode | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Can't | Can't | Works, outside ACP | Can't | Can't |
-| Unrestricted mode | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP |
-| Permission cards | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| TeamRun's approved tools run without asking | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Can't | Works, ACP addition | Works, outside ACP | Not checked yet | Works, ACP addition |
-| The provider asks the person questions | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Plan checklist in the reply | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Works, ACP |
-| Tokens and cost of a reply | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP | Works, ACP | Can't | Works, ACP | Can't | Works, outside ACP | Can't | Works, ACP |
-| Plan-limit meters | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
-| Rows for the provider's own sub-agents | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP addition | Can't | Not built yet | Can't | Works, ACP | Can't | Can't | Can't |
-| A background sub-agent outlives its turn | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't |
-| Stop one sub-agent | Can't | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
-| Follow and stop background commands | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works, ACP |
-| TeamRun's explorer sub-agent | Can't | Works, outside ACP | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works, outside ACP | Can't | Not built yet |
-| Generated images in the reply | Works, outside ACP | Can't | Works, ACP addition | Can't | Not checked yet | Works, ACP addition | Can't | Works, ACP | Can't | Not checked yet | Works, ACP |
-| TeamRun's tools in a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Shared MCP servers, stdio | Works, outside ACP | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Not built yet |
-| Shared MCP servers, HTTP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Not built yet |
-| Switch the person's own servers on | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Not built yet | Not built yet | Can't | Not built yet | Not built yet |
-| List the person's own servers | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't |
-| Sign in from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Sign out from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Several accounts | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP; macOS: Can't | Can't | Works, outside ACP | Works, outside ACP | Not checked yet; macOS: Can't | Can't |
-| Show the signed-in account | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Not built yet | Works, outside ACP | Can't | Can't | Can't | Can't | Can't |
-| Install and update from TeamRun | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Works, outside ACP |
+| Ability | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Local models | Added ACP agent |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Run and stop a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| Resume a chat | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| Rewind within the provider's session | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Works, outside ACP | Can't | Works, outside ACP | Can't |
+| Compact the context | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Images in a message | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| Files in a message | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Extra folders beside the main folder | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Can't | Not checked yet | Not checked yet | Can't | Works, outside ACP | Can't | Works, outside ACP | Not checked yet |
+| Steer a message into a running turn | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Can't | Works, outside ACP | Can't | Can't | Can't |
+| Chat title written by the model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Can't | Can't | Can't |
+| Choose a model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP |
+| Choose an effort | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP |
+| Choose a fast speed | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not built yet | Can't | Works, ACP | Can't | Can't | Can't | Can't | Can't |
+| Choose a context size | Works, outside ACP | Works, outside ACP | Can't | Not built yet | Not built yet | Can't | Can't | Can't | Can't | Can't | Works, outside ACP | Can't |
+| Plan mode | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't |
+| Read-only mode | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Can't | Can't | Works, outside ACP | Can't | Works, outside ACP | Can't |
+| Unrestricted mode | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP |
+| Permission cards | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| TeamRun's approved tools run without asking | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Can't | Works, ACP addition | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP addition |
+| The provider asks the person questions | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Plan checklist in the reply | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Can't | Works, ACP |
+| Tokens and cost of a reply | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP | Works, ACP | Can't | Works, ACP | Can't | Works, outside ACP | Can't | Works, outside ACP | Works, ACP |
+| Plan-limit meters | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
+| Rows for the provider's own sub-agents | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP addition | Can't | Not built yet | Can't | Works, ACP | Can't | Can't | Can't | Can't |
+| A background sub-agent outlives its turn | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't | Can't |
+| Stop one sub-agent | Can't | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
+| Follow and stop background commands | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works, ACP |
+| TeamRun's explorer sub-agent | Can't | Works, outside ACP | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works, outside ACP | Can't | Works, outside ACP | Not built yet |
+| Generated images in the reply | Works, outside ACP | Can't | Works, ACP addition | Can't | Not checked yet | Works, ACP addition | Can't | Works, ACP | Can't | Not checked yet | Can't | Works, ACP |
+| TeamRun's tools in a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| Shared MCP servers, stdio | Works, outside ACP | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Can't | Not built yet |
+| Shared MCP servers, HTTP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Can't | Not built yet |
+| Switch the person's own servers on | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Not built yet | Not built yet | Can't | Not built yet | Can't | Not built yet |
+| List the person's own servers | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Can't |
+| Sign in from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Sign out from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Several accounts | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP; macOS: Can't | Can't | Works, outside ACP | Works, outside ACP | Not checked yet; macOS: Can't | Works, outside ACP | Can't |
+| Show the signed-in account | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Not built yet | Works, outside ACP | Can't | Can't | Can't | Can't | Can't | Can't |
+| Install and update from TeamRun | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Can't | Works, outside ACP |
 
 The `/` commands each provider has get a table of their own, from the same rows, which the Settings page shows last, as "/ commands".
 "/compact" answers as "Compact the context" does and "/logout" as "Sign out from TeamRun", since the composer runs TeamRun's own compaction and sign-out for them.
 "Commands the provider lists" is whether TeamRun runs a command the provider names for the chat; the other two rows are which commands those are, from the provider's own docs or source.
 
-| Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Commands the provider lists | Can't | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Other built-in commands | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Not checked yet | Can't | Works, ACP | Can't | Not checked yet | Works, ACP |
-| Custom commands, prompts and skills | Can't | Works, outside ACP | Works, ACP | Not checked yet | Works, ACP | Not checked yet | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
-| /logout | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
+| Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Local models | Added ACP agent |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Commands the provider lists | Can't | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Other built-in commands | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Not checked yet | Can't | Works, ACP | Can't | Not checked yet | Can't | Works, ACP |
+| Custom commands, prompts and skills | Can't | Works, outside ACP | Works, ACP | Not checked yet | Works, ACP | Not checked yet | Can't | Can't | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| /logout | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
 
 ### The reasons behind the cells
 

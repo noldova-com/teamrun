@@ -56,6 +56,13 @@ export class ProviderAddPart {
     return PartReads.inputOf(this.one("input.nol-teamrun-add-name"));
   }
 
+  public get addressField(): HTMLInputElement {
+    const found = this.one("input.nol-teamrun-add-server-address");
+    if (!(found instanceof HTMLInputElement))
+      throw new Error("The server address field isn't an input.");
+    return found;
+  }
+
   public get save(): HTMLButtonElement {
     return PartReads.buttonOf(this.one(".nol-teamrun-add-save"));
   }
@@ -117,6 +124,11 @@ export class ProviderAddPart {
   public rename(label: string): void {
     this.nameField.value = label;
     this.nameField.dispatchEvent(new Event("input"));
+  }
+
+  public typeAddress(text: string): void {
+    this.addressField.value = text;
+    this.addressField.dispatchEvent(new Event("input"));
   }
 
   public press(key: string, target: HTMLElement = this.nameField): void {

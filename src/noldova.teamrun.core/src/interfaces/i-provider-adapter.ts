@@ -12,6 +12,7 @@ import type { SessionCarry } from "../enums/session-carry.js";
 import type { ForkRequest } from "../models/fork-request.js";
 import type { PlanReading } from "../models/plan-reading.js";
 import type { ProfileSearch } from "../models/profile-search.js";
+import type { SessionCompaction } from "../models/session-compaction.js";
 import type { SharedMcpRefusal } from "../models/shared-mcp-refusal.js";
 import type { SignInCheck } from "../models/sign-in-check.js";
 import type { TurnRequest } from "../models/turn-request.js";
@@ -52,6 +53,7 @@ export interface IProviderAdapter {
   closeSessions?(nativeSessionIds: readonly string[]): Promise<void>;
   readCompaction?(provider: Provider | null, nativeSessionId: string): Promise<string | null>;
   carrySession?(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
+  compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
   shutdown(): Promise<void>;
 }

@@ -469,6 +469,40 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async setsAServerAddressOnlyForAKindThatTakesOneAndClearsItWhenEmpty(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true));
+    const provider = await host.createProviderAsync();
+    const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
+      " http://127.0.0.1:11434/v1/ "));
+    const plain = await host.providers.createAsync(new ProviderCreateParams("served", "Folder", join(host.directory.path, "profiles", "plain"), "  "));
+
+    const moved = await host.providers.updateAsync(new ProviderUpdateParams(served.id, "Ollama", served.profileDir, null, null, "https://models.example.com"));
+    const kept = await host.providers.updateAsync(new ProviderUpdateParams(served.id, "Renamed", served.profileDir));
+    const invalid = await Assert.throwsAsync(() => host.providers.updateAsync(new ProviderUpdateParams(served.id, "Ollama", served.profileDir, null, null,
+      "127.0.0.1:11434")), ServiceException);
+    const refused = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Other", null, "http://127.0.0.1:1234")),
+      ServiceException);
+    const refusedUpdate = await Assert.throwsAsync(() => host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Work", provider.profileDir, null, null,
+      "http://127.0.0.1:1234")), ServiceException);
+    const cleared = await host.providers.updateAsync(new ProviderUpdateParams(served.id, "Ollama", served.profileDir, null, null, String.empty));
+
+    Assert.areEqual("http://127.0.0.1:11434", served.serverAddress);
+    Assert.isNull(plain.serverAddress);
+    Assert.areEqual("https://models.example.com", moved.serverAddress);
+    Assert.areEqual("https://models.example.com", kept.serverAddress);
+    Assert.areEqual(ErrorCode.InvalidParams, invalid.info.name);
+    Assert.areEqual(Resources.serverAddressInvalid, invalid.info.message);
+    Assert.areEqual(0, invalid.info.arguments.length);
+    Assert.areEqual("A provider of \"fake\" takes no server address.", refused.info.message);
+    Assert.areEqual("A provider of \"fake\" takes no server address.", refusedUpdate.info.message);
+    Assert.isNull(cleared.serverAddress);
+    const stored = await host.providers.findAsync(served.id);
+    Assert.isNotNull(stored);
+    Assert.isNull(stored.serverAddress);
+  }
+
+  @TestMethod
   public async updatesAProviderInPlaceAndClearsTheCheckOfAMovedProfile(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
@@ -588,6 +622,50 @@ export class ProvidersServiceTests {
     Assert.isNull(teammate);
     Assert.isDefined(untouchedRequest);
     Assert.isFalse(Object.isNull(untouchedRequest.resumeNativeSessionId));
+  }
+
+  @TestMethod
+  public async forgetsTheSessionsOfAProviderMovedToAnotherServer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true);
+    host.registry.register(adapter);
+    const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
+      "http://127.0.0.1:11434"));
+    const chat = await host.createChatAsync();
+    const settings = new RequestedSettings("served", null, null);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", settings, served.id));
+    await host.engine.waitForIdle();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Again", settings, served.id));
+    await host.engine.waitForIdle();
+    const kept = adapter.requests.at(-1)?.resumeNativeSessionId;
+
+    await host.providers.updateAsync(new ProviderUpdateParams(served.id, "Ollama", served.profileDir, null, null, "https://models.example.com"));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Moved", settings, served.id));
+    await host.engine.waitForIdle();
+
+    Assert.isFalse(Object.isNullOrUndefined(kept));
+    Assert.isNull(adapter.requests.at(-1)?.resumeNativeSessionId);
+  }
+
+  @TestMethod
+  public async dropsACheckOfAServerAddressChangedWhileItRan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true);
+    host.registry.register(adapter);
+    const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
+      "http://127.0.0.1:11434"));
+    const held = Promise.withResolvers<SignInCheck>();
+    adapter.signInCheck = held.promise;
+
+    const checking = host.providers.checkAsync(new ProviderIdParams(served.id));
+    const moved = await host.providers.updateAsync(new ProviderUpdateParams(served.id, "Ollama", served.profileDir, null, null, "https://models.example.com"));
+    held.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const checked = await checking;
+
+    Assert.areEqual("https://models.example.com", checked.serverAddress);
+    Assert.areEqual(AuthStatus.Unknown, checked.authStatus);
+    Assert.isNull(checked.lastCheckedAt);
+    Assert.areEqual(JSON.stringify(moved.toJson()), JSON.stringify((await host.providers.findAsync(served.id))?.toJson()));
   }
 
   @TestMethod

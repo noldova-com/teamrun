@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult,
-  TurnStart, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
+  TurnRetry, TurnStart, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, PlanWindow, PlanWindowName, ReplyUsage }
   from "@noldova/teamrun.protocol";
 import { ApprovalQuestion, QuestionAnswer, QuestionOption } from "@noldova/teamrun.protocol";
@@ -33,6 +33,7 @@ export class WakeTurnTests {
       onDetailAsync: t => { calls.push(`detail ${t.text}`); return Promise.resolve(); },
       onThinking: () => { calls.push("thinking"); },
       onCompacting: t => { calls.push(`compacting ${t}`); },
+      onRetrying: t => { calls.push(`retrying ${t?.attempt ?? "ended"}`); },
       onApprovalRequested: t => { calls.push(`ask ${t.summary}`); return Promise.resolve("allow"); },
       onQuestionsAsked: t => { calls.push(`questions ${t.questions[0]!.text}`); return Promise.resolve(WakeTurnTests.answers); },
       onQuestionsPostedAsync: t => { calls.push(`posted ${t.providerRequestId}`); return Promise.resolve(); },
@@ -50,6 +51,8 @@ export class WakeTurnTests {
     await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "Restarted", null, null));
     wake.onThinking();
     wake.onCompacting(true);
+    wake.onRetrying(new TurnRetry(2, 10, "Overloaded"));
+    wake.onRetrying(null);
     const answer = wake.onApprovalRequested(WakeTurnTests.ask);
     const answered = wake.onQuestionsAsked(WakeTurnTests.questions);
     await wake.onQuestionsPostedAsync(WakeTurnTests.questions);
@@ -69,7 +72,9 @@ export class WakeTurnTests {
 
     Assert.areEqual("allow", await answer);
     Assert.areEqual(WakeTurnTests.answers, await answered);
-    Assert.areEqual(["started native-1", "detail Restarted", "thinking", "compacting true", "ask Run npm test", "questions Which platform?", "posted req-2", "observed fake", "usage 20", "plan FiveHour 2026-10-23T12:00:00.000Z", "task npm start", "output t1 ready", "ended t1 Completed", "failed docs Connection"].join("|"),
+    Assert.areEqual(["started native-1", "detail Restarted", "thinking", "compacting true", "retrying 2", "retrying ended",
+      "ask Run npm test", "questions Which platform?", "posted req-2", "observed fake", "usage 20", "plan FiveHour 2026-10-23T12:00:00.000Z",
+      "task npm start", "output t1 ready", "ended t1 Completed", "failed docs Connection"].join("|"),
       calls.join("|"));
 
     await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "Done", null, null));
@@ -79,7 +84,7 @@ export class WakeTurnTests {
     wake.end(WakeTurnTests.result);
 
     Assert.isTrue(await followed === WakeTurnTests.result);
-    Assert.areEqual(["detail Done", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(14).join("|"));
+    Assert.areEqual(["detail Done", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(16).join("|"));
   }
 
   @TestMethod

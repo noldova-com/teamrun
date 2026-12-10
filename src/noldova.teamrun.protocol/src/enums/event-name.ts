@@ -18,6 +18,8 @@ export enum EventName {
   ReplyCheckpointEnded = "ReplyCheckpointEnded",
   ReplyCompactionStarted = "ReplyCompactionStarted",
   ReplyCompactionEnded = "ReplyCompactionEnded",
+  ReplyRetrying = "ReplyRetrying",
+  ReplyRetryEnded = "ReplyRetryEnded",
   ApprovalCreated = "ApprovalCreated",
   ApprovalUpdated = "ApprovalUpdated",
   ProviderUpdated = "ProviderUpdated",

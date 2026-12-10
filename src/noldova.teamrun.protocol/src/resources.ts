@@ -343,6 +343,7 @@ export class Resources {
   public static readonly missingField: string = "missing";
   public static readonly stateField: string = "state";
   public static readonly reasonField: string = "reason";
+  public static readonly attemptField: string = "attempt";
   public static readonly shortField: string = "short";
   public static readonly receivedField: string = "received";
   public static readonly totalField: string = "total";
@@ -457,6 +458,12 @@ export class Resources {
   public static readonly profileField: string = "profile";
   public static readonly ownMcpServersField: string = "ownMcpServers";
   public static readonly binaryPathField: string = "binaryPath";
+  public static readonly serverAddressField: string = "serverAddress";
+  public static readonly httpProtocol: string = "http:";
+  public static readonly serverProtocols: readonly string[] = ["http:", "https:"];
+  public static readonly loopbackHostPattern: RegExp = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;
+  public static readonly versionSuffixPattern: RegExp = /\/v1$/u;
+  public static readonly takesServerAddressField: string = "takesServerAddress";
   public static readonly choosesServerPathField: string = "choosesServerPath";
   public static readonly reportsLimitsField: string = "reportsLimits";
   public static readonly carriesSessionsField: string = "carriesSessions";

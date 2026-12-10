@@ -52,6 +52,7 @@ export class Resources {
   public static readonly usualClaudeMemory: string = "Usual";
   public static readonly outsideSessionsSetting: string = "teamrun.outsideSessions";
   public static readonly outsidePortSetting: string = "teamrun.outsidePort";
+  public static readonly preventSleepSetting: string = "teamrun.preventSleep";
   public static readonly outsideDefaultPort: number = 47391;
   public static readonly outsideTokenSecret: string = "teamrun.outsideToken";
   public static readonly outsideTokenBytes: number = 32;
@@ -146,6 +147,7 @@ export class Resources {
   public static readonly frameMargin: number = 65_536;
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
+  public static readonly replyAwake: string = "Teammates are replying.";
   public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ChatDeleted]);
   public static readonly replyFailedNotice: string = "replyFailed";
   public static readonly openChatCommand: string = "openChat";
@@ -598,6 +600,7 @@ export class Resources {
   public static readonly modeField: string = "mode";
   public static readonly contextWindowField: string = "contextWindow";
   public static readonly binaryPathField: string = "binaryPath";
+  public static readonly serverAddressField: string = "serverAddress";
   public static readonly expectedProviderIdField: string = "expectedProviderId";
   public static readonly projectLabel: string = "Project";
   public static readonly folderLabel: string = "Folder";
@@ -610,6 +613,7 @@ export class Resources {
   public static readonly nameLabel: string = "Name";
   public static readonly roleLabel: string = "Role";
   public static readonly providerLabel: string = "Provider";
+  public static readonly serverLabel: string = "Model server";
   public static readonly modelLabel: string = "Model";
   public static readonly effortLabel: string = "Effort";
   public static readonly speedLabel: string = "Speed";

@@ -145,6 +145,20 @@ describe("ProviderRows", () => {
         true, true, false, null]]);
   });
 
+  it("shows a provider's model server as its account, warns of one reached unencrypted, and shows one that isn't answering as failed", () => {
+    const group = rows.groupOf("codex", [
+      RowProvider.served("s1", "codex", "Here", AuthStatus.LoggedIn, "http://127.0.0.1:11434"),
+      RowProvider.served("s2", "codex", "Lab", AuthStatus.LoggedIn, "http://192.168.1.20:11434"),
+      RowProvider.served("s3", "codex", "Gone", AuthStatus.Error, "http://127.0.0.1:1234", "The model server at http://127.0.0.1:1234 isn't answering."),
+      RowProvider.served("s4", "codex", "Far", AuthStatus.Error, "http://192.168.1.20:1234", "The model server at http://192.168.1.20:1234 isn't answering.")]);
+
+    expect(group.rows.map(t => [t.account, t.isFailed, t.isError, t.warning])).toEqual([
+      [Resources.formatServerAddress("http://127.0.0.1:11434"), false, false, null],
+      [Resources.formatServerAddress("http://192.168.1.20:11434"), false, false, Resources.unencryptedServerWarning],
+      ["The model server at http://127.0.0.1:1234 isn't answering.", true, true, null],
+      ["The model server at http://192.168.1.20:1234 isn't answering.", true, true, Resources.unencryptedServerWarning]]);
+  });
+
   it("notes a provider of a kind no longer offered, even one turned off", () => {
     const group = rows.groupOf("gone", [RowProvider.of("g1", "gone", "Old", AuthStatus.LoggedIn, ann).withEnabled(false)]);
 

@@ -20,7 +20,8 @@ export class ProviderTests {
     enabled: true,
     ownMcpServers: true,
     binaryPath: "/opt/agy/agy_acp_server",
-    apiKeyId: "k1"
+    apiKeyId: "k1",
+    serverAddress: "http://127.0.0.1:11434"
   };
 
   @TestMethod
@@ -97,6 +98,56 @@ export class ProviderTests {
     Assert.areEqual(AuthStatus.Unknown, cleared.authStatus);
     Assert.throws(() => chosen.withBinaryPath(" "), ArgumentException);
     Assert.areEqual("$.binaryPath", Assert.throws(() => Provider.fromJson({ ...ProviderTests.json, binaryPath: 1 }), JsonException).path);
+  }
+
+  @TestMethod
+  public keepsItsServerAddressThroughItsCopiesAndClearsItsCheckForAnother(): void {
+    const chosen = Provider.fromJson({ ...ProviderTests.json, identity: null, lastError: "Not answering." });
+    const moved = chosen.withServerAddress("https://models.example.com");
+    const cleared = chosen.withServerAddress(null);
+
+    Assert.areEqual("http://127.0.0.1:11434", chosen.serverAddress);
+    Assert.isNull(Provider.fromJson({ ...ProviderTests.json, serverAddress: undefined }).serverAddress);
+    Assert.isNull(new Provider("a1", "local", "Work", "/p", AuthStatus.Unknown, null, null, null, null, "t").serverAddress);
+    Assert.areEqual(chosen.serverAddress, chosen.withCheck(AuthStatus.LoggedIn, null, null, "t2", null).serverAddress);
+    Assert.areEqual(chosen.serverAddress, chosen.withProfile("Work", "/profiles/other").serverAddress);
+    Assert.areEqual(chosen.serverAddress, chosen.withEnabled(false).serverAddress);
+    Assert.areEqual(chosen.serverAddress, chosen.withOwnMcpServers(false).serverAddress);
+    Assert.areEqual(chosen.serverAddress, chosen.withBinaryPath(null).serverAddress);
+    Assert.isTrue(chosen.withServerAddress(chosen.serverAddress) === chosen);
+    Assert.areEqual(JSON.stringify({ ...chosen.toJson(), authStatus: AuthStatus.Unknown, harnessVersion: null, lastCheckedAt: null, lastError: null,
+      serverAddress: "https://models.example.com" }), JSON.stringify(moved.toJson()));
+    Assert.isNull(cleared.serverAddress);
+    Assert.throws(() => chosen.withServerAddress(" "), ArgumentException);
+    Assert.areEqual("$.serverAddress", Assert.throws(() => Provider.fromJson({ ...ProviderTests.json, serverAddress: 1 }), JsonException).path);
+  }
+
+  @TestMethod
+  public readsAServerAddressThePersonTyped(): void {
+    Assert.areEqual("http://127.0.0.1:11434", Provider.serverAddressOf(" http://127.0.0.1:11434/v1/ "));
+    Assert.areEqual("https://models.example.com/lab", Provider.serverAddressOf("https://models.example.com/lab/"));
+    Assert.areEqual("http://localhost:1234", Provider.serverAddressOf("http://localhost:1234"));
+    Assert.isNull(Provider.serverAddressOf("127.0.0.1:11434"));
+    Assert.isNull(Provider.serverAddressOf("ftp://127.0.0.1"));
+    Assert.isNull(Provider.serverAddressOf("http://person:secret@127.0.0.1:11434"));
+    Assert.isNull(Provider.serverAddressOf("http://127.0.0.1:11434/?key=1"));
+    Assert.isNull(Provider.serverAddressOf("http://127.0.0.1:11434/#models"));
+    Assert.isNull(Provider.serverAddressOf("not an address"));
+  }
+
+  @TestMethod
+  public tellsAnUnencryptedAddressOnTheNetwork(): void {
+    Assert.isTrue(Provider.isUnencryptedAddress("http://192.168.1.20:11434"));
+    Assert.isTrue(Provider.isUnencryptedAddress("http://models.example.com"));
+    Assert.isFalse(Provider.isUnencryptedAddress("http://127.0.0.1:11434"));
+    Assert.isFalse(Provider.isUnencryptedAddress("http://127.1.2.3:11434"));
+    Assert.isFalse(Provider.isUnencryptedAddress("http://localhost:1234"));
+    Assert.isFalse(Provider.isUnencryptedAddress("http://[::1]:1234"));
+    Assert.isFalse(Provider.isUnencryptedAddress("https://models.example.com"));
+    Assert.isFalse(Provider.isUnencryptedAddress("not an address"));
+    Assert.isFalse(Provider.fromJson(ProviderTests.json).sendsUnencrypted);
+    Assert.isTrue(Provider.fromJson({ ...ProviderTests.json, serverAddress: "http://192.168.1.20:11434" }).sendsUnencrypted);
+    Assert.isFalse(Provider.fromJson({ ...ProviderTests.json, serverAddress: null }).sendsUnencrypted);
   }
 
   @TestMethod

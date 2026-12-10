@@ -35,6 +35,7 @@ import type {
   ProfileSearch,
   ProviderKindVersions,
   SessionCarry,
+  SessionCompaction,
   SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
@@ -1918,6 +1919,8 @@ export declare class ProviderAbilityTable {
   public static readonly fx: ProviderAbilities;
   /** The answers of Muse Code. */
   public static readonly muse: ProviderAbilities;
+  /** The answers of Local models: a model server or a model file TeamRun runs with its own llama-server. */
+  public static readonly local: ProviderAbilities;
   /** The answers of an ACP agent a person adds, from the registry or a local command. */
   public static readonly acpAgent: ProviderAbilities;
 }
@@ -5785,6 +5788,26 @@ export declare class Resources {
    * The `error` of the assistant message Claude Code writes when the account's rate limit stops a turn: `rate_limit`.
    */
   public static readonly rateLimitAssistantError: string;
+  /**
+   * The assistant error and retry error Claude Code reports when Anthropic refuses the key or the sign-in.
+   */
+  public static readonly authenticationFailedError: string;
+  /**
+   * The retry error Claude Code reports when it knows no more about the failure, which the retry reason leaves out.
+   */
+  public static readonly unknownAssistantError: string;
+  /**
+   * The HTTP status of a refused key or sign-in.
+   */
+  public static readonly unauthorizedStatus: number;
+  /**
+   * The system message subtype of a retry Claude Code reports.
+   */
+  public static readonly apiRetrySubtype: "api_retry";
+  /**
+   * The turn error when Anthropic refuses Claude Code's own sign-in.
+   */
+  public static readonly claudeSignInRefused: string;
   public static readonly imageGenerationItemType: string;
   public static readonly collabAgentToolCallItemType: string;
   public static readonly subAgentActivityItemType: string;
@@ -8171,6 +8194,14 @@ export declare class Resources {
    * @param errors The errors, possibly empty.
    * @returns The text.
    */
+  /**
+   * The turn error when Anthropic refuses the API key the provider runs on, naming its label and never its value.
+   */
+  public static formatClaudeKeyRefused(label: string): string;
+  /**
+   * Why Claude Code is retrying, such as `HTTP 429: rate limit`, `HTTP 529: overloaded` or `No response`.
+   */
+  public static formatClaudeRetryReason(status: number | null, error: string): string;
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string;
 
   /**
@@ -9667,10 +9698,15 @@ export declare class ClaudeTurn {
    * names what caps it: the model's own window, or else Claude Code's managed settings.
    * @param terminalSecrets The chat's terminals that last reported they wait for a secret, which the turn tells each result's report and asks
    * to mask a `terminal_write`'s keys; a new one by default.
+   * @param keyLabel The label of the API key the provider runs on, or `null`, the default, for its own sign-in. When Anthropic refuses the
+   * key or the sign-in, on Claude Code's first retry of it or on an assistant message that says so, the turn fails at once with a message
+   * naming the key's label, never its value, and stops Claude Code's retries. Any other retry Claude Code reports goes to the listener's
+   * `onRetrying` with its attempt, its maximum and why, and `null` once the turn goes on or ends. A result that succeeded but says it is an
+   * error fails the turn with its text.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets);
+    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null);
 
   /**
    * Where the turn reports.
@@ -12699,6 +12735,45 @@ export declare class MuseAgent extends GeneralAcpAgent {
 /**
  * Runs Muse Code's chats through `MuseAgent` and the shared ACP client.
  */
+/**
+ * The local models kind: chats over the OpenAI-style API with a model on a model server. A provider with a `serverAddress` uses the server at that
+ * address, such as Ollama or LM Studio, and its sign-in check is whether that server answers; one without uses the GGUF files in the models folder,
+ * which TeamRun runs with `llama-server`. Each model offers the context window its server reports, or any window when the server doesn't say.
+ */
+export declare class LocalAdapter implements IProviderAdapter {
+  public readonly descriptor: ProviderKind;
+  public readonly modes: readonly ProviderMode[];
+  public readonly defaultMode: string | null;
+  public readonly explorerMode: string;
+  public readonly takesTeamRunTools: boolean;
+  /**
+   * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
+   * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;
+   * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
+   * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
+   * leftover `llama-server` is found; this computer's by default.
+   * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
+   * TeamRun starts it on the loopback address at a port the server picks, with a fresh key it reads from a file in a new folder only the
+   * person can read, removed once the server answers, and sends that key with each request. A leftover server is ended only when its
+   * command line names its key file.
+   * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
+   */
+  public constructor(environment: NodeJS.ProcessEnv, platform?: string, serverCommand?: ProcessCommand | null, startTimeout?: number);
+  public checkSignIn(provider: Provider): Promise<SignInCheck>;
+  public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
+  public listModels(provider: Provider | null): Promise<ProviderModelList>;
+  public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
+  public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+  /**
+   * Waits for a turn running on the session, then rewrites its file: the system message, the summary as one user message,
+   * and the latest whole turns that fit the budget, counting four characters a token.
+   * @throws Error when the session has no file.
+   */
+  public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+  public forkSession(request: ForkRequest): Promise<ForkedSession>;
+  public shutdown(): Promise<void>;
+}
+
 export declare class MuseAdapter extends AcpAdapter {
   /**
    * @param command The `muse` to run, or `null` when none was found.

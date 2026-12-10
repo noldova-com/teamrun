@@ -723,6 +723,15 @@ export interface IProviderAdapter {
   carrySession?(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry>;
 
   /**
+   * Compacts a session in place between turns, keeping its id: the summary goes in as one user message after the system message,
+   * followed by the latest turns kept whole within the budget; a turn still running on the session finishes first.
+   * @param compaction The session, the summary to put in, and the budget for the turns kept whole.
+   * @param signal Stops the compaction.
+   * @throws Error when the session is unknown, so the caller hands over to a new session instead.
+   */
+  compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+
+  /**
    * Writes the answer to a question posted through `ITurnListener.onQuestionsPosted` as the prompt the provider reads it in;
    * without it, the teammate gets the answer as plain text.
    * @param replyTo The posted ask's `providerRequestId`.
@@ -1059,6 +1068,13 @@ export interface ITurnListener {
    *   can't, such as when its turn just ended; `null` withdraws it.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+
+  /**
+   * Reports that the provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
+   * reply shows it isn't hung; absent on a listener that shows no retries.
+   * @param retry Which retry it is and why, sent anew on each retry; `null` once the turn goes on or ends its retries.
+   */
+  onRetrying?(retry: TurnRetry | null): void;
 }
 
 /**
@@ -2876,6 +2892,11 @@ export declare class Resources {
   /**
    * database version unsupported used when the database opens.
    */
+  /**
+   * The invalid-parameters message for a server address that isn't an `http:` or `https:` address, or that names a user, password, query or
+   * fragment; it doesn't repeat the address, which could hold a password or a token.
+   */
+  public static readonly serverAddressInvalid: string;
   public static readonly databaseVersionUnsupported: string;
   /**
    * Moves a conversation to another project, with its stored JSON and update time.
@@ -2929,6 +2950,14 @@ export declare class Resources {
    * The parameter name of a shared MCP refusal's full sentence, `reason`.
    */
   public static readonly reasonParameterName: string;
+  /**
+   * The attempt parameter name.
+   */
+  public static readonly attemptParameterName: string;
+  /**
+   * The maximum parameter name.
+   */
+  public static readonly maximumParameterName: string;
   /**
    * What stands in for a secret in a kept approval or step.
    */
@@ -6297,6 +6326,12 @@ export declare class Resources {
   public static formatBinaryPathUnavailable(kind: string): string;
 
   /**
+   * Composes the invalid-parameters message for a server address given to a provider whose kind doesn't take one.
+   */
+  public static formatServerAddressUnavailable(kind: string): string;
+
+
+  /**
    * Composes the conflict message for a new profile folder that already exists.
    */
   public static formatProfileFolderExists(label: string, folder: string): string;
@@ -7783,6 +7818,44 @@ export declare class Guid {
 }
 
 /**
+ * What to compact in place: a native session, the summary that replaces its earlier turns, and the budget for the turns kept whole.
+ */
+export declare class SessionCompaction {
+  /**
+   * The provider whose profile holds the session, or `null` for the provider's default profile.
+   */
+  public readonly provider: Provider | null;
+  /**
+   * The native session to compact.
+   */
+  public readonly nativeSessionId: string;
+  /**
+   * The project folder the session works in.
+   */
+  public readonly workingDirectory: string;
+  /**
+   * The whole text put in for the earlier turns, its lead-in included.
+   */
+  public readonly summary: string;
+  /**
+   * How many tokens of the latest turns stay whole after the summary.
+   */
+  public readonly keptTokens: number;
+
+  /**
+   * Creates a compaction request.
+   * @param provider The provider whose profile holds the session, or `null` for the default profile.
+   * @param nativeSessionId The native session to compact.
+   * @param workingDirectory The project folder the session works in.
+   * @param summary The whole text put in for the earlier turns.
+   * @param keptTokens How many tokens of the latest turns stay whole; a whole number, 0 or more.
+   * @throws ArgumentException When the session id, folder or summary is blank.
+   * @throws ArgumentOutOfRangeException When `keptTokens` is negative or not a whole number.
+   */
+  public constructor(provider: Provider | null, nativeSessionId: string, workingDirectory: string, summary: string, keptTokens: number);
+}
+
+/**
  * What to fork: a native session, the turn to fork through, and where the fork works.
  */
 export declare class ForkRequest {
@@ -8089,6 +8162,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onCompacting(compacting: boolean): void;
   /** @inheritdoc */
+  public onRetrying(retry: TurnRetry | null): void;
+  /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
 
   /**
@@ -8116,6 +8191,23 @@ export declare class WakeTurn implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   /** @inheritdoc */
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
+}
+
+/** Which retry of a failed request a provider is on, and why the request failed. */
+export declare class TurnRetry {
+  /** Which retry this is, from 1. */
+  public readonly attempt: number;
+  /** How many retries the provider makes at most. */
+  public readonly maximum: number;
+  /** Why the request failed, in words the person reads. */
+  public readonly reason: string;
+
+  /**
+   * Initializes the retry.
+   * @throws ArgumentOutOfRangeException when the attempt or the maximum isn't a positive integer.
+   * @throws ArgumentException when the reason is blank.
+   */
+  public constructor(attempt: number, maximum: number, reason: string);
 }
 
 /** Replaces each place a secret appears in a text or a JSON value with `Resources.maskedSecret`, so what is kept holds no secret. */
@@ -11085,6 +11177,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onCompacting(compacting: boolean): void;
 
   /**
+   * Publishes `ReplyRetrying` with the retry, or `ReplyRetryEnded` for `null`, while the reply runs.
+   */
+  public onRetrying(retry: TurnRetry | null): void;
+
+  /**
    * Queues what a tool call kept for its step, to add it to the step, which keeps it when the provider reports the step again; a record whose step
    * hasn't come yet waits for it, and a record after the reply ended is dropped. Its image is stored as a step's image is. Records are stored one
    * at a time, in the order they come, and the turn waits for them before it reports its outcome; a record that fails to store is logged as
@@ -13259,6 +13356,11 @@ export interface IProviderApiKeys {
    * neither names the value.
    */
   readAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The label of the key the provider runs on, to name it where Anthropic refused it, never its value.
+   * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
+   */
+  readLabelAsync(provider: Provider): Promise<string | null>;
 }
 
 /**
@@ -13275,6 +13377,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
    */
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
+  public readLabelAsync(provider: Provider): Promise<string | null>;
 }
 
 /**
