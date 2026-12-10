@@ -819,6 +819,8 @@ export class Resources {
     + "ORDER BY chatId, sequence";
   public static readonly selectOpenReplyByConversation: string =
     `SELECT json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
+  public static readonly selectOpenReplyByMember: string = "SELECT json FROM messages WHERE chatId = ? AND json_extract(json, '$.teammateId') = ? "
+    + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly selectTeammateLastReplies: string =
     "SELECT l.teammateId, m.chatId, m.id, t.text, json_extract(m.json, '$.endedAt') AS endedAt FROM (SELECT tm.id AS teammateId, "
@@ -2304,6 +2306,10 @@ export class Resources {
 
   public static formatReplyInProgress(conversationId: string): string {
     return `The chat "${conversationId}" already has a reply in progress.`;
+  }
+
+  public static formatMemberReplyInProgress(conversationId: string, teammateId: string, messageId: string): string {
+    return `The teammate "${teammateId}" can't leave the chat "${conversationId}" while its reply "${messageId}" is in progress.`;
   }
 
   public static formatPlanNotAwaitingApproval(messageId: string): string {

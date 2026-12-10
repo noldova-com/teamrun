@@ -471,7 +471,12 @@ export class ConversationsService implements IConversationsService {
     const member = await this.findMemberAsync(params, transaction);
     if (Object.isNull(member))
       return;
-    await this.requireNoOpenReplyAsync(params.conversationId, transaction);
+    const [open] = await transaction.queryAsync(new SqlQuery(Resources.selectOpenReplyByMember, [params.conversationId, params.teammateId]));
+    if (!Object.isUndefined(open)) {
+      const reply = Message.fromJson(ConversationsService.parse(open)).id;
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatMemberReplyInProgress(params.conversationId, params.teammateId, reply),
+        [params.conversationId, params.teammateId, reply]);
+    }
     await transaction.executeAsync(new SqlQuery(Resources.deleteMember, [params.conversationId, params.teammateId]));
     await this.context.recordDeletionAsync(ChangeEntity.ChatMember, Resources.memberEntityId(member.conversationId, member.teammateId), transaction);
     await this.markEditedAsync(params.conversationId, transaction);
