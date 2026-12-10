@@ -1,0 +1,89 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, it } from "node:test";
+
+import "@noldova/context.core";
+
+import { VersionSetter } from "../../../../../scripts/packages/version-setter.ts";
+import { DocsPageGenerator } from "../docs-page-generator.ts";
+
+const REPOSITORY: string = path.resolve(import.meta.dirname, "../../../../..");
+const CHANGELOG: string = "# Changelog\n\n## Unreleased\n\n### Fixed\n\n- **A fix:** it works.\n\n## 0.0.10\n\n- **An older fix:** it worked.\n";
+
+class DocsReleaseFixture {
+  private static readonly RELEASE_FILE: string = path.join(DocsPageGenerator.GENERATED_FOLDER, "release.ts");
+
+  public readonly root: string;
+
+  private constructor(root: string) {
+    this.root = root;
+  }
+
+  public static async createAsync(changelog: string): Promise<DocsReleaseFixture> {
+    const root = await mkdtemp(path.join(tmpdir(), "docs-release-"));
+    await writeFile(path.join(root, "CHANGELOG.md"), changelog);
+    return new DocsReleaseFixture(root);
+  }
+
+  public async releasedVersionAsync(): Promise<string> {
+    await new DocsPageGenerator(this.root).writeReleaseAsync();
+    const module = await readFile(path.join(this.root, DocsReleaseFixture.RELEASE_FILE), "utf8");
+    const found = /export const releasedVersion = "([^"]+)";/u.exec(module);
+    assert.ok(!Object.isNull(found), `release.ts names no version:\n${module}`);
+    return String(found[1]);
+  }
+
+  public async removeAsync(): Promise<void> {
+    await rm(this.root, { recursive: true, force: true });
+  }
+}
+
+class DeployWorkflow {
+  private static readonly FILE: string = path.join(REPOSITORY, ".github/workflows/deploy.yml");
+
+  public static async jobAsync(name: string): Promise<string> {
+    const text = await readFile(DeployWorkflow.FILE, "utf8");
+    const start = text.indexOf(`\n  ${name}:\n`);
+    assert.notEqual(start, -1, `deploy.yml has no ${name} job.`);
+    const next = /\n {2}[a-z-]+:\n/gu;
+    next.lastIndex = start + 1;
+    const end = next.exec(text);
+    return text.slice(start, Object.isNull(end) ? text.length : end.index);
+  }
+}
+
+describe("The docs a release deploys", () => {
+  const fixtures: DocsReleaseFixture[] = [];
+
+  afterEach(async () => {
+    for (const fixture of fixtures.splice(0))
+      await fixture.removeAsync();
+  });
+
+  it("show the version before the release while its entries are unreleased, and the release's once set-version names them", async () => {
+    const unreleased = await DocsReleaseFixture.createAsync(CHANGELOG);
+    const released = await DocsReleaseFixture.createAsync(VersionSetter.release(CHANGELOG, "0.0.11", null));
+    fixtures.push(unreleased, released);
+
+    assert.deepEqual([await unreleased.releasedVersionAsync(), await released.releasedVersionAsync()], ["0.0.10", "0.0.11"]);
+  });
+
+  it("are built at the release's commit with the release tag's version set, and tagged with the release", async () => {
+    const find = await DeployWorkflow.jobAsync("find");
+    const docs = await DeployWorkflow.jobAsync("docs");
+
+    assert.match(find, /echo "version=\$\{TAG#teamrun-\}" >> "\$GITHUB_OUTPUT"/u);
+    assert.match(docs, /build: npm ci --no-audit --no-fund && npm run set-version -- \$\{\{ needs\.find\.outputs\.version \}\} && npm run build:docs\n/u);
+    assert.match(docs, /ref: \$\{\{ needs\.find\.outputs\.commit \}\}\n/u);
+    assert.match(docs, /tag: \$\{\{ inputs\.tag \}\}\n/u);
+  });
+});
