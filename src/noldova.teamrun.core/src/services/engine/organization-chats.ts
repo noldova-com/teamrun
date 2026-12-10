@@ -123,11 +123,10 @@ export class OrganizationChats {
   private static unitOf(organization: Organization, unit: Department, teammates: readonly Teammate[], teammateId: string,
     departmentId: string | null): JsonObject {
     const leader = teammates.find(t => t.id === unit.leaderId);
-    const type = organization.typeOf(unit.id);
     return {
       [ProtocolResources.departmentIdField]: unit.id,
       [ProtocolResources.nameField]: unit.name,
-      [ProtocolResources.typeField]: Object.isNull(type) ? null : type.name,
+      [ProtocolResources.typeField]: organization.typeOfUnit(unit).name,
       [Resources.leaderField]: Object.isUndefined(leader) ? null
         : { [ProtocolResources.teammateIdField]: leader.id, [ProtocolResources.nameField]: leader.name },
       [Resources.leadsField]: unit.leaderId === teammateId,
@@ -147,21 +146,18 @@ export class OrganizationChats {
   }
 
   private static throughOf(organization: Organization, teammateId: string): JsonObject | null {
-    for (let current = organization.parentOf(OrganizationParent.teammate(teammateId)); !Object.isNull(current); current = organization.parentOf(current)) {
-      const unit = OrganizationChats.departmentAt(organization, current);
-      if (Object.isUndefined(unit))
-        return null;
-      if (Object.isNull(unit.leaderId))
-        return { [ProtocolResources.departmentIdField]: unit.id, [ProtocolResources.nameField]: unit.name };
-      if (unit.leaderId !== teammateId)
-        return null;
-    }
-    return null;
+    let unit = OrganizationChats.departmentAt(organization, organization.parentOf(OrganizationParent.teammate(teammateId)));
+    while (!Object.isUndefined(unit) && unit.leaderId === teammateId)
+      unit = OrganizationChats.departmentAt(organization, organization.parentOf(OrganizationParent.department(unit.id)));
+    return Object.isUndefined(unit) || !Object.isNull(unit.leaderId) ? null
+      : { [ProtocolResources.departmentIdField]: unit.id, [ProtocolResources.nameField]: unit.name };
   }
 
-  private static departmentAt(organization: Organization, node: OrganizationParent): Department | undefined {
+  private static departmentAt(organization: Organization, node: OrganizationParent | null): Department | undefined {
+    if (Object.isNull(node) || node.kind !== OrganizationNodeKind.Department)
+      return undefined;
     const id = String(node.id);
-    return node.kind === OrganizationNodeKind.Department ? organization.departments.find(t => t.id === id) : undefined;
+    return organization.departments.find(t => t.id === id);
   }
 
   private static reportOnPath(organization: Organization, managerId: string, teammateId: string): string | null {
