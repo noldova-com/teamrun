@@ -3349,6 +3349,12 @@ export declare class Resources {
   public static readonly deleteAcpAgent: string;
   /** The API keys migration's fixed id, and the table it creates: one key per row, keyed by id, with its `ApiKey` JSON and its secret's reference. */
   public static readonly apiKeysMigrationId: string;
+  /** The reply panel indexes migration's fixed id: `20261210210000_ReplyPanelIndexes`. */
+  public static readonly replyPanelIndexesMigrationId: string;
+  /** Indexes a chat's messages with a `SubAgent` detail by sequence, so the SubAgents page reads them without scanning the chat. */
+  public static readonly createSubAgentRepliesIndex: string;
+  /** Indexes a chat's messages that may have written a file by sequence, so `ChatWrittenFolders` reads them without scanning the chat. */
+  public static readonly createWrittenRepliesIndex: string;
   public static readonly apiKeysTable: string;
   public static readonly selectApiKeys: string;
   public static readonly insertApiKey: string;
@@ -6408,6 +6414,20 @@ export declare class Resources {
    * @returns The condition.
    */
   public static formatFinishedReply(row: string | null): string;
+
+  /**
+   * Renders the SQL condition that a message row's JSON holds a `SubAgent` detail, the condition `IX_messages_chatId_sequence_subAgents` indexes.
+   * @param row The message row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatHasSubAgent(row: string | null): string;
+
+  /**
+   * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
+   * @param row The message row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatHasWrites(row: string | null): string;
 
   /**
    * Renders the SQL expression for a message row's text details joined by spaces, or null when its JSON isn't valid.
@@ -12928,6 +12948,21 @@ export declare class ApiKeysMigration extends SqlMigration {
 
   /**
    * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Adds the partial indexes the SubAgents page and `ChatWrittenFolders` read a chat's matching messages through, so neither scans a long chat.
+ */
+export declare class ReplyPanelIndexesMigration extends SqlMigration {
+  /**
+   * Uses the fixed reply panel indexes migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates both indexes.
    */
   public override apply(builder: MigrationBuilder): void;
 }

@@ -96,6 +96,9 @@ export class SubAgentsBadge {
   private async load(conversationId: string, generation: number): Promise<void> {
     const loaded = new Map<string, boolean>();
     let before: number | null = null;
+    await this.store.historyReadAsync(conversationId);
+    if (generation !== this.generation)
+      return;
     try {
       for (;;) {
         const page = ReplyPage.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(Resources.replyPanelPages[ReplyPanel.SubAgents]),

@@ -13,7 +13,7 @@ import { mock } from "node:test";
 
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ChangeOperation } from "@noldova/context.data";
-import { SqlQuery } from "@noldova/context.data.sql";
+import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChangeEntity, FolderState, Resources } from "@noldova/teamrun.core";
@@ -626,6 +626,17 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async readsAChatsSubAgentRepliesThroughTheirIndexInEitherOrder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const connection = host.context.database.connection;
+
+    for (const ascending of [false, true]) {
+      const plan = await MessagesServiceTests.planOfAsync(connection, Resources.formatReplyPageQuery(ReplyPanel.SubAgents, ascending), ["c", 100, -1, 51]);
+      Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX IX_messages_chatId_sequence_subAgents (chatId=?")), plan.join("; "));
+    }
+  }
+
+  @TestMethod
   public async walksTheLastReplyIndexForEachTeammateWithoutScanningMessages(): Promise<void> {
     await using host = await CoreHost.createAsync();
 
@@ -790,13 +801,13 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async readsAChatsWrittenFoldersThroughTheChatsMessageIndexWithoutSorting(): Promise<void> {
+  public async readsAChatsWrittenFoldersThroughItsWrittenRepliesIndexWithoutSorting(): Promise<void> {
     await using host = await CoreHost.createAsync();
 
     const plan = (await host.context.database.connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${Resources.selectChatWrittenReplies}`, ["chat-1"])))
       .map(t => t.readString("detail"));
 
-    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX UX_messages_chatId_sequence (chatId=?)")), plan.join("; "));
+    Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX IX_messages_chatId_sequence_written (chatId=?)")), plan.join("; "));
     Assert.isFalse(plan.some(t => /^SCAN (messages|m)\b/u.test(t) || t.includes("TEMP B-TREE")), plan.join("; "));
   }
 
@@ -1083,5 +1094,9 @@ export class MessagesServiceTests {
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
     return new Message(`reply-${sequence}`, conversationId, sequence, MessageAuthor.Provider, "msg-0", status, [], provenance, "t",
       status === MessageStatus.Pending ? null : "t", null);
+  }
+
+  private static async planOfAsync(connection: SqlConnection, query: string, values: readonly (string | number)[]): Promise<readonly string[]> {
+    return (await connection.queryAsync(new SqlQuery(`EXPLAIN QUERY PLAN ${query}`, values))).map(t => t.readString("detail"));
   }
 }

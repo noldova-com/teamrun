@@ -16,6 +16,7 @@ import {
   OrganizationMessagesDropMigration,
   OrganizationsMigration,
   PlacementNameOrderMigration,
+  ReplyPanelIndexesMigration,
   Resources,
   TeammatePlacementsMigration,
   UniqueIndexNamesMigration
@@ -24,16 +25,17 @@ import {
 @TestClass
 export class MigrationCatalogTests {
   @TestMethod
-  public startsWithTheInitialSchemaAndEndsWithThePlacementNameOrderThenTheApiKeys(): void {
-    Assert.areEqual(38, MigrationCatalog.all.length);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-1), ApiKeysMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-2), PlacementNameOrderMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-3), ClearedPlansMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-4), NodeTypesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-5), UniqueIndexNamesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-6), OrganizationsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-7), OrganizationMessagesDropMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-8), TeammatePlacementsMigration);
+  public startsWithTheInitialSchemaAndEndsWithThePlacementNameOrderThenTheApiKeysThenTheReplyPanelIndexes(): void {
+    Assert.areEqual(39, MigrationCatalog.all.length);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-1), ReplyPanelIndexesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-2), ApiKeysMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-3), PlacementNameOrderMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-4), ClearedPlansMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-5), NodeTypesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-6), UniqueIndexNamesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-7), OrganizationsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-8), OrganizationMessagesDropMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-9), TeammatePlacementsMigration);
     Assert.isInstanceOf(MigrationCatalog.all[0], InitialMigration);
     Assert.areEqual(Resources.initialMigrationId, MigrationCatalog.all[0]?.id);
   }

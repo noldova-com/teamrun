@@ -80,6 +80,7 @@ export { ChatWakesMigration } from "../models/migrations/chat-wakes-migration.js
 export { BackgroundTasksMigration } from "../models/migrations/background-tasks-migration.js";
 export { AcpAgentsMigration } from "../models/migrations/acp-agents-migration.js";
 export { ApiKeysMigration } from "../models/migrations/api-keys-migration.js";
+export { ReplyPanelIndexesMigration } from "../models/migrations/reply-panel-indexes-migration.js";
 export { ReplyIdentityMigration } from "../models/migrations/reply-identity-migration.js";
 export { WaitingMessagesMigration } from "../models/migrations/waiting-messages-migration.js";
 export { RunOutputsMigration } from "../models/migrations/run-outputs-migration.js";
