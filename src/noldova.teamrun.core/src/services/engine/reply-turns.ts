@@ -251,7 +251,7 @@ export class ReplyTurns {
     const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ReplyTurns.levelOf(to, Resources.handOffUnrestrictedLevel);
     if (Object.isNull(name) || Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
       return null;
-    const toName = Object.isNull(to) ? Resources.handOffModeUnknown : to.name;
+    const toName = ReplyTurns.modeNameOf(to, requested);
     const payload = new PermissionPayload(Resources.sendMessageModule, item.message.chatId, PermissionRisk.High, [
       new PermissionDetail(Resources.handOffFromLabel, PermissionDetailKind.Text, Resources.formatHandOffSide(sender.name, sender.mode)),
       new PermissionDetail(Resources.handOffToLabel, PermissionDetailKind.Text, Resources.formatHandOffSide(name, toName))
@@ -274,7 +274,13 @@ export class ReplyTurns {
     if (requested.planFirst && !ReplyTurns.approvesPlan(message))
       return new HandOffSender(name, Resources.handOffPlanningFirst, Resources.handOffReadOnlyLevel);
     const mode = this.modeOf(requested);
-    return new HandOffSender(name, Object.isNull(mode) ? Resources.handOffModeUnknown : mode.name, ReplyTurns.levelOf(mode, Resources.handOffReadOnlyLevel));
+    return new HandOffSender(name, ReplyTurns.modeNameOf(mode, requested), ReplyTurns.levelOf(mode, Resources.handOffReadOnlyLevel));
+  }
+
+  private static modeNameOf(mode: ProviderMode | null, requested: RequestedSettings): string {
+    if (!Object.isNull(mode))
+      return mode.name;
+    return Object.isNull(requested.mode) ? Resources.handOffModeUnknown : Resources.formatHandOffModeUnlisted(requested.mode);
   }
 
   private static approvesPlan(message: Message): boolean {

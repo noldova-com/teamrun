@@ -3062,6 +3062,11 @@ export declare class Resources {
    */
   public static readonly sendFolderLabel: string;
   /**
+   * The name a hand-off's card gives a mode its provider doesn't list, such as a registry ACP agent's before its first session.
+   * @param mode The mode's id.
+   */
+  public static formatHandOffModeUnlisted(mode: string): string;
+  /**
    * The title of the card a hand-off shows before it starts a teammate in a mode that allows more than the sender's.
    * @param name The teammate the hand-off starts.
    * @param mode The name of that teammate's mode.

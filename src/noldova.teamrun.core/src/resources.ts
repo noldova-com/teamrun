@@ -2018,6 +2018,10 @@ export class Resources {
     return `${name}, in ${mode}`;
   }
 
+  public static formatHandOffModeUnlisted(mode: string): string {
+    return `${mode}, a mode TeamRun doesn't know`;
+  }
+
   public static formatHandOffModeRequest(name: string, mode: string): string {
     return `Start ${name} in ${mode}, a mode that allows more than the hand-off's sender`;
   }

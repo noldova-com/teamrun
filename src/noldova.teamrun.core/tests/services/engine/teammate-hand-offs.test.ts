@@ -1211,6 +1211,25 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
+  public async namesTheSavedModeOnTheCardOfAHandOffToAnAgentThatDoesntListIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "plan", "ask");
+    const agent = new FakeProviderAdapter("acp-agent");
+    agent.turnTexts = [["Bob done"]];
+    host.registry.register(agent);
+    const provider = await host.createProviderAsync("acp-agent", "Agent");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: provider.id, harness: Harness.Provider, mode: "yolo" }, bob.providerId));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [chat.alice]));
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatHandOffModeRequest("Bob", Resources.formatHandOffModeUnlisted("yolo")), card.summary);
+    Assert.areEqual("Bob, in yolo, a mode TeamRun doesn't know", PermissionPayload.fromJson(card.payload).details[1]?.value);
+  }
+
+  @TestMethod
   public async asksAgainWhenAHandedOffReplyContinuesAfterALimitOnAFallbackInAModeThatAllowsMore(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await TeammateHandOffsTests.continuedAsync(host, "ask", "ask");
