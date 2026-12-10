@@ -4631,6 +4631,22 @@ export declare class Resources {
    */
   public static readonly wakeSource: string;
   /**
+   * The `source` of the note that tells a reply waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadSource: string;
+  /**
+   * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadNote: string;
+  /**
+   * The note in a manager's organization chat that the manager's report waits on the person's answer in another chat.
+   */
+  public static formatWaitingOnPerson(name: string, title: string, chatId: string): string;
+  /**
+   * The log line when telling that a chat's reply waits on the person's answer failed.
+   */
+  public static formatWaitingNotTold(chatId: string, kind: string): string;
+  /**
    * The payload field, `true`, that marks a wake note as a provider's compaction of an idle chat.
    */
   public static readonly idleCompactionField: string;
@@ -6656,6 +6672,11 @@ export declare class ActiveRun {
    * Settles once the run's decisions close.
    */
   public get released(): Promise<void>;
+
+  /**
+   * Settles once the run first waits on a decision, so the replies queued behind it in its chat need not wait for the person's answer.
+   */
+  public get asked(): Promise<void>;
 
   /**
    * Registers one independently addressable approval decision.

@@ -924,6 +924,8 @@ export class Resources {
   public static readonly maximumNamedFoldersLength: number = 80;
   public static readonly handOffSource: string = "handOff";
   public static readonly wakeSource: string = "wake";
+  public static readonly wentAheadSource: string = "wentAhead";
+  public static readonly wentAheadNote: string = "Waiting for your answer, and later replies went ahead.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
@@ -1990,6 +1992,14 @@ export class Resources {
 
   public static formatChatName(title: string, chatId: string): string {
     return `${JSON.stringify(title)} (${chatId})`;
+  }
+
+  public static formatWaitingOnPerson(name: string, title: string, chatId: string): string {
+    return `${name} waits for the person's answer in chat ${Resources.formatChatName(title, chatId)}; later replies there go ahead.`;
+  }
+
+  public static formatWaitingNotTold(chatId: string, kind: string): string {
+    return `The chat ${chatId} waits for the person's answer, and telling so failed: ${kind}.`;
   }
 
   public static formatWakeHandOffs(names: string): string {

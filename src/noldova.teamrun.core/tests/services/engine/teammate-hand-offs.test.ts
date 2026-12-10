@@ -790,6 +790,100 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
+  public async runsTheRepliesQueuedBehindAReplyThatWaitsOnThePersonsAnswer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
+    Assert.isDefined(alice);
+    Assert.isDefined(bob);
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice @Bob go", null, null, [], [alice.id, bob.id]));
+    const [aliceReply, bobReply] = sent.replies;
+    Assert.isDefined(aliceReply);
+    Assert.isDefined(bobReply);
+    await host.until("Alice's ask", async () => (await host.approvals.listPendingAsync(aliceReply.id)).length === 1, host.runs());
+    host.adapter.approvalAsk = null;
+
+    await host.until("Bob's reply while Alice's ask waits", async () => (await host.messages.findAsync(bobReply.id))?.status === MessageStatus.Completed,
+      host.runs());
+    const waiting = await host.messages.findAsync(aliceReply.id);
+    Assert.isNotNull(waiting);
+    Assert.areEqual(MessageStatus.AwaitingApproval, waiting.status);
+    Assert.isTrue(waiting.details.some(t => t.kind === DetailKind.Note && t.text === Resources.wentAheadNote));
+    const [ask] = await host.approvals.listPendingAsync(aliceReply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+    const answered = await host.messages.findAsync(aliceReply.id);
+    Assert.isNotNull(answered);
+    Assert.areEqual(MessageStatus.Completed, answered.status);
+    Assert.isTrue(answered.details.some(t => t.text === "decided accept"));
+  }
+
+  @TestMethod
+  public async keepsATeammatesNextReplyBehindItsOwnReplyThatWaitsOnThePersonsAnswer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const [alice, bob] = await TeammateHandOffsTests.teamAsync(host, "Alice", "Bob");
+    Assert.isDefined(alice);
+    Assert.isDefined(bob);
+    host.adapter.turnTexts = [["Alice done"], ["@Alice check it"], ["Alice checked"]];
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
+    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice @Bob go", null, null, [], [alice.id, bob.id]));
+    const [aliceReply, bobReply] = sent.replies;
+    Assert.isDefined(aliceReply);
+    Assert.isDefined(bobReply);
+    await host.until("Alice's ask", async () => (await host.approvals.listPendingAsync(aliceReply.id)).length === 1, host.runs());
+    host.adapter.approvalAsk = null;
+    await host.until("Bob's hand-off to Alice", async () => (await TeammateHandOffsTests.chatAsync(host, conversation.id)).length === 4, host.runs());
+    await host.until("Bob's reply", async () => (await host.messages.findAsync(bobReply.id))?.status === MessageStatus.Completed, host.runs());
+
+    const queued = (await TeammateHandOffsTests.chatAsync(host, conversation.id))[3];
+    Assert.isDefined(queued);
+    Assert.areEqual(alice.id, queued.teammateId);
+    Assert.areEqual(MessageStatus.Pending, queued.status);
+    Assert.areEqual(2, host.adapter.requests.length);
+    const [ask] = await host.approvals.listPendingAsync(aliceReply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+    Assert.areEqual(3, host.adapter.requests.length);
+    const first = await host.messages.findAsync(aliceReply.id);
+    const second = await host.messages.findAsync(queued.id);
+    Assert.isNotNull(first);
+    Assert.isNotNull(second);
+    Assert.areEqual(MessageStatus.Completed, first.status);
+    Assert.areEqual(MessageStatus.Completed, second.status);
+  }
+
+  @TestMethod
+  public async tellsAReportsManagerWhenTheReportsReplyWaitsOnThePersonsAnswer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await TeammateHandOffsTests.placedTeammateAsync(host, "Lead");
+    const report = await host.teammates.createAsync(new TeammateCreateParams("Report", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, report.id, OrganizationParent.teammate(lead.id), 0));
+    const leadChat = await TeammateHandOffsTests.organizationChatAsync(host, lead);
+    const reportChat = await TeammateHandOffsTests.organizationChatAsync(host, report);
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
+    const sent = await host.engine.sendAsync(new MessageSendParams(reportChat.id, "go", null, null, [], [], report.id));
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    await host.until("the report's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+
+    await host.until("the note in the lead's chat", async () => (await TeammateHandOffsTests.chatAsync(host, leadChat.id)).length > 0, host.runs());
+    const [note] = await TeammateHandOffsTests.chatAsync(host, leadChat.id);
+    Assert.isDefined(note);
+    Assert.areEqual(MessageAuthor.TeamRun, note.author);
+    const [line] = note.details;
+    Assert.isDefined(line);
+    Assert.areEqual(Resources.formatWaitingOnPerson("Report", reportChat.title, reportChat.id), line.text);
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
   public async stopsAChainedReplyAloneSoItsMentionsStartNoOneWhileTheRepliesAlreadyWaitingKeepTheirTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();

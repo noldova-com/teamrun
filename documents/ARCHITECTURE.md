@@ -1146,7 +1146,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A hand-off to a teammate with a reply queued in the chat that hasn't started yet joins that reply.
   The teammate answers once, its prompt closes with each hand-off it joined, and its own hand-offs count from the longest chain among them.
   The queued reply always comes after the handing one, so its transcript holds the handing reply.
-  A chat's replies run one at a time, apart from a wake reply the provider runs ahead, so a teammate's started prompt reply has always ended by the time another reply hands off to it.
+  A chat's replies run one at a time, apart from a wake reply the provider runs ahead and a reply that waits on the person's answer: while one waits, the replies of other teammates queued behind it start in turn, and it completes in place once answered, so one ask holds only the reply that asked.
+  A teammate's own later replies stay queued behind its waiting reply, since they share its session, and a hand-off to a teammate whose reply has started, waiting or not, gets a new reply queued after it.
+  The waiting reply then shows "Waiting for your answer, and later replies went ahead.", and when a report's reply waits on the person anywhere but its manager's own Organization chat, the manager's Organization chat gets a note from TeamRun naming the chat that waits.
   A teammate whose reply has ended or was cancelled, or whose queued reply is a wake reply, which follows the provider's own turn rather than a prompt, gets a new reply to the handing one, queued after the others.
   Teammates' instructions say how to address a teammate.
   A person's messages keep `@` inside quotation marks as a mention.
