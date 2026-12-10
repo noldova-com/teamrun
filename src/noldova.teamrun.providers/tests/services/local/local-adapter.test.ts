@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
-import { ApprovalKind, DetailKind, type IMcpToolHost, RequestedSettings } from "@noldova/teamrun.protocol";
+import { ApprovalKind, DetailKind, type IMcpToolHost, MessageAttachment, RequestedSettings } from "@noldova/teamrun.protocol";
 import { LocalAdapter } from "@noldova/teamrun.providers";
 
 import { LocalChatServer, type LocalChatServerAnswer } from "../../fixtures/local-chat-server.fixture.js";
@@ -137,6 +137,49 @@ export class LocalAdapterTests {
     Assert.areEqual(0, host.calls.length);
     Assert.areEqual("There's no tool teamrun_send.", turn.server.messages(1).at(-1)?.["content"]);
   }
+
+  @TestMethod
+  public async sendsAnImageToAModelThatSeesImagesAndNamesTheFilesItLeftOutAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "A dot." });
+    turn.seeImages();
+    const attachments = LocalAdapterTests.attach(turn);
+
+    await turn.runAsync("ask", "Look.", null, null, attachments);
+
+    Assert.areEqual(JSON.stringify([{ type: "text", text: "Look." }, { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw==" } }]),
+      JSON.stringify(turn.server.messages(0).at(-1)?.["content"]));
+    Assert.areEqual("1 attachment(s) weren't sent: this model reads text only, or the files aren't images.",
+      turn.listener.details.find(t => t.kind === DetailKind.Note)?.text);
+  }
+
+  @TestMethod
+  public async sendsNoImageToAModelThatReadsTextOnlyAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "Can't see." });
+
+    await turn.runAsync("ask", "Look.", null, null, LocalAdapterTests.attach(turn));
+
+    Assert.areEqual("Look.", turn.server.messages(0).at(-1)?.["content"]);
+    Assert.areEqual("2 attachment(s) weren't sent: this model reads text only, or the files aren't images.",
+      turn.listener.details.find(t => t.kind === DetailKind.Note)?.text);
+  }
+
+  @TestMethod
+  public async stopsAReplyThatKeepsCallingToolsAfterItsStepsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync(...Array.from({ length: 30 }, () => ({ calls: [{ name: "list_files", arguments: { path: "." } }] })));
+
+    const outcome = (await turn.runAsync("ask")).outcome;
+
+    Assert.areEqual(TurnOutcome.Completed, outcome);
+    Assert.areEqual(24, turn.server.bodies.length);
+    Assert.areEqual("Stopped after 24 tool steps in one reply.", turn.listener.details.at(-1)?.text);
+  }
+
+  private static attach(turn: LocalTurn): readonly MessageAttachment[] {
+    writeFileSync(turn.directory.resolve("dot.png"), Buffer.from("iVBORw==", "base64"));
+    writeFileSync(turn.directory.resolve("notes.txt"), "notes");
+    return [new MessageAttachment("dot.png", "image/png", 4, turn.directory.resolve("dot.png")),
+      new MessageAttachment("notes.txt", "text/plain", 5, turn.directory.resolve("notes.txt"))];
+  }
 }
 
 class LocalToolHost implements IMcpToolHost {
@@ -173,8 +216,14 @@ class LocalTurn implements AsyncDisposable {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers));
   }
 
-  public runAsync(mode: string | null, prompt: string = "Go.", resume: string | null = null, tools: TurnTools | null = null): Promise<TurnResult> {
-    const request = new TurnRequest(null, this.directory.path, prompt, new RequestedSettings("local", null, null, null, mode), resume, [], null, null, {}, false, tools);
+  public seeImages(): void {
+    writeFileSync(this.models.resolve("sources.json"), JSON.stringify([{ name: "Fake", address: this.server.address, images: true }]));
+  }
+
+  public runAsync(mode: string | null, prompt: string = "Go.", resume: string | null = null, tools: TurnTools | null = null,
+    attachments: readonly MessageAttachment[] = []): Promise<TurnResult> {
+    const request = new TurnRequest(null, this.directory.path, prompt, new RequestedSettings("local", null, null, null, mode), resume, attachments, null, null, {}, false,
+      tools);
     return this.adapter.runTurn(request, this.listener, new AbortController().signal);
   }
 
