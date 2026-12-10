@@ -25,6 +25,7 @@ import { MoveChatCommand } from "./move-chat-command.js";
 import { NewChatCommand } from "./new-chat-command.js";
 import { OpenFolderCommand } from "./open-folder-command.js";
 import { ProjectsCommand } from "./projects-command.js";
+import { ReadContentCommand } from "./read-content-command.js";
 import { ReadCutCommand } from "./read-cut-command.js";
 import { RemoveProviderCommand } from "./remove-provider-command.js";
 import { RenameChatCommand } from "./rename-chat-command.js";
@@ -58,6 +59,7 @@ export class CliPart implements ICliPart {
       new SearchCommand(client),
       new MessagesCommand(client),
       new ReadCutCommand(client),
+      new ReadContentCommand(client),
       new SendCommand(client, this.environment, this.input),
       new CancelCommand(client),
       new RewindCommand(client),

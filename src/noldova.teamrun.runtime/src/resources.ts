@@ -260,6 +260,8 @@ export class Resources {
   public static readonly listProvidersTool: string = "teamrun_list_providers";
   public static readonly checkProviderTool: string = "teamrun_check_provider";
   public static readonly listTeammatesTool: string = "teamrun_list_teammates";
+  public static readonly readContentTool: string = "teamrun_read_content";
+  public static readonly readCutTool: string = "teamrun_read_cut";
   public static readonly openPanelTool: string = "teamrun_open_panel";
   public static readonly closePanelTool: string = "teamrun_close_panel";
   public static readonly listProjectsCommand: string = "teamrun.listProjects";
@@ -269,6 +271,8 @@ export class Resources {
   public static readonly listProvidersCommand: string = "teamrun.listProviders";
   public static readonly checkProviderCommand: string = "teamrun.checkProvider";
   public static readonly listTeammatesCommand: string = "teamrun.listTeammates";
+  public static readonly readContentCommand: string = "teamrun.readContent";
+  public static readonly readCutCommand: string = "teamrun.readCut";
   public static readonly projectIdArgument: string = "project_id";
   public static readonly chatIdArgument: string = "chat_id";
   public static readonly beforeArgument: string = "before";
@@ -276,12 +280,23 @@ export class Resources {
   public static readonly pendingArgument: string = "pending";
   public static readonly providerIdArgument: string = "provider_id";
   public static readonly panelArgument: string = "panel";
+  public static readonly messageIdArgument: string = "message_id";
+  public static readonly pathArgument: string = "path";
+  public static readonly detailArgument: string = "detail";
+  public static readonly offsetArgument: string = "offset";
+  public static readonly lengthArgument: string = "length";
   public static readonly projectValue: string = "project";
   public static readonly chatIdValue: string = "chatId";
   public static readonly beforeValue: string = "before";
   public static readonly limitValue: string = "limit";
   public static readonly pendingValue: string = "pending";
   public static readonly providerIdValue: string = "providerId";
+  public static readonly messageIdValue: string = "messageId";
+  public static readonly pathValue: string = "path";
+  public static readonly detailValue: string = "detail";
+  public static readonly offsetValue: string = "offset";
+  public static readonly lengthValue: string = "length";
+  public static readonly readContentLength: number = 100_000;
   public static readonly listProjectsTitle: string = "List projects";
   public static readonly listChatsTitle: string = "List chats";
   public static readonly listMessagesTitle: string = "List messages";
@@ -289,6 +304,8 @@ export class Resources {
   public static readonly listProvidersTitle: string = "List providers";
   public static readonly checkProviderTitle: string = "Check a provider";
   public static readonly listTeammatesTitle: string = "List teammates";
+  public static readonly readContentTitle: string = "Read a long string";
+  public static readonly readCutTitle: string = "Read a cut list";
   public static readonly openPanelTitle: string = "Open a panel";
   public static readonly closePanelTitle: string = "Close a panel";
   public static readonly listProjectsDescription: string = "Lists each TeamRun project's id, name and folder.";
@@ -306,6 +323,18 @@ export class Resources {
   public static readonly limitDescription: string = "How many messages to list at most.";
   public static readonly pendingDescription: string = "Lists only the approvals and questions that wait for an answer.";
   public static readonly providerIdDescription: string = "The id of the provider to check.";
+  public static readonly readContentDescription: string = "Reads a string cut short in a message, such as a long command output, from a character offset, "
+    + "and says the offset to read on from or that it reached the end. teamrun_list_messages and teamrun_read_cut name each string cut short as "
+    + "teamrun.readContent <message_id> '<path>' --detail <detail>.";
+  public static readonly readCutDescription: string = "Reads the entries of a list or the fields of an object cut from a message's detail, as JSON, from an entry offset, "
+    + "and says the offset to read on from or that it reached the end. teamrun_list_messages names each cut as teamrun.readCut <message_id> '<path>' --detail <detail>.";
+  public static readonly messageIdDescription: string = "The id of the message.";
+  public static readonly contentPathDescription: string = "The string's path in the detail, such as $.\"payload\".\"output\".";
+  public static readonly cutPathDescription: string = "The cut's path in the detail, such as $.\"payload\".\"cells\".";
+  public static readonly detailDescription: string = "The sequence of the detail that holds it.";
+  public static readonly contentOffsetDescription: string = "The first character to read; 0 when left out.";
+  public static readonly cutOffsetDescription: string = "The first entry to read; 0 when left out.";
+  public static readonly lengthDescription: string = "How many characters to read at most, up to 1,048,576; 100,000 when left out.";
   public static readonly openPanelDescription: string = "Opens the Teammates or Providers page, a chat, or a view, for the person, in the window that "
     + "shows your chat, or else the window they focused last, and the person's focus moves into it. A view shows where the person keeps it, and its dock shows too; Activity, Changes, Plan, "
     + "Sub-agents and Background tasks show the chat that window shows.";

@@ -9,12 +9,15 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Added
 
+- **Long outputs for teammates and the command line:** `teamrun_read_content` and `teamrun.readContent` read a string cut short in a message, such as a long command output, in parts from any offset, and `teamrun_read_cut` reads a list cut from a detail as `teamrun.readCut` does.
+  `teamrun_list_messages`, `teamrun.listMessages` and `teamrun.readCut` name the command that reads each part they show cut short (#634).
 - **Chat folders from a chat:** a teammate attaches a chat's main folder with `teamrun_attach_chat_folder`, and adds or removes its extra folders with `teamrun_add_chat_folder` and `teamrun_remove_chat_folder`, each after you allow it, so a lead can set up a new teammate's folders before its first message; with `teammate_id` they change a direct report's Organization chat, opening it when it doesn't exist yet.
   The card shows the folder the change attaches, with `..` worked out and links followed, and a folder that isn't a full path, doesn't exist or can't be read is refused with that reason before you're asked.
   `teamrun_list_chats` names each chat's main and extra folders (#740).
 
 ### Changed
 
+- **Reading a long output to its end:** each part of a long output is read from the value TeamRun took once, rather than from the whole stored message again, so a 100 MB output reads to its end in a few seconds (#635).
 - **Failed steps stay folded:** a reply's failed step no longer opens by itself; it folds like any other step, with its Failed status on its line, since a step often fails without a problem, such as a search that finds nothing.
   The new Open failed steps setting, under Settings › TeamRun › Chat details and off by default, opens them as before, in the replies already shown too, and a step you opened or folded keeps that state (#746).
 

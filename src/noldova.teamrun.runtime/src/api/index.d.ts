@@ -603,6 +603,10 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly listTeammatesTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly readContentTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly readCutTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly openPanelTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly closePanelTool: string;
@@ -620,6 +624,10 @@ export declare class Resources {
   public static readonly checkProviderCommand: string;
   /** The command-line command the tool of the same name runs. */
   public static readonly listTeammatesCommand: string;
+  /** The command-line command the tool of the same name runs. */
+  public static readonly readContentCommand: string;
+  /** The command-line command the tool of the same name runs. */
+  public static readonly readCutCommand: string;
   /** A tool argument's name, in snake case. */
   public static readonly projectIdArgument: string;
   /** A tool argument's name, in snake case. */
@@ -634,6 +642,16 @@ export declare class Resources {
   public static readonly pendingArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly providerIdArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly messageIdArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly pathArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly detailArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly offsetArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly lengthArgument: string;
   /** The command-line value a tool argument becomes. */
   public static readonly projectValue: string;
   /** The command-line value a tool argument becomes. */
@@ -646,6 +664,18 @@ export declare class Resources {
   public static readonly pendingValue: string;
   /** The command-line value a tool argument becomes. */
   public static readonly providerIdValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly messageIdValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly pathValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly detailValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly offsetValue: string;
+  /** The command-line value a tool argument becomes. */
+  public static readonly lengthValue: string;
+  /** How many characters `teamrun_read_content` reads when its `length` is left out: 100,000, a part an agent reads in one go. */
+  public static readonly readContentLength: number;
   /** A tool's title. */
   public static readonly listProjectsTitle: string;
   /** A tool's title. */
@@ -660,6 +690,10 @@ export declare class Resources {
   public static readonly checkProviderTitle: string;
   /** A tool's title. */
   public static readonly listTeammatesTitle: string;
+  /** A tool's title. */
+  public static readonly readContentTitle: string;
+  /** A tool's title. */
+  public static readonly readCutTitle: string;
   /** A tool's title. */
   public static readonly openPanelTitle: string;
   /** A tool's title. */
@@ -678,6 +712,10 @@ export declare class Resources {
   public static readonly checkProviderDescription: string;
   /** A tool's description, for the agent. */
   public static readonly listTeammatesDescription: string;
+  /** A tool's description, for the agent. */
+  public static readonly readContentDescription: string;
+  /** A tool's description, for the agent. */
+  public static readonly readCutDescription: string;
   /** A tool argument's description, for the agent. */
   public static readonly projectIdDescription: string;
   /** A tool argument's description, for the agent. */
@@ -690,6 +728,20 @@ export declare class Resources {
   public static readonly pendingDescription: string;
   /** A tool argument's description, for the agent. */
   public static readonly providerIdDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly messageIdDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly contentPathDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly cutPathDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly detailDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly contentOffsetDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly cutOffsetDescription: string;
+  /** A tool argument's description, for the agent. */
+  public static readonly lengthDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly openPanelDescription: string;
   /** A tool's description, which the teammate reads. */
