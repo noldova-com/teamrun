@@ -21,8 +21,10 @@ import { Resources } from "../../../../src/resources";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { TaskWakeCase } from "../../../fixtures/task-wake-case.fixture";
 import { WakeLinePart } from "../../../fixtures/wake-line-part.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
+import { WakeNameCase } from "../../../fixtures/wake-name-case.fixture";
 
 describe("WakeLineComponent", () => {
   const reply = new WakeReply("Alice", MessageStatus.Completed, "Done with the review.");
@@ -69,10 +71,11 @@ describe("WakeLineComponent", () => {
   });
 
   it.each([
-    ["the teammates whose replies it carries, each once", [reply, new WakeReply("Bob", MessageStatus.Completed, "Checked."), reply], "carol", "Alice, Bob"],
-    ["its message's sender when it carries no reply", [], "carol", "Carol"],
-    ["a teammate when its message has no sender either", [], null, Resources.wakeTeammateName]
-  ] as const)("names a chat's wake by %s, in a sent message's header", async (_case, replies, sender, name) => {
+    new WakeNameCase("the teammates whose replies it carries, each once", [reply, new WakeReply("Bob", MessageStatus.Completed, "Checked."), reply], "carol",
+      "Alice, Bob"),
+    new WakeNameCase("its message's sender when it carries no reply", [], "carol", "Carol"),
+    new WakeNameCase("a teammate when its message has no sender either", [], null, Resources.wakeTeammateName)
+  ])("names a chat's wake by $kind, in a sent message's header", async ({ replies, sender, name }) => {
     const message = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp, [], null, null, [],
       Object.isNull(sender) ? null : new MessageSender("c1", sender, "Carol"));
     part = await WakeLinePart.createAsync(new WakeReceived("c1", [...replies], null, null), message);
@@ -88,9 +91,9 @@ describe("WakeLineComponent", () => {
   });
 
   it.each([
-    { what: "background command", task: new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exit 0", "All passed") },
-    { what: "sub-agent", task: new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found three files.") }
-  ])("keeps a $what's end folded with Messages from other chats set to Open, since it comes from no other chat", async ({ task }) => {
+    new TaskWakeCase("background command", new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exit 0", "All passed")),
+    new TaskWakeCase("sub-agent", new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found three files."))
+  ])("keeps a $kind's end folded with Messages from other chats set to Open, since it comes from no other chat", async ({ task }) => {
     part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, task));
     ChatDetails.register(part.context);
     try {
