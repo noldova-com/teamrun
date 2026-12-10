@@ -700,6 +700,7 @@ export class Resources {
   public static readonly acpKillWait: number = 5000;
   public static readonly acpAlreadyStarted: string = "The ACP client is already started.";
   public static readonly acpDisconnected: string = "The ACP agent connection is closed.";
+  public static readonly unexplainedFailure: string = "The provider failed without saying why.";
   public static readonly acpTooManyRequests: string = "The ACP request limit was reached.";
   public static readonly acpGatedRequestRefused: string = "TeamRun refused this tool call, as it couldn't answer the agent's check before it.";
   public static readonly acpDidNotStop: string = "The ACP agent did not stop within the shutdown timeout.";
@@ -3107,6 +3108,14 @@ export class Resources {
 
   public static formatAppServerTimedOut(method: string): string {
     return `The Codex app-server did not answer ${method} within the timeout.`;
+  }
+
+  public static formatAcpDisconnected(stderr: string): string {
+    return String.isNullOrWhitespace(stderr) ? Resources.acpDisconnected : `${Resources.acpDisconnected} The agent wrote: ${stderr.trim()}`;
+  }
+
+  public static formatUnexplainedFailure(code: number | null): string {
+    return Object.isNull(code) ? Resources.unexplainedFailure : `${Resources.unexplainedFailure.slice(0, -1)} (code ${code}).`;
   }
 
   public static formatAppServerExited(code: number | null, signal: string | null, stderr: string): string {

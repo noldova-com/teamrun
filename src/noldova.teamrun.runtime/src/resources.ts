@@ -319,7 +319,8 @@ export class Resources {
   public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status and text. "
     + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat.";
   public static readonly listApprovalsDescription: string = "Lists the id, status, summary and options of each of a chat's approvals and questions.";
-  public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, and how much of its plan is used where the provider reports it.";
+  public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, how much of its plan is used "
+    + "where the provider reports it, and each enabled provider's models with their efforts, the names a teammate's model and effort take.";
   public static readonly checkProviderDescription: string = "Checks a provider's sign-in and gives its status.";
   public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, provider, model, effort, context window (null for the provider's own) and its model's bounds, "
     + "chats, usage, and its department and manager in each organization you are placed in.";

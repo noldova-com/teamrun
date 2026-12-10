@@ -252,6 +252,7 @@ export class RequestDispatcher {
         return (await this.teammates.listAsync()).map(t => t.toJson());
       case MethodName.TeammateCreate: {
         const params = TeammateCreateParams.fromJson(payload);
+        await this.requireOffered(params.providerId, params.model, params.effort);
         await this.requireContextWindow(params.providerId, params.model, params.contextWindow);
         await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs);
         return (await this.teammates.createAsync(params)).toJson();
@@ -264,6 +265,8 @@ export class RequestDispatcher {
         if (Object.isNull(current) || [...bound, ...sustained].every(t => Object.isUndefined(t)))
           return (await this.teammates.updateAsync(params)).toJson();
         const next = params.applyTo(current, current.updatedAt);
+        if ([params.providerId, params.model, params.effort].some(t => !Object.isUndefined(t)))
+          await this.requireOffered(next.providerId, next.model, next.effort);
         if (bound.some(t => !Object.isUndefined(t)))
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
@@ -662,6 +665,25 @@ export class RequestDispatcher {
       default:
         throw new ServiceException(ErrorCode.UnknownMethod, Resources.formatUnknownMethod(method), [method]);
     }
+  }
+
+  private async requireOffered(providerId: string, model: string | null, effort: string | null): Promise<void> {
+    const provider = await this.providers.findAsync(providerId);
+    if (Object.isNull(provider) || !provider.enabled || (Object.isNull(model) && Object.isNull(effort)))
+      return;
+    const list = await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id));
+    if (list.partial || list.models.length === 0)
+      return;
+    const listed = list.models.find(t => t.matches(model));
+    if (Object.isUndefined(listed)) {
+      if (!Object.isNull(model))
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModelNotOffered(provider.label, model, list.models.map(t => t.id)),
+          [ProtocolResources.modelField]);
+      return;
+    }
+    if (!Object.isNull(effort) && !Object.isNull(listed.effortLevels) && !listed.effortLevels.includes(effort))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatEffortNotOffered(listed.displayName, effort, listed.effortLevels),
+        [ProtocolResources.effortField]);
   }
 
   private async requireContextWindow(providerId: string, model: string | null, contextWindow: number | null): Promise<void> {

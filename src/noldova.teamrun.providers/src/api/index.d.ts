@@ -3679,6 +3679,8 @@ export declare class Resources {
   public static readonly acpKillWait: number;
   public static readonly acpAlreadyStarted: string;
   public static readonly acpDisconnected: string;
+  /** What a provider's failure says when it gives no message and no detail. */
+  public static readonly unexplainedFailure: string;
   public static readonly acpTooManyRequests: string;
   public static readonly acpGatedRequestRefused: string;
   public static readonly acpDidNotStop: string;
@@ -7424,6 +7426,20 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexSignInFailed(error: string): string;
+
+  /**
+   * Says the ACP agent's connection closed, with what the agent last wrote to stderr when it wrote anything, such as a refusal of its `--model`.
+   * @param stderr The stderr tail.
+   * @returns The text.
+   */
+  public static formatAcpDisconnected(stderr: string): string;
+
+  /**
+   * Says a provider failed without saying why, with the JSON-RPC error code when there is one.
+   * @param code The error code, or `null`.
+   * @returns The text.
+   */
+  public static formatUnexplainedFailure(code: number | null): string;
 
   /**
    * Formats the message for an app-server exit, with the stderr tail when there is one.
