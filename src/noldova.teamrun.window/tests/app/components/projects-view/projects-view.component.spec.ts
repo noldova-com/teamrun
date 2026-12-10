@@ -84,6 +84,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { HeadingIcon } from "../../../fixtures/heading-icon.fixture";
 import { HeadingRowText } from "../../../fixtures/heading-row-text.fixture";
 import { HeadingRow } from "../../../fixtures/heading-row.fixture";
+import { Listed } from "../../../fixtures/listed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointerPoint } from "../../../fixtures/pointer-point.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
@@ -191,18 +192,7 @@ describe("ProjectsViewComponent", () => {
   let conversations: Conversation[];
   let shown: WritableSignal<boolean>;
 
-  const element = (): HTMLElement => {
-    const found: unknown = fixture.nativeElement;
-    if (!(found instanceof HTMLElement))
-      throw new Error("The projects view has no element.");
-    return found;
-  };
-  const itemAt = <T>(items: ArrayLike<T>, index: number): T => {
-    const found = items[index];
-    if (Object.isUndefined(found))
-      throw new Error(`There is no item ${index}.`);
-    return found;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const texts = (selector: string, root: ParentNode = element()): string[] => [...root.querySelectorAll(selector)].map(t => t.textContent?.trim() ?? "");
   const headers = (): string[] => [...element().querySelectorAll("nol-section-header")].map(t => (t.querySelector(".nol-section-header-label") ?? t).textContent?.trim() ?? "");
   const nested = (): string[] => texts(".nol-teamrun-conversation-row.nol-teamrun-nested .nol-teamrun-conversation-title");
@@ -239,7 +229,7 @@ describe("ProjectsViewComponent", () => {
     find<HTMLButtonElement>("button[nol-menu-item]", label, document).click();
     await settle();
   };
-  const submenu = (): Element => itemAt([...document.querySelectorAll("nol-menu")], 1);
+  const submenu = (): Element => Listed.at([...document.querySelectorAll("nol-menu")], 1);
   const menuLabels = (): string[] => texts("button[nol-menu-item] .nol-menu-item-label", submenu());
   const pick = async (label: string): Promise<void> => {
     find<HTMLButtonElement>("button[nol-menu-item]", label, submenu()).click();
@@ -369,7 +359,7 @@ describe("ProjectsViewComponent", () => {
 
     expect(headers()).toEqual([Resources.organizationsTitle, Resources.projectsViewTitle, Resources.chatsTitle]);
     expect(chats()).toEqual(newest.slice(0, Resources.projectConversationCount));
-    await choose(conversationRow(itemAt(newest, 0)), Resources.pinLabel);
+    await choose(conversationRow(Listed.at(newest, 0)), Resources.pinLabel);
     expect(pinned()).toEqual([newest[0]]);
     expect(chats()).toEqual(newest.slice(1, Resources.projectConversationCount + 1));
 
@@ -378,8 +368,8 @@ describe("ProjectsViewComponent", () => {
 
     expect(chats()).toEqual(newest.slice(1));
     expect(element().querySelector(".nol-teamrun-chat-list .nol-teamrun-show-more")).toBeNull();
-    expect(document.activeElement).toBe(conversationRow(itemAt(newest, Resources.projectConversationCount + 1)));
-    expect(conversationRow(itemAt(newest, 1)).classList.contains("nol-teamrun-nested")).toBe(false);
+    expect(document.activeElement).toBe(conversationRow(Listed.at(newest, Resources.projectConversationCount + 1)));
+    expect(conversationRow(Listed.at(newest, 1)).classList.contains("nol-teamrun-nested")).toBe(false);
   });
 
   it("opens the folder the person chooses as a project and selects it, and opens nothing when they cancel", async () => {
@@ -799,7 +789,7 @@ describe("ProjectsViewComponent", () => {
     await create(t => t.answer(MethodName.ConversationFolderCount, () => 0).answer(MethodName.ConversationDelete, () => null));
     const rows = [...element().querySelectorAll<HTMLElement>(`#${Resources.projectsGroupId} [role="treeitem"]`)];
     const last = conversationRow(other.title);
-    const before = itemAt(rows, rows.length - 2);
+    const before = Listed.at(rows, rows.length - 2);
 
     last.focus();
     await choose(last, Resources.deleteConversationLabel);
@@ -817,7 +807,7 @@ describe("ProjectsViewComponent", () => {
     const rowMenu = async (title: string): Promise<string[]> => {
       conversationRow(title).querySelector<HTMLButtonElement>(".nol-teamrun-row-actions")?.click();
       await settle();
-      const labels = texts("button[nol-menu-item] .nol-menu-item-label", itemAt([...document.querySelectorAll("nol-menu")], 0));
+      const labels = texts("button[nol-menu-item] .nol-menu-item-label", Listed.at([...document.querySelectorAll("nol-menu")], 0));
       await userEvent.keyboard("{Escape}");
       await settle();
       return labels;
@@ -1032,7 +1022,7 @@ describe("ProjectsViewComponent", () => {
     conversations = [SampleData.conversation, second];
     await create(t => t.answer(MethodName.ProjectOpen, () => site.toJson()).answer(MethodName.ConversationMove, u => {
       const params = ConversationMoveParams.fromJson(u);
-      return itemAt(conversations.filter(v => v.id === params.conversationId), 0).withProjectId(params.projectId, SampleData.timestamp).toJson();
+      return Listed.at(conversations.filter(v => v.id === params.conversationId), 0).withProjectId(params.projectId, SampleData.timestamp).toJson();
     }));
 
     await choose(conversationRow(SampleData.conversation.title), Resources.moveToAnotherProjectLabel);
@@ -1387,7 +1377,7 @@ describe("ProjectsViewComponent", () => {
     await settle();
 
     const pins = element().querySelectorAll<HTMLElement>(".nol-teamrun-pins .nol-teamrun-drag-item");
-    await dragAsync(itemAt(pins, 1), itemAt(pins, 0));
+    await dragAsync(Listed.at(pins, 1), Listed.at(pins, 0));
     await Wait.until(() => expect(pinned()).toEqual([other.title, SampleData.conversation.title]));
 
     await dragAsync(projectRow(SampleData.otherProject.name), projectRow(SampleData.project.name));
@@ -1410,10 +1400,10 @@ describe("ProjectsViewComponent", () => {
     const titles = newest.map(t => t.title);
     const ids = newest.map(t => t.id);
 
-    await dragAsync(dragItemOf(conversationRow(itemAt(titles, 1))), dragItemOf(conversationRow(itemAt(titles, 0))));
+    await dragAsync(dragItemOf(conversationRow(Listed.at(titles, 1))), dragItemOf(conversationRow(Listed.at(titles, 0))));
 
-    const moved = [itemAt(ids, 1), itemAt(ids, 0), ...ids.slice(2)];
-    const movedTitles = [itemAt(titles, 1), itemAt(titles, 0), ...titles.slice(2)];
+    const moved = [Listed.at(ids, 1), Listed.at(ids, 0), ...ids.slice(2)];
+    const movedTitles = [Listed.at(titles, 1), Listed.at(titles, 0), ...titles.slice(2)];
     await Wait.until(() => expect(chats()).toEqual(movedTitles.slice(0, Resources.projectConversationCount)));
     expect(layout.layout().conversationOrderOf(Resources.chatsOrderKey)).toEqual(moved);
     expect(layout.layout().conversationOrderOf("p1")).toEqual([]);
@@ -1497,7 +1487,7 @@ describe("ProjectsViewComponent", () => {
     const saves = context.count(MethodName.ProjectsLayoutSave);
     const pins = element().querySelectorAll<HTMLElement>(".nol-teamrun-pins .nol-teamrun-drag-item");
 
-    for (const handle of [itemAt(pins, 1), projectRow(SampleData.otherProject.name)]) {
+    for (const handle of [Listed.at(pins, 1), projectRow(SampleData.otherProject.name)]) {
       const release = await holdDragAsync(handle, handle);
       expect(document.querySelector(".cdk-drag-preview")).not.toBeNull();
       await release();
@@ -1517,14 +1507,14 @@ describe("ProjectsViewComponent", () => {
     const titles = pinned();
     const idOf = (title: string): string => Required.of(conversations.find(t => t.title === title)).id;
     const pins = element().querySelectorAll<HTMLElement>(".nol-teamrun-pins .nol-teamrun-drag-item");
-    const release = await holdDragAsync(itemAt(pins, 2), itemAt(pins, 0));
+    const release = await holdDragAsync(Listed.at(pins, 2), Listed.at(pins, 0));
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(idOf(itemAt(titles, 0))).toJson());
+    context.emit(EventName.ConversationDeleted, new ConversationIdParams(idOf(Listed.at(titles, 0))).toJson());
     await settle();
     await release();
     await dropFinished();
 
-    const kept = [itemAt(titles, 2), itemAt(titles, 1), itemAt(titles, 3)];
+    const kept = [Listed.at(titles, 2), Listed.at(titles, 1), Listed.at(titles, 3)];
     await Wait.until(() => expect(pinned()).toEqual(kept));
     expect(layout.layout().pinnedConversations.slice(0, kept.length)).toEqual(kept.map(idOf));
   });
@@ -1549,15 +1539,15 @@ describe("ProjectsViewComponent", () => {
     const dropThirdOnFirstAsDeletedAsync = async (rows: () => string[], orderKey: string): Promise<void> => {
       const titles = rows();
       const idOf = (title: string): string => Required.of(conversations.find(t => t.title === title)).id;
-      const third = itemAt(titles, 2);
-      const release = await holdDragAsync(dragItemOf(conversationRow(third)), dragItemOf(conversationRow(itemAt(titles, 0))));
+      const third = Listed.at(titles, 2);
+      const release = await holdDragAsync(dragItemOf(conversationRow(third)), dragItemOf(conversationRow(Listed.at(titles, 0))));
 
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams(idOf(itemAt(titles, 0))).toJson());
+      context.emit(EventName.ConversationDeleted, new ConversationIdParams(idOf(Listed.at(titles, 0))).toJson());
       await settle();
       await release();
       await dropFinished();
 
-      const kept = [third, itemAt(titles, 1), ...titles.slice(3)];
+      const kept = [third, Listed.at(titles, 1), ...titles.slice(3)];
       await Wait.until(() => expect(rows()).toEqual(kept));
       expect(layout.layout().conversationOrderOf(orderKey)).toEqual(kept.map(idOf));
     };
@@ -1653,16 +1643,16 @@ describe("ProjectsViewComponent", () => {
       it(`saves ${name} dropped at the number it started at, which is a new place among the rows left`, async () => {
         await startAsync();
         const titles = rows();
-        const held = itemAt(titles, 2);
-        const below = itemAt(titles, 3);
+        const held = Listed.at(titles, 2);
+        const below = Listed.at(titles, 3);
         await holdDragAsync(itemOf(held), itemOf(held));
 
-        await leaveAsync(itemAt(titles, 0));
+        await leaveAsync(Listed.at(titles, 0));
         const release = await moveHeldAsync(pointAt(itemOf(held), 0.5), pointAt(itemOf(below), 0.75));
         await release();
         await dropFinished();
 
-        const moved = [itemAt(titles, 1), below, held];
+        const moved = [Listed.at(titles, 1), below, held];
         await Wait.until(() => expect(rows()).toEqual(moved));
         expect(order().slice(0, moved.length)).toEqual(moved.map(idOf));
       });
@@ -1670,10 +1660,10 @@ describe("ProjectsViewComponent", () => {
       it(`saves no order for ${name} held in place, though its number changed`, async () => {
         await startAsync();
         const titles = rows();
-        const held = itemAt(titles, 2);
+        const held = Listed.at(titles, 2);
         const release = await holdDragAsync(itemOf(held), itemOf(held));
 
-        await leaveAsync(itemAt(titles, 0));
+        await leaveAsync(Listed.at(titles, 0));
         const saves = context.count(MethodName.ProjectsLayoutSave);
         const kept = [...order()];
         await release();
@@ -1856,9 +1846,9 @@ describe("ProjectsViewComponent", () => {
       await create();
       const newest = nested();
 
-      await focusOn(conversationRow(itemAt(newest, 0)));
+      await focusOn(conversationRow(Listed.at(newest, 0)));
       await press("Enter");
-      await focusOn(conversationRow(itemAt(newest, 1)));
+      await focusOn(conversationRow(Listed.at(newest, 1)));
       await press(" ");
       expect(context.openedDocuments.map(t => t.instance)).toEqual(["n10", "n9"]);
       await focusOn(projectRow(SampleData.otherProject.name));
@@ -1890,7 +1880,7 @@ describe("ProjectsViewComponent", () => {
       conversations = talks(Resources.projectConversationCount + 1);
       await create();
       const project = projectRow(SampleData.project.name);
-      const chat = conversationRow(itemAt(nested(), 0));
+      const chat = conversationRow(Listed.at(nested(), 0));
       const empty = find<HTMLElement>(".nol-teamrun-conversation-list .nol-teamrun-muted", Resources.noConversations);
 
       expect([part(project, ".nol-teamrun-twistie"), part(project, ".nol-teamrun-project-name"), part(chat, ".nol-teamrun-conversation-title"),
@@ -2075,7 +2065,7 @@ describe("ProjectsViewComponent", () => {
 
       expect([layout.layout().conversationOrderOf("p1"), context.count(MethodName.ConversationMove)]).toEqual([["c1", "c2"], 0]);
       expect(announce.mock.calls).toEqual([other.title, SampleData.otherProject.name, SampleData.conversation.title].map((t, i) =>
-        [Resources.formatRowMoved(t, itemAt([2, 1, 1], i), 2), AnnouncementPoliteness.Polite, { group: Resources.treeMoveGroup }]));
+        [Resources.formatRowMoved(t, Listed.at([2, 1, 1], i), 2), AnnouncementPoliteness.Polite, { group: Resources.treeMoveGroup }]));
     });
 
     it("moves an organization among the organizations with Move row up and down, saving its place, keeping the focus on it and saying where it went", async () => {
@@ -2163,7 +2153,7 @@ describe("ProjectsViewComponent", () => {
         scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
       conversations = [SampleData.conversation, ...many];
       await create();
-      const last = itemAt(chats(), Resources.projectConversationCount - 1);
+      const last = Listed.at(chats(), Resources.projectConversationCount - 1);
 
       await focusOn(conversationRow(last));
       await down();
@@ -2176,7 +2166,7 @@ describe("ProjectsViewComponent", () => {
     it("shows the rest of a project's chats when a move takes its last shown chat below Show more", async () => {
       conversations = talks(Resources.projectConversationCount + 2);
       await create();
-      const last = itemAt(nested(), Resources.projectConversationCount - 1);
+      const last = Listed.at(nested(), Resources.projectConversationCount - 1);
 
       await focusOn(conversationRow(last));
       await down();
@@ -2207,7 +2197,7 @@ describe("ProjectsViewComponent", () => {
       conversations = talks(Resources.projectConversationCount + 1);
       await create();
       const announce = vi.spyOn(TestBed.inject(Announcer), "announce");
-      const row = conversationRow(itemAt(nested(), 0));
+      const row = conversationRow(Listed.at(nested(), 0));
       const targets = CommandTargetsService.of(context);
 
       expect([await up(), await down()]).toEqual([false, false]);
@@ -2351,8 +2341,8 @@ describe("ProjectsViewComponent", () => {
       await choose(conversationRow(kept.title), Resources.pinLabel);
       await choose(conversationRow(saved.title), Resources.pinLabel);
       const pins = element().querySelectorAll<HTMLElement>(".nol-teamrun-pins .nol-teamrun-conversation-row");
-      const pinAbove = itemAt(pins, 0);
-      const pinBelow = itemAt(pins, 1);
+      const pinAbove = Listed.at(pins, 0);
+      const pinBelow = Listed.at(pins, 1);
       const nestedAbove = conversationRow(second.title);
       const nestedBelow = conversationRow(SampleData.conversation.title);
       const next = projectRow(SampleData.otherProject.name);
@@ -2419,7 +2409,7 @@ describe("ProjectsViewComponent", () => {
         const step = (title: string, above: Element): number => box(header(title)).top - box(above).top;
         const lastRowOf = (list: string): HTMLElement => {
           const rows = element().querySelectorAll<HTMLElement>(`${list} .nol-teamrun-row`);
-          return itemAt(rows, rows.length - 1);
+          return Listed.at(rows, rows.length - 1);
         };
         const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
         const actionGap = box(openFolder).top - box(newChat).bottom;
@@ -2507,13 +2497,14 @@ describe("ProjectsViewComponent", () => {
       await settle();
       const pins = [...element().querySelectorAll(".nol-teamrun-pins .nol-teamrun-conversation-row")];
       const rows = [...element().querySelectorAll(".nol-teamrun-chat-list .nol-teamrun-conversation-row")];
-      const gap = box(itemAt(pins, 1)).top - box(itemAt(pins, 0)).bottom;
+      const gap = box(Listed.at(pins, 1)).top - box(Listed.at(pins, 0)).bottom;
 
       expect(gap).toBeGreaterThan(0);
-      AppearanceFixture.expectPixels(box(itemAt(rows, 1)).top - box(itemAt(rows, 0)).bottom, gap);
-      AppearanceFixture.expectPixels(box(part(element(), ".nol-teamrun-chat-list .nol-teamrun-show-more")).top - box(itemAt(rows, rows.length - 1)).bottom, gap);
-      AppearanceFixture.expectPixels(box(itemAt(rows, 0)).left, box(itemAt(pins, 0)).left);
-      AppearanceFixture.expectPixels(box(itemAt(rows, 0)).width, box(itemAt(pins, 0)).width);
+      AppearanceFixture.expectPixels(box(Listed.at(rows, 1)).top - box(Listed.at(rows, 0)).bottom, gap);
+      const showMore = box(part(element(), ".nol-teamrun-chat-list .nol-teamrun-show-more"));
+      AppearanceFixture.expectPixels(showMore.top - box(Listed.at(rows, rows.length - 1)).bottom, gap);
+      AppearanceFixture.expectPixels(box(Listed.at(rows, 0)).left, box(Listed.at(pins, 0)).left);
+      AppearanceFixture.expectPixels(box(Listed.at(rows, 0)).width, box(Listed.at(pins, 0)).width);
     });
 
     it("starts Pinned, Projects and Chats each with its own icon, half a rem before its label and centred on it", async () => {
@@ -2544,7 +2535,7 @@ describe("ProjectsViewComponent", () => {
       const labelOf = (title: string): DOMRect => box(part(find<HTMLElement>("nol-section-header", title), ".nol-section-header-label"));
       const end = box(part(element(), ".nol-teamrun-action")).right;
       const rows: readonly HeadingRowText[] = [
-        new HeadingRowText(Resources.pinnedTitle, itemAt(element().querySelectorAll<HTMLElement>(".nol-teamrun-pins .nol-teamrun-conversation-row"), 0),
+        new HeadingRowText(Resources.pinnedTitle, Listed.at(element().querySelectorAll<HTMLElement>(".nol-teamrun-pins .nol-teamrun-conversation-row"), 0),
           part(element(), ".nol-teamrun-pins .nol-teamrun-conversation-title")),
         new HeadingRowText(Resources.projectsViewTitle, projectRow(SampleData.project.name), part(projectRow(SampleData.project.name), ".nol-teamrun-project-name")),
         new HeadingRowText(Resources.chatsTitle, conversationRow(scratch.title), part(conversationRow(scratch.title), ".nol-teamrun-conversation-title"))
@@ -2616,9 +2607,9 @@ describe("ProjectsViewComponent", () => {
       await create();
       await choose(conversationRow(second.title), Resources.pinLabel);
       const firsts: readonly HeadingRow[] = [
-        new HeadingRow(Resources.pinnedTitle, itemAt(element().querySelectorAll<HTMLElement>(".nol-teamrun-pins .nol-teamrun-conversation-row"), 0)),
+        new HeadingRow(Resources.pinnedTitle, Listed.at(element().querySelectorAll<HTMLElement>(".nol-teamrun-pins .nol-teamrun-conversation-row"), 0)),
         new HeadingRow(Resources.projectsViewTitle, projectRow(SampleData.project.name)),
-        new HeadingRow(Resources.chatsTitle, itemAt(element().querySelectorAll<HTMLElement>(".nol-teamrun-chat-list .nol-teamrun-conversation-row"), 0))
+        new HeadingRow(Resources.chatsTitle, Listed.at(element().querySelectorAll<HTMLElement>(".nol-teamrun-chat-list .nol-teamrun-conversation-row"), 0))
       ];
       await store.conversationInView(scratch.id);
       await settle();
@@ -2798,9 +2789,9 @@ describe("ProjectsViewComponent", () => {
       expect([document.activeElement, style.outlineStyle, style.outlineColor]).toEqual([row, "solid", getComputedStyle(probe).color]);
       AppearanceFixture.expectPixels(Number.parseFloat(style.outlineWidth), (forcedColors === "active" ? 2 : 1) * border);
       AppearanceFixture.expectPixels(Number.parseFloat(style.outlineOffset), -border);
-      AppearanceFixture.expectPixels(box(row).height, itemAt(before, 0));
+      AppearanceFixture.expectPixels(box(row).height, Listed.at(before, 0));
       AppearanceFixture.expectPixels(box(row).height, AppearanceFixture.measureLook("tree-row-height"));
-      AppearanceFixture.expectPixels(box(part(row, ".nol-teamrun-conversation-title")).left - box(row).left, itemAt(before, 1));
+      AppearanceFixture.expectPixels(box(part(row, ".nol-teamrun-conversation-title")).left - box(row).left, Listed.at(before, 1));
       probe.remove();
     });
 
@@ -2913,10 +2904,10 @@ describe("ProjectsViewComponent", () => {
 
       expect(names()).toEqual(["Labs", "Research", "Nova", organization.name, "Grok", "Opus 1", "Marketing", "DevOps", "Sol", "Agy", "Builder", infra, "Mia"]);
       expect(moves.map(t => [t.organizationId, t.order])).toEqual([[labs.id, 0]]);
-      expect(itemAt(after, 0)).toBeCloseTo(itemAt(before, 0), 1);
-      expect(itemAt(before, 1)).toBeGreaterThan(itemAt(before, 0));
-      expect(itemAt(after, 1)).toBeGreaterThanOrEqual(teammateRow("Nova").getBoundingClientRect().bottom);
-      expect(teammateRow("Nova").getBoundingClientRect().top).toBeGreaterThan(itemAt(after, 0));
+      expect(Listed.at(after, 0)).toBeCloseTo(Listed.at(before, 0), 1);
+      expect(Listed.at(before, 1)).toBeGreaterThan(Listed.at(before, 0));
+      expect(Listed.at(after, 1)).toBeGreaterThanOrEqual(teammateRow("Nova").getBoundingClientRect().bottom);
+      expect(teammateRow("Nova").getBoundingClientRect().top).toBeGreaterThan(Listed.at(after, 0));
     });
 
     it("orders a department's teammates and its sibling departments as the person drops them, and the chart's model shows the menu's order", async () => {
@@ -2937,7 +2928,7 @@ describe("ProjectsViewComponent", () => {
       const shown = OrganizationCatalog.of(context).organizations().find(t => t.id === organization.id);
       const devops = Object.isUndefined(shown) ? undefined : OrganizationNode.walk(OrganizationNode.treeOf(shown, store.teammates())).find(t => t.department?.id === "devops");
 
-      expect(after.map((t, i) => Math.round(t - itemAt(before, i)))).toEqual([0, 0, 0]);
+      expect(after.map((t, i) => Math.round(t - Listed.at(before, i)))).toEqual([0, 0, 0]);
       expect(names()).toEqual([organization.name, "Grok", "Opus 1", "DevOps", "Builder", "Sol", "Agy", infra, "Mia", "Marketing", "Labs", "Research", "Nova"]);
       expect([devops?.leader?.name, devops?.members.map(t => t.name)]).toEqual(["Sol", ["Builder", "Agy"]]);
     });
@@ -3325,7 +3316,7 @@ describe("ProjectsViewComponent", () => {
     const organizationMenu = async (name: string): Promise<string[]> => {
       organizationRow(name).querySelector<HTMLButtonElement>(".nol-teamrun-row-actions")?.click();
       await settle();
-      const labels = texts("button[nol-menu-item] .nol-menu-item-label", itemAt([...document.querySelectorAll("nol-menu")], 0));
+      const labels = texts("button[nol-menu-item] .nol-menu-item-label", Listed.at([...document.querySelectorAll("nol-menu")], 0));
       await userEvent.keyboard("{Escape}");
       await settle();
       return labels;
@@ -3472,7 +3463,7 @@ describe("ProjectsViewComponent", () => {
     const teammateMenu = async (name: string): Promise<string[]> => {
       teammateRow(name).querySelector<HTMLButtonElement>(".nol-teamrun-row-actions")?.click();
       await settle();
-      const labels = texts("button[nol-menu-item] .nol-menu-item-label", itemAt([...document.querySelectorAll("nol-menu")], 0));
+      const labels = texts("button[nol-menu-item] .nol-menu-item-label", Listed.at([...document.querySelectorAll("nol-menu")], 0));
       await userEvent.keyboard("{Escape}");
       await settle();
       return labels;
