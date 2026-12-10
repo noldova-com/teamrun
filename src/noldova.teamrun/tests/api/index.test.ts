@@ -172,9 +172,9 @@ export class TeamRunApiTests {
     Assert.areEqual("", untokened.join(" | "));
     Assert.areEqual("", texts.filter(t => t.includes("macOS")).join(" | "));
     Assert.areEqual("{key:Mod+Enter}", texts.find(t => t.startsWith("{key:")));
-    Assert.areEqual("", TeamRunApiTests.PLATFORMS.flatMap(p => texts.map(t => KeyText.format(t, p))).filter(t => t.includes("{key:")).join(" | "));
+    Assert.areEqual("", TeamRunApiTests.PLATFORMS.flatMap(t => texts.map(u => KeyText.format(u, t))).filter(t => t.includes("{key:")).join(" | "));
     Assert.areEqual("Cmd+Enter | Ctrl+Enter",
-      TeamRunApiTests.PLATFORMS.flatMap(p => texts.filter(t => t.startsWith("{key:")).map(t => KeyText.format(t, p))).join(" | "));
+      TeamRunApiTests.PLATFORMS.flatMap(t => texts.filter(u => u.startsWith("{key:")).map(u => KeyText.format(u, t))).join(" | "));
   }
 
   private static declarationTexts(): readonly string[] {
