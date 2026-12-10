@@ -114,10 +114,11 @@ jobs:
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: angular-blob-${{ matrix.target }}-${{ github.run_attempt }}-${{ matrix.part }}
+          name: angular-blob-${{ matrix.target }}-${{ matrix.part }}
           path: ${{ env.CHECKOUT || github.workspace }}/_build/angular-blob.json
           if-no-files-found: error
           retention-days: 1
+          overwrite: true
 
       - name: Keep the Angular tests' log, pre-bundle and failure screenshots
         if: failure() && steps.test.outcome == 'failure'
@@ -186,7 +187,7 @@ jobs:
         timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: angular-blob-${{ matrix.target }}-${{ github.run_attempt }}-*
+          pattern: angular-blob-${{ matrix.target }}-*
           path: ${{ runner.temp }}/angular-parts
 
       - name: Merge the parts' reports and check the coverage
