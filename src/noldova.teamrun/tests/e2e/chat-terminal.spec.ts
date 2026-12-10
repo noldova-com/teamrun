@@ -11,6 +11,7 @@ import path from "node:path";
 
 import { type Locator, type Page, expect } from "playwright/test";
 
+import { ChatDocks } from "./fixtures/chat-docks.ts";
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { PowershellCommands } from "./fixtures/powershell-commands.ts";
 import { StopFailure } from "./fixtures/stop-failure.ts";
@@ -27,13 +28,6 @@ interface IRunningCommand {
 }
 
 const BEATS_TO_WAIT: number = 5;
-
-const pidOf = (file: string): number => {
-  const pid = TeamRunApp.readPid(file);
-  if (pid === null)
-    throw new Error(`${file} holds no process id.`);
-  return pid;
-};
 
 const beatOf = (file: string): number => TeamRunApp.readPid(file) ?? 0;
 
@@ -70,11 +64,6 @@ const shellNameOf = (id: string | undefined): string | undefined => process.plat
 
 const commandOf = (shellFile: string, programFile: string, beatFile: string): string => SHELL.run(shellFile, programFile, beatFile);
 
-const dockTabsOf = (page: Page): Locator =>
-  page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "Activity" }) }).getByRole("tab");
-
-const terminalTabsOf = (page: Page): Locator => dockTabsOf(page).filter({ hasNotText: /Activity|Changes/ });
-
 const sendAsync = async (app: TeamRunApp, command: string, variables: Readonly<Record<string, string>> = {}): Promise<Page> => {
   const page = await app.openChatAsync(variables);
   await app.sendAsync(`${CodexDouble.RUN_PREFIX}${command}`);
@@ -93,11 +82,11 @@ const runAsync = async (app: TeamRunApp): Promise<IRunningCommand> => {
   const beat = beatFileOf(app);
   const page = await sendAsync(app, commandOf(shellFile, programFile, beat));
   await expect.poll(() => TeamRunApp.readPid(programFile), TeamRunApp.pollOf(30_000)).not.toBeNull();
-  const tab = terminalTabsOf(page).first();
+  const tab = ChatDocks.terminalTabsOf(page).first();
   await expect(tab).toBeVisible({ timeout: 30_000 });
   const name = await tab.getAttribute("aria-label") ?? "";
   expect(name).not.toBe("");
-  const running = { page, shell: pidOf(shellFile), program: pidOf(programFile), beat, tab: page.getByRole("tab", { name, exact: true }), name };
+  const running = { page, shell: ChatDocks.pidOf(shellFile), program: ChatDocks.pidOf(programFile), beat, tab: page.getByRole("tab", { name, exact: true }), name };
   expect([TeamRunApp.isRunning(running.shell), TeamRunApp.isRunning(running.program)]).toEqual([true, true]);
   return running;
 };
@@ -146,22 +135,6 @@ const expectShellAnswersAsync = async (app: TeamRunApp, page: Page, shell: numbe
   }
 };
 
-const quitAsync = async (app: TeamRunApp, pids: readonly number[], isWorking: boolean = false): Promise<void> => {
-  const runtime = app.runtimeProcesses();
-  expect(runtime.map(t => t.name)).not.toEqual([]);
-  const known = new Set(runtime.map(t => t.pid));
-  const started = [...pids.map(t => TeamRunApp.processOf(t)).filter(t => t !== null).filter(t => !known.has(t.pid)), ...runtime];
-  expect(isWorking ? await app.quitStoppingWorkAsync() : app.quit()).toContain("\"outcome\":\"Quit\"");
-  expect(await app.waitForExitAsync()).toBe(0);
-  try {
-    await expect.poll(() => TeamRunApp.aliveOf(started).map(t => `${t.name} (${t.pid})`), TeamRunApp.pollOf(30_000)).toEqual([]);
-  }
-  finally {
-    TeamRunApp.stopAlive(started);
-  }
-  expect(app.unexpectedFailures).toEqual([]);
-};
-
 test("an agent's command runs in a terminal tied to its chat, shows in the panel and as a step, and quitting ends it", async ({ app }, testInfo) => {
   const shellFile = app.pidFile("shell");
   const programFile = app.pidFile("program");
@@ -178,9 +151,9 @@ test("an agent's command runs in a terminal tied to its chat, shows in the panel
   await expect(page.getByText("e2e-ran").first()).toBeVisible();
 
   const activity = page.getByRole("tab", { name: "Activity" });
-  const dockTabs = dockTabsOf(page);
+  const dockTabs = ChatDocks.dockTabsOf(page);
   await expect.soft(dockTabs).toHaveCount(3, { timeout: 30_000 });
-  const tab = terminalTabsOf(page).first();
+  const tab = ChatDocks.terminalTabsOf(page).first();
   if (await tab.isVisible()) {
     const shellName = shellNameOf(/"shell":"([^"]+)"/.exec(readFileSync(app.codexLog, "utf8"))?.[1]) ?? "";
     expect.soft(shellName).not.toBe("");
@@ -191,11 +164,11 @@ test("an agent's command runs in a terminal tied to its chat, shows in the panel
   await testInfo.attach("chat-terminal", { body: await page.screenshot(), contentType: "image/png" });
   await app.snapshotAsync(testInfo, "before-quit");
 
-  const shell = pidOf(shellFile);
-  const program = pidOf(programFile);
+  const shell = ChatDocks.pidOf(shellFile);
+  const program = ChatDocks.pidOf(programFile);
   expect(TeamRunApp.isRunning(shell)).toBe(true);
   expect(TeamRunApp.isRunning(program)).toBe(true);
-  await quitAsync(app, [shell, program], true);
+  await ChatDocks.quitAsync(app, [shell, program], true);
 });
 
 test("with TEAMRUN_MCP_ENDPOINT=off, which no longer turns it off, an agent reaches its terminal through the packaged endpoint, and quitting ends it", async ({ app }) => {
@@ -205,10 +178,10 @@ test("with TEAMRUN_MCP_ENDPOINT=off, which no longer turns it off, an agent reac
   await expect.poll(() => TeamRunApp.readPid(programFile), TeamRunApp.pollOf(30_000)).not.toBeNull();
 
   expect(readFileSync(app.codexLog, "utf8")).toContain("transport: http");
-  const shell = pidOf(shellFile);
-  const program = pidOf(programFile);
+  const shell = ChatDocks.pidOf(shellFile);
+  const program = ChatDocks.pidOf(programFile);
   expect([TeamRunApp.isRunning(shell), TeamRunApp.isRunning(program)]).toEqual([true, true]);
-  await quitAsync(app, [shell, program], true);
+  await ChatDocks.quitAsync(app, [shell, program], true);
 });
 
 test("the person stops an agent's command with Ctrl+C in its terminal in the panel, and the terminal's shell keeps running", async ({ app }) => {
@@ -219,7 +192,7 @@ test("the person stops an agent's command with Ctrl+C in its terminal in the pan
 
   await expectShellAnswersAsync(app, page, shell);
   await expect(tab).toBeVisible();
-  await quitAsync(app, [shell]);
+  await ChatDocks.quitAsync(app, [shell]);
 });
 
 test("the person closes an agent's terminal from the panel, and its tab goes and its shell and program end", async ({ app }) => {
@@ -228,10 +201,10 @@ test("the person closes an agent's terminal from the panel, and its tab goes and
   await closeTabAsync(tab, name);
 
   await expect(tab).toBeHidden();
-  await expect(dockTabsOf(page)).toHaveCount(2);
-  await expect(terminalTabsOf(page)).toHaveCount(0);
+  await expect(ChatDocks.dockTabsOf(page)).toHaveCount(2);
+  await expect(ChatDocks.terminalTabsOf(page)).toHaveCount(0);
   await expect.poll(() => [TeamRunApp.isRunning(shell), TeamRunApp.isRunning(program)], TeamRunApp.pollOf(30_000)).toEqual([false, false]);
-  await quitAsync(app, []);
+  await ChatDocks.quitAsync(app, []);
 });
 
 test("closing a chat while its terminal runs a program hides the tab, and opening the chat again shows it with the program still running", async ({ app }) => {
@@ -252,5 +225,5 @@ test("closing a chat while its terminal runs a program hides the tab, and openin
   await focusTerminalAsync(page, tab);
   await stopProgramAsync(page, shell, program, beat);
   await expectShellAnswersAsync(app, page, shell);
-  await quitAsync(app, [shell]);
+  await ChatDocks.quitAsync(app, [shell]);
 });

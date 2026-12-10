@@ -157,7 +157,7 @@
     "@noldova/git.azure-devops": "0.0.35",
     "@noldova/git.github": "0.0.35",
     "@noldova/teamrun": "0.0.19",
-    "@noldova/terminal": "0.0.19"
+    "@noldova/terminal": "0.0.20"
   },
   "devDependencies": {
     "@noldova/brand": "0.0.3",
