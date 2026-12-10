@@ -66,9 +66,10 @@ describe("OrganizationNode", () => {
         new TeammatePlacement("fay", OrganizationParent.person, 0), new TeammatePlacement("cy", OrganizationParent.teammate("fay"), 0)]);
     const root = OrganizationNode.treeOf(organization, [fay, ada, dee, bea, cy]);
 
-    expect([shape(root.departments), root.directReports.map(t => t.id), root.members.map(t => t.id), root.reports.map(t => t.directReports.map(u => u.id))]).toEqual([
-      [["design", "ada", [], 1, 2, 2, [["ui", null, ["bea"], 1, 1, 1, []]]]], ["fay"], ["fay", "cy"], [["cy"]]
-    ]);
+    expect([shape(root.departments), root.directReports.map(t => t.id), root.members.map(t => t.id), root.reports.map(t => t.directReports.map(u => u.id))])
+      .toEqual([
+        [["design", "ada", [], 1, 2, 2, [["ui", null, ["bea"], 1, 1, 1, []]]]], ["fay"], ["fay", "cy"], [["cy"]]
+      ]);
     expect(OrganizationNode.treeOf(organization, [ada, bea]).directReports).toEqual([]);
     expect([shape(OrganizationNode.treeOf(SampleData.organizationOf([], []), [bea, ada]).departments), OrganizationNode.treeOf(SampleData.organizationOf([], []), [bea, ada]).directReports.map(t => t.id)])
       .toEqual([[], []]);
@@ -94,7 +95,8 @@ describe("OrganizationNode", () => {
         new TeammatePlacement("eve", OrganizationParent.department("ui"), 1)]);
     const root = OrganizationNode.treeOf(organization, [ada, bea, cy, dee, eve]);
 
-    expect([[...root.managers].map(([id, manager]) => `${id}>${manager.id}`), root.members.map(t => t.id)]).toEqual([["dee>bea", "bea>ada"], ["ada", "bea", "dee"]]);
+    expect([[...root.managers].map(([id, manager]) => `${id}>${manager.id}`), root.members.map(t => t.id)])
+      .toEqual([["dee>bea", "bea>ada"], ["ada", "bea", "dee"]]);
   });
 
   it("carries each department's type, and none for the person", () => {

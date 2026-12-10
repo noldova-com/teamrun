@@ -59,7 +59,8 @@ describe("CheckpointNoteComponent", () => {
     await card.clickAsync(".nol-teamrun-checkpoint-note-link");
 
     await Wait.until(() => expect(card.context.noticeText()).toContain("Settings is closed."));
-    expect([card.context.shownNotices().at(-1)?.title, card.dismissals, card.has(".nol-teamrun-checkpoint-note-link")]).toEqual(["Couldn't open Settings", 0, true]);
+    expect([card.context.shownNotices().at(-1)?.title, card.dismissals, card.has(".nol-teamrun-checkpoint-note-link")])
+      .toEqual(["Couldn't open Settings", 0, true]);
   });
 
   it("asks to be dismissed from its dismiss button", async () => {
@@ -127,7 +128,8 @@ describe("CheckpointNoteComponent", () => {
       const linkBox = link.getBoundingClientRect();
       const hintBox = hint.getBoundingClientRect();
 
-      expect([getComputedStyle(link).color, getComputedStyle(hint).color]).toEqual([FocusRing.colorOf(card.root, linkColor), FocusRing.colorOf(card.root, hintColor)]);
+      expect([getComputedStyle(link).color, getComputedStyle(hint).color])
+        .toEqual([FocusRing.colorOf(card.root, linkColor), FocusRing.colorOf(card.root, hintColor)]);
       expect(getComputedStyle(card.one(".nol-teamrun-checkpoint-note-points")).fontSize).toBe(getComputedStyle(card.root).fontSize);
       expect(getComputedStyle(link).fontSize).toBe(getComputedStyle(hint).fontSize);
       expect(hintBox.left > linkBox.right || hintBox.top >= linkBox.bottom).toBe(true);

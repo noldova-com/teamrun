@@ -27,12 +27,13 @@ export class CommandRunner {
     return this.starter.readEnvironmentAsync(own);
   }
 
-  public run(command: ProcessCommand, environment: NodeJS.ProcessEnv, timeoutMilliseconds: number | null, cancel: AbortSignal | null = null): Promise<CommandResult> {
+  public run(command: ProcessCommand, environment: NodeJS.ProcessEnv, timeoutMilliseconds: number | null, cancel: AbortSignal | null = null,
+    directory: string | null = null): Promise<CommandResult> {
     if (!Object.isNull(timeoutMilliseconds))
       ArgumentOutOfRangeException.throwIfNotPositiveInteger(timeoutMilliseconds, Resources.timeoutParameterName);
 
     return new Promise((resolve, reject) => {
-      const child = this.starter.start(command, environment, null);
+      const child = this.starter.start(command, environment, directory);
       child.stdin.end();
       const stdout = new BoundedOutput(this.maximumOutputLength);
       const stderr = new BoundedOutput(this.maximumOutputLength);

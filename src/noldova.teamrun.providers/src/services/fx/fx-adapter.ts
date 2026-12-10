@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { JsonReader } from "@noldova/context.json";
 import { type ILog, type ITimer, NodeTimer, SignInCheck, TimeoutException } from "@noldova/teamrun.core";
 import { AuthStatus, type Provider } from "@noldova/teamrun.protocol";
@@ -31,8 +34,9 @@ export class FxAdapter extends AcpAdapter {
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo,
     starter: IProcessStarter, timings: ProviderTimings, timer: ITimer = new NodeTimer(),
     processTree?: IProcessTree,
-    locate: () => ProcessCommand | null = CommandSource.none, log: ILog | null = null, platform: string = process.platform) {
-    const agent = new FxAgent(command, environment, locate, platform);
+    locate: () => ProcessCommand | null = CommandSource.none, log: ILog | null = null, platform: string = process.platform,
+    launchDirectory: string = join(tmpdir(), Resources.providerLaunchFolderName)) {
+    const agent = new FxAgent(command, environment, locate, platform, launchDirectory);
     super(agent, clientInfo, starter, timings, timer, null, log, processTree);
     this.fx = agent;
     this.runner = new CommandRunner(starter);

@@ -205,7 +205,7 @@ export class CodexAdapter implements IProviderAdapter {
     this.descriptor = new ProviderKind(Resources.codexKindId, Resources.codexDisplayName, true, true, null,
       new ProviderProfile(Resources.codexHomeVariable, null, UsualFolder.of(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName)),
       true, null, false, null, true, Resources.codexOwnMcpServersNote, ProviderAbilityTable.codex, false, false, undefined,
-      Resources.codexOwnMcpServersShortNote, false, true, true, true, true);
+      Resources.codexOwnMcpServersShortNote, false, true, true, true, null, true);
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName),
       Resources.codexProfileEntries);
     this.commands = new CommandSource(command, locate);

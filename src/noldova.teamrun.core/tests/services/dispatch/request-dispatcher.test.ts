@@ -13,8 +13,9 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AppLook, ApprovalAsk, ConversationEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch, ProviderKindVersions, RememberedAppGrant, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail }
-  from "@noldova/teamrun.core";
+import { AppLook, ApprovalAsk, ConversationEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
+  ProviderKindVersions, RememberedAppGrant, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail
+} from "@noldova/teamrun.core";
 import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ConversationPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
@@ -22,7 +23,15 @@ import { ConversationPosition, ObservedSettings, PanelAnsweredParams, PanelName,
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { PlansClearedPayload } from "@noldova/teamrun.protocol";
+import {
+  ApiKey,
+  ApiKeyCreateParams,
+  ApiKeyIdParams,
+  ApiKeyRenameParams,
+  ApiKeyVendor,
+  PlansClearedPayload,
+  ProviderApiKeySetParams
+} from "@noldova/teamrun.protocol";
 import { MessageDelivery, WaitingListParams, WaitingMessage, WaitingMessageAddParams, WaitingMessageEditParams, WaitingMessageIdParams, WaitingMessagesPayload }
   from "@noldova/teamrun.protocol";
 import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ConversationMember, ConversationMemberParams, EventName, Harness,
@@ -37,7 +46,7 @@ import {
   AttachmentContent,
   AttachmentInput,
   AttachmentReadParams,
-  LinkedPaths,
+  LinkedFolderListParams,
   MessageAttachment,
   Approval,
   ApprovalDecideParams,
@@ -121,6 +130,7 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
+import { RecordingApiKeysService } from "../../fixtures/recording-api-keys-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 
 class RecordingEngine extends ConversationEngine {
@@ -1398,12 +1408,12 @@ export class RequestDispatcherTests {
     const paths = [file, folder, join(project.rootPath, "gone"), "icon-preview", network, control, project.rootPath];
     const before = host.folderStat.paths.length;
 
-    const answer = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths(paths).toJson());
+    const answer = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", paths, true).toJson());
 
     Assert.areEqual(JSON.stringify({ paths: [folder, project.rootPath] }), JSON.stringify(answer));
     Assert.areEqual(JSON.stringify([file, folder, join(project.rootPath, "gone"), project.rootPath]), JSON.stringify(host.folderStat.paths.slice(before)));
     Assert.areEqual(JSON.stringify({ paths: [] }),
-      JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths([]).toJson())));
+      JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", [], true).toJson())));
   }
 
   @TestMethod
@@ -1417,7 +1427,7 @@ export class RequestDispatcherTests {
     host.folderStat.hold(share);
     host.folderStat.hold(local);
 
-    const listing = RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths([share, local]).toJson());
+    const listing = RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", [share, local], true).toJson());
     const projects = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ProjectList, null));
     Assert.isTrue(host.folderStat.paths.includes(local));
     host.folderStat.release(local, true);
@@ -1442,17 +1452,41 @@ export class RequestDispatcherTests {
     }
     const before = host.folderStat.paths.length;
 
-    const listing = RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths(links).toJson());
+    const listing = RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", links, true).toJson());
     const projects = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ProjectList, null));
     host.timer.advance(1_000);
     const first = await listing;
-    const later = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths([local]).toJson());
+    const later = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", [local], true).toJson());
     const read = host.folderStat.paths.slice(before);
 
     Assert.areEqual(JSON.stringify([{ paths: [] }, { paths: [] }]), JSON.stringify([first, later]));
     Assert.areEqual(links.slice(0, Resources.maximumLinkedFolderChecks).join(), read.filter(t => t.startsWith(share)).join());
     Assert.areEqual(JSON.stringify([project.rootPath]), JSON.stringify(read.filter(t => !t.startsWith(share))));
     Assert.areEqual(1, projects.length);
+  }
+
+  @TestMethod
+  public async looksOnlyInTheChatsFolderWithoutFollowingALinkWhenAReplyIsShownAndAnywhereWhenThePersonClicks(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const conversation = await host.createConversationAsync(project);
+    const inside = join(project.rootPath, "inside");
+    const outside = join(dirname(project.rootPath), "outside");
+    const link = join(project.rootPath, "link");
+    const behind = join(link, "behind");
+    mkdirSync(inside);
+    mkdirSync(join(outside, "behind"), { recursive: true });
+    symlinkSync(outside, link, "junction");
+    const paths = [inside, outside, link, behind];
+    const before = host.folderStat.paths.length;
+
+    const shown = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams(conversation.id, paths, false).toJson());
+    const read = host.folderStat.paths.slice(before);
+    const clicked = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams(conversation.id, paths, true).toJson());
+    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.LinkedFolderList, new LinkedFolderListParams("gone", paths, false).toJson()));
+
+    Assert.areEqual(JSON.stringify([{ paths: [inside] }, [], { paths }]), JSON.stringify([shown, read, clicked]));
+    Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
   }
 
   @TestMethod
@@ -1465,7 +1499,8 @@ export class RequestDispatcherTests {
     const checked = folders.slice(0, Resources.maximumLinkedFolderPaths);
     const before = host.folderStat.paths.length;
 
-    const listed = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths([...folders.slice(0, 1), ...folders]).toJson());
+    const listed = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList,
+      new LinkedFolderListParams("chat", [...folders.slice(0, 1), ...folders], true).toJson());
 
     Assert.areEqual(JSON.stringify({ paths: checked }), JSON.stringify(listed));
     Assert.areEqual(checked.join(), host.folderStat.paths.slice(before).join());
@@ -1986,6 +2021,40 @@ export class RequestDispatcherTests {
 
       Assert.areEqual(ErrorCode.UnknownMethod, response.info?.name, method);
       Assert.areEqual(method, response.info?.arguments[0], method);
+    }
+  }
+
+  @TestMethod
+  public async handsTheApiKeyMethodsToTheirServiceInvalidatesStateWhenProvidersChangeAndKnowsNoneWithoutIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync("fake", "Work");
+    const key = new ApiKey("k1", ApiKeyVendor.Anthropic, "Work", "t", "t");
+    const service = new RecordingApiKeysService(key, provider);
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages, host.approvals, host.engine,
+      host.teammates, host.events, host.drafts, null, null, null, null, null, null, null, null, null, null, service);
+    const payloads = new Map<MethodName, unknown>([[MethodName.ApiKeyList, null],
+      [MethodName.ApiKeyCreate, new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", `teamrun.apiKey${"0".repeat(32)}`).toJson()],
+      [MethodName.ApiKeyRename, new ApiKeyRenameParams("k1", "Home").toJson()], [MethodName.ApiKeyRemove, new ApiKeyIdParams("k1").toJson()],
+      [MethodName.ProviderApiKeySet, new ProviderApiKeySetParams(provider.id, "k1").toJson()]]);
+
+    const listed = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ApiKeyList, null);
+    const created = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ApiKeyCreate, payloads.get(MethodName.ApiKeyCreate));
+    const renamed = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ApiKeyRename, payloads.get(MethodName.ApiKeyRename));
+    const invalidated = host.listener.names().filter(t => t === EventName.StateInvalidated).length;
+    const removed = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ApiKeyRemove, payloads.get(MethodName.ApiKeyRemove));
+    const set = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ProviderApiKeySet, payloads.get(MethodName.ProviderApiKeySet));
+
+    Assert.areEqual(JSON.stringify([key.toJson()]), JSON.stringify(listed));
+    Assert.areEqual("k1:k1", [ApiKey.fromJson(created).id, ApiKey.fromJson(renamed).id].join(":"));
+    Assert.isNull(removed);
+    Assert.areEqual("k1", Provider.fromJson(set).apiKeyId);
+    Assert.areEqual(invalidated + 2, host.listener.names().filter(t => t === EventName.StateInvalidated).length);
+    Assert.areEqual("create Work,rename Home,remove k1,set k1", service.asked.join(","));
+
+    for (const [method, payload] of payloads) {
+      const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+
+      Assert.areEqual(ErrorCode.UnknownMethod, response.info?.name, method);
     }
   }
 

@@ -114,7 +114,8 @@ describe("BackgroundTaskStoreService", () => {
     await tasks.readOutput(agent);
     await tasks.clearFinished("c1");
 
-    expect(worked).toEqual([[["t2", BackgroundTaskStatus.Stopped, "ready"], ["t3", BackgroundTaskStatus.Running, ""], ["t1", BackgroundTaskStatus.Completed, "passed"]],
+    expect(worked)
+      .toEqual([[["t2", BackgroundTaskStatus.Stopped, "ready"], ["t3", BackgroundTaskStatus.Running, ""], ["t1", BackgroundTaskStatus.Completed, "passed"]],
       new Set(), new Set()]);
     expect([tasks.stopErrors().get("t3")?.includes("Not stopped"), tasks.outputFailed().has("t3"), tasks.clearErrors().get("c1")?.includes("Not cleared"),
       tasks.clearing().size]).toEqual([true, true, true, 0]);
@@ -349,7 +350,8 @@ describe("BackgroundTaskStoreService", () => {
     tasks.watch("c1");
     await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
 
-    context.emit(EventName.BackgroundTaskUpdated, new BackgroundTask("t9", "c9", "r1", "codex", "ls", BackgroundTaskStatus.Running, null, at, null, "").toJson());
+    context
+      .emit(EventName.BackgroundTaskUpdated, new BackgroundTask("t9", "c9", "r1", "codex", "ls", BackgroundTaskStatus.Running, null, at, null, "").toJson());
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c9", "t9", "more").toJson());
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c1", "t9", "more").toJson());
 

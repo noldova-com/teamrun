@@ -228,7 +228,7 @@ export class SendPlanner {
       work = pending;
       const into = Object.isNull(joining) ? null : this.findGroup(conversation.id);
       if (!Object.isNull(into))
-        into.push(...pending);
+        this.state.join(into, pending);
       origin?.recordSend([...mentions, ...participants].map(t => t.id));
       if (Object.isNull(into) && pending.length > 0) {
         this.state.groups.set(message.id, pending);
@@ -366,7 +366,7 @@ export class SendPlanner {
     }
     const title = plan.conversation.title;
     return new SendAsk(plan.conversation.id, title, Resources.formatSendMessageRequest(title),
-      starts.length === 0 ? Resources.sendStartsNoOne : starts.join(Resources.sendStartsSeparator));
+      starts.length === 0 ? Resources.sendStartsNoOne : starts.join(Resources.sendStartsSeparator), plan.folder.path);
   }
 
   private async usableResponderOfAsync(conversation: Conversation, sender: MessageSender): Promise<UsableResponder | null> {

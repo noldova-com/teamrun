@@ -35,7 +35,8 @@ export class ClaudeEnvironment {
   public static serverOf(address: string, model: string | null, window: number | null): Readonly<Record<string, string>> {
     const models = Object.isNull(model) ? [] : Resources.claudeServerModelVariables.map(t => [t, model]);
     const windows = Object.isNull(window) ? [] : [[Resources.claudeMaxContextTokensVariable, String(window)]];
-    return Object.fromEntries([[Resources.claudeBaseUrlVariable, address], [Resources.claudeAuthTokenVariable, Resources.claudeKeylessServerToken], ...models,
+    return Object.fromEntries([[Resources.claudeBaseUrlVariable, address], [Resources.claudeAuthTokenVariable, Resources.claudeKeylessServerToken],
+      [Resources.claudeApiKeyVariable, String.empty], ...models,
       ...windows]);
   }
 

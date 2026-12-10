@@ -234,9 +234,12 @@ export class Resources {
     "    }",
     "  };",
     `  const toolsUrl = process.env[${JSON.stringify(Resources.piToolsUrlVariable)}];`,
+    `  const toolsToken = process.env[${JSON.stringify(Resources.piToolsTokenVariable)}];`,
+    `  delete process.env[${JSON.stringify(Resources.piToolsUrlVariable)}];`,
+    `  delete process.env[${JSON.stringify(Resources.piToolsTokenVariable)}];`,
     "  if (toolsUrl)",
     `    register(${JSON.stringify(ProtocolResources.mcpServerName)}, { url: toolsUrl, exposure: ${JSON.stringify(Resources.piDirectExposure)},`,
-    `      headers: { ${JSON.stringify(ProtocolResources.authorizationHeaderName)}: "Bearer " + process.env[${JSON.stringify(Resources.piToolsTokenVariable)}] } });`,
+    `      headers: { ${JSON.stringify(ProtocolResources.authorizationHeaderName)}: "Bearer " + toolsToken } });`,
     `  const shared = process.env[${JSON.stringify(Resources.piSharedServersVariable)}];`,
     "  if (shared)",
     "    for (const [name, config] of Object.entries(JSON.parse(shared)))",
@@ -407,6 +410,7 @@ export class Resources {
   public static readonly acpCloseCapabilityField: string = "close";
   public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";
   public static readonly profileMarker: string = ".teamrun-managed-profile";
+  public static readonly providerLaunchFolderName: string = "teamrun-launch";
   public static readonly profileDirectoryParameter: string = "profileDirectory";
   public static readonly acpModelsField: string = "models";
   public static readonly acpStopReasonField: string = "stopReason";
@@ -855,7 +859,6 @@ export class Resources {
   public static readonly savedSecretsStdioOnlyShort: string = "saved secrets reach its stdio servers only";
   public static readonly savedSecretsFromEnvironmentOnlyShort: string = "reads values only from its environment";
   public static readonly sharedMcpUnconfirmedShort: string = "not confirmed yet";
-  public static readonly antigravityExcludedEnvironment: RegExp = /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)|^(?:GEMINI|GOOGLE|GCLOUD|CLOUDSDK|AGY|ANTIGRAVITY)_|^(?:BROWSER|PYTHONUNBUFFERED|ELECTRON_RUN_AS_NODE|TEMP|TMP|TMPDIR)$/i;
   public static readonly antigravityDownloadOrigin: string = "https://dl.google.com/";
   public static readonly antigravityDownloadPath: string = "/agy-extensions/releases/";
   public static readonly antigravityNoRelease: string = "Antigravity's ACP server has no build for this computer.";
@@ -1053,6 +1056,8 @@ export class Resources {
   public static readonly acpRegistryLengthHeader: string = "content-length";
   public static readonly generalAcpExcludedEnvironment: RegExp =
     /(?:KEY|TOKEN|SECRET|PASS|_PWD|CREDENTIAL|AUTH|COOKIE|JWT|BEARER)|^(?:ANTHROPIC|OPENAI|OPENROUTER|GROQ|DEEPSEEK|MISTRAL|XAI|GROK|GEMINI|GOOGLE|GCLOUD|CLOUDSDK|VERTEX|AWS|AZURE|CODEX|CLAUDE|COPILOT|GITHUB|GH|CURSOR|OPENCODE|ANTIGRAVITY|AGY|HF|HUGGINGFACE|TOGETHER|FIREWORKS|CEREBRAS|ZHIPU|MOONSHOT|CLOUDFLARE|VERCEL|AI_GATEWAY|FX|GIT_CONFIG|GIT_ASKPASS|SSH_ASKPASS)(?:_|$)/i;
+  public static readonly antigravityExcludedEnvironment: RegExp =
+    new RegExp(`${Resources.generalAcpExcludedEnvironment.source}|^(?:BROWSER|PYTHONUNBUFFERED|ELECTRON_RUN_AS_NODE|TEMP|TMP|TMPDIR)$`, "i");
   public static readonly acpRegistryVariablePattern: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/u;
   public static readonly localAcpKindPrefix: string = "local-";
   public static readonly geminiCliMetaField: string = "gemini-cli";
@@ -1367,6 +1372,24 @@ export class Resources {
   public static readonly enabledValue: string = "1";
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
+  public static readonly claudeSettingsArgument: string = "--settings";
+  public static readonly claudeKeyTokenBytes: number = 32;
+  public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
+  public static readonly claudeKeyTokenFile: string = "token";
+  public static readonly claudeKeyProcessFolderPrefix: string = "teamrun-keys-";
+  public static readonly claudeKeyPath: string = "/";
+  public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
+  public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+  public static readonly claudeKeyPrinterFailedExit: number = 1;
+  public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
+  public static readonly newFileFlag: string = "wx";
+  public static readonly ownerOnlyFileMode: number = 0o600;
+  public static readonly ownerOnlyFolderMode: number = 0o700;
+  public static readonly loopbackAddress: string = "127.0.0.1";
+  public static readonly requestEvent: string = "request";
+  public static readonly getMethod: string = "GET";
+  public static readonly okStatus: number = 200;
+  public static readonly notFoundStatus: number = 404;
   public static readonly claudeCredentialVariablePattern: RegExp = /^(CLAUDE_|CLAUDEPID$|CLAUDECODE$|ANTHROPIC_)/i;
   public static readonly claudeSettingVariables: ReadonlySet<string> = new Set([
     "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
@@ -2355,6 +2378,8 @@ export class Resources {
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
+  public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
+  public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
   public static readonly terminalShellNameKey: string = "shell_name";
   public static readonly terminalStatusKey: string = "status";
@@ -2474,6 +2499,7 @@ export class Resources {
   public static readonly claudeAutoCompactWindowVariable: string = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
   public static readonly claudeBaseUrlVariable: string = "ANTHROPIC_BASE_URL";
   public static readonly claudeAuthTokenVariable: string = "ANTHROPIC_AUTH_TOKEN";
+  public static readonly claudeApiKeyVariable: string = "ANTHROPIC_API_KEY";
   public static readonly claudeKeylessServerToken: string = "local";
   public static readonly claudeMaxContextTokensVariable: string = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
   public static readonly claudeServerModelVariables: readonly string[] = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
@@ -3405,6 +3431,22 @@ export class Resources {
 
   public static formatAcpHttpServerUnsupported(provider: string, server: string): string {
     return `${provider} takes no HTTP MCP servers, so TeamRun can't pass it the shared server ${server}.`;
+  }
+
+  public static formatLoopbackHost(port: number): string {
+    return `${Resources.loopbackAddress}:${port}`;
+  }
+
+  public static formatPosixKeyCommand(program: string, script: string, port: number, tokenFile: string): string {
+    return `ELECTRON_RUN_AS_NODE=1 ${Resources.quotePosix(program)} ${Resources.quotePosix(script)} ${port} ${Resources.quotePosix(tokenFile)}`;
+  }
+
+  private static quotePosix(value: string): string {
+    return `'${value.replaceAll("'", "'\\''")}'`;
+  }
+
+  public static formatWindowsKeyCommand(program: string, script: string, port: number, tokenFile: string): string {
+    return `set ELECTRON_RUN_AS_NODE=1&& "${program}" "${script}" ${port} "${tokenFile}"`;
   }
 
   public static formatBearerValue(token: string): string {

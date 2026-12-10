@@ -33,6 +33,10 @@ import {
   SharedMcpSecretSetParams,
   AcpAgentIdParams,
   AcpLocalCommandAddParams,
+  ApiKeyCreateParams,
+  ApiKeyIdParams,
+  ApiKeyRenameParams,
+  ProviderApiKeySetParams,
   SharedMcpTeammateSetParams,
   ComputerUseGrantIdParams,
   DepartmentCreateParams,
@@ -83,7 +87,7 @@ import {
   DetailKind,
   Event,
   EventName,
-  LinkedPaths,
+  LinkedFolderListParams,
   MessageContentReadParams,
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
@@ -132,6 +136,7 @@ import type { IReadingPositionsService } from "../../interfaces/i-reading-positi
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IAcpAgentsService } from "../../interfaces/i-acp-agents.service.js";
+import type { IApiKeysService } from "../../interfaces/i-api-keys.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
@@ -149,7 +154,7 @@ export class RequestDispatcher {
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
     MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
-    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete
+    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
   ]);
   private readonly events: IEventSink | null;
   private readonly kinds: IProviderKindsService;
@@ -171,6 +176,7 @@ export class RequestDispatcher {
   private readonly organization: IOrganizationService | null;
   private readonly computerUseGrants: IComputerUseGrantsService | null;
   private readonly log: ILog | null;
+  private readonly apiKeys: IApiKeysService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -192,8 +198,10 @@ export class RequestDispatcher {
     computerUseGrants: IComputerUseGrantsService | null = null,
     acpAgents: IAcpAgentsService | null = null,
     organization: IOrganizationService | null = null,
-    log: ILog | null = null) {
+    log: ILog | null = null,
+    apiKeys: IApiKeysService | null = null) {
     this.log = log;
+    this.apiKeys = apiKeys;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -324,6 +332,17 @@ export class RequestDispatcher {
       case MethodName.AcpAgentRemove:
         await RequestDispatcher.require(this.acpAgents, method).removeAsync(AcpAgentIdParams.fromJson(payload));
         return null;
+      case MethodName.ApiKeyList:
+        return (await RequestDispatcher.require(this.apiKeys, method).listAsync()).map(t => t.toJson());
+      case MethodName.ApiKeyCreate:
+        return (await RequestDispatcher.require(this.apiKeys, method).createAsync(ApiKeyCreateParams.fromJson(payload))).toJson();
+      case MethodName.ApiKeyRename:
+        return (await RequestDispatcher.require(this.apiKeys, method).renameAsync(ApiKeyRenameParams.fromJson(payload))).toJson();
+      case MethodName.ApiKeyRemove:
+        await RequestDispatcher.require(this.apiKeys, method).removeAsync(ApiKeyIdParams.fromJson(payload));
+        return null;
+      case MethodName.ProviderApiKeySet:
+        return (await RequestDispatcher.require(this.apiKeys, method).setProviderKeyAsync(ProviderApiKeySetParams.fromJson(payload))).toJson();
       case MethodName.ComputerUseGrantList:
         return (await RequestDispatcher.require(this.computerUseGrants, method).listAsync(signal)).map(t => t.toJson());
       case MethodName.ComputerUseGrantRevoke:
@@ -378,7 +397,7 @@ export class RequestDispatcher {
       case MethodName.AttachmentExists:
         return await this.engine.hasAttachmentAsync(AttachmentReadParams.fromJson(payload));
       case MethodName.LinkedFolderList:
-        return (await this.engine.listLinkedFolders(LinkedPaths.fromJson(payload))).toJson();
+        return (await this.engine.listLinkedFolders(LinkedFolderListParams.fromJson(payload))).toJson();
       case MethodName.WrittenImageRead:
         return (await this.engine.readWrittenImageAsync(WrittenImageReadParams.fromJson(payload))).toJson();
       case MethodName.WrittenImageShare:

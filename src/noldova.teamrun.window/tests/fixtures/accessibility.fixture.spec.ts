@@ -161,7 +161,8 @@ describe("AccessibilityFixture", () => {
       <div class="tools"><button class="ringed">Ringed</button><button class="bare">Bare</button></div>
       <div style="opacity: 0"><button class="never">Never</button></div>`);
 
-    expect(await AccessibilityFixture.unringedAsync(root)).toEqual(["button.bare \"Bare\"", "button.never \"Never\" [hidden while focused: div \"Never\" at opacity 0]"]);
+    expect(await AccessibilityFixture.unringedAsync(root))
+      .toEqual(["button.bare \"Bare\"", "button.never \"Never\" [hidden while focused: div \"Never\" at opacity 0]"]);
   });
 
   it("ring-checks a control whose group shows a frame after it takes focus, with no fade to wait for, once it shows", async () => {
@@ -233,7 +234,8 @@ describe("AccessibilityFixture", () => {
       <div role="tooltip" class="ruled" style="border: 0; border-top: 1px solid">Ruled</div>
       <nol-dialog class="plain" style="display: block; border: 0">Plain</nol-dialog>`);
 
-    expect([AccessibilityFixture.borderless(root), AccessibilityFixture.popups(root)]).toEqual([["div.bare \"BareLoose\"", "div.loose \"Loose\"", "div.hanging \"Hanging\"", "div.ruled \"Ruled\"", "nol-dialog.plain \"Plain\""], 9]);
+    expect([AccessibilityFixture.borderless(root), AccessibilityFixture.popups(root)])
+      .toEqual([["div.bare \"BareLoose\"", "div.loose \"Loose\"", "div.hanging \"Hanging\"", "div.ruled \"Ruled\"", "nol-dialog.plain \"Plain\""], 9]);
   });
 
   it("finds a selected, current, pressed or checked control that looks like its plain neighbour, or differs from it only by a child more, but not one that looks different or shows a mark its neighbour hides", () => {
@@ -259,7 +261,8 @@ describe("AccessibilityFixture", () => {
     const reached = await AccessibilityFixture.expectKeyboardAsync(root);
     root.insertAdjacentHTML("beforeend", "<button class=\"bare\">Bare</button><button class=\"skipped\" tabindex=\"-1\">Skipped</button>");
 
-    await expect(AccessibilityFixture.expectKeyboardAsync(root)).rejects.toThrow(JSON.stringify({ unringed: ["button.bare \"Bare\""], untabbed: ["button.skipped \"Skipped\""] }));
+    await expect(AccessibilityFixture.expectKeyboardAsync(root))
+      .rejects.toThrow(JSON.stringify({ unringed: ["button.bare \"Bare\""], untabbed: ["button.skipped \"Skipped\""] }));
     expect(reached).toBe(3);
   });
 

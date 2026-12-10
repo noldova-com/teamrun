@@ -270,7 +270,8 @@ describe("OrganizationViewComponent", () => {
       sample.departments, sample.placements).toJson());
 
     await Wait.until(() => expect(context.updates).toHaveLength(2));
-    expect([unread, other, context.updates]).toEqual([0, 1, [new UpdatedDocument(Resources.organizationDocumentName, "my-organization", { title: "My organization" }),
+    expect([unread, other, context.updates])
+      .toEqual([0, 1, [new UpdatedDocument(Resources.organizationDocumentName, "my-organization", { title: "My organization" }),
       new UpdatedDocument(Resources.organizationDocumentName, "my-organization", { title: "Studio" })]]);
   });
 
@@ -460,7 +461,8 @@ describe("OrganizationViewComponent", () => {
 
     await Wait.until(() => expect([shows("Alice"), shows("Bob")]).toEqual([["Idle", "40%", "gpt-5 · high"], ["Idle", "40%"]]));
     expect([one(".usage", card("Alice")).getAttribute("role"), one(".usage", card("Alice")).getAttribute("aria-valuenow")]).toEqual(["meter", "0.4"]);
-    expect(saves[1]).toEqual(expect.objectContaining({ cardsShow: { Status: true, Now: true, Usage: true, Last: false, Model: true, Git: false, PullRequests: false, Documents: false,
+    expect(saves[1])
+      .toEqual(expect.objectContaining({ cardsShow: { Status: true, Now: true, Usage: true, Last: false, Model: true, Git: false, PullRequests: false, Documents: false,
       Artifacts: false } }));
   });
 
@@ -750,7 +752,8 @@ describe("OrganizationViewComponent", () => {
         const box = one(`[data-flow-node=${key}]`).getBoundingClientRect();
         return new DOMRect((box.left - area.left) / scale, (box.top - area.top) / scale, box.width / scale, box.height / scale);
       };
-      const paths = all(".nol-teamrun-flow-overlay path").map(t => (t.getAttribute("d") ?? "").split(/[ML]/u).map(u => u.trim()).filter(u => !String.isNullOrEmpty(u))
+      const paths = all(".nol-teamrun-flow-overlay path")
+        .map(t => (t.getAttribute("d") ?? "").split(/[ML]/u).map(u => u.trim()).filter(u => !String.isNullOrEmpty(u))
         .map(u => u.split(" ").map(Number)));
       const lead = local("alice");
       const fromLead = paths.slice(0, 3).map((t, i) => {
@@ -1013,7 +1016,8 @@ describe("OrganizationViewComponent", () => {
         AppearanceFixture.expectPixels(narrowMessages.bottom, narrowBody.bottom);
         AppearanceFixture.expectPixels(narrowMessages.left, narrowChart.left);
         AppearanceFixture.expectPixels(narrowMessages.width, narrowChart.width);
-        expect([getComputedStyle(body).overflowY, getComputedStyle(messages).borderLeftWidth, getComputedStyle(messages).borderTopWidth]).toEqual(["auto", "0px", "1px"]);
+        expect([getComputedStyle(body).overflowY, getComputedStyle(messages).borderLeftWidth, getComputedStyle(messages).borderTopWidth])
+          .toEqual(["auto", "0px", "1px"]);
         expect([body.scrollHeight === body.clientHeight, narrowChart.height < 32 * rem + 0.5]).toEqual([true, true]);
       });
     });
@@ -1202,10 +1206,10 @@ describe("OrganizationViewComponent", () => {
       await answerAsync(".nol-teamrun-confirm");
 
       await Wait.until(() => expect(asked).toHaveLength(1));
-      expect([label, nested, cancelled, underTeammate, top, asked]).toEqual(["deleteDelete Department",
-        ["Delete Department", "Delete UI? Its units and members move to Design.", "Delete"], 0,
-        ["Delete Department", "Delete Lab? Its units and members move to Offline.", "Delete"],
-        ["Delete Department", "Delete Build? Its units move up to report to you, and its members leave every unit.", "Delete"],
+      expect([label, nested, cancelled, underTeammate, top, asked]).toEqual(["deleteDelete Build",
+        ["Delete UI", "Delete UI? Its units and members move to Design.", "Delete"], 0,
+        ["Delete Lab", "Delete Lab? Its units and members move to Offline.", "Delete"],
+        ["Delete Build", "Delete Build? Its units move up to report to you, and its members leave every unit.", "Delete"],
         [new RecordedRequest(MethodName.DepartmentDelete, { organizationId: "my-organization", departmentId: "build" })]]);
     });
 
@@ -1250,7 +1254,8 @@ describe("OrganizationViewComponent", () => {
       await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("false"));
 
       expect([before, asking[1], reports()]).toEqual([[], "Move Bob out of Design? Bob will report to you.", ["Bob"]]);
-      expect(asked).toEqual([new RecordedRequest(MethodName.DepartmentMemberSet, { organizationId: "my-organization", teammateId: "bob", departmentId: null })]);
+      expect(asked)
+        .toEqual([new RecordedRequest(MethodName.DepartmentMemberSet, { organizationId: "my-organization", teammateId: "bob", departmentId: null })]);
     });
 
     it("takes a unit member, a unit leader, a teammate with reports and a direct report out of the organization from their cards once you confirm, saying where the reports go", async () => {
@@ -1383,7 +1388,8 @@ describe("OrganizationViewComponent", () => {
       await addClosedAsync();
 
       await Wait.until(() => expect(asked).toHaveLength(1));
-      expect([offered, shown, asked]).toEqual([["Choose a teammate", "Alice", "Bob", "Code Reviewer", "Offline", "New teammate…"], ["Add teammate", "Choose a teammate", true],
+      expect([offered, shown, asked])
+        .toEqual([["Choose a teammate", "Alice", "Bob", "Code Reviewer", "Offline", "New teammate…"], ["Add teammate", "Choose a teammate", true],
         [new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "alice", parent: { kind: "Department", id: "build" }, order: Resources.organizationLastOrder })]]);
     });
 
@@ -1658,7 +1664,8 @@ describe("OrganizationViewComponent", () => {
       await makeTypeAsync("Team");
       await Wait.until(() => expect(asked).toHaveLength(1));
 
-      expect([made.length, asked]).toEqual([1, [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "build", typeId: "team" })]]);
+      expect([made.length, asked])
+        .toEqual([1, [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "build", typeId: "team" })]]);
     });
 
     it("lists the organization's types from a Types button shown only while its structure is edited", async () => {
@@ -1736,7 +1743,8 @@ describe("OrganizationViewComponent", () => {
 
       expect([self, accepted, refused, otherData, owner, marked, left, draggable, asked.length - sent]).toEqual([[[false, false, false], [], 0], true,
         ["A teammate or department can't be under itself."], false, null, true, false, null, 0]);
-      expect(asked).toEqual([new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "offline", parent: { kind: "Department", id: "design" }, order: Resources.organizationLastOrder }),
+      expect(asked)
+        .toEqual([new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "offline", parent: { kind: "Department", id: "design" }, order: Resources.organizationLastOrder }),
         new RecordedRequest(MethodName.DepartmentMove, { organizationId: "my-organization", departmentId: "ui", parent: { kind: "Teammate", id: "offline" }, order: Resources.organizationLastOrder }),
         new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "bob", parent: { kind: "Person", id: null }, order: Resources.organizationLastOrder })]);
     });
@@ -2118,7 +2126,8 @@ describe("OrganizationViewComponent", () => {
         await fixture.whenStable();
         const shown = viewport().getBoundingClientRect();
         const rows = all("[data-nol-row]", viewport()).map(t => t.getBoundingClientRect());
-        expect([listShape(), viewport().scrollTop > 0, rows.some(t => t.top <= shown.top), rows.some(t => t.bottom >= shown.bottom)]).toEqual([before, true, true, true]);
+        expect([listShape(), viewport().scrollTop > 0, rows.some(t => t.top <= shown.top), rows.some(t => t.bottom >= shown.bottom)])
+          .toEqual([before, true, true, true]);
       }, { timeout: 5_000 });
       const scrolled = viewport().scrollTop;
       const bottom = viewport().scrollHeight - viewport().clientHeight;

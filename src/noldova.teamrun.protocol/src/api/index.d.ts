@@ -731,9 +731,10 @@ export declare enum MethodName {
    */
   WrittenImageShare = "WrittenImageShare",
   /**
-   * Says which of the given paths a reply links to are folders on this computer; LinkedPaths in, LinkedPaths of the paths that are folders out,
-   * in the order given. A path that isn't absolute, names a network share, or holds a control character is never looked at, and one that
-   * is gone, can't be read, or is a file is left out.
+   * Says which of the given paths a reply links to are folders on this computer; LinkedFolderListParams in, LinkedPaths of the paths that are
+   * folders out, in the order given. A path that isn't absolute, names a network share, or holds a control character is never looked at, and
+   * one that is gone, can't be read, or is a file is left out. Unless the person clicked the link, a path outside the chat's own folder is never
+   * looked at either, and one reached through a symbolic link is left out without following the link.
    */
   LinkedFolderList = "LinkedFolderList",
   /** Saves a chat's unsent draft, replacing the one it holds; DraftSaveParams in, Draft out. */
@@ -1294,6 +1295,16 @@ export declare enum MethodName {
    * `InvalidArgument`.
    */
   SharedMcpSecretSet = "SharedMcpSecretSet",
+  /** Lists the API keys, as `ApiKey`s; never their values. */
+  ApiKeyList = "ApiKeyList",
+  /** Adds an API key the window saved in the secret store, with `ApiKeyCreateParams`; only the main process may call it. */
+  ApiKeyCreate = "ApiKeyCreate",
+  /** Renames an API key, with `ApiKeyRenameParams`. */
+  ApiKeyRename = "ApiKeyRename",
+  /** Removes an API key, with `ApiKeyIdParams`: its value leaves the secret store and the providers using it go back to their own sign-in. */
+  ApiKeyRemove = "ApiKeyRemove",
+  /** Chooses an API key for a provider, or none, with `ProviderApiKeySetParams`. */
+  ProviderApiKeySet = "ProviderApiKeySet",
   /**
    * Starts the OAuth sign-in of a shared HTTP MCP server that signs in: TeamRun finds the server's authorization server from its `401`, registers
    * itself there when it has no client yet, and answers the address the person opens in the browser, with PKCE and a one-use local redirect, or no address
@@ -1445,6 +1456,8 @@ export declare enum EventName {
 
   /** The list of kinds changed: an ACP agent or a local ACP command was added or removed. */
   ProviderKindsChanged = "ProviderKindsChanged",
+  /** The API keys were added, renamed or removed. */
+  ApiKeysChanged = "ApiKeysChanged",
   /**
    * A provider's sign-in has a page to open in the browser; the window that started the
    * sign-in opens it. Payload: `SignInLinkPayload`.
@@ -2351,6 +2364,10 @@ export declare class Resources {
    */
   public static readonly pathsField: string;
   /**
+   * The clickedField protocol value.
+   */
+  public static readonly clickedField: string;
+  /**
    * The changesField protocol value.
    */
   public static readonly changesField: string;
@@ -2668,6 +2685,10 @@ export declare class Resources {
    * Name of a kind installation's notice about how TeamRun runs it: `notice`.
    */
   public static readonly noticeField: string;
+  /**
+   * Name of a permission detail's field that marks it shown without its label: `isBare`.
+   */
+  public static readonly isBareField: string;
   /**
    * Name of a provider's label field: `label`.
    */
@@ -3653,6 +3674,18 @@ export declare class Resources {
   public static readonly environmentVariablePattern: RegExp;
   /** A saved secret's reference in Noldova Desktop's secret store: `teamrun.mcpSecret` and 32 lowercase hexadecimal digits. */
   public static readonly sharedMcpSecretReferencePattern: RegExp;
+  /** An API key's reference in Noldova Desktop's secret store: `teamrun.apiKey` and 32 lowercase hexadecimal digits. */
+  public static readonly apiKeyReferencePattern: RegExp;
+  /** Why an API key's reference was refused. */
+  public static readonly invalidApiKeyReference: string;
+  /** Why an API key's vendor was refused. */
+  public static readonly invalidApiKeyVendor: string;
+  /** Name of an API key's vendor field: `vendor`. */
+  public static readonly vendorField: string;
+  /** Name of the field naming an API key: `apiKeyId`. */
+  public static readonly apiKeyIdField: string;
+  /** Name of a provider descriptor's field naming the vendor whose API key its tool takes: `apiKeyVendor`. */
+  public static readonly apiKeyVendorField: string;
   public static readonly sharedMcpSignInReferencePattern: RegExp;
   public static readonly aboutField: string;
   public static readonly notCheckedField: string;
@@ -4621,19 +4654,24 @@ export declare class PermissionDetail {
    * The value; `null` exactly when the detail is a secret, whose value is never kept.
    */
   public readonly value: string | null;
+  /**
+   * Whether the window shows the value without its label, as the module that asked marked it; a secret still shows its label.
+   */
+  public readonly isBare: boolean;
 
   /**
    * Initializes the detail.
    * @param label The label; must not be blank.
    * @param kind How the window shows it.
    * @param value The value; `null` exactly for a secret.
+   * @param isBare Whether the window shows the value without its label; `false` by default.
    * @throws ArgumentException when the label is blank, a secret has a value, or another detail has none.
    */
-  public constructor(label: string, kind: PermissionDetailKind, value: string | null);
+  public constructor(label: string, kind: PermissionDetailKind, value: string | null, isBare?: boolean);
 
   /**
    * Reads a detail from untrusted JSON.
-   * @param value The untrusted value, expected to carry `label`, `kind`, and `value`.
+   * @param value The untrusted value, expected to carry `label`, `kind`, and `value`, and `isBare` when true; a value without `isBare` isn't bare.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The detail.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -4642,7 +4680,7 @@ export declare class PermissionDetail {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `label`, `kind`, and `value`.
+   * @returns The object with `label`, `kind`, and `value`, and `isBare` only when true.
    */
   public toJson(): JsonObject;
 }
@@ -6507,6 +6545,12 @@ export declare class Provider {
   public get sendsUnencrypted(): boolean;
 
   /**
+   * The id of the `ApiKey` the provider runs on, passed only to its own processes, or `null` for its own sign-in; a provider stored before the field
+   * existed has none.
+   */
+  public readonly apiKeyId: string | null;
+
+  /**
    * Initializes the provider.
    * @param id Unique identifier.
    * @param kind Id of the registered kind; must not be blank.
@@ -6522,9 +6566,10 @@ export declare class Provider {
    * @param enabled `true` while the provider may start replies; `true` by default.
    * @param ownMcpServers Whether the provider's own MCP servers reach its sessions; `false` by default.
    * @param binaryPath Absolute path of the server the person chose, or `null`, the default, for none.
+   * @param apiKeyId The id of the API key the provider runs on, or `null`, the default, for its own sign-in.
    * @param serverAddress Address of the model server the person chose, or `null`, the default, for none.
    * @throws ArgumentException when the id, provider, label, profile directory, or creation timestamp
-   * is blank, or a given `binaryPath` or `serverAddress` is blank.
+   * is blank, or a given `binaryPath`, `apiKeyId` or `serverAddress` is blank.
    */
   public constructor(
     id: string,
@@ -6540,14 +6585,15 @@ export declare class Provider {
     enabled?: boolean,
     ownMcpServers?: boolean,
     binaryPath?: string | null,
+    apiKeyId?: string | null,
     serverAddress?: string | null);
 
   /**
    * Reads a provider from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `kind`, `label`, `profileDir`,
    * `authStatus`, the nullable `identity`, `harnessVersion`, `lastCheckedAt`, and `lastError`,
-   * `createdAt`, and optionally `enabled` (`true` when absent), `ownMcpServers` (`false` when absent) and the nullable `binaryPath`
-   * and `serverAddress` (each `null` when absent).
+   * `createdAt`, and optionally `enabled` (`true` when absent), `ownMcpServers` (`false` when absent) and the nullable `binaryPath`,
+   * `apiKeyId` and `serverAddress` (each `null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The provider.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -6591,6 +6637,14 @@ export declare class Provider {
    * @throws ArgumentException when a given `binaryPath` is blank.
    */
   public withBinaryPath(binaryPath: string | null): Provider;
+
+  /**
+   * Returns a copy that runs on another API key, or on its own sign-in; another key clears the last check, which was of the sign-in it ran on before.
+   * @param apiKeyId The id of the chosen API key, or `null` for none.
+   * @returns This provider when the key is the same; otherwise the copy.
+   * @throws ArgumentException when a given `apiKeyId` is blank.
+   */
+  public withApiKey(apiKeyId: string | null): Provider;
 
   /**
    * Returns a copy whose chats go to another model server; a new address clears the last check, which was of the server before.
@@ -6814,6 +6868,11 @@ export declare class ProviderKind {
   public readonly takesServerAddress: boolean;
 
   /**
+   * The vendor whose API key the kind's tool can run on, such as `Anthropic` for Claude, or `null` when it takes none.
+   */
+  public readonly apiKeyVendor: ApiKeyVendor | null;
+
+  /**
    * Initializes a provider descriptor.
    * @param id The registered id, such as `codex`.
    * @param displayName The name shown to the user.
@@ -6839,8 +6898,10 @@ export declare class ProviderKind {
    * @param reportsLimits Whether TeamRun reads the kind's usage limits; `false` by default.
    * @param carriesSessions Whether a session of the kind goes on under another of its accounts; `true` by default, until a check says otherwise.
    * @param sessionsChecked Whether `carriesSessions` was checked rather than assumed; `false` by default.
+   * @param apiKeyVendor The vendor whose API key the kind's tool can run on; `null` by default.
    * @param takesServerAddress Whether a provider of the kind can name a model server by its address; `false` by default.
-   * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank.
+   * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
+   * `apiKeyVendor` isn't an `ApiKeyVendor`.
    */
   public constructor(
     id: string,
@@ -6861,6 +6922,7 @@ export declare class ProviderKind {
     reportsLimits?: boolean,
     carriesSessions?: boolean,
     sessionsChecked?: boolean,
+    apiKeyVendor?: ApiKeyVendor | null,
     takesServerAddress?: boolean);
 
   /**
@@ -6903,7 +6965,8 @@ export declare class ProviderKind {
    * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `sessionsChecked` and
    * `takesServerAddress` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
-   * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount` and the `abilities` object (each `null` when absent).
+   * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
+   * and `apiKeyVendor` (each `null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The provider descriptor.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -6915,9 +6978,98 @@ export declare class ProviderKind {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
-   * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`
-   * and `takesServerAddress`.
+   * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`,
+   * `apiKeyVendor` and `takesServerAddress`.
    */
+  public toJson(): JsonObject;
+}
+
+/** A vendor whose API keys TeamRun keeps. */
+export declare enum ApiKeyVendor {
+  /** Anthropic, whose keys Claude Code takes. */
+  Anthropic = "Anthropic",
+  /** OpenAI. */
+  OpenAI = "OpenAI",
+  /** Google. */
+  Google = "Google"
+}
+
+/**
+ * An API key TeamRun keeps: its name and vendor. Its value stays in Noldova Desktop's secret store and leaves the runtime only in the environment of
+ * the processes of a provider that runs on it.
+ */
+export declare class ApiKey {
+  /** The key's id. */
+  public readonly id: string;
+  /** Its vendor. */
+  public readonly vendor: ApiKeyVendor;
+  /** The name the person gave it. */
+  public readonly label: string;
+  /** When it was added. */
+  public readonly createdAt: string;
+  /** When it was last renamed, or added. */
+  public readonly updatedAt: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank id, label or time, or a vendor that isn't an `ApiKeyVendor`. */
+  public constructor(id: string, vendor: ApiKeyVendor, label: string, createdAt: string, updatedAt: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKey;
+  /** Returns the wire representation, with `id`, `vendor`, `label`, `createdAt` and `updatedAt`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ApiKeyCreate`: the key's vendor, its name, and the reference the window saved its value under. */
+export declare class ApiKeyCreateParams {
+  /** The key's vendor. */
+  public readonly vendor: ApiKeyVendor;
+  /** Its name. */
+  public readonly label: string;
+  /** Where its value is in the secret store, matching `Resources.apiKeyReferencePattern`. */
+  public readonly reference: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for an unknown vendor, a blank label or a reference of another form. */
+  public constructor(vendor: ApiKeyVendor, label: string, reference: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKeyCreateParams;
+  /** Returns the wire representation, with `vendor`, `label` and `reference`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ApiKeyRename`: the key and its new name. */
+export declare class ApiKeyRenameParams {
+  /** The key's id. */
+  public readonly apiKeyId: string;
+  /** Its new name. */
+  public readonly label: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank key or label. */
+  public constructor(apiKeyId: string, label: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKeyRenameParams;
+  /** Returns the wire representation, with `apiKeyId` and `label`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ApiKeyRemove`: the key. */
+export declare class ApiKeyIdParams {
+  /** The key's id. */
+  public readonly apiKeyId: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank key. */
+  public constructor(apiKeyId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKeyIdParams;
+  /** Returns the wire representation, with `apiKeyId`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ProviderApiKeySet`: the provider and the key it runs on, or `null` for its own sign-in. */
+export declare class ProviderApiKeySetParams {
+  /** The provider's id. */
+  public readonly providerId: string;
+  /** The key's id, or `null`. */
+  public readonly apiKeyId: string | null;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank provider or a blank given key. */
+  public constructor(providerId: string, apiKeyId: string | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ProviderApiKeySetParams;
+  /** Returns the wire representation, with `providerId` and `apiKeyId`. */
   public toJson(): JsonObject;
 }
 
@@ -7804,6 +7956,26 @@ export declare class DraftSaveParams {
   public toJson(): JsonObject;
 }
 
+/** The paths a chat's reply links to, to learn which are folders, and whether the person clicked the link. */
+export declare class LinkedFolderListParams {
+  /** The chat's id. */
+  public readonly chatId: string;
+  /** Paths a reply links to, as the window resolved them. */
+  public readonly paths: readonly string[];
+  /** Whether the person clicked the link; otherwise only paths in the chat's own folder are looked at, without following symbolic links. */
+  public readonly clicked: boolean;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the id or a path is blank.
+   */
+  public constructor(chatId: string, paths: readonly string[], clicked: boolean);
+
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): LinkedFolderListParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 /**
  * Names one image file a reply wrote in its chat's project, to read back.
  */
@@ -8339,6 +8511,125 @@ export declare class PageListRequest {
 }
 
 /**
+ * Where one artboard stands on a canvas's stage, in the stage's CSS pixels: the box of its title and its frame, so the window can fit
+ * the artboard to its view.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire and storage shape.
+ */
+export declare class CanvasFrame {
+  /**
+   * The artboard's id, as the canvas's manifest lists it.
+   */
+  public readonly artboardId: string;
+  /**
+   * The artboard's title.
+   */
+  public readonly title: string;
+  /**
+   * The id of the artboard's figure on the stage: the stage's address with it as its fragment scrolls the artboard into view.
+   */
+  public readonly anchor: string;
+  /**
+   * The box's left edge on the stage.
+   */
+  public readonly x: number;
+  /**
+   * The box's top edge on the stage.
+   */
+  public readonly y: number;
+  /**
+   * The box's width.
+   */
+  public readonly width: number;
+  /**
+   * The box's height, its title's included.
+   */
+  public readonly height: number;
+  /**
+   * Initializes the frame.
+   * @throws ArgumentException when the artboard id, the title or the anchor is blank.
+   * @throws ArgumentOutOfRangeException when a place isn't finite, or the width or the height isn't positive.
+   */
+  public constructor(artboardId: string, title: string, anchor: string, x: number, y: number, width: number, height: number);
+
+  /**
+   * Decodes the frame.
+   * @param value Object with artboardId, title, anchor, x, y, width and height.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The frame.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): CanvasFrame;
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with every field.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What the window needs to show a canvas: the canvas, its kept versions newest first, the version to show, the address that loads
+ * its stage from the runtime's page server, and the stage's size and artboards' frames.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire and storage shape.
+ */
+export declare class CanvasView {
+  /**
+   * The canvas, a `Page` of the `Canvas` kind.
+   */
+  public readonly page: Page;
+  /**
+   * The canvas's kept versions, newest first.
+   */
+  public readonly versions: readonly PageVersion[];
+  /**
+   * The version the address loads, one of the kept versions.
+   */
+  public readonly version: number;
+  /**
+   * The page server's address for this canvas's stage at this version, with the canvas's key.
+   */
+  public readonly address: string;
+  /**
+   * The stage's width, in its CSS pixels.
+   */
+  public readonly width: number;
+  /**
+   * The stage's height, in its CSS pixels.
+   */
+  public readonly height: number;
+  /**
+   * The frames of the artboards the stage shows, in the order it shows them; empty for a stage with none.
+   */
+  public readonly frames: readonly CanvasFrame[];
+  /**
+   * Initializes the view.
+   * @throws ArgumentException when the page isn't a canvas or the address is blank.
+   * @throws ArgumentOutOfRangeException when the version isn't one of the kept versions, or the width or the height isn't positive.
+   */
+  public constructor(page: Page, versions: readonly PageVersion[], version: number, address: string, width: number, height: number,
+    frames: readonly CanvasFrame[]);
+
+  /**
+   * Decodes the view.
+   * @param value Object with page, versions, version, address, width, height and frames.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The view.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): CanvasView;
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with every field, the page, versions and frames as objects.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The methods Pages' runtime serves its window, each taking a `PageRequest` but `PageList`, which takes a `PageListRequest`, and
  * `PageEditedList`, which takes a `PageEditedListRequest`; values
  * match the member names, and the qualified name starts lowercase, as `teamrun.pageOpen`.
@@ -8364,7 +8655,11 @@ export declare enum PageMethodName {
    * Answers, across chats, the pages and canvases whose latest version the teammate wrote, the most recently changed first, at most 20, as an
    * array of `Page`; a canvas's artboards are left out, as its own.
    */
-  PageEditedList = "PageEditedList"
+  PageEditedList = "PageEditedList",
+  /**
+   * Answers the `CanvasView` of the canvas version asked for, or the current one, after giving the canvas's views the origins they may load.
+   */
+  CanvasOpen = "CanvasOpen"
 }
 
 /**
@@ -13607,6 +13902,13 @@ export declare class Organization {
    * @returns Its node type, or null when no department has that id.
    */
   public typeOf(departmentId: string): NodeType | null;
+  /**
+   * Gives a department's node type, which every department of the organization has.
+   * @param department The department.
+   * @returns Its node type.
+   * @throws {ArgumentException} When the organization has no node type of the department's type, as for a department from another organization.
+   */
+  public typeOfUnit(department: Department): NodeType;
   /**
    * Returns the departments directly under a parent, in their order.
    * @param parent The parent.

@@ -20,6 +20,7 @@ import {
   ProviderKindParams,
   ProviderTool
 } from "@noldova/teamrun.protocol";
+import { By } from "@angular/platform-browser";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -40,7 +41,7 @@ describe("ProviderAddComponent", () => {
   const droid = new ProviderKind("droid", "Droid", true, false);
   const singleCodex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, oneAccount);
   const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-    false, false, true, false, true);
+    false, false, true, false, null, true);
   const notInstalled = new ProviderKindInstallation("claude", ProviderKindInstallState.NotInstalled);
   const unavailable = new ProviderKindInstallation("antigravity", ProviderKindInstallState.Unavailable, unzip, 0, 0, null, null, true, "unzip");
   let part: ProviderAddPart;
@@ -104,14 +105,15 @@ describe("ProviderAddComponent", () => {
     part.save.click();
     await Wait.until(() => expect(part.closed).toBe(1));
 
-    expect(ProviderCreateParams.fromJson(part.context.parametersOf(MethodName.ProviderCreate))).toMatchObject({ kind: "codex", label: "Laptop", profileDir: "D:\\mine" });
+    expect(ProviderCreateParams.fromJson(part.context.parametersOf(MethodName.ProviderCreate)))
+      .toMatchObject({ kind: "codex", label: "Laptop", profileDir: "D:\\mine" });
   });
 
   it("gives Claude Code and Codex a server address hint of their own, which says their sign-in is used without an address", async () => {
     const servedClaude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, null, false, false,
-      undefined, null, false, true, true, false, true);
+      undefined, null, false, true, true, false, null, true);
     const servedCodex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
-      false, true, true, true, true);
+      false, true, true, true, null, true);
     part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [servedCodex.toJson(), servedClaude.toJson()]));
 
     part.card("Claude Code").click();
@@ -130,6 +132,8 @@ describe("ProviderAddComponent", () => {
     expect([address.getAttribute("aria-label"), address.placeholder, address.getAttribute("aria-describedby"),
       part.text(".nol-teamrun-add-server-address-hint")])
       .toEqual([Resources.serverAddressLabel, Resources.serverAddressPlaceholder, "nol-teamrun-add-server-address-hint", Resources.serverAddressHint]);
+    part.fixture.debugElement.query(By.css(".nol-teamrun-add-server-address")).triggerEventHandler("input", { target: document.createElement("div") });
+    expect(address.value).toBe("");
 
     part.typeAddress("127.0.0.1:11434");
     await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-message")).toBe(Resources.serverAddressRefusal));
@@ -264,7 +268,8 @@ describe("ProviderAddComponent", () => {
     await Wait.until(() => expect([part.context.count(MethodName.ProviderKindInstall), part.save.disabled]).toEqual([1, true]));
 
     expect(ProviderKindParams.fromJson(part.context.parametersOf(MethodName.ProviderKindInstall)).kind).toBe("claude");
-    expect([part.nameField.disabled, part.card("Codex").disabled, part.button(".nol-teamrun-use-folder").disabled, part.created]).toEqual([true, true, true, []]);
+    expect([part.nameField.disabled, part.card("Codex").disabled, part.button(".nol-teamrun-use-folder").disabled, part.created])
+      .toEqual([true, true, true, []]);
     expect(part.box(".nol-teamrun-add-busy").right).toBeLessThanOrEqual(part.save.getBoundingClientRect().left);
     install.resolve(new ProviderKindInstallation("claude", ProviderKindInstallState.Installed, null, 0, 0, "2.1.0").toJson());
     await Wait.until(() => expect(part.closed).toBe(1));
@@ -297,7 +302,8 @@ describe("ProviderAddComponent", () => {
       expect(note.textContent?.trim()).toBe(Resources.formatKindUnavailableNote("unzip"));
       for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
         AppearanceFixture.apply(DefaultTheme.theme, mode);
-        expect([mode, getComputedStyle(note).color === getComputedStyle(PartReads.one(part.card("Codex"), ".nol-teamrun-kind-card-note")).color]).toEqual([mode, false]);
+        expect([mode, getComputedStyle(note).color === getComputedStyle(PartReads.one(part.card("Codex"), ".nol-teamrun-kind-card-note")).color])
+          .toEqual([mode, false]);
       }
       part.card("Antigravity").click();
       await Wait.until(() => expect(part.text(".nol-teamrun-add-step[role=alert] .nol-teamrun-add-step-text")).toBe(Resources.formatUnavailableStep(unzip)));
@@ -396,7 +402,8 @@ describe("ProviderAddComponent", () => {
     part.terminals.endCommand(0, 1);
     await Wait.until(() => expect(part.text(".nol-teamrun-add-error")).toBe(Resources.formatToolInstallFailed("Grok CLI")));
 
-    expect([part.save.disabled, part.text(".nol-teamrun-add-terminal .nol-teamrun-fake-terminal"), part.created, part.closed]).toEqual([false, "terminal-1", [], 0]);
+    expect([part.save.disabled, part.text(".nol-teamrun-add-terminal .nol-teamrun-fake-terminal"), part.created, part.closed])
+      .toEqual([false, "terminal-1", [], 0]);
   });
 
   it("offers Add again with no error and nothing added when a type's install terminal closes before its tool is found", async () => {

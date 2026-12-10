@@ -7,12 +7,13 @@
  */
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import type { ILocalChatListener } from "../../interfaces/i-local-chat-listener.js";
 import { LocalChatAnswer } from "../../models/local-chat-answer.js";
 import type { LocalChatMessage } from "../../models/local-chat-message.js";
 import type { LocalChatTool } from "../../models/local-chat-tool.js";
+import type { LocalEndpoint } from "../../models/local-endpoint.js";
 import { LocalToolCallDraft } from "../../models/local-tool-call-draft.js";
 import { LocalResources } from "./local-resources.js";
 
@@ -24,15 +25,14 @@ export class LocalChatStream {
   private reasoning: string = String.empty;
   private promptTokens: number | null = null;
   private completionTokens: number | null = null;
-  private timings: JsonValue = null;
 
   private constructor(listener: ILocalChatListener, status: number) {
     this.listener = listener;
     this.status = status;
   }
 
-  public static async sendAsync(address: string, model: string, messages: readonly LocalChatMessage[], tools: readonly LocalChatTool[],
-    listener: ILocalChatListener, signal: AbortSignal, thinking: boolean | null = null): Promise<LocalChatAnswer> {
+  public static async sendAsync(endpoint: LocalEndpoint, model: string, messages: readonly LocalChatMessage[], tools: readonly LocalChatTool[],
+    listener: ILocalChatListener, signal: AbortSignal, thinking: boolean): Promise<LocalChatAnswer> {
     const body: JsonObject = {
       [LocalResources.modelField]: model,
       [LocalResources.messagesField]: messages.map(t => t.toJson()),
@@ -41,8 +41,8 @@ export class LocalChatStream {
       ...tools.length === 0 ? {} : { [LocalResources.toolsField]: tools.map(t => t.toJson()) },
       ...LocalChatStream.thinkingOf(model, thinking)
     };
-    const response = await fetch(`${address}${LocalResources.chatPath}`,
-      { method: LocalResources.postMethod, headers: LocalResources.jsonHeaders, body: JSON.stringify(body), signal });
+    const response = await fetch(`${endpoint.address}${LocalResources.chatPath}`,
+      { method: LocalResources.postMethod, headers: endpoint.headers, body: JSON.stringify(body), signal });
     if (!response.ok || Object.isNull(response.body))
       throw new Error(LocalResources.formatAnswered(response.status, (await response.text()).slice(0, LocalResources.answeredLength)));
     const stream = new LocalChatStream(listener, response.status);
@@ -76,8 +76,6 @@ export class LocalChatStream {
       this.promptTokens = LocalChatStream.countOf(usage, LocalResources.promptTokensField, this.promptTokens);
       this.completionTokens = LocalChatStream.countOf(usage, LocalResources.completionTokensField, this.completionTokens);
     }
-    if (event.hasField(LocalResources.timingsField))
-      this.timings = event.readValue(LocalResources.timingsField);
     const choices = event.hasField(LocalResources.choicesField) ? event.readObjectArray(LocalResources.choicesField) : [];
     const [choice] = choices;
     if (Object.isUndefined(choice) || !choice.hasField(LocalResources.deltaField))
@@ -118,7 +116,7 @@ export class LocalChatStream {
 
   private answer(): LocalChatAnswer {
     const calls = this.calls.filter(t => t.name.length > 0).map((t, index) => t.toCall(index));
-    return new LocalChatAnswer(this.content, this.reasoning, calls, this.promptTokens, this.completionTokens, this.timings);
+    return new LocalChatAnswer(this.content, this.reasoning, calls, this.promptTokens, this.completionTokens);
   }
 
   private static textOf(reader: JsonReader, field: string): string {
@@ -135,9 +133,7 @@ export class LocalChatStream {
     return typeof value === "number" ? value : before;
   }
 
-  private static thinkingOf(model: string, thinking: boolean | null): JsonObject {
-    if (Object.isNull(thinking))
-      return {};
+  private static thinkingOf(model: string, thinking: boolean): JsonObject {
     if (LocalResources.effortModels.test(model))
       return { [LocalResources.reasoningEffortField]: thinking ? LocalResources.mediumEffort : LocalResources.lowEffort };
     return { [LocalResources.templateArgumentsField]: { [LocalResources.enableThinkingField]: thinking } };

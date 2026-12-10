@@ -47,7 +47,8 @@ describe("WaitingMessagesComponent", () => {
     expect(list.section).toBeNull();
 
     await list.listAsync("c1", Waiting.waiting("w1", "\n  look again  \nand the docs"), Waiting.waiting("w2", "", MessageDelivery.Steer, [file, file]));
-    expect([list.section?.getAttribute("aria-label"), list.section?.querySelector("h2")?.textContent?.trim()]).toEqual([Resources.waitingMessagesLabel, "Waiting (2)"]);
+    expect([list.section?.getAttribute("aria-label"), list.section?.querySelector("h2")?.textContent?.trim()])
+      .toEqual([Resources.waitingMessagesLabel, "Waiting (2)"]);
     expect(list.partsOf("nol-chip")).toEqual(["Queue", "Steer"]);
     expect(list.partsOf(".nol-teamrun-waiting-text")).toEqual(["look again", "2 files"]);
     expect(list.partsOf(".nol-teamrun-waiting-files")).toEqual([undefined, "2 files"]);

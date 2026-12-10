@@ -6,10 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { JsonObject } from "@noldova/context.json";
+
 import type { ILocalChatServerCall } from "./i-local-chat-server-call.js";
 
 export interface ILocalChatServerAnswer {
   readonly error?: string;
+  readonly events?: readonly JsonObject[];
   readonly reasoning?: string;
   readonly text?: string;
   readonly calls?: readonly ILocalChatServerCall[];

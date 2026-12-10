@@ -32,6 +32,7 @@ import { CommandSource } from "../../models/command-source.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import { Resources } from "../../resources.js";
+import { UsualFolder } from "../usual-folder.js";
 import { AcpEnvironment } from "./acp-environment.js";
 import { AcpUsageReader } from "./acp-usage.reader.js";
 import { GeminiFolderTrust } from "./gemini-folder-trust.js";
@@ -41,7 +42,7 @@ export class GeneralAcpAgent implements IAcpAgent {
   private readonly locate: () => ProcessCommand | null;
   private readonly program: () => string | null;
   private readonly variables: () => Readonly<Record<string, string>>;
-  private readonly homeDirectory: string;
+  private readonly launchDirectory: string;
   private learnedModes: readonly ProviderMode[] = [];
   private learnedDefault: string | null = null;
 
@@ -82,7 +83,8 @@ export class GeneralAcpAgent implements IAcpAgent {
   public readonly launchMode: string | null = null;
 
   public constructor(id: string, displayName: string, command: ProcessCommand | null, variables: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>),
-    environment: NodeJS.ProcessEnv, homeDirectory: string, locate: () => ProcessCommand | null = CommandSource.none, program: () => string | null = () => command?.executable ?? null) {
+    environment: NodeJS.ProcessEnv, launchDirectory: string, locate: () => ProcessCommand | null = CommandSource.none,
+    program: () => string | null = () => command?.executable ?? null) {
     this.descriptor = new ProviderKind(id, displayName, true, true, null, null, true, null, false,
       Resources.formatGeneralAcpSingleAccount(displayName), false, null, ProviderAbilityTable.acpAgent, false, true);
     this.command = command;
@@ -90,7 +92,7 @@ export class GeneralAcpAgent implements IAcpAgent {
     this.program = program;
     this.variables = Object.isFunction(variables) ? variables : () => variables;
     this.baseEnvironment = environment;
-    this.homeDirectory = homeDirectory;
+    this.launchDirectory = launchDirectory;
     this.toolTitle = Resources.formatGeneralAcpToolTitle(displayName);
     this.signInUnavailable = Resources.formatGeneralAcpSignInUnavailable(displayName);
   }
@@ -108,7 +110,8 @@ export class GeneralAcpAgent implements IAcpAgent {
     const command = this.command ?? this.locate();
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.formatGeneralAcpNotFound(this.descriptor.displayName));
-    return new AcpLaunch(command, { ...AcpEnvironment.copy(environment, Resources.generalAcpExcludedEnvironment), ...this.variables() }, workingDirectory ?? this.homeDirectory);
+    return new AcpLaunch(command, { ...AcpEnvironment.copy(environment, Resources.generalAcpExcludedEnvironment), ...this.variables() },
+      UsualFolder.startFolder(workingDirectory, this.launchDirectory));
   }
 
   public readSession(session: JsonReader): void {

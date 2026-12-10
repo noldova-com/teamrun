@@ -30,11 +30,13 @@ import { PagesViewComponent } from "../../src/app/components/pages/pages-view/pa
 import { ChangesViewComponent } from "../../src/app/components/changes-view/changes-view.component";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { AbilitiesPageComponent } from "../../src/app/components/abilities-page/abilities-page.component";
+import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
 import { AbilitySettingsRows } from "../../src/app/services/ability-settings-rows";
 import { ConversationPlaceholderComponent } from "../../src/app/components/conversation-placeholder/conversation-placeholder.component";
 import { ImageDocumentComponent } from "../../src/app/components/image-document/image-document.component";
 import { ComputerUseGrantsViewComponent } from "../../src/app/components/computer-use-grants-view/computer-use-grants-view.component";
 import { OutsideConnectionViewComponent } from "../../src/app/components/outside-connection-view/outside-connection-view.component";
+import { CanvasDocumentComponent } from "../../src/app/components/pages/canvas-document/canvas-document.component";
 import { PageDocumentComponent } from "../../src/app/components/pages/page-document/page-document.component";
 import { McpServersViewComponent } from "../../src/app/components/mcp-servers-view/mcp-servers-view.component";
 import { PlanViewComponent } from "../../src/app/components/plan-view/plan-view.component";
@@ -117,7 +119,8 @@ describe("TeamRun's window part", () => {
       ["teamrun.changes", "Changes", "difference", DockSide.Bottom, 0, 20, true]
     ]);
     expect(context.views.map(t => t.padding)).toEqual(Array.from({ length: 7 }, () => ContentPadding.None));
-    expect(await Promise.all(context.views.map(t => t.loadComponent()))).toEqual([ProjectsViewComponent, BackgroundTasksViewComponent, PagesViewComponent, PlanViewComponent,
+    expect(await Promise.all(context.views.map(t => t.loadComponent())))
+      .toEqual([ProjectsViewComponent, BackgroundTasksViewComponent, PagesViewComponent, PlanViewComponent,
       SubAgentsViewComponent, ActivityViewComponent, ChangesViewComponent]);
   });
 
@@ -216,7 +219,8 @@ describe("TeamRun's window part", () => {
     await OrganizationCatalog.of(context).reload();
 
     const none = [show?.isEnabled(null), await show?.runAsync(null), [...context.openedDocuments]];
-    context.emit(EventName.OrganizationChanged, new Organization("team", "Team", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson());
+    context
+      .emit(EventName.OrganizationChanged, new Organization("team", "Team", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [], []).toJson());
 
     expect([none, show?.isEnabled(null)]).toEqual([[false, null, []], true]);
   });
@@ -254,7 +258,8 @@ describe("TeamRun's window part", () => {
     const names = ["teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection"];
 
     expect([declaration.contributes.views.filter(t => names.includes(t)), context.views.filter(t => names.includes(t.name))]).toEqual([[], []]);
-    expect([declaration.contributes.documents.filter(t => names.includes(t)), context.documents.filter(t => names.includes(t.name)).map(t => t.name)]).toEqual([names, names]);
+    expect([declaration.contributes.documents.filter(t => names.includes(t)), context.documents.filter(t => names.includes(t.name)).map(t => t.name)])
+      .toEqual([names, names]);
   });
 
   it("registers every command module.json declares, the conversation commands with their default keys, shown as macOS and other systems write them", async () => {
@@ -427,7 +432,8 @@ describe("TeamRun's window part", () => {
   it("declares New terminals on the TeamRun page's Terminals, General by default and shared by every device the runtime serves", () => {
     const newTerminals = settings.settings.find(t => t.name === "teamrun.newTerminals");
 
-    expect([newTerminals?.title, newTerminals?.type, newTerminals?.default, newTerminals?.locality, newTerminals?.page, newTerminals?.group]).toEqual(["New terminals",
+    expect([newTerminals?.title, newTerminals?.type, newTerminals?.default, newTerminals?.locality, newTerminals?.page, newTerminals?.group])
+      .toEqual(["New terminals",
       { kind: "Choice", options: [{ value: "General", title: "General" }, { value: Resources.chatNewTerminals, title: "This chat" }] }, "General", "Shared", "TeamRun",
       "Terminals"]);
   });
@@ -459,7 +465,8 @@ describe("TeamRun's window part", () => {
     expect([row?.title, row?.description, row?.type, row?.default, row?.locality, row?.page, row?.group]).toEqual(["Default teammate",
       "The provider, model and effort a new chat starts with. Until you choose one, a new chat starts from the last message you sent.",
       { kind: "Action", command: "teamrun.chooseDefaultTeammate", label: "Choose default teammate" }, null, "Shared", "TeamRun", "Default teammate"]);
-    expect(settings.settings.findIndex(t => t.name === "teamrun.defaultTeammate")).toBe(settings.settings.findIndex(t => t.name === "teamrun.manageTeammates") - 1);
+    expect(settings.settings.findIndex(t => t.name === "teamrun.defaultTeammate"))
+      .toBe(settings.settings.findIndex(t => t.name === "teamrun.manageTeammates") - 1);
     expect(context.commands.map(t => t.name)).toContain("teamrun.chooseDefaultTeammate");
   });
 
@@ -514,9 +521,12 @@ describe("TeamRun's window part", () => {
 
     expect(context.documents.map(t => [t.name, t.padding])).toEqual([["teamrun.conversation", ContentPadding.None], ["teamrun.image", ContentPadding.None],
       ["teamrun.organization", ContentPadding.None], ["teamrun.teammates", ContentPadding.None], ["teamrun.providers", ContentPadding.None], ["teamrun.mcpServers", ContentPadding.None],
-      ["teamrun.computerUseGrants", ContentPadding.None], ["teamrun.outsideConnection", ContentPadding.None], ["teamrun.page", ContentPadding.None]]);
-    expect(await Promise.all(context.documents.map(t => t.loadComponent()))).toEqual([ConversationComponent, ImageDocumentComponent, OrganizationViewComponent, TeammatesViewComponent,
-      ProvidersViewComponent, McpServersViewComponent, ComputerUseGrantsViewComponent, OutsideConnectionViewComponent, PageDocumentComponent]);
+      ["teamrun.computerUseGrants", ContentPadding.None], ["teamrun.outsideConnection", ContentPadding.None], ["teamrun.page", ContentPadding.None],
+      ["teamrun.canvas", ContentPadding.None]]);
+    expect(await Promise.all(context.documents.map(t => t.loadComponent())))
+      .toEqual([ConversationComponent, ImageDocumentComponent, OrganizationViewComponent, TeammatesViewComponent,
+      ProvidersViewComponent, McpServersViewComponent, ComputerUseGrantsViewComponent, OutsideConnectionViewComponent, PageDocumentComponent,
+      CanvasDocumentComponent]);
   });
 
   it("registers its placeholder without padding, which loads the text asking to choose or create a chat while none is open", async () => {
@@ -534,8 +544,9 @@ describe("TeamRun's window part", () => {
 
     await part.activateAsync(context);
 
-    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities"]);
+    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities", "teamrun.apiKeys"]);
     await expect(context.settingsPages[0]?.loadComponent()).resolves.toBe(AbilitiesPageComponent);
+    await expect(context.settingsPages[1]?.loadComponent()).resolves.toBe(ApiKeysPageComponent);
     expect([[...context.settingsRows.keys()], AbilitySettingsRows.of(context) === null]).toEqual([["teamrun.abilities"], false]);
     await part.deactivateAsync();
     expect(AbilitySettingsRows.of(context)).toBeNull();
@@ -553,7 +564,8 @@ describe("TeamRun's window part", () => {
     context.setSettingsRows("teamrun.abilities", rows);
 
     expect(context.settingsRows.get("teamrun.abilities")?.map(t => t.id)).toEqual(["teamrun.abilities.claude", "teamrun.abilities.codex"]);
-    expect(() => context.setSettingsRows("teamrun.undeclared", rows)).toThrowError("TeamRun's module.json does not declare the Settings page teamrun.undeclared.");
+    expect(() => context.setSettingsRows("teamrun.undeclared", rows))
+      .toThrowError("TeamRun's module.json does not declare the Settings page teamrun.undeclared.");
     expect(() => context.setSettingsRows("teamrun.abilities", [...rows, new SettingsRow("teamrun.abilities.codex", "Codex again")]))
       .toThrowError("The Settings page teamrun.abilities has the row teamrun.abilities.codex twice.");
   });
@@ -608,13 +620,15 @@ describe("TeamRun's window part", () => {
   it("is tested against a window that, like the real one, refuses a document TeamRun's module.json doesn't declare", () => {
     const document = new DocumentContribution("teamrun.undeclared", () => Promise.resolve(ConversationComponent), ContentPadding.None);
 
-    expect(() => new RecordingWindowPartContext().registerDocument(document)).toThrowError("TeamRun's module.json does not declare the document teamrun.undeclared.");
+    expect(() => new RecordingWindowPartContext().registerDocument(document))
+      .toThrowError("TeamRun's module.json does not declare the document teamrun.undeclared.");
   });
 
   it("is tested against a window that, like the real one, refuses a command TeamRun's module.json doesn't declare", () => {
     const command = new CommandContribution("teamrun.undeclared", "Undeclared", null, null, () => Promise.resolve(null));
 
-    expect(() => new RecordingWindowPartContext().registerCommand(command)).toThrowError("TeamRun's module.json does not declare the command teamrun.undeclared.");
+    expect(() => new RecordingWindowPartContext().registerCommand(command))
+      .toThrowError("TeamRun's module.json does not declare the command teamrun.undeclared.");
   });
 
   it("reads only the open replies again when the runtime starts again before any view loaded its store, reports its window again, and continues only if that worked", async () => {
@@ -628,7 +642,8 @@ describe("TeamRun's window part", () => {
     expect(reports).toHaveLength(2);
     expect(reports[1]).toEqual(reports[0]);
     expect(context.methods.filter(t => t === Resources.computerUseBorderColorSetMethod)).toHaveLength(2);
-    expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length]).toEqual([6, 1]);
+    expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
+      .toEqual([6, 1]);
     context.fail(MethodName.MessageListOpen, "The runtime part is away.");
     await expect(part.reconnectAsync()).resolves.toBe(false);
   });
@@ -645,7 +660,8 @@ describe("TeamRun's window part", () => {
 
     expect(context.workingMarks).toEqual([]);
     expect(context.count(MethodName.WindowFocused)).toBe(1);
-    expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length]).toEqual([3, 1]);
+    expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
+      .toEqual([3, 1]);
   });
 
   it("reads its store's state again when the runtime starts again, and continues only if that worked", async () => {

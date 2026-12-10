@@ -441,7 +441,8 @@ describe("ReplyApprovalsComponent", () => {
       await userEvent.keyboard("{ArrowRight}");
       reached.push(focused());
 
-      expect(reached).toEqual([[0, start], [1, options(1).findIndex(t => t.tabIndex === 0)], [0, start], [0, (start + 1) % 2], [0, start], [0, (start + 1) % 2]]);
+      expect(reached)
+        .toEqual([[0, start], [1, options(1).findIndex(t => t.tabIndex === 0)], [0, start], [0, (start + 1) % 2], [0, start], [0, (start + 1) % 2]]);
       if (focused()[1] === 0)
         await userEvent.keyboard("{ArrowRight}");
       await userEvent.keyboard("{Enter}");
@@ -632,6 +633,21 @@ describe("ReplyApprovalsComponent", () => {
       expect(details.textContent).toBe("Message: Name the chat's folder\nFiles: M src/a.ts");
       expect(root().querySelector(".nol-permission-card-more")).toBeNull();
       AppearanceFixture.expectPixels(content, 2 * Number.parseFloat(style.lineHeight));
+    });
+
+    it("shows the details a module marks bare as their values alone, each a block of its own, the message barred, and keeps the others' labels", async () => {
+      context.answer(MethodName.ApprovalList, () => [moduleCard([{ label: "Message", kind: "AgentText", value: "Name the chat's folder", isBare: true },
+        { label: "Files", kind: "Code", value: "M src/a.ts\nA src/b.ts", isBare: true }, { label: "Author", kind: "Text", value: "Site Author" }]).toJson()]);
+      await render();
+      root().style.width = "40rem";
+      const details = required(".nol-permission-card-code");
+      const style = getComputedStyle(details);
+      const content = details.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
+
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+      expect(details.textContent).toBe("\u2502 Name the chat's folder\n\nM src/a.ts\nA src/b.ts\n\nAuthor: Site Author");
+      expect(root().querySelector(".nol-permission-card-more")).toBeNull();
+      AppearanceFixture.expectPixels(content, 6 * Number.parseFloat(style.lineHeight));
     });
 
     it("names under a served call's title its module, its tool, the teammate and the chat, never the action's ID, as the design draws it", async () => {

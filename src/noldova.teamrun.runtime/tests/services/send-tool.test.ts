@@ -31,7 +31,7 @@ export class SendToolTests {
     const result = await SendToolTests.toolOf(sends).handleAsync(call);
 
     Assert.areEqual(JSON.stringify([["teamrun.sendMessage", "c2", "Send a message to the chat \"Bugs\"", "Medium", ["AllowOnce", "Deny"],
-      [["Chat", "Text", "Bugs"], ["Starts", "Text", "Bo"], ["Message", "AgentText", "@Bo please check this, @Nobody"]]]]),
+      [["Chat", "Text", "Bugs"], ["Starts", "Text", "Bo"], ["Folder", "Code", "/work/bugs"], ["Message", "AgentText", "@Bo please check this, @Nobody"]]]]),
     JSON.stringify(permissions.requests.map(t => [t.action, t.subject, t.title, t.risk, t.options, t.details.map(u => [u.label, u.kind, u.value])])));
     Assert.areEqual(JSON.stringify([["c2", "@Bo please check this, @Nobody", ["t2"], "token-1", null, null, false, "Bo"]]),
       JSON.stringify(sends.sent.map(t => [t.params.chatId, t.params.text, t.params.mentionedTeammateIds, t.params.senderToken, t.params.requested,
@@ -48,7 +48,7 @@ export class SendToolTests {
 
   @TestMethod
   public async asksWithTheChatTitleCleanedOfControlAndBidirectionalControlCharactersAndShowsTheChatAsItIs(): Promise<void> {
-    const sends = new ScriptedSends(new SendAsk("c2", "Bu\tgs\u202E", "Send a message to the chat \"Bu\tgs\u202E\"", "Bo"));
+    const sends = new ScriptedSends(new SendAsk("c2", "Bu\tgs\u202E", "Send a message to the chat \"Bu\tgs\u202E\"", "Bo", "/work/bugs"));
     const permissions = SendToolTests.allowing();
 
     await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
@@ -60,7 +60,8 @@ export class SendToolTests {
 
   @TestMethod
   public async keepsAJoinedEmojiInTheTitleWhileRemovingAnOverride(): Promise<void> {
-    const sends = new ScriptedSends(new SendAsk("c2", "\u{1F469}\u200D\u{1F4BB} Bugs\u202E", "Send a message to the chat \"\u{1F469}\u200D\u{1F4BB} Bugs\u202E\"", "Bo"));
+    const sends = new ScriptedSends(new SendAsk("c2", "\u{1F469}\u200D\u{1F4BB} Bugs\u202E",
+      "Send a message to the chat \"\u{1F469}\u200D\u{1F4BB} Bugs\u202E\"", "Bo", "/work/bugs"));
     const permissions = SendToolTests.allowing();
 
     await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
@@ -74,7 +75,7 @@ export class SendToolTests {
   @TestData("\u200E")
   @TestData("\u200F")
   public async asksWithTheChatTitleCleanedOfAMarkDesktopRefusesAndSendsIt(mark: string): Promise<void> {
-    const sends = new ScriptedSends(new SendAsk("c2", `Bu${mark}gs`, `Send a message to the chat "Bu${mark}gs"`, "Bo"));
+    const sends = new ScriptedSends(new SendAsk("c2", `Bu${mark}gs`, `Send a message to the chat "Bu${mark}gs"`, "Bo", "/work/bugs"));
     const permissions = SendToolTests.allowing();
 
     await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
@@ -174,7 +175,7 @@ export class SendToolTests {
   }
 
   private static askOf(starts: string): SendAsk {
-    return new SendAsk("c2", "Bugs", "Send a message to the chat \"Bugs\"", starts);
+    return new SendAsk("c2", "Bugs", "Send a message to the chat \"Bugs\"", starts, "/work/bugs");
   }
 
   private static allowing(): ScriptedPermissions {

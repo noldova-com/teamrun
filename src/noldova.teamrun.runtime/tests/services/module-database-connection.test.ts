@@ -27,7 +27,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 @TestClass
 export class ModuleDatabaseConnectionTests {
   @TestMethod
-  public async writesAndReadsTheModulesDatabaseWithForeignKeysOn(): Promise<void> {
+  public async writesAndReadsTheModulesDatabaseWithForeignKeysAndSecureDeleteOn(): Promise<void> {
     using database = new MemoryModuleDatabase();
     await using connection = new ModuleDatabaseProvider(database).openConnection(new DataSource("teamrun", "/module"));
 
@@ -37,7 +37,7 @@ export class ModuleDatabaseConnectionTests {
     const changed = await connection.executeAsync(new SqlQuery("UPDATE notes SET size = size + 1"));
     const rows = await connection.queryAsync(new SqlQuery("SELECT id, text, size FROM notes ORDER BY id"));
 
-    Assert.areEqual(Resources.foreignKeysStatement, database.statements[0]);
+    Assert.areEqual(JSON.stringify([Resources.foreignKeysStatement, Resources.secureDeleteStatement]), JSON.stringify(database.statements.slice(0, 2)));
     Assert.isInstanceOf(connection.dialect, SQLiteDialect);
     Assert.areEqual(1, first);
     Assert.areEqual(2, second);

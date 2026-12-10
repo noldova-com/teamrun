@@ -13,6 +13,7 @@ import { LocalChatMessage } from "../../models/local-chat-message.js";
 import type { LocalChatTool } from "../../models/local-chat-tool.js";
 import { LocalToolCall } from "../../models/local-tool-call.js";
 import { LocalToolTextReply } from "../../models/local-tool-text-reply.js";
+import { FailureDescriber } from "../failure-describer.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalToolText {
@@ -25,7 +26,7 @@ export class LocalToolText {
   private static readonly edgeNewlines: RegExp = /^\n|\n$/gu;
 
   public static isParseFailure(error: unknown): boolean {
-    return LocalToolText.parseFailure.test(error instanceof Error ? error.message : String(error));
+    return LocalToolText.parseFailure.test(FailureDescriber.describe(error));
   }
 
   public static promptOf(tools: readonly LocalChatTool[]): string {
@@ -47,8 +48,7 @@ export class LocalToolText {
   public static parse(content: string): LocalToolTextReply {
     const calls: LocalToolCall[] = [];
     for (const match of content.matchAll(LocalToolText.blocks)) {
-      const [, body] = match;
-      const call = Object.isUndefined(body) ? null : LocalToolText.callOf(body.trim(), calls.length);
+      const call = LocalToolText.callOf(String(match[1]).trim(), calls.length);
       if (!Object.isNull(call))
         calls.push(call);
     }
@@ -73,11 +73,9 @@ export class LocalToolText {
     const fn = LocalToolText.functionTag.exec(body);
     if (Object.isNull(fn))
       return null;
-    const [, name, inner] = fn;
-    if (Object.isUndefined(name))
-      return null;
+    const name = String(fn[1]);
     const args = new Map<string, JsonValue>();
-    for (const [, key, raw] of (Object.isUndefined(inner) ? String.empty : inner).matchAll(LocalToolText.parameterTags))
+    for (const [, key, raw] of String(fn[2]).matchAll(LocalToolText.parameterTags))
       if (!Object.isUndefined(key) && !Object.isUndefined(raw))
         args.set(key, LocalToolText.valueOf(raw.replace(LocalToolText.edgeNewlines, String.empty)));
     return new LocalToolCall(id, name, JSON.stringify(Object.fromEntries(args)));

@@ -27,7 +27,8 @@ describe("ChatLinks", () => {
   });
 
   it("escapes the Markdown in a chat's title, so the link shows the title as it is", () => {
-    expect(linked("See 0192e4f0-7c1a-7b2e-9d3f-111111111111")).toBe("See [Fix \\*all\\* \\[the\\] \\`bugs\\`\\_now](teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-111111111111)");
+    expect(linked("See 0192e4f0-7c1a-7b2e-9d3f-111111111111"))
+      .toBe("See [Fix \\*all\\* \\[the\\] \\`bugs\\`\\_now](teamrun-chat:0192e4f0-7c1a-7b2e-9d3f-111111111111)");
   });
 
   it("leaves an id as text inside code, a link, an autolink and a web address", () => {
@@ -144,7 +145,8 @@ describe("ChatLinks", () => {
     });
 
     it("links the same ids as the earlier linking in whole and streaming replies of mixed Markdown", () => {
-      const differ = texts.flatMap(text => [true, false].filter(isWhole => linked(text, isWhole) !== earlierLinked(text, isWhole)).map(isWhole => [text, isWhole]));
+      const differ = texts
+        .flatMap(text => [true, false].filter(isWhole => linked(text, isWhole) !== earlierLinked(text, isWhole)).map(isWhole => [text, isWhole]));
 
       expect(differ).toEqual([]);
       expect(texts.filter(t => linked(t) !== t).length).toBeGreaterThan(texts.length / 40);

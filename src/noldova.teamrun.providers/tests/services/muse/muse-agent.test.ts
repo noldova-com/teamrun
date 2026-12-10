@@ -76,9 +76,10 @@ export class MuseAgentTests {
 
   @TestMethod
   public leavesNoSessionBehindForACheckAndKeepsThePersonsConfigWithoutAProvider(): void {
-    const launch = new MuseAgent(COMMAND, { XDG_CONFIG_HOME: "/person" }, "home").launch(null, null);
+    using directory = new TemporaryDirectory();
+    const launch = new MuseAgent(COMMAND, { XDG_CONFIG_HOME: "/person" }, "home", undefined, undefined, directory.resolve("launch")).launch(null, null);
 
-    Assert.areEqual("acp --no-session-log|home", [launch.command.arguments.join(" "), launch.directory].join("|"));
+    Assert.areEqual(`acp --no-session-log|${directory.resolve("launch")}`, [launch.command.arguments.join(" "), launch.directory].join("|"));
     Assert.areNotEqual("profile", launch.environment["XDG_CONFIG_HOME"]);
   }
 

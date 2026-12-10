@@ -104,13 +104,15 @@ describe("PageCardComponent", () => {
       listener("p1");
     await fixture.whenStable();
 
-    expect([opened, element().querySelectorAll("button").length, open().classList.contains("nol-button-text")]).toEqual([[0, "Sol is editing · v1", 1], 1, true]);
+    expect([opened, element().querySelectorAll("button").length, open().classList.contains("nol-button-text")])
+      .toEqual([[0, "Sol is editing · v1", 1], 1, true]);
   });
 
   it("names the card by its title and meta, as a group", async () => {
     await create();
 
-    expect([element().getAttribute("role"), element().getAttribute("aria-label")]).toEqual(["group", "Onboarding options, Page · v1 · Made by Opus · just now"]);
+    expect([element().getAttribute("role"), element().getAttribute("aria-label")])
+      .toEqual(["group", "Onboarding options, Page · v1 · Made by Opus · just now"]);
   });
 
   it("ages its meta as minutes pass, in minutes, then hours, then days", async () => {

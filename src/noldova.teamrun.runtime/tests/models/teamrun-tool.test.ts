@@ -33,6 +33,21 @@ export class TeamRunToolTests {
     Assert.areEqual(JSON.stringify({ limit: 20, all: true }), JSON.stringify(flagged));
   }
 
+  @TestMethod
+  public givesTheCallersIdOrAnEmptyTextOnlyToAToolThatTakesOneWhateverTheArgumentsSay(): void {
+    const plain = new TeamRunTool(TeamRunToolTests.descriptor(), "list-chats", new Map([["caller", "caller"]]));
+    const listing = new TeamRunTool(TeamRunToolTests.descriptor(), "list-teammates", new Map([["caller", "caller"]]), {}, "caller");
+
+    const named = listing.toValues({ caller: "t9" }, "t1");
+    const unnamed = listing.toValues({}, null);
+    const ignored = plain.toValues({}, "t1");
+
+    Assert.areEqual("false true", `${String(plain.takesCaller)} ${String(listing.takesCaller)}`);
+    Assert.areEqual(JSON.stringify({ caller: "t1" }), JSON.stringify(named));
+    Assert.areEqual(JSON.stringify({ caller: "" }), JSON.stringify(unnamed));
+    Assert.areEqual("{}", JSON.stringify(ignored));
+  }
+
   private static descriptor(): IToolDescriptor {
     return {
       name: "teamrun_list",

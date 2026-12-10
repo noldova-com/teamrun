@@ -15,6 +15,8 @@ import { type ForkRequest, type IProviderAdapter, type ITurnListener, type Sessi
 import { AuthStatus, ForkedSession, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList }
   from "@noldova/teamrun.protocol";
 
+import { LocalEndpoint } from "../../models/local-endpoint.js";
+import type { ProcessCommand } from "../../models/process-command.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LlamaServerProcess } from "./llama-server-process.js";
@@ -27,7 +29,7 @@ import { ModelServer } from "./model-server.js";
 
 export class LocalAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind = new ProviderKind(LocalResources.kindId, LocalResources.displayName, true, false, null, null, false, null, false,
-    null, false, null, ProviderAbilityTable.local, false, false, undefined, null, false, false, true, false, true);
+    null, false, null, ProviderAbilityTable.local, false, false, undefined, null, false, false, true, false, null, true);
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(LocalResources.askMode, "Ask", "Asks before it changes a file or runs a command."),
     new ProviderMode(LocalResources.readOnlyMode, "Read only", "Reads files only; it can't change them or run commands.", false, true),
@@ -42,8 +44,8 @@ export class LocalAdapter implements IProviderAdapter {
   private using: number = 0;
   private drained: (() => void)[] = [];
 
-  public constructor(environment: NodeJS.ProcessEnv) {
-    this.sources = new LocalSources(environment);
+  public constructor(environment: NodeJS.ProcessEnv, platform: string = process.platform, serverCommand: ProcessCommand | null = null) {
+    this.sources = new LocalSources(environment, platform, serverCommand);
     process.once("exit", () => {
       this.stopServer();
     });
@@ -105,11 +107,11 @@ export class LocalAdapter implements IProviderAdapter {
       observed = new ObservedSettings(LocalResources.kindId, model.id, effort, null);
       await listener.onStartedAsync(new TurnStart(sessionId, resumed));
       await listener.onObservedAsync(observed);
-      const address = await this.addressOf(model, window, signal);
+      const endpoint = await this.endpointOf(model, request.requested.contextWindow, signal);
       leased = Object.isNull(model.address);
       const sees = Object.isNull(model.address) ? !Object.isNull(this.server) && this.server.vision : model.facts.images;
       const file = join(this.sessionsFolder(request.provider), `${sessionId}.json`);
-      const turn = new LocalTurn(request, listener, signal, model, address, sees, window, this.sources, file);
+      const turn = new LocalTurn(request, listener, signal, model, endpoint, sees, window, this.sources, file);
       await turn.runAsync(resumed);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Completed, sessionId, observed, null, turn.id);
     }
@@ -167,26 +169,30 @@ export class LocalAdapter implements IProviderAdapter {
   }
 
   private static windowOf(model: LocalModel, chosen: number | null): number | null {
+    if (Object.isNull(model.address))
+      return LocalAdapter.managedWindowOf(model, chosen);
+    return Object.isNull(chosen) ? model.facts.contextLength : chosen;
+  }
+
+  private static managedWindowOf(model: LocalModel, chosen: number | null): number {
     if (!Object.isNull(chosen))
       return chosen;
     const length = model.facts.contextLength;
-    if (!Object.isNull(model.address))
-      return length;
     return Object.isNull(length) ? LocalResources.contextSize : Math.min(length, LocalResources.contextSize);
   }
 
-  private async addressOf(model: LocalModel, window: number | null, signal: AbortSignal): Promise<string> {
+  private async endpointOf(model: LocalModel, chosen: number | null, signal: AbortSignal): Promise<LocalEndpoint> {
     if (!Object.isNull(model.address))
-      return model.address;
-    const file = Object.isNull(model.file) ? String.empty : model.file;
-    const size = Object.isNull(window) ? LocalResources.contextSize : window;
+      return new LocalEndpoint(model.address, null);
+    const file = model.file;
+    const size = LocalAdapter.managedWindowOf(model, chosen);
     for (;;) {
       if (!Object.isNull(this.starting))
         await this.starting.catch(() => null);
       const server = this.server;
       if (!Object.isNull(server) && server.isRunning && server.file === file && server.contextSize === size) {
         this.using += 1;
-        return server.address;
+        return server.endpoint;
       }
       if (this.using > 0) {
         await new Promise<void>(resume => this.drained.push(resume));
@@ -196,12 +202,12 @@ export class LocalAdapter implements IProviderAdapter {
         break;
     }
     this.stopServer();
-    const starting = LlamaServerProcess.startAsync(this.sources.serverFile, this.sources.pidFile, file, model.projector, size, signal);
+    const starting = LlamaServerProcess.startAsync(this.sources, file, model.projector, size, signal);
     this.starting = starting;
     try {
       this.server = await starting;
       this.using += 1;
-      return this.server.address;
+      return this.server.endpoint;
     }
     finally {
       this.starting = null;

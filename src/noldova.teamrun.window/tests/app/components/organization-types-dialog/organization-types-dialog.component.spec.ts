@@ -117,6 +117,7 @@ describe("OrganizationTypesDialogComponent", () => {
     await Wait.until(() => expect(dialogs()).toHaveLength(1));
     await Wait.until(() => expect(names()).toEqual(["Department", "Squad"]));
 
-    expect([title, context.parametersOf(MethodName.NodeTypeCreate)]).toEqual(["New type", { organizationId: "my-organization", name: "Squad", icon: null, color: null }]);
+    expect([title, context.parametersOf(MethodName.NodeTypeCreate)])
+      .toEqual(["New type", { organizationId: "my-organization", name: "Squad", icon: null, color: null }]);
   });
 });

@@ -20,6 +20,7 @@ export class ProviderTests {
     enabled: true,
     ownMcpServers: true,
     binaryPath: "/opt/agy/agy_acp_server",
+    apiKeyId: "k1",
     serverAddress: "http://127.0.0.1:11434"
   };
 
@@ -147,6 +148,28 @@ export class ProviderTests {
     Assert.isFalse(Provider.fromJson(ProviderTests.json).sendsUnencrypted);
     Assert.isTrue(Provider.fromJson({ ...ProviderTests.json, serverAddress: "http://192.168.1.20:11434" }).sendsUnencrypted);
     Assert.isFalse(Provider.fromJson({ ...ProviderTests.json, serverAddress: null }).sendsUnencrypted);
+  }
+
+  @TestMethod
+  public keepsTheApiKeyItRunsOnThroughItsCopiesAndClearsItsCheckForAnother(): void {
+    const chosen = Provider.fromJson({ ...ProviderTests.json, identity: new ProviderIdentity("person@example.com").toJson() });
+    const other = chosen.withApiKey("k2");
+    const own = chosen.withApiKey(null);
+
+    Assert.areEqual("k1", chosen.apiKeyId);
+    Assert.isNull(Provider.fromJson({ ...ProviderTests.json, apiKeyId: undefined }).apiKeyId);
+    Assert.isNull(Provider.fromJson({ ...ProviderTests.json, apiKeyId: null }).apiKeyId);
+    Assert.isNull(new Provider("a1", "claude", "Work", "/p", AuthStatus.Unknown, null, null, null, null, "t").apiKeyId);
+    Assert.areEqual(JSON.stringify(Array(7).fill("k1")), JSON.stringify([chosen.withCheck(AuthStatus.LoggedIn, null, null, "t2", null),
+      chosen.withProfile("Other", chosen.profileDir), chosen.withProfile("Work", "/profiles/other"), chosen.withEnabled(false), chosen.withOwnMcpServers(false),
+      chosen.withBinaryPath(null), chosen.withBinaryPath(chosen.binaryPath)].map(t => t.apiKeyId)));
+    Assert.isTrue(chosen.withApiKey("k1") === chosen);
+    Assert.areEqual(JSON.stringify({ ...chosen.toJson(), authStatus: AuthStatus.Unknown, identity: null, harnessVersion: null, lastCheckedAt: null,
+      lastError: null, apiKeyId: "k2" }), JSON.stringify(other.toJson()));
+    Assert.isNull(own.apiKeyId);
+    Assert.throws(() => chosen.withApiKey(" "), ArgumentException);
+    Assert.throws(() => new Provider("a1", "claude", "Work", "/p", AuthStatus.Unknown, null, null, null, null, "t", true, false, null, ""), ArgumentException);
+    Assert.areEqual("$.apiKeyId", Assert.throws(() => Provider.fromJson({ ...ProviderTests.json, apiKeyId: 1 }), JsonException).path);
   }
 
   @TestMethod

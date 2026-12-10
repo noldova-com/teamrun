@@ -54,7 +54,11 @@ export class LocalChatServer implements AsyncDisposable {
   }
 
   public tell(method: string, path: string, body: object): this {
-    this.facts.set(`${method} ${path}`, JSON.stringify(body));
+    return this.tellText(method, path, JSON.stringify(body));
+  }
+
+  public tellText(method: string, path: string, text: string): this {
+    this.facts.set(`${method} ${path}`, text);
     return this;
   }
 
@@ -83,6 +87,8 @@ export class LocalChatServer implements AsyncDisposable {
     const answer = this.answers.shift() ?? { text: "Done." };
     if (!Object.isUndefined(answer.error))
       return [500, "application/json", JSON.stringify({ error: { message: answer.error } })];
+    if (!Object.isUndefined(answer.events))
+      return [200, "text/event-stream", LocalChatServer.stream(answer.events)];
     const events: unknown[] = [];
     if (!Object.isUndefined(answer.reasoning))
       events.push({ choices: [{ delta: { reasoning_content: answer.reasoning } }] });
@@ -93,6 +99,10 @@ export class LocalChatServer implements AsyncDisposable {
         function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] } }]
     }));
     events.push({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } });
-    return [200, "text/event-stream", `${events.map(t => `data: ${JSON.stringify(t)}\n\n`).join("")}data: [DONE]\n\n`];
+    return [200, "text/event-stream", LocalChatServer.stream(events)];
+  }
+
+  private static stream(events: readonly unknown[]): string {
+    return `${events.map(t => `data: ${JSON.stringify(t)}\n\n`).join("")}data: [DONE]\n\n`;
   }
 }
