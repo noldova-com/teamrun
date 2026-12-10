@@ -3060,20 +3060,22 @@ export class ChatStoreService {
 
   private async readRestAsync(message: Message): Promise<Message> {
     let details = message.details;
-    for (let read = message; read.hasLaterDetails;) {
-      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, details.at(-1)?.sequence ?? null).toJson());
+    for (let read = message; read.hasEarlierDetails;) {
+      const first = details.at(0);
+      const value = await this.request(MethodName.MessageDetailsPage,
+        new MessageDetailsPageParams(message.id, Object.isUndefined(first) ? null : first.sequence).toJson());
       if (Object.isNull(value))
         break;
       read = Message.fromJson(value);
-      details = [...details, ...read.details];
+      details = [...read.details, ...details];
     }
     return message.withDetails(details);
   }
 
   private withHeldDetails(message: Message): Message {
-    const held = message.hasLaterDetails ? this.heldMessage(message) : null;
-    const last = message.details.at(-1)?.sequence ?? -1;
-    return Object.isNull(held) ? message : message.withDetails([...message.details, ...held.details.filter(t => t.sequence > last)], true);
+    const held = message.hasEarlierDetails ? this.heldMessage(message) : null;
+    const first = ChatStoreService.firstSequenceOf(message);
+    return Object.isNull(held) ? message : message.withDetails([...held.details.filter(t => t.sequence < first), ...message.details], true);
   }
 
   private heldMessage(message: Message): Message | null {
@@ -3081,12 +3083,12 @@ export class ChatStoreService {
   }
 
   private completeRests(messages: readonly Message[]): void {
-    for (const message of messages.filter(t => t.hasLaterDetails))
+    for (const message of messages.filter(t => t.hasEarlierDetails))
       this.readRestLater(message, message);
   }
 
   private completeLater(message: Message): void {
-    const start = message.hasLaterDetails ? this.heldMessage(message) : null;
+    const start = message.hasEarlierDetails ? this.heldMessage(message) : null;
     if (!Object.isNull(start))
       this.readRestLater(message, start);
   }
@@ -3100,10 +3102,10 @@ export class ChatStoreService {
     void this.readRestAsync(start)
       .then(read => {
         const held = this.heldMessage(read);
-        if (Object.isNull(held) || !held.hasLaterDetails)
+        if (Object.isNull(held) || !held.hasEarlierDetails)
           return;
-        const last = held.details.at(-1)?.sequence ?? -1;
-        const whole = held.withDetails([...held.details, ...read.details.filter(t => t.sequence > last)], this.recompletingMessages.has(message.id));
+        const first = ChatStoreService.firstSequenceOf(held);
+        const whole = held.withDetails([...read.details.filter(t => t.sequence < first), ...held.details], this.recompletingMessages.has(message.id));
         this.trackWorking(whole);
         this.upsertMessage(whole);
         this.learnReplies([whole]);
@@ -3713,7 +3715,12 @@ export class ChatStoreService {
 
   private static withAppliedDetail(message: Message, detail: MessageDetail): Message {
     return message.withDetails(message.details.filter(t => t.sequence !== detail.sequence).concat(detail).toSorted((a, b) => a.sequence - b.sequence),
-      message.hasLaterDetails);
+      message.hasEarlierDetails);
+  }
+
+  private static firstSequenceOf(message: Message): number {
+    const first = message.details.at(0);
+    return Object.isUndefined(first) ? Number.POSITIVE_INFINITY : first.sequence;
   }
 
   private static planReadKey(kind: string, providerId: string | null): string {

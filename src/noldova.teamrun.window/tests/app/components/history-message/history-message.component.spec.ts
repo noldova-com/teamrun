@@ -4330,9 +4330,8 @@ describe("HistoryMessageComponent", () => {
       .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
   });
 
-  it("shows a finished reply that came cut by its details as a line that reads its rest, with nothing to copy, and its answer once whole, but a working cut reply as it streams", async () => {
-    const clip = new ContentClip(ContentClip.pathOf(["text"]), 30);
-    const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null, [clip]);
+  it("shows a cut reply's answer, which it copies, under a line that reads its earlier steps until whole, and a working one as it streams", async () => {
+    const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null);
     const finished = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]);
 
     render(finished.withDetails([answer], true));
@@ -4347,10 +4346,10 @@ describe("HistoryMessageComponent", () => {
     await frames(() => String(element().textContent).includes("The first part"));
 
     expect([...cut, writer.texts.some(t => t.includes("The first part")), whole, textOf(".reading-rest-note")])
-      .toEqual([Resources.readingRestNote, false, false, true, null]);
+      .toEqual([Resources.readingRestNote, true, true, true, null]);
   });
 
-  it("shows a cut reply whose rest failed to read as a line that says so, with a Retry that asks the store to read it again", async () => {
+  it("shows a cut reply whose earlier steps failed to read as a line that says so, with a Retry that asks the store to read them again", async () => {
     const clip = new ContentClip(ContentClip.pathOf(["text"]), 30);
     const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null, [clip]);
     const cut = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]).withDetails([answer], true);

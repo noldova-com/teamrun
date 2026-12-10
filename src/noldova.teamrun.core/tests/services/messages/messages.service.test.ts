@@ -231,24 +231,25 @@ export class MessagesServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createConversationAsync();
     const large = PlanReplies.reply(chat.id, 1, MessageStatus.Completed, Array.from({ length: 771 }, (_, t) => new MessageDetail(t, DetailKind.Command, "x".repeat(4_500), null, "t")));
-    const huge = PlanReplies.reply(chat.id, 3, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "y".repeat(2 * ProtocolResources.messagePageLength), null, "t"),
-      new MessageDetail(1, DetailKind.Text, "Done.", null, "t")]);
+    const huge = PlanReplies.reply(chat.id, 3, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Started.", null, "t"),
+      new MessageDetail(1, DetailKind.Text, "y".repeat(2 * ProtocolResources.messagePageLength), null, "t")]);
     await host.messages.insertAsync(large);
     await host.messages.insertAsync(huge);
 
     const pages: Message[] = [];
     for (let page = await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(large.id, null)); !Object.isNull(page);
-      page = page.hasLaterDetails
-        ? await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(large.id, Listed.at(page.details, -1).sequence))
+      page = page.hasEarlierDetails
+        ? await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(large.id, Listed.at(page.details, 0).sequence))
         : null)
       pages.push(page);
-    const before = pages.map(t => t.details.slice(0, -1).reduce((all, detail) => all + JSON.stringify(detail.toJson()).length, 0));
-    const hugePages = [null, 0].map(async t => MessagesServiceTests.detailsOf(await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(huge.id, t))));
+    const after = pages.map(t => t.details.slice(1).reduce((all, detail) => all + JSON.stringify(detail.toJson()).length, 0));
+    const hugePages = [null, 1].map(async t =>
+      MessagesServiceTests.detailsOf(await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(huge.id, t))));
 
-    Assert.areEqual(large.details.map(t => t.sequence).join(","), pages.flatMap(t => t.details.map(u => u.sequence)).join(","));
-    Assert.isTrue(pages.length > 1 && before.every(t => t < ProtocolResources.messagePageLength));
-    Assert.areEqual([...pages.slice(0, -1).map(() => true), false].join(","), pages.map(t => t.hasLaterDetails).join(","));
-    Assert.areEqual("true [0];false [1]", (await Promise.all(hugePages)).join(";"));
+    Assert.areEqual(large.details.map(t => t.sequence).join(","), pages.toReversed().flatMap(t => t.details.map(u => u.sequence)).join(","));
+    Assert.isTrue(pages.length > 1 && after.every(t => t < ProtocolResources.messagePageLength));
+    Assert.areEqual([...pages.slice(0, -1).map(() => true), false].join(","), pages.map(t => t.hasEarlierDetails).join(","));
+    Assert.areEqual("true [1];false [0]", (await Promise.all(hugePages)).join(";"));
     Assert.isNull(await host.messages.readDetailsPageAsync(new MessageDetailsPageParams("missing", null)));
   }
 
@@ -873,7 +874,7 @@ export class MessagesServiceTests {
   }
 
   private static detailsOf(message: Message | null): string {
-    return `${String(message?.hasLaterDetails)} [${message?.details.map(t => t.sequence).join(",") ?? String.empty}]`;
+    return `${String(message?.hasEarlierDetails)} [${message?.details.map(t => t.sequence).join(",") ?? String.empty}]`;
   }
 
   private static userMessage(conversationId: string, sequence: number, text: string): Message {

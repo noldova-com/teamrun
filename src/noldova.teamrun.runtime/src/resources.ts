@@ -131,7 +131,7 @@ export class Resources {
   public static readonly wireHasEarlierField: string = "hasEarlier";
   public static readonly wireHasLaterField: string = "hasLater";
   public static readonly wireRepliesField: string = "replies";
-  public static readonly wireHasLaterDetailsField: string = "hasLaterDetails";
+  public static readonly wireHasEarlierDetailsField: string = "hasEarlierDetails";
   public static readonly wireNativeKindField: string = "nativeKind";
   public static readonly wireOptionsField: string = "options";
   public static readonly wireDeliveryField: string = "delivery";
