@@ -50,13 +50,14 @@ describe("npm test's Angular tests in a job of their own", () => {
 
     assert.equal(run.exitCode, 2);
     assert.equal(run.text, "NOLDOVA_SEPARATE_TEST names the tests that run in a job of their own, which npm test leaves out; it takes only angular, not \"docs\".\n"
-      + "Usage: npm test [-- documents | angular | [--filter <text>]... [--repeat <count>] [--rerun-failed] [--skip-test-details] [--skip-coverage-details]]\n");
+      + "Usage: npm test [-- documents | angular [--shard=<part>/<parts> | --merge <folder>] "
+      + "| [--filter <text>]... [--repeat <count>] [--rerun-failed] [--skip-test-details] [--skip-coverage-details]]\n");
   });
 
   it("refuses angular with another option", async () => {
     const run = await folders.runAsync(["angular", "--rerun-failed"], {});
 
     assert.equal(run.exitCode, 2);
-    assert.match(run.text, /^angular takes no other option\.\nUsage: npm test /);
+    assert.match(run.text, /^angular takes no other option but --shard=<part>\/<parts> or --merge <folder>\.\nUsage: npm test /);
   });
 });

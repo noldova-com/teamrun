@@ -442,7 +442,7 @@ describe("ComposerDraftService", () => {
     const saving = drafts.save();
     await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
 
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     response.reject(new RuntimeRequestException(ErrorCode.NotFound, "The chat was not found."));
     await saving;
     drafts.schedule(draft("other", "c2"));

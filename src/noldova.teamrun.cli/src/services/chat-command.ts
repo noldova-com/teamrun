@@ -30,7 +30,7 @@ export class ChatCommand extends TeamRunCommand {
 
   protected async runAsync(values: CommandValues, signal: AbortSignal, console: ICliCommandConsole): Promise<CliCommandResult> {
     const chatId = values.readText(Resources.chatIdValue);
-    await this.client.requestAsync(MethodName.ConversationListMembers, new ConversationIdParams(chatId).toJson(), signal);
+    await this.client.requestAsync(MethodName.ChatListMembers, new ConversationIdParams(chatId).toJson(), signal);
     const printer = new ReplyPrinter(console, chatId, t => this.readRestAsync(t, signal));
     const hear = (payload: JsonValue): void => printer.take(Message.fromJson(payload));
     const listeners = [EventName.MessageCreated, EventName.MessageUpdated].map(t => console.onEvent(Resources.formatQualifiedName(t), hear));
@@ -84,7 +84,7 @@ export class ChatCommand extends TeamRunCommand {
 
   private async stopAsync(chatId: string): Promise<void> {
     try {
-      await this.client.requestAsync(MethodName.ConversationCancel, new ConversationIdParams(chatId).toJson(), AbortSignal.timeout(Resources.stopMilliseconds));
+      await this.client.requestAsync(MethodName.ChatCancel, new ConversationIdParams(chatId).toJson(), AbortSignal.timeout(Resources.stopMilliseconds));
     }
     catch (error) {
       if (!RuntimeClient.isConflict(error))

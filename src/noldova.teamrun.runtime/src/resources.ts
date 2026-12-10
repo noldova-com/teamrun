@@ -143,7 +143,7 @@ export class Resources {
   public static readonly frameMargin: number = 65_536;
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
-  public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ConversationDeleted]);
+  public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ChatDeleted]);
   public static readonly replyFailedNotice: string = "replyFailed";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";

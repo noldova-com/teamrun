@@ -28,8 +28,8 @@ export class EventNameTests {
     Assert.areEqual("ProviderSignInsChanged", EventName.ProviderSignInsChanged);
     Assert.areEqual("ProviderKindInstallationChanged", EventName.ProviderKindInstallationChanged);
     Assert.areEqual("SignInLink", EventName.SignInLink);
-    Assert.areEqual("ConversationRewound", EventName.ConversationRewound);
-    Assert.areEqual("ConversationDeleted", EventName.ConversationDeleted);
+    Assert.areEqual("ChatRewound", EventName.ChatRewound);
+    Assert.areEqual("ChatDeleted", EventName.ChatDeleted);
     Assert.areEqual("BackgroundTaskUpdated", EventName.BackgroundTaskUpdated);
     Assert.areEqual("BackgroundTaskOutput", EventName.BackgroundTaskOutput);
     Assert.areEqual("ProjectsLayoutUpdated", EventName.ProjectsLayoutUpdated);

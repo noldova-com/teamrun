@@ -37,7 +37,7 @@ export class TeammateFixture {
     context.answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => this.teammates.map(t => t.toJson()))
       .answer(MethodName.DefaultTeammateRead, () => null)
-      .answer(MethodName.ConversationListMembers, () => this.members.map(t => t.toJson()))
+      .answer(MethodName.ChatListMembers, () => this.members.map(t => t.toJson()))
       .answer(MethodName.TeammateCreate, t => {
         const params = TeammateCreateParams.fromJson(t);
         const teammate = new Teammate("created", params.name, params.role, params.providerId, params.harness, params.model, params.effort, "t", "t");
@@ -56,23 +56,23 @@ export class TeammateFixture {
         this.members = this.members.filter(u => u.teammateId !== id);
         return null;
       })
-      .answer(MethodName.ConversationAddMember, t => {
+      .answer(MethodName.ChatAddMember, t => {
         const params = ConversationMemberParams.fromJson(t);
         const member = new ConversationMember(params.conversationId, params.teammateId, "t", null, false);
         this.members.push(member);
         return member.toJson();
       })
-      .answer(MethodName.ConversationRemoveMember, t => {
+      .answer(MethodName.ChatRemoveMember, t => {
         const params = ConversationMemberParams.fromJson(t);
         this.members = this.members.filter(u => u.teammateId !== params.teammateId || u.conversationId !== params.conversationId);
         return null;
       })
-      .answer(MethodName.ConversationSetMemberMode, t => {
+      .answer(MethodName.ChatSetMemberMode, t => {
         const params = ChatMemberModeParams.fromJson(t);
         this.members = this.members.map(u => u.teammateId === params.teammateId && u.conversationId === params.chatId ? u.withMode(params.mode) : u);
         return this.members.find(u => u.teammateId === params.teammateId && u.conversationId === params.chatId)!.toJson();
       })
-      .answer(MethodName.ConversationSetMemberSettings, t => {
+      .answer(MethodName.ChatSetMemberSettings, t => {
         const params = ChatMemberSettingsParams.fromJson(t);
         this.members = this.members.map(u => u.teammateId === params.teammateId && u.conversationId === params.chatId ? u.withSettings(params.settings) : u);
         return this.members.find(u => u.teammateId === params.teammateId && u.conversationId === params.chatId)!.toJson();
@@ -91,7 +91,7 @@ export class TeammateFixture {
   }
 
   public static respondersSetIn(context: FakeWindowPartContext, chatId: string): string[] {
-    return context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationResponderSet))
+    return context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
       .map(t => ChatResponderParams.fromJson(t.parameters)).filter(t => t.chatId === chatId)
       .map(t => [t.responder?.teammateId ?? "none", t.responder?.requested?.kind ?? "none", t.responder?.providerId ?? "none"].join(" "));
   }

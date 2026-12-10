@@ -266,7 +266,7 @@ describe("TeammateWorkReader", () => {
     expect(reads()).toEqual([7, 3]);
   });
 
-  it.each([EventName.ConversationRewound, EventName.ConversationDeleted, EventName.ProjectFolderChanged])(
+  it.each([EventName.ChatRewound, EventName.ChatDeleted, EventName.ProjectFolderChanged])(
     "reads its work and its artifacts again on %s, as its folders or documents may have changed", async name => {
       const work = start();
       await Wait.until(() => expect(work.pullRequests().state).toBe(TeammateSourceState.Shown));
