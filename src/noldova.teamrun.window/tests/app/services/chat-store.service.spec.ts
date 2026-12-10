@@ -3652,6 +3652,8 @@ describe("ChatStoreService", () => {
       of("n1", "antigravity"), of("b1", "bare")];
 
     expect(listed.map(t => store.canSignOut(t))).toEqual([false, true, false, false, true, false, false, false]);
+    expect([store.canSignOut(of("g4", "grok").withServerAddress("http://127.0.0.1:11434")),
+      store.canSignIn(of("g5", "grok", AuthStatus.LoggedOut).withServerAddress("http://127.0.0.1:11434"))]).toEqual([false, false]);
     expect(listed.map(t => store.signOutCommandOf(t))).toEqual([null, null, null, null, "/logout", null, null, null]);
   });
 

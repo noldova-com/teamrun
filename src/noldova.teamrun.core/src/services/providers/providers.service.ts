@@ -215,6 +215,7 @@ export class ProvidersService implements IProvidersService {
   public async signInAsync(params: ProviderIdParams, signal?: AbortSignal): Promise<Provider> {
     const provider = await this.requireEnabledAsync(params.providerId);
     const adapter = this.registry.get(provider.kind);
+    ProvidersService.throwIfOnServer(provider);
     if (!adapter.descriptor.supportsSignIn)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSignInUnavailable(adapter.descriptor.displayName), [provider.kind]);
     if (this.signIns.has(provider.id))
@@ -259,7 +260,13 @@ export class ProvidersService implements IProvidersService {
 
   public async readSignInCommandAsync(params: ProviderIdParams): Promise<ProviderSignInCommand | null> {
     const provider = await this.requireEnabledAsync(params.providerId);
+    ProvidersService.throwIfOnServer(provider);
     return await this.registry.get(provider.kind).readSignInCommand?.(provider) ?? null;
+  }
+
+  private static throwIfOnServer(provider: Provider): void {
+    if (!Object.isNull(provider.serverAddress))
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatServerAccountUnavailable(provider.label), [provider.id]);
   }
 
   public cancelSignIn(params: ProviderIdParams): void {
@@ -273,6 +280,7 @@ export class ProvidersService implements IProvidersService {
   public async signOutAsync(params: ProviderIdParams): Promise<Provider> {
     const provider = await this.requireEnabledAsync(params.providerId);
     const adapter = this.registry.get(provider.kind);
+    ProvidersService.throwIfOnServer(provider);
     if (!adapter.descriptor.supportsSignOut || Object.isUndefined(adapter.signOut))
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSignOutUnavailable(adapter.descriptor.displayName), [provider.kind]);
     if (this.signIns.has(provider.id))

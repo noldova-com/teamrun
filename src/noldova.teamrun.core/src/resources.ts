@@ -2356,6 +2356,10 @@ export class Resources {
     return `TeamRun doesn't install ${kind}.`;
   }
 
+  public static formatServerAccountUnavailable(label: string): string {
+    return `${label} runs on a model server, so it has no account to sign in to or out of.`;
+  }
+
   public static formatSignInUnavailable(kind: string): string {
     return `${kind} can't start its sign-in from TeamRun.`;
   }

@@ -39,15 +39,15 @@ export class ModelServer {
     return new ProviderModelList(models, true, models.length === 0, null, false, modes, defaultMode);
   }
 
-  public static async withModelAsync(request: TurnRequest): Promise<TurnRequest> {
+  public static async withModelAsync(request: TurnRequest, stop: AbortSignal): Promise<TurnRequest> {
     const provider = request.provider;
     const requested = request.requested;
     if (Object.isNull(provider) || Object.isNull(provider.serverAddress) || (!Object.isNull(requested.model) && !Object.isNull(requested.contextWindow)))
       return request;
-    const signal = AbortSignal.timeout(LocalResources.checkTimeout);
+    const signal = AbortSignal.any([stop, AbortSignal.timeout(LocalResources.checkTimeout)]);
     const model = Object.isNull(requested.model) ? (await LocalSources.listIdsAsync(provider.serverAddress, signal))[0] : requested.model;
     if (Object.isUndefined(model))
-      return request;
+      throw new Error(LocalResources.formatServerEmpty(provider.serverAddress));
     const window = Object.isNull(requested.contextWindow)
       ? (await LocalModelFacts.readAsync(provider.serverAddress, model, signal)).contextLength : requested.contextWindow;
     return request.withRequested(new RequestedSettings(requested.kind, model, requested.effort, requested.speed, requested.mode, requested.planFirst, window));

@@ -145,6 +145,15 @@ describe("SustainSettingsComponent", () => {
       part.one(".nol-teamrun-sustain-reason").id]).toEqual(["true", Resources.formatSustainUnavailable("Grok CLI"), Resources.sustainReasonId, Resources.sustainReasonId]);
   });
 
+  it("can't turn on for a provider on a model server, and lists none as an entry", async () => {
+    part = await SustainSettingsPart.createAsync();
+    part.host.providerId.set("s1");
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-sustain-reason")).not.toBeNull());
+
+    expect([part.switch.getAttribute("aria-disabled"), part.text(".nol-teamrun-sustain-reason")])
+      .toEqual(["true", Resources.formatSustainUnavailable("Ollama")]);
+  });
+
   it("holds every control while disabled and shows a refusal under the order", async () => {
     part = await SustainSettingsPart.createAsync();
     await part.turnOnAsync();

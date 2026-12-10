@@ -1185,6 +1185,22 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async offersNoSignInOrSignOutToAProviderOnAModelServer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("served", true, true, null, null, true, null, false, false, null, true));
+    const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
+      "http://127.0.0.1:11434"));
+    const params = new ProviderIdParams(served.id);
+
+    const refusals = [await ProvidersServiceTests.rejection(host.providers.signInAsync(params)),
+      await ProvidersServiceTests.rejection(host.providers.signOutAsync(params)),
+      await ProvidersServiceTests.rejection(host.providers.readSignInCommandAsync(params))];
+
+    const refused = [ErrorCode.Unavailable, "Ollama runs on a model server, so it has no account to sign in to or out of."];
+    Assert.areEqual(JSON.stringify([refused, refused, refused]), JSON.stringify(refusals.map(t => [t.info.name, t.info.message])));
+  }
+
+  @TestMethod
   public async refusesASignOutWhileItsProviderSignsInAndASignInOrSecondSignOutWhileItSignsOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const adapter = ProvidersServiceTests.leaving(host);

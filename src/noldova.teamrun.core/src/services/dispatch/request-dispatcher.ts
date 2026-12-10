@@ -681,10 +681,12 @@ export class RequestDispatcher {
     fallbacks: readonly TeammateFallback[], usageHandOffs: readonly string[]): Promise<void> {
     const own = await this.providers.findAsync(providerId);
     const ownKind = Object.isNull(own) ? null : this.kindOf(own.kind);
-    if (sustain && ownKind?.reportsLimits === false)
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainLimitsUnread(ownKind.displayName), [ProtocolResources.sustainField]);
-    if (usageHandOffs.length > 0 && ownKind?.reportsLimits === false)
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainLimitsUnread(ownKind.displayName), [ProtocolResources.usageHandOffsField]);
+    const unread = Object.isNull(own) || Object.isNull(own.serverAddress) ? null : own.label;
+    const ownUnread = ownKind?.reportsLimits === false ? ownKind.displayName : unread;
+    if (sustain && !Object.isNull(ownUnread))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainLimitsUnread(ownUnread), [ProtocolResources.sustainField]);
+    if (usageHandOffs.length > 0 && !Object.isNull(ownUnread))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainLimitsUnread(ownUnread), [ProtocolResources.usageHandOffsField]);
     const entries = [new TeammateFallback(providerId, model, effort), ...fallbacks];
     for (const [index, entry] of fallbacks.entries()) {
       const number = index + 2;
@@ -693,7 +695,7 @@ export class RequestDispatcher {
         throw new ServiceException(ErrorCode.NotFound, Resources.sustainEntryProviderMissing, [ProtocolResources.fallbacksField]);
       const kind = this.kindOf(provider.kind);
       const kindName = kind?.displayName ?? provider.kind;
-      if (kind?.reportsLimits !== true)
+      if (kind?.reportsLimits !== true || !Object.isNull(provider.serverAddress))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSustainEntryLimitsUnread(number, kindName), [ProtocolResources.fallbacksField]);
       const list = provider.enabled ? await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)) : null;
       const listed = Object.isNull(entry.model) ? undefined : list?.models.find(t => t.matches(entry.model));

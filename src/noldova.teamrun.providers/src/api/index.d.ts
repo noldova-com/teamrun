@@ -2585,6 +2585,10 @@ export declare class ThreadStartResult {
    * The collaboration mode a resumed thread reports, such as `plan` or `default`; `null` when the answer has none, as `thread/start`'s never does.
    */
   public readonly collaborationMode: string | null;
+  /**
+   * The model provider Codex runs the thread with, such as `openai` or `teamrun-server`; `null` when the answer has none.
+   */
+  public readonly modelProvider: string | null;
 
   /**
    * Initializes the result.
@@ -2593,9 +2597,11 @@ export declare class ThreadStartResult {
    * @param reasoningEffort The reasoning effort, or `null`.
    * @param serviceTier The service tier, `null` when none, or `undefined` when the answer leaves it out; `undefined` by default.
    * @param collaborationMode The thread's collaboration mode, or `null`; `null` by default.
+   * @param modelProvider The thread's model provider, or `null`; `null` by default.
    * @throws ArgumentException when the thread id or model is blank.
    */
-  public constructor(threadId: string, model: string, reasoningEffort: string | null, serviceTier?: string | null, collaborationMode?: string | null);
+  public constructor(threadId: string, model: string, reasoningEffort: string | null, serviceTier?: string | null, collaborationMode?: string | null,
+    modelProvider?: string | null);
 
   /**
    * Reads the result from JSON.
@@ -3446,6 +3452,17 @@ export declare class Resources {
   public static readonly claudeApiKeyVariable: string;
   /** The fixed word `local`, a placeholder token for a model server without a key, so Claude Code asks for no sign-in; it is no secret. */
   public static readonly claudeKeylessServerToken: string;
+  /**
+   * The variable that tells Claude Code its host chooses the model provider, so the provider, endpoint and credential variables in the person's
+   * settings files can't send a model server's turn elsewhere; a model server's turn sets it.
+   */
+  public static readonly claudeHostManagedVariable: string;
+  /**
+   * The variables a model server's turn sets empty, as unset: the switches and endpoints of Bedrock, Vertex, Foundry and Anthropic's cloud
+   * offerings, their keys and tokens, custom headers, a sign-in token and a client certificate, so nothing inherited sends the turn to another
+   * backend or hands the server a credential of the person's.
+   */
+  public static readonly claudeServerClearedVariables: readonly string[];
   /**
    * The variable that tells Claude Code the window of a model it doesn't know: on a model server, the context the person chose or else the one the
    * server reports, so auto-compact keeps the chat within it even below `claudeAutoCompactWindowMinimum`, which only bounds the auto-compact window.
@@ -4447,6 +4464,15 @@ export declare class Resources {
   public static readonly codexServerWireApiSetting: string;
   /** Codex's wire API on a model server: the OpenAI Responses API. */
   public static readonly codexServerWireApi: string;
+  /** Codex's setting that holds its model providers, which a model server's turn reads back to find TeamRun's entry. */
+  public static readonly codexModelProvidersSetting: string;
+  /**
+   * The only settings TeamRun's `teamrun-server` provider may hold: a profile's own entry of that name with any other, such as `env_key` or
+   * `http_headers`, could send the person's credential to the model server, so its turns are refused.
+   */
+  public static readonly codexServerProviderFields: readonly string[];
+  /** The field of `thread/start`'s and `thread/resume`'s answer that names the model provider Codex runs the thread with. */
+  public static readonly codexModelProviderField: string;
   public static readonly authArgument: string;
   public static readonly statusArgument: string;
   public static readonly logoutArgument: string;
@@ -8080,6 +8106,18 @@ export declare class Resources {
    * @returns The note.
    */
   public static formatClaudeWindowCappedNote(window: string, chosen: string): string;
+  /**
+   * The error of a model server's turn whose Codex profile has its own `teamrun-server` provider with other settings.
+   * @param fields The entry's other settings, named without their values.
+   * @returns The error.
+   */
+  public static formatCodexServerProviderTaken(fields: readonly string[]): string;
+  /**
+   * The error of a model server's turn that Codex would run with another provider, such as one a managed requirement sets.
+   * @param provider The provider Codex chose, or `null` when it named none.
+   * @returns The error.
+   */
+  public static formatCodexProviderOverridden(provider: string | null): string;
   /**
    * Says that a Codex `/` command that acts on the chat's session can't run before the chat has one.
    * @param command The command as shown, such as `/fork`.

@@ -520,6 +520,27 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async refusesSustainAndHandOffsOnAProviderOnAModelServerWhoseKindReadsLimits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true, null, true));
+    const work = await host.createProviderAsync("limited", "Work");
+    const served = await host.providers.createAsync(new ProviderCreateParams("limited", "Ollama", join(host.directory.path, "served"),
+      "http://127.0.0.1:11434"));
+    const bo = await host.teammates.createAsync(new TeammateCreateParams("Bo", null, work.id, Harness.Provider, "fake-small", "high", null, null, null, [],
+      false, []));
+    const create = async (name: string, providerId: string, sustain: boolean, handOffs: readonly string[], ...fallbacks: TeammateFallback[]): Promise<string> =>
+      RequestDispatcherTests.outcome(await host.dispatcher.dispatch(new Request("r", MethodName.TeammateCreate,
+        JsonReader.toJsonValue(new TeammateCreateParams(name, null, providerId, Harness.Provider, "fake-small", "high", null, null, null, [...handOffs],
+          sustain, fallbacks).toJson()))));
+    const outcomes = [await create("Ada", served.id, true, []), await create("Cy", served.id, false, [bo.id]),
+      await create("Di", work.id, false, [], new TeammateFallback(served.id)), await create("Ed", served.id, false, [])];
+
+    Assert.areEqual([`${ErrorCode.InvalidParams} sustain ${Resources.formatSustainLimitsUnread("Ollama")}`,
+      `${ErrorCode.InvalidParams} usageHandOffs ${Resources.formatSustainLimitsUnread("Ollama")}`,
+      `${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryLimitsUnread(2, "Fake provider")}`, "ok"].join("|"), outcomes.join("|"));
+  }
+
+  @TestMethod
   public async refusesHandOffsForATeammateWhoseOwnProviderLimitsArentReadOnCreateAndUpdate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true));

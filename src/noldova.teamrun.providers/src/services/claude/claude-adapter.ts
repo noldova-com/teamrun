@@ -159,14 +159,19 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public checkSignIn(provider: Provider): Promise<SignInCheck> {
-    return Object.isNull(provider.serverAddress) ? this.check(provider, {}) : ModelServer.checkAsync(provider.serverAddress);
+    return Object.isNull(provider.serverAddress) ? this.check(provider, {}) : this.checkServer(provider.serverAddress);
   }
 
   public async checkFoundSignIn(provider: Provider): Promise<SignInCheck> {
     if (!Object.isNull(provider.serverAddress))
-      return ModelServer.checkAsync(provider.serverAddress);
+      return this.checkServer(provider.serverAddress);
     const check = await this.check(provider, { [Resources.claudeNonessentialTrafficVariable]: Resources.enabledValue });
     return new SignInCheck(check.authStatus, null, check.harnessVersion, check.error);
+  }
+
+  private checkServer(address: string): Promise<SignInCheck> {
+    return Object.isNull(this.commands.current) ? Promise.resolve(new SignInCheck(AuthStatus.Error, null, null, Resources.claudeNotFound))
+      : ModelServer.checkAsync(address);
   }
 
   private async check(provider: Provider, quiet: NodeJS.ProcessEnv): Promise<SignInCheck> {
@@ -336,7 +341,14 @@ export class ClaudeAdapter implements IProviderAdapter {
     const listed = await this.withListedSpeed(asked, signal);
     if (Object.isNull(listed))
       return new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null);
-    const request = await ModelServer.withModelAsync(listed);
+    let request: TurnRequest;
+    try {
+      request = await ModelServer.withModelAsync(listed, signal);
+    }
+    catch (error) {
+      return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null)
+        : ClaudeAdapter.fail(FailureDescriber.describe(error));
+    }
 
     const effort = request.requested.effort as EffortLevel | null;
 
@@ -939,7 +951,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.systemPrompt = String.empty;
     }
     const chosen = request.requested.contextWindow;
-    const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null : chosen;
+    const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null
+      : Math.min(chosen, Resources.claudeAutoCompactWindowMaximum);
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
       ...ClaudeAdapter.serverEnvironmentOf(request) };
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
