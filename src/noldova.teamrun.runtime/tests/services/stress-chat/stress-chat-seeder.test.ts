@@ -39,7 +39,7 @@ export class StressChatSeederTests {
 
     Assert.areEqual(root, first.rootPath);
     Assert.areEqual(first.id, chat.projects.map(t => t.id).join(","));
-    Assert.areEqual("100 messages", chat.conversations.map(t => t.title).join(","));
+    Assert.areEqual("100 messages", chat.chats.map(t => t.title).join(","));
     Assert.areEqual(Array.from({ length: 100 }, (_, index) => index).join(","), chat.messages.map(t => t.sequence).join(","));
     Assert.areEqual(50, requests.length);
     Assert.areEqual(
@@ -55,7 +55,7 @@ export class StressChatSeederTests {
     Assert.isTrue(requests[0]?.details[0]?.text.includes("No provider or provider session is attached") ?? false);
     Assert.areEqual(root, second.rootPath);
     Assert.areEqual(second.id, rerun.projects.map(t => t.id).join(","));
-    Assert.areEqual("52 messages", rerun.conversations.map(t => t.title).join(","));
+    Assert.areEqual("52 messages", rerun.chats.map(t => t.title).join(","));
     Assert.areEqual(52, rerun.messages.length);
     Assert.areEqual(4, firstFiles.length);
     Assert.areEqual(4, files.length);

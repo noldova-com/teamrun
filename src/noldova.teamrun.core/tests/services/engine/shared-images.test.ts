@@ -13,7 +13,7 @@ import { basename, join } from "node:path";
 import { mock } from "node:test";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationEngine, Resources, SharedImages } from "@noldova/teamrun.core";
+import { ChatEngine, Resources, SharedImages } from "@noldova/teamrun.core";
 import { ErrorCode, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { BusyFileError } from "../../fixtures/busy-file-error.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -210,7 +210,7 @@ export class SharedImagesTests {
     const blocked = join(host.directory.path, "blocked");
     writeFileSync(blocked, "not a folder");
 
-    const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates,
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
       host.registry, host.events, host.attachments, undefined, host.log, undefined, null, null, null, null, null, new SharedImages(blocked));
     await engine.sweepFoldersAsync(new AbortController().signal);
 
@@ -225,7 +225,7 @@ export class SharedImagesTests {
       throw new TypeError("Not the file system's.");
     };
 
-    Assert.throws(() => new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates,
+    Assert.throws(() => new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
       host.registry, host.events, host.attachments, undefined, host.log, undefined, null, null, null, null, null, images), TypeError);
     Assert.areEqual(0, host.log.lines.length);
   }

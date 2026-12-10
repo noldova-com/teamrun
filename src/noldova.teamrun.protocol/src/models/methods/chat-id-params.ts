@@ -20,10 +20,6 @@ export class ChatIdParams {
     this.chatId = chatId;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatIdParams {
     const reader = JsonReader.fromValue(value, path);
     return new ChatIdParams(reader.readNonBlankString(Resources.chatIdField));

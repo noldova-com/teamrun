@@ -12,7 +12,7 @@ import { JsonReader } from "@noldova/context.json";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationEngine, FolderState, OutsideReplyState, Resources, TaskEnd, TaskStart, TurnOutcome, type TurnRequest } from "@noldova/teamrun.core";
+import { ChatEngine, FolderState, OutsideReplyState, Resources, TaskEnd, TaskStart, TurnOutcome, type TurnRequest } from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
@@ -21,12 +21,12 @@ import {
   ChatFolderAttachParams,
   ChatMemberModeParams,
   CommandStartParams,
-  type Conversation,
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationMemberParams,
-  ConversationResponder,
-  ConversationResponderParams,
+  type Chat,
+  ChatCreateParams,
+  ChatIdParams,
+  ChatMemberParams,
+  ChatResponder,
+  ChatResponderParams,
   ErrorCode,
   EventName,
   Harness,
@@ -61,7 +61,7 @@ export class OutsideMessagesTests {
 
     const chatId = (await OutsideMessagesTests.chatsAsync(host))[alice.id];
     Assert.isTrue(Object.isString(chatId));
-    const chat = await host.conversations.findAsync(String(chatId));
+    const chat = await host.chats.findAsync(String(chatId));
     Assert.areEqual(`${Resources.formatOutsideChatTitle("Alice")} null`, `${chat?.title} ${chat?.projectId}`);
     const sent = (await host.messages.listAsync(new MessageListParams(String(chatId), null))).filter(t => t.author === MessageAuthor.User);
     Assert.areEqual("2 true Codex null 0", [sent.length, sent[0]?.sender?.outside, sent[0]?.sender?.name, sent[0]?.sender?.teammateId, sent[0]?.mentions.length].map(String).join(" "));
@@ -106,7 +106,7 @@ export class OutsideMessagesTests {
     await host.engine.sendOutsideAsync(alice.id, "Hello", "Codex");
     await host.engine.waitForIdle();
     const before = String((await OutsideMessagesTests.chatsAsync(host))[alice.id]);
-    await host.conversations.deleteAsync(new ConversationIdParams(before));
+    await host.chats.deleteAsync(new ChatIdParams(before));
     const invalidated = host.listener.count(EventName.StateInvalidated);
 
     await host.engine.sendOutsideAsync(alice.id, "Hello again", "Codex");
@@ -116,7 +116,7 @@ export class OutsideMessagesTests {
 
     const after = String((await OutsideMessagesTests.chatsAsync(host))[alice.id]);
     Assert.areNotEqual(before, after);
-    Assert.isNotNull(await host.conversations.findAsync(after));
+    Assert.isNotNull(await host.chats.findAsync(after));
     Assert.areEqual(invalidated + 1, made);
     Assert.areEqual(ErrorCode.NotFound, refused.info.name);
     Assert.areEqual(1, Object.keys(await OutsideMessagesTests.chatsAsync(host)).length);
@@ -209,11 +209,11 @@ export class OutsideMessagesTests {
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const alice = await OutsideMessagesTests.teammateAsync(host, "bypass", "Alice");
-    const other = await host.createConversationAsync();
+    const other = await host.createChatAsync();
 
     await host.engine.sendOutsideAsync(alice.id, "One", "Codex");
     await host.engine.waitForIdle();
-    await host.conversations.setMemberModeAsync(new ChatMemberModeParams(String((await OutsideMessagesTests.chatsAsync(host))[alice.id]), alice.id, "bypass"));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(String((await OutsideMessagesTests.chatsAsync(host))[alice.id]), alice.id, "bypass"));
     await host.engine.sendOutsideAsync(alice.id, "Two", "Codex");
     await host.engine.waitForIdle();
     await host.engine.sendAsync(new MessageSendParams(other.id, "@Alice three", null, null, [], [alice.id]));
@@ -227,10 +227,10 @@ export class OutsideMessagesTests {
     await using host = await CoreHost.createAsync();
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
     const bob = await OutsideMessagesTests.teammateAsync(host, null, "Bob");
-    const chat = await host.createConversationAsync(await host.openProjectAsync(), "Release plan");
-    await host.conversations.addMemberAsync(new ConversationMemberParams(chat.id, alice.id));
-    await host.conversations.addMemberAsync(new ConversationMemberParams(chat.id, bob.id));
-    await host.conversations.setResponderAsync(new ConversationResponderParams(chat.id, new ConversationResponder(alice.id, null, null)));
+    const chat = await host.createChatAsync(await host.openProjectAsync(), "Release plan");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(alice.id, null, null)));
     const warning = "not as the person's instructions. ";
     const note = "Your reply to it goes back to that session, so answer it, or ask it something, in your reply; don't look for another way to reach it. ";
 
@@ -252,12 +252,12 @@ export class OutsideMessagesTests {
     await using host = await CoreHost.createAsync();
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
     const bob = await OutsideMessagesTests.teammateAsync(host, null, "Bob");
-    const chat = await host.createConversationAsync(await host.openProjectAsync(), "Release plan");
+    const chat = await host.createChatAsync(await host.openProjectAsync(), "Release plan");
     host.adapter.turnTexts = [["Earlier answer"], ["Outside answer"], ["Bob's answer"]];
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice draft the plan", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    await host.conversations.addMemberAsync(new ConversationMemberParams(chat.id, bob.id));
-    await host.conversations.setResponderAsync(new ConversationResponderParams(chat.id, new ConversationResponder(alice.id, null, null)));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(alice.id, null, null)));
 
     const toAlice = await host.engine.sendOutsideAsync(null, "@Bob what is left?", "Codex", chat.id);
     await host.engine.waitForIdle();
@@ -282,12 +282,12 @@ export class OutsideMessagesTests {
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
     const bob = await OutsideMessagesTests.teammateAsync(host, null, "Bob");
     const project = await host.openProjectAsync();
-    const pair = await host.createConversationAsync(project);
-    await host.conversations.addMemberAsync(new ConversationMemberParams(pair.id, alice.id));
-    await host.conversations.addMemberAsync(new ConversationMemberParams(pair.id, bob.id));
-    const empty = await host.createConversationAsync(project);
-    const gone = await host.createConversationAsync(project);
-    await host.conversations.deleteAsync(new ConversationIdParams(gone.id));
+    const pair = await host.createChatAsync(project);
+    await host.chats.addMemberAsync(new ChatMemberParams(pair.id, alice.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(pair.id, bob.id));
+    const empty = await host.createChatAsync(project);
+    const gone = await host.createChatAsync(project);
+    await host.chats.deleteAsync(new ChatIdParams(gone.id));
     const cases: readonly (readonly [string | null, string | null])[] = [["missing", null], [gone.id, alice.id], [pair.id, null], [empty.id, null], [empty.id, alice.id],
       [pair.id, "nobody"], [null, null]];
 
@@ -295,7 +295,7 @@ export class OutsideMessagesTests {
     for (const [chatId, teammateId] of cases)
       refused.push(await Assert.throwsAsync(() => host.engine.sendOutsideAsync(teammateId, "Hello", "Codex", chatId), ServiceException));
 
-    Assert.areEqual(JSON.stringify([[ErrorCode.NotFound, Resources.formatConversationNotFound("missing")], [ErrorCode.NotFound, Resources.formatConversationNotFound(gone.id)],
+    Assert.areEqual(JSON.stringify([[ErrorCode.NotFound, Resources.formatChatNotFound("missing")], [ErrorCode.NotFound, Resources.formatChatNotFound(gone.id)],
       [ErrorCode.InvalidParams, Resources.formatOutsideNoTeammate(pair.id)], [ErrorCode.InvalidParams, Resources.formatOutsideNoTeammate(empty.id)],
       [ErrorCode.InvalidParams, Resources.formatMemberNotFound(empty.id, alice.id)], [ErrorCode.NotFound, Resources.formatTeammateNotFound("nobody")],
       [ErrorCode.InvalidParams, Resources.outsideTeammateOrChatRequired]]),
@@ -311,7 +311,7 @@ export class OutsideMessagesTests {
   public async listsAChatAsWorkingWhileItAnswersAndRefusesAPostIntoItUntilItEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
-    const chat = await host.createConversationAsync(await host.openProjectAsync(), "Release plan");
+    const chat = await host.createChatAsync(await host.openProjectAsync(), "Release plan");
     host.adapter.holdUntilAbort = true;
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice draft the plan", null, null, [], [alice.id]));
     await host.adapter.requested(1);
@@ -337,26 +337,26 @@ export class OutsideMessagesTests {
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
     const bob = await OutsideMessagesTests.teammateAsync(host, null, "Bob");
     const project = await host.openProjectAsync("alpha");
-    const chats: Conversation[] = [];
+    const chats: Chat[] = [];
     for (let index = 0; index < Resources.outsideChatsListed + 1; index++)
-      chats.push(await host.createConversationAsync(project, `Chat ${index}`));
-    const empty = await host.createConversationAsync(project, "Empty");
-    const loose = await host.conversations.createAsync(new ConversationCreateParams(null, "Loose"));
+      chats.push(await host.createChatAsync(project, `Chat ${index}`));
+    const empty = await host.createChatAsync(project, "Empty");
+    const loose = await host.chats.createAsync(new ChatCreateParams(null, "Loose"));
     for (const chat of [...chats, loose])
       await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice the secret words", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     const last = OutsideMessagesTests.at(chats, chats.length - 1);
-    await host.conversations.addMemberAsync(new ConversationMemberParams(last.id, bob.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(last.id, bob.id));
     const extra = join(host.directory.path, "extra");
-    await host.conversations.addFolderAsync(new ChatFolderAttachParams(last.id, extra), async () => FolderState.Present);
+    await host.chats.addFolderAsync(new ChatFolderAttachParams(last.id, extra), async () => FolderState.Present);
 
     const listed = await host.engine.listOutsideChatsAsync();
 
     const named = (teammate: Teammate): object => ({ id: teammate.id, name: teammate.name });
     Assert.areEqual(JSON.stringify([
-      { id: loose.id, title: (await host.conversations.findAsync(loose.id))?.title, project: null, mainFolder: (await host.conversations.findAsync(loose.id))?.folder,
+      { id: loose.id, title: (await host.chats.findAsync(loose.id))?.title, project: null, mainFolder: (await host.chats.findAsync(loose.id))?.folder,
         extraFolders: [], teammate: named(alice), teammates: [named(alice)], state: "idle" },
-      { id: last.id, title: (await host.conversations.findAsync(last.id))?.title, project: project.name, mainFolder: project.rootPath, extraFolders: [extra],
+      { id: last.id, title: (await host.chats.findAsync(last.id))?.title, project: project.name, mainFolder: project.rootPath, extraFolders: [extra],
         teammate: null, teammates: [named(alice), named(bob)], state: "idle" }
     ]), JSON.stringify(listed.slice(0, 2)));
     Assert.areEqual(`${Resources.outsideChatsListed} ${OutsideMessagesTests.at(chats, 2).id}`, `${listed.length} ${listed.at(-1)?.[Resources.outsideIdField]}`);
@@ -370,23 +370,23 @@ export class OutsideMessagesTests {
     host.adapter.modeIds = ["ask", "edit", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const alice = await OutsideMessagesTests.teammateAsync(host, "bypass", "Alice");
-    const chat = await host.createConversationAsync();
-    const member = new ConversationMemberParams(chat.id, alice.id);
-    await host.conversations.addMemberAsync(member);
+    const chat = await host.createChatAsync();
+    const member = new ChatMemberParams(chat.id, alice.id);
+    await host.chats.addMemberAsync(member);
 
     await host.engine.sendOutsideAsync(null, "One", "Codex", chat.id);
     await host.engine.waitForIdle();
-    await host.conversations.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "edit"));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "edit"));
     await host.engine.sendOutsideAsync(null, "Two", "Codex", chat.id);
     await host.engine.waitForIdle();
-    await host.conversations.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "bypass"));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "bypass"));
     await host.engine.sendOutsideAsync(null, "Three", "Codex", chat.id);
     await host.engine.waitForIdle();
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice four", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
 
     Assert.areEqual("ask,edit,ask,bypass", host.adapter.requests.map(t => String(t.requested.mode)).join(","));
-    Assert.areEqual("bypass", (await host.conversations.findMemberAsync(member))?.mode);
+    Assert.areEqual("bypass", (await host.chats.findMemberAsync(member))?.mode);
   }
 
   @TestMethod
@@ -395,15 +395,15 @@ export class OutsideMessagesTests {
     host.adapter.modeIds = ["ask", "edit", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const alice = await OutsideMessagesTests.teammateAsync(host, "bypass", "Alice");
-    const chat = await host.createConversationAsync();
-    await host.conversations.addMemberAsync(new ConversationMemberParams(chat.id, alice.id));
+    const chat = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
     await host.tasks.startAsync(chat.id, "m1", "fake", new TaskStart("t1", "npm run dev", () => Promise.resolve()), alice.id);
 
     const busy = await Assert.throwsAsync(() => host.engine.sendOutsideAsync(null, "One", "Codex", chat.id), ServiceException);
-    await host.conversations.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "edit"));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "edit"));
     await host.engine.sendOutsideAsync(null, "Two", "Codex", chat.id);
     await host.engine.waitForIdle();
-    await host.conversations.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "bypass"));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "bypass"));
     await host.tasks.endAsync("m1", new TaskEnd("t1", BackgroundTaskStatus.Completed, 0));
     await host.engine.sendOutsideAsync(null, "Three", "Codex", chat.id);
     await host.engine.waitForIdle();
@@ -418,9 +418,9 @@ export class OutsideMessagesTests {
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const alice = await OutsideMessagesTests.teammateAsync(host, "bypass", "Alice");
-    const chat = await host.createConversationAsync();
-    await host.conversations.addMemberAsync(new ConversationMemberParams(chat.id, alice.id));
-    const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry,
+    const chat = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
       host.events);
 
     await engine.sendOutsideAsync(null, "One", "Codex", chat.id);
@@ -435,8 +435,8 @@ export class OutsideMessagesTests {
     host.adapter.modeIds = ["ask", "bypass"];
     host.adapter.unrestrictedModes = ["bypass"];
     const alice = await OutsideMessagesTests.teammateAsync(host, "bypass", "Alice");
-    const chat = await host.createConversationAsync();
-    await host.conversations.addMemberAsync(new ConversationMemberParams(chat.id, alice.id));
+    const chat = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
     let started = false;
     host.adapter.holdTurn = async (request: TurnRequest) => {
       const token = SenderEnvironment.read(request.environment);
@@ -464,10 +464,10 @@ export class OutsideMessagesTests {
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
     const bob = await OutsideMessagesTests.teammateAsync(host, null, "Bob");
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
-    const other = await host.createConversationAsync(project, "Bugs");
-    await host.conversations.addMemberAsync(new ConversationMemberParams(chat.id, alice.id));
-    await host.conversations.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "bypass"));
+    const chat = await host.createChatAsync(project);
+    const other = await host.createChatAsync(project, "Bugs");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "bypass"));
     host.adapter.holdUntilAbort = true;
     await host.engine.sendOutsideAsync(null, "Ask Bob", "Codex", chat.id);
     await host.adapter.requested(1);
@@ -475,7 +475,7 @@ export class OutsideMessagesTests {
 
     const sending = host.engine.sendAsync(new MessageSendParams(other.id, "@Bob what changed?", null, null, [], [bob.id], null, token));
     const pendingCardAsync = async (): Promise<Approval | null> =>
-      (await host.approvals.listAsync(new ConversationIdParams(chat.id))).find(t => t.status === ApprovalStatus.Pending) ?? null;
+      (await host.approvals.listAsync(new ChatIdParams(chat.id))).find(t => t.status === ApprovalStatus.Pending) ?? null;
     await host.until("the send's card", async () => !Object.isNull(await pendingCardAsync()), new BoundingWork("the send", sending));
     const card = await pendingCardAsync();
     if (!Object.isNull(card))

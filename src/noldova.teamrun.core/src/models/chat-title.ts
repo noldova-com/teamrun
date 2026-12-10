@@ -12,7 +12,7 @@ import { TextCut } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 
-export class ConversationTitle {
+export class ChatTitle {
   public readonly text: string;
 
   public constructor(message: string) {
@@ -30,6 +30,6 @@ export class ConversationTitle {
       return null;
     const bare = line.replace(Resources.titleLabelPattern, String.empty).replace(Resources.titleWrappingPattern, String.empty)
       .replace(Resources.whitespacePattern, Resources.space);
-    return String.isNullOrWhitespace(bare) ? null : new ConversationTitle(bare).text;
+    return String.isNullOrWhitespace(bare) ? null : new ChatTitle(bare).text;
   }
 }

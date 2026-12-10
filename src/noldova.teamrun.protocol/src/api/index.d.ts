@@ -1636,8 +1636,6 @@ export declare class Resources {
    * Participant send protocol literal.
    */
   public static readonly invalidChatResponder: string;
-  /** @deprecated Use `invalidChatResponder`; the earlier name goes in a later release. */
-  public static readonly invalidConversationResponder: string;
   /**
    * Participant send protocol literal.
    */
@@ -2792,21 +2790,9 @@ export declare class Resources {
    */
   public static readonly sendIdField: string;
   /**
-   * The field referencing a chat, under its earlier constant name; its value is `chatId`.
-   *
-   * @deprecated Use `chatIdField`.
-   */
-  public static readonly conversationIdField: string;
-  /**
    * Name of the field naming the chat a window shows: `shownChatId`.
    */
   public static readonly shownChatIdField: string;
-  /**
-   * The field naming the chat a window shows, under its earlier constant name; its value is `shownChatId`.
-   *
-   * @deprecated Use `shownChatIdField`.
-   */
-  public static readonly shownConversationIdField: string;
   /**
    * Name of the field naming a window: `windowId`.
    */
@@ -3184,12 +3170,6 @@ export declare class Resources {
    */
   public static readonly chatField: string;
   /**
-   * A rewind result's chat field, under its earlier constant name; its value is `chat`.
-   *
-   * @deprecated Use `chatField`.
-   */
-  public static readonly conversationField: string;
-  /**
    * Name of a send result's stored user message field: `sent`.
    */
   public static readonly sentField: string;
@@ -3443,8 +3423,6 @@ export declare class Resources {
   public static readonly modeNotListed: string;
   /** The refusal of a panel request whose chat is missing for a chat panel, or given for another panel. */
   public static readonly panelChatMismatch: string;
-  /** @deprecated Use `panelChatMismatch`; the earlier name goes in a later release. */
-  public static readonly panelConversationMismatch: string;
   /**
    * Diagnostic for a panel answer whose outcome isn't a `PanelOutcome`.
    */
@@ -4420,19 +4398,13 @@ export declare class BackgroundTask {
     commandCut?: boolean);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Whether the task still runs.
    */
   public get isRunning(): boolean;
 
   /**
    * Reads the task from untrusted JSON.
-   * @param value The untrusted value, expected to carry `id`, `conversationId`, `messageId`,
+   * @param value The untrusted value, expected to carry `id`, `chatId`, `messageId`,
    * `kind`, `command`, `status`, the nullable integer `exitCode`, `startedAt`, the nullable
    * `endedAt`, and `output`, and optionally `subAgentId` and the boolean `commandCut`, `false` when missing.
    * @param path Path to report for the value; the root path `$` by default.
@@ -4444,7 +4416,7 @@ export declare class BackgroundTask {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `id`, `conversationId`, `messageId`, `kind`, `command`, `status`,
+   * @returns The object with `id`, `chatId`, `messageId`, `kind`, `command`, `status`,
    * the nullable `exitCode`, `startedAt`, the nullable `endedAt`, `output`, `subAgentId` and `commandCut`.
    */
   public toJson(): JsonObject;
@@ -5203,15 +5175,6 @@ export declare class Chat {
 }
 
 /**
- * @deprecated Use `Chat`; the earlier name goes in a later release.
- */
-export declare const Conversation: typeof Chat;
-/**
- * @deprecated Use `Chat`; the earlier name goes in a later release.
- */
-export type Conversation = Chat;
-
-/**
  * The provider session a rewind forked, bound to the kind and provider it was forked for.
  */
 export declare class ForkedSession {
@@ -5391,14 +5354,8 @@ export declare class Message {
     hasEarlierDetails?: boolean);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads a message from untrusted JSON.
-   * @param value The untrusted value, expected to carry `id`, `conversationId`, the integer
+   * @param value The untrusted value, expected to carry `id`, `chatId`, the integer
    * `sequence`, `author`, the nullable `inReplyTo`, `status`, the `details` array of objects, the
    * nullable `provenance` object, `createdAt`, the optional nullable `startedAt`, and the nullable `endedAt`.
    * Messages stored before start times were recorded have no `startedAt`: a provider's reply that is not
@@ -5412,7 +5369,7 @@ export declare class Message {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `id`, `conversationId`, the integer `sequence`, `author`, the nullable
+   * @returns The object with `id`, `chatId`, the integer `sequence`, `author`, the nullable
    * `inReplyTo`, `status`, the `details` array of objects, the nullable `provenance` object,
    * `createdAt`, the nullable `startedAt`, and the nullable `endedAt`.
    */
@@ -7802,15 +7759,6 @@ export declare class ChatCreateParams {
 }
 
 /**
- * @deprecated Use `ChatCreateParams`; the earlier name goes in a later release.
- */
-export declare const ConversationCreateParams: typeof ChatCreateParams;
-/**
- * @deprecated Use `ChatCreateParams`; the earlier name goes in a later release.
- */
-export type ConversationCreateParams = ChatCreateParams;
-
-/**
  * Parameters of `ChatDelete`: the chat, and how many files the caller counted in its own folder.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -7872,14 +7820,8 @@ export declare class ChatIdParams {
   public constructor(chatId: string);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`.
+   * @param value The untrusted value, expected to carry `chatId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -7889,19 +7831,10 @@ export declare class ChatIdParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `conversationId`.
+   * @returns The object with `chatId`.
    */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatIdParams`; the earlier name goes in a later release.
- */
-export declare const ConversationIdParams: typeof ChatIdParams;
-/**
- * @deprecated Use `ChatIdParams`; the earlier name goes in a later release.
- */
-export type ConversationIdParams = ChatIdParams;
 
 /**
  * Saves a chat's unsent draft, replacing what it held: a file the draft already holds, given by its path, is kept, so a
@@ -7934,12 +7867,6 @@ export declare class DraftSaveParams {
    * @throws ArgumentException when the id is blank, there are more than 10 files or the revision is not a non-negative safe integer.
    */
   public constructor(chatId: string, text: string, attachments?: readonly AttachmentInput[], revision?: number | null);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
   /**
    * Decodes the parameters.
    * @param value Object with conversationId, text, attachments and an optional nullable revision.
@@ -8028,12 +7955,6 @@ export declare class WrittenImageReadParams {
    * @throws ArgumentException when an id or the path is blank.
    */
   public constructor(chatId: string, messageId: string, path: string);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
   /**
    * Decodes the parameters.
    * @param value Object with conversationId, messageId and path.
@@ -8069,12 +7990,6 @@ export declare class AttachmentReadParams {
    * @throws ArgumentException when the id or the path is blank.
    */
   public constructor(chatId: string, path: string);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
   /**
    * Decodes the parameters.
    * @param value Object with conversationId and path.
@@ -8110,12 +8025,6 @@ export declare class DraftDiscardParams {
    * @throws ArgumentException when the id is blank or the revision is not a positive safe integer.
    */
   public constructor(chatId: string, revision?: number | null);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
   /**
    * Decodes the parameters.
    * @param value Object with conversationId and a nullable revision.
@@ -8163,12 +8072,6 @@ export declare class ChatPosition {
    * @throws ArgumentOutOfRangeException when the sequence isn't a whole number from 0 or the distance isn't finite.
    */
   public constructor(chatId: string, messageId: string, sequence: number, distance: number);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
   /**
    * Decodes the position.
    * @param value Object with conversationId, messageId, sequence and distance.
@@ -8184,15 +8087,6 @@ export declare class ChatPosition {
    */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatPosition`; the earlier name goes in a later release.
- */
-export declare const ConversationPosition: typeof ChatPosition;
-/**
- * @deprecated Use `ChatPosition`; the earlier name goes in a later release.
- */
-export type ConversationPosition = ChatPosition;
 
 /**
  * Who made a page or one of its versions: a teammate by id and name, or, with no id, the chat's own teammate or the person.
@@ -9276,15 +9170,6 @@ export declare class ChatResponder {
 }
 
 /**
- * @deprecated Use `ChatResponder`; the earlier name goes in a later release.
- */
-export declare const ConversationResponder: typeof ChatResponder;
-/**
- * @deprecated Use `ChatResponder`; the earlier name goes in a later release.
- */
-export type ConversationResponder = ChatResponder;
-
-/**
  * The default teammate set in Settings: the provider, model, effort and provider a new chat starts from.
  *
  * @remarks
@@ -9454,14 +9339,8 @@ export declare class ChatResponderParams {
   public constructor(chatId: string, responder: ChatResponder | null, chosen?: boolean, start?: boolean);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, `responder` and the optional `chosen` and `start`.
+   * @param value The untrusted value, expected to carry `chatId`, `responder` and the optional `chosen` and `start`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid.
@@ -9470,19 +9349,10 @@ export declare class ChatResponderParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `conversationId`, `responder`, `chosen` and `start`.
+   * @returns The object with `chatId`, `responder`, `chosen` and `start`.
    */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatResponderParams`; the earlier name goes in a later release.
- */
-export declare const ConversationResponderParams: typeof ChatResponderParams;
-/**
- * @deprecated Use `ChatResponderParams`; the earlier name goes in a later release.
- */
-export type ConversationResponderParams = ChatResponderParams;
 
 /**
  * Parameters of `ChatRename`.
@@ -9509,14 +9379,8 @@ export declare class ChatRenameParams {
   public constructor(chatId: string, title: string);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, `title`.
+   * @param value The untrusted value, expected to carry `chatId`, `title`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -9526,19 +9390,10 @@ export declare class ChatRenameParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `conversationId`, `title`.
+   * @returns The object with `chatId`, `title`.
    */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatRenameParams`; the earlier name goes in a later release.
- */
-export declare const ConversationRenameParams: typeof ChatRenameParams;
-/**
- * @deprecated Use `ChatRenameParams`; the earlier name goes in a later release.
- */
-export type ConversationRenameParams = ChatRenameParams;
 
 /**
  * Parameters of `ChatList` and `ChatListEmpty`: one project's chats, or the chats without a project.
@@ -9577,15 +9432,6 @@ export declare class ChatListParams {
 }
 
 /**
- * @deprecated Use `ChatListParams`; the earlier name goes in a later release.
- */
-export declare const ConversationListParams: typeof ChatListParams;
-/**
- * @deprecated Use `ChatListParams`; the earlier name goes in a later release.
- */
-export type ConversationListParams = ChatListParams;
-
-/**
  * Parameters of `ChatMove`: the chat and the project it moves to.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -9617,14 +9463,8 @@ export declare class ChatMoveParams {
   public constructor(chatId: string, projectId: string, expectedFiles?: number | null);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, `projectId`, and optionally `expectedFiles`.
+   * @param value The untrusted value, expected to carry `chatId`, `projectId`, and optionally `expectedFiles`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or blank, or `expectedFiles` isn't an integer or `null`, naming its path.
@@ -9633,7 +9473,7 @@ export declare class ChatMoveParams {
 
   /**
    * Renders the wire shape.
-   * @returns An object with `conversationId`, `projectId`, and `expectedFiles` when it isn't `null`.
+   * @returns An object with `chatId`, `projectId`, and `expectedFiles` when it isn't `null`.
    */
   public toJson(): JsonObject;
 }
@@ -9679,15 +9519,6 @@ export declare class ChatFolderAttachParams {
 }
 
 /**
- * @deprecated Use `ChatMoveParams`; the earlier name goes in a later release.
- */
-export declare const ConversationMoveParams: typeof ChatMoveParams;
-/**
- * @deprecated Use `ChatMoveParams`; the earlier name goes in a later release.
- */
-export type ConversationMoveParams = ChatMoveParams;
-
-/**
  * Parameters of `ChatPlace`: the chat and the unit or teammate to place it under, or `null` to take it back to Chats.
  */
 export declare class ChatPlaceParams {
@@ -9695,8 +9526,6 @@ export declare class ChatPlaceParams {
   public readonly chatId: string;
   /** The place, or `null` for none. */
   public readonly place: ChatPlace | null;
-  /** The chat's id, under its earlier name. */
-  public get conversationId(): string;
 
   /**
    * Initializes the parameters.
@@ -9807,15 +9636,6 @@ export declare class ChatSearchParams {
 }
 
 /**
- * @deprecated Use `ChatSearchParams`; the earlier name goes in a later release.
- */
-export declare const ConversationSearchParams: typeof ChatSearchParams;
-/**
- * @deprecated Use `ChatSearchParams`; the earlier name goes in a later release.
- */
-export type ConversationSearchParams = ChatSearchParams;
-
-/**
  * One hit of `ChatSearch`: the chat, and the message that matched when the title did not.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -9865,14 +9685,8 @@ export declare class ChatSearchHit {
     sequence?: number | null);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the hit from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, `projectId`, `title`, the nullable
+   * @param value The untrusted value, expected to carry `chatId`, `projectId`, `title`, the nullable
    * `messageId`, `snippet`, and `updatedAt`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The hit.
@@ -9882,19 +9696,10 @@ export declare class ChatSearchHit {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `conversationId`, `projectId`, `title`, `messageId`, `snippet`, `updatedAt`.
+   * @returns The object with `chatId`, `projectId`, `title`, `messageId`, `snippet`, `updatedAt`.
    */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatSearchHit`; the earlier name goes in a later release.
- */
-export declare const ConversationSearchHit: typeof ChatSearchHit;
-/**
- * @deprecated Use `ChatSearchHit`; the earlier name goes in a later release.
- */
-export type ConversationSearchHit = ChatSearchHit;
 
 /**
  * Result of `ChatSearch`: the hits, the latest chat first.
@@ -9929,15 +9734,6 @@ export declare class ChatSearchResult {
    */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatSearchResult`; the earlier name goes in a later release.
- */
-export declare const ConversationSearchResult: typeof ChatSearchResult;
-/**
- * @deprecated Use `ChatSearchResult`; the earlier name goes in a later release.
- */
-export type ConversationSearchResult = ChatSearchResult;
 
 /**
  * Parameters of `ChatFind`: the text a chat's title holds, or blank for the latest chats, and how many chats at most.
@@ -10179,14 +9975,8 @@ export declare class ChatRewindParams {
   public constructor(chatId: string, messageId: string, restoreFiles: boolean);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, `messageId`, `restoreFiles`.
+   * @param value The untrusted value, expected to carry `chatId`, `messageId`, `restoreFiles`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -10200,15 +9990,6 @@ export declare class ChatRewindParams {
    */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatRewindParams`; the earlier name goes in a later release.
- */
-export declare const ConversationRewindParams: typeof ChatRewindParams;
-/**
- * @deprecated Use `ChatRewindParams`; the earlier name goes in a later release.
- */
-export type ConversationRewindParams = ChatRewindParams;
 
 /**
  * Result of `ChatRewind`: the chat as it stands, the ids of the messages removed, how many files
@@ -10253,14 +10034,8 @@ export declare class ChatRewindResult {
     restoreRefusal?: string | null);
 
   /**
-   * The chat, by its earlier name.
-   * @deprecated Use `chat`; the earlier name goes in a later release.
-   */
-  public get conversation(): Chat;
-
-  /**
    * Reads the result from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversation`, `removedMessageIds`, `restoredFiles`, and optionally
+   * @param value The untrusted value, expected to carry `chat`, `removedMessageIds`, `restoredFiles`, and optionally
    * `sessionKept` (`false` when absent) and `restoreRefusal` (`null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The result.
@@ -10275,15 +10050,6 @@ export declare class ChatRewindResult {
    */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatRewindResult`; the earlier name goes in a later release.
- */
-export declare const ConversationRewindResult: typeof ChatRewindResult;
-/**
- * @deprecated Use `ChatRewindResult`; the earlier name goes in a later release.
- */
-export type ConversationRewindResult = ChatRewindResult;
 
 /**
  * Result of `ChatRewindScope`: why a rewind with Restore files would put back the whole folder, as it was before the first removed
@@ -10423,14 +10189,8 @@ export declare class ChatRewoundPayload {
   public constructor(chatId: string, fromSequence: number);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the payload from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, `fromSequence`.
+   * @param value The untrusted value, expected to carry `chatId`, `fromSequence`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The payload.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -10444,15 +10204,6 @@ export declare class ChatRewoundPayload {
    */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatRewoundPayload`; the earlier name goes in a later release.
- */
-export declare const ConversationRewoundPayload: typeof ChatRewoundPayload;
-/**
- * @deprecated Use `ChatRewoundPayload`; the earlier name goes in a later release.
- */
-export type ConversationRewoundPayload = ChatRewoundPayload;
 
 /**
  * Payload of `SignInLink`: the provider signing in and the page its sign-in asks to open.
@@ -10536,14 +10287,8 @@ export declare class PanelRequestedPayload {
   public constructor(requestId: string, windowId: string, panel: PanelName, chatId: string | null, open: boolean);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string | null;
-
-  /**
    * Reads the payload from untrusted JSON.
-   * @param value The untrusted value, expected to carry `requestId`, `windowId`, `panel`, `conversationId`, `open`.
+   * @param value The untrusted value, expected to carry `requestId`, `windowId`, `panel`, `chatId`, `open`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The payload.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -10553,7 +10298,7 @@ export declare class PanelRequestedPayload {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `requestId`, `windowId`, `panel`, `conversationId`, `open`.
+   * @returns The object with `requestId`, `windowId`, `panel`, `chatId`, `open`.
    */
   public toJson(): JsonObject;
 }
@@ -10589,14 +10334,8 @@ export declare class WindowFocusedParams {
   public constructor(windowId: string, shownChatId: string | null, focused: boolean);
 
   /**
-   * The shown chat's id, by its earlier name.
-   * @deprecated Use `shownChatId`; the earlier name goes in a later release.
-   */
-  public get shownConversationId(): string | null;
-
-  /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `windowId`, `shownConversationId`, `focused`.
+   * @param value The untrusted value, expected to carry `windowId`, `shownChatId`, `focused`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -10606,7 +10345,7 @@ export declare class WindowFocusedParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `windowId`, `shownConversationId`, `focused`.
+   * @returns The object with `windowId`, `shownChatId`, `focused`.
    */
   public toJson(): JsonObject;
 }
@@ -10759,14 +10498,8 @@ export declare class BackgroundTaskOutputPayload {
   public constructor(chatId: string, taskId: string, text: string);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the payload from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, `taskId`, `text`.
+   * @param value The untrusted value, expected to carry `chatId`, `taskId`, `text`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The payload.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -10776,7 +10509,7 @@ export declare class BackgroundTaskOutputPayload {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `conversationId`, `taskId`, `text`.
+   * @returns The object with `chatId`, `taskId`, `text`.
    */
   public toJson(): JsonObject;
 }
@@ -10898,12 +10631,6 @@ export declare class BackgroundTasksClearedPayload {
    * @throws ArgumentOutOfRangeException when `count` isn't a non-negative safe integer.
    */
   public constructor(chatId: string, clearedAt: string, count: number);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
 
   /**
    * Reads the payload from untrusted JSON.
@@ -11432,14 +11159,8 @@ export declare class MessageListParams {
   public constructor(chatId: string, afterSequence: number | null, kinds?: readonly DetailKind[]);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, the nullable
+   * @param value The untrusted value, expected to carry `chatId`, the nullable
    * `afterSequence`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
@@ -11450,7 +11171,7 @@ export declare class MessageListParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `conversationId`, the nullable `afterSequence`.
+   * @returns The object with `chatId`, the nullable `afterSequence`.
    */
   public toJson(): JsonObject;
 }
@@ -11549,14 +11270,8 @@ export declare class MessagePageParams {
   public constructor(chatId: string, beforeSequence: number | null, afterSequence: number | null, limit: number);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, the nullable
+   * @param value The untrusted value, expected to carry `chatId`, the nullable
    * `beforeSequence` and `afterSequence`, `limit`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
@@ -11567,7 +11282,7 @@ export declare class MessagePageParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `conversationId`, `beforeSequence`, `afterSequence`, `limit`.
+   * @returns The object with `chatId`, `beforeSequence`, `afterSequence`, `limit`.
    */
   public toJson(): JsonObject;
 }
@@ -11648,14 +11363,8 @@ export declare class MessageSendParams {
     wakeWhenDone?: boolean);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `conversationId`, `text`, the `requested`
+   * @param value The untrusted value, expected to carry `chatId`, `text`, the `requested`
    * object, the nullable `providerId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
@@ -11667,7 +11376,7 @@ export declare class MessageSendParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `conversationId`, `text`, the `requested` object, the nullable
+   * @returns The object with `chatId`, `text`, the `requested` object, the nullable
    * `providerId`.
    */
   public toJson(): JsonObject;
@@ -13070,12 +12779,6 @@ export declare class Draft {
    */
   public constructor(
     chatId: string, text: string, attachments: readonly MessageAttachment[], missing: readonly string[], revision: number, updatedAt: string);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
   /**
    * Decodes a draft.
    * @param value Object with conversationId, text, attachments, missing, revision and updatedAt.
@@ -14523,26 +14226,11 @@ export declare class ChatMemberParams {
   public constructor(
     chatId: string,
     teammateId: string);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMemberParams;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
-
-/**
- * @deprecated Use `ChatMemberParams`; the earlier name goes in a later release.
- */
-export declare const ConversationMemberParams: typeof ChatMemberParams;
-/**
- * @deprecated Use `ChatMemberParams`; the earlier name goes in a later release.
- */
-export type ConversationMemberParams = ChatMemberParams;
 
 /** A teammate and the permission mode to set for it in one chat. */
 export declare class ChatMemberModeParams {
@@ -14663,12 +14351,6 @@ export declare class ChatMember {
     mode?: string | null,
     settings?: ChatMemberSettings | null,
     sessionProviderId?: string | null);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
   /** Reads a wire value, a stored one without `mode`, `settings` or `sessionProviderId` as `null`, and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMember;
   /** Returns the wire representation. */
@@ -14680,15 +14362,6 @@ export declare class ChatMember {
   /** Keeps everything else while replacing the chat's model, effort and speed for the teammate. */
   public withSettings(settings: ChatMemberSettings | null): ChatMember;
 }
-
-/**
- * @deprecated Use `ChatMember`; the earlier name goes in a later release.
- */
-export declare const ConversationMember: typeof ChatMember;
-/**
- * @deprecated Use `ChatMember`; the earlier name goes in a later release.
- */
-export type ConversationMember = ChatMember;
 
 /** The teammate and chat that sent a message into another chat, with the teammate's name at sending. */
 export declare class MessageSender {
@@ -14717,12 +14390,6 @@ export declare class MessageSender {
     teammateId: string | null,
     name: string,
     outside?: boolean);
-
-  /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): MessageSender;
   /**
@@ -15857,14 +15524,8 @@ export declare class TeammateUsage {
   public constructor(teammateId: string, chatId: string, messageId: string, startedAt: string | null, endedAt: string | null, usage: ReplyUsage);
 
   /**
-   * The chat's id, by its earlier name.
-   * @deprecated Use `chatId`; the earlier name goes in a later release.
-   */
-  public get conversationId(): string;
-
-  /**
    * Reads the teammate's usage from untrusted JSON.
-   * @param value The untrusted value, with `teammateId`, `conversationId`, `messageId`, the nullable `startedAt` and `endedAt`, and `usage`.
+   * @param value The untrusted value, with `teammateId`, `chatId`, `messageId`, the nullable `startedAt` and `endedAt`, and `usage`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The teammate's usage.
    * @throws JsonException when a field is missing or invalid.

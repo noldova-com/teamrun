@@ -12,7 +12,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IAppDescriptions } from "../../interfaces/i-app-descriptions.js";
 import type { IComputerUseGrantsService } from "../../interfaces/i-computer-use-grants.service.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IRememberedAppGrants } from "../../interfaces/i-remembered-app-grants.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
@@ -23,7 +23,7 @@ import { Resources } from "../../resources.js";
 
 export class ComputerUseGrantsService implements IComputerUseGrantsService {
   private readonly grants: IRememberedAppGrants;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly teammates: ITeammatesService;
   private readonly descriptions: IAppDescriptions | null;
   private readonly timings: ComputerUseGrantTimings;
@@ -31,10 +31,10 @@ export class ComputerUseGrantsService implements IComputerUseGrantsService {
   private readonly described: Map<string, { readonly look: AppLook; readonly describedAt: number }> = new Map();
   private readonly describing: Map<string, { readonly signal: AbortSignal; readonly done: Promise<AppLook | null> }> = new Map();
 
-  public constructor(grants: IRememberedAppGrants, conversations: IConversationsService, teammates: ITeammatesService,
+  public constructor(grants: IRememberedAppGrants, chats: IChatsService, teammates: ITeammatesService,
     descriptions: IAppDescriptions | null, timings: ComputerUseGrantTimings, timer: ITimer) {
     this.grants = grants;
-    this.conversations = conversations;
+    this.chats = chats;
     this.teammates = teammates;
     this.descriptions = descriptions;
     this.timings = timings;
@@ -124,7 +124,7 @@ export class ComputerUseGrantsService implements IComputerUseGrantsService {
     const scoped = chatId === grant.scope ? Resources.defaultToolScope : grant.scope.slice(chatId.length + Resources.toolScopeSeparator.length);
     const teammate = scoped === Resources.defaultToolScope ? null : await this.teammates.findAsync(scoped);
 
-    return new ComputerUseGrant(grant.id, chatId, (await this.conversations.findAsync(chatId))?.title ?? null, teammate?.name ?? null, grant.app,
+    return new ComputerUseGrant(grant.id, chatId, (await this.chats.findAsync(chatId))?.title ?? null, teammate?.name ?? null, grant.app,
       look?.name ?? null, look?.icon ?? null, grant.rememberedAt.toISOString());
   }
 }

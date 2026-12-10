@@ -37,7 +37,7 @@ export class CommandRun {
   }
 
   public get chatId(): string {
-    return this.turn.message.conversationId;
+    return this.turn.message.chatId;
   }
 
   public get isRunning(): boolean {

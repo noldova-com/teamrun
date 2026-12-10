@@ -20,7 +20,8 @@ It has two lists, with the chosen server's details beside them:
      Fill in its **Command**, its **Arguments** (one per line) and the **Variables** it needs (one name per line).
    - **Address (HTTP):** a server on the web.
      Fill in its **Address** and any **Headers**, written as `Name: VARIABLE`.
-     Turn on **Sign in with OAuth** if the server signs you in through your browser.
+     For a server that takes a bearer token, name the variable that holds it in **Bearer token variable**: its value goes in the `Authorization` header, so add no `Authorization` header yourself.
+     Turn on **Sign in with OAuth** if the server signs you in through your browser, with no bearer token variable and no `Authorization` header.
 4. Under **Values**, choose where each variable takes its value:
    - **From this machine's environment**, the default;
    - **Saved secret:** type the value once, and your system's secret store keeps it.

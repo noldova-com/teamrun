@@ -20,7 +20,7 @@ export class MessageTextMigrationTests {
     const migration = new MessageTextMigration();
     Assert.areEqual("20261108000000_MessageText", migration.id);
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const connection = host.context.database.connection;
     const message = (id: string, sequence: number, text: string): Message => new Message(id, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, null, "t"), new MessageDetail(1, DetailKind.Reasoning, "a hidden saved thought", null, "t")], null, "t", null, "t");
