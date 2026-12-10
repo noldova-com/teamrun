@@ -42,9 +42,12 @@ Two of these are TeamRun's own:
 
 Choosing a mode that lifts the provider's restrictions asks you first, such as **Use Bypass permissions?**: the provider won't ask you before it acts, so choose it only for work you'd let it do unattended.
 
-Even in an unrestricted mode, two things always wait for you:
+In such a mode, a teammate runs commands and sends keys without asking in a terminal it opened itself, inside its chat's folder, as it runs its provider's own shell.
+Even then, some requests still wait for you, each with a **Why you're asked** line that says what the mode doesn't cover:
 
-- a request TeamRun rates as high risk;
+- any other request TeamRun rates as high risk, such as one that acts outside the teammate's own terminals;
+- one whose answer would stay for the whole chat, or outlast this one call;
+- one that lets you take over from the teammate;
 - access to the screen or to an app, for computer use.
 
 Only you can choose an unrestricted mode: a teammate's message can't start a turn in one.
