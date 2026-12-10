@@ -19,12 +19,15 @@ import { PagesResources } from "./pages-resources.js";
 export class PageServer {
   private readonly server: Server;
   private readonly readAsync: (id: string, version: number | null) => Promise<string>;
+  private readonly readStageAsync: (id: string, version: number | null) => Promise<string>;
   private readonly failed: (error: unknown) => void;
   private readonly secret: Buffer = randomBytes(PagesResources.secretBytes);
   private port: number = 0;
 
-  public constructor(readAsync: (id: string, version: number | null) => Promise<string>, failed: (error: unknown) => void, server: Server = createServer()) {
+  public constructor(readAsync: (id: string, version: number | null) => Promise<string>,
+    readStageAsync: (id: string, version: number | null) => Promise<string>, failed: (error: unknown) => void, server: Server = createServer()) {
     this.readAsync = readAsync;
+    this.readStageAsync = readStageAsync;
     this.failed = failed;
     this.server = server;
     server.on(PagesResources.requestEvent, (request: IncomingMessage, response: ServerResponse) => void this.handleAsync(request, response));
@@ -60,6 +63,10 @@ export class PageServer {
     return PagesResources.formatAddress(this.origin, id, this.keyOf(id), version);
   }
 
+  public stageAddressOf(id: string, version: number | null): string {
+    return PagesResources.formatStageAddress(this.origin, id, this.keyOf(id), version);
+  }
+
   public async closeAsync(): Promise<void> {
     if (!this.server.listening)
       return;
@@ -78,25 +85,23 @@ export class PageServer {
       PageServer.refuse(response, PagesResources.methodNotAllowedStatus);
       return;
     }
-    const wanted = this.wanted(String(request.url));
-    if (Object.isNull(wanted)) {
+    const url = String(request.url);
+    const page = this.wanted(url, PagesResources.pagePath);
+    if (!Object.isNull(page)) {
+      await PageServer.answerAsync(response, this.readAsync(page.pageId, page.version), PagesResources.pageHeaders);
+      return;
+    }
+    const stage = this.wanted(url, PagesResources.canvasPath);
+    if (Object.isNull(stage)) {
       PageServer.refuse(response, PagesResources.notFoundStatus);
       return;
     }
-    let html: string;
-    try {
-      html = await this.readAsync(wanted.pageId, wanted.version);
-    }
-    catch (error) {
-      PageServer.refuse(response, error instanceof PageException ? PagesResources.notFoundStatus : PagesResources.serverErrorStatus);
-      return;
-    }
-    response.writeHead(PagesResources.okStatus, { ...PagesResources.pageHeaders, [PagesResources.contentTypeHeader]: PagesResources.htmlType }).end(html);
+    await PageServer.answerAsync(response, this.readStageAsync(stage.pageId, stage.version), PagesResources.stageHeaders);
   }
 
-  private wanted(url: string): PageRequest | null {
+  private wanted(url: string, path: RegExp): PageRequest | null {
     const at = url.indexOf(PagesResources.querySeparator);
-    const id = PagesResources.pagePath.exec(at < 0 ? url : url.slice(0, at))?.[1];
+    const id = path.exec(at < 0 ? url : url.slice(0, at))?.[1];
     if (Object.isUndefined(id) || at < 0)
       return null;
     const parameters = new URLSearchParams(url.slice(at + 1));
@@ -118,6 +123,18 @@ export class PageServer {
     const expected = Buffer.from(this.keyOf(id));
     const given = Buffer.from(key);
     return expected.length === given.length && timingSafeEqual(expected, given);
+  }
+
+  private static async answerAsync(response: ServerResponse, reading: Promise<string>, headers: Readonly<Record<string, string>>): Promise<void> {
+    let html: string;
+    try {
+      html = await reading;
+    }
+    catch (error) {
+      PageServer.refuse(response, error instanceof PageException ? PagesResources.notFoundStatus : PagesResources.serverErrorStatus);
+      return;
+    }
+    response.writeHead(PagesResources.okStatus, { ...headers, [PagesResources.contentTypeHeader]: PagesResources.htmlType }).end(html);
   }
 
   private static refuse(response: ServerResponse, status: number): void {

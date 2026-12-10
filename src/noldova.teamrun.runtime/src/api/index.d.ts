@@ -4076,8 +4076,10 @@ export declare class Pages {
   /**
    * Serves the window: declares the page events, sending `pageShown` when a tool shows a page, `pageUpdated` when an edit or a
    * restore makes its next version and `pageStopped` when an open view of it misses its ping; registers the page methods, each taking a
-   * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML and `pageRestore` the page; starts the page server
-   * on the loopback address; and pings each open `<moduleId>.page` view every 5 seconds with a 3-second timeout. A server that can't
+   * `PageRequest`, `pageOpen` answering a `PageView`, `pageRead` a version's HTML, `pageRestore` the page and `canvasOpen` a
+   * `CanvasView`; starts the page server on the loopback address, which also serves a canvas version's stage, a page with no script
+   * that frames each shown artboard of the canvas's first page at its place; and pings each open `<moduleId>.page` and
+   * `<moduleId>.canvas` view every 5 seconds with a 3-second timeout. A server that can't
    * listen is logged, and the methods then answer `Unavailable`; an event that can't be sent is logged.
    * @param context The runtime part's context, whose web views are read only when a method or the ping needs them.
    * @param clock The clock the ping waits on.

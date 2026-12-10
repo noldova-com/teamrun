@@ -81,6 +81,9 @@ export class CodexDouble {
   public static readonly PAGE_PREFIX: string = "page: ";
   public static readonly EDIT_PAGE_PREFIX: string = "edit page: ";
   public static readonly RESHOW_PAGE_PREFIX: string = "show page again: ";
+  public static readonly CANVAS_PREFIX: string = "canvas: ";
+  public static readonly CANVAS_TITLE: string = "Checkout options";
+  public static readonly ARTBOARD_TITLES: readonly string[] = ["Option A", "Option B"];
   public static readonly TEAMMATE_PREFIX: string = "teammate: ";
   public static readonly TEAMMATE_OPENINGS: readonly string[] = ["You are @", "New messages for @"];
   public static readonly PERSON_LINE: string = "\n\nUser: ";
@@ -247,6 +250,10 @@ export class CodexDouble {
       await this.reshowPageAsync(turn, prompt.slice(CodexDouble.RESHOW_PAGE_PREFIX.length).trim());
       return;
     }
+    if (prompt.startsWith(CodexDouble.CANVAS_PREFIX)) {
+      await this.showCanvasAsync(turn, prompt.slice(CodexDouble.CANVAS_PREFIX.length).trim());
+      return;
+    }
     if (prompt.startsWith(CodexDouble.PAGE_PREFIX)) {
       await this.showPageAsync(turn, prompt.slice(CodexDouble.PAGE_PREFIX.length).trim());
       return;
@@ -322,6 +329,26 @@ export class CodexDouble {
       const page = shown === null ? null : JsonReader.parse(CodexDouble.textOf(shown));
       this.answer(turn, page === null ? `${CodexDouble.PAGE_PREFIX}${failure}`
         : `${CodexDouble.PAGE_PREFIX}v${page.readInteger("version")} made by ${page.readObject("madeBy").readString("name")}`);
+    }
+    finally {
+      client.stop();
+    }
+  }
+
+  private async showCanvasAsync(turn: { threadId: string; turnId: string }, path: string): Promise<void> {
+    const client = this.connect(turn.threadId);
+    try {
+      await client.startAsync();
+      const created = JsonReader.parse(CodexDouble.textOf(await this.callAsync(client, turn, "canvas", "teamrun_canvas_create",
+        { title: CodexDouble.CANVAS_TITLE })));
+      const id = created.readObject("canvas").readString("id");
+      let version = created.readInteger("version");
+      for (const title of CodexDouble.ARTBOARD_TITLES) {
+        const added = JsonReader.parse(CodexDouble.textOf(await this.callAsync(client, turn, title, "teamrun_canvas_add_artboard",
+          { canvas_id: id, base_version: version, path, title })));
+        version = added.readObject("canvas").readInteger("version");
+      }
+      this.answer(turn, `${CodexDouble.CANVAS_PREFIX}v${version}`);
     }
     finally {
       client.stop();
