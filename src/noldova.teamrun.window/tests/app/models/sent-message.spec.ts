@@ -24,7 +24,7 @@ describe("SentMessage", () => {
   it("reads a send's chat, its mentioned and answering teammates once each, and its text from the call and its result", () => {
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(3, "teamrun_send_message", sendInput), SendSteps.answer(4, 3, sendResult)));
 
-    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], "@Bob check this"));
+    expect(sent).toEqual(new SentMessage(3, "c1", null, ["Bob", "Carol", "Dana"], ["bob", "carol", "dana"], "@Bob check this"));
   });
 
   it("reads a hand-off to a report from the result's inner send, and keeps the report's teammate", () => {
@@ -33,12 +33,12 @@ describe("SentMessage", () => {
     const sent = SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Take the release" }),
       SendSteps.answer(1, 0, result)));
 
-    expect(sent).toEqual(new SentMessage(0, "c-org", "bob", ["Bob"], "Take the release"));
+    expect(sent).toEqual(new SentMessage(0, "c-org", "bob", ["Bob"], ["bob"], "Take the release"));
   });
 
   it("reads a Codex send from its one step, whose text carries the result under the call's line", () => {
     expect(SentMessage.of(new ActivityEntry(SendSteps.codex(2, sendInput, sendResult), null))).toEqual(new SentMessage(2, "c1", null, ["Bob", "Carol", "Dana"],
-      "@Bob check this"));
+      ["bob", "carol", "dana"], "@Bob check this"));
   });
 
   it("falls back to the call's chat with no names while the result is missing or cut, and to no chat for a report", () => {
@@ -47,8 +47,8 @@ describe("SentMessage", () => {
     expect([SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), SendSteps.answer(1, 0, cut))),
       SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_send_message", sendInput), null)),
       SentMessage.of(new ActivityEntry(SendSteps.call(0, "teamrun_message_report", { teammate_id: "bob", text: "Go" }), null))])
-      .toEqual([new SentMessage(0, "c1", null, [], "@Bob check this"), new SentMessage(0, "c1", null, [], "@Bob check this"),
-        new SentMessage(0, null, "bob", [], "Go")]);
+      .toEqual([new SentMessage(0, "c1", null, [], [], "@Bob check this"), new SentMessage(0, "c1", null, [], [], "@Bob check this"),
+        new SentMessage(0, null, "bob", [], [], "Go")]);
   });
 
   it("reads nothing from another tool, a send whose input wasn't kept, or a step with no payload", () => {

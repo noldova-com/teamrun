@@ -28,9 +28,12 @@ export class ChatPlace {
   }
 
   public static fromJson(value: unknown, path?: string): ChatPlace {
-    const reader = JsonReader.fromValue(value, path);
+    return ChatPlace.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ChatPlace {
     const parent = reader.readObject(Resources.parentField);
-    return new ChatPlace(reader.readNonBlankString(Resources.organizationIdField), OrganizationParent.fromJson(parent.toJson(), parent.path));
+    return new ChatPlace(reader.readNonBlankString(Resources.organizationIdField), OrganizationParent.fromReader(parent));
   }
 
   public equals(other: ChatPlace): boolean {

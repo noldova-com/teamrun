@@ -20,7 +20,7 @@ export class ProviderProfileDiscovery {
 
   public static fromJson(value: unknown, path?: string): ProviderProfileDiscovery {
     const reader = JsonReader.fromValue(value, path);
-    return new ProviderProfileDiscovery(reader.readObjectArray(Resources.profilesField).map(t => DiscoveredProfile.fromJson(t.toJson(), t.path)));
+    return new ProviderProfileDiscovery(reader.readObjectArray(Resources.profilesField).map(t => DiscoveredProfile.fromReader(t)));
   }
 
   public toJson(): JsonObject {

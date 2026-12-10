@@ -40,7 +40,7 @@ export class PageView {
   public static fromJson(value: unknown, path?: string): PageView {
     const reader = JsonReader.fromValue(value, path);
     const page = reader.readObject(PageResources.pageField);
-    return new PageView(Page.fromJson(page.toJson(), page.path), reader.readObjectArray(PageResources.versionsField).map(t => PageVersion.fromJson(t.toJson(), t.path)),
+    return new PageView(Page.fromReader(page), reader.readObjectArray(PageResources.versionsField).map(t => PageVersion.fromReader(t)),
       reader.readInteger(PageResources.versionField), reader.readNonBlankString(PageResources.addressField), reader.readNonBlankString(PageResources.fileField));
   }
 

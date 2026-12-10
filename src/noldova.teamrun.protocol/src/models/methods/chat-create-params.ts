@@ -52,6 +52,6 @@ export class ChatCreateParams {
   private static readPlace(reader: JsonReader): ChatPlace | null {
     const place = reader.hasField(Resources.placeField) ? reader.readNullableObject(Resources.placeField) : null;
 
-    return Object.isNull(place) ? null : ChatPlace.fromJson(place.toJson(), place.path);
+    return Object.isNull(place) ? null : ChatPlace.fromReader(place);
   }
 }

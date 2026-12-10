@@ -1018,9 +1018,29 @@ describe("FormatterService", () => {
     const start = Date.parse(SampleData.timestamp);
     const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();
     const ended = new Message("f1", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed, [], SampleData.provenance, at(0), at(10), at(40));
-    const waiting = new Message("f2", "c1", 3, MessageAuthor.Provider, "r1", MessageStatus.Pending, [], SampleData.provenance, at(50), null, null);
+    const unstarted = new Message("f2", "c1", 3, MessageAuthor.Provider, "r1", MessageStatus.Cancelled, [], SampleData.provenance, at(50), null, at(55));
 
-    expect(formatter().activityLabel(reply([]), start + 60_000, null, [ended, waiting])).toBe(Resources.formatWorkedFor("30s"));
+    expect(formatter().activityLabel(reply([]), start + 60_000, null, [ended, unstarted])).toBe(Resources.formatWorkedFor("30s"));
+  });
+
+  it("says a group works while a reply it continues with still runs or waits, though the reply that heads it has ended, and worked once all have", () => {
+    const start = Date.parse(SampleData.timestamp);
+    const started = new Date(start + 40_000).toISOString();
+    const ended = new Date(start + 50_000).toISOString();
+    const step = detail(0, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "t1" });
+    const working = new Message("f1", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [step], SampleData.provenance, started, started, null);
+    const thinking = new Message("f2", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [], SampleData.provenance, started, started, null);
+    const asking = new Message("f3", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.AwaitingApproval, [step], SampleData.provenance, started, started,
+      null);
+    const waiting = new Message("f4", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Pending, [], SampleData.provenance, started, null, null);
+    const done = new Message("f5", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed, [step], SampleData.provenance, started, started, ended);
+
+    expect([working, thinking, asking, waiting, done]
+      .map(t => formatter().activityLabel(reply([]), start + 60_000, t === asking ? ReplyActivity.Compacting : null, [t])))
+      .toEqual(["Working for 20s", "Thinking… 20s", "Compacting context… 20s", "Waiting for its turn", "Worked for 10s"]);
+    expect([formatter().liveOf(reply([]), [done, thinking])?.id, formatter().liveOf(reply([]), [done])]).toEqual(["f2", null]);
+    expect([formatter().liveOf(reply([]), [working, waiting])?.id, formatter().liveOf(reply([]), [done, waiting])?.id]).toEqual(["f1", "f4"]);
+    expect(formatter().activityLabel(reply([]), start + 60_000, null, [working, waiting])).toBe("Working for 20s");
   });
 
   it("labels activity with the duration and the step count", () => {

@@ -35,14 +35,17 @@ export class DiscoveredProfile {
   }
 
   public static fromJson(value: unknown, path?: string): DiscoveredProfile {
-    const reader = JsonReader.fromValue(value, path);
+    return DiscoveredProfile.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): DiscoveredProfile {
     const kind = reader.readNonBlankString(Resources.kindField);
     const profileDir = reader.readNonBlankString(Resources.profileDirField);
     const label = reader.readNonBlankString(Resources.labelField);
     const usual = reader.readBoolean(Resources.usualField);
     const authStatus = reader.readOneOf(Resources.authStatusField, Object.values(AuthStatus));
     const identity = reader.readNullableObject(Resources.identityField);
-    return new DiscoveredProfile(kind, profileDir, label, usual, authStatus, Object.isNull(identity) ? null : ProviderIdentity.fromJson(identity.toJson(), identity.path));
+    return new DiscoveredProfile(kind, profileDir, label, usual, authStatus, Object.isNull(identity) ? null : ProviderIdentity.fromReader(identity));
   }
 
   public toJson(): JsonObject {

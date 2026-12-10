@@ -258,7 +258,8 @@ When there is no session to resume, or the session can't be resumed, the reply s
 | Grok | its `auto_compact_completed` update | a `context_length` retry that failed | the prompt's only text, without the role and the chat's context | its source |
 | OpenCode | nothing over ACP: its summary comes as the reply's text | not captured | the prompt's only text, which its ACP server runs as its own `compact` command | its source and a capture, 1.19.4 |
 | Cursor | nothing over ACP | nothing over ACP | nothing: the reply says Cursor can't compact its context | its ACP documents |
-| Antigravity | nothing documented | nothing documented | nothing: the reply says Antigravity can't compact its context | its documents |
+| fx | its reply's text | not captured | the prompt's only text when its session lists `compact`; otherwise the reply says it didn't list it | its source, 0.0.20 |
+| Antigravity | its `compaction_update` | nothing documented | the prompt's only text when its session lists `compact`; otherwise the reply says it didn't list it | its documents and its ACP server, 1.5.2 |
 
 Only OpenCode's was seen live, on its free models with no sign-in (OpenCode 1.19.4): no signed-in provider was at hand, so no other manual `/compact` was recorded.
 

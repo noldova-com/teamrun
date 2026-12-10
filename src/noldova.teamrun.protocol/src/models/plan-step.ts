@@ -29,7 +29,10 @@ export class PlanStep {
   }
 
   public static fromJson(value: unknown, path?: string): PlanStep {
-    const reader = JsonReader.fromValue(value, path);
+    return PlanStep.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): PlanStep {
     return new PlanStep(
       reader.readNonBlankString(Resources.textField),
       reader.readOneOf(Resources.statusField, Object.values(PlanStepStatus)),

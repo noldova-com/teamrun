@@ -104,6 +104,30 @@ export class FileChangeReaderTests {
   }
 
   @TestMethod
+  public readsAClaudeEditOrWriteByItsResultsPatchWithItsRealLineNumbersAndByItsInputWithoutOne(): void {
+    const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([
+      { tool: "Edit", input: { file_path: "a", old_string: "one", new_string: "uno" }, toolUseId: "t1" },
+      { toolUseId: "t1", isError: false, patch: "@@ -40,3 +40,3 @@\n ctx\n-one\n+uno\n end" },
+      { tool: "Write", input: { file_path: "b", content: "x\ny" }, toolUseId: "t2" },
+      { toolUseId: "t2", isError: false, patch: "@@ -0,0 +1,2 @@\n+x\n+y" },
+      { tool: "Write", input: { file_path: "c", content: "z" }, toolUseId: "t3" },
+      { toolUseId: "t3", isError: false, patch: "@@ -1,1 +1,1 @@\n-old\n+z" },
+      { tool: "Edit", input: { file_path: "d", old_string: "p", new_string: "q" }, toolUseId: "t4" },
+      { tool: "NotebookEdit", input: { notebook_path: "e.ipynb", new_source: "n" }, toolUseId: "t5" },
+      { toolUseId: "t5", patch: "@@ -1,1 +1,1 @@\n-m\n+n" },
+      { tool: "Edit", input: { file_path: "f", old_string: "r", new_string: "s" }, toolUseId: 7 },
+      { toolUseId: 7, patch: "@@ -9,1 +9,1 @@\n-r\n+s" }, { toolUseId: "t9", patch: 5 }
+    ]));
+
+    Assert.areEqual("a:update:1:1,b:add:2:0,c:update:1:1,d:update:1:1,e.ipynb:update:1:0,f:update:1:1",
+      edits.map(t => `${t.path}:${t.kind}:${t.additions}:${t.deletions}`).join(","));
+    Assert.areEqual("Meta:@@ -40,3 +40,3 @@|Context:ctx|Removed:one|Added:uno|Context:end", edits[0]?.lines.map(t => `${t.kind}:${t.text}`).join("|"));
+    Assert.areEqual("Removed:p|Added:q", edits[3]?.lines.map(t => `${t.kind}:${t.text}`).join("|"));
+    Assert.areEqual("Added:n", edits[4]?.lines.map(t => `${t.kind}:${t.text}`).join("|"));
+    Assert.areEqual("Removed:r|Added:s", edits[5]?.lines.map(t => `${t.kind}:${t.text}`).join("|"));
+  }
+
+  @TestMethod
   public readsAClaudeNotebookEditAsItsNotebookWithTheCellsNewSourceAdded(): void {
     const edits = new FileChangeReader().editsOf(FileChangeReaderTests.message([
       { tool: "NotebookEdit", input: { notebook_path: "/elsewhere/n.ipynb", cell_id: "c1", new_source: "import os\nprint(1)", edit_mode: "replace" } },

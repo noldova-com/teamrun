@@ -468,20 +468,22 @@ export class FxAdapterTests {
   }
 
   @TestMethod
-  public async keepsForkCompactionAndBackgroundFollowingOffWithTheirReasons(): Promise<void> {
+  public async keepsForkAndBackgroundFollowingOffWithTheirReasons(): Promise<void> {
     await using host = new FxTestHost();
     const adapter = host.createAdapter();
-    const listener = new RecordingTurnListener();
-    const compact = new TurnRequest(host.provider, host.directory.resolve("chat"), "/compact", new RequestedSettings("fx", null, null), "fx-session", [], null, null, {},
-      true);
 
     const fork = await Assert.throwsAsync(() => adapter.forkSession(new ForkRequest(host.provider, host.directory.path, "fx-session", "0",
       new RequestedSettings("fx", null, null))), Error);
-    const compacted = await adapter.runTurn(compact, listener, new AbortController().signal);
 
     Assert.areEqual(Resources.formatForkUnavailable("fx"), fork.message);
-    Assert.areEqual(`${TurnOutcome.Completed}|${Resources.formatCannotCompact("fx")}`, `${compacted.outcome}|${listener.details.map(t => t.text).join(",")}`);
     Assert.isNull(adapter.backgroundSubAgentsNote);
+  }
+
+  @TestMethod
+  public async sendsAListedCompactAndTakesItsReplyAsTheReportButAnswersAnUnlistedOneItself(): Promise<void> {
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "fx-session", ["Compacted 12 turns."], true]), await FxAdapterTests.compactAsync("compact"));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "fx-session", [Resources.formatCommandUnlisted("fx", "/compact", ["review"])], false]),
+      await FxAdapterTests.compactAsync("review"));
   }
 
   @TestMethod
@@ -523,5 +525,20 @@ export class FxAdapterTests {
 
   private static setsOf(listener: RecordingTurnListener): string {
     return JsonReader.parse(listener.texts.find(t => t.startsWith("{\"methods\"")) ?? "").readStringArray("sets").join(",");
+  }
+
+  private static async compactAsync(commands: string): Promise<string> {
+    await using host = new FxTestHost();
+    const prompts = join(host.directory.path, "prompts.txt");
+    const adapter = host.createAdapter({ TEAMRUN_FAKE_ACP_COMMANDS: commands, TEAMRUN_FAKE_ACP_PROMPTS: prompts,
+      TEAMRUN_FAKE_ACP_COMPACT_ANSWER: "Compacted 12 turns." });
+    const listener = new RecordingTurnListener();
+    const compact = new TurnRequest(host.provider, host.directory.resolve("chat"), "/compact", new RequestedSettings("fx", null, null), "fx-session", [], null,
+      null, {}, true);
+
+    const result = await adapter.runTurn(compact, listener, new AbortController().signal);
+
+    const sent = existsSync(prompts) && readFileSync(prompts, "utf8").includes(JSON.stringify({ text: "/compact" }));
+    return JSON.stringify([result.outcome, result.nativeSessionId, listener.texts, sent]);
   }
 }

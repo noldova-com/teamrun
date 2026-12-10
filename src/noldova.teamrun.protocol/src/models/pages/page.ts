@@ -56,7 +56,10 @@ export class Page {
   }
 
   public static fromJson(value: unknown, path?: string): Page {
-    const reader = JsonReader.fromValue(value, path);
+    return Page.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): Page {
     const madeBy = reader.readObject(PageResources.madeByField);
     const editedBy = reader.readObject(PageResources.editedByField);
     return new Page(
@@ -64,8 +67,8 @@ export class Page {
       reader.readNonBlankString(PageResources.chatIdField),
       reader.readNonBlankString(PageResources.titleField),
       reader.readInteger(PageResources.versionField),
-      PageAuthor.fromJson(madeBy.toJson(), madeBy.path),
-      PageAuthor.fromJson(editedBy.toJson(), editedBy.path),
+      PageAuthor.fromReader(madeBy),
+      PageAuthor.fromReader(editedBy),
       reader.readNonBlankString(PageResources.pathField),
       reader.readInteger(PageResources.bytesField),
       reader.readNonBlankString(PageResources.createdAtField),

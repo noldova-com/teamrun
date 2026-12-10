@@ -25,6 +25,6 @@ export class SessionResetLineComponent {
   private readonly locale: string = inject(LOCALE_ID);
   protected readonly text: Signal<string> = computed(() => {
     const note = this.note();
-    return Resources.formatSessionResetLine(note.teammateName, note.byName, formatDate(note.createdAt, Resources.sessionResetTimeFormat, this.locale));
+    return Resources.formatSessionResetLine(note.teammateName, note.byName, formatDate(note.createdAt, Resources.noteLineTimeFormat, this.locale));
   });
 }

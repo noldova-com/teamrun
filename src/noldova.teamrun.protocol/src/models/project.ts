@@ -30,7 +30,10 @@ export class Project {
   }
 
   public static fromJson(value: unknown, path?: string): Project {
-    const reader = JsonReader.fromValue(value, path);
+    return Project.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): Project {
     return new Project(
       reader.readNonBlankString(Resources.idField),
       reader.readNonBlankString(Resources.nameField),

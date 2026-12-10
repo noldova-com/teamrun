@@ -52,7 +52,10 @@ export class SubAgent {
   }
 
   public static fromJson(value: unknown, path?: string): SubAgent {
-    const reader = JsonReader.fromValue(value, path);
+    return SubAgent.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SubAgent {
     return new SubAgent(
       reader.readNullableString(Resources.toolUseIdField),
       reader.readNullableString(Resources.typeField),

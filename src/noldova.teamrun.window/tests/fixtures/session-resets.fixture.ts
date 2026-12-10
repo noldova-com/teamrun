@@ -28,7 +28,7 @@ export class SessionResets {
   }
 
   public static time(): string {
-    return formatDate(SampleData.timestamp, Resources.sessionResetTimeFormat, TestBed.inject(LOCALE_ID));
+    return formatDate(SampleData.timestamp, Resources.noteLineTimeFormat, TestBed.inject(LOCALE_ID));
   }
 
   public static message(author: MessageAuthor, ...details: readonly MessageDetail[]): Message {

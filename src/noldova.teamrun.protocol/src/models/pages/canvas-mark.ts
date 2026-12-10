@@ -64,7 +64,10 @@ export class CanvasMark {
   }
 
   public static fromJson(value: unknown, path?: string): CanvasMark {
-    const reader = JsonReader.fromValue(value, path);
+    return CanvasMark.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): CanvasMark {
     const author = reader.readObject(CanvasResources.authorField);
     return new CanvasMark(
       reader.readNonBlankString(CanvasResources.idField),
@@ -78,7 +81,7 @@ export class CanvasMark {
       reader.readNullableString(CanvasResources.groupField),
       reader.readBoolean(CanvasResources.lockedField),
       reader.readBoolean(CanvasResources.hiddenField),
-      PageAuthor.fromJson(author.toJson(), author.path));
+      PageAuthor.fromReader(author));
   }
 
   public toJson(): JsonObject {

@@ -26,9 +26,12 @@ export class DefaultTeammate {
   }
 
   public static fromJson(value: unknown, path?: string): DefaultTeammate {
-    const reader = JsonReader.fromValue(value, path);
+    return DefaultTeammate.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): DefaultTeammate {
     const requested = reader.readObject(Resources.requestedField);
-    return new DefaultTeammate(RequestedSettings.fromJson(requested.toJson(), requested.path), reader.readNullableString(Resources.providerIdField));
+    return new DefaultTeammate(RequestedSettings.fromReader(requested), reader.readNullableString(Resources.providerIdField));
   }
 
   public toJson(): JsonObject {
