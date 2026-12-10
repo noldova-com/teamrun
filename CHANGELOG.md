@@ -7,61 +7,6 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
-## 0.0.20
-
-### Added
-
-- **Chat on the command line:** the command line's `chat <chatId>` sends each line you type, as `send` does, and prints the reply's text as it streams; an empty line or the end of the input ends it, and Ctrl+C stops the working reply (#21).
-- **Reset a teammate's session:** `/reset` in the composer, or Reset session in a member's menu or the default teammate's avatar menu, starts that teammate's session in the chat afresh, and the history marks it with a divider (#245).
-  A teammate resets its own session, or asks you to reset another's, with the `teamrun_reset_session` tool.
-- **Long outputs for teammates and the command line:** `teamrun_read_content` and `teamrun.readContent` read a string cut short in a message, such as a long command output, in parts from any offset, and `teamrun_read_cut` reads a list cut from a detail as `teamrun.readCut` does.
-  `teamrun_list_messages`, `teamrun.listMessages` and `teamrun.readCut` name the command that reads each part they show cut short (#634).
-- **Claude memory:** Settings › TeamRun › Teammates and providers chooses where Claude Code keeps a teammate's memory, which Claude Code otherwise keeps in each Claude provider's folder, so a teammate moved to another provider didn't find it (#736).
-  Follow the teammate, the default, keeps each teammate's memory in its own folder in TeamRun's data folder whichever provider runs it; The usual folder keeps it in `~/.claude`, shared with your own Claude Code.
-  The first time a teammate's memory for a project goes to a place, the memory the providers' folders and the other place hold for it is copied in, and nothing is moved or deleted.
-- **Providers:** a Not installed provider's row offers Install, the same install as Add provider's, with its progress on the kind's heading, and then Sign in when the provider isn't signed in (#737).
-- **Chat folders from a chat:** a teammate attaches a chat's main folder with `teamrun_attach_chat_folder`, and adds or removes its extra folders with `teamrun_add_chat_folder` and `teamrun_remove_chat_folder`, each after you allow it, so a lead can set up a new teammate's folders before its first message; with `teammate_id` they change a direct report's Organization chat, opening it when it doesn't exist yet.
-  The card shows the folder the change attaches, with `..` worked out and links followed, and a folder that isn't a full path, doesn't exist or can't be read is refused with that reason before you're asked.
-  A folder added by a link or a `..` path is removed by that same path.
-  `teamrun_list_chats` names each chat's main and extra folders (#740, #757).
-- **Messages sent to other chats:** a message a teammate sends to another chat, or hands to a report, now shows in its reply after the step that sent it, as a line such as *To Bob* *in Release* ›, with the chat's name opening that chat.
-  Messages from other chats folds or opens it like a received message, and one you opened or folded keeps that state while its chat is open; the send step stays among the reply's steps (#776).
-
-### Changed
-
-- **Abilities per platform:** Settings › TeamRun › Abilities shows a provider's own answer for a platform under the shared one, naming the platform, as `macOS: Can't` for more than one Cursor or Muse provider, and Add provider offers a second one of them only where it works (#28).
-- **Organization:** a chat placed under a teammate or a department shows under it in the Organizations tree, newest first, and no longer in Chats, its project or Pinned; it opens from its row there, and its menu has no Pin (#298).
-- **Hidden characters on permission cards:** a permission card shows a tab, a bidirectional control such as U+202E and any other control or invisible formatting character in a detail's value escaped, as `\t` or `\u{202E}`, so a command or commit message reads as it runs (#388).
-- **Reading a long output to its end:** each part of a long output is read from the value TeamRun took once, rather than from the whole stored message again, so a 100 MB output reads to its end in a few seconds (#635).
-- **A teammate that asks for nothing runs its own terminal:** in a mode that asks for nothing, a teammate now runs commands and sends keys in a terminal it opened, inside its chat's folder, without asking you, as it already runs its provider's own shell (Terminal 0.0.20, #738).
-  Any other High-risk request still asks, and so does one remembered for the chat, one that offers no Allow once and a High-risk one that lets you take over from the teammate, each with a "Why you're asked" line that says what the mode doesn't cover.
-- **Unlimited hand-offs:** Settings › TeamRun › Teammate hand-offs offers Unlimited besides a number, so a lead and its reports can pass work and questions back and forth with no depth limit; Teammate turns still stops teammates that keep sending each other work, and 0 still means a teammate starts no one (#743).
-- **Messages from other chats:** a message a teammate sends from another chat and a reply that brings back work sent to another chat now look alike, under one line naming the teammates, the chat they come from as a link, and a chevron.
-  The new Messages from other chats setting, under Settings › TeamRun › Chat details, shows both folded to that line, the default, or open, and one you opened or folded keeps that state while its chat is open; the line no longer reads "Received a message from" (#744).
-- **Failed steps stay folded:** a reply's failed step no longer opens by itself; it folds like any other step, with its Failed status on its line, since a step often fails without a problem, such as a search that finds nothing.
-  The new Open failed steps setting, under Settings › TeamRun › Chat details and off by default, opens them as before, in the replies already shown too, and a step you opened or folded keeps that state (#746).
-- **ui-components:** TeamRun ships ui-components 0.0.70, which Noldova Desktop 0.0.40 needs; long lists now say when they have settled, which TeamRun's tests wait on (#755).
-- **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.40: Teammate hand-offs' Unlimited is its new Unlimited setting, a terminal moved to another dock keeps its place across chats, a program that exited cleanly on Windows no longer keeps its record until TeamRun stops, and an Escape right after a band control's menu closes leaves the band (#772).
-
-### Fixed
-
-- **Code block runs:** after a chat moves, or a folder is attached or detached, the next Run of a reply's code block runs in the chat's current folder, not in the terminal an earlier Run left in its old one (#41).
-- **ACP agents:** a permission card an ACP agent cancels while it waits, such as at its own timeout, goes away, as a cancelled question or plan does (#53).
-  A terminal request with a field of the wrong kind is answered as invalid parameters, not as unsupported (#54), and a terminal whose folder is a link inside the chat's folder to a folder outside it is refused (#55).
-- **Claude at shutdown:** a Claude chat that was still starting when TeamRun shut down could go on to start Claude Code, which then ran with nothing to stop it; such a chat now ends with the shutdown and starts nothing (#56).
-- **ACP terminals:** a command an ACP agent runs in TeamRun's terminal no longer copies all its kept output on every chunk it prints, so a noisy build no longer slows TeamRun; the output kept and its cut are as before (#58).
-- **Pi:** a Pi kept running between a chat's turns no longer holds on to each earlier turn until it exits, so a long chat with Pi no longer grows TeamRun's memory turn by turn (#59).
-- **Codex and Pi:** a Codex app-server or Pi that writes a message over 16 MiB is stopped with that reason, as an ACP agent is, so it no longer grows TeamRun's memory without end, and Pi no longer copies all it has buffered on every chunk (#60).
-- **Docs version:** the documentation site deployed for a release shows that release's version in its header, not the version before it (#335).
-- **Docks across chats:** a chat's terminal moved to another dock is still there after you switch to another chat and back, and a dock you collapsed stays collapsed; a terminal tab you close doesn't come back (Terminal 0.0.20, #739).
-- **Organization:** a message a lead with a unit of its own sends to one of its reports is drawn from the lead's card down to that report, not from your card around the outside of the chart (#741).
-- **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
-- **A report's later reply reaches its lead:** a lead that passed work to a report is woken, with the reply's last text, when a later reply of that report ends that its own background task or sub-agent started, so a ready pull request or a question no longer waits unseen in the report's chat; each such wake counts toward Teammate turns, and a reply the report sends to its lead still arrives once (#749).
-- **Large chats open quickly:** a chat with hundreds of long replies no longer waits several seconds for its Plan tab, which held the chat's history and its other tabs until it ended (#756).
-- **Very large replies:** a chat whose latest replies each hold hundreds of long steps shows its messages at once; such a reply says "Reading the rest of this reply…" until its rest arrives, or says the rest couldn't be read and offers Retry; TeamRun now reads that rest a page at a time without loading the whole reply again for each page (#764).
-- **Images under a reply:** a reply shows only the images it wrote, not the older ones its commands list, such as screenshots earlier replies left in the chat's folder; when TeamRun couldn't compare the folder after the reply, it shows the images the reply names that changed after its turn began, and says under the reply that it leaves out the others (#783).
-- **GitHub chips everywhere a message shows:** a GitHub pull request or issue link, an `owner/repo#N` and a bare `#N` of the chat's repository show as chips in a message received from another chat, in a sub-agent's result and in a thought in the reply panel's Activity view, as they do in a reply's own text; links and files in that Activity view now open too (#792).
-
 ## 0.0.19
 
 ### Added
