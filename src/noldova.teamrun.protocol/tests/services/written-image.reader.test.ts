@@ -25,24 +25,26 @@ export class WrittenImageReaderTests {
   }
 
   @TestMethod
-  public findsTheImagePathsAReplyNamesInItsTextsAndPayloadsOnce(): void {
-    const paths = new WrittenImageReader().pathsOf(WrittenImageReaderTests.message([
+  public countsNoImageAReplyOnlyNamesAsWrittenAndListsTheOnesItNamesOnceWhenItsEvidenceIsPartial(): void {
+    const message = WrittenImageReaderTests.message([
       ["Saved the chart to D:\\work\\app\\out\\chart.png, and a copy at `d:/work/app/out/CHART.png`.", null],
       ["ran", { command: "python plot.py", output: ["wrote /tmp/plot.png", { file: "D:\\work\\app\\out\\plot.webp" }, "drew /work/app/logo.SVG"] }],
       ["no images", { text: "D:\\work\\app\\readme.md and D:\\work\\app.png" }],
       ["drew", { text: "D:\\work\\app\\diagram.svg" }]
-    ]), "D:/work/app");
+    ]);
+    const reader = new WrittenImageReader();
 
-    Assert.areEqual("D:\\work\\app\\out\\chart.png,D:\\work\\app\\out\\plot.webp,D:\\work\\app\\diagram.svg", paths.join(","));
+    Assert.areEqual("||D:\\work\\app\\out\\chart.png,D:\\work\\app\\out\\plot.webp,D:\\work\\app\\diagram.svg", [reader.pathsOf(message, "D:/work/app").join(","),
+      reader.unconfirmedPathsOf(message, "D:/work/app").join(","), reader.unconfirmedPathsOf(WrittenImageReaderTests.partial(message), "D:/work/app").join(",")].join("|"));
   }
 
   @TestMethod
   public leavesOutGeneratedImagesAndTheirBytes(): void {
-    const paths = new WrittenImageReader().pathsOf(WrittenImageReaderTests.message([
+    const paths = WrittenImageReaderTests.named([
       ["Generated image", { itemType: "imageGeneration", savedPath: "D:\\work\\app\\gen.png", imageData: "D:\\work\\app\\hidden.png" }],
       ["Generated image", { itemType: "imageGeneration", savedPath: null }],
       ["Wrote D:\\work\\app\\gen.png and D:\\work\\app\\kept.gif", null]
-    ]), "D:\\work\\app");
+    ], "D:\\work\\app");
 
     Assert.areEqual("D:\\work\\app\\kept.gif", paths.join(","));
   }
@@ -78,10 +80,10 @@ export class WrittenImageReaderTests {
 
   @TestMethod
   public leavesOutStoredCopiesAndPathsThatClimbOutOfTheProject(): void {
-    const paths = new WrittenImageReader().pathsOf(WrittenImageReaderTests.message([
+    const paths = WrittenImageReaderTests.named([
       ["Generated image", { itemType: "imageGeneration", savedPath: null, storedPath: "D:\\work\\app\\.data\\images\\m-0.png" }],
       ["Wrote D:\\work\\app\\.data\\images\\m-0.png, D:\\work\\app\\..\\secret.png and D:\\work\\app\\out\\kept.png", null]
-    ]), "D:\\work\\app");
+    ], "D:\\work\\app");
 
     Assert.areEqual("D:\\work\\app\\out\\kept.png", paths.join(","));
   }
@@ -105,7 +107,7 @@ export class WrittenImageReaderTests {
     Object.defineProperty(Resources, "writtenImagePathSearch", { value: counting });
     let paths: readonly string[];
     try {
-      paths = new WrittenImageReader().pathsOf(message, "D:/work/app");
+      paths = new WrittenImageReader().unconfirmedPathsOf(WrittenImageReaderTests.partial(message), "D:/work/app");
     }
     finally {
       Object.defineProperty(Resources, "writtenImagePathSearch", { value: search });
@@ -138,7 +140,7 @@ export class WrittenImageReaderTests {
     for (const text of [...texts.flat(), ...longer])
       for (const root of ["C:/", "/"])
         Assert.areEqual(`${text} → ${reference(text, root.toLowerCase()).join(",")}`,
-          `${text} → ${new WrittenImageReader().pathsOf(WrittenImageReaderTests.message([[text, null]]), root).join(",")}`);
+          `${text} → ${WrittenImageReaderTests.named([[text, null]], root).join(",")}`);
   }
 
   @TestMethod
@@ -177,7 +179,7 @@ export class WrittenImageReaderTests {
     Assert.areEqual("/work/app/out/chart.png,/work/app/out/my chart.png,/work/app/out/chart_2.png,/work/app/OUT/CHART.png,/work/app/shot.jpg,/work/app/out/ref.webp,"
       + "/work/app/out/far away.svg",
       reader.markdownImagePathsOf(message, "/work/app").join(","));
-    Assert.areEqual("/work/app/kept.gif,/work/app/span.png", reader.pathsOf(message, "/work/app").join(","));
+    Assert.areEqual("/work/app/kept.gif,/work/app/span.png", reader.unconfirmedPathsOf(WrittenImageReaderTests.partial(message), "/work/app").join(","));
   }
 
   @TestMethod
@@ -291,7 +293,7 @@ export class WrittenImageReaderTests {
   @TestMethod
   public leavesOutTheImagesACopilotSearchOrReadStepNamesBesideTheOnesTheReplyWrites(): void {
     const listing = ["4k", "opaque", "transparent", "wide"].map(t => `D:\\work\\app\\images\\${t}.png`);
-    const paths = new WrittenImageReader().pathsOf(WrittenImageReaderTests.message([
+    const paths = WrittenImageReaderTests.named([
       ["Finding files matching **/*", { kind: "search", toolCallId: "s1", status: "completed", files: [], tool: "search",
         rawInput: { pattern: "**/*" }, rawOutput: { files: listing }, content: [{ type: "content", content: { type: "text", text: listing.join("\n") } }] }],
       ["Viewing D:\\work\\app\\images\\wide.png", { kind: "read", toolCallId: "r1", files: ["D:\\work\\app\\images\\wide.png"], tool: "read" }],
@@ -300,14 +302,14 @@ export class WrittenImageReaderTests {
         changes: [{ path: "D:\\work\\app\\images\\autumn.png", kind: "add", diff: "" }] }],
       ["Running convert", { kind: "execute", rawOutput: "wrote D:\\work\\app\\images\\autumn.svg", tool: "execute" }],
       ["I made D:\\work\\app\\images\\autumn.png from the search's D:\\work\\app\\images\\4k.png.", null]
-    ]), "D:\\work\\app");
+    ], "D:\\work\\app");
 
-    Assert.areEqual("D:\\work\\app\\images\\autumn.png,D:\\work\\app\\images\\autumn.svg,D:\\work\\app\\images\\4k.png", paths.join(","));
+    Assert.areEqual("D:\\work\\app\\images\\autumn.svg,D:\\work\\app\\images\\4k.png", paths.join(","));
   }
 
   @TestMethod
   public leavesOutTheImagesClaudeCodesReadingToolsAndTheirResultsAndCodexsReadOnlyStepsName(): void {
-    const paths = new WrittenImageReader().pathsOf(WrittenImageReaderTests.message([
+    const paths = WrittenImageReaderTests.named([
       ["Glob **/*.png", { tool: "Glob", input: { pattern: "**/*.png" }, toolUseId: "u1" }],
       ["/work/app/a.png\n/work/app/b.png", { toolUseId: "u1", isError: false }],
       ["Read /work/app/c.png", { tool: "Read", input: { file_path: "/work/app/c.png" }, toolUseId: "u2" }],
@@ -317,43 +319,54 @@ export class WrittenImageReaderTests {
       ["$ rg --files\n/work/app/e.png", { command: "rg --files", cwd: "/work/app", exitCode: 0, status: "completed", readOnly: true }],
       ["Web search: /work/app/f.png", { readOnly: true }],
       ["$ magick a.png /work/app/g.png", { command: "magick a.png /work/app/g.png", cwd: "/work/app", exitCode: 0, status: "completed", readOnly: false }]
-    ]), "/work/app");
+    ], "/work/app");
 
     Assert.areEqual("/work/app/drawn.png,/work/app/g.png", paths.join(","));
   }
 
   @TestMethod
   public keepsAnImageTheReplyWroteWhenAReadOrSearchStepAlsoNamesIt(): void {
-    const paths = new WrittenImageReader().pathsOf(WrittenImageReaderTests.message([
+    const message = WrittenImageReaderTests.partial(WrittenImageReaderTests.message([
       ["Write /work/app/out.png", { tool: "Write", input: { file_path: "/work/app/out.png", content: "x" }, toolUseId: "u1" }],
       ["Read /work/app/out.png", { tool: "Read", input: { file_path: "/work/app/out.png" }, toolUseId: "u2" }],
       ["Finding files matching *.png", { toolCallId: "s1", tool: "search", rawOutput: { files: ["/work/app/out.png", "/work/app/old.png"] } }],
       ["$ magick in.png /work/app/drawn.png", { command: "magick in.png /work/app/drawn.png", exitCode: 0, status: "completed" }],
       ["$ ls\n/work/app/drawn.png", { command: "ls", exitCode: 0, status: "completed", readOnly: true }]
-    ]), "/work/app");
+    ]));
+    const reader = new WrittenImageReader();
 
-    Assert.areEqual("/work/app/out.png,/work/app/drawn.png", paths.join(","));
+    Assert.areEqual("/work/app/out.png|/work/app/drawn.png", `${reader.pathsOf(message, "/work/app").join(",")}|${reader.unconfirmedPathsOf(message, "/work/app").join(",")}`);
   }
 
   @TestMethod
   public keepsTheImagesACodexToolNamedReadSearchOrFetchNamesAndLeavesOutOnlyAnAcpStepsOfThoseKinds(): void {
-    const paths = new WrittenImageReader().pathsOf(WrittenImageReaderTests.message([
+    const paths = WrittenImageReaderTests.named([
       ["MCP tool img/read (completed)", { server: "img", tool: "read", status: "completed", output: "wrote /work/app/h.png" }],
       ["Tool search (completed)", { tool: "search", status: "completed", output: "wrote /work/app/i.png" }],
       ["Tool fetch (completed)", { tool: "fetch", status: "completed", toolCallId: 3, output: "wrote /work/app/j.png" }],
       ["Viewing /work/app/k.png", { kind: "read", toolCallId: "r1", tool: "read" }]
-    ]), "/work/app");
+    ], "/work/app");
 
     Assert.areEqual("/work/app/h.png,/work/app/i.png,/work/app/j.png", paths.join(","));
   }
 
   @TestMethod
   public findsNothingInAReplyWithoutImages(): void {
-    Assert.areEqual(0, new WrittenImageReader().pathsOf(WrittenImageReaderTests.message([["done", null], ["listed", [1, true, null]]]), "/home/me/app").length);
+    const message = WrittenImageReaderTests.partial(WrittenImageReaderTests.message([["done", null], ["listed", [1, true, null]]]));
+
+    Assert.areEqual(0, new WrittenImageReader().pathsOf(message, "/home/me/app").length + new WrittenImageReader().unconfirmedPathsOf(message, "/home/me/app").length);
   }
 
   private static drawn(text: string): string {
     return new WrittenImageReader().markdownImagePathsOf(WrittenImageReaderTests.message([[text, null]]), "/work/app").join(",");
+  }
+
+  private static named(details: readonly (readonly [string, JsonValue])[], rootPath: string): readonly string[] {
+    return new WrittenImageReader().unconfirmedPathsOf(WrittenImageReaderTests.partial(WrittenImageReaderTests.message(details)), rootPath);
+  }
+
+  private static partial(message: Message): Message {
+    return message.withDetails([...message.details, new MessageDetail(message.details.length, DetailKind.Note, "partial", { partialEvidence: true }, "t")]);
   }
 
   private static message(details: readonly (readonly [string, JsonValue])[]): Message {

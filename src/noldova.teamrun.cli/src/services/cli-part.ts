@@ -14,6 +14,7 @@ import { ProvidersCommand } from "./providers-command.js";
 import { AddProviderCommand } from "./add-provider-command.js";
 import { ApprovalsCommand } from "./approvals-command.js";
 import { CancelCommand } from "./cancel-command.js";
+import { ChatCommand } from "./chat-command.js";
 import { ChatsCommand } from "./chats-command.js";
 import { CheckProviderCommand } from "./check-provider-command.js";
 import { DeleteChatCommand } from "./delete-chat-command.js";
@@ -47,6 +48,7 @@ export class CliPart implements ICliPart {
 
   public async activateAsync(context: ICliPartContext): Promise<void> {
     const client = new RuntimeClient(context);
+    const sender = new SendCommand(client, this.environment, this.input);
     const commands: readonly TeamRunCommand[] = [
       new ProjectsCommand(client),
       new OpenFolderCommand(client),
@@ -60,7 +62,8 @@ export class CliPart implements ICliPart {
       new MessagesCommand(client),
       new ReadCutCommand(client),
       new ReadContentCommand(client),
-      new SendCommand(client, this.environment, this.input),
+      sender,
+      new ChatCommand(client, sender),
       new CancelCommand(client),
       new RewindCommand(client),
       new ApprovalsCommand(client),

@@ -3589,8 +3589,8 @@ describe("HistoryMessageComponent", () => {
     await store().selectConversation("c1");
     const wrote = [
       detail(0, DetailKind.FileChange, "Wrote the charts", { changes: [{ path: "D:\\repo\\out\\chart.png", kind: "add" }, { path: "D:\\repo\\old.png", kind: "delete" },
-        { path: "D:\\repo\\a.ts", kind: "update" }] }),
-      detail(1, DetailKind.Text, "Saved D:\\repo\\out\\graph.png and D:\\elsewhere\\x.png.")
+        { path: "D:\\repo\\a.ts", kind: "update" }, { path: "D:\\repo\\out\\graph.png", kind: "add" }, { path: "D:\\elsewhere\\x.png", kind: "add" }] }),
+      detail(1, DetailKind.Text, "Saved D:\\repo\\out\\graph.png and D:\\elsewhere\\x.png, beside D:\\repo\\out\\earlier.png.")
     ];
 
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, wrote));
@@ -4283,6 +4283,32 @@ describe("HistoryMessageComponent", () => {
     render(sentFrom("c1", linked));
     await Wait.until(() => expect(element().textContent).toContain("See the chart and the code."), MarkdownWait.coldImport);
     expect(links()).toHaveLength(0);
+  });
+
+  it("shows no image a finished reply's steps only name when it can't tell whether it wrote them, and says so under the reply", async () => {
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const listed = [
+      detail(0, DetailKind.Command, "$ ls out", { tool: "Bash", toolUseId: "t1" }),
+      detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png\nD:\\repo\\out\\other.png", { toolUseId: "t1", isError: false }),
+      detail(2, DetailKind.Text, "Copied D:\\repo\\out\\third.png.")
+    ];
+    const partial = detail(3, DetailKind.Note, "The checkpoint wasn't taken.", { source: "workingTree", changesNote: true, partialEvidence: true });
+    const note = (): HTMLElement | null => element().querySelector(".unconfirmed-images-note");
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [...listed, partial]));
+    await frames(() => !Object.isNull(note()));
+    const partialShown = [element().querySelectorAll("nol-teamrun-image-preview").length, note()?.textContent?.trim()];
+    const one = [Required.of(listed[0]), detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png", { toolUseId: "t1", isError: false }), partial];
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, one));
+    await frames(() => note()?.textContent?.trim() === Resources.formatUnconfirmedImages(1));
+    const oneShown = note()?.textContent?.trim();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, listed));
+    await frames(() => Object.isNull(note()));
+
+    expect([...partialShown, oneShown, element().querySelectorAll("nol-teamrun-image-preview").length, note(), context.count(MethodName.WrittenImageRead)])
+      .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
   });
 
   it("keeps out a reply's written images when no project is open", async () => {

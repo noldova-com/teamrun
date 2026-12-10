@@ -248,8 +248,8 @@ export class PiAdapter implements IProviderAdapter {
         else
           listener.onSteerable?.(t => running ? this.steer(current, t) : Promise.resolve(false));
       })]);
-      await Promise.race([turn.waitForSettled(), client.waitForExit().then(exit => turn.settle(TurnOutcome.Failed,
-        Resources.formatPiExited(exit.code, exit.signal, current.stderr)))]);
+      current.listenForExit(exit => turn.settle(TurnOutcome.Failed, Resources.formatPiExited(exit.code, exit.signal, current.stderr)));
+      await turn.waitForSettled();
       await turn.drainAsync();
       const stats = await client.request(Resources.piGetStatsCommand, {}, this.timings.requestTimeout).catch(() => null);
       const context = Object.isNull(stats) || !stats.hasField(Resources.piContextUsageField) ? null : UsageValues.context(
@@ -308,6 +308,7 @@ export class PiAdapter implements IProviderAdapter {
 
   private async release(client: PiRpcClient, key: string | null, sessionFile: string | null, sender: string | null): Promise<void> {
     client.listen(null);
+    client.listenForExit(null);
     let closing = false;
     if (!Object.isNull(sessionFile)) {
       this.running.delete(sessionFile);

@@ -182,6 +182,7 @@ export class Resources {
   public static readonly wakeSubAgentLostOpening: string = "TeamRun restarted before your sub-agent ";
   public static readonly resumeSource: string = "resume";
   public static readonly changesNoteField: string = "changesNote";
+  public static readonly partialEvidenceField: string = "partialEvidence";
   public static readonly checkpointReasonField: string = "checkpointReason";
   public static readonly repeatedNoteField: string = "repeated";
   public static readonly checkpointTooLargeReason: string = "TooLarge";
