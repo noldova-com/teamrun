@@ -252,7 +252,7 @@ export class RequestDispatcher {
         const params = TeammateUpdateParams.fromJson(payload);
         const current = await this.teammates.findAsync(params.teammateId);
         const bound = [params.providerId, params.model, params.contextWindow];
-        const sustained = [params.effort, params.sustain, params.fallbacks];
+        const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
         if (Object.isNull(current) || [...bound, ...sustained].every(t => Object.isUndefined(t)))
           return (await this.teammates.updateAsync(params)).toJson();
         const next = params.applyTo(current, current.updatedAt);
