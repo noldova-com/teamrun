@@ -65,6 +65,7 @@ export class PagesResources {
   public static readonly findRepeated: string =
     "An edit's text to find is in the page more than once. Include more of the text around it so it matches once.";
   public static readonly documentName: string = "page";
+  public static readonly canvasDocumentName: string = "canvas";
   public static readonly personName: string = "You";
   public static readonly nameSeparator: string = ".";
   public static readonly secretBytes: number = 32;
@@ -74,6 +75,7 @@ export class PagesResources {
   public static readonly versionParameter: string = "v";
   public static readonly versionText: RegExp = /^[1-9][0-9]{0,8}$/;
   public static readonly pagePath: RegExp = /^\/pages\/([0-9a-f-]{1,64})$/;
+  public static readonly canvasPath: RegExp = /^\/canvases\/([0-9a-f-]{1,64})$/;
   public static readonly loopbackAddress: string = "127.0.0.1";
   public static readonly requestEvent: string = "request";
   public static readonly errorEvent: string = "error";
@@ -98,6 +100,23 @@ export class PagesResources {
   public static readonly pageHeaders: Readonly<Record<string, string>> = {
     ...PagesResources.refusalHeaders, "Content-Security-Policy": PagesResources.contentSecurityPolicy
   };
+  public static readonly stageSecurityPolicy: string = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; style-src 'unsafe-inline'";
+  public static readonly stageHeaders: Readonly<Record<string, string>> = {
+    ...PagesResources.refusalHeaders, "Content-Security-Policy": PagesResources.stageSecurityPolicy
+  };
+  public static readonly stagePadding: number = 48;
+  public static readonly stageLabelHeight: number = 24;
+  public static readonly artboardSandbox: string = "allow-scripts allow-modals allow-popups-to-escape-sandbox";
+  public static readonly stageStyle: string = ":root { color-scheme: light dark; } "
+    + "body { margin: 0; background: #f3f3f3; color: #3b3b3b; font: 12px system-ui, sans-serif; } "
+    + ".stage { position: relative; } "
+    + ".artboard { position: absolute; margin: 0; } "
+    + ".artboard figcaption { height: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 24px; } "
+    + ".artboard iframe { display: block; border: 0; background: Canvas; box-shadow: 0 0 0 1px rgb(0 0 0 / 12%); } "
+    + ".empty { padding: 48px; } "
+    + "@media (prefers-color-scheme: dark) { body { background: #1f1f1f; color: #cccccc; } "
+    + ".artboard iframe { box-shadow: 0 0 0 1px rgb(255 255 255 / 16%); } }";
+  public static readonly emptyCanvas: string = "This canvas has no artboards yet.";
   public static readonly pingMethod: string = "Runtime.evaluate";
   public static readonly expressionParameter: string = "expression";
   public static readonly pingExpression: string = "1";
@@ -267,6 +286,27 @@ export class PagesResources {
   public static formatAddress(origin: string, id: string, key: string, version: number | null): string {
     const address = `${origin}/pages/${id}?${PagesResources.keyParameter}=${key}`;
     return Object.isNull(version) ? address : `${address}&${PagesResources.versionParameter}=${String(version)}`;
+  }
+
+  public static formatStageAddress(origin: string, id: string, key: string, version: number | null): string {
+    const address = `${origin}/canvases/${id}?${PagesResources.keyParameter}=${key}`;
+    return Object.isNull(version) ? address : `${address}&${PagesResources.versionParameter}=${String(version)}`;
+  }
+
+  public static formatStage(title: string, width: number, height: number, artboards: string): string {
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><style>${PagesResources.stageStyle}</style></head>`
+      + `<body><main class="stage" style="width: ${String(width)}px; height: ${String(height)}px">${artboards}</main></body></html>`;
+  }
+
+  public static formatEmptyStage(title: string): string {
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><style>${PagesResources.stageStyle}</style></head>`
+      + `<body><p class="empty">${PagesResources.emptyCanvas}</p></body></html>`;
+  }
+
+  public static formatStageArtboard(title: string, left: number, top: number, width: number, height: number, address: string): string {
+    return `<figure class="artboard" style="left: ${String(left)}px; top: ${String(top)}px; width: ${String(width)}px">`
+      + `<figcaption>${title}</figcaption><iframe title="${title}" src="${address}" width="${String(width)}" height="${String(height)}" `
+      + `sandbox="${PagesResources.artboardSandbox}" referrerpolicy="no-referrer"></iframe></figure>`;
   }
 
   public static formatServerFailed(kind: string): string {

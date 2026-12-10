@@ -668,20 +668,20 @@ export declare enum MethodName {
   /**
    * Adds a teammate to a chat. Parameters: `ChatMemberParams`. Result: `ChatMember`.
    */
-  ConversationAddMember = "ConversationAddMember",
+  ChatAddMember = "ChatAddMember",
   /**
    * Removes a teammate from a chat. Parameters: `ChatMemberParams`. Result: `null`.
    */
-  ConversationRemoveMember = "ConversationRemoveMember",
+  ChatRemoveMember = "ChatRemoveMember",
   /**
    * Lists chat memberships. Parameters: `ChatIdParams`. Result: an array of `ChatMember`.
    */
-  ConversationListMembers = "ConversationListMembers",
+  ChatListMembers = "ChatListMembers",
   /**
    * Sets a teammate's permission mode in one chat, or `null` to follow the teammate's own; it applies from the teammate's next reply in the chat.
    * Parameters: `ChatMemberModeParams`. Result: `ChatMember`.
    */
-  ConversationSetMemberMode = "ConversationSetMemberMode",
+  ChatSetMemberMode = "ChatSetMemberMode",
   /**
    * Sets a teammate's model, effort and speed in one chat, or `null` to follow the teammate's own; it applies from the teammate's next reply in the chat.
    * A value the teammate's provider doesn't offer is refused with `invalidParams`, naming it and what the provider offers; the chat gets a line,
@@ -689,12 +689,12 @@ export declare enum MethodName {
    * that turn's chat only.
    * Parameters: `ChatMemberSettingsParams`. Result: `ChatMember`.
    */
-  ConversationSetMemberSettings = "ConversationSetMemberSettings",
+  ChatSetMemberSettings = "ChatSetMemberSettings",
   /**
    * Turns a chat's Plan first on or off for every member; while on, each member's replies start in its provider's plan mode until its own plan is approved.
    * Parameters: `ChatPlanFirstParams`. Result: `Chat`.
    */
-  ConversationSetPlanFirst = "ConversationSetPlanFirst",
+  ChatSetPlanFirst = "ChatSetPlanFirst",
   /** Prepares one bounded file for a subsequent message; AttachmentInput in, MessageAttachment out. */
   AttachmentPrepare = "AttachmentPrepare",
   /** Discards a prepared MessageAttachment; refuses committed message assets. */
@@ -963,35 +963,35 @@ export declare enum MethodName {
    * Lists a project's chats, or the chats without a project. Parameters: `ChatListParams`. Result:
    * an array of `Chat`.
    */
-  ConversationList = "ConversationList",
+  ChatList = "ChatList",
   /**
    * Lists a project's empty chats, or the empty ones without a project: no message, and no draft text, attachment or missing
    * file. Parameters: `ChatListParams`. Result: an array of `Chat`.
    */
-  ConversationListEmpty = "ConversationListEmpty",
+  ChatListEmpty = "ChatListEmpty",
   /**
    * Creates a chat in a project. With a place, the chat sits under that unit or teammate: a unit's chat starts with its lead and
    * direct members and its lead as the responder, and a teammate's chat with that teammate as the responder. Parameters: `ChatCreateParams`.
    * Result: `Chat`.
    * @throws ServiceException `NotFound` when the place's organization or unit doesn't exist, or its teammate isn't placed there.
    */
-  ConversationCreate = "ConversationCreate",
+  ChatCreate = "ChatCreate",
   /**
    * Renames a chat. Parameters: `ChatRenameParams`. Result: `Chat`.
    */
-  ConversationRename = "ConversationRename",
+  ChatRename = "ChatRename",
   /**
    * Marks a chat as just used, so it lists first among the newest. Parameters: `ChatIdParams`. Result:
    * `Chat`.
    */
-  ConversationTouch = "ConversationTouch",
+  ChatTouch = "ChatTouch",
   /**
    * Sets or clears the responder chosen in a chat's composer, a teammate or the default teammate's settings and provider, to
    * answer a teammate's message that mentions no one, keeping the chat's update time. With `start`, it sets the responder
    * only when the chat holds none and otherwise changes nothing. Parameters: `ChatResponderParams`. Result: `Chat`, as stored
    * after the request.
    */
-  ConversationResponderSet = "ConversationResponderSet",
+  ChatResponderSet = "ChatResponderSet",
   /**
    * Reads the default teammate set in Settings, which a new chat starts from. Parameters: none.
    * Result: `DefaultTeammate`, or `null` when none is set.
@@ -1019,13 +1019,13 @@ export declare enum MethodName {
    * chat still runs. With `expectedFiles`, refused with `Conflict` when the chat's own folder no longer holds that many files.
    * Parameters: `ChatMoveParams`. Result: the `Chat`.
    */
-  ConversationMove = "ConversationMove",
+  ChatMove = "ChatMove",
   /**
    * Places a chat under a unit or a teammate of an organization, or with no place takes it back to Chats. Parameters: `ChatPlaceParams`.
    * Result: the `Chat`.
    * @throws ServiceException `NotFound` when the chat, the place's organization or unit doesn't exist, or its teammate isn't placed there.
    */
-  ConversationPlace = "ConversationPlace",
+  ChatPlace = "ChatPlace",
   /**
    * Resets a teammate's session in a chat, or the chat's default teammate's with no teammate: its next turn starts a new provider session
    * that carries nothing from before, neither the chat's messages nor a summary, and a divider posted in the chat, whose note's `source` is
@@ -1042,12 +1042,12 @@ export declare enum MethodName {
    * folder's checkpoints. With `expectedFiles`, refused with `Conflict` when that folder no longer holds that many files.
    * Parameters: `ChatDeleteParams`. Result: none, `null` on the wire.
    */
-  ConversationDelete = "ConversationDelete",
+  ChatDelete = "ChatDelete",
   /**
    * Counts the files in a chat's own folder, without its `.git`; 0 for a chat in a project. Parameters:
    * `ChatIdParams`. Result: the count, a number.
    */
-  ConversationFolderCount = "ConversationFolderCount",
+  ChatFolderCount = "ChatFolderCount",
   /**
    * Attaches an existing folder to a chat without a project, or replaces the one attached: its teammates work in it, in place, from the
    * next turn, and nothing is copied; the chat's own folder stays for a detach. Refused with `Conflict` while a reply runs in the chat or
@@ -1092,9 +1092,9 @@ export declare enum MethodName {
    * `ChatRewindResult`. Fails with `Conflict` while a reply is open, `NotFound` for an unknown chat
    * or message, and `Internal` when the messages can't be removed; after files were restored, that refusal says so, with the error's message.
    */
-  ConversationRewind = "ConversationRewind",
+  ChatRewind = "ChatRewind",
   /**
-   * Answers what a `ConversationRewind` with the same parameters would restore, without restoring or removing anything:
+   * Answers what a `ChatRewind` with the same parameters would restore, without restoring or removing anything:
    * why it would put back the whole folder rather than only the files the removed replies changed, or `null` when it would restore
    * only those files, none, or refuse. Parameters: `ChatRewindParams`. Result: `ChatRewindScope`. Fails with `NotFound` for an
    * unknown chat or message.
@@ -1105,7 +1105,7 @@ export declare enum MethodName {
    * chat (the title when it matches, else the latest matching message with a snippet), the latest first.
    * Parameters: `ChatSearchParams`. Result: `ChatSearchResult`.
    */
-  ConversationSearch = "ConversationSearch",
+  ChatSearch = "ChatSearch",
   /**
    * Finds chats for the window's search: with a blank query the latest updated, else those whose title contains it,
    * case-insensitively for ASCII, the latest updated first, each with its teammates' names, and how many there are in all.
@@ -1150,7 +1150,7 @@ export declare enum MethodName {
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn. Parameters: `ChatIdParams`. Result: an array of `Message`, the replies it stopped.
    */
-  ConversationCancel = "ConversationCancel",
+  ChatCancel = "ChatCancel",
   /**
    * Lists a chat's pending approvals and its `Question` approvals of any status, so an
    * answered question stays in the reply. Parameters: `ApprovalListParams`, whose `afterId` reads on after the last id a reader got,
@@ -1294,6 +1294,16 @@ export declare enum MethodName {
    * `InvalidArgument`.
    */
   SharedMcpSecretSet = "SharedMcpSecretSet",
+  /** Lists the API keys, as `ApiKey`s; never their values. */
+  ApiKeyList = "ApiKeyList",
+  /** Adds an API key the window saved in the secret store, with `ApiKeyCreateParams`; only the main process may call it. */
+  ApiKeyCreate = "ApiKeyCreate",
+  /** Renames an API key, with `ApiKeyRenameParams`. */
+  ApiKeyRename = "ApiKeyRename",
+  /** Removes an API key, with `ApiKeyIdParams`: its value leaves the secret store and the providers using it go back to their own sign-in. */
+  ApiKeyRemove = "ApiKeyRemove",
+  /** Chooses an API key for a provider, or none, with `ProviderApiKeySetParams`. */
+  ProviderApiKeySet = "ProviderApiKeySet",
   /**
    * Starts the OAuth sign-in of a shared HTTP MCP server that signs in: TeamRun finds the server's authorization server from its `401`, registers
    * itself there when it has no client yet, and answers the address the person opens in the browser, with PKCE and a one-use local redirect, or no address
@@ -1445,6 +1455,8 @@ export declare enum EventName {
 
   /** The list of kinds changed: an ACP agent or a local ACP command was added or removed. */
   ProviderKindsChanged = "ProviderKindsChanged",
+  /** The API keys were added, renamed or removed. */
+  ApiKeysChanged = "ApiKeysChanged",
   /**
    * A provider's sign-in has a page to open in the browser; the window that started the
    * sign-in opens it. Payload: `SignInLinkPayload`.
@@ -1453,12 +1465,12 @@ export declare enum EventName {
   /**
    * A chat was cut: every message from a sequence on is gone. Payload: `ChatRewoundPayload`.
    */
-  ConversationRewound = "ConversationRewound",
+  ChatRewound = "ChatRewound",
   /**
    * A chat was deleted, on its own or with its project; every window drops it, closes its
    * documents and forgets what it kept of it. Payload: `ChatIdParams`.
    */
-  ConversationDeleted = "ConversationDeleted",
+  ChatDeleted = "ChatDeleted",
   /**
    * A provider's plan use changed, from a turn or a read. Payload: `PlanUsage`.
    */
@@ -3629,6 +3641,18 @@ export declare class Resources {
   public static readonly environmentVariablePattern: RegExp;
   /** A saved secret's reference in Noldova Desktop's secret store: `teamrun.mcpSecret` and 32 lowercase hexadecimal digits. */
   public static readonly sharedMcpSecretReferencePattern: RegExp;
+  /** An API key's reference in Noldova Desktop's secret store: `teamrun.apiKey` and 32 lowercase hexadecimal digits. */
+  public static readonly apiKeyReferencePattern: RegExp;
+  /** Why an API key's reference was refused. */
+  public static readonly invalidApiKeyReference: string;
+  /** Why an API key's vendor was refused. */
+  public static readonly invalidApiKeyVendor: string;
+  /** Name of an API key's vendor field: `vendor`. */
+  public static readonly vendorField: string;
+  /** Name of the field naming an API key: `apiKeyId`. */
+  public static readonly apiKeyIdField: string;
+  /** Name of a provider descriptor's field naming the vendor whose API key its tool takes: `apiKeyVendor`. */
+  public static readonly apiKeyVendorField: string;
   public static readonly sharedMcpSignInReferencePattern: RegExp;
   public static readonly aboutField: string;
   public static readonly notCheckedField: string;
@@ -6473,6 +6497,12 @@ export declare class Provider {
   public readonly binaryPath: string | null;
 
   /**
+   * The id of the `ApiKey` the provider runs on, passed only to its own processes, or `null` for its own sign-in; a provider stored before the field
+   * existed has none.
+   */
+  public readonly apiKeyId: string | null;
+
+  /**
    * Initializes the provider.
    * @param id Unique identifier.
    * @param kind Id of the registered kind; must not be blank.
@@ -6488,8 +6518,9 @@ export declare class Provider {
    * @param enabled `true` while the provider may start replies; `true` by default.
    * @param ownMcpServers Whether the provider's own MCP servers reach its sessions; `false` by default.
    * @param binaryPath Absolute path of the server the person chose, or `null`, the default, for none.
+   * @param apiKeyId The id of the API key the provider runs on, or `null`, the default, for its own sign-in.
    * @throws ArgumentException when the id, provider, label, profile directory, or creation timestamp
-   * is blank, or a given `binaryPath` is blank.
+   * is blank, or a given `binaryPath` or `apiKeyId` is blank.
    */
   public constructor(
     id: string,
@@ -6504,7 +6535,8 @@ export declare class Provider {
     createdAt: string,
     enabled?: boolean,
     ownMcpServers?: boolean,
-    binaryPath?: string | null);
+    binaryPath?: string | null,
+    apiKeyId?: string | null);
 
   /**
    * Reads a provider from untrusted JSON.
@@ -6540,6 +6572,14 @@ export declare class Provider {
    * @throws ArgumentException when a given `binaryPath` is blank.
    */
   public withBinaryPath(binaryPath: string | null): Provider;
+
+  /**
+   * Returns a copy that runs on another API key, or on its own sign-in; another key clears the last check, which was of the sign-in it ran on before.
+   * @param apiKeyId The id of the chosen API key, or `null` for none.
+   * @returns This provider when the key is the same; otherwise the copy.
+   * @throws ArgumentException when a given `apiKeyId` is blank.
+   */
+  public withApiKey(apiKeyId: string | null): Provider;
 
   /**
    * Returns a copy carrying the outcome of a sign-in check, enabled as this provider is.
@@ -6751,6 +6791,11 @@ export declare class ProviderKind {
   public readonly sessionsChecked: boolean;
 
   /**
+   * The vendor whose API key the kind's tool can run on, such as `Anthropic` for Claude, or `null` when it takes none.
+   */
+  public readonly apiKeyVendor: ApiKeyVendor | null;
+
+  /**
    * Initializes a provider descriptor.
    * @param id The registered id, such as `codex`.
    * @param displayName The name shown to the user.
@@ -6776,7 +6821,9 @@ export declare class ProviderKind {
    * @param reportsLimits Whether TeamRun reads the kind's usage limits; `false` by default.
    * @param carriesSessions Whether a session of the kind goes on under another of its accounts; `true` by default, until a check says otherwise.
    * @param sessionsChecked Whether `carriesSessions` was checked rather than assumed; `false` by default.
-   * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank.
+   * @param apiKeyVendor The vendor whose API key the kind's tool can run on; `null` by default.
+   * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
+   * `apiKeyVendor` isn't an `ApiKeyVendor`.
    */
   public constructor(
     id: string,
@@ -6796,7 +6843,8 @@ export declare class ProviderKind {
     choosesServerPath?: boolean,
     reportsLimits?: boolean,
     carriesSessions?: boolean,
-    sessionsChecked?: boolean);
+    sessionsChecked?: boolean,
+    apiKeyVendor?: ApiKeyVendor | null);
 
   /**
    * `true` when a reply can continue an earlier native session: from the Resume cell when the kind has `abilities`, where only can't and
@@ -6837,7 +6885,8 @@ export declare class ProviderKind {
    * `supportsSignInCheck`, and optionally `supportsFork`,
    * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits` and `sessionsChecked` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
-   * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount` and the `abilities` object (each `null` when absent).
+   * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
+   * and `apiKeyVendor` (each `null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The provider descriptor.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -6849,8 +6898,98 @@ export declare class ProviderKind {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
-   * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions` and `sessionsChecked`.
+   * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked` and
+   * `apiKeyVendor`.
    */
+  public toJson(): JsonObject;
+}
+
+/** A vendor whose API keys TeamRun keeps. */
+export declare enum ApiKeyVendor {
+  /** Anthropic, whose keys Claude Code takes. */
+  Anthropic = "Anthropic",
+  /** OpenAI. */
+  OpenAI = "OpenAI",
+  /** Google. */
+  Google = "Google"
+}
+
+/**
+ * An API key TeamRun keeps: its name and vendor. Its value stays in Noldova Desktop's secret store and leaves the runtime only in the environment of
+ * the processes of a provider that runs on it.
+ */
+export declare class ApiKey {
+  /** The key's id. */
+  public readonly id: string;
+  /** Its vendor. */
+  public readonly vendor: ApiKeyVendor;
+  /** The name the person gave it. */
+  public readonly label: string;
+  /** When it was added. */
+  public readonly createdAt: string;
+  /** When it was last renamed, or added. */
+  public readonly updatedAt: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank id, label or time, or a vendor that isn't an `ApiKeyVendor`. */
+  public constructor(id: string, vendor: ApiKeyVendor, label: string, createdAt: string, updatedAt: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKey;
+  /** Returns the wire representation, with `id`, `vendor`, `label`, `createdAt` and `updatedAt`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ApiKeyCreate`: the key's vendor, its name, and the reference the window saved its value under. */
+export declare class ApiKeyCreateParams {
+  /** The key's vendor. */
+  public readonly vendor: ApiKeyVendor;
+  /** Its name. */
+  public readonly label: string;
+  /** Where its value is in the secret store, matching `Resources.apiKeyReferencePattern`. */
+  public readonly reference: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for an unknown vendor, a blank label or a reference of another form. */
+  public constructor(vendor: ApiKeyVendor, label: string, reference: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKeyCreateParams;
+  /** Returns the wire representation, with `vendor`, `label` and `reference`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ApiKeyRename`: the key and its new name. */
+export declare class ApiKeyRenameParams {
+  /** The key's id. */
+  public readonly apiKeyId: string;
+  /** Its new name. */
+  public readonly label: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank key or label. */
+  public constructor(apiKeyId: string, label: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKeyRenameParams;
+  /** Returns the wire representation, with `apiKeyId` and `label`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ApiKeyRemove`: the key. */
+export declare class ApiKeyIdParams {
+  /** The key's id. */
+  public readonly apiKeyId: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank key. */
+  public constructor(apiKeyId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ApiKeyIdParams;
+  /** Returns the wire representation, with `apiKeyId`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `ProviderApiKeySet`: the provider and the key it runs on, or `null` for its own sign-in. */
+export declare class ProviderApiKeySetParams {
+  /** The provider's id. */
+  public readonly providerId: string;
+  /** The key's id, or `null`. */
+  public readonly apiKeyId: string | null;
+  /** Creates a validated immutable value; throws `ArgumentException` for a blank provider or a blank given key. */
+  public constructor(providerId: string, apiKeyId: string | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): ProviderApiKeySetParams;
+  /** Returns the wire representation, with `providerId` and `apiKeyId`. */
   public toJson(): JsonObject;
 }
 
@@ -7530,7 +7669,7 @@ export declare class BackgroundTaskIdParams {
 }
 
 /**
- * Parameters of `ConversationCreate`.
+ * Parameters of `ChatCreate`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -7592,7 +7731,7 @@ export declare const ConversationCreateParams: typeof ChatCreateParams;
 export type ConversationCreateParams = ChatCreateParams;
 
 /**
- * Parameters of `ConversationDelete`: the chat, and how many files the caller counted in its own folder.
+ * Parameters of `ChatDelete`: the chat, and how many files the caller counted in its own folder.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -7634,7 +7773,7 @@ export declare class ChatDeleteParams {
 }
 
 /**
- * Parameters of the methods that address one chat, such as `ConversationTouch` and `ConversationListMembers`.
+ * Parameters of the methods that address one chat, such as `ChatTouch` and `ChatListMembers`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -8272,6 +8411,53 @@ export declare class PageListRequest {
 }
 
 /**
+ * What the window needs to show a canvas: the canvas, its kept versions newest first, the version to show, and the address that loads
+ * its stage from the runtime's page server.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire and storage shape.
+ */
+export declare class CanvasView {
+  /**
+   * The canvas, a `Page` of the `Canvas` kind.
+   */
+  public readonly page: Page;
+  /**
+   * The canvas's kept versions, newest first.
+   */
+  public readonly versions: readonly PageVersion[];
+  /**
+   * The version the address loads, one of the kept versions.
+   */
+  public readonly version: number;
+  /**
+   * The page server's address for this canvas's stage at this version, with the canvas's key.
+   */
+  public readonly address: string;
+  /**
+   * Initializes the view.
+   * @throws ArgumentException when the page isn't a canvas or the address is blank.
+   * @throws ArgumentOutOfRangeException when the version isn't one of the kept versions.
+   */
+  public constructor(page: Page, versions: readonly PageVersion[], version: number, address: string);
+
+  /**
+   * Decodes the view.
+   * @param value Object with page, versions, version and address.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The view.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): CanvasView;
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with every field, the page and versions as objects.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The methods Pages' runtime serves its window, each taking a `PageRequest` but `PageList`, which takes a `PageListRequest`, and
  * `PageEditedList`, which takes a `PageEditedListRequest`; values
  * match the member names, and the qualified name starts lowercase, as `teamrun.pageOpen`.
@@ -8297,7 +8483,11 @@ export declare enum PageMethodName {
    * Answers, across chats, the pages and canvases whose latest version the teammate wrote, the most recently changed first, at most 20, as an
    * array of `Page`; a canvas's artboards are left out, as its own.
    */
-  PageEditedList = "PageEditedList"
+  PageEditedList = "PageEditedList",
+  /**
+   * Answers the `CanvasView` of the canvas version asked for, or the current one, after giving the canvas's views the origins they may load.
+   */
+  CanvasOpen = "CanvasOpen"
 }
 
 /**
@@ -9056,7 +9246,7 @@ export declare class ComposerDefaultSaveParams {
 }
 
 /**
- * The parameters of `ConversationResponderSet`: a chat and the responder its composer chose to answer a teammate's
+ * The parameters of `ChatResponderSet`: a chat and the responder its composer chose to answer a teammate's
  * message that mentions no one.
  */
 export declare class ChatResponderParams {
@@ -9123,7 +9313,7 @@ export declare const ConversationResponderParams: typeof ChatResponderParams;
 export type ConversationResponderParams = ChatResponderParams;
 
 /**
- * Parameters of `ConversationRename`.
+ * Parameters of `ChatRename`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9179,7 +9369,7 @@ export declare const ConversationRenameParams: typeof ChatRenameParams;
 export type ConversationRenameParams = ChatRenameParams;
 
 /**
- * Parameters of `ConversationList` and `ConversationListEmpty`: one project's chats, or the chats without a project.
+ * Parameters of `ChatList` and `ChatListEmpty`: one project's chats, or the chats without a project.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9224,7 +9414,7 @@ export declare const ConversationListParams: typeof ChatListParams;
 export type ConversationListParams = ChatListParams;
 
 /**
- * Parameters of `ConversationMove`: the chat and the project it moves to.
+ * Parameters of `ChatMove`: the chat and the project it moves to.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9326,7 +9516,7 @@ export declare const ConversationMoveParams: typeof ChatMoveParams;
 export type ConversationMoveParams = ChatMoveParams;
 
 /**
- * Parameters of `ConversationPlace`: the chat and the unit or teammate to place it under, or `null` to take it back to Chats.
+ * Parameters of `ChatPlace`: the chat and the unit or teammate to place it under, or `null` to take it back to Chats.
  */
 export declare class ChatPlaceParams {
   /** The chat's id. */
@@ -9405,7 +9595,7 @@ export declare class ChatSessionResetParams {
  * path; `toJson` renders the canonical wire shape.
  */
 /**
- * Parameters of `ConversationSearch`: the text to find and how many hits at most.
+ * Parameters of `ChatSearch`: the text to find and how many hits at most.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9454,7 +9644,7 @@ export declare const ConversationSearchParams: typeof ChatSearchParams;
 export type ConversationSearchParams = ChatSearchParams;
 
 /**
- * One hit of `ConversationSearch`: the chat, and the message that matched when the title did not.
+ * One hit of `ChatSearch`: the chat, and the message that matched when the title did not.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9535,7 +9725,7 @@ export declare const ConversationSearchHit: typeof ChatSearchHit;
 export type ConversationSearchHit = ChatSearchHit;
 
 /**
- * Result of `ConversationSearch`: the hits, the latest chat first.
+ * Result of `ChatSearch`: the hits, the latest chat first.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -9787,7 +9977,7 @@ export declare class MessageSearchResult {
 }
 
 /**
- * Parameters of `ConversationRewind`: the message to remove together with everything after it, and whether to restore
+ * Parameters of `ChatRewind`: the message to remove together with everything after it, and whether to restore
  * the project's files to the snapshot taken before the removed reply started.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -9849,7 +10039,7 @@ export declare const ConversationRewindParams: typeof ChatRewindParams;
 export type ConversationRewindParams = ChatRewindParams;
 
 /**
- * Result of `ConversationRewind`: the chat as it stands, the ids of the messages removed, how many files
+ * Result of `ChatRewind`: the chat as it stands, the ids of the messages removed, how many files
  * the restore changed (`null` when no files were restored), and, when a restore was asked for and changed nothing, why.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -10036,7 +10226,7 @@ export declare class ChatWrittenFolders {
 }
 
 /**
- * Payload of `ConversationRewound`: which chat was cut and from which sequence on.
+ * Payload of `ChatRewound`: which chat was cut and from which sequence on.
  *
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.

@@ -237,7 +237,8 @@ describe("OutsideConnectionViewComponent", () => {
     const note = part(".nol-teamrun-outside-state .nol-teamrun-outside-note");
     const cell = part(".nol-teamrun-outside-state td");
 
-    expect([...texts(".nol-teamrun-outside-state td span"), ...texts(".nol-teamrun-outside-note")]).toEqual(["On", "TeamRun made a new token; give outside agents the new token."]);
+    expect([...texts(".nol-teamrun-outside-state td span"), ...texts(".nol-teamrun-outside-note")])
+      .toEqual(["On", "TeamRun made a new token; give outside agents the new token."]);
     expect(element().querySelector(".nol-teamrun-outside-failed")).toBeNull();
     expect([getComputedStyle(state).color, getComputedStyle(note).color]).toEqual([getComputedStyle(cell).color, getComputedStyle(cell).color]);
     expect(note.getBoundingClientRect().top).toBeGreaterThanOrEqual(state.getBoundingClientRect().bottom - 0.5);

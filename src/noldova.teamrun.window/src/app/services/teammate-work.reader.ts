@@ -62,7 +62,7 @@ export class TeammateWorkReader {
 
   public start(): void {
     const context = this.context;
-    const rereads = [EventName.ConversationRewound, EventName.ConversationDeleted, EventName.ProjectFolderChanged];
+    const rereads = [EventName.ChatRewound, EventName.ChatDeleted, EventName.ProjectFolderChanged];
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
       ...rereads.map(name => context.onEvent(Resources.formatQualifiedName(name), () => this.readAll())),

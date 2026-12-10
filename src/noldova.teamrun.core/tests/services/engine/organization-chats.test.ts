@@ -81,12 +81,12 @@ export class OrganizationChatsTests {
     const tree = await OrganizationChatsTests.treeAsync(host);
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "Notes"));
 
-    const placed = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationPlace,
+    const placed = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
       new ChatPlaceParams(chat.id, OrganizationChatsTests.placeIn(OrganizationParent.teammate(tree.bo.id))).toJson())).payload);
-    const refused = await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationPlace,
+    const refused = await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
       new ChatPlaceParams(chat.id, OrganizationChatsTests.placeIn(OrganizationParent.department("gone"))).toJson());
     const kept = await host.conversations.findAsync(chat.id);
-    const cleared = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationPlace,
+    const cleared = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
       new ChatPlaceParams(chat.id, null).toJson())).payload);
 
     Assert.areEqual(tree.bo.id, placed.place?.parent.id);
@@ -272,14 +272,14 @@ export class OrganizationChatsTests {
   }
 
   private static async createAsync(host: CoreHost, parent: OrganizationParent): Promise<Conversation> {
-    const response = await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationCreate,
+    const response = await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatCreate,
       new ConversationCreateParams(null, "Plan", null, new ChatPlace(OrganizationChatsTests.mine, parent)).toJson());
     Assert.isFalse(response.hasErrors, response.info?.message);
     return Conversation.fromJson(response.payload);
   }
 
   private static async createInAsync(host: CoreHost, organizationId: string, parent: OrganizationParent): Promise<Response> {
-    return await OrganizationChatsTests.dispatchAsync(host, MethodName.ConversationCreate,
+    return await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatCreate,
       new ConversationCreateParams(null, "Plan", null, new ChatPlace(organizationId, parent)).toJson());
   }
 

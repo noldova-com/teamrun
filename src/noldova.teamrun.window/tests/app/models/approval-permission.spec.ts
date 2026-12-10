@@ -73,9 +73,11 @@ describe("ApprovalPermission", () => {
       ApprovalPermission.toRequest(served("git", "git_push"), "Codex", null, "Codex"),
       ApprovalPermission.toRequest(served("notes", "notes_delete"), "Alice", null, "Codex", "Docs typo")];
 
-    expect(shown.map(t => t.kind)).toEqual(["Git · git_commit · Codex in \"Gemini folder trust\"", "GitHub · github_pr_create · Codex in \"Gemini folder trust\"",
+    expect(shown.map(t => t.kind))
+      .toEqual(["Git · git_commit · Codex in \"Gemini folder trust\"", "GitHub · github_pr_create · Codex in \"Gemini folder trust\"",
       "Git · git_push · Codex", "notes · notes_delete · Alice in \"Docs typo\""]);
-    expect(shown.map(t => [t.heading, t.details, t.description])).toEqual(Array.from({ length: 4 }, () => ["Commit 2 files to dev8/1719-gemini-folder-trust", null, null]));
+    expect(shown.map(t => [t.heading, t.details, t.description]))
+      .toEqual(Array.from({ length: 4 }, () => ["Commit 2 files to dev8/1719-gemini-folder-trust", null, null]));
   });
 
   it("says which sub-agent asks, from a provider request's payload, and never for a permission request", () => {

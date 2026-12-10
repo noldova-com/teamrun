@@ -8,10 +8,12 @@
 
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import type { EventEmitter } from "node:events";
+import type { Server } from "node:http";
 import type { PassThrough, Readable, Writable } from "node:stream";
 
-import type { AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, SDKMessage, SDKUserMessage }
-  from "@anthropic-ai/claude-agent-sdk";
+import type {
+  AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, SDKMessage, SDKUserMessage, Settings
+} from "@anthropic-ai/claude-agent-sdk";
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
 import type {
@@ -22,6 +24,7 @@ import type {
   IAcpAgentCatalog,
   ILog,
   IProviderAdapter,
+  IProviderApiKeys,
   IProviderKindInstallation,
   IProviderTool,
   ISharedMcpSecrets,
@@ -8552,9 +8555,14 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param homeDirectory The person's home folder, where the default profile's `.claude` and `.claude.json` are; this process's by default.
    * @param log Where the adapter notes an MCP server Claude couldn't set; nowhere by default.
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
+   * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`,
+   * never in its environment or command line; none by default.
+   * @param keyFolder Where `ClaudeKeyServer` keeps its token folders, a folder only the person's account can read, such as one under TeamRun's
+   * data folder; a folder of this process's own in the system's temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, appVersion: string, queryFactory: IClaudeQueryFactory, runner: CommandRunner, versionReader: ExecutableVersionReader, timings: ProviderTimings, timer?: ITimer, locate?: () => ProcessCommand | null,
-    installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer);
+    installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer, apiKeys?: IProviderApiKeys | null,
+    keyFolder?: string);
 
   /**
    * How TeamRun installs and updates Claude Code, when it was given one.
@@ -8725,6 +8733,117 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Interrupts and aborts every running turn.
    */
   public shutdown(): Promise<void>;
+}
+
+/**
+ * The grant that lets one Claude Code process ask `ClaudeKeyServer` for its provider's API key: the server's loopback port, the process's token and
+ * the owner-only file that holds the token, so neither the key nor the token is in a command line or an environment.
+ */
+export declare class ClaudeKeyGrant {
+  /** The key server's port on 127.0.0.1. */
+  public readonly port: number;
+  /** The process's token; never logged. */
+  public readonly token: string;
+  /** The owner-only file holding the token, in a folder of its own that `ClaudeKeyServer.revokeAsync` removes. */
+  public readonly tokenFile: string;
+  /**
+   * @param port The key server's port.
+   * @param token The process's token.
+   * @param tokenFile The file holding the token.
+   */
+  public constructor(port: number, token: string, tokenFile: string);
+}
+
+/**
+ * Hands a provider's API key to the Claude Code process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /`
+ * with a granted token as a bearer, the loopback host and no origin, reads the key of that grant's provider at that moment, and answers 404 to
+ * anything else. Its server doesn't keep TeamRun running.
+ */
+export declare class ClaudeKeyServer {
+  /**
+   * @param apiKeys Reads a provider's key; `null` when TeamRun has none.
+   * @param folder Where each grant's token folder goes: made owner-only when the server starts, which also clears the token folders a
+   * process that ended without revoking left there.
+   * @param server The HTTP server; a new one by default.
+   */
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, server?: Server);
+
+  /**
+   * Reads the provider's key and, when it has one, starts listening the first time, then grants one process a new random token for that
+   * provider's key and writes the token to an owner-only file; a failed read throws, and nothing is granted.
+   * @param provider The provider whose key the process may read; `null` for none.
+   * @returns The grant, or `null` when there are no API keys, no provider or the provider has no key.
+   */
+  public issueAsync(provider: Provider | null): Promise<ClaudeKeyGrant | null>;
+
+  /**
+   * Drops the grant's token, so it reads nothing more, and removes its token folder; called when its process ends.
+   * @param grant The grant, or `null` for none.
+   */
+  public revokeAsync(grant: ClaudeKeyGrant | null): Promise<void>;
+}
+
+/**
+ * What `ClaudeKeyPrinter` needs of its process: where the key goes and how it exits.
+ */
+export interface IClaudeKeyPrinterHost {
+  /** Where the key goes. */
+  readonly stdout: Writable;
+  /**
+   * Ends the process.
+   * @param code The exit code.
+   */
+  exit(code: number): void;
+}
+
+/**
+ * Claude Code's `apiKeyHelper` for a chosen API key, run as `print-claude-key.js <port> <token file>`: it reads the token from the file, asks
+ * `ClaudeKeyServer` on 127.0.0.1 for the key and prints only the key; it prints nothing and exits with 1 for wrong arguments or a refused,
+ * empty or failed answer.
+ */
+export declare class ClaudeKeyPrinter {
+  /**
+   * @param host Its process; `process` by default.
+   */
+  public constructor(host?: IClaudeKeyPrinterHost);
+
+  /**
+   * Prints the key, or exits with 1; does nothing when the script was only loaded.
+   * @param main Whether the script is the process's entry.
+   * @param args The port and the token file.
+   */
+  public runAsync(main: boolean, args: readonly string[]): Promise<void>;
+}
+
+/**
+ * The `apiKeyHelper` setting that has Claude Code run `ClaudeKeyPrinter` through TeamRun's runtime as Node, quoted for the shell Claude Code
+ * runs it in.
+ */
+export declare class ClaudeKeyCommand {
+  /** The program that runs the helper, TeamRun's runtime. */
+  public readonly program: string;
+  /** The helper's script, `print-claude-key.js` beside this class. */
+  public readonly script: string;
+  /**
+   * @param platform The platform Claude Code runs on.
+   * @param program The program; `process.execPath` by default.
+   * @param script The script; the one beside this class by default.
+   */
+  public constructor(platform: string, program?: string, script?: string);
+
+  /**
+   * The command line for a grant: the runtime as Node, the script, the port and the token file; never the key or the token.
+   * @param grant The grant.
+   * @returns The command line.
+   */
+  public commandOf(grant: ClaudeKeyGrant): string;
+
+  /**
+   * Claude Code settings that set `apiKeyHelper` to `commandOf(grant)`.
+   * @param grant The grant.
+   * @returns The settings.
+   */
+  public settingsOf(grant: ClaudeKeyGrant): Settings;
 }
 
 /**

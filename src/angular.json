@@ -54,6 +54,21 @@
               "functions": 100,
               "lines": 100
             }
+          },
+          "configurations": {
+            "part": {
+              "reporters": [
+                "default",
+                "json",
+                [
+                  "blob",
+                  {
+                    "outputFile": "../_build/angular-blob.json"
+                  }
+                ]
+              ],
+              "coverageThresholds": {}
+            }
           }
         },
         "build": {

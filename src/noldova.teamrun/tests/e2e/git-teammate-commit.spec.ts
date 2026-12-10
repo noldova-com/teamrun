@@ -65,7 +65,8 @@ test("a teammate's commit asks with Git's own card, its details labelled one per
   expect(projectId, opened).toBeDefined();
   app.run(["teamrun", "new-chat", String(projectId), "--title", "Site work", "--json"]);
   await page.getByRole("treeitem", { name: /Site work/ }).first().click({ timeout: 60_000 });
-  await expect(page.getByRole("tabpanel", { name: "Site work", exact: true }).getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
+  await expect(page.getByRole("tabpanel", { name: "Site work", exact: true }).getByRole("combobox", { name: "Message", exact: true }))
+    .toBeEditable({ timeout: 60_000 });
 
   await app.submitAsync(`${CodexDouble.COMMIT_PREFIX}${MESSAGE}`);
 

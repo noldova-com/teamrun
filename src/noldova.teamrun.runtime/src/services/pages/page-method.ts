@@ -10,7 +10,7 @@ import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { type IMethodHandler, MethodFailureException, type RequestContext, ToolFailureCode } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Page, PageAuthor, PageEditedListRequest, PageListRequest, PageMethodName, PageRequest, PageView } from "@noldova/teamrun.protocol";
+import { CanvasView, type Page, PageAuthor, PageEditedListRequest, PageListRequest, PageMethodName, PageRequest, PageView } from "@noldova/teamrun.protocol";
 
 import { PageException } from "../../exceptions/pages/page.exception.js";
 import type { PageOrigins } from "./page-origins.js";
@@ -43,6 +43,8 @@ export class PageMethod implements IMethodHandler {
       switch (this.name) {
         case PageMethodName.PageOpen:
           return (await this.openAsync(request)).toJson();
+        case PageMethodName.CanvasOpen:
+          return (await this.openCanvasAsync(request)).toJson();
         case PageMethodName.PageRead: {
           const page = await this.store.findAsync(request.pageId);
           return (await this.store.readAsync(page.chatId, page.id, request.version)).html;
@@ -67,6 +69,17 @@ export class PageMethod implements IMethodHandler {
       throw new PageException(ToolFailureCode.Refused, PagesResources.versionUnknown);
     await this.requireOpen().allowPageAsync(page.id);
     return new PageView(page, versions, version, this.server.addressOf(page.id, request.version), this.store.copyOf(page));
+  }
+
+  private async openCanvasAsync(request: PageRequest): Promise<CanvasView> {
+    this.requireOpen();
+    const canvas = await this.store.findCanvasAsync(request.pageId);
+    const versions = await this.store.versionsAsync(canvas.id);
+    const version = request.version ?? canvas.version;
+    if (!versions.some(t => t.version === version))
+      throw new PageException(ToolFailureCode.Refused, PagesResources.canvasVersionUnknown);
+    await this.requireOpen().allowPageAsync(canvas.id);
+    return new CanvasView(canvas, versions, version, this.server.stageAddressOf(canvas.id, request.version));
   }
 
   private requireOpen(): PageOrigins {

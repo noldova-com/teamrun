@@ -78,7 +78,8 @@ describe("GitHubReferenceSource", () => {
 
     expect(shown(item)).toEqual(["octocat/hello-world#1", null, null]);
     await Wait.until(() => expect(reads()).toEqual([1]));
-    expect(context.requests.find(t => t.method === readMethod)?.parameters).toEqual({ host: "git-github", owner: "octocat", repository: "hello-world", number: 1 });
+    expect(context.requests.find(t => t.method === readMethod)?.parameters)
+      .toEqual({ host: "git-github", owner: "octocat", repository: "hello-world", number: 1 });
 
     held.get(1)?.resolve(itemOf(1));
 

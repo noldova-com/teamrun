@@ -235,6 +235,6 @@ export class MemberSettingsTests {
   }
 
   private static async dispatchAsync(host: CoreHost, params: ChatMemberSettingsParams): Promise<Response> {
-    return await host.dispatcher.dispatch(new Request("r", MethodName.ConversationSetMemberSettings, JsonReader.toJsonValue(params.toJson())));
+    return await host.dispatcher.dispatch(new Request("r", MethodName.ChatSetMemberSettings, JsonReader.toJsonValue(params.toJson())));
   }
 }

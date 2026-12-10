@@ -85,7 +85,8 @@ describe("TeammateStatusComponent", () => {
     context.emit(EventName.MessageCreated, reply("r1", MessageStatus.Running).toJson());
     await fixture.whenStable();
 
-    expect([idle, dot().getAttribute("aria-label"), getComputedStyle(dot()).borderTopColor]).toEqual([["img", "Idle", null, null], "Working", colour("--nol-status-ok")]);
+    expect([idle, dot().getAttribute("aria-label"), getComputedStyle(dot()).borderTopColor])
+      .toEqual([["img", "Idle", null, null], "Working", colour("--nol-status-ok")]);
   });
 
   it("fades a working dot to a quarter and back every 1.6 seconds, and holds every other dot, and a working one while motion is reduced, still", async () => {

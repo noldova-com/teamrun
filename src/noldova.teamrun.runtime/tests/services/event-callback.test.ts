@@ -20,9 +20,9 @@ export class EventCallbackTests {
       calls += 1;
     });
 
-    listener.onEvent(new Event(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson()));
+    listener.onEvent(new Event(EventName.ChatDeleted, new ConversationIdParams("c1").toJson()));
     const afterOne = calls;
-    listener.onEvent(new Event(EventName.ConversationRewound, new ConversationIdParams("c2").toJson()));
+    listener.onEvent(new Event(EventName.ChatRewound, new ConversationIdParams("c2").toJson()));
 
     Assert.areEqual(1, afterOne);
     Assert.areEqual(2, calls);

@@ -18,6 +18,10 @@ import type { CaptureRequest, CaptureResult, CompareRequest, CompareResult, Dele
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
+  ApiKey,
+  ApiKeyCreateParams,
+  ApiKeyIdParams,
+  ApiKeyRenameParams,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -99,6 +103,7 @@ import type {
   ComposerDefaultSaveParams,
   Provenance,
   Provider,
+  ProviderApiKeySetParams,
   ProviderCreateParams,
   QuestionAnswer,
   ProviderIdentity,
@@ -237,7 +242,9 @@ export declare enum ChangeEntity {
   /** A `TeammatePlacement`: a teammate's place in an organization, keyed by `formatTeammatePlacementKey`. */
   TeammatePlacement = "TeammatePlacement",
   /** An `Organization`'s id, name, folder and order, keyed by its id; its tree is in its departments and placements. */
-  Organization = "Organization"
+  Organization = "Organization",
+  /** An `ApiKey`'s name and vendor, keyed by its id; never its value. */
+  ApiKey = "ApiKey"
 }
 
 /**
@@ -2133,6 +2140,15 @@ export interface IProvidersService {
   setEnabledAsync(params: ProviderEnabledParams): Promise<Provider>;
 
   /**
+   * Sets the API key a provider runs on, or none, clearing its last check, and publishes `ProviderUpdated`; `IApiKeysService` checks the key first.
+   * @param providerId The provider's id.
+   * @param apiKeyId The key's id, or `null` for the provider's own sign-in.
+   * @returns The updated provider.
+   * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist.
+   */
+  setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider>;
+
+  /**
    * Runs the adapter's sign-in check, records what it observed on the provider as it is when the
    * check ends, and publishes `ProviderUpdated`; a check of a profile directory that was
    * changed while it ran, or of a provider that started signing out while it ran, is dropped, and
@@ -2643,7 +2659,7 @@ export interface IConversationEngine {
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
 
   /**
-   * Sets a teammate's model, effort and speed in a chat, or clears them, as `MethodName.ConversationSetMemberSettings` describes it.
+   * Sets a teammate's model, effort and speed in a chat, or clears them, as `MethodName.ChatSetMemberSettings` describes it.
    * @param params The chat, the teammate, the settings or `null` to clear them, and the setting turn's token or `null` for the person.
    * @returns The teammate's membership in the chat.
    * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat, the
@@ -3311,6 +3327,22 @@ export declare class Resources {
   public static readonly insertAcpAgent: string;
   public static readonly updateAcpAgent: string;
   public static readonly deleteAcpAgent: string;
+  /** The API keys migration's fixed id, and the table it creates: one key per row, keyed by id, with its `ApiKey` JSON and its secret's reference. */
+  public static readonly apiKeysMigrationId: string;
+  public static readonly apiKeysTable: string;
+  public static readonly selectApiKeys: string;
+  public static readonly insertApiKey: string;
+  public static readonly updateApiKey: string;
+  public static readonly deleteApiKey: string;
+  public static readonly referenceColumn: string;
+  /** Refusal of a key whose saved value another key already refers to. */
+  public static readonly apiKeyReferenceTaken: string;
+  public static formatApiKeySecretKept(label: string, reason: string): string;
+  public static formatApiKeyNotFound(apiKeyId: string): string;
+  public static formatApiKeysUnsupported(displayName: string): string;
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
+  public static formatApiKeyUnreadable(label: string, reason: string): string;
+  public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
    * @param provider The provider kind's display name.
@@ -9710,6 +9742,11 @@ export declare class ProvidersService implements IProvidersService {
   /**
    * @inheritdoc
    */
+  public setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
   public checkAsync(params: ProviderIdParams): Promise<Provider>;
 
   /**
@@ -11326,7 +11363,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
  * the info: a `ServiceException`'s own info, `ErrorCode.InvalidParams` for a `JsonException` or an
  * `ArgumentException`, `ErrorCode.UnknownMethod` for a method outside the catalog, and
  * `ErrorCode.Internal` for anything else, with the error's message. A deleted conversation, on its
- * own or with its project, publishes `ConversationDeleted` for each, then a catalog change publishes
+ * own or with its project, publishes `ChatDeleted` for each, then a catalog change publishes
  * `StateInvalidated`; once the deletion is committed, each cleanup step after it runs on its own, and a step that fails is
  * logged rather than failing the request. A teammate created with a context window, or updated so that its provider, model or window changes while it has one,
  * is first checked against the windows its provider's model catalog offers for the model, and refused with `ErrorCode.InvalidParams`
@@ -11373,7 +11410,8 @@ export declare class RequestDispatcher {
     computerUseGrants?: IComputerUseGrantsService | null,
     acpAgents?: IAcpAgentsService | null,
     organization?: IOrganizationService | null,
-    log?: ILog | null);
+    log?: ILog | null,
+    apiKeys?: IApiKeysService | null);
 
   /**
    * Answers one request; never throws.
@@ -12804,6 +12842,34 @@ export declare class AcpAgentsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Creates the `apiKeys` table: each API key's id, its `ApiKey` JSON and the reference of its value in Noldova Desktop's secret store, never the value.
+ */
+export declare class ApiKeysMigration extends SqlMigration {
+  /**
+   * Uses the fixed API keys migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
+export declare class StoredApiKey {
+  public readonly key: ApiKey;
+  public readonly reference: string;
+  public constructor(key: ApiKey, reference: string);
+  /** The key's id. */
+  public get id(): string;
+  /** When the key was added. */
+  public get createdAt(): string;
+  /** When the key was last renamed, or added. */
+  public get updatedAt(): string;
+}
+
 /** An added ACP agent or local ACP command as the `acpAgents` table keeps it; only the catalog reads its JSON. */
 export declare class AcpStoredAgent {
   public readonly kind: string;
@@ -12835,6 +12901,60 @@ export interface IAcpAgentCatalog {
   referencesOf(stored: AcpStoredAgent): readonly string[];
   /** Removes the stored agent's installed files as far as it can. */
   removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+}
+
+/** The API keys the person added, by vendor, and the key each provider runs on. */
+export interface IApiKeysService {
+  /** The keys, oldest first; never their values. */
+  listAsync(): Promise<readonly ApiKey[]>;
+  /** Adds a key whose value the window saved under `params.reference`; refuses a reference another key has. */
+  createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
+  /** Renames a key. */
+  renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
+  /** Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. */
+  removeAsync(params: ApiKeyIdParams): Promise<void>;
+  /** Sets the key a provider runs on, refusing a key of a vendor its kind's `apiKeyVendor` isn't, or any key for a kind with none. */
+  setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
+}
+
+/** Reads the value of the API key a provider runs on, for its adapter to pass only in that provider's process environment. */
+export interface IProviderApiKeys {
+  /**
+   * The value, or `null` when the provider runs on its own sign-in.
+   * @throws ServiceException named `ErrorCode.NotFound` when its key is gone, or `ErrorCode.Unavailable` when the secret store can't give its value;
+   * neither names the value.
+   */
+  readAsync(provider: Provider): Promise<string | null>;
+}
+
+/**
+ * Reads the `apiKeys` table and, for a provider's adapter, the value of the key the provider runs on from Noldova Desktop's secret store; it needs
+ * only the database and the store, so the adapters can have it before the services.
+ */
+export declare class ApiKeyStore implements IProviderApiKeys {
+  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets);
+  /** The stored keys, oldest first. */
+  public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredApiKey[]>;
+  /**
+   * The stored key.
+   * @throws ServiceException named `ErrorCode.NotFound` when there's none.
+   */
+  public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
+  public readAsync(provider: Provider): Promise<string | null>;
+}
+
+/**
+ * Keeps the API keys in the `apiKeys` table, their values in Noldova Desktop's secret store, and publishes `ApiKeysChanged` when one is added, renamed
+ * or removed. A value it can't remove from the store is logged by the key's name, never the value.
+ */
+export declare class ApiKeysService implements IApiKeysService {
+  public constructor(context: DatabaseContext, store: ApiKeyStore, registry: ProviderKindRegistry, providers: IProvidersService, secrets: ISharedMcpSecrets,
+    events: IEventSink, log?: ILog | null);
+  public listAsync(): Promise<readonly ApiKey[]>;
+  public createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
+  public renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
+  public removeAsync(params: ApiKeyIdParams): Promise<void>;
+  public setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
 }
 
 /** The added ACP agents and local ACP commands. */

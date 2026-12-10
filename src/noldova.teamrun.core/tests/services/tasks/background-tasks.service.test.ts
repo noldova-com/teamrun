@@ -593,7 +593,7 @@ export class BackgroundTasksServiceTests {
     await host.tasks.endAsync("m1", new TaskEnd("t3", BackgroundTaskStatus.Failed, 1));
 
     const payload = await host.tasks.clearFinishedAsync(new ConversationIdParams(cleared.id));
-    const removed = await host.dispatcher.dispatch(new Request("r1", MethodName.ConversationDelete, new ConversationIdParams(deleted.id).toJson()));
+    const removed = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ConversationIdParams(deleted.id).toJson()));
 
     Assert.areEqual(1, payload.count);
     Assert.isFalse(removed.hasErrors);

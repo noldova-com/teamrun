@@ -36,7 +36,7 @@ export class PagesBoundaryCheck implements ICheck {
   private static readonly WINDOW_PACKAGES: readonly string[] = ["@angular/", "@noldova/ui.components.angular", "@noldova/desktop.window"];
   private static readonly PROTOCOL_NAMES: ReadonlySet<string> = new Set(["Page", "PageAuthor", "PageVersion", "PageView", "PageRequest", "PageListRequest",
     "PageEditedListRequest", "PageMethodName", "PageEventName", "PageKind", "CanvasManifest", "CanvasPage", "CanvasArtboard", "CanvasNote", "CanvasMark", "CanvasGuide",
-    "CanvasNoteKind", "CanvasMarkKind", "CanvasAxis"]);
+    "CanvasNoteKind", "CanvasMarkKind", "CanvasAxis", "CanvasView"]);
   private static readonly PROTOCOL_LIST: string = [...PagesBoundaryCheck.PROTOCOL_NAMES].join(", ");
   private static readonly ENTRIES: ReadonlyMap<string, string> = new Map([
     ["services/pages/pages", "Pages"],
@@ -63,6 +63,7 @@ export class PagesBoundaryCheck implements ICheck {
     ["models/pages/canvas-note", "CanvasNote"],
     ["models/pages/canvas-mark", "CanvasMark"],
     ["models/pages/canvas-guide", "CanvasGuide"],
+    ["models/pages/canvas-view", "CanvasView"],
     ["app/components/pages/page-document/page-document.component", "PageDocumentComponent"],
     ["app/services/pages/page-documents", "PageDocuments"],
     ["app/components/pages/page-card/page-card.component", "PageCardComponent"],
