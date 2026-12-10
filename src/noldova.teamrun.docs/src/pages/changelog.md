@@ -5,6 +5,70 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.20
+
+*December 10, 2026*
+
+A session reset for a teammate, Claude memory that follows the teammate, chatting from the command line, a teammate's own terminal without asking, a Git view that folds its groups and acts on them whole, large chats that open at once, and more.
+
+- **Reset a teammate's session.**
+  `/reset` in the composer, or Reset session in a member's menu or on the default teammate's avatar, starts that teammate's session in the chat afresh, and a divider in the history marks where.
+  A teammate can reset its own session, or ask you to reset another's.
+- **Claude memory follows the teammate.**
+  Settings › TeamRun › Teammates and providers chooses where Claude Code keeps a teammate's memory.
+  Follow the teammate, the default, keeps it in the teammate's own folder whichever Claude provider runs it, so a teammate moved to another provider still finds it; The usual folder keeps it in `~/.claude`, shared with your own Claude Code.
+  The first time, the memory the teammate already had is copied in, and nothing is moved or deleted.
+- **Chat from the command line.**
+  `teamrun chat <chatId>` sends each line you type to the chat and prints each reply as it streams, and Ctrl+C stops it.
+- **Install from a provider's row.**
+  A provider that isn't installed offers Install on its own row, with its progress on the kind's heading, and then Sign in.
+  Settings › TeamRun › Abilities shows where a provider's answer differs on your platform, and Add provider offers a second Cursor or Muse provider only where it works.
+- **A teammate's own terminal, without asking.**
+  In a mode that asks for nothing, a teammate runs commands in a terminal it opened inside its chat's folder without asking you.
+  Anything else High-risk still asks, with a "Why you're asked" line that says what the mode doesn't cover.
+- **Terminals stay where you put them.**
+  A chat's terminal moved to another dock is still there when you come back to the chat, a dock you collapsed stays collapsed, and a terminal tab you close doesn't come back.
+- **Teammates set up chat folders.**
+  A teammate can attach a chat's main folder and add or remove its extra folders, each after you allow it, so a lead can prepare a new report's folders before its first message.
+  The card shows the folder as it really is, with links followed, and refuses one that doesn't exist or can't be read before you're asked.
+- **Chats placed in an organization.**
+  A chat placed under a teammate or a department shows under it in the Organizations tree, newest first, and no longer in Chats.
+- **A clearer organization chart.**
+  A message a lead sends to one of its reports is drawn from the lead's card down to that report.
+  A unit with no leader only groups people: its members count as your direct reports, and messages to leaders reach them.
+- **Unlimited hand-offs.**
+  Settings › TeamRun › Teammate hand-offs offers Unlimited, so a lead and its reports can pass work back and forth with no depth limit; Teammate turns still stops a loop.
+- **Messages between chats in one style.**
+  A message from another chat, a reply that brings work back, and a message a teammate sends to another chat now share one line that names the teammates and links the chat.
+  The new Messages from other chats setting, under Settings › TeamRun › Chat details, shows them folded, the default, or open.
+- **Failed steps stay folded.**
+  A reply's failed step no longer opens by itself, since a step often fails without a problem, such as a search that finds nothing; its Failed status shows on its line.
+  The new Open failed steps setting opens them as before.
+- **A lead hears from its report.**
+  When a report carries on in a later reply, started by its own background task or sub-agent, its lead is woken with that reply's last text, so a ready pull request or a question no longer waits unseen in the report's chat.
+- **Large chats open quickly.**
+  A chat with hundreds of long replies opens at once, without waiting several seconds for its Plan tab.
+  A very long reply shows at once and reads its rest in the background.
+- **Long outputs read to their end.**
+  A teammate, or the command line, reads a long command output cut short in a message part by part, from any point, and a 100 MB output reads to its end in seconds.
+- **Only a reply's own images.**
+  A reply shows only the images it wrote, not older screenshots its commands happen to list.
+- **Hidden characters shown on permission cards.**
+  A tab, a direction control such as U+202E or another invisible character in a permission card's details shows escaped, as `\t` or `\u{202E}`, so a command reads as it will run.
+- **GitHub chips everywhere.**
+  Pull request and issue links, `owner/repo#N` and a bare `#N` show as chips in messages from other chats, in sub-agents' results and in thoughts in the Activity view, as in a reply's own text; links and files in the Activity view open too.
+- **A Git view that folds its groups.**
+  The Staged and Changes groups fold from their headers, which end with Unstage all, Stage all and Discard all for the whole group, even files a long list doesn't show; Discard all asks first and keeps a checkpoint to undo.
+  With tens of thousands of changes, the lists show before git has counted their lines, stage and unstage move the rows at once, and a file's diff opens quickly; on Windows, reading the changes is several times faster.
+  A long stage shows its progress and can be cancelled between batches.
+  The branch card gains Open history, Pull, Push and Publish become icon buttons, and the undo list is named Recent actions.
+- **Steadier, leaner ACP agents, Codex and Pi.**
+  A permission card an ACP agent cancels, such as at its own timeout, goes away, and a noisy command in an ACP agent's terminal no longer slows TeamRun.
+  A long chat with Pi no longer grows TeamRun's memory turn by turn, and a Codex or Pi that writes an oversized message is stopped with that reason.
+  A Claude chat still starting when TeamRun quits no longer goes on to start Claude Code.
+- **Code block runs follow the chat's folder.**
+  After a chat moves or its folder changes, the next Run of a reply's code block runs in the chat's current folder.
+
 ## 0.0.19
 
 *December 7, 2026*
