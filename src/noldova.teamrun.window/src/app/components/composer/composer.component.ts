@@ -38,6 +38,7 @@ import {
   type MessageAttachment,
   MessageDelivery,
   MentionResolver,
+  type MentionSpan,
   NameOrder,
   ProviderAbility,
   type ProviderKind,
@@ -1302,6 +1303,11 @@ export class ComposerComponent {
 
     this.signOutNote.set(null);
     this.signOutFailure.set(null);
+    const resets = this.resetTargetsOf();
+    if (!Object.isNull(resets)) {
+      await this.resetAsync(conversationId, resets);
+      return;
+    }
     const signsOut = this.signOutProviderOf();
     if (!Object.isUndefined(signsOut)) {
       await this.signOutAsync(conversationId, signsOut);
@@ -1385,7 +1391,7 @@ export class ComposerComponent {
     void this.drafts.flush();
   }
 
-  private signOutProviderOf(): string | null | undefined {
+  private commandMentionsOf(command: string): readonly MentionSpan[] | null {
     const text = this.text();
     const spans = MentionResolver.find(text, this.teammateMentions());
     let rest = String.empty;
@@ -1394,7 +1400,26 @@ export class ComposerComponent {
       rest += text.slice(last, span.start);
       last = span.end;
     }
-    if (this.attachments().length > 0 || (rest + text.slice(last)).trim().toLowerCase() !== Resources.logoutCommand)
+    return this.attachments().length > 0 || (rest + text.slice(last)).trim().toLowerCase() !== command ? null : spans;
+  }
+
+  private resetTargetsOf(): readonly (string | null)[] | null {
+    const spans = this.commandMentionsOf(Resources.resetCommand);
+    if (Object.isNull(spans))
+      return null;
+    return spans.length === 0 ? [this.activeResponderId()] : [...new Set(spans.map(t => t.mention.teammateId))];
+  }
+
+  private async resetAsync(conversationId: string, teammateIds: readonly (string | null)[]): Promise<void> {
+    this.value.set(String.empty);
+    void this.drafts.discard(conversationId);
+    for (const teammateId of teammateIds)
+      await this.store.resetSession(conversationId, teammateId);
+  }
+
+  private signOutProviderOf(): string | null | undefined {
+    const spans = this.commandMentionsOf(Resources.logoutCommand);
+    if (Object.isNull(spans))
       return undefined;
     const mentioned = spans.at(-1)?.mention.teammateId;
     const teammate = this.store.teammates().find(t => t.id === mentioned);
