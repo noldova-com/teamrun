@@ -776,6 +776,7 @@ export class Resources {
     + "(SELECT d.key, d.value, sum(length(d.value)) OVER (ORDER BY d.key) - length(d.value) AS before FROM json_each(m.json, '$.details') d "
     + "WHERE d.value ->> '$.sequence' > ?) WHERE before < ?))) AS json, "
     + "(SELECT count(*) FROM json_each(m.json, '$.details') d WHERE d.value ->> '$.sequence' > ?) AS count FROM messages m WHERE m.id = ?";
+  public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
     + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
   public static readonly selectMessageCut: string = "SELECT value AS text FROM (SELECT json_extract(json, ?) AS value, json_type(json, ?) AS type, "
