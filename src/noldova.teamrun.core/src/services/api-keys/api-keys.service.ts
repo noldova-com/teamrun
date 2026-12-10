@@ -100,6 +100,8 @@ export class ApiKeysService implements IApiKeysService {
       const vendor = descriptor.keyVendorOf(provider.serverAddress);
       if (vendor !== stored.key.vendor)
         throw new ServiceException(ErrorCode.InvalidParams, ApiKeysService.refusalOf(descriptor, provider, vendor, stored.key.label), [stored.id]);
+      if (provider.sendsUnencrypted)
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.serverKeyUnencrypted, [stored.id]);
     }
     return this.providers.setApiKeyAsync(provider.id, params.apiKeyId);
   }

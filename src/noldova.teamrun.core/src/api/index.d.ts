@@ -2852,6 +2852,8 @@ export declare class Resources {
    * fragment; it doesn't repeat the address, which could hold a password or a token.
    */
   public static readonly serverAddressInvalid: string;
+  /** The invalid-parameters message for a model server key on an `http:` address that isn't on this computer, which would send the key unencrypted. */
+  public static readonly serverKeyUnencrypted: string;
   public static readonly databaseVersionUnsupported: string;
   /**
    * Moves a conversation to another project, with its stored JSON and update time.

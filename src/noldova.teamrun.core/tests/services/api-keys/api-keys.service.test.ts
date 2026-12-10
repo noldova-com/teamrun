@@ -9,8 +9,8 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApiKeyStore, ApiKeysService } from "@noldova/teamrun.core";
-import { ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, ErrorCode, EventName, ProviderApiKeySetParams, ProviderCreateParams }
-  from "@noldova/teamrun.protocol";
+import { ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, ErrorCode, EventName, ProviderApiKeySetParams, ProviderCreateParams,
+  ProviderUpdateParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -93,6 +93,34 @@ export class ApiKeysServiceTests {
       [ErrorCode.NotFound, "The provider \"gone\" does not exist."],
       [ErrorCode.NotFound, "There's no API key gone."]
     ]), JSON.stringify(refusals.map(t => [t.info.name, t.info.message])));
+  }
+
+  @TestMethod
+  public async sendsAModelServerKeyOnlyToAnHttpsAddressOrOneOnThisComputer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const keys = ApiKeysServiceTests.keyed(host);
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, ApiKeyVendor.Anthropic, true, true));
+    host.secrets.values.set(ApiKeysServiceTests.home, ApiKeysServiceTests.value);
+    const server = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.ModelServer, "Studio", ApiKeysServiceTests.home));
+    const near = await host.providers.createAsync(new ProviderCreateParams("served", "Near", null, "http://localhost:1234"));
+    const secure = await host.providers.createAsync(new ProviderCreateParams("served", "Secure", null, "https://models.example.com"));
+    const remote = await host.providers.createAsync(new ProviderCreateParams("served", "Remote", null, "http://192.168.1.20:1234"));
+
+    const chosen = [await keys.setProviderKeyAsync(new ProviderApiKeySetParams(near.id, server.id)),
+      await keys.setProviderKeyAsync(new ProviderApiKeySetParams(secure.id, server.id))];
+    const refused = await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(remote.id, server.id)), ServiceException);
+    const moved = await Assert.throwsAsync(() => host.providers.updateAsync(new ProviderUpdateParams(near.id, "Near", near.profileDir, null, null,
+      "http://192.168.1.20:1234")), ServiceException);
+    const kept = await host.providers.updateAsync(new ProviderUpdateParams(secure.id, "Secure", secure.profileDir, null, null, "http://127.0.0.1:8080"));
+    const keyless = await host.providers.updateAsync(new ProviderUpdateParams(remote.id, "Remote", remote.profileDir, null, null, "http://192.168.1.21:1234"));
+
+    Assert.areEqual(JSON.stringify([server.id, server.id]), JSON.stringify(chosen.map(t => t.apiKeyId)));
+    const message = "A model server key goes only to an https:// address or one on this computer, so it never crosses the network in the clear; "
+      + "use https:// or no key.";
+    Assert.areEqual(JSON.stringify([[ErrorCode.InvalidParams, message], [ErrorCode.InvalidParams, message]]),
+      JSON.stringify([refused, moved].map(t => [t.info.name, t.info.message])));
+    Assert.areEqual(JSON.stringify(["http://localhost:1234", server.id, "http://127.0.0.1:8080", "http://192.168.1.21:1234", null]),
+      JSON.stringify([(await host.providers.findAsync(near.id))?.serverAddress, kept.apiKeyId, kept.serverAddress, keyless.serverAddress, keyless.apiKeyId]));
   }
 
   @TestMethod

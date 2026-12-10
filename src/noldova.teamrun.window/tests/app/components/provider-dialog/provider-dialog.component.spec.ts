@@ -44,7 +44,7 @@ import { DialogActionsFixture } from "../../../fixtures/dialog-actions.fixture";
 import { DialogDescriptionFixture } from "../../../fixtures/dialog-description.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
-import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -854,6 +854,37 @@ describe("ProviderDialogComponent", () => {
     expect(ProviderUpdateParams.fromJson(context.parametersOf(MethodName.ProviderUpdate)).serverAddress).toBe("");
     expect(ProviderApiKeySetParams.fromJson(context.parametersOf(MethodName.ProviderApiKeySet)).apiKeyId).toBeNull();
     expect(Listed.at(store.providers().filter(t => t.id === "c1"), 0).apiKeyId).toBeNull();
+  });
+
+  it("refuses a model server key for an http address that isn't on this computer, and clears the key before moving the address", async () => {
+    const claude = new ProviderKind("claude", "Claude", true, false, null, null, false, null, false, null, false, null, null, false, false,
+      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false, ApiKeyVendor.Anthropic, true, true);
+    const provider = new Provider("c1", "claude", "Work", "D:\\profiles\\claude", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp, true, false,
+      null, "k3", "http://127.0.0.1:8080");
+    const keys = [new ApiKey("k3", ApiKeyVendor.ModelServer, "Box", SampleData.timestamp, SampleData.timestamp)];
+    await create(t => t.answer(MethodName.ProviderKindList, () => [claude.toJson()])
+      .answer(MethodName.ApiKeyList, () => keys.map(u => u.toJson()))
+      .answer(MethodName.ProviderUpdate, u => provider.withApiKey(null).withServerAddress(ProviderUpdateParams.fromJson(u).serverAddress).toJson())
+      .answer(MethodName.ProviderApiKeySet, u => provider.withApiKey(ProviderApiKeySetParams.fromJson(u).apiKeyId).toJson()), provider);
+    const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
+    await Wait.until(() => expect(select.value()).toBe("k3"));
+
+    await type(".nol-teamrun-server-address", "http://192.168.1.20:8080");
+    expect([Required.of(field(".nol-teamrun-provider-api-key-message").textContent).trim(), element().querySelector(".nol-teamrun-provider-api-key-hint"),
+      save().disabled]).toEqual([Resources.unencryptedServerKeyRefusal, null, true]);
+    await type(".nol-teamrun-server-address", "https://models.example.com");
+    expect([element().querySelector(".nol-teamrun-provider-api-key-message"), save().disabled]).toEqual([null, false]);
+    await type(".nol-teamrun-server-address", "http://192.168.1.20:8080");
+    select.valueChange.emit("");
+    await settle();
+    expect([element().querySelector(".nol-teamrun-provider-api-key-message"), save().disabled]).toEqual([null, false]);
+    await submit();
+
+    await Wait.until(() => expect(closes).toBe(1));
+    expect(context.methods.filter(t => t.endsWith(MethodName.ProviderApiKeySet) || t.endsWith(MethodName.ProviderUpdate)))
+      .toEqual([MethodName.ProviderApiKeySet, MethodName.ProviderUpdate].map(t => FakeWindowPartContext.qualify(t)));
+    expect([ProviderApiKeySetParams.fromJson(context.parametersOf(MethodName.ProviderApiKeySet)).apiKeyId,
+      ProviderUpdateParams.fromJson(context.parametersOf(MethodName.ProviderUpdate)).serverAddress]).toEqual([null, "http://192.168.1.20:8080"]);
   });
 
   it("offers only the provider's own sign-in and says why when the API keys can't be read", async () => {
