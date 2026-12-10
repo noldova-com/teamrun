@@ -117,6 +117,20 @@ describe("CanvasDocumentComponent", () => {
     expect(tab.view.calls.filter(t => t !== "mount" && t !== "show")).toEqual([`navigate ${PagesWindow.canvasAddress}`, "reload", "close"]);
   });
 
+  it("ignores a failed answer that a newer one has already overtaken, and keeps showing the canvas", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    const first = new DeferredResponse();
+    context.answerModule("teamrun.canvasOpen", () => first.promise);
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(3).toJson());
+    context.answerModule("teamrun.canvasOpen", () => PagesWindow.canvasView(4).toJson());
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(4).toJson());
+    await Wait.until(() => expect(tab.view.calls.filter(t => t === "reload").length).toBe(1));
+    first.reject(new Error("The canvas couldn't be read."));
+    await tab.fixture.whenStable();
+
+    expect([tab.heading, tab.opens]).toEqual([undefined, 3]);
+  });
+
   it("closes its view when it goes, and a view that opens after it went", async () => {
     const tab = await CanvasTab.openAsync(context);
     const opened = tab.view;
