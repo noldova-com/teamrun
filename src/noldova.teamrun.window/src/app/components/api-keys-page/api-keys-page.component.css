@@ -14,23 +14,65 @@
   color: var(--nol-text-muted);
 }
 
-.nol-teamrun-api-key-name,
+.nol-teamrun-api-key-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--nol-border-width) solid var(--nol-menu-border);
+  border-radius: var(--nol-radius-medium);
+  list-style: none;
+}
+
+.nol-teamrun-api-key {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-4);
+  padding: 0.5625rem var(--nol-space-3);
+}
+
+.nol-teamrun-api-key + .nol-teamrun-api-key {
+  border-top: var(--nol-border-width) solid var(--nol-menu-border);
+}
+
+.nol-teamrun-api-key-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nol-teamrun-api-key-name {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+  overflow-wrap: anywhere;
+}
+
 .nol-teamrun-api-key-description {
+  color: var(--nol-text-muted);
   overflow-wrap: anywhere;
 }
 
 .nol-teamrun-api-key-actions {
-  display: inline-flex;
+  display: flex;
+  flex: none;
+  align-items: center;
   gap: var(--nol-space-1);
+  margin-inline-start: auto;
 }
 
 .nol-teamrun-api-key-rename {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: var(--nol-space-2);
+  min-width: 0;
 }
 
-.nol-teamrun-api-key-new-name,
+.nol-teamrun-api-key-new-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .nol-teamrun-api-key-label,
 .nol-teamrun-api-key-value,
 .nol-teamrun-api-key-vendor {

@@ -33,6 +33,7 @@ import { ChatStoreService } from "../../services/chat-store.service";
 export class ApiKeysPageComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   protected readonly vendorOptions: readonly SelectOption[] = Object.values(ApiKeyVendor)
     .map(t => new SelectOption(t, Resources.apiKeyVendorNames.get(t) ?? t));
@@ -46,6 +47,10 @@ export class ApiKeysPageComponent {
   protected readonly reading: WritableSignal<boolean> = signal(false);
   protected readonly canAdd: Signal<boolean> = computed(() => !String.isNullOrWhitespace(this.label()) && !String.isNullOrWhitespace(this.value())
     && !this.store.isBusy());
+  protected readonly hasKeys: Signal<boolean> = computed(() => {
+    const keys = this.store.apiKeys();
+    return !Object.isNull(keys) && keys.length > 0;
+  });
   private reads: number = 0;
 
   public constructor() {
