@@ -13,8 +13,8 @@ import { DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest, PreviewRequest,
-  PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {

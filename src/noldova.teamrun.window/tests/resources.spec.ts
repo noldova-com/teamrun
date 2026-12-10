@@ -185,7 +185,8 @@ describe("Resources", () => {
     expect(Resources.formatForgetText("repo")).toBe("\"repo\" and every chat under it are removed from TeamRun. The folder itself stays.");
     expect(Resources.formatForgetText("repo", 0)).toBe(Resources.formatForgetText("repo"));
     expect(Resources.formatForgetText("repo", 1)).toBe("\"repo\", every chat under it and its checkpoint are removed from TeamRun. The folder itself stays.");
-    expect(Resources.formatForgetText("repo", 37)).toBe("\"repo\", every chat under it and its 37 checkpoints are removed from TeamRun. The folder itself stays.");
+    expect(Resources.formatForgetText("repo", 37))
+      .toBe("\"repo\", every chat under it and its 37 checkpoints are removed from TeamRun. The folder itself stays.");
     expect(Resources.formatShowMore(2)).toBe("Show 2 more");
   });
 

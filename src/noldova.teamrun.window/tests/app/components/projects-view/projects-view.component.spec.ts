@@ -1084,7 +1084,8 @@ describe("ProjectsViewComponent", () => {
     await create(t => t.answer(MethodName.ProjectForget, () => null).answer(MethodName.ProjectCheckpointCount, () => 37));
 
     await choose(projectRow(SampleData.otherProject.name), Resources.forgetProjectLabel);
-    await Wait.until(() => expect(document.querySelector("nol-teamrun-confirm-dialog")?.textContent).toContain(Resources.formatForgetText(SampleData.otherProject.name, 37)));
+    const text = Resources.formatForgetText(SampleData.otherProject.name, 37);
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-confirm-dialog")?.textContent).toContain(text));
     expect(ProjectIdParams.fromJson(requestOf(MethodName.ProjectCheckpointCount)).projectId).toBe("p2");
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
     expect(context.count(MethodName.ProjectForget)).toBe(0);

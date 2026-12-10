@@ -2605,7 +2605,8 @@ export class Resources {
   public static formatForgetText(name: string, checkpoints: number | null = null): string {
     if (Object.isNull(checkpoints) || checkpoints === 0)
       return `"${name}" and every chat under it are removed from TeamRun. The folder itself stays.`;
-    return `"${name}", every chat under it and its ${checkpoints === 1 ? "checkpoint" : `${checkpoints} checkpoints`} are removed from TeamRun. The folder itself stays.`;
+    const named = checkpoints === 1 ? "checkpoint" : `${checkpoints} checkpoints`;
+    return `"${name}", every chat under it and its ${named} are removed from TeamRun. The folder itself stays.`;
   }
 
   public static formatShowMore(count: number): string {

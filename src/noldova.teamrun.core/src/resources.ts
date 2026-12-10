@@ -1000,8 +1000,10 @@ export class Resources {
   public static readonly previewTimedOut: string = `The checkpoints module didn't plan the restore within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds, so no files were restored.`;
   public static readonly restoreTimedOut: string = `The restore didn't finish within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds, so the chat rewound without it; the checkpoints module may still be putting files back, and until it ends the folder takes no replies or moves.`;
   public static readonly restoreStillRunningRefusal: string = "An earlier restore of this folder is still running, so no files were restored.";
-  public static readonly listTimedOut: string = `the checkpoints weren't listed within ${Resources.checkpointListDeadline / Resources.millisecondsPerSecond} seconds`;
-  public static readonly projectDeleteTimedOut: string = `they weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds`;
+  public static readonly listTimedOut: string =
+    `the checkpoints weren't listed within ${Resources.checkpointListDeadline / Resources.millisecondsPerSecond} seconds`;
+  public static readonly projectDeleteTimedOut: string =
+    `they weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds`;
   public static readonly deleteTimedOut: string = `its checkpoints weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds, so it is tried again at the next start`;
   public static readonly noCheckpointRefusal: string = "No checkpoint was taken before that reply, so no files were restored.";
   public static readonly checkpointFolderChangedRefusal: string = "The chat's folder has changed since that reply, so no files were restored.";

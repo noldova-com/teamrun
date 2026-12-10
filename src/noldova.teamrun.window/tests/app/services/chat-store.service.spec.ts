@@ -152,6 +152,7 @@ import { FakeTerminalLauncher } from "../../fixtures/fake-terminal-launcher.fixt
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { FreshReadCase } from "../../fixtures/fresh-read-case.fixture";
 import { KindReadRace } from "../../fixtures/kind-read-race.fixture";
+import { Listed } from "../../fixtures/listed.fixture";
 import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -2901,7 +2902,8 @@ describe("ChatStoreService", () => {
 
   it("counts a project's checkpoints, and gives no count for an answer that isn't a number or a failed request", async () => {
     const answers: JsonValue[] = [37, null];
-    context.answer(MethodName.ProjectCheckpointCount, () => answers.shift() ?? null);
+    let asked = 0;
+    context.answer(MethodName.ProjectCheckpointCount, () => Listed.at(answers, asked++));
     await store.initialize();
 
     const counts = [await store.countProjectCheckpointsAsync("p1"), await store.countProjectCheckpointsAsync("p1")];
@@ -2909,7 +2911,7 @@ describe("ChatStoreService", () => {
     counts.push(await store.countProjectCheckpointsAsync("p1"));
 
     expect(counts).toEqual([37, null, null]);
-    expect(ProjectIdParams.fromJson(context.parametersOf(MethodName.ProjectCheckpointCount) ?? null).projectId).toBe("p1");
+    expect(ProjectIdParams.fromJson(context.parametersOf(MethodName.ProjectCheckpointCount)).projectId).toBe("p1");
     expect(context.noticeText()).toBeNull();
   });
 

@@ -332,7 +332,8 @@ export class KeptSessionsTests {
     await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(forgotten.id).toJson());
 
     Assert.areEqual(0, before);
-    Assert.areEqual(JSON.stringify([[forgotten.id, forgotten.rootPath]]), JSON.stringify(host.checkpoints.deletes.map(t => [t.folder.identity, t.folder.path])));
+    Assert.areEqual(JSON.stringify([[forgotten.id, forgotten.rootPath]]),
+      JSON.stringify(host.checkpoints.deletes.map(t => [t.folder.identity, t.folder.path])));
     Assert.areEqual(String.empty, host.log.lines.join("\n"));
   }
 
@@ -359,7 +360,8 @@ export class KeptSessionsTests {
     host.checkpoints.deleteError = new TimeoutException(Resources.deleteTimedOut);
     await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(slow.id).toJson());
 
-    Assert.areEqual([Resources.formatProjectCheckpointsKept(failing.id, "TypeError"), Resources.formatProjectCheckpointsKept(slow.id, Resources.projectDeleteTimedOut)].join("\n"),
+    Assert.areEqual([Resources.formatProjectCheckpointsKept(failing.id, "TypeError"),
+      Resources.formatProjectCheckpointsKept(slow.id, Resources.projectDeleteTimedOut)].join("\n"),
       host.log.lines.join("\n"));
   }
 
@@ -391,7 +393,8 @@ export class KeptSessionsTests {
     const late = await KeptSessionsTests.succeedAsync(host, MethodName.ProjectCheckpointCount, new ProjectIdParams(project.id).toJson());
 
     Assert.areEqual(JSON.stringify([null, null]), JSON.stringify([failed, late]));
-    Assert.areEqual([Resources.formatProjectCheckpointsUncounted(project.id, "TypeError"), Resources.formatProjectCheckpointsUncounted(project.id, Resources.listTimedOut)]
+    Assert.areEqual([Resources.formatProjectCheckpointsUncounted(project.id, "TypeError"),
+      Resources.formatProjectCheckpointsUncounted(project.id, Resources.listTimedOut)]
       .join("\n"), host.log.lines.join("\n"));
   }
 

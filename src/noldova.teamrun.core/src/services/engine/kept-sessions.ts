@@ -141,7 +141,8 @@ export class KeptSessions {
         this.log?.write(Resources.formatProjectCheckpointsKept(project.id, Resources.checkpointsHeldUpForProject));
     }
     catch (error) {
-      this.log?.write(Resources.formatProjectCheckpointsKept(project.id, error instanceof TimeoutException ? Resources.projectDeleteTimedOut : Resources.formatFailureKind(error)));
+      const reason = error instanceof TimeoutException ? Resources.projectDeleteTimedOut : Resources.formatFailureKind(error);
+      this.log?.write(Resources.formatProjectCheckpointsKept(project.id, reason));
     }
   }
 
@@ -152,7 +153,8 @@ export class KeptSessions {
       return await this.checkpoints.countAsync(new WorkFolder(project.id, project.rootPath), signal);
     }
     catch (error) {
-      this.log?.write(Resources.formatProjectCheckpointsUncounted(project.id, error instanceof TimeoutException ? error.message : Resources.formatFailureKind(error)));
+      const reason = error instanceof TimeoutException ? error.message : Resources.formatFailureKind(error);
+      this.log?.write(Resources.formatProjectCheckpointsUncounted(project.id, reason));
       return null;
     }
   }
