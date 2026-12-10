@@ -45,7 +45,6 @@ export class SharedMcpAccounts implements ISharedMcpAccounts {
     return "token" in answer ? SharedMcpAccess.granted(answer.token, null) : SharedMcpAccess.refused(answer.reason);
   }
 
-  // The account that reaches the working folder's origin, where the GitHub module can tell it and the folder has one; else the first account.
   private async answerAsync(access: IGitHubAccess, workingDirectory: string | null, signal: AbortSignal): Promise<IGitHubGrant | IGitHubRefusal> {
     if (Object.isUndefined(access.accessForAsync) || Object.isNull(workingDirectory))
       return await access.accessAsync(signal);
@@ -53,7 +52,6 @@ export class SharedMcpAccounts implements ISharedMcpAccounts {
     return Object.isNull(repository) ? await access.accessAsync(signal) : await access.accessForAsync(repository, signal);
   }
 
-  // A failed read is logged and leaves the first account, since the turn can still use it.
   private async repositoryOfAsync(folder: string, signal: AbortSignal): Promise<GitHubRepositoryQuery | null> {
     const repositories = this.findRepositories();
     if (Object.isNull(repositories))

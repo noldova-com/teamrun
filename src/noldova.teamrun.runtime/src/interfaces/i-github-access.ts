@@ -12,6 +12,5 @@ import type { IGitHubRefusal } from "./i-github-refusal.js";
 
 export interface IGitHubAccess {
   accessAsync(signal: AbortSignal): Promise<IGitHubGrant | IGitHubRefusal>;
-  // Absent from a GitHub module older than the one with several accounts.
   accessForAsync?(repository: GitHubRepositoryQuery, signal: AbortSignal): Promise<IGitHubGrant | IGitHubRefusal>;
 }
