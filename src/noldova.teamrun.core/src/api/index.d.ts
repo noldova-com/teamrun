@@ -2848,6 +2848,11 @@ export declare class Resources {
   /**
    * database version unsupported used when the database opens.
    */
+  /**
+   * The invalid-parameters message for a server address that isn't an `http:` or `https:` address, or that names a user, password, query or
+   * fragment; it doesn't repeat the address, which could hold a password or a token.
+   */
+  public static readonly serverAddressInvalid: string;
   public static readonly databaseVersionUnsupported: string;
   /**
    * Moves a conversation to another project, with its stored JSON and update time.
@@ -6225,10 +6230,6 @@ export declare class Resources {
    */
   public static formatServerAddressUnavailable(kind: string): string;
 
-  /**
-   * Composes the invalid-parameters message for a server address that isn't an `http:` or `https:` address.
-   */
-  public static formatServerAddressInvalid(address: string): string;
 
   /**
    * Composes the conflict message for a new profile folder that already exists.

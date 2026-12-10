@@ -85,7 +85,7 @@ export class LocalTurn {
       const answer = await this.answerAsync(step);
       this.history.push(LocalChatMessage.assistant(answer.content, answer.toolCalls));
       this.save();
-      if (answer.toolCalls.length === 0)
+      if (answer.toolCalls.length === 0 || this.request.isolated)
         return;
       const images: LocalContentPart[] = [];
       for (const call of answer.toolCalls)
@@ -112,7 +112,7 @@ export class LocalTurn {
     if (dropped > 0)
       await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(dropped), null, null));
     const text = Object.isNull(split) || split.chat.length === 0 ? prompt : LocalResources.formatChatContext(split.chat, prompt);
-    this.history.push(LocalChatMessage.user(text, images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64")))));
+    this.history.push(LocalChatMessage.user(text, images.map(t => LocalContentPart.ofImage(t.mediaType, readFileSync(t.path).toString("base64"))), this.id));
   }
 
   private async listToolsAsync(): Promise<void> {

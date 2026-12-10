@@ -13,6 +13,7 @@ import type { ILocalChatServerCall } from "./i-local-chat-server-call.js";
 export interface ILocalChatServerAnswer {
   readonly error?: string;
   readonly events?: readonly JsonObject[];
+  readonly raw?: string;
   readonly reasoning?: string;
   readonly text?: string;
   readonly calls?: readonly ILocalChatServerCall[];

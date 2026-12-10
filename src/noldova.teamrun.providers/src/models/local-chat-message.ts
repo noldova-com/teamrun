@@ -19,23 +19,25 @@ export class LocalChatMessage {
   public readonly parts: readonly LocalContentPart[];
   public readonly toolCalls: readonly LocalToolCall[];
   public readonly toolCallId: string | null;
+  public readonly turnId: string | null;
 
   public constructor(role: string, text: string | null, parts: readonly LocalContentPart[] = [], toolCalls: readonly LocalToolCall[] = [],
-    toolCallId: string | null = null) {
+    toolCallId: string | null = null, turnId: string | null = null) {
     this.role = role;
     this.text = text;
     this.parts = [...parts];
     this.toolCalls = [...toolCalls];
     this.toolCallId = toolCallId;
+    this.turnId = turnId;
   }
 
   public static system(text: string): LocalChatMessage {
     return new LocalChatMessage(LocalResources.systemRole, text);
   }
 
-  public static user(text: string, images: readonly LocalContentPart[] = []): LocalChatMessage {
-    return images.length === 0 ? new LocalChatMessage(LocalResources.userRole, text)
-      : new LocalChatMessage(LocalResources.userRole, null, [LocalContentPart.ofText(text), ...images]);
+  public static user(text: string, images: readonly LocalContentPart[] = [], turnId: string | null = null): LocalChatMessage {
+    return images.length === 0 ? new LocalChatMessage(LocalResources.userRole, text, [], [], null, turnId)
+      : new LocalChatMessage(LocalResources.userRole, null, [LocalContentPart.ofText(text), ...images], [], null, turnId);
   }
 
   public static assistant(text: string, toolCalls: readonly LocalToolCall[]): LocalChatMessage {
@@ -53,7 +55,8 @@ export class LocalChatMessage {
     const listed = reader.hasField(LocalResources.toolCallsField) ? reader.readObjectArray(LocalResources.toolCallsField) : [];
     const calls = listed.map(t => LocalToolCall.fromJson(t));
     return new LocalChatMessage(reader.readString(LocalResources.roleField), Object.isString(content) ? content : null, parts, calls,
-      reader.hasField(LocalResources.toolCallIdField) ? reader.readString(LocalResources.toolCallIdField) : null);
+      reader.hasField(LocalResources.toolCallIdField) ? reader.readString(LocalResources.toolCallIdField) : null,
+      reader.hasField(LocalResources.turnIdField) ? reader.readString(LocalResources.turnIdField) : null);
   }
 
   public get plainText(): string {
@@ -67,5 +70,9 @@ export class LocalChatMessage {
       ...this.toolCalls.length === 0 ? {} : { [LocalResources.toolCallsField]: this.toolCalls.map(t => t.toJson()) },
       ...Object.isNull(this.toolCallId) ? {} : { [LocalResources.toolCallIdField]: this.toolCallId }
     };
+  }
+
+  public toStoredJson(): JsonObject {
+    return Object.isNull(this.turnId) ? this.toJson() : { ...this.toJson(), [LocalResources.turnIdField]: this.turnId };
   }
 }

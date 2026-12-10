@@ -147,10 +147,10 @@ export class ProvidersService implements IProvidersService {
       const switched = Object.isNull(params.ownMcpServers) ? kept : kept.withOwnMcpServers(params.ownMcpServers);
       const pathed = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
       const provider = Object.isNull(params.serverAddress) ? pathed : pathed.withServerAddress(serverAddress);
-      if (provider.profileDir !== current.profileDir) {
+      if (provider.profileDir !== current.profileDir || provider.serverAddress !== current.serverAddress)
         await this.conversations.resetProviderSessionsAsync(provider.id, transaction);
+      if (provider.profileDir !== current.profileDir)
         this.prepareChosenProfile(provider);
-      }
       const now = new Date().toISOString();
       const json = JSON.stringify(provider.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
@@ -196,7 +196,7 @@ export class ProvidersService implements IProvidersService {
     const now = new Date().toISOString();
     const checked = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(provider.id, transaction);
-      if (current.profileDir !== provider.profileDir || this.signOutRuns.get(provider.id) !== signOutRuns)
+      if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || this.signOutRuns.get(provider.id) !== signOutRuns)
         return null;
 
       const result = current.withCheck(check.authStatus, check.identity, check.harnessVersion, now, check.error);
@@ -518,7 +518,7 @@ export class ProvidersService implements IProvidersService {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatServerAddressUnavailable(kind), [kind]);
     const address = Provider.serverAddressOf(text);
     if (Object.isNull(address))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatServerAddressInvalid(text.trim()), [text.trim()]);
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.serverAddressInvalid, []);
     return address;
   }
 

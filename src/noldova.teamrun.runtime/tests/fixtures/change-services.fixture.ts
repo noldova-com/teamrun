@@ -35,7 +35,9 @@ export class ChangeServices {
     { id: "t2", name: "Bo", role: null, providerId: "v1", harness: Harness.Provider, model: null, effort: null, speed: null, mode: null,
       contextWindow: null } as Teammate
   ];
-  public readonly providers: Provider[] = [{ id: "v1", label: "Claude" } as Provider, { id: "v2", label: "Codex" } as Provider];
+  public readonly providers: Provider[] = [{ id: "v1", label: "Claude", serverAddress: null } as Provider,
+    { id: "v2", label: "Codex", serverAddress: null } as Provider,
+    { id: "v3", label: "Ollama", serverAddress: "http://192.168.1.20:11434" } as Provider];
   public readonly organizations: Organization[] = [];
   public readonly folderStates: Map<string, FolderState> = new Map([[resolve("/work/gone"), FolderState.Missing], [resolve("/work/far"), FolderState.Unreachable]]);
   public readonly checkedFolders: string[] = [];

@@ -77,8 +77,8 @@ export class LocalModelFacts {
   private static async readJsonAsync(url: string, body: string | null, signal: AbortSignal): Promise<JsonReader | null> {
     const timed = AbortSignal.any([signal, AbortSignal.timeout(LocalResources.probeTimeout)]);
     try {
-      const response = await fetch(url, Object.isNull(body) ? { signal: timed }
-        : { method: LocalResources.postMethod, headers: LocalResources.jsonHeaders, body, signal: timed });
+      const response = await fetch(url, Object.isNull(body) ? { signal: timed, redirect: LocalResources.noRedirects }
+        : { method: LocalResources.postMethod, headers: LocalResources.jsonHeaders, body, signal: timed, redirect: LocalResources.noRedirects });
       return response.ok ? JsonReader.fromValue(await response.json()) : null;
     }
     catch {
