@@ -118,6 +118,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { RewindCase } from "../../../fixtures/rewind-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampledFrame } from "../../../fixtures/sampled-frame.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SenderFold } from "../../../fixtures/sender-fold.fixture";
 import { ShownNotice } from "../../../fixtures/shown-notice.fixture";
 import { ReplyTexts } from "../../../fixtures/reply-texts.fixture";
@@ -2518,6 +2519,24 @@ describe("HistoryMessageComponent", () => {
     fixture.detectChanges();
 
     expect([open, followed, one(".sender-toggle").getAttribute("aria-expanded")]).toEqual(["true", "false", "true"]);
+  });
+
+  it("shows a message the reply sent to another chat after the step that sent it, folded to its line, and keeps the step among the reply's steps", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Text, "Sending it on."),
+      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
+      SendSteps.answer(2, 1, result),
+      detail(3, DetailKind.Text, "Sent.")
+    ]));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-sent-message")).not.toBeNull());
+    const order = [...element().querySelectorAll(".nol-markdown-view, nol-teamrun-sent-message")].map(t => t.textContent?.replace(/\s+/gu, " ").trim());
+
+    await click(element().querySelector(".run-toggle"));
+    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
+
+    expect([order, element().querySelector(".sent-text")]).toEqual([["Sending it on.", `To Bob in First ${Resources.collapsedIcon}`, "Sent."], null]);
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {
@@ -5253,6 +5272,21 @@ describe("HistoryMessageComponent", () => {
       ]));
 
       expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(sent);
+    });
+
+    it("draws a sent message's line in a reply as a received message's header: the names, the chat's link one header gap on, then the chevron", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(sentFrom("c1"));
+      const received = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
+
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check the release" }),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson())),
+        detail(2, DetailKind.Text, "Sent.")
+      ]));
+      await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());
+
+      expect(HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"))).toEqual(received);
     });
 
     it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {

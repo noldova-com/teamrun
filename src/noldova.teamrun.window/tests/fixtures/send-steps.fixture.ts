@@ -1,0 +1,36 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+import "@noldova/context.core";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessageSendResult, MessageStatus, TeammateMention } from "@noldova/teamrun.protocol";
+
+import { SampleData } from "./sample-data.fixture";
+
+export class SendSteps {
+  public static result(chatId: string, mentions: readonly string[], replied: readonly (string | null)[]): MessageSendResult {
+    const sent = new Message("sent-1", chatId, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+      SampleData.timestamp, [], null, null, mentions.map(t => new TeammateMention(t.toLowerCase(), t)));
+    const replies = replied.map((t, index) => new Message(`reply-${index}`, chatId, index + 1, MessageAuthor.Provider, sent.id, MessageStatus.Pending, [], null,
+      SampleData.timestamp, null, null, [], null, t));
+    return new MessageSendResult(sent, replies);
+  }
+
+  public static call(sequence: number, tool: string, input: Readonly<Record<string, string>> | null): MessageDetail {
+    const served = Object.isNull(input) ? { servedTool: tool } : { servedTool: tool, servedInput: input };
+    return new MessageDetail(sequence, DetailKind.Note, `mcp__teamrun__${tool}`, { tool: `mcp__teamrun__${tool}`, toolUseId: `tu-${sequence}`, ...served },
+      SampleData.timestamp);
+  }
+
+  public static answer(sequence: number, callSequence: number, text: string): MessageDetail {
+    return new MessageDetail(sequence, DetailKind.Note, text, { toolUseId: `tu-${callSequence}`, isError: false }, SampleData.timestamp);
+  }
+
+  public static codex(sequence: number, input: Readonly<Record<string, string>>, result: string): MessageDetail {
+    return new MessageDetail(sequence, DetailKind.Note, `MCP tool teamrun/teamrun_send_message\n${result}`,
+      { server: "teamrun", tool: "teamrun_send_message", status: "completed", servedTool: "teamrun_send_message", servedInput: input }, SampleData.timestamp);
+  }
+}
