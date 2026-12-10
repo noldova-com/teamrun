@@ -200,6 +200,16 @@ describe("CanvasDocumentComponent", () => {
     expect(tab.zoomLabel).toBe(`${String(Math.round(home * 100))}%`);
   });
 
+  it("says it couldn't be opened when its view refuses to go to the artboard it focuses", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    tab.view.failNavigation = true;
+
+    await tab.chooseAsync("Home");
+
+    await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
+    expect(tab.view.navigations.slice(1)).toEqual([`${PagesWindow.canvasAddress}#artboard-a1`]);
+  });
+
   it("fits a very large canvas at a quarter at most zoomed out, and leaves out focusing for a canvas with no artboards", async () => {
     const empty = PagesWindow.canvasView(2);
     context.answerModule("teamrun.canvasOpen", () => new CanvasView(empty.page, empty.versions, 2, PagesWindow.canvasAddress, 100_000, 100_000, []).toJson());
