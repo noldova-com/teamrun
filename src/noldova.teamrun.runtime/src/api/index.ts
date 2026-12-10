@@ -14,7 +14,7 @@ export type { IAppWindowChanges } from "../interfaces/i-app-window-changes.js";
 export type { IChatPages } from "../interfaces/i-chat-pages.js";
 export type { IComputerUseAppDescription } from "../interfaces/i-computer-use-app-description.js";
 export type { IComputerUseApps } from "../interfaces/i-computer-use-apps.js";
-export type { IConversationLookup } from "../interfaces/i-conversation-lookup.js";
+export type { IChatLookup } from "../interfaces/i-chat-lookup.js";
 export type { IEventSubscriptions } from "../interfaces/i-event-subscriptions.js";
 export type { IFilesContext } from "../interfaces/i-files-context.js";
 export type { IGitHubAccess } from "../interfaces/i-github-access.js";

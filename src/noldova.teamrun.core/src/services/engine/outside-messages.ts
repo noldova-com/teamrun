@@ -10,9 +10,9 @@ import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type Conversation, ConversationIdParams, ErrorCode, MessageSender, MessageSendParams, type MessageSendResult, type Teammate } from "@noldova/teamrun.protocol";
+import { type Chat, ChatIdParams, ErrorCode, MessageSender, MessageSendParams, type MessageSendResult, type Teammate } from "@noldova/teamrun.protocol";
 
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IOutsideMessages } from "../../interfaces/i-outside-messages.js";
@@ -26,24 +26,24 @@ import { OutsideChats } from "./outside-chats.js";
 
 export class OutsideMessages implements IOutsideMessages {
   private readonly projects: IProjectsService;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
   private readonly outside: OutsideChats;
-  private readonly requireConversationAsync: IEngineCallbacks["requireConversationAsync"];
+  private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly requireTeammateAsync: IEngineCallbacks["requireTeammateAsync"];
   private readonly capEndsTasksAsync: IEngineCallbacks["capEndsTasksAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
 
   public constructor(services: EngineServices, callbacks: IEngineCallbacks, continuing: ReadonlySet<string>) {
     this.projects = services.projects;
-    this.conversations = services.conversations;
+    this.chats = services.chats;
     this.messages = services.messages;
     this.providers = services.providers;
     this.teammates = services.teammates;
-    this.outside = new OutsideChats(services.context, services.conversations, services.messages, services.events, continuing);
-    this.requireConversationAsync = callbacks.requireConversationAsync;
+    this.outside = new OutsideChats(services.context, services.chats, services.messages, services.events, continuing);
+    this.requireChatAsync = callbacks.requireChatAsync;
     this.requireTeammateAsync = callbacks.requireTeammateAsync;
     this.capEndsTasksAsync = callbacks.capEndsTasksAsync;
     this.sendMessageAsync = callbacks.sendMessageAsync;
@@ -54,7 +54,7 @@ export class OutsideMessages implements IOutsideMessages {
   }
 
   public async sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId: string | null = null): Promise<string> {
-    const teammate = !Object.isNull(chatId) ? await this.outsideTeammateInAsync(await this.requireConversationAsync(chatId), teammateId)
+    const teammate = !Object.isNull(chatId) ? await this.outsideTeammateInAsync(await this.requireChatAsync(chatId), teammateId)
       : !Object.isNull(teammateId) ? await this.requireTeammateAsync(teammateId) : null;
     if (Object.isNull(teammate))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.outsideTeammateOrChatRequired, []);
@@ -63,11 +63,11 @@ export class OutsideMessages implements IOutsideMessages {
   }
 
   public async listOutsideChatsAsync(): Promise<readonly JsonObject[]> {
-    const working = new Set((await this.messages.listOpenAsync()).map(t => t.conversationId));
+    const working = new Set((await this.messages.listOpenAsync()).map(t => t.chatId));
     const projects = new Map((await this.projects.listProjectsAsync()).map(t => [t.id, t]));
     const named = (teammate: Teammate): JsonObject => ({ [Resources.outsideIdField]: teammate.id, [Resources.outsideNameField]: teammate.name });
     const listed: JsonObject[] = [];
-    for (const chat of await this.conversations.listRecentAsync(Resources.outsideChatsListed)) {
+    for (const chat of await this.chats.listRecentAsync(Resources.outsideChatsListed)) {
       const members = await this.membersOfAsync(chat.id);
       const answerer = OutsideMessages.answererOf(chat, members);
       listed.push({
@@ -114,7 +114,7 @@ export class OutsideMessages implements IOutsideMessages {
       new MessageSender(target, null, label, true));
   }
 
-  private async outsideTeammateInAsync(chat: Conversation, teammateId: string | null): Promise<Teammate> {
+  private async outsideTeammateInAsync(chat: Chat, teammateId: string | null): Promise<Teammate> {
     const members = await this.membersOfAsync(chat.id);
     const teammate = Object.isNull(teammateId) ? OutsideMessages.answererOf(chat, members) : await this.requireTeammateAsync(teammateId);
     if (Object.isNull(teammate))
@@ -126,7 +126,7 @@ export class OutsideMessages implements IOutsideMessages {
 
   private async membersOfAsync(chatId: string): Promise<readonly Teammate[]> {
     const members: Teammate[] = [];
-    for (const member of await this.conversations.listMembersAsync(new ConversationIdParams(chatId))) {
+    for (const member of await this.chats.listMembersAsync(new ChatIdParams(chatId))) {
       const teammate = await this.teammates.findAsync(member.teammateId);
       if (!Object.isNull(teammate))
         members.push(teammate);
@@ -134,7 +134,7 @@ export class OutsideMessages implements IOutsideMessages {
     return members;
   }
 
-  private static answererOf(chat: Conversation, members: readonly Teammate[]): Teammate | null {
+  private static answererOf(chat: Chat, members: readonly Teammate[]): Teammate | null {
     const chosen = members.filter(t => t.id === chat.responder?.teammateId);
     return (chosen.length > 0 ? chosen : members.length === 1 ? members : []).at(0) ?? null;
   }

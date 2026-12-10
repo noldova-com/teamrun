@@ -8,8 +8,8 @@
 
 import { resolve } from "node:path";
 
-import { FolderState, type IConversationsService, type IOrganizationService, type IProjectsService, type IProvidersService, type ITeammatesService } from "@noldova/teamrun.core";
-import { Conversation, type ConversationIdParams, type ConversationMemberParams, Harness, type Organization, type Project, type ProjectIdParams, type Provider, type Teammate } from "@noldova/teamrun.protocol";
+import { FolderState, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService, type ITeammatesService } from "@noldova/teamrun.core";
+import { Chat, type ChatIdParams, type ChatMemberParams, Harness, type Organization, type Project, type ProjectIdParams, type Provider, type Teammate } from "@noldova/teamrun.protocol";
 import { ChangeSubjects } from "@noldova/teamrun.runtime";
 
 import { FakeOrganizationService } from "./fake-organization-service.fixture.js";
@@ -19,7 +19,7 @@ export class ChangeServices {
     { id: "p1", name: "Site", rootPath: "/work/site" } as Project,
     { id: "p2", name: "Docs", rootPath: "/work/docs" } as Project
   ];
-  public readonly chats: Conversation[] = [
+  public readonly chats: Chat[] = [
     ChangeServices.chatOf("c1", "p1", "Release"),
     ChangeServices.chatOf("c2", "p1", "Bugs", null, ["/work/docs"]),
     ChangeServices.chatOf("c3", "p2", "Guide"),
@@ -28,10 +28,10 @@ export class ChangeServices {
   ];
   public readonly members: [string, string][] = [["c1", "t1"], ["c2", "t1"], ["c2", "t2"]];
   public readonly folderFiles: Map<string, number> = new Map([["c5", 3]]);
-  public countFiles: (conversationId: string) => number = t => this.folderFiles.get(t) ?? 0;
+  public countFiles: (chatId: string) => number = t => this.folderFiles.get(t) ?? 0;
   public readonly teammates: Teammate[] = [
     { id: "t1", name: "Ada", role: "Reviewer", providerId: "v1", harness: Harness.Provider, model: "m1", effort: "high", speed: "fast",
-      contextWindow: null } as Teammate,
+      mode: "acceptEdits", contextWindow: null } as Teammate,
     { id: "t2", name: "Bo", role: null, providerId: "v1", harness: Harness.Provider, model: null, effort: null, speed: null, mode: null,
       contextWindow: null } as Teammate
   ];
@@ -52,14 +52,14 @@ export class ChangeServices {
     } as unknown as IProjectsService;
   }
 
-  public get conversationsService(): IConversationsService {
+  public get chatsService(): IChatsService {
     return {
       findAsync: async (id: string) => this.chats.find(t => t.id === id) ?? null,
       listAsync: async (params: ProjectIdParams) => this.chats.filter(t => t.projectId === params.projectId),
-      countFolderFilesAsync: (params: ConversationIdParams) => Promise.resolve().then(() => this.countFiles(params.conversationId)),
-      findMemberAsync: async (params: ConversationMemberParams) =>
-        this.members.some(([chat, teammate]) => chat === params.conversationId && teammate === params.teammateId) ? params : null
-    } as unknown as IConversationsService;
+      countFolderFilesAsync: (params: ChatIdParams) => Promise.resolve().then(() => this.countFiles(params.chatId)),
+      findMemberAsync: async (params: ChatMemberParams) =>
+        this.members.some(([chat, teammate]) => chat === params.chatId && teammate === params.teammateId) ? params : null
+    } as unknown as IChatsService;
   }
 
   public get teammatesService(): ITeammatesService {
@@ -77,12 +77,12 @@ export class ChangeServices {
     return new FakeOrganizationService(this.organizations);
   }
 
-  public static chatOf(id: string, projectId: string | null, title: string, attachedFolder: string | null = null, extraFolders: readonly string[] = []): Conversation {
+  public static chatOf(id: string, projectId: string | null, title: string, attachedFolder: string | null = null, extraFolders: readonly string[] = []): Chat {
     const at = "2026-11-28T10:00:00.000Z";
-    return new Conversation(id, projectId, title, at, at, false, null, null, false, null, false, [], false, false, attachedFolder, null, null, extraFolders);
+    return new Chat(id, projectId, title, at, at, false, null, null, false, null, false, [], false, false, attachedFolder, null, null, extraFolders);
   }
 
   public createSubjects(): ChangeSubjects {
-    return new ChangeSubjects(this.projectsService, this.conversationsService, this.teammatesService, this.providersService, this.organizationService);
+    return new ChangeSubjects(this.projectsService, this.chatsService, this.teammatesService, this.providersService, this.organizationService);
   }
 }

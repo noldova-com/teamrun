@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CompareOutcome, type CompareRequest } from "@noldova/checkpoints.protocol";
 import { ChatTitles, TitleModel } from "@noldova/teamrun.core";
-import { ConversationCreateParams, Event, EventName, MessageSendParams, RequestedSettings } from "@noldova/teamrun.protocol";
+import { ChatCreateParams, Event, EventName, MessageSendParams, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "./bounding-work.fixture.js";
 import { CoreHost } from "./core-host.fixture.js";
@@ -48,7 +48,7 @@ export class ChangeSignalTests {
   @TestMethod
   public async failsWhenTheRunsEndWithoutTheCondition(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     await host.engine.sendAsync(await ChangeSignalTests.sendAsync(host, chat.id));
 
     const failure = await Assert.throwsAsync(() => host.until("a second request", () => host.adapter.requests.length === 2, host.runs()), Error);
@@ -104,14 +104,14 @@ export class ChangeSignalTests {
   @TestMethod
   public async wakesOnATitleAsk(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const answer = Promise.withResolvers<string | null>();
     let asked = 0;
     host.adapter.answerTitles(() => {
       asked += 1;
       return answer.promise;
     });
-    const titles = new ChatTitles(host.conversations, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => String.empty, host.log);
+    const titles = new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => String.empty, host.log);
     const waited = host.until("the title ask", () => asked === 1);
 
     await titles.beginAsync(chat.id, "Fix the login page", new TitleModel(null, "fake", "fake-small"));
@@ -124,13 +124,13 @@ export class ChangeSignalTests {
   @TestMethod
   public async wakesOnAnEndedTitleAsk(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const signals: AbortSignal[] = [];
     host.adapter.answerTitles((_request, signal) => {
       signals.push(signal);
       return new Promise(() => undefined);
     });
-    const titles = new ChatTitles(host.conversations, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => String.empty, host.log);
+    const titles = new ChatTitles(host.chats, host.providers, host.registry, host.events, join(host.directory.path, "titles"), () => String.empty, host.log);
     await titles.beginAsync(chat.id, "Fix the login page", new TitleModel(null, "fake", "fake-small"));
     await host.until("the title ask", () => signals.length === 1);
     const waited = host.until("the ended ask", () => signals[0]?.aborted === true);
@@ -144,7 +144,7 @@ export class ChangeSignalTests {
   @TestMethod
   public async wakesOnAHeldTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     let held = 0;
     host.adapter.holdTurn = (_request, signal) => {
       held += 1;
@@ -161,7 +161,7 @@ export class ChangeSignalTests {
   @TestMethod
   public async wakesAfterTheDetailsOfATurnHeldUntilAborted(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     let after = 0;
     host.adapter.afterDetails = () => {
       after += 1;

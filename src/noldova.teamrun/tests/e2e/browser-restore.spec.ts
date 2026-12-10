@@ -59,7 +59,8 @@ test("three pages open as tabs in two workspaces come back after a restart at th
       expect(projectId, opened).toMatch(/^[0-9a-f-]{36}$/u);
       app.run(["teamrun", "new-chat", projectId, "--title", "Site work", "--json"]);
       await page.getByRole("treeitem", { name: /Site work/ }).first().click({ timeout: 60_000 });
-      await expect(page.getByRole("tabpanel", { name: "Site work", exact: true }).getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
+      await expect(page.getByRole("tabpanel", { name: "Site work", exact: true }).getByRole("combobox", { name: "Message", exact: true }))
+        .toBeEditable({ timeout: 60_000 });
       await site.openFirstAsync(page, "Three");
       await site.expectShownAsync(app.electronApp, page, "Three");
       const workspaces: readonly string[] = [OUTSIDE_PROJECTS_WORKSPACE, projectId];
@@ -76,7 +77,9 @@ test("three pages open as tabs in two workspaces come back after a restart at th
         expect(listed, `${title}'s group lists it with the other restored tabs in order`).toEqual(TITLES.filter(t => listed.includes(t) || t === title));
       }
       await TeamRunApp.expectWholeTabAsync(restarted, "Three");
-      await expect.poll(() => site.isLoadedAsync(app.electronApp, "Three"), { message: "the shown page, Three, loaded", ...TeamRunApp.pollOf(60_000) }).toBe(true);
+      await expect
+        .poll(() => site.isLoadedAsync(app.electronApp, "Three"), { message: "the shown page, Three, loaded", ...TeamRunApp.pollOf(60_000) })
+        .toBe(true);
       const counts: (readonly number[])[] = [];
       const countAsync = async (): Promise<void> => {
         counts.push([await viewCountAsync(app.electronApp, OUTSIDE_PROJECTS_WORKSPACE), await viewCountAsync(app.electronApp, projectId)]);
@@ -89,7 +92,8 @@ test("three pages open as tabs in two workspaces come back after a restart at th
       await site.expectShownAsync(app.electronApp, restarted, "Three");
       expect(counts).toEqual([[0, 1], [1, 1], [2, 1]]);
       const after = await Promise.all(TITLES.map(t => viewWorkspaceAsync(app.electronApp, site.urlOf(t), workspaces)));
-      expect([before, after]).toEqual([[OUTSIDE_PROJECTS_WORKSPACE, OUTSIDE_PROJECTS_WORKSPACE, projectId], [OUTSIDE_PROJECTS_WORKSPACE, OUTSIDE_PROJECTS_WORKSPACE, projectId]]);
+      expect([before, after])
+        .toEqual([[OUTSIDE_PROJECTS_WORKSPACE, OUTSIDE_PROJECTS_WORKSPACE, projectId], [OUTSIDE_PROJECTS_WORKSPACE, OUTSIDE_PROJECTS_WORKSPACE, projectId]]);
       await testInfo.attach("restarted", { body: await restarted.screenshot(), contentType: "image/png" });
     }
     finally {
@@ -99,14 +103,16 @@ test("three pages open as tabs in two workspaces come back after a restart at th
 
 test("three pages open as tabs still show their pages after the window closes to the tray and comes back", async ({ app }, testInfo) => {
   const page = await app.openChatAsync();
-  test.skip(await page.evaluate(() => window.desktop.readTrayAvailable()) === false, "The app found no tray host, so closing the window quits the app.");
+  expect(await page.evaluate(() => window.desktop.readTrayAvailable()), "The app found a tray host, so closing the window keeps it running.").toBe(true);
   const site = await LinkedSite.startAsync();
   try {
     await openThreeAsync(app, site, page);
     expect(await app.electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
 
     await app.electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(t => t.close()));
-    await expect.poll(() => app.electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), { message: "the window closed to the tray", ...TeamRunApp.pollOf(30_000) }).toBe(0);
+    await expect
+      .poll(() => app.electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), { message: "the window closed to the tray", ...TeamRunApp.pollOf(30_000) })
+      .toBe(0);
     const shown = app.electronApp.waitForEvent("window", { timeout: 60_000 });
     await app.electronApp.evaluate(({ app: electron }) => electron.emit("second-instance"));
     const reopened = await shown;

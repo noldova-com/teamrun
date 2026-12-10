@@ -174,6 +174,12 @@ export class ProvidersViewComponent {
     });
     inject(DestroyRef).onDestroy(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
     this.store.showFirstTeammateStep(false);
+    const keyed = effect(() => {
+      if (!this.store.providers().some(t => !Object.isNull(t.apiKeyId)))
+        return;
+      keyed.destroy();
+      untracked(() => void this.store.listApiKeys().catch(() => undefined));
+    });
     effect(() => {
       for (const provider of this.store.providers())
         if (provider.enabled && provider.authStatus === AuthStatus.LoggedIn)

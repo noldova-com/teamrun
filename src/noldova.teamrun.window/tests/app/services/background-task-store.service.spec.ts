@@ -14,7 +14,7 @@ import {
   BackgroundTaskOutputPayload,
   BackgroundTaskStatus,
   BackgroundTasksClearedPayload,
-  ConversationIdParams,
+  ChatIdParams,
   EventName,
   MethodName
 } from "@noldova/teamrun.protocol";
@@ -93,7 +93,7 @@ describe("BackgroundTaskStoreService", () => {
     const updated = tasks.tasksOf("c1").map(t => [t.id, t.output]);
     context.emit(EventName.BackgroundTasksCleared, new BackgroundTasksClearedPayload("c1", at, 1).toJson());
     const cleared = [tasks.tasksOf("c1").map(t => t.id), tasks.unlistedOf("c1")];
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
 
     expect([updated, cleared, tasks.tasksOf("c1")]).toEqual([[["t1", null], ["t2", "ready on 3000"], ["t3", ""]], [["t2", "t3"], 0], []]);
   });
@@ -114,7 +114,8 @@ describe("BackgroundTaskStoreService", () => {
     await tasks.readOutput(agent);
     await tasks.clearFinished("c1");
 
-    expect(worked).toEqual([[["t2", BackgroundTaskStatus.Stopped, "ready"], ["t3", BackgroundTaskStatus.Running, ""], ["t1", BackgroundTaskStatus.Completed, "passed"]],
+    expect(worked)
+      .toEqual([[["t2", BackgroundTaskStatus.Stopped, "ready"], ["t3", BackgroundTaskStatus.Running, ""], ["t1", BackgroundTaskStatus.Completed, "passed"]],
       new Set(), new Set()]);
     expect([tasks.stopErrors().get("t3")?.includes("Not stopped"), tasks.outputFailed().has("t3"), tasks.clearErrors().get("c1")?.includes("Not cleared"),
       tasks.clearing().size]).toEqual([true, true, true, 0]);
@@ -161,9 +162,9 @@ describe("BackgroundTaskStoreService", () => {
     const reads = new HeldAnswers();
     context.answer(MethodName.BackgroundTaskList, () => lists.next()).answer(MethodName.BackgroundTaskRead, () => reads.next());
     tasks.watch("c1");
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     tasks.watch("c1");
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     const reading = tasks.readOutput(done);
     lists.resolve(0, SampleData.tasks([running, agent, done], true, 3));
     lists.reject(1, new Error("Not listed"));
@@ -189,14 +190,14 @@ describe("BackgroundTaskStoreService", () => {
     const again = tasks.loadMore("c1");
     const asked = [pages.count, tasks.loadingMore().has("c1")];
     await again;
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     pages.resolve(0, SampleData.tasks([later], false, 3));
     await paging;
     const dropped = [tasks.tasksOf("c1"), tasks.loadingMore().size];
     tasks.watch("c1");
     await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
     const failing = tasks.loadMore("c1");
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     pages.reject(1, new Error("No page"));
     await failing;
     const failed = tasks.loadErrorOf("c1");
@@ -279,7 +280,7 @@ describe("BackgroundTaskStoreService", () => {
     reads.reject(1, new Error("Not read"));
     await Promise.all([stopped, unstopped, reading, unread]);
     const cleared = [tasks.tasksOf("c1").map(t => t.id), tasks.stopErrors().size, tasks.outputFailed().size, tasks.stopping().size, tasks.outputLoading().size];
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     const gone = tasks.stop(running);
     stops.reject(2, new Error("Not stopped"));
     await gone;
@@ -349,7 +350,8 @@ describe("BackgroundTaskStoreService", () => {
     tasks.watch("c1");
     await Wait.until(() => expect(tasks.tasksOf("c1").length).toBe(3));
 
-    context.emit(EventName.BackgroundTaskUpdated, new BackgroundTask("t9", "c9", "r1", "codex", "ls", BackgroundTaskStatus.Running, null, at, null, "").toJson());
+    context
+      .emit(EventName.BackgroundTaskUpdated, new BackgroundTask("t9", "c9", "r1", "codex", "ls", BackgroundTaskStatus.Running, null, at, null, "").toJson());
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c9", "t9", "more").toJson());
     context.emit(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload("c1", "t9", "more").toJson());
 
@@ -402,7 +404,7 @@ describe("BackgroundTaskStoreService", () => {
     await tasks.clearFinished("c1");
     const before = [tasks.loadErrorOf("c1")?.includes("No page"), tasks.clearErrors().has("c1"), tasks.unlistedOf("c1")];
 
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     const after = [tasks.loadErrorOf("c1"), tasks.clearErrors().has("c1"), tasks.unlistedOf("c1")];
     context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running, agent, done], true, 3));
     tasks.retry("c1");

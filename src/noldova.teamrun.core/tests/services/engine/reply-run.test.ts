@@ -15,11 +15,11 @@ import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ActiveRun, ApprovalAsk, ChatAccountConsent, ConversationEngine, HandoverNote, type ITurnListener, PermissionAnswer, PermissionAsk, QuestionAsk,
+import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, PermissionAnswer, PermissionAsk, QuestionAsk,
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
-  ContextUsage, ConversationCreateParams, ConversationIdParams, ConversationRewindParams, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
+  ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
   Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyUsage, RequestedSettings, SenderEnvironment,
   SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
@@ -50,21 +50,21 @@ export class ReplyRunTests {
   @TestMethod
   public async ignoresAProvidersTitleWithNoChatTitlesToTakeIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = new Message("titled-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
+    const chat = await host.createChatAsync();
+    const reply = new Message("titled-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
     await host.messages.insertAsync(reply);
     await new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path).onTitleAsync("The agent's title");
-    Assert.areEqual(conversation.title, (await host.conversations.findAsync(conversation.id))?.title);
+    Assert.areEqual(chat.title, (await host.chats.findAsync(chat.id))?.title);
   }
 
   @TestMethod
   public async preservesNamedAuthorshipWhenReplacingStreamedDetails(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const requested = new RequestedSettings("fake", null, null);
     const provenance = new Provenance(null, requested, new ObservedSettings(null, null, null, null), null, false);
-    const reply = new Message("named-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending,
+    const reply = new Message("named-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending,
       [], provenance, "t", null, null, [], "alice", "Alice");
     await host.messages.insertAsync(reply);
     host.adapter.streamedTexts = ["part", "complete"];
@@ -81,8 +81,8 @@ export class ReplyRunTests {
   @TestMethod
   public async answersNoDecisionWhenItsPermissionAskCantBeSavedAndDeniedToTheCallerWhoWantsAnAnswer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = new Message("asking-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, [], ReplyRunTests.provenance, "t", "t",
+    const chat = await host.createChatAsync();
+    const reply = new Message("asking-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, [], ReplyRunTests.provenance, "t", "t",
       null, []);
     await host.messages.insertAsync(reply);
     const approvals = new FailingApprovals(host.context, new RangeError("The disk is full."));
@@ -104,8 +104,8 @@ export class ReplyRunTests {
   public async endsAStoppedReplyCancelledWhenTheNoteItsFailureWritesFails(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
-    const reply = new Message("stopped-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("stopped-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, []);
     await host.messages.insertAsync(reply);
     const active = new ActiveRun(reply.id);
@@ -128,8 +128,8 @@ export class ReplyRunTests {
   public async notesTheUncomparedFolderOfAFailedWakeReplyThatRanACommand(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
-    const reply = new Message("woken-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("woken-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, []);
     await host.messages.insertAsync(reply);
     const messages = new FailingMessages(host.context, message => message.details.some(t => t.text === "> npm run build"), new RangeError("The disk is full."));
@@ -149,11 +149,11 @@ export class ReplyRunTests {
   public async keepsTheHandoverAMovedTurnWasSentInItsSustainNoteAndNoneWithoutOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const payloads: string[] = [];
     for (const handover of [new HandoverNote("The chat so far", ["Messages 1 to 2 whole"], null), new HandoverNote("The chat so far", ["Left out: message 1"], "Codex reads it"),
       null]) {
-      const reply = new Message(`moved-${payloads.length}`, conversation.id, payloads.length, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t",
+      const reply = new Message(`moved-${payloads.length}`, chat.id, payloads.length, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t",
         null, null, []);
       await host.messages.insertAsync(reply);
       const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
@@ -172,8 +172,8 @@ export class ReplyRunTests {
   public async notesEachSharedServerFailureOnceAndOnlyWhileTheReplyRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
-    const reply = new Message("shared-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("shared-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, []);
     await host.messages.insertAsync(reply);
     const failure = new SharedMcpFailure("p-codex", "Work", "docs", SharedMcpFailureKind.Connection);
@@ -193,11 +193,11 @@ export class ReplyRunTests {
   @TestMethod
   public async announcesThinkingUntilThinkingTextOrAnotherDetailAndStoresNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     host.adapter.thinkingBeforeDetails = 3;
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Reasoning, "Planning", null, null)];
     host.adapter.thinkingAfterDetails = 2;
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const replyId = sent.replies[0]!.id;
     const names = host.listener.names().filter(t => t === EventName.ReplyThinking || t === EventName.DetailAppended);
@@ -213,9 +213,9 @@ export class ReplyRunTests {
   @TestMethod
   public async announcesACompactionsStartAndEndWhileItsReplyRunsAndNothingOnceItEnded(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     host.adapter.compacts = true;
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const replyId = sent.replies[0]?.id;
     const compactions = (): string => host.listener.events.filter(t => t.name === EventName.ReplyCompactionStarted || t.name === EventName.ReplyCompactionEnded)
@@ -230,13 +230,13 @@ export class ReplyRunTests {
   @TestMethod
   public async putsTheActionAFailedTurnOffersOnItsErrorDetail(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     host.adapter.outcome = TurnOutcome.Failed;
     host.adapter.error = "Grok doesn't offer the model grok-4.7.";
-    const plain = await host.engine.sendAsync(new MessageSendParams(conversation.id, "plain", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const plain = await host.engine.sendAsync(new MessageSendParams(chat.id, "plain", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     host.adapter.action = ReplyAction.ChooseModel;
-    const offered = await host.engine.sendAsync(new MessageSendParams(conversation.id, "offered", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const offered = await host.engine.sendAsync(new MessageSendParams(chat.id, "offered", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const errorAsync = async (id: string): Promise<string> => JSON.stringify((await host.messages.findAsync(id))?.details.find(t => t.kind === DetailKind.Error)?.payload);
 
@@ -248,7 +248,7 @@ export class ReplyRunTests {
   @TestMethod
   public async marksAFailedTurnsErrorUsedUpWithItsResetOnlyWhileItsOwnProvidersPlanIsUsedUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = (await host.providerOfAsync()).id;
     const at = (offset: number): string => new Date(host.timer.now() + offset).toISOString();
     const reset = at(3_600_000);
@@ -257,7 +257,7 @@ export class ReplyRunTests {
     host.planUsage.record("fake", "other", [new PlanWindow(PlanWindowName.FiveHour, 100, reset)], at(0));
     host.planUsage.record("fake", provider, [new PlanWindow(PlanWindowName.FiveHour, 42, reset)], at(0));
     const send = async (text: string): Promise<string> => {
-      const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, text, ReplyRunTests.requested, provider));
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
       await host.engine.waitForIdle();
       return JSON.stringify((await host.messages.findAsync(sent.replies[0]?.id ?? String.empty))?.details.find(t => t.kind === DetailKind.Error)?.payload);
     };
@@ -271,7 +271,7 @@ export class ReplyRunTests {
     host.adapter.action = null;
     host.adapter.afterDetails = null;
     const project = await host.openProjectAsync();
-    const reply = new Message("placeless-reply", (await host.createConversationAsync(project)).id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [],
+    const reply = new Message("placeless-reply", (await host.createChatAsync(project)).id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [],
       ReplyRunTests.provenance, "t", null, null, [], "alice", "Alice");
     await host.messages.insertAsync(reply);
     await new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path)
@@ -286,12 +286,12 @@ export class ReplyRunTests {
   @TestMethod
   public async putsAPlanReadingThatLandsAfterAFailedTurnOnItsErrorAndItsLaterResetButNoReadingThatIsntUsedUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const at = (offset: number): string => new Date(host.timer.now() + offset).toISOString();
     const reset = at(3_600_000);
     host.adapter.outcome = TurnOutcome.Failed;
     host.adapter.error = "Quota exceeded.";
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]?.id ?? String.empty;
     const errorAsync = async (): Promise<string> => JSON.stringify((await host.messages.findAsync(id))?.details.find(t => t.kind === DetailKind.Error)?.payload);
@@ -318,11 +318,11 @@ export class ReplyRunTests {
   @TestMethod
   public async keepsAFailuresPlanReadingThatLandsWhileASubAgentsStepReadsTheReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     host.adapter.outcome = TurnOutcome.Failed;
     host.adapter.error = "Quota exceeded.";
     host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("t1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]?.id ?? String.empty;
     const listener = host.adapter.lastListener;
@@ -349,8 +349,8 @@ export class ReplyRunTests {
   @TestMethod
   public async ignoresCallbacksAfterCompletion(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const chat = await host.createChatAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const before = JSON.stringify((await host.messages.findAsync(sent.replies[0]!.id))?.toJson());
     const listener = host.adapter.lastListener;
@@ -367,7 +367,7 @@ export class ReplyRunTests {
   @TestMethod
   public async keepsTheUsageAndPlanUseItsProviderReports(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const context = new ContextUsage(86000, 200000, 167000);
     host.adapter.afterDetails = async () => {
       const listener = host.adapter.lastListener!;
@@ -376,7 +376,7 @@ export class ReplyRunTests {
       await listener.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 42, "2026-10-22T05:00:00.000Z")], "2026-10-22T04:00:00.000Z");
     };
 
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]!.id;
     const published = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload))
@@ -406,14 +406,14 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     mkdirSync(project.rootPath, { recursive: true });
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const checkpoints = new ReplyCheckpoints(host.checkpoints);
     const work = new WorkFolder(project.id, project.rootPath);
     const runs = [[null, work], [checkpoints, null], [checkpoints, work]] as const;
     const ids: string[] = [];
 
     for (const [index, [module, folder]] of runs.entries()) {
-      const reply = new Message(`reply-${index}`, conversation.id, index, MessageAuthor.Provider, null, MessageStatus.Pending,
+      const reply = new Message(`reply-${index}`, chat.id, index, MessageAuthor.Provider, null, MessageStatus.Pending,
         [], ReplyRunTests.provenance, "t", null, null, [], "alice", "Alice");
       await host.messages.insertAsync(reply);
       ids.push(reply.id);
@@ -433,10 +433,10 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     mkdirSync(project.rootPath, { recursive: true });
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     host.checkpoints.holds = "capture";
     host.checkpoints.isAbortIgnored = true;
-    const late = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "late", 0, new ReplyCheckpoints(host.checkpoints, host.timer),
+    const late = await ReplyRunTests.checkpointRunAsync(host, chat.id, "late", 0, new ReplyCheckpoints(host.checkpoints, host.timer),
       new WorkFolder(project.id, project.rootPath));
     const running = late.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     await host.until("the capture", () => host.checkpoints.captures.length === 1);
@@ -456,10 +456,10 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     mkdirSync(project.rootPath, { recursive: true });
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     host.checkpoints.holds = "compare";
     host.checkpoints.isAbortIgnored = true;
-    const late = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "late", 0, new ReplyCheckpoints(host.checkpoints, host.timer),
+    const late = await ReplyRunTests.checkpointRunAsync(host, chat.id, "late", 0, new ReplyCheckpoints(host.checkpoints, host.timer),
       new WorkFolder(project.id, project.rootPath));
     const running = late.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     await host.until("the compare", () => host.checkpoints.compares.length === 1);
@@ -478,8 +478,8 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     mkdirSync(project.rootPath, { recursive: true });
-    const conversation = await host.createConversationAsync(project);
-    const reply = new Message("stopped-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("stopped-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, [], "alice", "Alice");
     await host.messages.insertAsync(reply);
     const active = new ActiveRun(reply.id);
@@ -514,13 +514,13 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     mkdirSync(project.rootPath, { recursive: true });
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const work = new WorkFolder(project.id, project.rootPath);
-    const without = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "without", 0, null, work);
+    const without = await ReplyRunTests.checkpointRunAsync(host, chat.id, "without", 0, null, work);
     await without.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     const before = ReplyRunTests.checkpointEvents(host);
 
-    const taking = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "taking", 1, new ReplyCheckpoints(host.checkpoints), work);
+    const taking = await ReplyRunTests.checkpointRunAsync(host, chat.id, "taking", 1, new ReplyCheckpoints(host.checkpoints), work);
     await taking.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
 
     Assert.areEqual("", before.join(","));
@@ -533,14 +533,14 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     mkdirSync(project.rootPath, { recursive: true });
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const work = new WorkFolder(project.id, project.rootPath);
     host.checkpoints.captureError = new Error("The store is locked.");
-    const failing = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "failing", 0, new ReplyCheckpoints(host.checkpoints), work);
+    const failing = await ReplyRunTests.checkpointRunAsync(host, chat.id, "failing", 0, new ReplyCheckpoints(host.checkpoints), work);
     await failing.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     host.checkpoints.captureError = null;
     host.checkpoints.captureOutcome = CaptureOutcome.LowDiskSpace;
-    const untaken = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "untaken", 1, new ReplyCheckpoints(host.checkpoints), work);
+    const untaken = await ReplyRunTests.checkpointRunAsync(host, chat.id, "untaken", 1, new ReplyCheckpoints(host.checkpoints), work);
     await untaken.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
 
     Assert.areEqual([`${EventName.ReplyCheckpointStarted}:failing`, `${EventName.ReplyCheckpointEnded}:failing`, `${EventName.ReplyCheckpointStarted}:untaken`,
@@ -554,9 +554,9 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     mkdirSync(project.rootPath, { recursive: true });
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     host.checkpoints.holds = "capture";
-    const stopped = await ReplyRunTests.checkpointRunAsync(host, conversation.id, "stopped", 0, new ReplyCheckpoints(host.checkpoints),
+    const stopped = await ReplyRunTests.checkpointRunAsync(host, chat.id, "stopped", 0, new ReplyCheckpoints(host.checkpoints),
       new WorkFolder(project.id, project.rootPath));
     const executed = stopped.run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
     await host.until("the checkpoint", () => host.checkpoints.captures.length === 1);
@@ -762,7 +762,7 @@ export class ReplyRunTests {
     Assert.areEqual("msg-1", posted.map(t => ReplyRun.replyToOf(t)).join(","));
     Assert.areEqual("Which platform?", posted.map(t => t.summary).join(","));
     Assert.areEqual(1, host.listener.count(EventName.ApprovalCreated));
-    Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.listAsync(new ConversationIdParams(reply.conversationId))).map(t => t.status).join(","));
+    Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.listAsync(new ChatIdParams(reply.chatId))).map(t => t.status).join(","));
     Assert.isNull(ReplyRun.replyToOf(new Approval("apr-1", reply.id, ApprovalKind.Tool, "Bash", "Run", { replyTo: "msg-1" }, Resources.questionOptions, ApprovalStatus.Pending, null, "t", null)));
     Assert.isNull(ReplyRun.replyToOf(new Approval("apr-2", reply.id, ApprovalKind.Question, "AskUserQuestion", "Ask", null, Resources.questionOptions,
       ApprovalStatus.Pending, null, "t", null, ReplyRunTests.questions().questions)));
@@ -795,10 +795,10 @@ export class ReplyRunTests {
   public async listsNoChangesForAReplyThatOnlyReadWhileAFileChangedOnDisk(shape: ProviderShape): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "read.txt": "one\n", "pulled.txt": "before\n" });
-    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
     host.adapter.steps = [...ReplyRunTests.tool(shape, "read").steps, () => ReplyRunTests.changeOutside(folder, { "pulled.txt": "after\n" })];
 
-    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reply = await ReplyRunTests.send(host, chat.id);
 
     Assert.areEqual(MessageStatus.Completed, reply.status);
     Assert.isUndefined(ReplyRunTests.ownChanges(reply));
@@ -814,12 +814,12 @@ export class ReplyRunTests {
   public async listsTheFileAReplysToolEditedButNotOneThatChangedOutsideMeanwhile(shape: ProviderShape): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "own.txt": "one\n", "other.txt": "one\n" });
-    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
     const { open, close } = ReplyRunTests.tool(shape, "edit");
     host.adapter.steps = [open, () => writeFileSync(join(folder, "own.txt"), "two\n"), close,
       () => ReplyRunTests.changeOutside(folder, { "other.txt": "two\n" })];
 
-    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reply = await ReplyRunTests.send(host, chat.id);
     const own = ReplyRunTests.ownChanges(reply);
 
     Assert.areEqual(Resources.formatWorkingTreeChanges("own.txt"), own?.text);
@@ -845,7 +845,7 @@ export class ReplyRunTests {
     ReplyRunTests.git(folder, "add", "-A");
     ReplyRunTests.git(folder, "commit", "-q", "-m", "two");
     ReplyRunTests.git(folder, "checkout", "-q", "-");
-    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
     const readings: Record<string, JsonValue> = {};
     host.adapter.steps = [() => {
       readings["beforeTool"] = Date.now();
@@ -859,7 +859,7 @@ export class ReplyRunTests {
       readings["goneAfterLater"] = ReplyRunTests.outcomeOf(join(folder, "gone.txt"));
     }];
 
-    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reply = await ReplyRunTests.send(host, chat.id);
     const own = ReplyRunTests.ownChanges(reply);
 
     Assert.isUndefined(own, ReplyRunTests.readingsOf(readings, folder, [...ReplyRunTests.pathsOf(own, Resources.filesField),
@@ -876,14 +876,14 @@ export class ReplyRunTests {
   public async listsTheFilesAToolStepReportedAsANoteChanged(shape: NoteToolShape): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "kept.txt": "one\n", "deleted.txt": "one\n" });
-    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
     const { open, close } = ReplyRunTests.noteTool(shape);
     host.adapter.steps = [open, () => {
       writeFileSync(join(folder, "written.txt"), "new\n");
       rmSync(join(folder, "deleted.txt"));
     }, close];
 
-    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reply = await ReplyRunTests.send(host, chat.id);
 
     Assert.areEqual(["deleted.txt", "written.txt"].map(t => join(folder, t)).join(),
       [...ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField)].sort().join());
@@ -900,11 +900,11 @@ export class ReplyRunTests {
     const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "old.txt": "one\n" });
     const old = new Date(Date.now() - 24 * 60 * 60 * 1_000);
     utimesSync(join(folder, "old.txt"), old, old);
-    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
     const { open, close } = ReplyRunTests.tool(shape, "mv", { writes: ["old.txt", "new.txt"], unnamedWrites: [] });
     host.adapter.steps = [open, () => renameSync(join(folder, "old.txt"), join(folder, "new.txt")), close];
 
-    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reply = await ReplyRunTests.send(host, chat.id);
 
     Assert.areEqual(["new.txt", "old.txt"].map(t => join(folder, t)).join(),
       [...ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField)].sort().join());
@@ -918,7 +918,7 @@ export class ReplyRunTests {
     const folder = ReplyRunTests.folder(project.rootPath, { "shots/old.png": "earlier reply" });
     const old = new Date(Date.now() - 3 * 60 * 60 * 1_000);
     utimesSync(join(folder, "shots", "old.png"), old, old);
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     host.checkpoints.captureError = new Error("The folder couldn't be read.");
     const listing = ["old.png", "new.png", "gone.png"].map(t => join(folder, "shots", t)).join("\n");
     host.adapter.steps = [
@@ -931,7 +931,7 @@ export class ReplyRunTests {
       new TurnDetail(DetailKind.Note, listing, { toolUseId: "use-cp", isError: false }, "claude-cp-result")
     ];
 
-    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reply = await ReplyRunTests.send(host, chat.id);
     const reader = new WrittenImageReader();
 
     Assert.areEqual(`${["drawn.png", "new.png"].map(t => join(folder, "shots", t)).join(",")}|${["old.png", "gone.png"].map(t => join(folder, "shots", t)).join(",")}`,
@@ -943,11 +943,11 @@ export class ReplyRunTests {
   public async namesTheFirstFiveOutsideChangesAndCountsTheRest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "keep.txt": "one\n" });
-    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
     const names = ["1.txt", "2.txt", "3.txt", "4.txt", "5.txt", "6.txt", "7.txt"];
     host.adapter.steps = [() => ReplyRunTests.changeOutside(folder, Object.fromEntries(names.map(t => [t, "new\n"])))];
 
-    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reply = await ReplyRunTests.send(host, chat.id);
 
     Assert.areEqual(names.length, ReplyRunTests.outsideFiles(reply).length);
     Assert.isTrue(reply.details.some(t => t.text === "Changed while this reply ran, but not by its tools: 1.txt, 2.txt, 3.txt, 4.txt, 5.txt and 2 more"));
@@ -957,7 +957,7 @@ export class ReplyRunTests {
   public async listsTheFilesAReplysBackgroundTaskWroteWhileItRan(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "built.txt": "one\n", "other.txt": "one\n" });
-    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
     host.adapter.steps = [
       () => host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("watch", "npm run watch", () => Promise.resolve(), null, false)),
       () => writeFileSync(join(folder, "built.txt"), "two\n"),
@@ -965,7 +965,7 @@ export class ReplyRunTests {
       () => ReplyRunTests.changeOutside(folder, { "other.txt": "two\n" })
     ];
 
-    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reply = await ReplyRunTests.send(host, chat.id);
 
     Assert.areEqual(join(folder, "built.txt"), ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField).join());
     Assert.areEqual(join(folder, "other.txt"), ReplyRunTests.outsideFiles(reply).join());
@@ -975,14 +975,14 @@ export class ReplyRunTests {
   public async rewindsOnlyTheFileAReplysToolEditedLeavingFilesChangedOutsideItWhileItRanAndAfter(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "own.txt": "one\n", "pulled.txt": "before\n" });
-    const conversation = await host.createConversationAsync(await host.openProjectAsync("repo"));
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
     const { open, close } = ReplyRunTests.tool("codex", "edit");
     host.adapter.steps = [open, () => writeFileSync(join(folder, "own.txt"), "two\n"), close,
       () => ReplyRunTests.changeOutside(folder, { "pulled.txt": "after\n" })];
-    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reply = await ReplyRunTests.send(host, chat.id);
     writeFileSync(join(folder, "later.txt"), "later\n");
 
-    const result = await host.engine.rewindAsync(new ConversationRewindParams(conversation.id, String(reply.inReplyTo), true));
+    const result = await host.engine.rewindAsync(new ChatRewindParams(chat.id, String(reply.inReplyTo), true));
 
     Assert.areEqual(join(folder, "pulled.txt"), ReplyRunTests.outsideFiles(reply).join());
     Assert.areEqual(1, result.restoredFiles);
@@ -1002,8 +1002,8 @@ export class ReplyRunTests {
   private static async completeAsync(host: CoreHost, after: (turn: { listener: ITurnListener; active: ActiveRun; replyId: string }) => Promise<void>,
     during: (listener: ITurnListener) => Promise<void> = (): Promise<void> => Promise.resolve()): Promise<{ stored: Message | null; statuses: readonly MessageStatus[] }> {
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
-    const reply = new Message("raced-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("raced-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, [], "alice", "Alice");
     await host.messages.insertAsync(reply);
     const active = new ActiveRun(reply.id);
@@ -1034,8 +1034,8 @@ export class ReplyRunTests {
 
   private static async hold(host: CoreHost): Promise<{ reply: Message; active: ActiveRun; listener: ITurnListener; executed: Promise<void> }> {
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
-    const reply = new Message("held-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("held-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, [], "alice", "Alice");
     await host.messages.insertAsync(reply);
     host.adapter.holdUntilAbort = true;
@@ -1081,8 +1081,8 @@ export class ReplyRunTests {
   @TestMethod
   public async logsAWaitingMessageItsSteerableTurnCouldNotSend(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = new Message("steered-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const chat = await host.createChatAsync();
+    const reply = new Message("steered-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, [], "alice", "Alice");
     const sending = Promise.withResolvers<void>();
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path, null,
@@ -1093,14 +1093,14 @@ export class ReplyRunTests {
     await sending.promise.catch(() => undefined);
 
     Assert.isTrue(run.isSteerable);
-    Assert.isTrue(host.log.lines.includes(Resources.formatWaitingMessageNotSent(conversation.id, "Error")));
+    Assert.isTrue(host.log.lines.includes(Resources.formatWaitingMessageNotSent(chat.id, "Error")));
   }
 
   @TestMethod
   public async storesEveryToolCallRecordQueuedBeforeTheReplyEndsAndThenItsEnd(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = new Message("recorded-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const chat = await host.createChatAsync();
+    const reply = new Message("recorded-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, [], "alice", "Alice");
     await host.messages.insertAsync(reply);
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
@@ -1144,13 +1144,13 @@ export class ReplyRunTests {
   @TestMethod
   public async nestsASubAgentsStepsUnderItAndFollowsItAfterTheReplyEndsUntilItEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const agent = (status: SubAgentStatus, id: string | null = "a1"): TurnDetail =>
       new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("t1", "Explore", "Explore", null, status, true).toJson(), id);
     host.adapter.extraDetails = [agent(SubAgentStatus.Running), new TurnDetail(DetailKind.Command, "> ls", null, "c1", "a1"),
       new TurnDetail(DetailKind.Note, "orphan", null, "n1", "unknown"), new TurnDetail(DetailKind.SubAgent, "Broken", { status: "Running" }, "a2"),
       agent(SubAgentStatus.Running, null)];
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]!.id;
     const listener = host.adapter.lastListener!;
@@ -1174,12 +1174,12 @@ export class ReplyRunTests {
   @TestMethod
   public async stopsFollowingASubAgentWhoseReplyIsGone(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("t1", null, "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const listener = host.adapter.lastListener!;
-    await host.conversations.deleteAsync(new ConversationIdParams(conversation.id));
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
     const appended = host.listener.count(EventName.DetailAppended);
 
     await listener.onDetailAsync(new TurnDetail(DetailKind.Command, "> ls", null, "c1", "a1"));
@@ -1191,11 +1191,11 @@ export class ReplyRunTests {
   @TestMethod
   public async asksInAFinishedReplyWhileItsSubAgentsRunAndCancelsWhatStillWaitsOnceTheLastEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const agent = (id: string, status: SubAgentStatus): TurnDetail =>
       new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent(id, "Explore", "Explore", null, status, true).toJson(), id);
     host.adapter.extraDetails = [agent("a1", SubAgentStatus.Running), agent("a2", SubAgentStatus.Running)];
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "hello", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]!.id;
     const listener = host.adapter.lastListener!;
@@ -1228,7 +1228,7 @@ export class ReplyRunTests {
   @TestMethod
   public async keepsAFinishedRepliesApprovalsOpenUntilTheTasksItsTurnStartedEnd(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const agent = (status: SubAgentStatus): TurnDetail =>
       new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("a1", "Explore", "Explore", null, status, true).toJson(), "a1");
     const tasks = [["server"], ["server", "watch"]] as const;
@@ -1242,7 +1242,7 @@ export class ReplyRunTests {
           await host.adapter.lastListener!.onTaskStartedAsync(new TaskStart(task, `npm ${task}`, () => Promise.resolve()));
         await host.adapter.lastListener!.onTaskEndedAsync(new TaskEnd("watch", BackgroundTaskStatus.Completed));
       };
-      const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, `run ${index}`, ReplyRunTests.requested, (await host.providerOfAsync()).id));
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, `run ${index}`, ReplyRunTests.requested, (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
       ids.push(sent.replies[0]!.id);
       const listener = host.adapter.lastListener!;
@@ -1280,7 +1280,7 @@ export class ReplyRunTests {
   @TestMethod
   public async stopsTheSubAgentsOfAReplyWhoseTurnEndedWhileTheyRunWhenThatReplyIsCancelledWithoutListingOneWithNoStopOfItsOwn(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const agent = (status: SubAgentStatus): TurnDetail =>
       new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("a1", "Explore", "Explore", null, status, true).toJson(), "a1");
     const stops: string[] = [];
@@ -1293,13 +1293,13 @@ export class ReplyRunTests {
       await host.adapter.lastListener!.onTaskStartedAsync(new TaskStart("a1", "Explore", stop("a1"), "a1", false));
       await host.adapter.lastListener!.onTaskStartedAsync(new TaskStart("server", "npm run dev", stop("server")));
     };
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]!.id;
     const listener = host.adapter.lastListener!;
     const asked = listener.onApprovalRequested(ReplyRunTests.ask("late"));
     void asked.catch(() => undefined);
-    const listed = (await host.tasks.listAsync(new ConversationIdParams(conversation.id))).map(t => t.command);
+    const listed = (await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => t.command);
 
     const first = host.engine.cancelAsync(new MessageIdParams(id));
     const second = host.engine.cancelAsync(new MessageIdParams(id));
@@ -1311,7 +1311,7 @@ export class ReplyRunTests {
     Assert.areEqual(MessageStatus.Completed, cancelled.status);
     Assert.areEqual("a1", stops.join());
     Assert.areEqual("npm run dev", listed.join());
-    Assert.areEqual("npm run dev", (await host.tasks.listAsync(new ConversationIdParams(conversation.id))).map(t => t.command).join());
+    Assert.areEqual("npm run dev", (await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => t.command).join());
     await Assert.throwsAsync(() => asked, ServiceException);
     Assert.areEqual(0, (await host.approvals.listPendingAsync(id)).length);
     Assert.areEqual(SubAgentStatus.Stopped, ReplyRunTests.subAgentStatus((await host.messages.findAsync(id))!));
@@ -1320,10 +1320,10 @@ export class ReplyRunTests {
   @TestMethod
   public async showsStoppedOnASubAgentWithNoTaskWhenTheReplyWhoseTurnEndedIsCancelledSoTheReplyEnds(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     host.adapter.extraDetails = [new TurnDetail(DetailKind.SubAgent, "Explore",
       new SubAgent("a1", "Explore", "Explore", null, SubAgentStatus.Running, true).toJson(), "a1")];
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]!.id;
     const running = ReplyRunTests.subAgentStatus((await host.messages.findAsync(id))!);
@@ -1339,7 +1339,7 @@ export class ReplyRunTests {
   @TestMethod
   public async keepsAReplyWhoseTurnEndedCancellableWhenItsSubAgentsStopIsRefusedAndTriesThatStopAgain(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const agent = (status: SubAgentStatus): TurnDetail =>
       new TurnDetail(DetailKind.SubAgent, "Explore", new SubAgent("a1", "Explore", "Explore", null, status, true).toJson(), "a1");
     const stops: string[] = [];
@@ -1348,7 +1348,7 @@ export class ReplyRunTests {
       stops.push("a1");
       return stops.length === 1 ? Promise.reject(new Error("still busy")) : Promise.resolve();
     }, "a1"));
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "run", ReplyRunTests.requested, (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const id = sent.replies[0]!.id;
     const listener = host.adapter.lastListener!;
@@ -1390,7 +1390,7 @@ export class ReplyRunTests {
       void asked.catch(() => undefined);
 
       Assert.areEqual(`npm run dev ${BackgroundTaskStatus.Completed}`,
-        (await host.tasks.listAsync(new ConversationIdParams(reply.conversationId))).map(t => `${t.command} ${t.status}`).join());
+        (await host.tasks.listAsync(new ChatIdParams(reply.chatId))).map(t => `${t.command} ${t.status}`).join());
       Assert.areEqual(0, (await host.approvals.listPendingAsync(reply.id)).length);
       await Assert.throwsAsync(() => asked, ServiceException);
     });
@@ -1420,18 +1420,18 @@ export class ReplyRunTests {
 
       Assert.areEqual(1, keptOpen);
       Assert.areEqual("server", stops.join());
-      Assert.areEqual(0, (await host.tasks.listAsync(new ConversationIdParams(reply.conversationId))).length);
+      Assert.areEqual(0, (await host.tasks.listAsync(new ChatIdParams(reply.chatId))).length);
       await Assert.throwsAsync(() => asked, ServiceException);
       Assert.areEqual(0, (await host.approvals.listPendingAsync(reply.id)).length);
     });
   }
 
   private static holdMemberRead(host: CoreHost, left: boolean): { readonly arm: () => void; readonly reached: Promise<void>; readonly release: () => void } {
-    const find = host.conversations.findMemberAsync.bind(host.conversations);
+    const find = host.chats.findMemberAsync.bind(host.chats);
     const reached = Promise.withResolvers<void>();
     const released = Promise.withResolvers<void>();
     let armed = false;
-    host.conversations.findMemberAsync = async (params, transaction) => {
+    host.chats.findMemberAsync = async (params, transaction) => {
       if (!armed)
         return await find(params, transaction);
       armed = false;
@@ -1452,8 +1452,8 @@ export class ReplyRunTests {
   public async takesASteerOnlyWhileItsTurnOffersOneAndLogsASteerThatFails(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
-    const reply = new Message("steered-reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("steered-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, []);
     await host.messages.insertAsync(reply);
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path, null,
@@ -1512,6 +1512,41 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public storesTypedTextMaskedFromItsFirstReportUntilARecordSaysItsFieldIsntSecretAndKeepsItMaskedWhenNoRecordComes(): Promise<void> {
+    return ReplyRunTests.runAsync(async (host, tools, alice) => {
+      const secret = { servedTool: "browser_type", servedInput: { ref: "e9", text: "hunter2" } };
+      const plain = { servedTool: "browser_type", servedInput: { ref: "e3", text: "Ada" } };
+      const unrecorded = { tool: "mcp__teamrun__browser_type", input: { ref: "e5", text: "Grace" }, servedTool: "browser_type",
+        servedInput: { ref: "e5", text: "Grace" } };
+      host.adapter.steps = [
+        new TurnDetail(DetailKind.Note, "Type hunter2", secret, "t1"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_type", { ref: "e9", text: "hunter2" }, { element: { name: "Password", isSecret: true } })),
+        new TurnDetail(DetailKind.Note, "Typed hunter2", { ...secret, status: "completed" }, "t1"),
+        new TurnDetail(DetailKind.Note, "Type Ada", plain, "t2"),
+        () => tools.records[0]?.(new ToolCallRecord("browser_type", { ref: "e3", text: "Ada" }, { element: { name: "Name", isSecret: false } })),
+        new TurnDetail(DetailKind.Note, "Type Grace", unrecorded, "t3")
+      ];
+
+      const reply = await ReplyRunTests.replyAsync(host, alice);
+      const masked = { servedTool: "browser_type", servedInput: { ref: "e9", text: Resources.maskedSecret } };
+
+      Assert.areEqual(JSON.stringify([
+        [`Typed ${Resources.maskedSecret}`, { ...masked, status: "completed", element: { name: "Password", isSecret: true } }],
+        ["Type Ada", { ...plain, element: { name: "Name", isSecret: false } }],
+        [`Type ${Resources.maskedSecret}`, { tool: "mcp__teamrun__browser_type", input: { ref: "e5", text: Resources.maskedSecret }, servedTool: "browser_type",
+          servedInput: { ref: "e5", text: Resources.maskedSecret } }]
+      ]), JSON.stringify(reply.details.filter(t => t.kind === DetailKind.Note).map(t => [t.text, t.payload])));
+      const stored = JSON.stringify((await host.messages.findAsync(reply.id))?.toJson());
+      const published = host.listener.events.filter(t => t.name === EventName.DetailAppended || t.name === EventName.DetailUpdated).map(t => t.payload);
+      Assert.areEqual(JSON.stringify([false, false, false, true]),
+        JSON.stringify([stored.includes("hunter2"), stored.includes("Grace"), JSON.stringify(published).includes("Grace"), stored.includes("Ada")]));
+      const ada = published.map(t => JSON.stringify(t)).filter(t => t.includes("\"e3\""));
+      Assert.isFalse(JSON.stringify(published).includes("hunter2"));
+      Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([ada[0]?.includes("Ada"), ada.at(-1)?.includes("Ada")]));
+    });
+  }
+
+  @TestMethod
   public keepsARecordWhoseStepHasntComeForItAndPairsAStepThatKeptNoInputByItsTool(): Promise<void> {
     return ReplyRunTests.runAsync(async (host, tools, alice) => {
       host.adapter.steps = [
@@ -1548,7 +1583,7 @@ export class ReplyRunTests {
             new PermissionAsk("browser.click", "Click Search", { module: "browser", subject: null, risk: "Low", details: [] }, false, null, null, "request-1"),
             new AbortController().signal);
           await created;
-          const pending = (await host.approvals.listAsync(new ConversationIdParams(tools.openings[0]?.conversationId ?? ""))).find(t => t.status === ApprovalStatus.Pending);
+          const pending = (await host.approvals.listAsync(new ChatIdParams(tools.openings[0]?.chatId ?? ""))).find(t => t.status === ApprovalStatus.Pending);
           await host.engine.decideAsync(new ApprovalDecideParams(pending?.id ?? "", "allowOnce"));
           await asking;
           tools.records[0]?.(record("Search", "request-1"));
@@ -1619,19 +1654,19 @@ export class ReplyRunTests {
     };
     const provider = await host.createProviderAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     for (const [name, variable] of [["search", "SEARCH_KEY"], ["unset", "UNSET_KEY"]] as const) {
       const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition(name, SharedMcpTransport.Stdio, "npx", [], [variable], null, [], null));
       await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
     }
     host.environment["SEARCH_KEY"] = "set";
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice look", null, null, [], [alice.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice look", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
 
     Assert.areEqual("search", host.adapter.requests.map(t => t.sharedServers.map(u => u.name).join(",")).join(";"));
     Assert.areEqual(["search", "unset"].map(t => `${t} ${provider.id} ${host.adapter.requests[0]?.workingDirectory}`).join(";"), asked.join(";"));
-    const reply = (await host.messages.listOutlinesAsync(conversation.id, null)).at(-1);
+    const reply = (await host.messages.listOutlinesAsync(chat.id, null)).at(-1);
     Assert.isDefined(reply);
     const message = await host.messages.findAsync(reply.id);
     Assert.isNotNull(message);
@@ -1649,7 +1684,7 @@ export class ReplyRunTests {
     host.adapter.savedSecretsUnavailable = () => null;
     const provider = await host.createProviderAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const value = "saved-value-7f3c9a1e";
     const references = ["teamrun.mcpSecret0123456789abcdef0123456789abcdef", "teamrun.mcpSecretfedcba9876543210fedcba9876543210"] as const;
     for (const [name, variable, reference] of [["search", "GITHUB_TOKEN", references[0]], ["docs", "DOCS_KEY", references[1]]] as const) {
@@ -1666,7 +1701,7 @@ export class ReplyRunTests {
       }
     };
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice look", null, null, [], [alice.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice look", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
 
     Assert.areEqual(2, host.adapter.requests.length);
@@ -1675,7 +1710,7 @@ export class ReplyRunTests {
       Assert.areEqual(value, request.sharedValues.valueOf("search", "GITHUB_TOKEN"));
       Assert.isFalse(JSON.stringify(request).includes(value));
     }
-    const reply = (await host.messages.listOutlinesAsync(conversation.id, null)).at(-1);
+    const reply = (await host.messages.listOutlinesAsync(chat.id, null)).at(-1);
     Assert.isDefined(reply);
     const message = await host.messages.findAsync(reply.id);
     Assert.isNotNull(message);
@@ -1690,7 +1725,7 @@ export class ReplyRunTests {
     const [work, home] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Home")];
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, work.id, Harness.Provider, null, null));
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, home.id, Harness.Provider, null, null));
-    const [first, second] = [await host.createConversationAsync(), await host.createConversationAsync()];
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
     const failure = (provider: Provider, kind: SharedMcpFailureKind): SharedMcpFailure => new SharedMcpFailure(provider.id, provider.label, "docs", kind);
     let kinds = [SharedMcpFailureKind.SignIn, SharedMcpFailureKind.SignIn];
     host.adapter.afterDetails = async () => {
@@ -1699,11 +1734,11 @@ export class ReplyRunTests {
         for (const kind of kinds)
           await host.adapter.lastListener?.onSharedServerFailedAsync(failure(provider, kind));
     };
-    const notesOfAsync = async (conversationId: string): Promise<string[]> => (await Promise.all((await host.messages.listOutlinesAsync(conversationId, null))
+    const notesOfAsync = async (chatId: string): Promise<string[]> => (await Promise.all((await host.messages.listOutlinesAsync(chatId, null))
       .filter(t => t.author === MessageAuthor.Provider).map(t => host.messages.findAsync(t.id))))
       .map(t => (t?.details ?? []).filter(u => u.kind === DetailKind.Note).map(u => `${u.text}|${JSON.stringify(u.payload)}`).join(";"));
-    const send = async (conversationId: string, teammate: Teammate): Promise<void> => {
-      await host.engine.sendAsync(new MessageSendParams(conversationId, `@${teammate.name} look`, null, null, [], [teammate.id]));
+    const send = async (chatId: string, teammate: Teammate): Promise<void> => {
+      await host.engine.sendAsync(new MessageSendParams(chatId, `@${teammate.name} look`, null, null, [], [teammate.id]));
       await host.engine.waitForIdle();
     };
 
@@ -1735,14 +1770,14 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync("fake", "Gemini");
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
-    const [first, second] = [await host.createConversationAsync(), await host.createConversationAsync()];
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
     const untrusted = new SharedMcpFailure(provider.id, provider.label, "teamrun", SharedMcpFailureKind.Untrusted, "Trust the folder first.");
     host.adapter.afterDetails = () => host.adapter.lastListener?.onSharedServerFailedAsync(untrusted);
-    const notesOfAsync = async (conversationId: string): Promise<string[]> => (await Promise.all((await host.messages.listOutlinesAsync(conversationId, null))
+    const notesOfAsync = async (chatId: string): Promise<string[]> => (await Promise.all((await host.messages.listOutlinesAsync(chatId, null))
       .filter(t => t.author === MessageAuthor.Provider).map(t => host.messages.findAsync(t.id))))
       .map(t => (t?.details ?? []).filter(u => u.kind === DetailKind.Note).map(u => u.text).join(";"));
-    const send = async (conversationId: string): Promise<void> => {
-      await host.engine.sendAsync(new MessageSendParams(conversationId, `@${alice.name} look`, null, null, [], [alice.id]));
+    const send = async (chatId: string): Promise<void> => {
+      await host.engine.sendAsync(new MessageSendParams(chatId, `@${alice.name} look`, null, null, [], [alice.id]));
       await host.engine.waitForIdle();
     };
 
@@ -1766,11 +1801,11 @@ export class ReplyRunTests {
     host.adapter.savedSecretsUnavailable = () => null;
     const provider = await host.createProviderAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const server = await host.sharedServers.createAsync(SharedMcpServerDefinition.gitHub);
     await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice look", null, null, [], [alice.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice look", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([host.adapter.requests[0]?.workingDirectory]), JSON.stringify(host.accounts.directories));
@@ -1784,13 +1819,13 @@ export class ReplyRunTests {
     host.adapter.sharedServerUnavailable = () => null;
     const provider = await host.createProviderAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
     await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
-    const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates,
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
       host.registry, host.events);
 
-    await engine.sendAsync(new MessageSendParams(conversation.id, "@Alice look", null, null, [], [alice.id]));
+    await engine.sendAsync(new MessageSendParams(chat.id, "@Alice look", null, null, [], [alice.id]));
     await engine.waitForIdle();
 
     Assert.areEqual(1, host.adapter.requests.length);
@@ -1800,7 +1835,7 @@ export class ReplyRunTests {
   @TestMethod
   public async listsInChangesAndActivityWhatATurnDidInTheChatsFolderAndNotesACommandRunOutsideIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const folder = chat.folder;
     Assert.isNotNull(folder);
     const outside = parse(folder).root;
@@ -1820,9 +1855,9 @@ export class ReplyRunTests {
     Assert.areEqual(`${reply.id} ${reply.id}`, `${await pageAsync(ReplyPanel.Changes)} ${await pageAsync(ReplyPanel.Activity)}`);
   }
 
-  private static async checkpointRunAsync(host: CoreHost, conversationId: string, id: string, sequence: number, module: ReplyCheckpoints | null,
+  private static async checkpointRunAsync(host: CoreHost, chatId: string, id: string, sequence: number, module: ReplyCheckpoints | null,
     folder: WorkFolder | null): Promise<{ run: ReplyRun; active: ActiveRun }> {
-    const reply = new Message(id, conversationId, sequence, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, [],
+    const reply = new Message(id, chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, [],
       "alice", "Alice");
     await host.messages.insertAsync(reply);
     const active = new ActiveRun(reply.id);
@@ -1855,8 +1890,8 @@ export class ReplyRunTests {
   }
 
   private static async replyAsync(host: CoreHost, alice: Teammate): Promise<Message> {
-    const conversation = await host.createConversationAsync();
-    const result = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice pay", null, null, [], [alice.id]));
+    const chat = await host.createChatAsync();
+    const result = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice pay", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     const reply = await host.messages.findAsync(result.replies[0]?.id ?? "");
     Assert.isDefined(reply);
@@ -1864,8 +1899,8 @@ export class ReplyRunTests {
     return reply;
   }
 
-  private static async paramsAsync(host: CoreHost, conversationId: string, text: string): Promise<MessageSendParams> {
-    return new MessageSendParams(conversationId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+  private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {
+    return new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
   }
 
   private static tool(shape: ProviderShape, id: string, reports: JsonObject = {}): ToolCall {
@@ -1970,8 +2005,8 @@ export class ReplyRunTests {
     return Object.isObject(value) && !Array.isArray(value);
   }
 
-  private static async send(host: CoreHost, conversationId: string): Promise<Message> {
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversationId, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+  private static async send(host: CoreHost, chatId: string): Promise<Message> {
+    const sent = await host.engine.sendAsync(new MessageSendParams(chatId, "Look", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const reply = await host.messages.findAsync(String(sent.replies[0]?.id));
     if (Object.isNullOrUndefined(reply))

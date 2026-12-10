@@ -18,14 +18,14 @@ import { Resources } from "../../resources.js";
 import type { GitHubAccountAsks } from "./github-account-asks.js";
 
 export class ChatAccountConsent implements ISharedMcpAccountConsent {
-  private readonly conversationId: string;
+  private readonly chatId: string;
   private readonly answers: IGitHubAccountAnswers;
   private readonly decider: IPermissionDecider;
   private readonly asks: GitHubAccountAsks;
   private readonly signal: AbortSignal;
 
-  public constructor(conversationId: string, answers: IGitHubAccountAnswers, decider: IPermissionDecider, asks: GitHubAccountAsks, signal: AbortSignal) {
-    this.conversationId = conversationId;
+  public constructor(chatId: string, answers: IGitHubAccountAnswers, decider: IPermissionDecider, asks: GitHubAccountAsks, signal: AbortSignal) {
+    this.chatId = chatId;
     this.answers = answers;
     this.decider = decider;
     this.asks = asks;
@@ -33,11 +33,11 @@ export class ChatAccountConsent implements ISharedMcpAccountConsent {
   }
 
   public async allowsAsync(login: string, origin: string): Promise<boolean> {
-    return await this.asks.joinAsync(this.conversationId, login, () => this.askAsync(login, origin));
+    return await this.asks.joinAsync(this.chatId, login, () => this.askAsync(login, origin));
   }
 
   private async askAsync(login: string, origin: string): Promise<boolean> {
-    const chat = await this.answers.findAsync(this.conversationId);
+    const chat = await this.answers.findAsync(this.chatId);
     if (Object.isNull(chat))
       return false;
     const known = chat.gitHubAccountAnswerOf(login);
@@ -52,7 +52,7 @@ export class ChatAccountConsent implements ISharedMcpAccountConsent {
     if (this.signal.aborted || Object.isNull(answer))
       return false;
     const isAllowed = answer === PermissionAnswer.AllowedAlways;
-    await this.answers.setGitHubAccountAnswerAsync(this.conversationId, login, isAllowed);
+    await this.answers.setGitHubAccountAnswerAsync(this.chatId, login, isAllowed);
     return isAllowed;
   }
 }

@@ -19,9 +19,9 @@ export class ChatAccountConsentTests {
   @TestMethod
   public async asksOnceNamingTheAccountAndOriginAndRemembersAnAllowInTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const run = new FakePermissionRun(PermissionAnswer.AllowedAlways);
-    const consent = new ChatAccountConsent(chat.id, host.conversations, run, new GitHubAccountAsks(), new AbortController().signal);
+    const consent = new ChatAccountConsent(chat.id, host.chats, run, new GitHubAccountAsks(), new AbortController().signal);
 
     Assert.isTrue(await consent.allowsAsync("octo", "github.com/noldova-com/private"));
     Assert.isTrue(await consent.allowsAsync("octo", "github.com/noldova-com/private"));
@@ -37,7 +37,7 @@ export class ChatAccountConsentTests {
     Assert.areEqual("github.com/noldova-com/private", payload.subject);
     Assert.areEqual(`${Resources.gitHubAccountLabel}=octo ${Resources.gitHubOriginLabel}=github.com/noldova-com/private`,
       payload.details.map(t => `${t.label}=${t.value}`).join(" "));
-    const saved = await host.conversations.findAsync(chat.id);
+    const saved = await host.chats.findAsync(chat.id);
     Assert.isNotNull(saved);
     Assert.areEqual(true, saved.gitHubAccountAnswerOf("octo"));
     Assert.areEqual(chat.updatedAt, saved.updatedAt);
@@ -46,15 +46,15 @@ export class ChatAccountConsentTests {
   @TestMethod
   public async remembersAnyOtherAnswerAsARefusal(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const run = new FakePermissionRun(PermissionAnswer.Denied);
-    const consent = new ChatAccountConsent(chat.id, host.conversations, run, new GitHubAccountAsks(), new AbortController().signal);
+    const consent = new ChatAccountConsent(chat.id, host.chats, run, new GitHubAccountAsks(), new AbortController().signal);
 
     Assert.isFalse(await consent.allowsAsync("octo", "github.com/noldova-com/private"));
     Assert.isFalse(await consent.allowsAsync("octo", "github.com/noldova-com/private"));
 
     Assert.areEqual(1, run.asks.length);
-    const saved = await host.conversations.findAsync(chat.id);
+    const saved = await host.chats.findAsync(chat.id);
     Assert.isNotNull(saved);
     Assert.areEqual(false, saved.gitHubAccountAnswerOf("octo"));
   }
@@ -62,15 +62,15 @@ export class ChatAccountConsentTests {
   @TestMethod
   public async refusesWithoutRememberingWhenTheReplyIsStoppedWhileAsking(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const abort = new AbortController();
     const run = new FakePermissionRun(PermissionAnswer.AllowedAlways, abort);
-    const consent = new ChatAccountConsent(chat.id, host.conversations, run, new GitHubAccountAsks(), abort.signal);
+    const consent = new ChatAccountConsent(chat.id, host.chats, run, new GitHubAccountAsks(), abort.signal);
 
     Assert.isFalse(await consent.allowsAsync("octo", "github.com/noldova-com/private"));
 
     Assert.areEqual(1, run.asks.length);
-    const saved = await host.conversations.findAsync(chat.id);
+    const saved = await host.chats.findAsync(chat.id);
     Assert.isNotNull(saved);
     Assert.isNull(saved.gitHubAccountAnswerOf("octo"));
   }
@@ -78,14 +78,14 @@ export class ChatAccountConsentTests {
   @TestMethod
   public async refusesWithoutRememberingWhenTheQuestionFailsBeforeThePersonDecides(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const run = new FakePermissionRun(null);
-    const consent = new ChatAccountConsent(chat.id, host.conversations, run, new GitHubAccountAsks(), new AbortController().signal);
+    const consent = new ChatAccountConsent(chat.id, host.chats, run, new GitHubAccountAsks(), new AbortController().signal);
 
     const first = await consent.allowsAsync("octo", "github.com/noldova-com/private");
     const second = await consent.allowsAsync("octo", "github.com/noldova-com/private");
 
-    const saved = await host.conversations.findAsync(chat.id);
+    const saved = await host.chats.findAsync(chat.id);
     Assert.isNotNull(saved);
     Assert.areEqual(JSON.stringify([false, false, 2]), JSON.stringify([first, second, run.asks.length]));
     Assert.isNull(saved.gitHubAccountAnswerOf("octo"));
@@ -94,11 +94,11 @@ export class ChatAccountConsentTests {
   @TestMethod
   public async asksOnceForTurnsOfAChatThatNeedTheSameAccountAtOnceAndGivesEachTheAnswer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const [chat, other] = [await host.createConversationAsync(), await host.createConversationAsync()];
+    const [chat, other] = [await host.createChatAsync(), await host.createChatAsync()];
     const asks = new GitHubAccountAsks();
     const run = new FakePermissionRun(PermissionAnswer.AllowedAlways);
     run.hold();
-    const consentOf = (id: string): ChatAccountConsent => new ChatAccountConsent(id, host.conversations, run, asks, new AbortController().signal);
+    const consentOf = (id: string): ChatAccountConsent => new ChatAccountConsent(id, host.chats, run, asks, new AbortController().signal);
 
     const origin = "github.com/noldova-com/private";
     const asking = [consentOf(chat.id).allowsAsync("octo", origin), consentOf(chat.id).allowsAsync("octo", origin),
@@ -118,7 +118,7 @@ export class ChatAccountConsentTests {
   public async refusesWithoutAskingForAChatThatIsGone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const run = new FakePermissionRun(PermissionAnswer.AllowedAlways);
-    const consent = new ChatAccountConsent("gone", host.conversations, run, new GitHubAccountAsks(), new AbortController().signal);
+    const consent = new ChatAccountConsent("gone", host.chats, run, new GitHubAccountAsks(), new AbortController().signal);
 
     Assert.isFalse(await consent.allowsAsync("octo", "github.com/noldova-com/private"));
 

@@ -760,9 +760,11 @@ describe("TeammateDialogComponent", () => {
 
     expect([select("effort").disabled(), select("speed").disabled(), select("context-window").disabled(), titles("effort"), titles("speed"), titles("context-window")])
       .toEqual([true, true, true, [Resources.modelDefaultEffort], [Resources.modelDefaultSpeed], [Resources.defaultContextWindow]]);
-    expect([described("effort"), described("speed"), described("context-window")]).toEqual([["Codex can't change effort: its models each have one fixed setting."],
+    expect([described("effort"), described("speed"), described("context-window")])
+      .toEqual([["Codex can't change effort: its models each have one fixed setting."],
       ["Codex can't change speed: TeamRun doesn't support this for it yet."], ["Codex can't change the context window: its model fixes the context size."]]);
-    expect([...element().querySelectorAll(".nol-teamrun-refusal")].map(t => t.textContent?.trim())).toEqual(["Codex can't change effort: its models each have one fixed setting.",
+    expect([...element().querySelectorAll(".nol-teamrun-refusal")].map(t => t.textContent?.trim()))
+      .toEqual(["Codex can't change effort: its models each have one fixed setting.",
       "Codex can't change speed: TeamRun doesn't support this for it yet.", "Codex can't change the context window: its model fixes the context size."]);
   });
 
@@ -892,7 +894,8 @@ describe("TeammateDialogComponent", () => {
     await create(new TeammateFixture(SampleData.createContext()).alice, withRefusedModes);
     const reasons = "Codex can't use a read-only mode: its guide lists read-only mode as missing. Codex can't use an unrestricted mode: TeamRun doesn't support this for it yet.";
 
-    expect([titles("mode"), optionsOf("mode").map(t => t.isDisabled), select("mode").value()]).toEqual([["Default", "Read-only", "Unrestricted"], [false, true, true], "auto"]);
+    expect([titles("mode"), optionsOf("mode").map(t => t.isDisabled), select("mode").value()])
+      .toEqual([["Default", "Read-only", "Unrestricted"], [false, true, true], "auto"]);
     expect([modeRefusal()?.textContent?.trim(), select("mode").describedBy()]).toEqual([reasons, "nol-teamrun-mode-hint nol-teamrun-mode-refusal"]);
   });
 
@@ -978,7 +981,8 @@ describe("TeammateDialogComponent", () => {
   it("offers a saved mode the provider no longer lists as not in the catalog, with no description", async () => {
     await create(new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, "gone"), withModes);
 
-    expect([titles("mode")[0], select("mode").value(), modeHint(), select("mode").describedBy()]).toEqual([Resources.formatUnlisted("gone"), "gone", null, null]);
+    expect([titles("mode")[0], select("mode").value(), modeHint(), select("mode").describedBy()])
+      .toEqual([Resources.formatUnlisted("gone"), "gone", null, null]);
   });
 
   it("asks a disabled provider for no models, and keeps the teammate's saved model", async () => {
@@ -1007,7 +1011,8 @@ describe("TeammateDialogComponent", () => {
     await create(null, t => t.answer(MethodName.ProviderList, () => [provider("o1", "Aaron", "other"), provider("w1", "Work"), provider("d1", "Desk"), provider("c1", "Claude Code")]
       .map(t => t.toJson())));
 
-    expect(titles("provider")).toEqual([...["Claude Code", "Desk", "Work"].map(t => Resources.formatProviderChoice("Claude Code", t)), Resources.formatProviderChoice("other", "Aaron")]
+    expect(titles("provider"))
+      .toEqual([...["Claude Code", "Desk", "Work"].map(t => Resources.formatProviderChoice("Claude Code", t)), Resources.formatProviderChoice("other", "Aaron")]
       .map(t => Resources.formatLocalProvider(t)));
     expect(select("provider").value()).toBe("c1");
   });
@@ -1142,7 +1147,8 @@ describe("TeammateDialogComponent", () => {
     const fits = !save().disabled;
     await type(".nol-teamrun-teammate-name", `${"कि".repeat(50)}क`);
 
-    expect([fits, save().disabled, field("#nol-teamrun-teammate-name-hint").textContent?.includes("accent or vowel sign counting as one")]).toEqual([true, true, true]);
+    expect([fits, save().disabled, field("#nol-teamrun-teammate-name-hint").textContent?.includes("accent or vowel sign counting as one")])
+      .toEqual([true, true, true]);
   });
 
   it("renames a teammate to a name with marks, such as a Thai name", async () => {
@@ -1665,7 +1671,8 @@ describe("TeammateDialogComponent", () => {
     expect([select("effort").value(), titles("effort"), optionsOf("effort").map(t => t.tag)])
       .toEqual(["xhigh", [Resources.formatUnlisted("Extra high"), "Low", "High"], [null, null, Resources.recommendedEffortTag]]);
     await choose("model", "gpt-5-mini");
-    expect([select("effort").value(), titles("effort"), optionsOf("effort").map(t => t.tag)]).toEqual(["low", ["Low", "Medium"], [null, Resources.recommendedEffortTag]]);
+    expect([select("effort").value(), titles("effort"), optionsOf("effort").map(t => t.tag)])
+      .toEqual(["low", ["Low", "Medium"], [null, Resources.recommendedEffortTag]]);
     await submit();
     expect(stored().effort).toBeNull();
   });
@@ -1839,7 +1846,8 @@ describe("TeammateDialogComponent", () => {
       await click(".nol-teamrun-usage-hand-off-remove", 1);
       expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-usage-hand-off-up")?.disabled).toBe(true);
       expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-usage-hand-off-down")?.disabled).toBe(true);
-      expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-usage-hand-off-remove")?.getAttribute("aria-label")).toBe(Resources.formatRemove("Offline"));
+      expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-usage-hand-off-remove")?.getAttribute("aria-label"))
+        .toBe(Resources.formatRemove("Offline"));
       await submit();
 
       expect(TeammateUpdateParams.fromJson(context.parametersOf(MethodName.TeammateUpdate)).usageHandOffs).toEqual(["offline"]);
@@ -2067,7 +2075,8 @@ describe("TeammateDialogComponent", () => {
       const [heading, add] = [field(".nol-teamrun-usage-hand-offs-heading"), field(".nol-teamrun-add-usage-hand-off")];
       const dimmed = forcedColors === "active" ? 1 : 0.5;
 
-      expect([shown(heading), shown(add.querySelector(":scope > .nol-button-face, :scope > .nol-icon-button-face") ?? add), forcedColors !== "active" || getComputedStyle(heading).color === getComputedStyle(add).color]).toEqual([dimmed, dimmed, true]);
+      expect([shown(heading), shown(add.querySelector(":scope > .nol-button-face, :scope > .nol-icon-button-face") ?? add), forcedColors !== "active" || getComputedStyle(heading).color === getComputedStyle(add).color])
+        .toEqual([dimmed, dimmed, true]);
     });
 
     it("splits Hand off to's table like Sustain's: the model column 7.5rem wide with its lines wrapping, the position column narrow and the teammate column the rest", async () => {

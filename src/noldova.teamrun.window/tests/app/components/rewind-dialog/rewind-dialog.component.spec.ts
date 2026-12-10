@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
-import { AbilityCell, ChatRewindScope, ConversationListParams, ConversationRewindParams, ConversationRewindResult, DetailKind, Message, MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind,
+import { AbilityCell, ChatRewindScope, ChatListParams, ChatRewindParams, ChatRewindResult, DetailKind, Message, MessageAuthor, MessageStatus, MethodName, ObservedSettings, Provenance, ProviderAbility, ProviderKind,
   RequestedSettings } from "@noldova/teamrun.protocol";
 import { AnnouncementPoliteness, Announcer, DialogService, DialogTokens, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -54,7 +54,7 @@ describe("RewindDialogComponent", () => {
     await settle();
   };
   const ids = (): readonly string[] => store.history()?.held.map(t => t.id) ?? [];
-  const rewound = (): ConversationRewindResult => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], 2, true);
+  const rewound = (): ChatRewindResult => new ChatRewindResult(SampleData.conversation, ["m1", "m2"], 2, true);
   const kinds: readonly ProviderKind[] = [new ProviderKind("copilot", "GitHub Copilot", true), new ProviderKind("antigravity", "Antigravity", true),
     new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null, SampleData.abilities()),
     new ProviderKind("cursor", "Cursor", true, false, null, null, false, null, false, null, false, null,
@@ -114,7 +114,7 @@ describe("RewindDialogComponent", () => {
 
     await submit();
 
-    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ChatRewindParams("c1", "m1", true).toJson());
     expect(ids()).toEqual([]);
     expect([closes, draftsAtClose, store.rewoundDraft()?.conversationId]).toEqual([1, [null], "c1"]);
   });
@@ -145,7 +145,8 @@ describe("RewindDialogComponent", () => {
   it("gives the fork row's reason when the reply the rewind keeps is from a provider whose table says it can't fork", async () => {
     await create(showing([reply(1, "cursor"), asked(2)]), true, asked(2));
 
-    expect(text()).toBe(`${Resources.rewindRemovedText} Cursor can't rewind within its session: it offers no fork. The next reply starts a fresh one that is told what was said before.`);
+    expect(text())
+      .toBe(`${Resources.rewindRemovedText} Cursor can't rewind within its session: it offers no fork. The next reply starts a fresh one that is told what was said before.`);
   });
 
   it.each([
@@ -164,8 +165,8 @@ describe("RewindDialogComponent", () => {
     await create(wholeFolder);
     await Wait.until(() => expect(note()?.textContent?.trim()).toBe(reason));
 
-    const params = ConversationRewindParams.fromJson(context.parametersOf(MethodName.ChatRewindScope));
-    expect(`${params.conversationId} ${params.messageId} ${params.restoreFiles}`).toBe(`${SampleData.conversation.id} ${SampleData.userMessage.id} true`);
+    const params = ChatRewindParams.fromJson(context.parametersOf(MethodName.ChatRewindScope));
+    expect(`${params.chatId} ${params.messageId} ${params.restoreFiles}`).toBe(`${SampleData.conversation.id} ${SampleData.userMessage.id} true`);
     expect(note()?.classList.contains("nol-field-message-warning")).toBe(true);
 
     box().click();
@@ -237,7 +238,7 @@ describe("RewindDialogComponent", () => {
 
     await submit();
 
-    expect(ConversationRewindParams.fromJson(context.parametersOf(MethodName.ChatRewind)).restoreFiles).toBe(false);
+    expect(ChatRewindParams.fromJson(context.parametersOf(MethodName.ChatRewind)).restoreFiles).toBe(false);
     expect(closes).toBe(1);
   });
 
@@ -256,7 +257,7 @@ describe("RewindDialogComponent", () => {
   it("says the kept reply's provider can't fork for the chat on screen while an opened project sets it aside and no chat is selected", async () => {
     await create(t => {
       showing([reply(1, "copilot"), asked(2)])(t);
-      t.answer(MethodName.ChatList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
+      t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.project.id ? [SampleData.conversation.toJson()] : [])
         .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
     }, false, asked(2));
     store.showConversation(SampleData.conversation.id);
@@ -276,7 +277,7 @@ describe("RewindDialogComponent", () => {
 
     await submit();
 
-    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ConversationRewindParams("c2", "m9", true).toJson());
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ChatRewindParams("c2", "m9", true).toJson());
     expect(closes).toBe(1);
   });
 

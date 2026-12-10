@@ -7,9 +7,9 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Conversation } from "@noldova/teamrun.protocol";
+import type { Chat } from "@noldova/teamrun.protocol";
 
 export interface IGitHubAccountAnswers {
-  findAsync(conversationId: string, transaction?: SqlTransaction): Promise<Conversation | null>;
-  setGitHubAccountAnswerAsync(conversationId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Conversation>;
+  findAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat | null>;
+  setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
 }

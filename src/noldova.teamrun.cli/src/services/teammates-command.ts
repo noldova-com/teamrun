@@ -9,10 +9,10 @@
 import type { JsonObject } from "@noldova/context.json";
 import { CliCommandResult } from "@noldova/desktop.cli";
 import {
-  Conversation,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationMember,
+  Chat,
+  ChatIdParams,
+  ChatListParams,
+  ChatMember,
   Message,
   MethodName,
   Organization,
@@ -37,7 +37,8 @@ export class TeammatesCommand extends TeamRunCommand {
     super(client);
   }
 
-  protected async runAsync(_values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
+  protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
+    const caller = values.readOptionalText(Resources.callerValue);
     const teammates = await this.client.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
     const providers = await this.client.listAsync(MethodName.ProviderList, null, signal, t => Provider.fromJson(t));
     const catalogs = new Map<string, ProviderModelList | null>();
@@ -46,15 +47,16 @@ export class TeammatesCommand extends TeamRunCommand {
     const chats: TeammateChat[] = [];
     const projects = await this.client.listAsync(MethodName.ProjectList, null, signal, t => ProjectListing.fromJson(t).project);
     for (const projectId of [...projects.map(t => t.id), null])
-      for (const chat of await this.client.listAsync(MethodName.ChatList, new ConversationListParams(projectId).toJson(), signal, t => Conversation.fromJson(t))) {
-        const members = await this.client.listAsync(MethodName.ChatListMembers, new ConversationIdParams(chat.id).toJson(), signal,
-          t => ConversationMember.fromJson(t));
+      for (const chat of await this.client.listAsync(MethodName.ChatList, new ChatListParams(projectId).toJson(), signal, t => Chat.fromJson(t))) {
+        const members = await this.client.listAsync(MethodName.ChatListMembers, new ChatIdParams(chat.id).toJson(), signal,
+          t => ChatMember.fromJson(t));
         chats.push(new TeammateChat(chat, members.map(t => t.teammateId)));
       }
     const open = await this.client.listAsync(MethodName.MessageListOpen, null, signal, t => Message.fromJson(t));
     const usage = await this.client.listAsync(MethodName.TeammateUsageList, null, signal, t => TeammateUsage.fromJson(t));
     const plans = await this.client.listAsync(MethodName.PlanUsageList, null, signal, t => PlanUsage.fromJson(t));
-    const organizations = await this.client.listAsync(MethodName.OrganizationList, null, signal, t => Organization.fromJson(t));
+    const listed = await this.client.listAsync(MethodName.OrganizationList, null, signal, t => Organization.fromJson(t));
+    const organizations = Object.isNull(caller) ? listed : listed.filter(t => t.placements.some(u => u.teammateId === caller));
     const rows: JsonObject[] = [];
     const lines: string[] = [];
     for (const teammate of teammates) {
@@ -85,7 +87,7 @@ export class TeammatesCommand extends TeamRunCommand {
         [Resources.chatsField]: joined.map(t => ({ [Resources.idField]: t.id, [Resources.titleField]: t.title })),
         [Resources.answeringField]: answering,
         [Resources.usageField]: used.map(t => TeammatesCommand.reported({
-          [Resources.chatIdField]: t.conversationId, [Resources.inputTokensField]: t.usage.inputTokens, [Resources.outputTokensField]: t.usage.outputTokens,
+          [Resources.chatIdField]: t.chatId, [Resources.inputTokensField]: t.usage.inputTokens, [Resources.outputTokensField]: t.usage.outputTokens,
           [Resources.costUsdField]: t.usage.costUsd, [Resources.contextTokensField]: t.usage.context?.usedTokens,
           [Resources.contextWindowField]: t.usage.context?.windowTokens
         })),
@@ -105,7 +107,7 @@ export class TeammatesCommand extends TeamRunCommand {
       if (!Object.isNull(window))
         lines.push(window);
       for (const reply of used) {
-        const line = Resources.formatTeammateUsage(joined.find(t => t.id === reply.conversationId)?.title ?? null, reply);
+        const line = Resources.formatTeammateUsage(joined.find(t => t.id === reply.chatId)?.title ?? null, reply);
         if (!Object.isNull(line))
           lines.push(line);
       }

@@ -117,6 +117,7 @@ export class Resources {
   public static readonly gitHubAccountLabel: string = "Account";
   public static readonly gitHubOriginLabel: string = "Repository";
   public static readonly sendStartsLabel: string = "Starts";
+  public static readonly sendFolderLabel: string = "Folder";
   public static readonly sendMessageLabel: string = "Message";
   public static readonly sendStartsSeparator: string = ", ";
   public static readonly sendDefaultTeammate: string = "The chat's default teammate";
@@ -146,22 +147,22 @@ export class Resources {
     + "so end with what it asked for. You address no teammate and start no sub-agent of your own.";
   public static readonly teammatesMigrationId: string = "20260915120000_Teammates";
   public static readonly teammatesTable: string = "teammates";
-  public static readonly conversationTeammatesTable: string = "chatTeammates";
-  public static readonly legacyConversationTeammatesTable: string = "conversationTeammates";
+  public static readonly chatTeammatesTable: string = "chatTeammates";
+  public static readonly legacyChatTeammatesTable: string = "conversationTeammates";
   public static readonly selectTeammates: string = "SELECT json FROM teammates ORDER BY createdAt, rowid";
   public static readonly selectTeammateById: string = "SELECT json FROM teammates WHERE id = ?";
   public static readonly selectTeammateByName: string = "SELECT json FROM teammates WHERE name = ?";
   public static readonly insertTeammate: string = "INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateTeammate: string = "UPDATE teammates SET name = ?, json = ?, updatedAt = ? WHERE id = ?";
   public static readonly deleteTeammate: string = "DELETE FROM teammates WHERE id = ?";
-  public static readonly selectMembersByConversation: string = "SELECT json FROM chatTeammates WHERE chatId = ? ORDER BY joinedAt, rowid";
+  public static readonly selectMembersByChat: string = "SELECT json FROM chatTeammates WHERE chatId = ? ORDER BY joinedAt, rowid";
   public static readonly selectMembersByTeammate: string = "SELECT json FROM chatTeammates WHERE teammateId = ? ORDER BY joinedAt, rowid";
   public static readonly selectMember: string = "SELECT json FROM chatTeammates WHERE chatId = ? AND teammateId = ?";
   public static readonly selectMembersWithSessionsByProvider: string =
     "SELECT m.json FROM chatTeammates m JOIN teammates t ON t.id = m.teammateId "
     + "WHERE COALESCE(json_extract(m.json, '$.sessionProviderId'), json_extract(t.json, '$.providerId')) = ? "
     + "AND json_extract(m.json, '$.nativeSessionId') IS NOT NULL ORDER BY m.joinedAt, m.rowid";
-  public static readonly selectConversationsWithForkByProvider: string =
+  public static readonly selectChatsWithForkByProvider: string =
     "SELECT id AS chatId FROM chats WHERE json_extract(json, '$.forkedSession.providerId') = ?";
   public static readonly forgetProviderSessions: string =
     "UPDATE providers SET forgottenSessions = (SELECT json_group_array(sessionId) FROM ("
@@ -224,6 +225,14 @@ export class Resources {
   public static readonly insertAcpAgent: string = "INSERT INTO acpAgents (kind, name, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateAcpAgent: string = "UPDATE acpAgents SET json = ?, updatedAt = ? WHERE kind = ?";
   public static readonly deleteAcpAgent: string = "DELETE FROM acpAgents WHERE kind = ?";
+  public static readonly apiKeysMigrationId: string = "20261210090000_ApiKeys";
+  public static readonly apiKeysTable: string = "apiKeys";
+  public static readonly selectApiKeys: string = "SELECT id, json, reference FROM apiKeys ORDER BY createdAt, id";
+  public static readonly insertApiKey: string = "INSERT INTO apiKeys (id, json, reference, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
+  public static readonly updateApiKey: string = "UPDATE apiKeys SET json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly deleteApiKey: string = "DELETE FROM apiKeys WHERE id = ?";
+  public static readonly referenceColumn: string = "reference";
+  public static readonly apiKeyReferenceTaken: string = "That saved value already belongs to another API key.";
   public static readonly sharedMcpServersTable: string = "sharedMcpServers";
   public static readonly selectSharedMcpServers: string = "SELECT json FROM sharedMcpServers ORDER BY name";
   public static readonly selectSharedMcpServerById: string = "SELECT json FROM sharedMcpServers WHERE id = ?";
@@ -365,6 +374,11 @@ export class Resources {
   public static readonly idParameterName: string = "id";
   public static readonly appParameterName: string = "app";
   public static readonly nameParameterName: string = "name";
+  public static readonly maskedSecret: string = "••••••••";
+  public static readonly browserTypeTool: string = "browser_type";
+  public static readonly browserElementField: string = "element";
+  public static readonly browserIsSecretField: string = "isSecret";
+  public static readonly browserTextField: string = "text";
   public static readonly reasonParameterName: string = "reason";
   public static readonly shortParameterName: string = "short";
   public static readonly iconParameterName: string = "icon";
@@ -404,11 +418,11 @@ export class Resources {
   public static readonly databaseFileName: string = "teamrun.db";
   public static readonly profileDirectoryMode: number = 0o700;
   public static readonly initialMigrationId: string = "20260908120000_Initial";
-  public static readonly defaultConversationTitle: string = "New chat";
+  public static readonly defaultChatTitle: string = "New chat";
 
   public static readonly projectsTable: string = "projects";
-  public static readonly conversationsTable: string = "chats";
-  public static readonly legacyConversationsTable: string = "conversations";
+  public static readonly chatsTable: string = "chats";
+  public static readonly legacyChatsTable: string = "conversations";
   public static readonly messagesTable: string = "messages";
   public static readonly approvalsTable: string = "approvals";
   public static readonly selectAllPendingApprovals: string = `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Pending}' AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid`;
@@ -427,11 +441,11 @@ export class Resources {
   public static readonly reasonColumn: string = "reason";
   public static readonly projectlessConversationsMigrationId: string = "20261024190000_ProjectlessConversations";
   public static readonly deferForeignKeys: string = "PRAGMA defer_foreign_keys = ON";
-  public static readonly copyConversations: string = "CREATE TABLE conversationsCopy AS SELECT id, projectId, json, createdAt, updatedAt FROM conversations";
-  public static readonly dropConversations: string = "DROP TABLE conversations";
-  public static readonly restoreConversations: string =
+  public static readonly copyChats: string = "CREATE TABLE conversationsCopy AS SELECT id, projectId, json, createdAt, updatedAt FROM conversations";
+  public static readonly dropChats: string = "DROP TABLE conversations";
+  public static readonly restoreChats: string =
     "INSERT INTO conversations (id, projectId, json, createdAt, updatedAt) SELECT id, projectId, json, createdAt, updatedAt FROM conversationsCopy";
-  public static readonly dropConversationsCopy: string = "DROP TABLE conversationsCopy";
+  public static readonly dropChatsCopy: string = "DROP TABLE conversationsCopy";
   public static readonly chatTitlesMigrationId: string = "20261025200000_ChatTitles";
   public static readonly renameDefaultChatTitles: string = "UPDATE conversations SET json = json_set(json, '$.title', 'New chat') "
     + "WHERE json_extract(json, '$.title') = 'New conversation'";
@@ -473,10 +487,10 @@ export class Resources {
   public static readonly renamedProviderFields: readonly RenamedJsonField[] = [
     new RenamedJsonField(Resources.providersTable, ChangeEntity.Provider, "$.provider", "$.kind"),
     new RenamedJsonField(Resources.teammatesTable, ChangeEntity.Teammate, "$.providerAccountId", "$.providerId"),
-    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.responder.providerAccountId", "$.responder.providerId"),
-    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.responder.requested.provider", "$.responder.requested.kind"),
-    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.forkedSession.provider", "$.forkedSession.kind"),
-    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.forkedSession.providerAccountId", "$.forkedSession.providerId"),
+    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.responder.providerAccountId", "$.responder.providerId"),
+    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.responder.requested.provider", "$.responder.requested.kind"),
+    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.forkedSession.provider", "$.forkedSession.kind"),
+    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.forkedSession.providerAccountId", "$.forkedSession.providerId"),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.provenance.providerAccountId", "$.provenance.providerId"),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.provenance.requested.provider", "$.provenance.requested.kind"),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.provenance.observed.provider", "$.provenance.observed.kind"),
@@ -486,7 +500,7 @@ export class Resources {
   public static readonly renamedChatFields: readonly RenamedJsonField[] = [
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, Resources.legacyChatIdPath, Resources.chatIdPath),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.sender.conversationId", "$.sender.chatId"),
-    new RenamedJsonField(Resources.conversationTeammatesTable, ChangeEntity.ChatMember, Resources.legacyChatIdPath, Resources.chatIdPath)
+    new RenamedJsonField(Resources.chatTeammatesTable, ChangeEntity.ChatMember, Resources.legacyChatIdPath, Resources.chatIdPath)
   ];
   public static readonly chatIdRowTables: readonly string[] = [Resources.draftsTable, Resources.readingPositionsTable];
   public static readonly chatLayoutNamesMigrationId: string = "20261025230000_ChatLayoutNames";
@@ -712,7 +726,7 @@ export class Resources {
     new RenamedJsonField(Resources.preferencesTable, ChangeEntity.Preference, "$.conversationOrder", "$.chatOrder", Resources.projectsLayoutPreference)
   ];
 
-  public static readonly conversationIdColumn: string = "chatId";
+  public static readonly chatIdColumn: string = "chatId";
   public static readonly countColumn: string = "count";
   public static readonly folderColumn: string = "folder";
   public static readonly endedAtColumn: string = "endedAt";
@@ -742,25 +756,25 @@ export class Resources {
   public static readonly selectProjectByRootPath: string = "SELECT json FROM projects WHERE rootPath = ?";
   public static readonly selectProjects: string = "SELECT json FROM projects ORDER BY createdAt, rowid";
 
-  public static readonly deleteConversation: string = "DELETE FROM chats WHERE id = ?";
-  public static readonly insertConversation: string = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
-  public static readonly selectConversationById: string = "SELECT json FROM chats WHERE id = ?";
+  public static readonly deleteChat: string = "DELETE FROM chats WHERE id = ?";
+  public static readonly insertChat: string = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
+  public static readonly selectChatById: string = "SELECT json FROM chats WHERE id = ?";
   public static readonly selectOrganizationChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ?";
   public static readonly selectPlacedChats: string = "SELECT json FROM chats WHERE json_extract(json, '$.place.organizationId') = ? ORDER BY createdAt, rowid";
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";
-  public static readonly selectConversationsByProject: string = "SELECT json FROM chats WHERE projectId IS ? ORDER BY createdAt, rowid";
-  public static readonly selectRecentConversations: string = "SELECT chats.json FROM chats "
+  public static readonly selectChatsByProject: string = "SELECT json FROM chats WHERE projectId IS ? ORDER BY createdAt, rowid";
+  public static readonly selectRecentChats: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
-  public static readonly selectProviderlessConversations: string =
+  public static readonly selectProviderlessChats: string =
     "SELECT json, json_extract(json, '$.responder.requested') AS requested FROM chats WHERE json_extract(json, '$.responder.requested') IS NOT NULL "
     + "AND json_extract(json, '$.responder.providerId') IS NULL "
     + "ORDER BY createdAt, rowid";
-  public static readonly selectConversationsWithoutMessagesByProject: string =
+  public static readonly selectChatsWithoutMessagesByProject: string =
     "SELECT json FROM chats c WHERE projectId IS ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chatId = c.id) ORDER BY createdAt, rowid";
-  public static readonly updateConversation: string = "UPDATE chats SET json = ?, updatedAt = ? WHERE id = ?";
-  public static readonly updateConversationProject: string = "UPDATE chats SET projectId = ?, json = ?, updatedAt = ? WHERE id = ?";
-  public static readonly selectConversationsByTitle: string =
+  public static readonly updateChat: string = "UPDATE chats SET json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly updateChatProject: string = "UPDATE chats SET projectId = ?, json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly selectChatsByTitle: string =
     "SELECT json FROM chats WHERE lower(json_extract(json, '$.title')) LIKE ? ESCAPE '\\' ORDER BY updatedAt DESC";
   public static readonly selectMessagesByText: string =
     `SELECT m.json FROM messages m, json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}' `
@@ -776,14 +790,14 @@ export class Resources {
   public static readonly snippetLead: number = 40;
   public static readonly snippetLength: number = 120;
 
-  public static readonly deleteMessagesByConversation: string = "DELETE FROM messages WHERE chatId = ?";
+  public static readonly deleteMessagesByChat: string = "DELETE FROM messages WHERE chatId = ?";
   public static readonly deleteMessagesFromSequence: string = "DELETE FROM messages WHERE chatId = ? AND sequence >= ?";
   public static readonly selectApprovalsFromSequence: string =
     "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND m.sequence >= ? ORDER BY a.id";
   public static readonly deleteApprovalsFromSequence: string =
     "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
-  public static readonly selectLastSequenceByConversation: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
+  public static readonly selectLastSequenceByChat: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
   public static readonly selectMessageDetailsBefore: string = "SELECT json_set(m.json, '$.details', "
     + "json((SELECT json_group_array(json(value) ORDER BY key) FROM "
@@ -796,14 +810,17 @@ export class Resources {
   public static readonly selectMessageCut: string = "SELECT value AS text FROM (SELECT json_extract(json, ?) AS value, json_type(json, ?) AS type, "
     + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND type IN ('array', 'object')";
   public static readonly lengthColumn: string = "length";
-  public static readonly selectMessagesByConversation: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
-  public static readonly selectMessageOutlinesByConversation: string =
+  public static readonly selectMessagesByChat: string = "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
+  public static readonly selectMessageOutlinesByChat: string =
     "SELECT json_set(json, '$.details', json('[]')) AS json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence";
-  public static readonly selectNewestMessagesByConversation: string = "SELECT json FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT ?";
+  public static readonly selectNewestMessagesByChat: string = "SELECT json FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT ?";
   public static readonly selectMessagesBeforeSequence: string =
     "SELECT json FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
   public static readonly selectMessagesAfterSequenceLimited: string =
     "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly selectEarlierMessagesEndedAfter: string =
+    "SELECT json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(json, '$.endedAt') IS NULL OR json_extract(json, '$.endedAt') > ?) "
+    + "ORDER BY sequence DESC LIMIT ?";
   public static readonly selectEarlierMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence < ? LIMIT 1";
   public static readonly selectLaterMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence > ? LIMIT 1";
   public static readonly selectOpenReplies: string =
@@ -812,8 +829,10 @@ export class Resources {
     `SELECT json FROM messages m WHERE instr(m.json, '"kind":"${DetailKind.SubAgent}"') > 0 AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d `
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' AND json_extract(d.value, '$.payload.status') = '${SubAgentStatus.Running}') `
     + "ORDER BY chatId, sequence";
-  public static readonly selectOpenReplyByConversation: string =
+  public static readonly selectOpenReplyByChat: string =
     `SELECT json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
+  public static readonly selectOpenReplyByMember: string = "SELECT json FROM messages WHERE chatId = ? AND json_extract(json, '$.teammateId') = ? "
+    + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly selectTeammateLastReplies: string =
     "SELECT l.teammateId, m.chatId, m.id, t.text, json_extract(m.json, '$.endedAt') AS endedAt FROM (SELECT tm.id AS teammateId, "
@@ -858,12 +877,12 @@ export class Resources {
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') LIMIT 1`;
   public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
-  public static readonly deleteApprovalsByConversation: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
+  public static readonly deleteApprovalsByChat: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
   public static readonly insertApproval: string = "INSERT INTO approvals (id, messageId, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)";
   public static readonly selectApprovalById: string = "SELECT json FROM approvals WHERE id = ?";
-  public static readonly selectApprovalsByConversation: string =
+  public static readonly selectApprovalsByChat: string =
     "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
-  public static readonly selectListedApprovalsByConversation: string =
+  public static readonly selectListedApprovalsByChat: string =
     `SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND (a.status = '${ApprovalStatus.Pending}' `
     + `OR json_extract(a.json, '$.kind') = '${ApprovalKind.Question}') AND a.rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY a.rowid`;
   public static readonly selectPendingApprovalsByMessage: string = `SELECT json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
@@ -920,6 +939,8 @@ export class Resources {
   public static readonly maximumNamedFoldersLength: number = 80;
   public static readonly handOffSource: string = "handOff";
   public static readonly wakeSource: string = "wake";
+  public static readonly wentAheadSource: string = "wentAhead";
+  public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
@@ -1104,6 +1125,9 @@ export class Resources {
   public static readonly reportsField: string = "reports";
   public static readonly chatsField: string = "chats";
   public static readonly leadsField: string = "leads";
+  public static readonly underField: string = "under";
+  public static readonly leaderField: string = "leader";
+  public static readonly throughField: string = "through";
   public static readonly madeField: string = "made";
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
   public static readonly steeredIntoField: string = "steeredInto";
@@ -1181,6 +1205,30 @@ export class Resources {
 
   public static formatAcpAgentInstalling(name: string): string {
     return `${name} is installing. Wait for it to end or cancel it first.`;
+  }
+
+  public static formatApiKeySecretKept(label: string, reason: string): string {
+    return `The value of the API key ${label} couldn't be removed from the secret store: ${reason}`;
+  }
+
+  public static formatApiKeyNotFound(apiKeyId: string): string {
+    return `There's no API key ${apiKeyId}.`;
+  }
+
+  public static formatApiKeysUnsupported(displayName: string): string {
+    return `${displayName} doesn't run on an API key TeamRun keeps.`;
+  }
+
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string {
+    return `${displayName} runs on ${vendor} API keys, and ${label} isn't one.`;
+  }
+
+  public static formatApiKeyUnreadable(label: string, reason: string): string {
+    return `The API key ${label} couldn't be read from the secret store: ${reason}`;
+  }
+
+  public static formatApiKeyMissing(label: string): string {
+    return `The API key ${label} has no saved value on this computer. Add it again in Settings.`;
   }
 
   public static formatAcpAgentSecretKept(kind: string, reason: string): string {
@@ -1396,24 +1444,24 @@ export class Resources {
     return `The draft's file "${name}" does not exist.`;
   }
 
-  public static formatDraftStale(conversationId: string): string {
-    return `The draft of the chat "${conversationId}" changed since this save read it.`;
+  public static formatDraftStale(chatId: string): string {
+    return `The draft of the chat "${chatId}" changed since this save read it.`;
   }
 
-  public static formatDraftFilesNotRemoved(conversationId: string, reason: string): string {
-    return `The draft files of the chat ending in "${conversationId.slice(-Resources.loggedIdLength)}" were not removed: ${reason}.`;
+  public static formatDraftFilesNotRemoved(chatId: string, reason: string): string {
+    return `The draft files of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" were not removed: ${reason}.`;
   }
 
-  public static formatSentFilesNotRemoved(conversationId: string, reason: string): string {
-    return `The sent files of the chat ending in "${conversationId.slice(-Resources.loggedIdLength)}" were not removed: ${reason}.`;
+  public static formatSentFilesNotRemoved(chatId: string, reason: string): string {
+    return `The sent files of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" were not removed: ${reason}.`;
   }
 
   public static formatSentFilesNotSwept(reason: string): string {
     return `The sent files no message names were not removed: ${reason}.`;
   }
 
-  public static formatDraftNotRead(conversationId: string, reason: string): string {
-    return `The draft of the chat ending in "${conversationId.slice(-Resources.loggedIdLength)}" was not read, so its files were kept: ${reason}.`;
+  public static formatDraftNotRead(chatId: string, reason: string): string {
+    return `The draft of the chat ending in "${chatId.slice(-Resources.loggedIdLength)}" was not read, so its files were kept: ${reason}.`;
   }
 
   public static formatEventListenerFailed(eventName: string, reason: string): string {
@@ -1501,8 +1549,8 @@ export class Resources {
     return `The image file is ${size} bytes, and at most ${maximum} bytes can be read.`;
   }
 
-  public static formatConversationNotFound(conversationId: string): string {
-    return `The chat "${conversationId}" does not exist.`;
+  public static formatChatNotFound(chatId: string): string {
+    return `The chat "${chatId}" does not exist.`;
   }
 
   public static formatAttachmentPrompt(text: string, files: readonly string[]): string {
@@ -1577,8 +1625,8 @@ export class Resources {
     return `A provider of "${kind}" runs only the server TeamRun finds, so it takes no server path.`;
   }
 
-  public static formatMessageNotInConversation(messageId: string, conversationId: string): string {
-    return `The message "${messageId}" does not belong to the chat "${conversationId}".`;
+  public static formatMessageNotInChat(messageId: string, chatId: string): string {
+    return `The message "${messageId}" does not belong to the chat "${chatId}".`;
   }
 
   public static formatCheckpointLabel(replyId: string): string {
@@ -1684,28 +1732,28 @@ export class Resources {
     return `The shared image ${name} wasn't removed, so it stays until a later clean: ${reason}.`;
   }
 
-  public static formatMoveCopiesKept(conversationId: string, paths: readonly string[]): string {
-    return `The move of the chat ${conversationId} failed, and these copies couldn't be removed from the project: ${paths.join(", ")}.`;
+  public static formatMoveCopiesKept(chatId: string, paths: readonly string[]): string {
+    return `The move of the chat ${chatId} failed, and these copies couldn't be removed from the project: ${paths.join(", ")}.`;
   }
 
-  public static formatQuestionReplyNotSent(conversationId: string, reason: string): string {
-    return `An answer to a question in the chat ${conversationId} wasn't sent: ${reason}.`;
+  public static formatQuestionReplyNotSent(chatId: string, reason: string): string {
+    return `An answer to a question in the chat ${chatId} wasn't sent: ${reason}.`;
   }
 
-  public static formatLateRestoreEnded(conversationId: string, outcome: string): string {
-    return `The restore of the chat ${conversationId} that outlived its deadline ended: ${outcome}.`;
+  public static formatLateRestoreEnded(chatId: string, outcome: string): string {
+    return `The restore of the chat ${chatId} that outlived its deadline ended: ${outcome}.`;
   }
 
   public static formatScratchFoldersNotSwept(reason: string): string {
     return `The chats' scratch folders weren't checked for gone chats: ${reason}.`;
   }
 
-  public static formatScratchFolderKept(conversationId: string, reason: string): string {
-    return `The scratch folder of the chat ${conversationId} was kept: ${reason}.`;
+  public static formatScratchFolderKept(chatId: string, reason: string): string {
+    return `The scratch folder of the chat ${chatId} was kept: ${reason}.`;
   }
 
-  public static formatChatFolderKept(conversationId: string, reason: string): string {
-    return `The folder of the chat ${conversationId} was kept: ${reason}.`;
+  public static formatChatFolderKept(chatId: string, reason: string): string {
+    return `The folder of the chat ${chatId} was kept: ${reason}.`;
   }
 
   public static formatKeptSessionsNotClosed(kind: string, reason: string): string {
@@ -1737,17 +1785,17 @@ export class Resources {
     return `${opening}\n\n${transcript}`;
   }
 
-  public static formatSenderPrefix(name: string, title: string | null, conversationId: string, to: readonly (string | null)[] = [], you: boolean = false): string {
-    const chat = Object.isNull(title) ? conversationId : `${JSON.stringify(title)} (${conversationId})`;
+  public static formatSenderPrefix(name: string, title: string | null, chatId: string, to: readonly (string | null)[] = [], you: boolean = false): string {
+    const chat = Object.isNull(title) ? chatId : `${JSON.stringify(title)} (${chatId})`;
     return `From @${name} in chat ${chat}${Resources.formatRecipients(to, you)}: `;
   }
 
-  public static formatOutsideNoTeammate(conversationId: string): string {
-    return `The chat "${conversationId}" has no teammate that answers it; name one of its teammates.`;
+  public static formatOutsideNoTeammate(chatId: string): string {
+    return `The chat "${chatId}" has no teammate that answers it; name one of its teammates.`;
   }
 
-  public static formatOutsideCapEndsTasks(conversationId: string): string {
-    return `The chat "${conversationId}" runs background tasks in a mode an outside message can't use; try again once they end.`;
+  public static formatOutsideCapEndsTasks(chatId: string): string {
+    return `The chat "${chatId}" runs background tasks in a mode an outside message can't use; try again once they end.`;
   }
 
   public static formatOrganizationChatTitle(name: string): string {
@@ -1796,8 +1844,8 @@ export class Resources {
       + `<outside-message-${id}>\n${text}\n${close}`;
   }
 
-  public static formatDefaultSenderPrefix(kind: string, title: string | null, conversationId: string, to: readonly (string | null)[] = [], you: boolean = false): string {
-    const chat = Object.isNull(title) ? conversationId : `${JSON.stringify(title)} (${conversationId})`;
+  public static formatDefaultSenderPrefix(kind: string, title: string | null, chatId: string, to: readonly (string | null)[] = [], you: boolean = false): string {
+    const chat = Object.isNull(title) ? chatId : `${JSON.stringify(title)} (${chatId})`;
     return `From the default teammate (${kind}) in chat ${chat}${Resources.formatRecipients(to, you)}: `;
   }
 
@@ -1822,8 +1870,8 @@ export class Resources {
     return `A permission request for ${action} from ${module} came from no running turn, so TeamRun denied it.`;
   }
 
-  public static formatToolScope(conversationId: string, teammateId: string | null): string {
-    return `${conversationId}${Resources.toolScopeSeparator}${teammateId ?? Resources.defaultToolScope}`;
+  public static formatToolScope(chatId: string, teammateId: string | null): string {
+    return `${chatId}${Resources.toolScopeSeparator}${teammateId ?? Resources.defaultToolScope}`;
   }
 
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null,
@@ -1962,6 +2010,14 @@ export class Resources {
 
   public static formatChatName(title: string, chatId: string): string {
     return `${JSON.stringify(title)} (${chatId})`;
+  }
+
+  public static formatWaitingOnPerson(name: string, title: string, chatId: string): string {
+    return `${name} waits for the person's answer in chat ${Resources.formatChatName(title, chatId)}; later replies there go ahead.`;
+  }
+
+  public static formatWaitingNotTold(chatId: string, kind: string): string {
+    return `The chat ${chatId} waits for the person's answer, and telling so failed: ${kind}.`;
   }
 
   public static formatWakeHandOffs(names: string): string {
@@ -2241,8 +2297,8 @@ export class Resources {
     return `the helper "${description}"`;
   }
 
-  public static formatChatInProject(conversationId: string): string {
-    return `The chat "${conversationId}" is in a project, which gives it its folder.`;
+  public static formatChatInProject(chatId: string): string {
+    return `The chat "${chatId}" is in a project, which gives it its folder.`;
   }
 
   public static formatWorkFolderMissing(path: string): string {
@@ -2273,16 +2329,20 @@ export class Resources {
     return `Send a message to the chat "${title}"`;
   }
 
-  public static formatReplyInProgress(conversationId: string): string {
-    return `The chat "${conversationId}" already has a reply in progress.`;
+  public static formatReplyInProgress(chatId: string): string {
+    return `The chat "${chatId}" already has a reply in progress.`;
+  }
+
+  public static formatMemberReplyInProgress(chatId: string, teammateId: string, messageId: string): string {
+    return `The teammate "${teammateId}" can't leave the chat "${chatId}" while its reply "${messageId}" is in progress.`;
   }
 
   public static formatPlanNotAwaitingApproval(messageId: string): string {
     return `The reply "${messageId}" has no plan waiting for approval, or a later message follows it.`;
   }
 
-  public static formatNoReplyInProgress(conversationId: string): string {
-    return `The chat "${conversationId}" has no reply in progress.`;
+  public static formatNoReplyInProgress(chatId: string): string {
+    return `The chat "${chatId}" has no reply in progress.`;
   }
 
   public static formatProviderReplyInProgress(providerId: string): string {
@@ -2595,12 +2655,12 @@ export class Resources {
     return `A teammate can reset sessions only in the chat its turn runs in, not in chat ${chatId}.`;
   }
 
-  public static formatMemberNotFound(conversationId: string, teammateId: string): string {
-    return `Teammate ${teammateId} is not a member of chat ${conversationId}.`;
+  public static formatMemberNotFound(chatId: string, teammateId: string): string {
+    return `Teammate ${teammateId} is not a member of chat ${chatId}.`;
   }
 
-  public static memberEntityId(conversationId: string, teammateId: string): string {
-    return JSON.stringify([conversationId, teammateId]);
+  public static memberEntityId(chatId: string, teammateId: string): string {
+    return JSON.stringify([chatId, teammateId]);
   }
 
   private static formatHasPlan(alias: string): string {
@@ -2647,7 +2707,7 @@ export class Resources {
     return [
       Resources.otherChatsHandOffNote(),
       "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-        + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization.",
+        + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization you are placed in.",
       `\`teamrun_list_messages\` ${Resources.otherChatsMessagesNote()}`,
       "`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` list the projects, a chat's approvals "
         + "and the providers with how much of their plans is used, and check a provider's sign-in.",

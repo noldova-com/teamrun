@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { UsageException } from "@noldova/desktop.cli";
-import { ContentClip, type Conversation, ConversationListParams, DetailKind, Message, MessageAuthor, MessageDetail, MessagePage, MessagePageParams, MessageSender, MessageStatus }
+import { ContentClip, type Chat, ChatListParams, DetailKind, Message, MessageAuthor, MessageDetail, MessagePage, MessagePageParams, MessageSender, MessageStatus }
   from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -33,7 +33,7 @@ export class MessagesCommandTests {
     Assert.areEqual("#0 User (Completed): Check the notes\n#1 Alice (Completed): Looked. All good.\n#2 Provider (Running): ", result.text);
     Assert.areEqual(JSON.stringify(page.toJson()), JSON.stringify(result.value));
     const params = MessagePageParams.fromJson(context.payloadsOf("teamrun.messagePage")[0]);
-    Assert.areEqual("c1 null null 20", `${params.conversationId} ${params.beforeSequence} ${params.afterSequence} ${params.limit}`);
+    Assert.areEqual("c1 null null 20", `${params.chatId} ${params.beforeSequence} ${params.afterSequence} ${params.limit}`);
   }
 
   @TestMethod
@@ -78,10 +78,10 @@ export class MessagesCommandTests {
       sent("m4", 3, new MessageSender("c9", "t1", "Alice")),
       sent("m5", 4, new MessageSender("c4", "t1", "Alice"))
     ], false, false, 5);
-    const chats = new Map<string | null, readonly Conversation[]>([["p1", [SampleData.release]], ["p2", [SampleData.notes]], [null, [SampleData.scratch]]]);
+    const chats = new Map<string | null, readonly Chat[]>([["p1", [SampleData.release]], ["p2", [SampleData.notes]], [null, [SampleData.scratch]]]);
     context.answer("teamrun.messagePage", () => page.toJson())
       .answer("teamrun.projectList", () => SampleData.listed.map(t => t.toJson()))
-      .answer("teamrun.chatList", t => (chats.get(ConversationListParams.fromJson(t).projectId) ?? []).map(u => u.toJson()));
+      .answer("teamrun.chatList", t => (chats.get(ChatListParams.fromJson(t).projectId) ?? []).map(u => u.toJson()));
 
     const result = await context.runAsync("teamrun.listMessages", { chatId: "c1", limit: 20 });
 

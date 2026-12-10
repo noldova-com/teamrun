@@ -96,7 +96,8 @@ describe("TitleModelOptions", () => {
       new ProviderModel("opus", "Opus 5.5", String.empty, null, false, "claude-opus-5-5", null)));
     await Wait.until(() => expect(context.refreshedSettings).toHaveLength(1));
 
-    expect(pairs(saved())).toEqual([["", "Same as the chat"], ["p1/default", `Home: ${Resources.formatDefaultModel("Opus 5.5")}`], ["p1/opus", "Home: Opus 5.5"]]);
+    expect(pairs(saved()))
+      .toEqual([["", "Same as the chat"], ["p1/default", `Home: ${Resources.formatDefaultModel("Opus 5.5")}`], ["p1/opus", "Home: Opus 5.5"]]);
   });
 
   it("leaves out a disabled or signed-out provider, and offers the chat's own model with no provider left", async () => {

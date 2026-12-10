@@ -28,7 +28,7 @@ export class RunOutputsMigration extends SqlMigration {
         table.addColumn(t => t.updatedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.messageId, t => t.site, t => t.block)
-        .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.conversationsTable, t => t.id));
+        .addForeignKey<{ readonly id: string }>(t => t.chatId, Resources.chatsTable, t => t.id));
     builder.createIndex<{ readonly chatId: string }>(Resources.runOutputsTable, t => t.chatId);
   }
 }

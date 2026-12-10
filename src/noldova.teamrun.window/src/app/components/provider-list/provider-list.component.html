@@ -42,6 +42,9 @@ LICENSE file in the root directory of this source tree.
                 @if (asked) {
                   <span class="nol-teamrun-item-line nol-teamrun-question" [id]="questionId(row)">{{ question() }}</span>
                 } @else {
+                  @if (row.apiKey; as apiKey) {
+                    <span class="nol-teamrun-item-line nol-teamrun-muted nol-teamrun-api-key-in-use">{{ apiKey }}</span>
+                  }
                   @if (row.warning; as warning) {
                     <span class="nol-teamrun-item-line nol-teamrun-account-warning">{{ warning }}</span>
                   }

@@ -13,9 +13,9 @@ import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
   AuthStatus,
   ContextUsage,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationMember,
+  ChatIdParams,
+  ChatListParams,
+  ChatMember,
   Department,
   Harness,
   MessageStatus,
@@ -127,6 +127,30 @@ export class TeammatesCommandTests {
     Assert.isFalse(JSON.stringify(rows).includes("/profiles/"));
   }
 
+  @TestMethod
+  public async listsOnlyTheOrganizationsTheCallingTeammateIsPlacedInAndNoneForACallWithNoTeammate(): Promise<void> {
+    const context = await TeammatesCommandTests.activateAsync();
+
+    const inAcme = await TeammatesCommandTests.organizationsAsync(context, { caller: "t2" });
+    const inLab = await TeammatesCommandTests.organizationsAsync(context, { caller: "t6" });
+    const outside = await TeammatesCommandTests.organizationsAsync(context, { caller: "t3" });
+    const unscoped = await TeammatesCommandTests.organizationsAsync(context, { caller: "" });
+    const person = await TeammatesCommandTests.organizationsAsync(context, {});
+    const text = (await context.runAsync("teamrun.listTeammates", { caller: "t6" })).text;
+
+    Assert.areEqual("o1,o1,o1", inAcme);
+    Assert.areEqual("o2,o2", inLab);
+    Assert.areEqual(String.empty, outside);
+    Assert.areEqual(String.empty, unscoped);
+    Assert.areEqual("o1,o1,o1,o2,o2", person);
+    Assert.areEqual("false true", `${String(text.includes("in Acme:"))} ${String(text.includes("in Lab:"))}`, text);
+  }
+
+  private static async organizationsAsync(context: RecordingCliContext, values: Readonly<Record<string, string>>): Promise<string> {
+    const rows = JsonReader.fromValue({ rows: (await context.runAsync("teamrun.listTeammates", values)).value }).readObjectArray("rows");
+    return rows.flatMap(t => t.readObjectArray("organizations").map(u => u.readString("id"))).join(",");
+  }
+
   private static catalogOf(providerId: string | null): ProviderModelList {
     if (providerId === "a2")
       throw new MethodFailureException(new Failure(FailureCode.Conflict, "The provider couldn't list its models."));
@@ -148,7 +172,7 @@ export class TeammatesCommandTests {
     const eve = new Teammate("t5", "Eve", null, "a3", Harness.Provider, null, null, time, time);
     const finn = new Teammate("t6", "Finn", null, "a4", Harness.Provider, null, null, time, time);
     const windows = [new PlanWindow(PlanWindowName.FiveHour, 40, null), new PlanWindow(PlanWindowName.Weekly, null, null, 2, 10)];
-    const member = (chatId: string, teammateId: string): ConversationMember => new ConversationMember(chatId, teammateId, time, null, false);
+    const member = (chatId: string, teammateId: string): ChatMember => new ChatMember(chatId, teammateId, time, null, false);
     const members = [member("c1", "t1"), member("c1", "t2"), member("c2", "t1"), member("c4", "t4")];
     const acme = new Organization("o1", "Acme", null, 0, time, time, [new NodeType("u1", "Team", null, null, time, time)],
       [new Department("d1", "Devs", "u1", OrganizationParent.person, "t1", 0, time, time)],
@@ -162,8 +186,8 @@ export class TeammatesCommandTests {
       .answer("teamrun.providerList", () => [work.toJson(), home.toJson(), pilot.toJson(), desk.toJson()])
       .answer("teamrun.projectList", () => SampleData.listed.map(t => t.toJson()))
       .answer("teamrun.chatList", t => [SampleData.release, SampleData.notes, SampleData.scratch]
-        .filter(u => u.projectId === ConversationListParams.fromJson(t).projectId).map(u => u.toJson()))
-      .answer("teamrun.chatListMembers", t => members.filter(u => u.chatId === ConversationIdParams.fromJson(t).chatId).map(u => u.toJson()))
+        .filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()))
+      .answer("teamrun.chatListMembers", t => members.filter(u => u.chatId === ChatIdParams.fromJson(t).chatId).map(u => u.toJson()))
       .answer("teamrun.messageListOpen", () => [SampleData.reply("m9", "c1", 4, MessageStatus.Running, [], SampleData.alice).toJson()])
       .answer("teamrun.teammateUsageList", () => [
         new TeammateUsage("t1", "c1", "m8", time, time, new ReplyUsage(1200, 300, 0.02, new ContextUsage(4000, 200000, null))).toJson(),

@@ -7,7 +7,7 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { BackgroundTask, Conversation, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provider, ProviderMode,
+import type { BackgroundTask, Chat, Message, MessageIdParams, MessageSender, MessageSendParams, MessageSendResult, Provider, ProviderMode,
   RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
 import type { ReplyMode } from "../models/reply-mode.js";
@@ -18,7 +18,7 @@ import type { WorkFolder } from "../models/work-folder.js";
 import type { ReplyRun } from "../services/engine/reply-run.js";
 
 export interface IEngineCallbacks {
-  requireConversationAsync(id: string, transaction?: SqlTransaction): Promise<Conversation>;
+  requireChatAsync(id: string, transaction?: SqlTransaction): Promise<Chat>;
   requireTeammateAsync(id: string, transaction?: SqlTransaction): Promise<Teammate>;
   capEndsTasksAsync(teammate: Teammate, chatId: string): Promise<boolean>;
   sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null, signal: AbortSignal | undefined,
@@ -31,28 +31,28 @@ export interface IEngineCallbacks {
   startedRequestedAsync(reply: Message, transaction?: SqlTransaction): Promise<RequestedSettings>;
   requireMessageAsync(messageId: string, transaction?: SqlTransaction): Promise<Message>;
   sendWaitingAsync(chatId: string): Promise<void>;
-  findGroup(conversationId: string): ReplyWork[] | null;
-  requireWorkFolderAsync(conversation: Conversation, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder>;
+  findGroup(chatId: string): ReplyWork[] | null;
+  requireWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder>;
   stopAsync(item: ReplyWork): Promise<void>;
   isIdleAsync(chatId: string, held?: boolean): Promise<boolean>;
   beginSending(chatId: string): boolean;
   endSending(chatId: string): void;
   track(chatId: string, work: Promise<void>): void;
-  settleSafelyAsync(conversationId: string, settleAsync: () => Promise<void>): Promise<void>;
+  settleSafelyAsync(chatId: string, settleAsync: () => Promise<void>): Promise<void>;
   sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
     : Promise<SharedMcpSelection>;
-  extraFoldersOfAsync(conversation: Conversation, main: string): Promise<readonly string[]>;
-  sendWakesAsync(conversationId: string): Promise<void>;
+  extraFoldersOfAsync(chat: Chat, main: string): Promise<readonly string[]>;
+  sendWakesAsync(chatId: string): Promise<void>;
   changeWork(): void;
   requireTurn(token: string): ReplyWork;
-  chatModeOfAsync(teammate: Teammate, kind: string, conversationId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
+  chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
   answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean>;
-  plansFirstAsync(conversationId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
+  plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
   prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
   canReply(provider: Provider | null): boolean;
   cancelPendingAsync(item: ReplyWork): Promise<void>;
-  findWorkFolderAsync(conversation: Conversation, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
+  findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
   findProviderAsync(id: string | null): Promise<Provider | null>;
   wakeRequestedAsync(source: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
   adoptSender(token: string, own: string): boolean;

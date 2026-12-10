@@ -31,7 +31,8 @@ describe("OrganizationLayoutService", () => {
       .answer(MethodName.OrganizationLayoutSave, t => {
         const params = OrganizationLayoutSaveParams.fromJson(t);
         const layout = OrganizationLayout.fromJson(params.layout);
-        saves.push(`${params.organizationId} ${layout.collapsedDepartments.join("+")} ${String(layout.cardsShow.has(OrganizationCardField.Usage))} ${[...layout.cards.keys()].join("+")} ${String(layout.isChatShown)}`);
+        saves
+          .push(`${params.organizationId} ${layout.collapsedDepartments.join("+")} ${String(layout.cardsShow.has(OrganizationCardField.Usage))} ${[...layout.cards.keys()].join("+")} ${String(layout.isChatShown)}`);
         return params.layout;
       });
     const instance = signal("my-organization");
@@ -54,7 +55,8 @@ describe("OrganizationLayoutService", () => {
 
     await Wait.until(() => expect(layout.layout().collapsedDepartments).toEqual(["d2"]));
     expect([before, hidden, layout.layout().isChatShown]).toEqual([[], false, true]);
-    expect(saves).toEqual(["my-organization d0+d1 false  true", "my-organization d0+d1 true  true", "my-organization d0+d1 true t1 true", "my-organization d0+d1 true  true",
+    expect(saves)
+      .toEqual(["my-organization d0+d1 false  true", "my-organization d0+d1 true  true", "my-organization d0+d1 true t1 true", "my-organization d0+d1 true  true",
       "my-organization d0+d1 true t2 true", "my-organization d0+d1 true  true", "my-organization d0+d1 true  false"]);
   });
 });

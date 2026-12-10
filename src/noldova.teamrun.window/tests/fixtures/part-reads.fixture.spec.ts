@@ -46,7 +46,8 @@ describe("PartReads", () => {
     let thrown: unknown = null;
     try {
       PartReads.inputOf(null);
-    } catch (error) {
+    }
+    catch (error) {
       thrown = error;
     }
 

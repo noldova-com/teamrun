@@ -88,6 +88,7 @@ export class SendTool implements IToolHandler {
       details: [
         { label: CoreResources.sendChatLabel, kind: PermissionDetailKind.Text, value: ask.chatTitle },
         { label: CoreResources.sendStartsLabel, kind: PermissionDetailKind.Text, value: ask.starts },
+        { label: CoreResources.sendFolderLabel, kind: PermissionDetailKind.Code, value: ask.folder },
         { label: CoreResources.sendMessageLabel, kind: PermissionDetailKind.AgentText, value: params.text }
       ],
       risk: ToolRisk.Medium,

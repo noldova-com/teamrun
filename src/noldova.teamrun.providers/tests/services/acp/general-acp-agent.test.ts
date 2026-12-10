@@ -7,6 +7,7 @@
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -19,17 +20,18 @@ import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fi
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 const COMMAND = new ProcessCommand("devin", ["acp"]);
+const LAUNCH = join(tmpdir(), Resources.providerLaunchFolderName);
 
 @TestClass
 export class GeneralAcpAgentTests {
   @TestMethod
   public tellsItsTeammatesTheirBackgroundSubAgentsEndWithTheirTurn(): void {
-    Assert.areEqual(Resources.acpBackgroundSubAgentsNote, new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, "home").backgroundSubAgentsNote);
+    Assert.areEqual(Resources.acpBackgroundSubAgentsNote, new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH).backgroundSubAgentsNote);
   }
 
   @TestMethod
   public describesAKindThatSignsInAndOutThroughAcpAndResumesButCantFork(): void {
-    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, "home");
+    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH);
     const descriptor = agent.descriptor;
 
     Assert.areEqual("devin:Devin:true:true:false:true:true:null", [descriptor.id, descriptor.displayName, descriptor.supportsResume, descriptor.supportsSignInCheck,
@@ -50,15 +52,16 @@ export class GeneralAcpAgentTests {
   }
 
   @TestMethod
-  public launchesItsCommandWithItsVariablesInTheTurnsFolderOrItsHome(): void {
-    const agent = new GeneralAcpAgent("droid", "Droid", COMMAND, { DROID_DISABLE_AUTO_UPDATE: "true", PATH: "agent" }, { PATH: "person", HOME: "home" }, "home");
+  public launchesItsCommandWithItsVariablesInTheTurnsFolderOrTeamRunsLaunchFolderNeverTheHomeFolder(): void {
+    const agent = new GeneralAcpAgent("droid", "Droid", COMMAND, { DROID_DISABLE_AUTO_UPDATE: "true", PATH: "agent" }, { PATH: "person", HOME: "home" },
+      LAUNCH);
 
     const turn = agent.launch(null, null, "chat");
     const check = agent.launch(null, null, null, null, { HOME: "other" });
 
     Assert.areEqual("devin|acp|chat|true|agent|home", [turn.command.executable, turn.command.arguments.join(" "), turn.directory, turn.environment["DROID_DISABLE_AUTO_UPDATE"],
       turn.environment["PATH"], turn.environment["HOME"]].join("|"));
-    Assert.areEqual("home|other|true", [check.directory, check.environment["HOME"], check.environment["DROID_DISABLE_AUTO_UPDATE"]].join("|"));
+    Assert.areEqual(`${LAUNCH}|other|true`, [check.directory, check.environment["HOME"], check.environment["DROID_DISABLE_AUTO_UPDATE"]].join("|"));
   }
 
   @TestMethod
@@ -66,7 +69,7 @@ export class GeneralAcpAgentTests {
     const person = { PATH: "path", HOME: "home", USERPROFILE: "profile", APPDATA: "appdata", LANG: "en_US.UTF-8", OPENAI_API_KEY: "openai", GITHUB_TOKEN: "github",
       ANTHROPIC_BASE_URL: "anthropic", AWS_PROFILE: "aws", MY_SECRET: "mine", CODEX_HOME: "codex", DB_PASS: "db", SMTP_PASS: "smtp", DB_PASSWD: "db", MYSQL_PWD: "mysql",
       SESSION_COOKIE: "cookie", API_JWT: "jwt", MY_BEARER: "bearer", PWD: "folder", OLDPWD: "earlier" };
-    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, { DEVIN_API_KEY: "devin" }, person, "home");
+    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, { DEVIN_API_KEY: "devin" }, person, LAUNCH);
 
     const environment = agent.launch(null, null).environment;
 
@@ -77,7 +80,7 @@ export class GeneralAcpAgentTests {
   @TestMethod
   public async takesNoSharedServerUntilACaptureShowsWhatTheAgentKeeps(): Promise<void> {
     await using host = new GrokTestHost();
-    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, "home");
+    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH);
     const adapter = host.createAcpAdapter(agent);
     const stdio = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], ["SEARCH_KEY"], null, [], null);
     const http = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], "DOCS_TOKEN");
@@ -91,7 +94,7 @@ export class GeneralAcpAgentTests {
   @TestMethod
   public findsItsCommandWhenItIsInstalledAndFailsUntilThen(): void {
     let installed: ProcessCommand | null = null;
-    const agent = new GeneralAcpAgent("devin", "Devin", null, {}, {}, "home", () => installed);
+    const agent = new GeneralAcpAgent("devin", "Devin", null, {}, {}, LAUNCH, () => installed);
 
     Assert.areEqual(Resources.formatGeneralAcpNotFound("Devin"), Assert.throws(() => agent.launch(null, null), ExecutableNotFoundException).message);
     installed = COMMAND;
@@ -101,10 +104,10 @@ export class GeneralAcpAgentTests {
   @TestMethod
   public readsItsVariablesAtEachLaunchAndFailsWithTheReasonWhenTheyCantBeRead(): void {
     let mode = "first";
-    const reading = new GeneralAcpAgent("devin", "Devin", COMMAND, () => ({ MODE: mode }), {}, "home");
+    const reading = new GeneralAcpAgent("devin", "Devin", COMMAND, () => ({ MODE: mode }), {}, LAUNCH);
     const refused = new GeneralAcpAgent("devin", "Devin", COMMAND, () => {
       throw new Error("The value can't be read.");
-    }, {}, "home");
+    }, {}, LAUNCH);
 
     Assert.areEqual("first", reading.launch(null, null).environment["MODE"]);
     mode = "second";
@@ -115,7 +118,7 @@ export class GeneralAcpAgentTests {
   @TestMethod
   public asksForItsCommandAtEachLaunchSoAnUpdateTakesEffect(): void {
     let version = "1.0.0";
-    const agent = new GeneralAcpAgent("devin", "Devin", null, {}, {}, "home", () => new ProcessCommand(version, []));
+    const agent = new GeneralAcpAgent("devin", "Devin", null, {}, {}, LAUNCH, () => new ProcessCommand(version, []));
 
     Assert.areEqual("1.0.0", agent.launch(null, null).command.executable);
     version = "2.0.0";
@@ -125,7 +128,7 @@ export class GeneralAcpAgentTests {
   @TestMethod
   public readsATerminalSignInAsAPlainCommandWithItsFolderOnThePath(): void {
     const folder = join("installs", "devin", "1.0.0", "bin");
-    const agent = new GeneralAcpAgent("devin", "Devin", null, {}, { Path: "person" }, "home", CommandSource.none, () => join(folder, "devin"));
+    const agent = new GeneralAcpAgent("devin", "Devin", null, {}, { Path: "person" }, LAUNCH, CommandSource.none, () => join(folder, "devin"));
     const read = (value: object): string | null => {
       const command = agent.readTerminalSignIn(JsonReader.fromValue(value));
       return Object.isNull(command) ? null : `${command.command}|${JSON.stringify(command.environment)}`;
@@ -145,10 +148,10 @@ export class GeneralAcpAgentTests {
 
   @TestMethod
   public leavesThePathAloneForAProgramThePathFindsAndNamesThePathWhenThePersonHasNone(): void {
-    const named = new GeneralAcpAgent("devin", "Devin", null, {}, { PATH: "person" }, "home", CommandSource.none, () => "devin");
-    const unset = new GeneralAcpAgent("devin", "Devin", null, {}, {}, "home", CommandSource.none, () => join("bin", "devin"));
-    const notInstalled = new GeneralAcpAgent("devin", "Devin", null, {}, {}, "home");
-    const fixed = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, "home");
+    const named = new GeneralAcpAgent("devin", "Devin", null, {}, { PATH: "person" }, LAUNCH, CommandSource.none, () => "devin");
+    const unset = new GeneralAcpAgent("devin", "Devin", null, {}, {}, LAUNCH, CommandSource.none, () => join("bin", "devin"));
+    const notInstalled = new GeneralAcpAgent("devin", "Devin", null, {}, {}, LAUNCH);
+    const fixed = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH);
     const initialized = JsonReader.fromValue({ authMethods: [{ type: "terminal", id: "login" }] });
 
     Assert.areEqual("devin|{}", [named.readTerminalSignIn(initialized)?.command, JSON.stringify(named.readTerminalSignIn(initialized)?.environment)].join("|"));
@@ -215,7 +218,7 @@ export class GeneralAcpAgentTests {
 
   @TestMethod
   public signsInWithTheFirstMethodTheAgentRunsItselfAndReadsItsVersion(): void {
-    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, "home");
+    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH);
     const read = (value: object): string | null => agent.readSignInMethod(JsonReader.fromValue(value));
 
     Assert.areEqual("devin-browser", read({ authMethods: [{ type: "terminal", id: "devin-terminal-login", args: ["--login"] }, { id: "devin-browser", name: "Browser" }] }));
@@ -229,7 +232,7 @@ export class GeneralAcpAgentTests {
 
   @TestMethod
   public learnsItsModesFromEachNewSessionAndKeepsItsDefaultWhileTheyListIt(): void {
-    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, "home");
+    const agent = new GeneralAcpAgent("devin", "Devin", COMMAND, {}, {}, LAUNCH);
     const shown = (): string => `${agent.modes.map(t => [t.id, t.name, t.description, t.unrestricted].join(":")).join(",")}|${agent.defaultMode}`;
     const modes = (current: string, ...ids: readonly string[]): object => ({ modes: { currentModeId: current,
       availableModes: ids.map(t => ({ id: t, name: t === "plan" ? "Plan" : " ", description: t === "plan" ? "Plan first" : "" })) } });
@@ -252,7 +255,7 @@ export class GeneralAcpAgentTests {
       { configOptions: [{ id: "mode", category: "mode", type: "select", currentValue: 3, options: "none" }] }])
       agent.readSession(JsonReader.fromValue(malformed));
     const malformed = shown();
-    const fresh = new GeneralAcpAgent("droid", "Droid", COMMAND, {}, {}, "home");
+    const fresh = new GeneralAcpAgent("droid", "Droid", COMMAND, {}, {}, LAUNCH);
     fresh.readSession(JsonReader.fromValue({ modes: { availableModes: [{ id: "auto" }, { id: "spec", name: "Spec" }] } }));
     const uncurrent = `${fresh.modes.map(t => `${t.id}:${t.name}`).join(",")}|${fresh.defaultMode}`;
     fresh.readSession(JsonReader.fromValue({ configOptions: [{ id: "mode", category: "mode", type: "select", currentValue: "spec",
@@ -324,7 +327,7 @@ export class GeneralAcpAgentTests {
 
   @TestMethod
   public readsTheServerAndToolFromGeminiClisMetaAndNothingWithoutIt(): void {
-    const agent = new GeneralAcpAgent("gemini", "Gemini CLI", COMMAND, {}, {}, "home");
+    const agent = new GeneralAcpAgent("gemini", "Gemini CLI", COMMAND, {}, {}, LAUNCH);
     const of = (meta: JsonValue | undefined): string =>
       JSON.stringify(agent.mcpToolOf(JsonReader.fromValue(Object.isUndefined(meta) ? { toolCallId: "t" } : { toolCallId: "t", _meta: meta })));
     const mcp = (value: JsonValue): JsonObject => ({ "gemini-cli": { mcp: value } });
@@ -364,7 +367,7 @@ export class GeneralAcpAgentTests {
 
   @TestMethod
   public listsToolsBeforeTheSessionsAnswerOnlyForGeminiCliFrom0Point67(): void {
-    const agent = new GeneralAcpAgent("gemini", "Gemini CLI", COMMAND, {}, {}, "home");
+    const agent = new GeneralAcpAgent("gemini", "Gemini CLI", COMMAND, {}, {}, LAUNCH);
     const of = (name: string, version?: string): boolean =>
       agent.listsToolsBeforeSession(JsonReader.fromValue({ agentInfo: Object.isUndefined(version) ? { name } : { name, version } }));
 
@@ -376,7 +379,7 @@ export class GeneralAcpAgentTests {
 
   @TestMethod
   public givesGeminiCliWhatCanLeaveTeamRunsToolsOutAndNoReasonForAnyOtherAgent(): void {
-    const agent = new GeneralAcpAgent("gemini", "Gemini CLI", COMMAND, {}, {}, "home");
+    const agent = new GeneralAcpAgent("gemini", "Gemini CLI", COMMAND, {}, {}, LAUNCH);
     const read = (initialized: JsonValue): string | null => agent.readMissingTools(JsonReader.fromValue(initialized));
 
     Assert.areEqual("Gemini CLI didn't list TeamRun's tools to this turn. Its settings can leave TeamRun's server out or turn MCP servers off, and TeamRun's "

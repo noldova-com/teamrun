@@ -8,13 +8,13 @@
 
 import { randomBytes } from "node:crypto";
 
-import { ConversationMemberParams, DetailKind, Event, EventName, type Message, MessageDetail, MessageStatus, ProviderAbility,
+import { ChatMemberParams, DetailKind, Event, EventName, type Message, MessageDetail, MessageStatus, ProviderAbility,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -43,7 +43,7 @@ import type { TurnState } from "./turn-state.js";
 
 export class ReplyTurns {
   private readonly context: DatabaseContext;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly providers: IProvidersService;
   private readonly memories: TurnMemories;
@@ -64,7 +64,7 @@ export class ReplyTurns {
   private readonly adoptSender: IEngineCallbacks["adoptSender"];
   private readonly createRun: IEngineCallbacks["createRun"];
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
-  private readonly requireConversationAsync: IEngineCallbacks["requireConversationAsync"];
+  private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
 
@@ -72,7 +72,7 @@ export class ReplyTurns {
     keptSessions: KeptSessions, childRuns: ChildRuns, toolCalls: McpToolCalls, stoppedCommands: StoppedCommands, teammateHandOffs: TeammateHandOffs,
     wakes: ChatWakes, readCommand: () => Promise<TeammateCommand | null>, readIdleCompaction: () => boolean) {
     this.context = services.context;
-    this.conversations = services.conversations;
+    this.chats = services.chats;
     this.messages = services.messages;
     this.providers = services.providers;
     this.memories = services.memories;
@@ -93,22 +93,22 @@ export class ReplyTurns {
     this.adoptSender = callbacks.adoptSender;
     this.createRun = callbacks.createRun;
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
-    this.requireConversationAsync = callbacks.requireConversationAsync;
+    this.requireChatAsync = callbacks.requireChatAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
     this.releaseAdopted = turns.releaseAdopted;
   }
 
-  public async runTurnAsync(item: ReplyWork, work: ReplyWork[], index: number, folder: WorkFolder, context: ParticipantContext): Promise<void> {
+  public async runTurnAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext): Promise<void> {
     const reply = item.message;
-    const conversation = await this.requireConversationAsync(reply.conversationId);
+    const chat = await this.requireChatAsync(reply.chatId);
     const member = Object.isNull(reply.teammateId) ? null
-      : await this.conversations.findMemberAsync(new ConversationMemberParams(reply.conversationId, reply.teammateId));
+      : await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId));
     const { sustained, requested, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context);
-    const fork = Object.isNull(reply.teammateId) ? conversation.forkedSession : null;
+    const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : null;
     const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
     const resume = Object.isNull(reply.teammateId)
-      ? (conversation.sessionReset ? null : useFork ? fork.nativeSessionId
-        : await this.messages.findResumableSessionAsync(reply.conversationId, requested.kind, item.provider?.id ?? null))
+      ? (chat.sessionReset ? null : useFork ? fork.nativeSessionId
+        : await this.messages.findResumableSessionAsync(reply.chatId, requested.kind, item.provider?.id ?? null))
       : !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
     const freshPrompt = Object.isNull(item.continued) ? await context.createAsync(reply, item.trigger, null, false, item.handOffs)
       : await context.createAsync(item.continued, item.trigger, null, false, item.handOffs) + Resources.transcriptSeparator
@@ -127,7 +127,7 @@ export class ReplyTurns {
     this.state.replyRuns.set(item, run);
     this.state.continuing.add(reply.id);
     try {
-      const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.conversationId, run, item.run.signal);
+      const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal);
       const descriptor = this.registry.get(requested.kind).descriptor;
       const refusal = compacts ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
       const moved = sustained?.note ?? null;
@@ -139,11 +139,11 @@ export class ReplyTurns {
       else {
         const adapter = this.registry.get(requested.kind);
         const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
-        const scratch = this.context.chatScratch.prepare(reply.conversationId);
-        const extras = await this.extraFoldersOfAsync(conversation, folder.path);
+        const scratch = this.context.chatScratch.prepare(reply.chatId);
+        const extras = await this.extraFoldersOfAsync(chat, folder.path);
         const instructionsOf = (tools: boolean): string => Resources.formatTeammateInstructions(item.instructions, command?.words ?? null, tools,
           adapter.backgroundSubAgentsNote ?? null, scratch, extras);
-        const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.conversationId, reply.teammateId);
+        const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
         const awaited = !compacts && await this.isAwaitedAsync(reply);
         const told = (text: string): string => {
           const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.awaitedReplyNote}` : text;
@@ -155,7 +155,7 @@ export class ReplyTurns {
           this.readIdleCompaction(), scratch, extras, await this.memories.ofAsync(reply.teammateId, requested.kind)), shared.notes, moved, Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null,
           early);
         if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
-          this.stoppedCommands.told(reply.conversationId, reply.teammateId, stopped);
+          this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
       }
     }
     finally {
@@ -167,7 +167,7 @@ export class ReplyTurns {
         try {
           this.releaseAdopted(item);
           await this.replySustain.noteLimitAsync(item.provider, run);
-          this.keptSessions.noteSession(reply.conversationId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
+          this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
         }
         finally {
           await this.childRuns.forgetChildrenAsync(item);
@@ -175,18 +175,18 @@ export class ReplyTurns {
       }
     }
     if (Object.isNull(reply.teammateId) && !Object.isNullOrUndefined((await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId)) {
-      if (conversation.sessionReset) {
-        await this.conversations.setSessionResetAsync(conversation.id, false);
+      if (chat.sessionReset) {
+        await this.chats.setSessionResetAsync(chat.id, false);
         if (await ParticipantContext.isResetSinceAsync(this.messages, reply))
-          await this.conversations.setSessionResetAsync(conversation.id, true);
+          await this.chats.setSessionResetAsync(chat.id, true);
       }
       if (useFork)
-        await this.conversations.setForkedSessionAsync(conversation.id, null);
+        await this.chats.setForkedSessionAsync(chat.id, null);
     }
     const continuation = await this.replySustain.continueAfterLimitAsync(item, run);
     this.state.continuing.delete(reply.id);
     if (!Object.isNull(continuation))
-      work.splice(index + 1, 0, continuation);
+      work.splice(work.indexOf(item) + 1, 0, continuation);
     else
       await this.republishFailedAsync(reply.id);
     await this.teammateHandOffs.handOffAsync(item, work);

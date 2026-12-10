@@ -11,8 +11,8 @@ import "@noldova/context.core";
 export class GitHubAccountAsks {
   private readonly pending: Map<string, Promise<boolean>> = new Map();
 
-  public async joinAsync(conversationId: string, login: string, ask: () => Promise<boolean>): Promise<boolean> {
-    const key = `${conversationId}\n${login}`;
+  public async joinAsync(chatId: string, login: string, ask: () => Promise<boolean>): Promise<boolean> {
+    const key = `${chatId}\n${login}`;
     const running = this.pending.get(key);
     if (!Object.isUndefined(running))
       return await running;

@@ -183,7 +183,8 @@ describe("ImagePreviewComponent", () => {
     const height = box(part(".nol-teamrun-image-frame")).height;
     fixture.destroy();
     for (let t = 0; t < Resources.imageReadLimit; t++)
-      await ImageViewerService.of(context).readAsync(ViewedImage.of("c1", new MessageAttachment(`p${t}.png`, "image/png", 12, `D:/data/attachments/c1/p${t}.png`)));
+      await ImageViewerService.of(context)
+        .readAsync(ViewedImage.of("c1", new MessageAttachment(`p${t}.png`, "image/png", 12, `D:/data/attachments/c1/p${t}.png`)));
 
     const pending = new DeferredResponse();
     context.answer(MethodName.AttachmentShare, () => pending.promise);
@@ -394,7 +395,8 @@ describe("ImagePreviewComponent", () => {
     const image = part<HTMLImageElement>(".nol-teamrun-image");
 
     expect([image?.src, image?.naturalWidth]).toEqual([`data:image/png;base64,${pixels(60, 40)}`, 60]);
-    expect([context.count(MethodName.AttachmentShare), context.count(MethodName.AttachmentRead), context.discardedGrants]).toEqual([2, 0, ["1".padStart(32, "0")]]);
+    expect([context.count(MethodName.AttachmentShare), context.count(MethodName.AttachmentRead), context.discardedGrants])
+      .toEqual([2, 0, ["1".padStart(32, "0")]]);
   });
 
   describe.each([
@@ -564,7 +566,8 @@ describe("ImagePreviewComponent", () => {
       part<HTMLButtonElement>(".nol-teamrun-image-frame")?.click();
       await settle();
       await AccessibilityFixture.expectVisibleForcedAsync(popup());
-      expect(viewerShown()?.getBoundingClientRect().toJSON()).toEqual(new DOMRect(0, 0, document.documentElement.clientWidth, document.documentElement.clientHeight).toJSON());
+      expect(viewerShown()?.getBoundingClientRect().toJSON())
+        .toEqual(new DOMRect(0, 0, document.documentElement.clientWidth, document.documentElement.clientHeight).toJSON());
       await pressEscape();
     });
 

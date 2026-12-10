@@ -226,16 +226,19 @@ export class OrganizationTests {
   }
 
   @TestMethod
-  public keepsItsNodeTypesAndFindsEachDepartmentsType(): void {
+  public keepsItsNodeTypesAndFindsEachDepartmentsTypeRefusingOneFromAnotherOrganization(): void {
     const team = new NodeType("team", "Team", "groups", "teal", "c", "u");
-    const value = new Organization("o2", "Studio", null, 1, "c", "u", [...nodeTypes, team],
-      [new Department("d1", "Design", "team", OrganizationParent.person, null, 0, "c", "u")], []);
+    const design = new Department("d1", "Design", "team", OrganizationParent.person, null, 0, "c", "u");
+    const value = new Organization("o2", "Studio", null, 1, "c", "u", [...nodeTypes, team], [design], []);
     const json = value.toJson();
 
     Assert.areEqual("department,team", Organization.fromJson(json).nodeTypes.map(t => t.id).join(","));
     Assert.areEqual("department,team", value.withTree([], []).nodeTypes.map(t => t.id).join(","));
     Assert.areEqual("Team", value.typeOf("d1")?.name);
     Assert.isNull(value.typeOf("gone"));
+    Assert.areEqual("Team", value.typeOfUnit(design).name);
+    Assert.areEqual(Resources.departmentsField,
+      Assert.throws(() => value.typeOfUnit(new Department("d2", "Ops", "gone", OrganizationParent.person, null, 0, "c", "u")), ArgumentException).parameterName);
     Assert.areEqual("$.input.nodeTypes", Assert.throws(() => Organization.fromJson({ ...json, nodeTypes: null }, "$.input"), JsonException).path);
     Assert.areEqual("$.input.nodeTypes.1.icon", Assert.throws(() => Organization.fromJson({ ...json, nodeTypes: [...nodeTypes.map(t => t.toJson()),
       { ...team.toJson(), icon: "No" }] }, "$.input"), JsonException).path);

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type Conversation, ErrorCode, ProfileFolderPath } from "@noldova/teamrun.protocol";
+import { type Chat, ErrorCode, ProfileFolderPath } from "@noldova/teamrun.protocol";
 
 import { FolderState } from "../../enums/folder-state.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
@@ -30,36 +30,36 @@ export class WorkFolders {
     this.organization = organization;
   }
 
-  public async extraFoldersOfAsync(conversation: Conversation, main: string): Promise<readonly string[]> {
-    const folders = conversation.extraFolders.filter(t => !ProfileFolderPath.isSame(t, main));
+  public async extraFoldersOfAsync(chat: Chat, main: string): Promise<readonly string[]> {
+    const folders = chat.extraFolders.filter(t => !ProfileFolderPath.isSame(t, main));
     const states = await Promise.all(folders.map(t => this.projects.checkFolderAsync(t, null)));
     return folders.filter((_, index) => states[index] === FolderState.Present);
   }
 
-  public async requireWorkFolderAsync(conversation: Conversation, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder> {
-    if (!Object.isNull(conversation.attachedFolder) || Object.isNull(conversation.projectId))
-      return this.unprojectedFolderAsync(conversation, prepare, transaction);
-    const folder = await this.findProjectFolderAsync(conversation.projectId, transaction);
+  public async requireWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder> {
+    if (!Object.isNull(chat.attachedFolder) || Object.isNull(chat.projectId))
+      return this.unprojectedFolderAsync(chat, prepare, transaction);
+    const folder = await this.findProjectFolderAsync(chat.projectId, transaction);
     if (Object.isNull(folder))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatProjectNotFound(conversation.projectId), [conversation.projectId]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatProjectNotFound(chat.projectId), [chat.projectId]);
     return folder;
   }
 
-  public findWorkFolderAsync(conversation: Conversation, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null> {
-    if (!Object.isNull(conversation.attachedFolder) || Object.isNull(conversation.projectId))
-      return this.unprojectedFolderAsync(conversation, prepare, transaction);
-    return this.findProjectFolderAsync(conversation.projectId, transaction);
+  public findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null> {
+    if (!Object.isNull(chat.attachedFolder) || Object.isNull(chat.projectId))
+      return this.unprojectedFolderAsync(chat, prepare, transaction);
+    return this.findProjectFolderAsync(chat.projectId, transaction);
   }
 
-  private async unprojectedFolderAsync(conversation: Conversation, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder> {
+  private async unprojectedFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder> {
     const folders = this.context.chatFolders;
-    if (!Object.isNull(conversation.attachedFolder))
-      return WorkFolder.attached(conversation.attachedFolder);
-    const organizationId = conversation.organizationChat?.organizationId ?? conversation.place?.organizationId ?? null;
+    if (!Object.isNull(chat.attachedFolder))
+      return WorkFolder.attached(chat.attachedFolder);
+    const organizationId = chat.organizationChat?.organizationId ?? chat.place?.organizationId ?? null;
     const folder = Object.isNull(organizationId) ? null : (await this.organization.findAsync(organizationId, transaction))?.folder ?? null;
     if (!Object.isNull(folder))
       return WorkFolder.attached(folder);
-    return new WorkFolder(conversation.id, prepare ? folders.prepare(conversation.id) : folders.pathOf(conversation.id));
+    return new WorkFolder(chat.id, prepare ? folders.prepare(chat.id) : folders.pathOf(chat.id));
   }
 
   private async findProjectFolderAsync(projectId: string, transaction?: SqlTransaction): Promise<WorkFolder | null> {

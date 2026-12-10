@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { type IEventListener, type ILog, Resources as CoreResources } from "@noldova/teamrun.core";
-import { ConversationIdParams, type Event, EventName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, type Event, EventName } from "@noldova/teamrun.protocol";
 
 import type { IChatPages } from "../interfaces/i-chat-pages.js";
 import { Resources } from "../resources.js";
@@ -25,15 +25,15 @@ export class ChatPagesRemover implements IEventListener {
   public onEvent(event: Event): void {
     if (event.name !== EventName.ChatDeleted)
       return;
-    void this.removeAsync(ConversationIdParams.fromJson(event.payload).conversationId);
+    void this.removeAsync(ChatIdParams.fromJson(event.payload).chatId);
   }
 
-  private async removeAsync(conversationId: string): Promise<void> {
+  private async removeAsync(chatId: string): Promise<void> {
     try {
-      await this.pages.removeChatAsync(conversationId);
+      await this.pages.removeChatAsync(chatId);
     }
     catch (error) {
-      this.log.write(Resources.formatChatPagesNotRemoved(conversationId, CoreResources.formatFailureKind(error)));
+      this.log.write(Resources.formatChatPagesNotRemoved(chatId, CoreResources.formatFailureKind(error)));
     }
   }
 }

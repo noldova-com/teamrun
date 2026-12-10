@@ -18,6 +18,10 @@ import type { CaptureRequest, CaptureResult, CompareRequest, CompareResult, Dele
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
+  ApiKey,
+  ApiKeyCreateParams,
+  ApiKeyIdParams,
+  ApiKeyRenameParams,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -35,26 +39,25 @@ import type {
   BackgroundTasksClearedPayload,
   BackgroundTaskStatus,
   CommandStartParams,
-  Conversation,
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationMember,
   Chat,
+  ChatCreateParams,
+  ChatIdParams,
+  ChatListParams,
+  ChatMember,
   ChatMemberModeParams,
   ChatMemberSettings,
   ChatMemberSettingsParams,
   ChatPlanFirstParams,
-  ConversationMemberParams,
-  ConversationMoveParams,
-  ConversationPosition,
-  ConversationRenameParams,
-  ConversationResponderParams,
-  ConversationRewindParams,
-  ConversationRewindResult,
+  ChatMemberParams,
+  ChatMoveParams,
+  ChatPosition,
+  ChatRenameParams,
+  ChatResponderParams,
+  ChatRewindParams,
+  ChatRewindResult,
   ChatRewindScope,
-  ConversationSearchParams,
-  ConversationSearchResult,
+  ChatSearchParams,
+  ChatSearchResult,
   ChatFindParams,
   ChatFolderAttachParams,
   ChatFindResult,
@@ -79,7 +82,6 @@ import type {
   MessagePageParams,
   MessageSendParams,
   MessageSendResult,
-  ChatIdParams,
   WaitingMessage,
   WaitingMessageAddParams,
   WaitingMessageEditParams,
@@ -99,6 +101,7 @@ import type {
   ComposerDefaultSaveParams,
   Provenance,
   Provider,
+  ProviderApiKeySetParams,
   ProviderCreateParams,
   QuestionAnswer,
   ProviderIdentity,
@@ -161,6 +164,7 @@ import type {
   WindowFocusedParams,
   WindowIdParams,
   WrittenImageReadParams,
+  LinkedFolderListParams,
   LinkedPaths,
   Department,
   DepartmentCreateParams,
@@ -237,7 +241,9 @@ export declare enum ChangeEntity {
   /** A `TeammatePlacement`: a teammate's place in an organization, keyed by `formatTeammatePlacementKey`. */
   TeammatePlacement = "TeammatePlacement",
   /** An `Organization`'s id, name, folder and order, keyed by its id; its tree is in its departments and placements. */
-  Organization = "Organization"
+  Organization = "Organization",
+  /** An `ApiKey`'s name and vendor, keyed by its id; never its value. */
+  ApiKey = "ApiKey"
 }
 
 /**
@@ -1211,9 +1217,11 @@ export interface IProjectsService {
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
    * @param path The path.
+   * @param within The folder the path lies in, whose entries on the way to it are read without following a symbolic link, one of which
+   * leaves the path out as missing; or `null`, the default, to follow links.
    * @returns What the check found.
    */
-  checkLinkedFolderAsync(path: string): Promise<FolderState>;
+  checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Finds a project by id.
@@ -1264,64 +1272,64 @@ export interface IGitHubAccountAnswers {
   /**
    * Reads the chat, or `null` when there is none.
    */
-  findAsync(conversationId: string, transaction?: SqlTransaction): Promise<Conversation | null>;
+  findAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat | null>;
   /**
    * Saves whether the chat allows the GitHub account, keeping its `updatedAt`.
    * @throws ServiceException `NotFound` when there is no such chat.
    */
-  setGitHubAccountAnswerAsync(conversationId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Conversation>;
+  setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
 }
 
 /**
  * The conversation methods of the catalog over TeamRun's record, plus the lookup the engine needs.
  */
-export interface IConversationsService extends IGitHubAccountAnswers {
+export interface IChatsService extends IGitHubAccountAnswers {
   /**
    * Lists memberships in join order; the conversation must exist.
    */
-  listMembersAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<readonly ConversationMember[]>;
+  listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Adds a teammate once and marks the conversation edited; repeated additions preserve join time and session state and
    * change nothing.
    */
-  addMemberAsync(params: ConversationMemberParams, transaction?: SqlTransaction): Promise<ConversationMember>;
+  addMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Removes an existing membership while its conversation is idle and marks the conversation edited; missing membership
    * is a no-op.
    */
-  removeMemberAsync(params: ConversationMemberParams, transaction?: SqlTransaction): Promise<void>;
+  removeMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<void>;
 
   /**
    * Finds a membership by both identities.
    */
-  findMemberAsync(params: ConversationMemberParams, transaction?: SqlTransaction): Promise<ConversationMember | null>;
+  findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null>;
 
   /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    */
-  setMemberSessionAsync(params: ConversationMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null,
-    transaction?: SqlTransaction): Promise<ConversationMember>;
+  setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean, sessionProviderId?: string | null,
+    transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Sets the permission mode of an existing membership, or `null` to follow the teammate's own, keeping its session, and records the change.
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
-  setMemberModeAsync(params: ChatMemberModeParams, transaction?: SqlTransaction): Promise<ConversationMember>;
+  setMemberModeAsync(params: ChatMemberModeParams, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Sets the model, effort and speed of an existing membership, or `null` to follow the teammate's own, keeping its session and mode, and records the change.
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
-  setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ConversationMember>;
+  setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Turns the chat's Plan first on or off for every member, keeping its update time, and records the change; turning it on again makes
    * the members whose plan was approved plan first again, and anything else that changes nothing records nothing.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Conversation>;
+  setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Records that a member's plan was approved, so that member's replies no longer plan first while the others' still do; keeps the update
@@ -1331,7 +1339,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to work in, or none for its own.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Conversation>;
+  approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Records that a member's plan is no longer approved, so that member's replies plan first again, as when its approval couldn't go ahead;
@@ -1341,7 +1349,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to work in, or none for its own.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Conversation>;
+  reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Resets memberships for a provider rebind: each chat forgets the teammate's session, and the permission mode, model, effort and speed it chose for the earlier provider.
@@ -1369,14 +1377,14 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to read in, or none.
    * @returns The conversations.
    */
-  listAsync(params: ConversationListParams, transaction?: SqlTransaction): Promise<readonly Conversation[]>;
+  listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
 
   /**
    * Lists the conversations of every project and those without one that hold a message, the one with the latest message first.
    * @param limit How many to list at most.
    * @returns The conversations.
    */
-  listRecentAsync(limit: number): Promise<readonly Conversation[]>;
+  listRecentAsync(limit: number): Promise<readonly Chat[]>;
 
   /**
    * Lists a project's empty conversations, oldest first: those not edited, with no message and no draft text, attachment
@@ -1384,7 +1392,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param params The project id, or `null` for the conversations without a project.
    * @returns The empty conversations.
    */
-  listEmptyAsync(params: ConversationListParams): Promise<readonly Conversation[]>;
+  listEmptyAsync(params: ChatListParams): Promise<readonly Chat[]>;
 
   /**
    * Finds a conversation by id.
@@ -1392,11 +1400,11 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to read in, or none.
    * @returns The conversation, or `null` when it does not exist.
    */
-  findAsync(conversationId: string, transaction?: SqlTransaction): Promise<Conversation | null>;
+  findAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat | null>;
 
   /**
    * Creates a conversation in a project, not edited, with the teammate it starts with as its member when one is given;
-   * a `null` title becomes `Resources.defaultConversationTitle`.
+   * a `null` title becomes `Resources.defaultChatTitle`.
    * @param params The project id, the optional title and the optional teammate.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation.
@@ -1404,8 +1412,8 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param members More teammates the chat starts with, beside the params' teammate, each once; none by default.
    * @throws ServiceException named `ErrorCode.NotFound` when the project or the teammate does not exist.
    */
-  createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
-    members?: readonly string[]): Promise<Conversation>;
+  createAsync(params: ChatCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
+    members?: readonly string[]): Promise<Chat>;
 
   /**
    * Lists the chats placed in an organization, oldest first.
@@ -1413,7 +1421,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to read in.
    * @returns The chats.
    */
-  listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Conversation[]>;
+  listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Chat[]>;
 
   /**
    * Places a chat under a unit or teammate, or takes it back to Chats, and records the change.
@@ -1423,7 +1431,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @returns The chat.
    * @throws ServiceException `NotFound` when the chat doesn't exist.
    */
-  setPlaceAsync(conversationId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Conversation>;
+  setPlaceAsync(chatId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Chat>;
 
   /**
    * Finds a teammate's Organization chat in an organization.
@@ -1431,7 +1439,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to read in.
    * @returns The first such chat, or `null` when there is none.
    */
-  findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Conversation | null>;
+  findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null>;
 
   /**
    * Renames a conversation and marks it edited.
@@ -1440,7 +1448,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @returns The renamed conversation.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist.
    */
-  renameAsync(params: ConversationRenameParams, transaction?: SqlTransaction): Promise<Conversation>;
+  renameAsync(params: ChatRenameParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Gives a chat a title TeamRun made, keeping its update time and its place in the list, unless a person chose one.
@@ -1449,7 +1457,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to work in, or none for its own.
    * @returns The chat with its new title, or `null` when the chat is gone or a person chose its title.
    */
-  giveTitleAsync(conversationId: string, title: string, transaction?: SqlTransaction): Promise<Conversation | null>;
+  giveTitleAsync(chatId: string, title: string, transaction?: SqlTransaction): Promise<Chat | null>;
 
   /**
    * Marks a conversation as just used, so it lists first among the newest, as a new one does; its title and messages stay.
@@ -1458,7 +1466,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @returns The conversation with its new update time.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist.
    */
-  touchAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<Conversation>;
+  touchAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Sets or clears the responder chosen in a chat's composer to answer a teammate's message that mentions no one, a
@@ -1469,7 +1477,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation, the given teammate or the given provider
    * does not exist; `ErrorCode.InvalidParams` when the provider belongs to another kind than the settings name.
    */
-  setResponderAsync(params: ConversationResponderParams, transaction?: SqlTransaction): Promise<Conversation>;
+  setResponderAsync(params: ChatResponderParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Gives each chat whose chosen settings name no provider the provider `providerOf` finds for their kind, and logs each change; a chat
@@ -1478,7 +1486,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to work in, or none for its own.
    * @returns The chats it moved.
    */
-  moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Conversation[]>;
+  moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Chat[]>;
 
   /**
    * Moves a conversation under another project and marks it edited. A conversation without a project first has its folder copied
@@ -1491,7 +1499,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * is forgotten during the copy; `ErrorCode.Conflict` when either is busy, when the params' `expectedFiles` isn't the number of
    * files the folder holds once it is held, or as `ChatFolders.copyToAsync` refuses the copy.
    */
-  moveAsync(params: ConversationMoveParams): Promise<Conversation>;
+  moveAsync(params: ChatMoveParams): Promise<Chat>;
 
   /**
    * Deletes a conversation with its messages and approvals, logging every deletion. A conversation without a project keeps its own
@@ -1504,7 +1512,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist; `Conflict` while a reply is open or
    *   its folder has an active turn or rewind, or when the folder doesn't hold `expectedFiles` files.
    */
-  deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
+  deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
 
   /**
    * Counts the files in a conversation's own folder, its `.git` left out, reading the folder without holding up other requests.
@@ -1512,7 +1520,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @returns The count; 0 for a conversation in a project, or one whose folder is gone.
    * @throws ServiceException named `ErrorCode.NotFound` when the conversation does not exist.
    */
-  countFolderFilesAsync(params: ConversationIdParams): Promise<number>;
+  countFolderFilesAsync(params: ChatIdParams): Promise<number>;
 
   /**
    * Attaches an existing folder to a chat without a project, or replaces the one attached, so that its teammates work in it, in place,
@@ -1525,7 +1533,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, or while
    * the folder is held.
    */
-  attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+  attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
 
   /**
    * Detaches a chat's attached folder, leaving its files as they are, so that its teammates work in the chat's own folder again from the
@@ -1534,7 +1542,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @returns The chat, whose `folder` is its own folder again.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat, and `ErrorCode.Conflict` while a reply runs in the chat.
    */
-  detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
+  detachFolderAsync(params: ChatIdParams): Promise<Chat>;
 
   /**
    * Adds an existing folder to a chat's extra folders, which its teammates can read and edit beside its main folder from the next turn.
@@ -1544,7 +1552,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute or the folder isn't present, and
    * `ErrorCode.NotFound` for an unknown chat.
    */
-  addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+  addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
 
   /**
    * Removes a folder from a chat's extra folders, leaving its files as they are.
@@ -1552,7 +1560,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @returns The chat, unchanged when the folder isn't among its extra folders.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
    */
-  removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+  removeFolderAsync(params: ChatFolderAttachParams): Promise<Chat>;
 
   /**
    * Checks a chat's extra folders.
@@ -1561,7 +1569,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @returns The extra folders that are missing, can't be read or didn't answer in time, in the chat's order.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown chat.
    */
-  checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
+  checkFoldersAsync(params: ChatIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
 
   /**
    * Removes a conversation's messages from a sequence on, with their approvals and every handover summary that covers one of them.
@@ -1570,7 +1578,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to work in, or none for its own.
    * @returns The messages removed, in sequence order.
    */
-  removeFromAsync(conversationId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]>;
+  removeFromAsync(chatId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists the kept output of a chat's earlier Runs, by message, part and block.
@@ -1578,7 +1586,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @returns The outputs; none for a chat without any.
    * @throws ServiceException named `ErrorCode.NotFound` when the chat does not exist.
    */
-  listRunOutputsAsync(params: ConversationIdParams): Promise<readonly RunOutput[]>;
+  listRunOutputsAsync(params: ChatIdParams): Promise<readonly RunOutput[]>;
 
   /**
    * Keeps a Run's output with its block, replacing what the block kept before; it goes with its message, when a rewind removes the
@@ -1596,18 +1604,18 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation as stored.
    */
-  setSessionResetAsync(conversationId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Conversation>;
+  setSessionResetAsync(chatId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Remembers a person's answer for a GitHub account the conversation's turns would sign in with though another is the default, keeping the
+   * Remembers a person's answer for a GitHub account the chat's turns would sign in with though another is the default, keeping the
    * update time.
-   * @param conversationId The conversation id.
+   * @param chatId The chat id.
    * @param login The account's login.
-   * @param isAllowed Whether the conversation may sign in with it.
+   * @param isAllowed Whether the chat may sign in with it.
    * @param transaction The transaction to work in, or none for its own.
-   * @returns The conversation as stored.
+   * @returns The chat as stored.
    */
-  setGitHubAccountAnswerAsync(conversationId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Conversation>;
+  setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Records the forked session a rewind made (clearing the reset mark), or forgets it.
@@ -1616,7 +1624,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation as stored.
    */
-  setForkedSessionAsync(conversationId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Conversation>;
+  setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Finds the conversations whose title or message texts contain a text (case-insensitively for ASCII): one hit per
@@ -1625,7 +1633,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param params The text and the most hits.
    * @returns The hits.
    */
-  searchAsync(params: ConversationSearchParams): Promise<ConversationSearchResult>;
+  searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
   /**
    * Finds chats for the window's search: with a blank text the latest updated, else those whose title contains it
    * (case-insensitively for ASCII), the latest updated first, each with its teammates' names, and how many match in all.
@@ -1639,7 +1647,7 @@ export interface IConversationsService extends IGitHubAccountAnswers {
    * @param params The text and the most messages.
    * @returns The messages and their total.
    */
-  searchMessagesAsync(params: ConversationSearchParams): Promise<MessageSearchResult>;
+  searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
 }
 
 /**
@@ -1663,7 +1671,7 @@ export interface IMessagesService {
    * @param transaction The transaction to read in, or none.
    * @returns The messages, each with no details.
    */
-  listOutlinesAsync(conversationId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
+  listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
@@ -1672,6 +1680,16 @@ export interface IMessagesService {
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
    */
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+
+  /**
+   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
+   * @param conversationId The conversation's id.
+   * @param beforeSequence The sequence the messages come before.
+   * @param endedAfter The ISO time the messages ended after.
+   * @param transaction The transaction to read in, or none.
+   * @returns The messages, oldest first.
+   */
+  listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -1742,7 +1760,7 @@ export interface IMessagesService {
    * @param transaction The transaction to read in, or none.
    * @returns The open reply, or `null` when there is none.
    */
-  findOpenReplyAsync(conversationId: string, transaction?: SqlTransaction): Promise<Message | null>;
+  findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
    * Finds the newest recorded native session for the requested kind and provider.
@@ -1754,7 +1772,7 @@ export interface IMessagesService {
    * provider hasn't forgotten.
    * @remarks Queries the database directly without loading transcript details.
    */
-  findResumableSessionAsync(conversationId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
+  findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
 
   /**
    * Finds the context window the newest reply on a provider's kind and model reported, on any account of that kind.
@@ -1774,7 +1792,7 @@ export interface IMessagesService {
    * @returns The attachment's metadata, or null when no message of the conversation holds that path.
    * @remarks Queries the database directly without loading transcripts.
    */
-  findAttachmentAsync(conversationId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
+  findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
   /**
    * Reads the id of the checkpoint taken of the reply's folder before a reply.
    * @param messageId The reply's id.
@@ -1836,7 +1854,7 @@ export interface IMessagesService {
    * @param transaction The transaction to read in, or none.
    * @returns The next sequence.
    */
-  nextSequenceAsync(conversationId: string, transaction?: SqlTransaction): Promise<number>;
+  nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
 
   /**
    * Inserts a message and logs the insert.
@@ -1875,14 +1893,14 @@ export interface IMessagesService {
 export interface IBackgroundTasksService {
   /**
    * Records a running task for a reply and publishes it; a task the reply already reported stays as it is.
-   * @param conversationId The `Conversation` id.
+   * @param conversationId The `Chat` id.
    * @param messageId The id of the reply that started the task.
    * @param kind The kind's id.
    * @param start The task's provider id, command line, and how to stop it.
    * @param teammateId The teammate whose reply started the task, so `stopTeammate` finds it; `null`, the default, for the default teammate's.
    * @returns The task, or `null` when the reply already reported it or the conversation was forgotten, whose task is stopped.
    */
-  startAsync(conversationId: string, messageId: string, kind: string, start: TaskStart, teammateId?: string | null): Promise<BackgroundTask | null>;
+  startAsync(chatId: string, messageId: string, kind: string, start: TaskStart, teammateId?: string | null): Promise<BackgroundTask | null>;
 
   /**
    * Adds output to a running task, keeping the latest `Resources.maximumBackgroundTaskOutput`
@@ -1908,7 +1926,7 @@ export interface IBackgroundTasksService {
    * @param params The conversation.
    * @returns The tasks.
    */
-  listAsync(params: ConversationIdParams): Promise<readonly BackgroundTask[]>;
+  listAsync(params: ChatIdParams): Promise<readonly BackgroundTask[]>;
 
   /**
    * Lists one page of a conversation's tasks for a window: on the first page every running task,
@@ -1953,13 +1971,13 @@ export interface IBackgroundTasksService {
    * @param params The conversation.
    * @returns The conversation and the ids of the tasks forgotten.
    */
-  clearFinishedAsync(params: ConversationIdParams): Promise<BackgroundTasksClearedPayload>;
+  clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload>;
 
   /**
    * Forgets every task of deleted conversations, leaving them to their providers.
    * @param conversationIds The deleted conversations.
    */
-  forget(conversationIds: readonly string[]): void;
+  forget(chatIds: readonly string[]): void;
 
   /**
    * Stops, through its provider, each running task a teammate's replies started, in one conversation or in every one, without waiting; each
@@ -1967,7 +1985,7 @@ export interface IBackgroundTasksService {
    * @param teammateId The teammate, removed from the conversation or deleted.
    * @param conversationId The conversation it left; `null` for every conversation, when the teammate is deleted.
    */
-  stopTeammate(teammateId: string, conversationId: string | null): void;
+  stopTeammate(teammateId: string, chatId: string | null): void;
 }
 
 /**
@@ -2008,14 +2026,14 @@ export interface IWindowsService {
    * @param conversationId The chat.
    * @returns True when a window last reported it as its shown chat.
    */
-  isShown(conversationId: string): boolean;
+  isShown(chatId: string): boolean;
 
   /**
    * Calls the listener each time a window reports that it shows a chat, even the one it showed before.
    * @param listener Takes the chat shown.
    * @returns Stops the calls.
    */
-  onShown(listener: (conversationId: string) => void): () => void;
+  onShown(listener: (chatId: string) => void): () => void;
 
   /**
    * Asks one window to open or close a panel: the most recently focused window that shows the caller's chat, else the most
@@ -2032,10 +2050,10 @@ export interface IWindowsService {
    * @throws ServiceException with `ErrorCode.NotFound` for an unknown chat; with `ErrorCode.Conflict` and `Resources.panelRefused`
    * when the window refuses; and with `ErrorCode.Unavailable` and `Resources.panelFailed` when it fails,
    * `Resources.windowDidNotAnswer` when it, or every window left, doesn't answer, or `Resources.noWindowOpen` when no window is open.
-   * @throws ArgumentException when `conversationId` is null for `PanelName.Chat` or given for another panel, before any window is
+   * @throws ArgumentException when `chatId` is null for `PanelName.Chat` or given for another panel, before any window is
    * asked.
    */
-  requestAsync(panel: PanelName, conversationId: string | null, open: boolean, callerConversationId: string | null, signal?: AbortSignal): Promise<string>;
+  requestAsync(panel: PanelName, chatId: string | null, open: boolean, callerChatId: string | null, signal?: AbortSignal): Promise<string>;
 }
 
 /**
@@ -2065,7 +2083,7 @@ export interface IApprovalsService {
    * since deleted to list from the first.
    * @returns The approvals.
    */
-  listAsync(params: ConversationIdParams, afterId?: string | null): Promise<readonly Approval[]>;
+  listAsync(params: ChatIdParams, afterId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * Finds an approval by id.
@@ -2168,6 +2186,15 @@ export interface IProvidersService {
    * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist.
    */
   setEnabledAsync(params: ProviderEnabledParams): Promise<Provider>;
+
+  /**
+   * Sets the API key a provider runs on, or none, clearing its last check, and publishes `ProviderUpdated`; `IApiKeysService` checks the key first.
+   * @param providerId The provider's id.
+   * @param apiKeyId The key's id, or `null` for the provider's own sign-in.
+   * @returns The updated provider.
+   * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist.
+   */
+  setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider>;
 
   /**
    * Runs the adapter's sign-in check, records what it observed on the provider as it is when the
@@ -2355,7 +2382,7 @@ export interface IProviderKindsService {
  * The message methods that involve a provider: `MessageSend`, `MessageCancel`, and
  * `ApprovalDecide`.
  */
-export interface IConversationEngine {
+export interface IChatEngine {
   /**
    * Copies one bounded input into runtime-owned transient storage for a later send.
    */
@@ -2412,12 +2439,15 @@ export interface IConversationEngine {
 
   /**
    * Says which of the paths a reply links to are folders on this computer, so the window shows a folder rather than asking to open it as a file.
-   * @param params The paths, as the window resolved them from the reply's links.
+   * @param params The chat, the paths, as the window resolved them from the reply's links, and whether the person clicked the link.
    * @returns The paths that are folders, in the order given; a path that isn't absolute, names a network share or holds a control character is
-   * never looked at, and one that is gone, can't be read, is a file or doesn't answer within the folder probe's deadline is left out. Each path
-   * is read through the projects' folder probe, off Core's thread.
+   * never looked at, and one that is gone, can't be read, is a file or doesn't answer within the folder probe's deadline is left out. Unless the
+   * link was clicked, a path outside the chat's own folder is never looked at either, and one reached through a symbolic link is left out
+   * without following it, so showing a reply never reads a protected folder. Each path is read through the projects' folder probe, off Core's
+   * thread.
+   * @throws ServiceException NotFound when the link wasn't clicked and the chat doesn't exist.
    */
-  listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths>;
+  listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
 
   /**
    * Reads the bytes of an image file a reply wrote in its conversation's project, as `WrittenImageReader` finds it in that reply, or one
@@ -2511,7 +2541,7 @@ export interface IConversationEngine {
    * answers with none of the replies the first is ending.
    * @throws ServiceException named `ErrorCode.Conflict` when the conversation has no active send.
    */
-  cancelConversationAsync(params: ConversationIdParams): Promise<readonly Message[]>;
+  cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
 
   /**
    * Adds a person's message to the chat's waiting messages and publishes `WaitingMessagesChanged`. Stop and send stops the chat's
@@ -2571,28 +2601,28 @@ export interface IConversationEngine {
   sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage>;
 
   /**
-   * Sets or clears the chat's chosen responder, as `IConversationsService.setResponderAsync` does, and keeps the last mode chosen
+   * Sets or clears the chat's chosen responder, as `IChatsService.setResponderAsync` does, and keeps the last mode chosen
    * for each provider kind of the chat, which TeamRun's tools follow in a turn of the chat's own settings and its wakes: a
    * later choice of a teammate or of another kind leaves it, and the tools take the stricter of it and the turn's starting mode.
    * @param params The conversation id, the chosen responder, or `null` to clear the choice, and whether the person chose it.
    * @returns The conversation with its chosen responder.
-   * @throws ServiceException as `IConversationsService.setResponderAsync` does.
+   * @throws ServiceException as `IChatsService.setResponderAsync` does.
    */
-  setResponderAsync(params: ConversationResponderParams): Promise<Conversation>;
+  setResponderAsync(params: ChatResponderParams): Promise<Chat>;
 
   /**
    * Drops the modes, the noted shared MCP server failures and the stopped commands kept for deleted chats, and removes their scratch
    * folders; a scratch folder the system refuses to remove is logged and kept for the next `sweepFoldersAsync`.
    * @param conversationIds The deleted chats' ids.
    */
-  forgetAsync(conversationIds: readonly string[]): Promise<void>;
+  forgetAsync(chatIds: readonly string[]): Promise<void>;
 
   /**
    * Drops the stopped commands kept to tell a teammate's next turn, in one chat or in every one.
    * @param teammateId The teammate, removed from the chat or deleted.
    * @param conversationId The chat it left; `null` for every chat, when the teammate is deleted.
    */
-  forgetTeammate(teammateId: string, conversationId: string | null): void;
+  forgetTeammate(teammateId: string, chatId: string | null): void;
 
   /**
    * Tells each provider whose plan mode the chat now plans first in the native sessions of the chat's replies it still runs, such as one whose
@@ -2600,7 +2630,7 @@ export interface IConversationEngine {
    * @param conversationId The chat whose Plan first was turned on.
    * @returns When every such provider has been told.
    */
-  planFirstAsync(conversationId: string): Promise<void>;
+  planFirstAsync(chatId: string): Promise<void>;
 
   /**
    * Decides a pending approval by one of its options, records it, publishes `ApprovalUpdated`, and
@@ -2625,7 +2655,7 @@ export interface IConversationEngine {
    * @param params Which message to cut from and whether to restore files.
    * @returns The conversation as marked, the ids removed, and how many files the restore changed.
    */
-  rewindAsync(params: ConversationRewindParams): Promise<ConversationRewindResult>;
+  rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult>;
 
   /**
    * Answers what `rewindAsync` with the same parameters would restore, without restoring or removing anything.
@@ -2634,7 +2664,7 @@ export interface IConversationEngine {
    * files, none, or refuse.
    * @throws ServiceException `NotFound` for an unknown conversation, project, or message, or a message of another conversation.
    */
-  rewindScopeAsync(params: ConversationRewindParams): Promise<ChatRewindScope>;
+  rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
 
   /**
    * Deletes the own folder of a conversation that is gone or now has a project, after the checkpoints module deletes that folder's
@@ -2642,7 +2672,7 @@ export interface IConversationEngine {
    * logged, for the next `sweepFoldersAsync`. Never rejects.
    * @param conversationId The conversation id.
    */
-  releaseFolderAsync(conversationId: string): Promise<void>;
+  releaseFolderAsync(chatId: string): Promise<void>;
 
   /**
    * Finds a teammate's Organization chat in an organization, or makes it, titled with
@@ -2651,7 +2681,7 @@ export interface IConversationEngine {
    * @returns The chat.
    * @throws ServiceException `NotFound` for a teammate that doesn't exist.
    */
-  openOrganizationChatAsync(chat: OrganizationChat): Promise<Conversation>;
+  openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
 
   /**
    * Creates a chat; with a place, in one transaction with its people: a unit's lead and direct members with the lead as responder, or the
@@ -2660,7 +2690,7 @@ export interface IConversationEngine {
    * @returns The chat.
    * @throws ServiceException `NotFound` when the place's organization or unit doesn't exist, or its teammate isn't placed there.
    */
-  createChatAsync(params: ConversationCreateParams): Promise<Conversation>;
+  createChatAsync(params: ChatCreateParams): Promise<Chat>;
 
   /**
    * Places a chat under a unit or teammate, or takes it back to Chats.
@@ -2668,7 +2698,7 @@ export interface IConversationEngine {
    * @returns The chat.
    * @throws ServiceException `NotFound` when the chat, the organization or the unit doesn't exist, or the teammate isn't placed there.
    */
-  placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
+  placeChatAsync(params: ChatPlaceParams): Promise<Chat>;
 
   /**
    * Resets a teammate's session in a chat, or the chat's default teammate's, as `MethodName.ChatSessionReset` describes it.
@@ -2686,7 +2716,7 @@ export interface IConversationEngine {
    * @throws ServiceException `NotFound` when the chat or the teammate doesn't exist; `InvalidParams` when the teammate isn't in the chat, the
    * sender's turn runs in another chat, or the teammate's provider doesn't offer a value; `Unauthorized` when the sender's turn has ended.
    */
-  setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember>;
+  setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
 
   /**
    * Reads a teammate's place in each organization it is placed in, as `MethodName.OrganizationPlaceRead` describes it.
@@ -2712,7 +2742,7 @@ export interface IConversationEngine {
    * @param change What the refusal says the chat can't do, such as `Resources.chatMoveChange`.
    * @throws ServiceException `Conflict`, naming what still runs.
    */
-  requireNothingRunningAsync(conversationId: string, change: string): Promise<void>;
+  requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
 
   /**
    * Releases, as `releaseFolderAsync` does, every own folder in the data folder whose conversation is gone or now has a project; the
@@ -2823,7 +2853,7 @@ export interface ITurnToolSessions {
 
   /**
    * Opens a session.
-   * @param scope What the session acts for: `<conversation id>/<teammate id>`, or `<conversation id>/default` for the default teammate.
+   * @param scope What the session acts for: `<chat id>/<teammate id>`, or `<chat id>/default` for the default teammate.
    * @param conversationId The chat whose turn the session serves.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null for a chat outside projects.
@@ -2831,7 +2861,7 @@ export interface ITurnToolSessions {
    * @param record Takes what a call kept for the person and not for the agent, such as a Browser call's page and screenshot, for its step.
    * @returns The open session.
    */
-  open(scope: string, conversationId: string, workFolder: string, projectId: string | null, agentName: string,
+  open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 
@@ -2848,11 +2878,11 @@ export declare class Resources {
   /**
    * Moves a conversation to another project, with its stored JSON and update time.
    */
-  public static readonly updateConversationProject: string;
+  public static readonly updateChatProject: string;
   /**
    * Selects a conversation's newest messages, newest first, up to a limit.
    */
-  public static readonly selectNewestMessagesByConversation: string;
+  public static readonly selectNewestMessagesByChat: string;
   /**
    * Selects a conversation's messages before a sequence number, newest first, up to a limit.
    */
@@ -2897,6 +2927,26 @@ export declare class Resources {
    * The parameter name of a shared MCP refusal's full sentence, `reason`.
    */
   public static readonly reasonParameterName: string;
+  /**
+   * What stands in for a secret in a kept approval or step.
+   */
+  public static readonly maskedSecret: string;
+  /**
+   * The browser tool that types text into a page's field.
+   */
+  public static readonly browserTypeTool: string;
+  /**
+   * The field of a browser call's record that names the element it acted on.
+   */
+  public static readonly browserElementField: string;
+  /**
+   * The field of that element that says it is a password or another secret field, whose typed text a stored step masks.
+   */
+  public static readonly browserIsSecretField: string;
+  /**
+   * The field of a browser_type call's input that holds the typed text.
+   */
+  public static readonly browserTextField: string;
   /**
    * The parameter name of a shared MCP refusal's few words, `short`.
    */
@@ -3061,6 +3111,10 @@ export declare class Resources {
    */
   public static readonly sendStartsLabel: string;
   /**
+   * The label of the folder a send's chat runs its replies in on its ask.
+   */
+  public static readonly sendFolderLabel: string;
+  /**
    * The label of a send's text on its ask.
    */
   public static readonly sendMessageLabel: string;
@@ -3184,11 +3238,11 @@ export declare class Resources {
   /**
    * Name of the chat members table.
    */
-  public static readonly conversationTeammatesTable: string;
+  public static readonly chatTeammatesTable: string;
   /**
    * The chat members table's name before the chat names migration, which the earlier migrations still use.
    */
-  public static readonly legacyConversationTeammatesTable: string;
+  public static readonly legacyChatTeammatesTable: string;
   /**
    * Teammate storage literal.
    */
@@ -3216,7 +3270,7 @@ export declare class Resources {
   /**
    * Teammate storage literal.
    */
-  public static readonly selectMembersByConversation: string;
+  public static readonly selectMembersByChat: string;
   /**
    * Teammate storage literal.
    */
@@ -3364,6 +3418,22 @@ export declare class Resources {
   public static readonly insertAcpAgent: string;
   public static readonly updateAcpAgent: string;
   public static readonly deleteAcpAgent: string;
+  /** The API keys migration's fixed id, and the table it creates: one key per row, keyed by id, with its `ApiKey` JSON and its secret's reference. */
+  public static readonly apiKeysMigrationId: string;
+  public static readonly apiKeysTable: string;
+  public static readonly selectApiKeys: string;
+  public static readonly insertApiKey: string;
+  public static readonly updateApiKey: string;
+  public static readonly deleteApiKey: string;
+  public static readonly referenceColumn: string;
+  /** Refusal of a key whose saved value another key already refers to. */
+  public static readonly apiKeyReferenceTaken: string;
+  public static formatApiKeySecretKept(label: string, reason: string): string;
+  public static formatApiKeyNotFound(apiKeyId: string): string;
+  public static formatApiKeysUnsupported(displayName: string): string;
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
+  public static formatApiKeyUnreadable(label: string, reason: string): string;
+  public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
    * @param provider The provider kind's display name.
@@ -3819,11 +3889,11 @@ export declare class Resources {
    */
   public static readonly discoveryKeySeparator: string;
   /**
-   * A path a reply links to that names a network share, which `ConversationEngine.listLinkedFolders` never looks at.
+   * A path a reply links to that names a network share, which `ChatEngine.listLinkedFolders` never looks at.
    */
   public static readonly linkedNetworkPathPattern: RegExp;
   /**
-   * A control character in a path a reply links to, which `ConversationEngine.listLinkedFolders` never looks at.
+   * A control character in a path a reply links to, which `ChatEngine.listLinkedFolders` never looks at.
    */
   public static readonly linkedControlCharacterPattern: RegExp;
   /**
@@ -4113,7 +4183,7 @@ export declare class Resources {
   /**
    * Title of a conversation created without one.
    */
-  public static readonly defaultConversationTitle: string;
+  public static readonly defaultChatTitle: string;
   /**
    * Name of the projects table.
    */
@@ -4121,11 +4191,11 @@ export declare class Resources {
   /**
    * Name of the chats table.
    */
-  public static readonly conversationsTable: string;
+  public static readonly chatsTable: string;
   /**
    * The chats table's name before the chat names migration, which the earlier migrations still use.
    */
-  public static readonly legacyConversationsTable: string;
+  public static readonly legacyChatsTable: string;
   /**
    * Name of the messages table.
    */
@@ -4235,15 +4305,15 @@ export declare class Resources {
   /**
    * Deletes a conversation: `id`.
    */
-  public static readonly deleteConversation: string;
+  public static readonly deleteChat: string;
   /**
    * Inserts a conversation: `id`, `projectId`, `json`, `createdAt`, `updatedAt`.
    */
-  public static readonly insertConversation: string;
+  public static readonly insertChat: string;
   /**
    * Selects a conversation's JSON: `id`.
    */
-  public static readonly selectConversationById: string;
+  public static readonly selectChatById: string;
   /**
    * Selects the JSON of a teammate's first Organization chat in an organization: `organizationId`, `teammateId`.
    */
@@ -4251,16 +4321,16 @@ export declare class Resources {
   /**
    * Selects a project's conversations' JSON, oldest first: `projectId`.
    */
-  public static readonly selectConversationsByProject: string;
+  public static readonly selectChatsByProject: string;
   /**
    * Selects the JSON of every conversation that holds a message, the one with the latest message first: the limit.
    */
-  public static readonly selectRecentConversations: string;
-  public static readonly selectProviderlessConversations: string;
+  public static readonly selectRecentChats: string;
+  public static readonly selectProviderlessChats: string;
   /**
    * Replaces a conversation's JSON: `json`, `updatedAt`, `id`.
    */
-  public static readonly updateConversation: string;
+  public static readonly updateChat: string;
   /**
    * Selects the JSON of the chats placed in an organization, oldest first: `organizationId`.
    */
@@ -4268,7 +4338,7 @@ export declare class Resources {
   /**
    * Selects the conversations whose title matches a LIKE pattern, the latest first.
    */
-  public static readonly selectConversationsByTitle: string;
+  public static readonly selectChatsByTitle: string;
   /**
    * Selects the messages with a text detail matching a LIKE pattern, the latest first, each once.
    */
@@ -4314,17 +4384,17 @@ export declare class Resources {
    */
   public static readonly snippetLength: number;
   /**
-   * Deletes a conversation's messages: `conversationId`.
+   * Deletes a conversation's messages: `chatId`.
    */
-  public static readonly deleteMessagesByConversation: string;
+  public static readonly deleteMessagesByChat: string;
   /**
-   * Inserts a message: `id`, `conversationId`, `sequence`, `status`, `json`, `createdAt`, `updatedAt`.
+   * Inserts a message: `id`, `chatId`, `sequence`, `status`, `json`, `createdAt`, `updatedAt`.
    */
   public static readonly insertMessage: string;
   /**
-   * Selects the last sequence of a conversation, when it has messages: `conversationId`.
+   * Selects the last sequence of a conversation, when it has messages: `chatId`.
    */
-  public static readonly selectLastSequenceByConversation: string;
+  public static readonly selectLastSequenceByChat: string;
   /**
    * Selects a message's JSON: `id`.
    */
@@ -4339,31 +4409,31 @@ export declare class Resources {
    */
   public static readonly selectMessageContent: string;
   /**
-   * Selects a conversation's messages' JSON after a sequence, in sequence order: `conversationId`, `sequence`.
+   * Selects a conversation's messages' JSON after a sequence, in sequence order: `chatId`, `sequence`.
    */
-  public static readonly selectMessagesByConversation: string;
+  public static readonly selectMessagesByChat: string;
   /**
-   * Selects one row when a conversation has an ended reply that ran a command: `conversationId`.
+   * Selects one row when a conversation has an ended reply that ran a command: `chatId`.
    */
   public static readonly selectCommandReply: string;
   /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order, with their details left out in SQLite:
-   * `conversationId`, `sequence`.
+   * `chatId`, `sequence`.
    */
-  public static readonly selectMessageOutlinesByConversation: string;
+  public static readonly selectMessageOutlinesByChat: string;
   /**
-   * Selects the JSON of a conversation's pending, running, or awaiting reply: `conversationId`.
+   * Selects the JSON of a conversation's pending, running, or awaiting reply: `chatId`.
    */
   /**
-   * Deletes a conversation's messages from a sequence on: `conversationId`, `sequence`.
+   * Deletes a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly deleteMessagesFromSequence: string;
   /**
-   * Selects the approvals of a conversation's messages from a sequence on: `conversationId`, `sequence`.
+   * Selects the approvals of a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly selectApprovalsFromSequence: string;
   /**
-   * Deletes the approvals of a conversation's messages from a sequence on: `conversationId`, `sequence`.
+   * Deletes the approvals of a conversation's messages from a sequence on: `chatId`, `sequence`.
    */
   public static readonly deleteApprovalsFromSequence: string;
   /**
@@ -4402,15 +4472,16 @@ export declare class Resources {
    * Selects every message with a sub-agent still running, oldest first; the text search only narrows the rows the details are read from.
    */
   public static readonly selectRepliesWithRunningSubAgents: string;
-  public static readonly selectOpenReplyByConversation: string;
+  public static readonly selectOpenReplyByChat: string;
+  public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
    */
   public static readonly updateMessage: string;
   /**
-   * Deletes the approvals of a conversation's messages: `conversationId`.
+   * Deletes the approvals of a conversation's messages: `chatId`.
    */
-  public static readonly deleteApprovalsByConversation: string;
+  public static readonly deleteApprovalsByChat: string;
   /**
    * Inserts an approval: `id`, `messageId`, `status`, `json`, `createdAt`, `updatedAt`.
    */
@@ -4420,13 +4491,13 @@ export declare class Resources {
    */
   public static readonly selectApprovalById: string;
   /**
-   * Selects the JSON of every approval of a conversation's messages: `conversationId`.
+   * Selects the JSON of every approval of a conversation's messages: `chatId`.
    */
-  public static readonly selectApprovalsByConversation: string;
+  public static readonly selectApprovalsByChat: string;
   /**
-   * Selects the JSON of the pending approvals of a conversation's messages: `conversationId`.
+   * Selects the JSON of the pending approvals of a conversation's messages: `chatId`.
    */
-  public static readonly selectListedApprovalsByConversation: string;
+  public static readonly selectListedApprovalsByChat: string;
   /**
    * Selects the JSON of a message's pending approvals: `messageId`.
    */
@@ -4652,6 +4723,22 @@ export declare class Resources {
    */
   public static readonly wakeSource: string;
   /**
+   * The `source` of the note that tells a reply waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadSource: string;
+  /**
+   * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadNote: string;
+  /**
+   * The note in a manager's organization chat that the manager's report waits on the person's answer in another chat.
+   */
+  public static formatWaitingOnPerson(name: string, title: string, chatId: string): string;
+  /**
+   * The log line when telling that a chat's reply waits on the person's answer failed.
+   */
+  public static formatWaitingNotTold(chatId: string, kind: string): string;
+  /**
    * The payload field, `true`, that marks a wake note as a provider's compaction of an idle chat.
    */
   public static readonly idleCompactionField: string;
@@ -4770,10 +4857,10 @@ export declare class Resources {
   public static readonly reasonColumn: string;
   public static readonly projectlessConversationsMigrationId: string;
   public static readonly deferForeignKeys: string;
-  public static readonly copyConversations: string;
-  public static readonly dropConversations: string;
-  public static readonly restoreConversations: string;
-  public static readonly dropConversationsCopy: string;
+  public static readonly copyChats: string;
+  public static readonly dropChats: string;
+  public static readonly restoreChats: string;
+  public static readonly dropChatsCopy: string;
   /**
    * The chat titles migration's fixed id, and its statements: a chat stored with the earlier default title "New conversation", edited or not,
    * takes "New chat" in its row and in the change feed's payloads for it, with its update time left as it was.
@@ -5067,7 +5154,7 @@ export declare class Resources {
   public static readonly organizationRoleTeammateIdField: string;
   /** The field of a teammate's organization place for its manager: `manager`. */
   public static readonly managerField: string;
-  /** The field of a teammate's organization place for the units it is in or leads: `units`. */
+  /** The field of a teammate's organization place for the units it is in, leads or has under it: `units`. */
   public static readonly unitsField: string;
   /** The field of a teammate's organization place for its direct reports: `reports`. */
   public static readonly reportsField: string;
@@ -5075,6 +5162,18 @@ export declare class Resources {
   public static readonly chatsField: string;
   /** The field of a unit in a teammate's organization place for whether the teammate leads it: `leads`. */
   public static readonly leadsField: string;
+  /**
+   * The field of a unit in a teammate's organization place for whether it is under the teammate, its leader or members reporting
+   * to the teammate, rather than a unit the teammate is in or leads: `under`.
+   */
+  public static readonly underField: string;
+  /** The field of a unit in a teammate's organization place for its leader's id and name, or `null` for a unit with no leader: `leader`. */
+  public static readonly leaderField: string;
+  /**
+   * The field of a direct report in a teammate's organization place for the unit with no leader it reports through, its id and
+   * name, or `null` when it reports to the teammate directly: `through`.
+   */
+  public static readonly throughField: string;
   /** The field of an opened report chat for whether it was made: `made`. */
   public static readonly madeField: string;
   /**
@@ -5107,7 +5206,7 @@ export declare class Resources {
    * @param to The names of the other teammates the message was sent to, `null` for the default teammate; empty names none.
    * @param you Whether it was also sent to the teammate whose prompt it is in, named first as `you` when `to` names anyone.
    */
-  public static formatSenderPrefix(name: string, title: string | null, conversationId: string, to?: readonly (string | null)[], you?: boolean): string;
+  public static formatSenderPrefix(name: string, title: string | null, chatId: string, to?: readonly (string | null)[], you?: boolean): string;
 
   /**
    * How a transcript names a message a chat's default teammate sent from that chat: as the default teammate, with its provider's display
@@ -5117,14 +5216,14 @@ export declare class Resources {
    * @param to The names of the other teammates the message was sent to, as `formatSenderPrefix` takes them.
    * @param you Whether it was also sent to the reader, as `formatSenderPrefix` takes it.
    */
-  public static formatDefaultSenderPrefix(kind: string, title: string | null, conversationId: string, to?: readonly (string | null)[], you?: boolean): string;
+  public static formatDefaultSenderPrefix(kind: string, title: string | null, chatId: string, to?: readonly (string | null)[], you?: boolean): string;
 
   /**
    * The error for an outside message into a chat that names no teammate and has no teammate that answers it.
    * @param conversationId The chat's id.
    */
-  public static formatOutsideNoTeammate(conversationId: string): string;
-  public static formatOutsideCapEndsTasks(conversationId: string): string;
+  public static formatOutsideNoTeammate(chatId: string): string;
+  public static formatOutsideCapEndsTasks(chatId: string): string;
 
   /**
    * The title of a teammate's Organization chat.
@@ -5214,9 +5313,9 @@ export declare class Resources {
   public static formatRecipients(to: readonly (string | null)[], you?: boolean): string;
 
   /**
-   * The scope of a teammate's agent session in a chat: `<conversation id>/<teammate id>`, or `<conversation id>/default`.
+   * The scope of a teammate's agent session in a chat: `<chat id>/<teammate id>`, or `<chat id>/default`.
    */
-  public static formatToolScope(conversationId: string, teammateId: string | null): string;
+  public static formatToolScope(chatId: string, teammateId: string | null): string;
 
   /**
    * The failure of a TeamRun tool that isn't read-only, called in a turn whose permission mode only reads, such as Plan.
@@ -5950,12 +6049,12 @@ export declare class Resources {
   /**
    * Missing membership diagnostic.
    */
-  public static formatMemberNotFound(conversationId: string, teammateId: string): string;
+  public static formatMemberNotFound(chatId: string, teammateId: string): string;
 
   /**
    * Change-feed key for a membership pair.
    */
-  public static memberEntityId(conversationId: string, teammateId: string): string;
+  public static memberEntityId(chatId: string, teammateId: string): string;
 
   /**
    * Formats the user text and local attachment references.
@@ -6049,13 +6148,13 @@ export declare class Resources {
   /**
    * Composes the refusal of a draft save whose revision is no longer the draft's.
    */
-  public static formatDraftStale(conversationId: string): string;
+  public static formatDraftStale(chatId: string): string;
 
   /**
    * Composes the log line for a draft's files that could not be removed, naming the conversation by its id's last
    * `loggedIdLength` characters.
    */
-  public static formatDraftFilesNotRemoved(conversationId: string, reason: string): string;
+  public static formatDraftFilesNotRemoved(chatId: string, reason: string): string;
 
   /**
    * Composes the log line for an event listener that threw; the hub goes on with the next listener.
@@ -6084,7 +6183,7 @@ export declare class Resources {
    * Composes the log line for a draft the start-up sweep could not read, naming the conversation by its id's last
    * `loggedIdLength` characters.
    */
-  public static formatDraftNotRead(conversationId: string, reason: string): string;
+  public static formatDraftNotRead(chatId: string, reason: string): string;
 
   /**
    * Names a failure for a log line by its kind alone: the error's name, and its code when it has one, or the thrown
@@ -6121,7 +6220,7 @@ export declare class Resources {
   /**
    * Composes the not-found message for a conversation.
    */
-  public static formatConversationNotFound(conversationId: string): string;
+  public static formatChatNotFound(chatId: string): string;
 
   /**
    * Composes the not-found message for a message.
@@ -6255,7 +6354,7 @@ export declare class Resources {
   /**
    * Composes the refusal to attach a folder to a chat in a project.
    */
-  public static formatChatInProject(conversationId: string): string;
+  public static formatChatInProject(chatId: string): string;
 
   /**
    * Composes the reply's note when the project's folder is missing, so the provider didn't start.
@@ -6313,7 +6412,12 @@ export declare class Resources {
   /**
    * Composes the conflict message for a conversation whose reply is still open.
    */
-  public static formatReplyInProgress(conversationId: string): string;
+  public static formatReplyInProgress(chatId: string): string;
+
+  /**
+   * Composes the conflict message for a teammate that can't leave a chat while its own reply there is open.
+   */
+  public static formatMemberReplyInProgress(chatId: string, teammateId: string, messageId: string): string;
 
   /**
    * Composes the conflict message for a reply whose plan doesn't wait for approval.
@@ -6333,7 +6437,7 @@ export declare class Resources {
   /**
    * Composes the not-found message for a message outside the conversation.
    */
-  public static formatMessageNotInConversation(messageId: string, conversationId: string): string;
+  public static formatMessageNotInChat(messageId: string, chatId: string): string;
 
   /**
    * Composes the label of the checkpoint taken of a project's folder before a reply.
@@ -6447,7 +6551,7 @@ export declare class Resources {
    * @param paths The copies left, in the order the removal tried them.
    * @returns The line.
    */
-  public static formatMoveCopiesKept(conversationId: string, paths: readonly string[]): string;
+  public static formatMoveCopiesKept(chatId: string, paths: readonly string[]): string;
 
   /**
    * The log line of an answer to a posted question that couldn't be sent.
@@ -6455,7 +6559,7 @@ export declare class Resources {
    * @param reason The failure's name.
    * @returns The line.
    */
-  public static formatQuestionReplyNotSent(conversationId: string, reason: string): string;
+  public static formatQuestionReplyNotSent(chatId: string, reason: string): string;
 
   /**
    * The log line of a chat folder that was kept.
@@ -6463,7 +6567,7 @@ export declare class Resources {
    * @param reason Why, in plain words or by the failure's name.
    * @returns The line.
    */
-  public static formatChatFolderKept(conversationId: string, reason: string): string;
+  public static formatChatFolderKept(chatId: string, reason: string): string;
 
   /**
    * The log line of a chat's scratch folder that couldn't be removed.
@@ -6471,7 +6575,7 @@ export declare class Resources {
    * @param reason The failure's name.
    * @returns The line.
    */
-  public static formatScratchFolderKept(conversationId: string, reason: string): string;
+  public static formatScratchFolderKept(chatId: string, reason: string): string;
 
   /**
    * The log line for a rewind's restore that outlived its deadline, once it ends.
@@ -6479,7 +6583,7 @@ export declare class Resources {
    * @param outcome How it ended: the checkpoints module's outcome or the failure's kind.
    * @returns The line.
    */
-  public static formatLateRestoreEnded(conversationId: string, outcome: string): string;
+  public static formatLateRestoreEnded(chatId: string, outcome: string): string;
 
   /**
    * The log line when a provider could not close the sessions a deleted chat kept open between turns.
@@ -6680,6 +6784,11 @@ export declare class ActiveRun {
    * Settles once the run's decisions close.
    */
   public get released(): Promise<void>;
+
+  /**
+   * Settles once the run first waits on a decision, so the replies queued behind it in its chat need not wait for the person's answer.
+   */
+  public get asked(): Promise<void>;
 
   /**
    * Registers one independently addressable approval decision.
@@ -7665,7 +7774,7 @@ export declare class OrganizationChatOpening {
   /**
    * The chat.
    */
-  public readonly conversation: Conversation;
+  public readonly chat: Chat;
   /**
    * Whether the engine made the chat rather than finding it.
    */
@@ -7676,7 +7785,7 @@ export declare class OrganizationChatOpening {
    * @param conversation The chat.
    * @param made Whether the engine made it.
    */
-  public constructor(conversation: Conversation, made: boolean);
+  public constructor(chat: Chat, made: boolean);
 }
 
 /**
@@ -7751,6 +7860,10 @@ export declare class SendAsk {
    * Whose reply the send starts, as `ISenderSends.describeSendAsync` says.
    */
   public readonly starts: string;
+  /**
+   * The folder the chat's replies run in: its project's, its attached one or its own.
+   */
+  public readonly folder: string;
 
   /**
    * Creates the ask.
@@ -7758,8 +7871,9 @@ export declare class SendAsk {
    * @param chatTitle The chat's title.
    * @param title The ask's title.
    * @param starts Whose reply the send starts.
+   * @param folder The folder the chat's replies run in.
    */
-  public constructor(chatId: string, chatTitle: string, title: string, starts: string);
+  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string);
 }
 
 /**
@@ -7950,6 +8064,22 @@ export declare class WakeTurn implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   /** @inheritdoc */
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
+}
+
+/** Replaces each place a secret appears in a text or a JSON value with `Resources.maskedSecret`, so what is kept holds no secret. */
+export declare class SecretMask {
+  /** The secrets, without empty ones. */
+  public readonly secrets: readonly string[];
+
+  /** Initializes the mask; an empty secret is dropped, since it would match everywhere. */
+  public constructor(secrets: readonly string[]);
+
+  /** The text with each secret replaced. */
+  public text(value: string): string;
+  /** A copy of the object with each secret replaced in every string it holds, at any depth. */
+  public object(value: JsonObject): JsonObject;
+  /** A copy of the value with each secret replaced in every string it holds, at any depth. */
+  public value(value: JsonValue): JsonValue;
 }
 
 /**
@@ -8244,7 +8374,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
 }
 
 /**
- * The own folders of the chats without a project, `<data directory>/chats/<conversation id>`. Each is its own Git root, a
+ * The own folders of the chats without a project, `<data directory>/chats/<chat id>`. Each is its own Git root, a
  * `.git` folder with no commit written by TeamRun, so Git and the agents that look for a project's root stop at it instead of
  * walking up to a folder above. The `.git` is never counted, copied, or kept by the checkpoints module.
  */
@@ -8258,13 +8388,13 @@ export declare class ChatFolders {
    * @param conversationId The conversation id.
    * @returns The folder's path, whether or not it exists.
    */
-  public pathOf(conversationId: string): string;
+  public pathOf(chatId: string): string;
 
   /**
    * @param conversationId The conversation id.
    * @returns Whether the folder exists.
    */
-  public exists(conversationId: string): boolean;
+  public exists(chatId: string): boolean;
 
   /**
    * Makes the folder and its Git root when either is missing, keeping what the folder holds; the Git root's `HEAD`, which tells
@@ -8274,7 +8404,7 @@ export declare class ChatFolders {
    * @returns The folder's path.
    * @throws {Error} When the system refuses to make it.
    */
-  public prepare(conversationId: string): string;
+  public prepare(chatId: string): string;
 
   /**
    * @returns The ids of the folders under the data directory's `chats` folder, in no set order.
@@ -8286,7 +8416,7 @@ export declare class ChatFolders {
    * @param conversationId The conversation id.
    * @returns The count; 0 when the folder is missing.
    */
-  public countFilesAsync(conversationId: string): Promise<number>;
+  public countFilesAsync(chatId: string): Promise<number>;
 
   /**
    * Copies everything in the folder but its `.git` into a target folder, keeping each path and copying links as they are, reading
@@ -8299,7 +8429,7 @@ export declare class ChatFolders {
    * @throws ServiceException named `ErrorCode.Conflict` with the clashing paths or the links, relative to the folder.
    * @throws {Error} When the system refuses a copy; what it made before stays, listed in `copies`.
    */
-  public copyToAsync(conversationId: string, target: string, copies: string[]): Promise<void>;
+  public copyToAsync(chatId: string, target: string, copies: string[]): Promise<void>;
 
   /**
    * Removes what a copy made, newest first, trying every one, so the target is as it was.
@@ -8313,11 +8443,11 @@ export declare class ChatFolders {
    * @param conversationId The conversation id.
    * @throws {Error} When the system refuses, after retrying a few times.
    */
-  public remove(conversationId: string): void;
+  public remove(chatId: string): void;
 }
 
 /**
- * The chats' scratch folders, `<data directory>/scratch/<conversation id>`, beside the chats' own folders and never inside a working
+ * The chats' scratch folders, `<data directory>/scratch/<chat id>`, beside the chats' own folders and never inside a working
  * folder, so no checkpoint covers them. A teammate keeps the scripts, notes, probes and outputs it makes for itself there, and every
  * provider writes there without asking; a chat's scratch folder goes when the chat does.
  */
@@ -8331,7 +8461,7 @@ export declare class ChatScratchFolders {
    * @param conversationId The conversation id.
    * @returns The folder's path, whether or not it exists.
    */
-  public pathOf(conversationId: string): string;
+  public pathOf(chatId: string): string;
 
   /**
    * Makes the folder when it is missing, keeping what it holds.
@@ -8339,7 +8469,7 @@ export declare class ChatScratchFolders {
    * @returns The folder's path.
    * @throws {Error} When the system refuses to make it.
    */
-  public prepare(conversationId: string): string;
+  public prepare(chatId: string): string;
 
   /**
    * @returns The ids of the folders under the data directory's `scratch` folder, in no set order.
@@ -8351,7 +8481,7 @@ export declare class ChatScratchFolders {
    * @param conversationId The conversation id.
    * @throws {Error} When the system refuses to remove it.
    */
-  public remove(conversationId: string): void;
+  public remove(chatId: string): void;
 }
 
 /**
@@ -8366,8 +8496,10 @@ export declare class FolderProbe {
    * @param statAsync Reads a path's details, such as `stat` from `node:fs/promises`.
    * @param timings How long a check waits for its read, and a listing for its checks.
    * @param timer Waits out each deadline, a wait that ends once the work it bounds does.
+   * @param lstatAsync Reads a path's own details without following a symbolic link; `lstat` from `node:fs/promises` by default.
    */
-  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer);
+  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
+    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>);
 
   /**
    * Checks a path.
@@ -8382,10 +8514,12 @@ export declare class FolderProbe {
    * unanswered, a check of another path answers `FolderState.Unreachable` at once and starts no read, so
    * links to a stalled share hold at most that many threads, whatever a reply names.
    * @param path The path.
+   * @param within The folder the path lies in: each entry from it to the path is read without following a symbolic link, and a link, a
+   * file or a missing entry on the way leaves the path out as missing. `null`, the default, reads the path following links.
    * @returns What the check found, or `FolderState.Unreachable` once the timings' deadline passes or while
    * the reads are stalled.
    */
-  public checkLinkedAsync(path: string): Promise<FolderState>;
+  public checkLinkedAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Waits for a listing's checks, but no longer than the timings' list wait.
@@ -8519,7 +8653,7 @@ export declare class ProjectsService implements IProjectsService {
    * @param folders The probe that checks each folder within its deadline, and bounds a listing's wait for its checks.
    * @param log Where a check that fails, begun as a project opens, is written, or null.
    */
-  public constructor(context: DatabaseContext, conversations: IConversationsService, drafts: IDraftsService | null, events: IEventSink | null,
+  public constructor(context: DatabaseContext, chats: IChatsService, drafts: IDraftsService | null, events: IEventSink | null,
     folders: FolderProbe, log: ILog | null);
 
   /**
@@ -8565,9 +8699,11 @@ export declare class ProjectsService implements IProjectsService {
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
    * @param path The path.
+   * @param within The folder the path lies in, whose entries on the way to it are read without following a symbolic link, one of which
+   * leaves the path out as missing; or `null`, the default, to follow links.
    * @returns What the check found.
    */
-  public checkLinkedFolderAsync(path: string): Promise<FolderState>;
+  public checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Finds a project by id.
@@ -8615,10 +8751,10 @@ export declare class ProjectsService implements IProjectsService {
 }
 
 /**
- * `IConversationsService` over a `DatabaseContext`; deletion removes approvals, messages, the draft and the
+ * `IChatsService` over a `DatabaseContext`; deletion removes approvals, messages, the draft and the
  * conversation in one transaction, logging each row, and then the draft's files.
  */
-export declare class ConversationsService implements IConversationsService {
+export declare class ChatsService implements IChatsService {
   /**
    * Initializes the service over the context.
    * @param context The context of the data directory.
@@ -8630,49 +8766,49 @@ export declare class ConversationsService implements IConversationsService {
   /**
    * Lists memberships in join order; the conversation must exist.
    */
-  public listMembersAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<readonly ConversationMember[]>;
+  public listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
    * Adds a teammate once and marks the conversation edited; repeated additions preserve join time and session state and
    * change nothing.
    */
-  public addMemberAsync(params: ConversationMemberParams, transaction?: SqlTransaction): Promise<ConversationMember>;
+  public addMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Removes an existing membership while its conversation is idle and marks the conversation edited; missing membership
    * is a no-op.
    */
-  public removeMemberAsync(params: ConversationMemberParams, transaction?: SqlTransaction): Promise<void>;
+  public removeMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<void>;
 
   /**
    * Finds a membership by both identities.
    */
-  public findMemberAsync(params: ConversationMemberParams, transaction?: SqlTransaction): Promise<ConversationMember | null>;
+  public findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null>;
 
   /**
    * Updates session state for an existing membership, with the account the session belongs to when it isn't the teammate's own, and records the change.
    */
-  public setMemberSessionAsync(params: ConversationMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean,
-    sessionProviderId?: string | null, transaction?: SqlTransaction): Promise<ConversationMember>;
+  public setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean,
+    sessionProviderId?: string | null, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Sets the permission mode of an existing membership, or `null` to follow the teammate's own, keeping its session, and records the change.
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
-  public setMemberModeAsync(params: ChatMemberModeParams, transaction?: SqlTransaction): Promise<ConversationMember>;
+  public setMemberModeAsync(params: ChatMemberModeParams, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Sets the model, effort and speed of an existing membership, or `null` to follow the teammate's own, keeping its session and mode, and records the change.
    * @throws ServiceException with `NotFound` when the teammate isn't a member of the chat.
    */
-  public setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ConversationMember>;
+  public setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember>;
 
   /**
    * Turns the chat's Plan first on or off for every member, keeping its update time, and records the change; turning it on again makes
    * the members whose plan was approved plan first again, and anything else that changes nothing records nothing.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  public setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Conversation>;
+  public setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Records that a member's plan was approved, so that member's replies no longer plan first while the others' still do; keeps the update
@@ -8682,7 +8818,7 @@ export declare class ConversationsService implements IConversationsService {
    * @param transaction The transaction to work in, or none for its own.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  public approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Conversation>;
+  public approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Records that a member's plan is no longer approved, so that member's replies plan first again, as when its approval couldn't go ahead;
@@ -8692,7 +8828,7 @@ export declare class ConversationsService implements IConversationsService {
    * @param transaction The transaction to work in, or none for its own.
    * @throws ServiceException with `NotFound` when the chat doesn't exist.
    */
-  public reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Conversation>;
+  public reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Resets memberships for a provider rebind: each chat forgets the teammate's session, and the permission mode, model, effort and speed it chose for the earlier provider.
@@ -8717,109 +8853,109 @@ export declare class ConversationsService implements IConversationsService {
   /**
    * @inheritdoc
    */
-  public listAsync(params: ConversationListParams, transaction?: SqlTransaction): Promise<readonly Conversation[]>;
+  public listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
 
   /**
    * @inheritdoc
    */
-  public listRecentAsync(limit: number): Promise<readonly Conversation[]>;
+  public listRecentAsync(limit: number): Promise<readonly Chat[]>;
 
   /**
    * @inheritdoc
    */
-  public listEmptyAsync(params: ConversationListParams): Promise<readonly Conversation[]>;
+  public listEmptyAsync(params: ChatListParams): Promise<readonly Chat[]>;
 
   /**
    * @inheritdoc
    */
-  public findAsync(conversationId: string, transaction?: SqlTransaction): Promise<Conversation | null>;
+  public findAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat | null>;
 
   /**
    * @inheritdoc
    */
-  public findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Conversation | null>;
+  public findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null>;
 
   /**
    * @inheritdoc
    */
-  public createAsync(params: ConversationCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
-    members?: readonly string[]): Promise<Conversation>;
+  public createAsync(params: ChatCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
+    members?: readonly string[]): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Conversation[]>;
+  public listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Chat[]>;
 
   /**
    * @inheritdoc
    */
-  public setPlaceAsync(conversationId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Conversation>;
+  public setPlaceAsync(chatId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public renameAsync(params: ConversationRenameParams, transaction?: SqlTransaction): Promise<Conversation>;
+  public renameAsync(params: ChatRenameParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public giveTitleAsync(conversationId: string, title: string, transaction?: SqlTransaction): Promise<Conversation | null>;
+  public giveTitleAsync(chatId: string, title: string, transaction?: SqlTransaction): Promise<Chat | null>;
 
   /**
    * @inheritdoc
    */
-  public touchAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<Conversation>;
+  public touchAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public setResponderAsync(params: ConversationResponderParams, transaction?: SqlTransaction): Promise<Conversation>;
+  public setResponderAsync(params: ChatResponderParams, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Conversation[]>;
+  public moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Chat[]>;
 
   /**
    * @inheritdoc
    */
-  public moveAsync(params: ConversationMoveParams): Promise<Conversation>;
+  public moveAsync(params: ChatMoveParams): Promise<Chat>;
 
   /**
-   * Deletes a conversation as `IConversationsService.deleteAsync` says; given no transaction, it runs in its own and removes the
+   * Deletes a conversation as `IChatsService.deleteAsync` says; given no transaction, it runs in its own and removes the
    * draft's files once that commits, and given one, it leaves the files to the caller.
    */
-  public deleteAsync(params: ConversationIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
+  public deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles?: number | null): Promise<void>;
 
   /**
    * @inheritdoc
    */
-  public countFolderFilesAsync(params: ConversationIdParams): Promise<number>;
+  public countFolderFilesAsync(params: ChatIdParams): Promise<number>;
 
   /**
    * @inheritdoc
    */
-  public attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+  public attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public detachFolderAsync(params: ConversationIdParams): Promise<Conversation>;
+  public detachFolderAsync(params: ChatIdParams): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Conversation>;
+  public addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public removeFolderAsync(params: ChatFolderAttachParams): Promise<Conversation>;
+  public removeFolderAsync(params: ChatFolderAttachParams): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public checkFoldersAsync(params: ConversationIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
+  public checkFoldersAsync(params: ChatIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders>;
 
   /**
    * Removes a conversation's messages from a sequence on, with their approvals and every handover summary that covers one of them, logging every deletion.
@@ -8829,12 +8965,12 @@ export declare class ConversationsService implements IConversationsService {
    * @returns The messages removed, in sequence order.
    * @throws ServiceException `NotFound` when the conversation does not exist.
    */
-  public removeFromAsync(conversationId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]>;
+  public removeFromAsync(chatId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc
    */
-  public listRunOutputsAsync(params: ConversationIdParams): Promise<readonly RunOutput[]>;
+  public listRunOutputsAsync(params: ChatIdParams): Promise<readonly RunOutput[]>;
 
   /**
    * @inheritdoc
@@ -8849,19 +8985,19 @@ export declare class ConversationsService implements IConversationsService {
    * @returns The conversation as stored.
    * @throws ServiceException `NotFound` when the conversation does not exist.
    */
-  public setSessionResetAsync(conversationId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Conversation>;
+  public setSessionResetAsync(chatId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
-   * Remembers a person's answer for a GitHub account the conversation's turns would sign in with though another is the default, keeping the
+   * Remembers a person's answer for a GitHub account the chat's turns would sign in with though another is the default, keeping the
    * update time, and logs the update.
-   * @param conversationId The conversation id.
+   * @param chatId The chat id.
    * @param login The account's login.
-   * @param isAllowed Whether the conversation may sign in with it.
+   * @param isAllowed Whether the chat may sign in with it.
    * @param transaction The transaction to work in, or none for its own.
-   * @returns The conversation as stored.
-   * @throws ServiceException `NotFound` when the conversation does not exist.
+   * @returns The chat as stored.
+   * @throws ServiceException `NotFound` when the chat does not exist.
    */
-  public setGitHubAccountAnswerAsync(conversationId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Conversation>;
+  public setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Records the forked session a rewind made (clearing the reset mark), or forgets it, logging the update.
@@ -8871,7 +9007,7 @@ export declare class ConversationsService implements IConversationsService {
    * @returns The conversation as stored.
    * @throws ServiceException `NotFound` when the conversation does not exist.
    */
-  public setForkedSessionAsync(conversationId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Conversation>;
+  public setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Finds the conversations whose title or message texts contain a text through SQLite's `LIKE` over the stored JSON
@@ -8880,7 +9016,7 @@ export declare class ConversationsService implements IConversationsService {
    * @param params The text and the most hits.
    * @returns The hits.
    */
-  public searchAsync(params: ConversationSearchParams): Promise<ConversationSearchResult>;
+  public searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
 
   /**
    * Finds chats for the window's search through SQLite's `LIKE` over each chat's title: with a blank text the latest updated
@@ -8900,7 +9036,7 @@ export declare class ConversationsService implements IConversationsService {
    * @param params The text, trimmed, and the most messages.
    * @returns The messages and their total.
    */
-  public searchMessagesAsync(params: ConversationSearchParams): Promise<MessageSearchResult>;
+  public searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult>;
 }
 
 /**
@@ -8921,12 +9057,17 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public listOutlinesAsync(conversationId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
+  public listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc
    */
   public pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+
+  /**
+   * @inheritdoc
+   */
+  public listEndedAfterAsync(chatId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -8970,7 +9111,7 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public findOpenReplyAsync(conversationId: string, transaction?: SqlTransaction): Promise<Message | null>;
+  public findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
    * Finds the newest recorded native session for the requested kind and provider.
@@ -8981,7 +9122,7 @@ export declare class MessagesService implements IMessagesService {
    * provider hasn't forgotten.
    * @remarks Queries the database directly without loading transcript details.
    */
-  public findResumableSessionAsync(conversationId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
+  public findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
 
   /**
    * @inheritdoc
@@ -8995,7 +9136,7 @@ export declare class MessagesService implements IMessagesService {
    * @returns The attachment's metadata, or null when no message of the conversation holds that path.
    * @remarks Queries the database directly without loading transcripts.
    */
-  public findAttachmentAsync(conversationId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
+  public findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
   public findCheckpointAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
   public findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null>;
   public findCheckpointFolderAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
@@ -9051,7 +9192,7 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public nextSequenceAsync(conversationId: string, transaction?: SqlTransaction): Promise<number>;
+  public nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
 
   /**
    * @inheritdoc
@@ -9093,7 +9234,7 @@ export declare class ApprovalsService implements IApprovalsService {
   /**
    * @inheritdoc
    */
-  public listAsync(params: ConversationIdParams, afterId?: string | null): Promise<readonly Approval[]>;
+  public listAsync(params: ChatIdParams, afterId?: string | null): Promise<readonly Approval[]>;
 
   /**
    * @inheritdoc
@@ -9145,7 +9286,7 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
   /**
    * @inheritdoc
    */
-  public startAsync(conversationId: string, messageId: string, kind: string, start: TaskStart, teammateId?: string | null): Promise<BackgroundTask | null>;
+  public startAsync(chatId: string, messageId: string, kind: string, start: TaskStart, teammateId?: string | null): Promise<BackgroundTask | null>;
 
   /**
    * @inheritdoc
@@ -9160,7 +9301,7 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
   /**
    * @inheritdoc
    */
-  public listAsync(params: ConversationIdParams): Promise<readonly BackgroundTask[]>;
+  public listAsync(params: ChatIdParams): Promise<readonly BackgroundTask[]>;
 
   /**
    * @inheritdoc
@@ -9189,17 +9330,17 @@ export declare class BackgroundTasksService implements IBackgroundTasksService {
   /**
    * @inheritdoc
    */
-  public clearFinishedAsync(params: ConversationIdParams): Promise<BackgroundTasksClearedPayload>;
+  public clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload>;
 
   /**
    * @inheritdoc
    */
-  public forget(conversationIds: readonly string[]): void;
+  public forget(chatIds: readonly string[]): void;
 
   /**
    * @inheritdoc
    */
-  public stopTeammate(teammateId: string, conversationId: string | null): void;
+  public stopTeammate(teammateId: string, chatId: string | null): void;
 }
 
 /**
@@ -9212,7 +9353,7 @@ export declare class WindowsService implements IWindowsService {
    * @param conversations Where a chat panel's chat is looked up.
    * @param answerWait Milliseconds a request waits for its window's answer; `Resources.panelAnswerWait` by default.
    */
-  public constructor(events: IEventSink, conversations: IConversationsService, answerWait?: number);
+  public constructor(events: IEventSink, chats: IChatsService, answerWait?: number);
 
   /**
    * @inheritdoc
@@ -9237,17 +9378,17 @@ export declare class WindowsService implements IWindowsService {
   /**
    * @inheritdoc
    */
-  public isShown(conversationId: string): boolean;
+  public isShown(chatId: string): boolean;
 
   /**
    * @inheritdoc
    */
-  public onShown(listener: (conversationId: string) => void): () => void;
+  public onShown(listener: (chatId: string) => void): () => void;
 
   /**
    * @inheritdoc
    */
-  public requestAsync(panel: PanelName, conversationId: string | null, open: boolean, callerConversationId: string | null, signal?: AbortSignal): Promise<string>;
+  public requestAsync(panel: PanelName, chatId: string | null, open: boolean, callerChatId: string | null, signal?: AbortSignal): Promise<string>;
 }
 
 /**
@@ -9742,7 +9883,7 @@ export declare class ProvidersService implements IProvidersService {
    * @param log Where a sign-in check that throws or reports `Error` is logged, by its kind, provider and failure kind;
    *   nowhere by default.
    */
-  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, conversations: IConversationsService, events: IEventSink,
+  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, chats: IChatsService, events: IEventSink,
     signInTimeout?: number, log?: ILog | null);
 
   /**
@@ -9774,6 +9915,11 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public setEnabledAsync(params: ProviderEnabledParams): Promise<Provider>;
+
+  /**
+   * @inheritdoc
+   */
+  public setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider>;
 
   /**
    * @inheritdoc
@@ -10173,7 +10319,7 @@ export declare class MemberToken {
   /**
    * The chat's id.
    */
-  public readonly conversationId: string;
+  public readonly chatId: string;
 
   /**
    * The teammate's id, or `null` for the chat's default responder.
@@ -10190,7 +10336,7 @@ export declare class MemberToken {
    * @param teammateId The teammate's id, or `null`.
    * @param joinedAt When the teammate joined, or `null`.
    */
-  public constructor(conversationId: string, teammateId: string | null, joinedAt: string | null);
+  public constructor(chatId: string, teammateId: string | null, joinedAt: string | null);
 }
 
 /**
@@ -10200,7 +10346,7 @@ export declare class MemberTokens {
   /**
    * @param conversations The chats, read for each member's membership.
    */
-  public constructor(conversations: IConversationsService);
+  public constructor(chats: IChatsService);
 
   /**
    * Issues a member's token, or gives the one it already holds, dropping tokens that no longer hold; calls for the same member that
@@ -10209,7 +10355,7 @@ export declare class MemberTokens {
    * @param teammateId The teammate's id, or `null`.
    * @returns The token: `Resources.mcpTokenBytes` random bytes as base64url.
    */
-  public issueAsync(conversationId: string, teammateId: string | null): Promise<string>;
+  public issueAsync(chatId: string, teammateId: string | null): Promise<string>;
 
   /**
    * Finds the member a token was issued for, dropping it once it no longer holds.
@@ -10601,7 +10747,7 @@ export declare class ToolWindows {
 /**
  * A chat's title and the first line of a model's answer, as the chat list shows them.
  */
-export declare class ConversationTitle {
+export declare class ChatTitle {
   /**
    * The first line with text, trimmed and cut to `Resources.maximumTitleLength` code points with an ellipsis. The cut ends on a
    * grapheme boundary, so a character a person sees as one, such as 👩‍💻, a flag or a keycap, is never split.
@@ -10630,7 +10776,7 @@ export declare class TitleLanguage {
   /**
    * Tells whether a title fits the message: its main script is one the message uses, and when the common words of both name a language, it is the same one.
    * A title or a message whose common words name no single language passes that part, so a short title of names alone stays.
-   * @param title The title, as `ConversationTitle.ofAnswer` read it.
+   * @param title The title, as `ChatTitle.ofAnswer` read it.
    * @param opening The start of the chat's first message.
    * @returns `false` when the title is in another script or language.
    */
@@ -10687,7 +10833,7 @@ export declare class ChatTitles {
    * @param timeout How long one model may take, in milliseconds; `Resources.titleAskTimeout` by default.
    */
   public constructor(
-    conversations: IConversationsService,
+    chats: IChatsService,
     providers: IProvidersService,
     registry: ProviderKindRegistry,
     events: IEventSink,
@@ -10765,7 +10911,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     approvals: IApprovalsService,
     events: IEventSink,
     dataDirectory: string,
-    conversations?: IConversationsService | null,
+    chats?: IChatsService | null,
     log?: ILog | null,
     tasks?: IBackgroundTasksService | null,
     planUsage?: IPlanUsageService | null,
@@ -10988,7 +11134,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 }
 
 /**
- * `IConversationEngine` over the record, the registry, and the event sink: one open reply per
+ * `IChatEngine` over the record, the registry, and the event sink: one open reply per
  * conversation, the provider's session resumed for the same kind and provider, and every change
  * of a reply persisted and published as it happens.
  * A teammate's completed reply that mentions other teammates, outside code and quotation marks, hands
@@ -10996,7 +11142,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * the replies already queued, in mention order, until the chain reaches the hop limit. A failed or
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
  */
-export declare class ConversationEngine implements IConversationEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
+export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
   /**
    * Initializes the engine.
    * @param context The context of the data directory, for the transaction that records a send.
@@ -11018,7 +11164,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
    * @param tools Opens each turn's agent session, which the turn's provider reaches as TeamRun's MCP server; none by default, and the
    * turns then have no tools. The engine issues each member of a chat, a teammate or the chat's default teammate, an MCP token at its
    * first turn, and keeps it until the member leaves the chat, the chat is deleted or the engine ends; each turn, a wake's included,
-   * opens its own session, scoped `<conversation id>/<teammate id>` or `<conversation id>/default`, and ends it when the provider's run ends.
+   * opens its own session, scoped `<chat id>/<teammate id>` or `<chat id>/default`, and ends it when the provider's run ends.
    * @param checkpoints The checkpoints module's service, where each reply takes a checkpoint of its project's folder and reads its
    *   evidence, and a rewind restores the folder; none by default, so replies have neither and a rewind restores no files.
    * @param sharedServers Chooses the shared MCP servers each turn gets, and the notes for those left out; none by default.
@@ -11037,7 +11183,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   public constructor(
     context: DatabaseContext,
     projects: IProjectsService,
-    conversations: IConversationsService,
+    chats: IChatsService,
     messages: IMessagesService,
     approvals: IApprovalsService,
     providers: IProvidersService,
@@ -11122,7 +11268,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   /**
    * @inheritdoc
    */
-  public listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths>;
+  public listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
 
   /**
    * @inheritdoc
@@ -11215,7 +11361,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   /**
    * @inheritdoc
    */
-  public cancelConversationAsync(params: ConversationIdParams): Promise<readonly Message[]>;
+  public cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
 
   /**
    * @inheritdoc
@@ -11245,22 +11391,22 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   /**
    * @inheritdoc
    */
-  public setResponderAsync(params: ConversationResponderParams): Promise<Conversation>;
+  public setResponderAsync(params: ChatResponderParams): Promise<Chat>;
 
   /**
    * @inheritdoc
    */
-  public forgetAsync(conversationIds: readonly string[]): Promise<void>;
+  public forgetAsync(chatIds: readonly string[]): Promise<void>;
 
   /**
    * @inheritdoc
    */
-  public forgetTeammate(teammateId: string, conversationId: string | null): void;
+  public forgetTeammate(teammateId: string, chatId: string | null): void;
 
   /**
    * @inheritdoc
    */
-  public planFirstAsync(conversationId: string): Promise<void>;
+  public planFirstAsync(chatId: string): Promise<void>;
 
   /**
    * @inheritdoc
@@ -11280,32 +11426,32 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
    * @throws ServiceException `NotFound` for an unknown conversation, project, or message, or a message of another
    * conversation; `Conflict` while a reply is open.
    */
-  public rewindAsync(params: ConversationRewindParams): Promise<ConversationRewindResult>;
+  public rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult>;
 
   /**
    * See {@link IConversationEngine.rewindScopeAsync}.
    */
-  public rewindScopeAsync(params: ConversationRewindParams): Promise<ChatRewindScope>;
+  public rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
 
   /**
    * See {@link IConversationEngine.releaseFolderAsync}.
    */
-  public releaseFolderAsync(conversationId: string): Promise<void>;
+  public releaseFolderAsync(chatId: string): Promise<void>;
 
   /**
    * See {@link IConversationEngine.openOrganizationChatAsync}.
    */
-  public openOrganizationChatAsync(chat: OrganizationChat): Promise<Conversation>;
+  public openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
 
   /**
    * See {@link IConversationEngine.createChatAsync}.
    */
-  public createChatAsync(params: ConversationCreateParams): Promise<Conversation>;
+  public createChatAsync(params: ChatCreateParams): Promise<Chat>;
 
   /**
    * See {@link IConversationEngine.placeChatAsync}.
    */
-  public placeChatAsync(params: ChatPlaceParams): Promise<Conversation>;
+  public placeChatAsync(params: ChatPlaceParams): Promise<Chat>;
 
   /**
    * See {@link IConversationEngine.resetSessionAsync}.
@@ -11315,7 +11461,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   /**
    * See {@link IConversationEngine.setMemberSettingsAsync}.
    */
-  public setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember>;
+  public setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
 
   /**
    * See {@link IConversationEngine.readOrganizationPlaceAsync}.
@@ -11330,7 +11476,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   /**
    * See {@link IConversationEngine.requireNothingRunningAsync}.
    */
-  public requireNothingRunningAsync(conversationId: string, change: string): Promise<void>;
+  public requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
 
   /**
    * See {@link IConversationEngine.sweepFoldersAsync}.
@@ -11434,10 +11580,10 @@ export declare class RequestDispatcher {
     kinds: IProviderKindsService,
     providers: IProvidersService,
     projects: IProjectsService,
-    conversations: IConversationsService,
+    chats: IChatsService,
     messages: IMessagesService,
     approvals: IApprovalsService,
-    engine: IConversationEngine,
+    engine: IChatEngine,
     teammates: ITeammatesService,
     events?: IEventSink | null,
     drafts?: IDraftsService | null,
@@ -11450,7 +11596,8 @@ export declare class RequestDispatcher {
     computerUseGrants?: IComputerUseGrantsService | null,
     acpAgents?: IAcpAgentsService | null,
     organization?: IOrganizationService | null,
-    log?: ILog | null);
+    log?: ILog | null,
+    apiKeys?: IApiKeysService | null);
 
   /**
    * Answers one request; never throws.
@@ -11684,7 +11831,7 @@ export declare class AttachmentStore {
    * @throws ServiceException `NotFound` for a reference whose file is gone, or as `save` does for the rest.
    * @throws Error on filesystem failure.
    */
-  public saveDraft(conversationId: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[];
+  public saveDraft(chatId: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[];
 
   /**
    * Removes the files in a conversation's draft folder that are not kept, and the folder when none is.
@@ -11693,7 +11840,7 @@ export declare class AttachmentStore {
    * @param keep The draft files to keep, matched by file name within the folder, so a moved data folder keeps them.
    * @throws Error on filesystem failure.
    */
-  public removeDraftFiles(conversationId: string, keep?: readonly MessageAttachment[]): void;
+  public removeDraftFiles(chatId: string, keep?: readonly MessageAttachment[]): void;
 
   /**
    * Saves a waiting message's files in its own folder under its chat's: a file already there is kept, any other input is copied in,
@@ -12023,7 +12170,7 @@ export declare class TeammatesService implements ITeammatesService {
   /**
    * Creates the service with its database, provider and membership owners, and the organization a deleted teammate leaves.
    */
-  public constructor(context: DatabaseContext, providers: IProvidersService, conversations: IConversationsService, organization: IOrganizationService);
+  public constructor(context: DatabaseContext, providers: IProvidersService, chats: IChatsService, organization: IOrganizationService);
 
   /**
    * Lists participants by name, in `NameOrder`; ties keep creation order.
@@ -12089,13 +12236,13 @@ export declare class TeammatesService implements ITeammatesService {
 
 /**
  * Where each conversation's history was left, which the window part stores and reads back after a restart. A conversation
- * deleted with `ConversationsService.deleteAsync` loses its row with it.
+ * deleted with `ChatsService.deleteAsync` loses its row with it.
  */
 export interface IReadingPositionsService {
   /**
    * Returns every stored position, by conversation id.
    */
-  listAsync(): Promise<readonly ConversationPosition[]>;
+  listAsync(): Promise<readonly ChatPosition[]>;
 
   /**
    * Stores the positions, clears the cleared conversations' and clears each dropped position while it is still the one
@@ -12116,7 +12263,7 @@ export declare class ReadingPositionsService implements IReadingPositionsService
   /**
    * Returns every stored position, by conversation id.
    */
-  public listAsync(): Promise<readonly ConversationPosition[]>;
+  public listAsync(): Promise<readonly ChatPosition[]>;
 
   /**
    * Stores the positions, clears the cleared conversations' and clears each dropped position while it is still the one
@@ -12138,7 +12285,7 @@ export interface IDraftsService {
   /**
    * Returns the draft or null; a file that is gone is left out and named in `missing`.
    */
-  readAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
+  readAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
 
   /**
    * Discards the draft and its files, keeping its revision so the next save's never repeats; with a revision, only while
@@ -12149,22 +12296,22 @@ export interface IDraftsService {
   /**
    * Deletes a conversation's draft row in the caller's transaction, or on the connection when none is given.
    */
-  forgetAsync(conversationId: string, transaction?: SqlTransaction): Promise<void>;
+  forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
   /**
    * Removes a conversation's draft files, after its draft row is gone.
    */
-  removeFiles(conversationId: string): void;
+  removeFiles(chatId: string): void;
 
   /**
    * Removes a deleted conversation's draft files and its waiting messages' files, after its rows are gone.
    */
-  removeChatFiles(conversationId: string): void;
+  removeChatFiles(chatId: string): void;
 
   /**
    * Removes the sent files of a deleted conversation's messages, or of the messages a rewind removed, after their rows are gone.
    */
-  removeSentFiles(conversationId: string, paths: readonly string[]): void;
+  removeSentFiles(chatId: string, paths: readonly string[]): void;
 }
 
 /**
@@ -12184,7 +12331,7 @@ export declare class DraftsService implements IDraftsService {
   /**
    * Returns the draft or null; a file that is gone is left out and named in `missing`.
    */
-  public readAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
+  public readAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Draft | null>;
 
   /**
    * Discards the draft and its files, keeping its revision so the next save's never repeats; with a revision, only while
@@ -12195,23 +12342,23 @@ export declare class DraftsService implements IDraftsService {
   /**
    * Deletes a conversation's draft row in the caller's transaction, or on the connection when none is given.
    */
-  public forgetAsync(conversationId: string, transaction?: SqlTransaction): Promise<void>;
+  public forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void>;
 
   /**
    * Removes a conversation's draft files; a file that cannot go now stays for `sweepAsync`.
    */
-  public removeFiles(conversationId: string): void;
+  public removeFiles(chatId: string): void;
 
   /**
    * Removes a deleted conversation's draft files and its waiting messages' files; a draft file that cannot go now stays for `sweepAsync`, and
    * waiting files that cannot go are logged and swept at the next start.
    */
-  public removeChatFiles(conversationId: string): void;
+  public removeChatFiles(chatId: string): void;
 
   /**
    * Removes the sent files the paths name; a failure is logged, and the files are swept at the next start.
    */
-  public removeSentFiles(conversationId: string, paths: readonly string[]): void;
+  public removeSentFiles(chatId: string, paths: readonly string[]): void;
 
   /**
    * Removes, at start-up, the draft files no draft holds and the sent files no message names: what a failed removal or a crash
@@ -12280,13 +12427,13 @@ export declare class ReportedSharedMcpFailures {
    * @param failure The failure.
    * @returns `true` the first time the chat has the failure, `false` after.
    */
-  public add(conversationId: string, failure: SharedMcpFailure): boolean;
+  public add(chatId: string, failure: SharedMcpFailure): boolean;
 
   /**
    * Drops what the chats have noted.
    * @param conversationIds The chats, deleted.
    */
-  public forget(conversationIds: readonly string[]): void;
+  public forget(chatIds: readonly string[]): void;
 }
 
 /**
@@ -12431,13 +12578,13 @@ export interface ISharedMcpAccountConsent {
 export declare class ChatAccountConsent implements ISharedMcpAccountConsent {
   /**
    * Initializes the consent for one turn.
-   * @param conversationId The chat.
+   * @param chatId The chat.
    * @param answers Reads the chat and saves the answer.
    * @param decider The turn's reply, which shows the question.
    * @param asks The questions in flight, shared by the engine's turns.
    * @param signal The turn's signal, which withdraws the question when it aborts.
    */
-  public constructor(conversationId: string, answers: IGitHubAccountAnswers, decider: IPermissionDecider, asks: GitHubAccountAsks, signal: AbortSignal);
+  public constructor(chatId: string, answers: IGitHubAccountAnswers, decider: IPermissionDecider, asks: GitHubAccountAsks, signal: AbortSignal);
   public allowsAsync(login: string, origin: string): Promise<boolean>;
 }
 
@@ -12447,12 +12594,12 @@ export declare class ChatAccountConsent implements ISharedMcpAccountConsent {
 export declare class GitHubAccountAsks {
   /**
    * Joins the question in flight for the chat and login, or starts it with `ask`; it ends for everyone when `ask` settles.
-   * @param conversationId The chat.
+   * @param chatId The chat.
    * @param login The account.
    * @param ask Asks, when no question for the two is in flight.
    * @returns The question's answer.
    */
-  public joinAsync(conversationId: string, login: string, ask: () => Promise<boolean>): Promise<boolean>;
+  public joinAsync(chatId: string, login: string, ask: () => Promise<boolean>): Promise<boolean>;
 }
 
 /**
@@ -12771,7 +12918,7 @@ export declare class ComputerUseGrantsService implements IComputerUseGrantsServi
    * `null` answer is not kept, and a revoke drops the app's kept description and any in flight.
    * @param timer Tells the time a description is kept from and waits out each listing's deadline, a wait the listing ends as it returns.
    */
-  public constructor(grants: IRememberedAppGrants, conversations: IConversationsService, teammates: ITeammatesService,
+  public constructor(grants: IRememberedAppGrants, chats: IChatsService, teammates: ITeammatesService,
     descriptions: IAppDescriptions | null, timings: ComputerUseGrantTimings, timer: ITimer);
   public listAsync(signal?: AbortSignal): Promise<readonly ComputerUseGrant[]>;
   public revoke(params: ComputerUseGrantIdParams): void;
@@ -12839,7 +12986,7 @@ export declare class ChatTitlesMigration extends SqlMigration {
 }
 
 /**
- * Lets a chat have no project: rebuilds the `conversations` table with a nullable `projectId`, still a foreign key to `projects`. It copies the
+ * Lets a chat have no project: rebuilds the `chats` table with a nullable `projectId`, still a foreign key to `projects`. It copies the
  * rows aside, drops the table, creates it again and copies them back, with foreign keys deferred so the messages, members, drafts and reading
  * positions that point at the chats stay valid at the commit.
  */
@@ -12873,9 +13020,9 @@ export declare class ProviderNamesMigration extends SqlMigration {
 }
 
 /**
- * Renames the `conversations` and `conversationTeammates` tables to `chats` and `chatTeammates`, each `conversationId` column to `chatId` with its
- * indexes created again under the new names, and the change feed's `Conversation` and `ConversationMember` entities to `Chat` and `ChatMember`,
- * and moves each stored `conversationId` field to `chatId` at its known paths, in the rows and in the change feed's payloads.
+ * Renames the `chats` and `conversationTeammates` tables to `chats` and `chatTeammates`, each `chatId` column to `chatId` with its
+ * indexes created again under the new names, and the change feed's `Chat` and `ChatMember` entities to `Chat` and `ChatMember`,
+ * and moves each stored `chatId` field to `chatId` at its known paths, in the rows and in the change feed's payloads.
  */
 export declare class ChatNamesMigration extends SqlMigration {
   /**
@@ -12936,6 +13083,34 @@ export declare class AcpAgentsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Creates the `apiKeys` table: each API key's id, its `ApiKey` JSON and the reference of its value in Noldova Desktop's secret store, never the value.
+ */
+export declare class ApiKeysMigration extends SqlMigration {
+  /**
+   * Uses the fixed API keys migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
+export declare class StoredApiKey {
+  public readonly key: ApiKey;
+  public readonly reference: string;
+  public constructor(key: ApiKey, reference: string);
+  /** The key's id. */
+  public get id(): string;
+  /** When the key was added. */
+  public get createdAt(): string;
+  /** When the key was last renamed, or added. */
+  public get updatedAt(): string;
+}
+
 /** An added ACP agent or local ACP command as the `acpAgents` table keeps it; only the catalog reads its JSON. */
 export declare class AcpStoredAgent {
   public readonly kind: string;
@@ -12967,6 +13142,60 @@ export interface IAcpAgentCatalog {
   referencesOf(stored: AcpStoredAgent): readonly string[];
   /** Removes the stored agent's installed files as far as it can. */
   removeFilesAsync(stored: AcpStoredAgent): Promise<void>;
+}
+
+/** The API keys the person added, by vendor, and the key each provider runs on. */
+export interface IApiKeysService {
+  /** The keys, oldest first; never their values. */
+  listAsync(): Promise<readonly ApiKey[]>;
+  /** Adds a key whose value the window saved under `params.reference`; refuses a reference another key has. */
+  createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
+  /** Renames a key. */
+  renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
+  /** Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. */
+  removeAsync(params: ApiKeyIdParams): Promise<void>;
+  /** Sets the key a provider runs on, refusing a key of a vendor its kind's `apiKeyVendor` isn't, or any key for a kind with none. */
+  setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
+}
+
+/** Reads the value of the API key a provider runs on, for its adapter to pass only in that provider's process environment. */
+export interface IProviderApiKeys {
+  /**
+   * The value, or `null` when the provider runs on its own sign-in.
+   * @throws ServiceException named `ErrorCode.NotFound` when its key is gone, or `ErrorCode.Unavailable` when the secret store can't give its value;
+   * neither names the value.
+   */
+  readAsync(provider: Provider): Promise<string | null>;
+}
+
+/**
+ * Reads the `apiKeys` table and, for a provider's adapter, the value of the key the provider runs on from Noldova Desktop's secret store; it needs
+ * only the database and the store, so the adapters can have it before the services.
+ */
+export declare class ApiKeyStore implements IProviderApiKeys {
+  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets);
+  /** The stored keys, oldest first. */
+  public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredApiKey[]>;
+  /**
+   * The stored key.
+   * @throws ServiceException named `ErrorCode.NotFound` when there's none.
+   */
+  public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
+  public readAsync(provider: Provider): Promise<string | null>;
+}
+
+/**
+ * Keeps the API keys in the `apiKeys` table, their values in Noldova Desktop's secret store, and publishes `ApiKeysChanged` when one is added, renamed
+ * or removed. A value it can't remove from the store is logged by the key's name, never the value.
+ */
+export declare class ApiKeysService implements IApiKeysService {
+  public constructor(context: DatabaseContext, store: ApiKeyStore, registry: ProviderKindRegistry, providers: IProvidersService, secrets: ISharedMcpSecrets,
+    events: IEventSink, log?: ILog | null);
+  public listAsync(): Promise<readonly ApiKey[]>;
+  public createAsync(params: ApiKeyCreateParams): Promise<ApiKey>;
+  public renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
+  public removeAsync(params: ApiKeyIdParams): Promise<void>;
+  public setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
 }
 
 /** The added ACP agents and local ACP commands. */
@@ -13565,7 +13794,7 @@ export declare class ParticipantContext {
    * Uses the existing message paging boundary, the teammates for the names that mention tokens are written with, and the conversations
    * for the title of the chat a message from another chat came from.
    */
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, conversations: IConversationsService);
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService);
 
   /**
    * Returns the current question with intervening context, or a first-join transcript when the session is fresh. Each mention token in a

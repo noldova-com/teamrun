@@ -13,7 +13,7 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, ChatFolderAttachParams, ChatMissingFolders, ConversationListParams, ConversationMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, ChatFolderAttachParams, ChatMissingFolders, ChatListParams, ChatMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
   ObservedSettings, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
@@ -75,7 +75,7 @@ describe("ConversationMembersComponent", () => {
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);
     data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t"),
       new Teammate("dave", "Dave", null, "a2", Harness.Provider, null, null, "t", "t"));
-    data.members.push(new ConversationMember(SampleData.conversation.id, "carol", "t", null, false));
+    data.members.push(new ChatMember(SampleData.conversation.id, "carol", "t", null, false));
   };
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
@@ -112,12 +112,13 @@ describe("ConversationMembersComponent", () => {
   });
 
   it("shows the default teammate's avatar, then each member's, named with its provider, model and effort, then Add and the folders button", async () => {
-    await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false)));
+    await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false)));
 
     expect(element().getAttribute("role")).toBe("group");
     expect(element().getAttribute("aria-label")).toBe(Resources.conversationMembersLabel);
     expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "O"]);
-    expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
+    expect(avatars()[0]?.getAttribute("aria-label"))
+      .toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
     expect(member("Alice").contains(avatars()[1]!)).toBe(true);
     expect(member("Offline").contains(avatars()[2]!)).toBe(true);
     expect(addButton().getAttribute("aria-label")).toBe(Resources.addMemberLabel);
@@ -128,7 +129,7 @@ describe("ConversationMembersComponent", () => {
   it("sorts the members and Add's menu by name, ignoring case with an accented name beside its letter", async () => {
     await create(() => {
       data.teammates = ["zoe", "edgar", "Émile", "bob", "Élise", "Alice", "dora"].map(t => new Teammate(t, t, null, "a1", Harness.Provider, null, null, "t", "t"));
-      data.members = ["zoe", "Émile", "bob", "Alice"].map(t => new ConversationMember(SampleData.conversation.id, t, "t", null, false));
+      data.members = ["zoe", "Émile", "bob", "Alice"].map(t => new ChatMember(SampleData.conversation.id, t, "t", null, false));
     });
 
     expect([...element().querySelectorAll(".nol-teamrun-member")].map(t => t.getAttribute("aria-label"))).toEqual(["Alice", "bob", "Émile", "zoe"]);
@@ -140,7 +141,7 @@ describe("ConversationMembersComponent", () => {
   it("shows the initials of a spaced name's first two words on its member's avatar", async () => {
     await create(() => {
       data.teammates.push(data.reviewer);
-      data.members.push(new ConversationMember(SampleData.conversation.id, "reviewer", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "reviewer", "t", null, false));
     });
 
     expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "CR"]);
@@ -149,7 +150,7 @@ describe("ConversationMembersComponent", () => {
 
   it("shows each avatar's name, provider, model and effort in its tooltip, and says when a member is unavailable", async () => {
     await parkPointerAsync();
-    await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false)));
+    await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false)));
     const tooltipOf = async (target: Element): Promise<string | null> => {
       PointerEventsFixture.enter(target);
       await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
@@ -159,7 +160,8 @@ describe("ConversationMembersComponent", () => {
       return shown;
     };
 
-    expect(await tooltipOf(avatars()[0]!)).toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
+    expect(await tooltipOf(avatars()[0]!))
+      .toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
     expect(await tooltipOf(member("Alice"))).toBe("Alice · Codex · Work · gpt-5 · High");
     expect(await tooltipOf(member("Offline"))).toBe(
       `Offline · ${Resources.unavailableTeammateLabel} · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort} · ${Resources.unavailableTeammateLabel}`);
@@ -204,7 +206,7 @@ describe("ConversationMembersComponent", () => {
         new ProviderModel("gpt-5", "gpt-5", "Fixture", ["high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" })]));
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "xhigh"), "a1").toJson());
       data.teammates.push(new Teammate("erin", "Erin", null, "a1", Harness.Provider, "gpt-5", "xhigh", "t", "t"));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "erin", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "erin", "t", null, false));
     });
     PointerEventsFixture.enter(member("Erin"));
 
@@ -256,7 +258,8 @@ describe("ConversationMembersComponent", () => {
       t.answer(MethodName.MessagePage, () => SampleData.page([reply("r1", 1, "high", "bob")], false, false).toJson());
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", null, null), "a1").toJson());
       data.teammates.push(new Teammate("carol", "Carol", null, "a1", Harness.Provider, null, null, "t", "t"));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false), new ConversationMember(SampleData.conversation.id, "carol", "t", null, false));
+      data.members
+        .push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false), new ChatMember(SampleData.conversation.id, "carol", "t", null, false));
     });
     const line = (name: string, model: string, effort: string): string => [name, "Codex", "Work", model, effort].join(Resources.titleSeparator);
     const tooltipOf = async (target: Element): Promise<string | null> => {
@@ -303,8 +306,8 @@ describe("ConversationMembersComponent", () => {
     await parkPointerAsync();
     await create(t => {
       t.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, false, "Auto").toJson()]);
-      data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false));
     });
     const tooltipOf = async (target: Element): Promise<string | null> => {
       PointerEventsFixture.enter(target);
@@ -329,7 +332,7 @@ describe("ConversationMembersComponent", () => {
       t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "high"), "a3").toJson());
       data.teammates.push(new Teammate("pam", "Pam", null, "a3", Harness.Provider, "gpt-5", "high", "t", "t"));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "pam", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "pam", "t", null, false));
     });
     const tooltipOf = async (target: Element): Promise<string | null> => {
       PointerEventsFixture.enter(target);
@@ -542,7 +545,7 @@ describe("ConversationMembersComponent", () => {
     const chat = SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp);
     const first = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
-      .answer(MethodName.ChatList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
+      .answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? first.promise
         : new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
 
@@ -687,7 +690,8 @@ describe("ConversationMembersComponent", () => {
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["/work/web", "/work/new"]));
       await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
 
-      expect(order).toEqual([Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.formatRemoveFolderLabel("api"), Resources.formatRemoveFolderLabel("web"),
+      expect(order)
+        .toEqual([Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.formatRemoveFolderLabel("api"), Resources.formatRemoveFolderLabel("web"),
         Resources.addFolderLabel]);
       expect([opened, removing]).toEqual([Resources.addFolderLabel, Resources.formatRemoveFolderLabel("api")]);
       expect(folders.requested(MethodName.ChatFolderRemove)).toEqual(["/work/api"]);
@@ -695,12 +699,13 @@ describe("ConversationMembersComponent", () => {
   });
 
   it("offers no teammate to add when every teammate is a member already", async () => {
-    await create(() => data.members.push(...["bob", "offline"].map(t => new ConversationMember(SampleData.conversation.id, t, "t", null, false))));
+    await create(() => data.members.push(...["bob", "offline"].map(t => new ChatMember(SampleData.conversation.id, t, "t", null, false))));
 
     addButton().click();
     await settle();
 
-    expect(menuItems().map(t => [labelOf(t), t.getAttribute("aria-disabled"), t.querySelector("nol-avatar")])).toEqual([[Resources.noTeammatesToAdd, "true", null]]);
+    expect(menuItems().map(t => [labelOf(t), t.getAttribute("aria-disabled"), t.querySelector("nol-avatar")]))
+      .toEqual([[Resources.noTeammatesToAdd, "true", null]]);
   });
 
   describe.each([
@@ -749,7 +754,8 @@ describe("ConversationMembersComponent", () => {
       const menuText = TokenColor.read("--nol-menu-text", folders.button());
       const actions = [menuItem(Resources.replaceFolderLabel), menuItem(Resources.detachFolderLabel)];
 
-      expect(FolderMenuEntry.listIn(menu).slice(0, 4)).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("site (missing)", "/work/site"),
+      expect(FolderMenuEntry.listIn(menu).slice(0, 4))
+        .toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("site (missing)", "/work/site"),
         FolderMenuEntry.item(Resources.replaceFolderLabel), FolderMenuEntry.item(Resources.detachFolderLabel)]);
       expect(FoldersMenu.nameColour("site (missing)")).toBe(muted);
       expect(actions.map(t => [MenuItemColors.of(t), t.disabled, t.getAttribute("aria-disabled") === "true"]))
@@ -992,7 +998,8 @@ describe("ConversationMembersComponent", () => {
         .toEqual([monoFamily, `${AppearanceFixture.measureLook("text-small")}px`, "ellipsis", "nowrap"]);
       if (forcedColors === "none")
         expect(getComputedStyle(path).color).toBe(TokenColor.read("--nol-text-muted", menu));
-      expect([longPath.scrollWidth > longPath.clientWidth, extraName.scrollWidth > extraName.clientWidth, box(longPath).height]).toEqual([true, true, box(path).height]);
+      expect([longPath.scrollWidth > longPath.clientWidth, extraName.scrollWidth > extraName.clientWidth, box(longPath).height])
+        .toEqual([true, true, box(path).height]);
       expect(box(menu).right).toBeLessThanOrEqual(window.innerWidth);
       expect(box(longPath).right).toBeLessThanOrEqual(remove.left - AppearanceFixture.measureLook("space-2") + 0.5);
       AppearanceFixture.expectPixels(box(longPath).right, box(extraName).right);
@@ -1008,7 +1015,7 @@ describe("ConversationMembersComponent", () => {
     });
 
     it("sets its avatars and Add half a rem apart, a rem inside its start, Add half a rem inside its top and bottom, all centred, with no rule under them", async () => {
-      await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false)));
+      await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false)));
       const [first, second, third] = avatars().map(box);
       const add = box(addButton());
       const row = box(element());
@@ -1033,7 +1040,7 @@ describe("ConversationMembersComponent", () => {
     });
 
     it("scrolls its members from its top to its bottom edge, so their scrollbar sits on the row's bottom, with the avatars still centred", async () => {
-      await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false)));
+      await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false)));
       const scroller = element().querySelector<HTMLElement>(".nol-teamrun-members")!;
       const row = box(element());
       const members = box(scroller);
