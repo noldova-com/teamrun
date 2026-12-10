@@ -1236,6 +1236,76 @@ export class ChatWakesTests {
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
   }
 
+  @TestMethod
+  public async wakesNoLeadForALaterReplyOfAnEarlierSendOnceTheLeadSentNewWork(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await ChatWakesTests.leadWokenOnceAsync(host);
+    host.adapter.turnTexts = [["Asked."], ["Starting the server."], ["Thanks."], ["Asked again."], ["Stopped."], ["Good."]];
+    const again: Promise<MessageSendResult>[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 4)
+        again.push(host.engine.sendAsync(ChatWakesTests.from(host.adapter.requests[3]!, lead.second.id, "@Bob stop the server", [lead.bob])));
+      await Promise.allSettled(again);
+    };
+    await host.engine.sendAsync(new MessageSendParams(lead.first.id, "@Alice ask Bob to stop it", null, null, [], [lead.alice.id]));
+    await host.adapter.requested(6);
+    await host.engine.waitForIdle();
+    const sentAgain = await again[0]!;
+
+    const wake = (await lead.bobs!.onWakeAsync(new TurnWake("task-1", "npm run dev")))!;
+    await wake.onStartedAsync(new TurnStart("native-1", true, null));
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The server is up.", null, "w-1"));
+    wake.end(new TurnResult(TurnOutcome.Completed, "native-1", new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.isNotNull(sentAgain.wakeId);
+    Assert.areEqual(2, (await ChatWakesTests.chatAsync(host, lead.first.id)).filter(t => ChatWakesTests.isWake(t)).length);
+    Assert.areEqual(6, host.adapter.requests.length);
+    Assert.areEqual("Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async wakesTheLeadOnceWithALaterReplyTheReportsOwnBackgroundTaskStartsWhileTheGroupItsSendStartedStillRuns(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const first = await host.createConversationAsync(project);
+    const second = await host.createConversationAsync(project);
+    const [alice, bob, carol] = await ChatWakesTests.teamAsync(host, "Alice", "Bob", "Carol");
+    host.adapter.turnTexts = [["Asked."], ["Starting the server."], ["Carol checked."], ["Thanks."]];
+    const sends: Promise<MessageSendResult>[] = [];
+    let bobs: ITurnListener | null = null;
+    const woken: Promise<void>[] = [];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1)
+        sends.push(host.engine.sendAsync(ChatWakesTests.from(host.adapter.requests[0]!, second.id, "@Bob @Carol start", [bob!, carol!])));
+      if (host.adapter.requests.length === 2)
+        bobs = host.adapter.lastListener;
+      await Promise.allSettled(sends);
+    };
+    host.adapter.holdTurn = async request => {
+      if (request === host.adapter.requests[2]) {
+        const wake = (await bobs!.onWakeAsync(new TurnWake("task-1", "npm run dev")))!;
+        woken.push(wake.onDetailAsync(new TurnDetail(DetailKind.Text, "The server is up.", null, "w-1"))
+          .finally(() => wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null))));
+        ChangeSignal.notify();
+      }
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask them", null, null, [], [alice!.id]));
+    await host.adapter.requested(4);
+    await host.engine.waitForIdle();
+    await Promise.all([...sends, ...woken]);
+
+    const wakes = (await ChatWakesTests.chatAsync(host, first.id)).filter(t => ChatWakesTests.isWake(t));
+    Assert.areEqual(1, woken.length);
+    Assert.areEqual(1, wakes.length);
+    Assert.isTrue(wakes[0]?.details[0]?.text.includes("The server is up.") ?? false, wakes[0]?.details[0]?.text);
+    Assert.isTrue(wakes[0]?.details[0]?.text.includes("Carol checked.") ?? false, wakes[0]?.details[0]?.text);
+    Assert.isFalse(wakes[0]?.details[0]?.text.includes("Starting the server.") ?? true, wakes[0]?.details[0]?.text);
+    Assert.areEqual(4, host.adapter.requests.length);
+    Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
   private static async leadWokenOnceAsync(host: CoreHost): Promise<WokenLead> {
     const project = await host.openProjectAsync();
     const first = await host.createConversationAsync(project, "Release plan");
