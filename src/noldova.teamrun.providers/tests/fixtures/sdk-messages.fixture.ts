@@ -43,7 +43,7 @@ type Uuid = SDKAssistantMessage["uuid"];
 type ResultUsage = SDKResultMessage["usage"];
 
 export class SdkMessages {
-  private static readonly VERSION: string = "2.1.191";
+  private static readonly VERSION: string = "2.1.244";
   private static readonly MODEL: string = "claude-sonnet-5";
   private static readonly ZERO_UUID: Uuid = "00000000-0000-0000-0000-000000000000";
 

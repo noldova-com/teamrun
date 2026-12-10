@@ -536,8 +536,9 @@ export class ClaudeChat {
   private async startWake(query: IClaudeQuery): Promise<void> {
     if (!Object.isNull(this.pending) && Object.isNull(this.pending.held))
       this.pending.taken = true;
-    const ended = this.ended.length === 1 ? this.ended.at(0)?.wake : undefined;
-    const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(ended ?? new TurnWake(null, null)) : null) ?? null;
+    const cause = (this.ended.length === 1 ? this.ended.at(0)?.wake : undefined) ?? new TurnWake(null, null);
+    const reason = Object.isNull(this.pending) ? cause : new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, true);
+    const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(reason) : null) ?? null;
     this.ended = [];
     this.notified = false;
     this.keepOpen();

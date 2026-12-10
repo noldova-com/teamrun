@@ -765,7 +765,7 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
-  @TestData("2.1.193", true)
+  @TestData("2.1.246", true)
   @TestData("2.2.0", false)
   public async answersTheFirstMessageAfterARestartInItsReplyAndGivesClaudeCodesOwnTurnForTheCutOneAWakeReply(version: string, says: boolean): Promise<void> {
     using host = new ClaudeTestHost();
@@ -791,8 +791,9 @@ export class ClaudeChatTests {
       const result = await adapter.runTurn(host.createRequest("TeamRun restarted. Carry on.", null, "s-949"), listener, new AbortController().signal);
       const ended = await wake;
 
-      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["Carrying on."], 1, TurnOutcome.Completed, says ? ["Two background tasks didn't finish."] : []]),
-        JSON.stringify([result.outcome, listener.texts, listener.wakes.length, ended.outcome, woken.texts]));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["Carrying on."], 1, true, TurnOutcome.Completed,
+        says ? ["Two background tasks didn't finish."] : []]),
+        JSON.stringify([result.outcome, listener.texts, listener.wakes.length, listener.wakes[0]?.precedesReply, ended.outcome, woken.texts]));
     }
     finally { await adapter.shutdown(); }
   }
@@ -803,7 +804,7 @@ export class ClaudeChatTests {
     const adapter = host.createAdapter();
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
-      SdkMessages.init("s-950", "none", null, [], "2.1.192"),
+      SdkMessages.init("s-950", "none", null, [], "2.1.245"),
       SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Done.")], "claude-opus-5"),
       SdkMessages.success("s-950", "Done."),
       new WaitForCloseStep()

@@ -151,7 +151,7 @@ export class WakeTurns {
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
         now, null, null, [], teammate?.id ?? null, teammate?.name ?? null);
       await this.messages.insertAsync(created, transaction);
-      if (!ahead)
+      if (!wake.precedesReply)
         await this.followLeadsAsync(source, created, now, transaction);
       return created;
     }).catch((error: unknown) => {

@@ -1310,7 +1310,10 @@ export class ChatWakesTests {
   }
 
   @TestMethod
-  public async wakesTheLeadOnceWithTheReplyToItsMessageAfterARestartCutTheReportsReplyThoughItsProviderFirstRunsATurnOfItsOwn(): Promise<void> {
+  @TestData(true, "Carried on.", "Two background tasks")
+  @TestData(false, "Two background tasks", "Asked.")
+  public async wakesTheLeadOnceWithTheReplyToItsMessageOnlyWhenTheTurnTheReportsProviderStartsMeanwhilePrecedesThatReply(precedes: boolean, shown: string,
+    hidden: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Release plan");
@@ -1327,7 +1330,7 @@ export class ChatWakesTests {
     host.adapter.steps = [async () => {
       if (host.adapter.requests.length !== 2)
         return;
-      const wake = (await host.adapter.lastListener!.onWakeAsync(new TurnWake(null, null)))!;
+      const wake = (await host.adapter.lastListener!.onWakeAsync(new TurnWake(null, null, false, null, precedes)))!;
       woken.push(wake.onDetailAsync(new TurnDetail(DetailKind.Text, "Two background tasks didn't finish.", null, "w-1"))
         .finally(() => wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null))));
     }];
@@ -1348,8 +1351,8 @@ export class ChatWakesTests {
       "Two background tasks didn't finish."]]), JSON.stringify(replies.map(t => [t.status, ChatWakesTests.lastTextOf(t)])));
     Assert.areEqual(replies[1]?.id, replies[2]?.inReplyTo);
     Assert.areEqual(1, wakes.length);
-    Assert.isTrue(wakes[0]?.details[0]?.text.includes("Carried on.") ?? false, wakes[0]?.details[0]?.text);
-    Assert.isFalse(wakes[0]?.details[0]?.text.includes("Two background tasks") ?? true, wakes[0]?.details[0]?.text);
+    Assert.isTrue(wakes[0]?.details[0]?.text.includes(shown) ?? false, wakes[0]?.details[0]?.text);
+    Assert.isFalse(wakes[0]?.details[0]?.text.includes(hidden) ?? true, wakes[0]?.details[0]?.text);
     Assert.areEqual(3, host.adapter.requests.length);
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
   }
