@@ -90,6 +90,21 @@ describe("InlineTerminals", () => {
         fakes.opened[0]?.element, second]);
   });
 
+  it("runs a Run for another folder than the chat's terminal's, as after a move, attach or detach, into the runtime's choice, then into the terminal it gives", async () => {
+    starter.sessions = ["s1", "s1", "s2", "s2", "s2", "s2"];
+    inline.show("teamrun.chat/c1");
+
+    await inline.runAsync("teamrun.chat/c1", "ls", "D:/data/chats/c1", [], first);
+    await inline.runAsync("teamrun.chat/c1", "pwd", "D:/data/chats/c1", [], first);
+    await inline.runAsync("teamrun.chat/c1", "ls", "D:/site", [], second);
+    await inline.runAsync("teamrun.chat/c1", "pwd", "D:/site", [], second);
+    await inline.runAsync("teamrun.chat/c1", "id", null, [], first);
+    await inline.runAsync("teamrun.chat/c1", "id", null, [], first);
+
+    expect(starter.runs.map(t => [t[2], t[4]])).toEqual([["D:/data/chats/c1", null], ["D:/data/chats/c1", "s1"], ["D:/site", null], ["D:/site", "s2"], [null, null],
+      [null, "s2"]]);
+  });
+
   it("disposes the terminal of a Run that gives another session, and opens the new session's at the next slot", async () => {
     starter.sessions = ["s1", "s2"];
     await inline.runAsync("teamrun.chat/c1", "ls", null, [], first);
@@ -265,7 +280,7 @@ describe("InlineTerminals", () => {
   it("asks at a Run's block while the chat's terminal is busy, leaving the terminal where it was, and Stop it and run interrupts the same terminal and runs there", async () => {
     starter.sessions = ["s1", new TerminalRunNotTypedException("s1", TerminalRunOutcome.Busy), "s1"];
     inline.show("teamrun.chat/c1");
-    await inline.runAsync("teamrun.chat/c1", "npm start", null, [], first);
+    await inline.runAsync("teamrun.chat/c1", "npm start", "D:/repo", [], first);
     attach("teamrun.chat/c1", first, 0);
 
     await inline.runAsync("teamrun.chat/c1", "ls", "D:/repo", [TerminalShellKind.Bash], second);
@@ -275,7 +290,7 @@ describe("InlineTerminals", () => {
 
     expect(asking).toEqual([true, true, new Map([["body", new Set([0, 2])]])]);
     expect([starter.runs, inline.isBusyAt("teamrun.chat/c1", second), inline.places().get("teamrun.chat/c1"), opened()]).toEqual([[
-      ["teamrun.chat/c1", "npm start", null, [], null, null],
+      ["teamrun.chat/c1", "npm start", "D:/repo", [], null, null],
       ["teamrun.chat/c1", "ls", "D:/repo", [TerminalShellKind.Bash], "s1", refuse],
       ["teamrun.chat/c1", "ls", "D:/repo", [TerminalShellKind.Bash], "s1", TerminalRunBusy.Interrupt]
     ], false, second, [["s1", 15, ["shown", "focus"]]]]);

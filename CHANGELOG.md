@@ -11,9 +11,13 @@ The pull request that then names the version here on `main` also adds the releas
 
 - **Long outputs for teammates and the command line:** `teamrun_read_content` and `teamrun.readContent` read a string cut short in a message, such as a long command output, in parts from any offset, and `teamrun_read_cut` reads a list cut from a detail as `teamrun.readCut` does.
   `teamrun_list_messages`, `teamrun.listMessages` and `teamrun.readCut` name the command that reads each part they show cut short (#634).
+- **Claude memory:** Settings › TeamRun › Teammates and providers chooses where Claude Code keeps a teammate's memory, which Claude Code otherwise keeps in each Claude provider's folder, so a teammate moved to another provider didn't find it (#736).
+  Follow the teammate, the default, keeps each teammate's memory in its own folder in TeamRun's data folder whichever provider runs it; The usual folder keeps it in `~/.claude`, shared with your own Claude Code.
+  The first time a teammate's memory for a project goes to a place, the memory the providers' folders and the other place hold for it is copied in, and nothing is moved or deleted.
 - **Chat folders from a chat:** a teammate attaches a chat's main folder with `teamrun_attach_chat_folder`, and adds or removes its extra folders with `teamrun_add_chat_folder` and `teamrun_remove_chat_folder`, each after you allow it, so a lead can set up a new teammate's folders before its first message; with `teammate_id` they change a direct report's Organization chat, opening it when it doesn't exist yet.
   The card shows the folder the change attaches, with `..` worked out and links followed, and a folder that isn't a full path, doesn't exist or can't be read is refused with that reason before you're asked.
-  `teamrun_list_chats` names each chat's main and extra folders (#740).
+  A folder added by a link or a `..` path is removed by that same path.
+  `teamrun_list_chats` names each chat's main and extra folders (#740, #757).
 
 ### Changed
 
@@ -24,6 +28,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Fixed
 
 - **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
+- **Code block runs:** after a chat moves, or a folder is attached or detached, the next Run of a reply's code block runs in the chat's current folder, not in the terminal an earlier Run left in its old one (#41).
 
 ## 0.0.19
 

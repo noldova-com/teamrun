@@ -1923,8 +1923,8 @@ export declare enum ChangeGuard {
   Organization = "Organization",
   /**
    * A chat folder change, naming its chat by `chat_id`, or by `teammate_id` for the caller's direct report's Organization chat, which opens when
-   * it doesn't exist yet; the folder must be a full path, present for an attach or an add, one of the chat's extra folders for a remove, and an
-   * attach's chat must have no project.
+   * it doesn't exist yet; the folder must be a full path, present for an attach or an add, one of the chat's extra folders for a remove, as typed,
+   * resolved or with links followed, and an attach's chat must have no project.
    */
   ChatFolder = "ChatFolder"
 }
@@ -2922,6 +2922,19 @@ export declare class IdleCompactionSetting {
    * Makes a reader of the setting's current value.
    * @param settings The module's settings.
    * @returns A function giving `false` only when the person turned the setting off, and `true` otherwise.
+   */
+  public static readerOf(settings: IModuleSettings): () => boolean;
+}
+
+/**
+ * Reads `teamrun.claudeMemory`, whether a teammate's Claude Code memory follows the teammate into its own folder, the default, or stays in
+ * Claude Code's usual folder.
+ */
+export declare class ClaudeMemorySetting {
+  /**
+   * Makes a reader of the setting's current value.
+   * @param settings The module's settings.
+   * @returns A function giving `false` only when the person chose the usual folder, and `true` otherwise.
    */
   public static readerOf(settings: IModuleSettings): () => boolean;
 }
