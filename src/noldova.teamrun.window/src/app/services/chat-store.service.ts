@@ -660,6 +660,10 @@ export class ChatStoreService {
     return this.organizationChatsByTeammate(organizationId).get(teammateId) ?? null;
   }
 
+  public placedChats(organizationId: string): readonly Conversation[] {
+    return ChatStoreService.newestFirst([...this.conversationsByProjectSignal().values()].flatMap(t => t.filter(u => u.place?.organizationId === organizationId)));
+  }
+
   public organizationChats(organizationId: string): readonly Conversation[] {
     return [...this.conversationsByProjectSignal().values()].flatMap(t => t.filter(u => u.organizationChat?.organizationId === organizationId));
   }

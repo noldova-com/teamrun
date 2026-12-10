@@ -30,7 +30,7 @@ LICENSE file in the root directory of this source tree.
       @if (isGroupOpen(groups.Pinned)) {
         @for (conversation of pinnedConversations(); track conversation.id) {
           <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id">
-            <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: pinsTree, parentKey: null }" />
+            <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: pinsTree, parentKey: null, depth: 0, movable: true }" />
           </div>
         }
       }
@@ -109,6 +109,10 @@ LICENSE file in the root directory of this source tree.
                             </div>
                           }
                         </div>
+                        @for (conversation of chatsUnderDepartment(organization.id, department.id); track conversation.id) {
+                          <ng-container [ngTemplateOutlet]="conversationRow"
+                            [ngTemplateOutletContext]="{ $implicit: conversation, tree: organizationsTree, parentKey: department.id, depth: 2, movable: false }" />
+                        }
                       </div>
                     }
                   </div>
@@ -162,7 +166,7 @@ LICENSE file in the root directory of this source tree.
               }
               @for (conversation of shownConversationsOf(project.id); track conversation.id) {
                 <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id">
-                  <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: projectsTree, parentKey: project.id }" />
+                  <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: projectsTree, parentKey: project.id, depth: 1, movable: true }" />
                 </div>
               }
               @if (hiddenCountOf(project.id) > 0) {
@@ -187,7 +191,7 @@ LICENSE file in the root directory of this source tree.
       @if (isGroupOpen(groups.Chats)) {
         @for (conversation of shownChats(); track conversation.id) {
           <div cdkDrag class="nol-teamrun-drag-item" role="none" [cdkDragData]="conversation.id">
-            <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: chatsTree, parentKey: null }" />
+            <ng-container [ngTemplateOutlet]="conversationRow" [ngTemplateOutletContext]="{ $implicit: conversation, tree: chatsTree, parentKey: null, depth: 0, movable: true }" />
           </div>
         }
         @if (chats().length > shownChats().length) {
@@ -200,7 +204,7 @@ LICENSE file in the root directory of this source tree.
     </div>
   }
 <ng-template #teammateRow let-teammate let-organizationId="organizationId" let-parentKey="parentKey" let-group="group" let-deep="deep">
-  <div class="nol-teamrun-row nol-teamrun-teammate-row" [class.nol-teamrun-nested]="!deep" [class.nol-teamrun-nested-twice]="deep"
+  <div cdkDragHandle class="nol-teamrun-row nol-teamrun-teammate-row" [class.nol-teamrun-nested]="!deep" [class.nol-teamrun-nested-twice]="deep"
     [class.nol-teamrun-selected]="isChatMarked(organizationId, teammate)" [attr.aria-selected]="isChatMarked(organizationId, teammate)" [nolTeamrunTreeItem]="organizationsTree"
     [treeKey]="parentKey + resources.imageKeySeparator + teammate.id" [treeLabel]="teammate.name" [treeParent]="parentKey" [treeLevel]="deep ? 3 : 2" [treeMovable]="true"
     [attr.aria-keyshortcuts]="moveShortcuts" [nolTooltip]="placeOf(organizationId, teammate)" [nolTooltipSide]="beside" [nolContextMenuTriggerFor]="teammateMenu"
@@ -236,6 +240,10 @@ LICENSE file in the root directory of this source tree.
       </nol-menu>
     </ng-template>
   </div>
+  @for (conversation of chatsUnderTeammate(organizationId, teammate.id); track conversation.id) {
+    <ng-container [ngTemplateOutlet]="conversationRow"
+      [ngTemplateOutletContext]="{ $implicit: conversation, tree: organizationsTree, parentKey: parentKey + resources.imageKeySeparator + teammate.id, depth: deep ? 3 : 2, movable: false }" />
+  }
 </ng-template>
 
 <ng-template #indicator let-conversationId>
@@ -248,10 +256,11 @@ LICENSE file in the root directory of this source tree.
   }
 </ng-template>
 
-<ng-template #conversationRow let-conversation let-tree="tree" let-parentKey="parentKey">
-  <div class="nol-teamrun-row nol-teamrun-conversation-row" [class.nol-teamrun-nested]="parentKey !== null"
+<ng-template #conversationRow let-conversation let-tree="tree" let-parentKey="parentKey" let-depth="depth" let-movable="movable">
+  <div class="nol-teamrun-row nol-teamrun-conversation-row" [class.nol-teamrun-nested]="depth === 1" [class.nol-teamrun-nested-twice]="depth === 2"
+    [class.nol-teamrun-nested-thrice]="depth === 3"
     [class.nol-teamrun-selected]="conversation.id === store.markedConversationId()" [nolTooltip]="tooltipOf(conversation)" [nolTooltipSide]="beside"
-    [nolTeamrunTreeItem]="tree" [treeKey]="conversation.id" [treeLabel]="conversation.title" [treeParent]="parentKey" [treeMovable]="true"
+    [nolTeamrunTreeItem]="tree" [treeKey]="conversation.id" [treeLabel]="conversation.title" [treeParent]="parentKey" [treeLevel]="depth + 1" [treeMovable]="movable"
     [attr.aria-selected]="conversation.id === store.markedConversationId()" [attr.aria-keyshortcuts]="rowShortcuts"
     [nolContextMenuTriggerFor]="conversationMenu" (activated)="open(conversation)" (renamed)="rename(conversation, tree)" (moved)="moveConversation(conversation, tree, parentKey, $event)">
     <span class="nol-teamrun-label nol-teamrun-conversation-title" [class.nol-teamrun-muted]="store.isAttachedFolderMissing(conversation)" (click)="open(conversation)"

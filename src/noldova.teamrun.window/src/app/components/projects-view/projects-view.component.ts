@@ -13,7 +13,7 @@ import { Component, DestroyRef, ElementRef, Injector, type Signal, type Writable
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { Conversation, MethodName, OrganizationChat, type OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
+import { Conversation, MethodName, OrganizationChat, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
 import {
   AnnouncementPoliteness,
   Announcer,
@@ -85,7 +85,7 @@ export class ProjectsViewComponent {
   protected readonly rowShortcuts: string = `${this.moveShortcuts} ${Resources.renameKey}`;
 
   protected readonly pinnedConversations: Signal<readonly Conversation[]> = computed(() =>
-    this.layout.pinnedConversations().map(t => this.store.conversation(t)).filter((t): t is Conversation => !Object.isNull(t) && Object.isNull(t.organizationChat)));
+    this.layout.pinnedConversations().map(t => this.store.conversation(t)).filter((t): t is Conversation => !Object.isNull(t) && ProjectsViewComponent.isListed(t)));
 
   protected readonly orderedProjects: Signal<readonly Project[]> = computed(() => this.layout.ordered(this.store.projects()));
 
@@ -126,6 +126,17 @@ export class ProjectsViewComponent {
     return chats;
   });
 
+  private readonly placedChats: Signal<ReadonlyMap<string, readonly Conversation[]>> = computed(() => {
+    const chats = new Map<string, Conversation[]>();
+    for (const organization of this.catalog.organizations())
+      for (const chat of this.store.placedChats(organization.id))
+        for (const place of Object.isNull(chat.place) ? [] : [chat.place]) {
+          const key = ProjectsViewComponent.placeKeyOf(organization.id, place.parent);
+          chats.set(key, [...chats.get(key) ?? [], chat]);
+        }
+    return chats;
+  });
+
   protected readonly shownChats: Signal<readonly Conversation[]> = computed(() =>
     this.areChatsUnfolded() ? this.chats() : this.chats().slice(0, Resources.projectConversationCount));
 
@@ -139,6 +150,14 @@ export class ProjectsViewComponent {
     ConversationActions.open(this.context, this.store, conversation);
     if (conversation.id === this.store.shownConversationId())
       void this.store.selectConversation(conversation.id);
+  }
+
+  protected chatsUnderDepartment(organizationId: string, departmentId: string): readonly Conversation[] {
+    return this.placedChats().get(ProjectsViewComponent.placeKeyOf(organizationId, OrganizationParent.department(departmentId))) ?? [];
+  }
+
+  protected chatsUnderTeammate(organizationId: string, teammateId: string): readonly Conversation[] {
+    return this.placedChats().get(ProjectsViewComponent.placeKeyOf(organizationId, OrganizationParent.teammate(teammateId))) ?? [];
   }
 
   protected chatOf(organizationId: string, teammate: Teammate): Conversation | null {
@@ -525,9 +544,17 @@ export class ProjectsViewComponent {
     this.announcer.announce(message, AnnouncementPoliteness.Polite, { group: Resources.treeMoveGroup });
   }
 
+  private static isListed(conversation: Conversation): boolean {
+    return Object.isNull(conversation.organizationChat) && Object.isNull(conversation.place);
+  }
+
+  private static placeKeyOf(organizationId: string, parent: OrganizationParent): string {
+    return [organizationId, parent.kind, parent.id].join(Resources.imageKeySeparator);
+  }
+
   private orderedConversationsOf(projectId: string | null): readonly Conversation[] {
     const pinned = this.layout.pinnedConversations();
-    const newest = this.store.newestConversationsOf(projectId).filter(t => !pinned.includes(t.id) && Object.isNull(t.organizationChat));
+    const newest = this.store.newestConversationsOf(projectId).filter(t => !pinned.includes(t.id) && ProjectsViewComponent.isListed(t));
     const order = this.layout.layout().conversationOrderOf(projectId ?? Resources.chatsOrderKey);
     const named = order.map(id => newest.find(t => t.id === id)).filter((t): t is Conversation => !Object.isUndefined(t));
     return [...named, ...newest.filter(t => !order.includes(t.id))];

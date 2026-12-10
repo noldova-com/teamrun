@@ -21,6 +21,7 @@ import {
   ApprovalStatus,
   AttachedFolderState,
   ChatFolderAttachParams,
+  ChatPlace,
   Conversation,
   ConversationCreateParams,
   ConversationIdParams,
@@ -125,6 +126,9 @@ describe("ProjectsViewComponent", () => {
     new Conversation(id, null, teammate.name, at, at, false, null, null, false, `/data/chats/${id}`, false, [], false, false, null, new OrganizationChat(organizationId, teammate.id));
   const myOrganizationKey = Resources.formatOrganizationExplorerKey(ProtocolResources.defaultOrganizationId);
   const grokChat = organizationChatOf("o1", grok);
+  const placedChatOf = (id: string, projectId: string | null, title: string, updatedAt: string, parent: OrganizationParent): Conversation =>
+    new Conversation(id, projectId, title, updatedAt, updatedAt, false, null, null, false, `/data/chats/${id}`, false, [], false, false, null, null,
+      new ChatPlace(ProtocolResources.defaultOrganizationId, parent));
   const infra = `DevOps${Resources.departmentPathSeparator}Infra`;
   const createOrganization = async (configure: (context: FakeWindowPartContext) => void = () => undefined): Promise<void> => {
     await create(t => {
@@ -2849,6 +2853,21 @@ describe("ProjectsViewComponent", () => {
         AppearanceFixture.expectPixels(box(row).height, AppearanceFixture.measureLook("tree-row-height"));
     });
 
+    it("sets a placed chat's title a step after the name of the teammate or department it is placed under, a tree row high", async () => {
+      conversations = [SampleData.conversation, placedChatOf("g1", null, "Grok plan", at, OrganizationParent.teammate("grok")),
+        placedChatOf("a1", null, "Agy fix", at, OrganizationParent.teammate("agy")), placedChatOf("m1", null, "Launch", at, OrganizationParent.department("marketing"))];
+      await createOrganization();
+      const step = AppearanceFixture.measureLook("icon") + AppearanceFixture.measureLook("space-1");
+      const nameLeft = (row: HTMLElement, selector: string): number => box(part(row, selector)).left;
+      const titleLeft = (title: string): number => nameLeft(conversationRow(title), ".nol-teamrun-conversation-title");
+
+      AppearanceFixture.expectPixels(titleLeft("Grok plan"), nameLeft(teammateRow("Grok"), ".nol-teamrun-teammate-name") + step);
+      AppearanceFixture.expectPixels(titleLeft("Agy fix"), nameLeft(teammateRow("Agy"), ".nol-teamrun-teammate-name") + step);
+      AppearanceFixture.expectPixels(titleLeft("Launch"), nameLeft(organizationRow("Marketing"), ".nol-teamrun-organization-name") + step);
+      for (const title of ["Grok plan", "Agy fix", "Launch"])
+        AppearanceFixture.expectPixels(box(conversationRow(title)).height, AppearanceFixture.measureLook("tree-row-height"));
+    });
+
     it("parts the Organizations group's rows by the rows' gap, as Projects and Chats part theirs, inside a department and after one, an empty one too", async () => {
       await createOrganization();
       const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-organization-list .nol-teamrun-row")];
@@ -2999,6 +3018,48 @@ describe("ProjectsViewComponent", () => {
       expect(levels).toEqual(["1", "2", "2", "2", "2", "3", "3", "3", "2", "3", "1", "2", "3"]);
       expect(chats()).toEqual([scratch.title]);
       expect(/no department/iu.test(element().querySelector(".nol-teamrun-organization-list")?.textContent ?? "")).toBe(false);
+    });
+
+    it("lists each placed chat under the teammate or department it is placed under, newest first, a level deeper, and keeps it out of Projects and Chats", async () => {
+      conversations = [SampleData.conversation, scratch,
+        placedChatOf("g1", null, "Grok plan", "2026-09-15T08:00:00.000Z", OrganizationParent.teammate("grok")),
+        placedChatOf("g2", "p1", "Grok review", "2026-09-16T08:00:00.000Z", OrganizationParent.teammate("grok")),
+        placedChatOf("m1", null, "Launch", at, OrganizationParent.department("marketing")),
+        placedChatOf("a1", null, "Agy fix", at, OrganizationParent.teammate("agy")),
+        placedChatOf("d1", "p1", "Ops sync", at, OrganizationParent.department("devops"))];
+      await createOrganization();
+      const list = ".nol-teamrun-organization-list";
+      const rows = texts(`${list} .nol-teamrun-organization-name, ${list} .nol-teamrun-teammate-name, ${list} .nol-teamrun-conversation-title`);
+      const levels = [...element().querySelectorAll(`${list} [role='treeitem']`)].map(t => t.getAttribute("aria-level"));
+
+      expect(rows).toEqual([organization.name, "Grok", "Grok review", "Grok plan", "Opus 1", "Marketing", "Launch", "DevOps", "Sol", "Agy", "Agy fix", "Builder", "Ops sync",
+        infra, "Mia", "Labs", "Research", "Nova"]);
+      expect(levels).toEqual(["1", "2", "3", "3", "2", "2", "3", "2", "3", "3", "4", "3", "3", "2", "3", "1", "2", "3"]);
+      expect([chats(), texts(".nol-teamrun-project-list .nol-teamrun-conversation-title")]).toEqual([[scratch.title], [SampleData.conversation.title]]);
+    });
+
+    it("opens a placed chat from its row and keeps it where it is placed, with no drag to move it", async () => {
+      conversations = [SampleData.conversation, placedChatOf("g1", null, "Grok plan", at, OrganizationParent.teammate("grok"))];
+      await createOrganization();
+
+      part(conversationRow("Grok plan"), ".nol-teamrun-conversation-title").click();
+      await Wait.until(() => expect(opened()).toHaveLength(1));
+      await dragAsync(conversationRow("Grok plan"), teammateRow("Opus 1"));
+      await dropFinished();
+      await settle();
+
+      expect([opened(), context.count(MethodName.ConversationMove), context.count(MethodName.TeammatePlace)]).toEqual([[`${Resources.conversationDocumentName} g1`], 0, 0]);
+      expect(names().slice(0, 3)).toEqual([organization.name, "Grok", "Opus 1"]);
+    });
+
+    it("folds a department's placed chats with the department", async () => {
+      conversations = [SampleData.conversation, placedChatOf("m1", null, "Launch", at, OrganizationParent.department("marketing"))];
+      await createOrganization();
+
+      part(organizationRow("Marketing"), ".nol-teamrun-twistie").click();
+      await settle();
+
+      expect(texts(".nol-teamrun-organization-list .nol-teamrun-conversation-title")).toEqual([]);
     });
 
     it("folds a department and the organization from their twisties, saving each", async () => {
