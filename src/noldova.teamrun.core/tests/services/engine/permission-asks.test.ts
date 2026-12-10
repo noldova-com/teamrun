@@ -1023,7 +1023,8 @@ export class PermissionAsksTests {
   }
 
   private static reasonOf(payload: Approval["payload"]): string | null {
-    return PermissionPayload.fromJson(payload).details.find(t => t.label === "Why you're asked")?.value ?? null;
+    const reason = PermissionPayload.fromJson(payload).details.find(t => t.label === "Why you're asked");
+    return Object.isUndefined(reason) ? null : reason.value;
   }
 
   private static cards(host: CoreHost): number {

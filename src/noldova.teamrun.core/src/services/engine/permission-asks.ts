@@ -113,7 +113,8 @@ export class PermissionAsks {
       this.log?.write(Resources.formatPermissionWithoutTurn(module, ask.action));
       return PermissionAnswer.Denied;
     }
-    if ((await this.toolModeOfAsync(turn))?.unrestricted !== true)
+    const mode = await this.toolModeOfAsync(turn);
+    if (Object.isNull(mode) || !mode.unrestricted)
       return await turn.run.onPermissionRequested(ask, signal);
     const payload = PermissionPayload.fromJson(ask.payload);
     const reason = PermissionAsks.unrestrictedReasonOf(ask, payload);
