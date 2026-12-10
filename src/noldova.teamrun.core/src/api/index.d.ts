@@ -4392,6 +4392,7 @@ export declare class Resources {
    */
   public static readonly selectRepliesWithRunningSubAgents: string;
   public static readonly selectOpenReplyByConversation: string;
+  public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
    */
@@ -6312,6 +6313,11 @@ export declare class Resources {
    * Composes the conflict message for a conversation whose reply is still open.
    */
   public static formatReplyInProgress(conversationId: string): string;
+
+  /**
+   * Composes the conflict message for a teammate that can't leave a chat while its own reply there is open.
+   */
+  public static formatMemberReplyInProgress(conversationId: string, teammateId: string, messageId: string): string;
 
   /**
    * Composes the conflict message for a reply whose plan doesn't wait for approval.
