@@ -502,7 +502,7 @@ export class ProjectsViewComponent {
       open = false;
     });
     const checkpoints = await this.store.countProjectCheckpointsAsync(project.id);
-    if (open && !Object.isNull(checkpoints) && checkpoints > 0)
+    if (open && !Object.isNull(checkpoints))
       dialog.componentRef?.setInput("request", ProjectsViewComponent.forgetRequest(project.name, checkpoints));
   }
 
