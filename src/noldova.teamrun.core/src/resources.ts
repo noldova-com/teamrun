@@ -113,6 +113,7 @@ export class Resources {
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
   public static readonly sendChatLabel: string = "Chat";
   public static readonly sendStartsLabel: string = "Starts";
+  public static readonly sendFolderLabel: string = "Folder";
   public static readonly sendMessageLabel: string = "Message";
   public static readonly sendStartsSeparator: string = ", ";
   public static readonly sendDefaultTeammate: string = "The chat's default teammate";

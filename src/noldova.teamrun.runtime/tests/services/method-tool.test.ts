@@ -292,6 +292,30 @@ export class MethodToolTests {
   }
 
   @TestMethod
+  public async asksBeforeOpeningAProjectOrMovingEvenItsOwnChatToOneNamingTheFolderAndChangesNothingWhenDenied(): Promise<void> {
+    const services = new ChangeServices();
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const allowing = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const denying = new ScriptedPermissions(() => PermissionDecision.Denied);
+
+    await MethodToolTests.toolOf("teamrun_open_project", services, handler).handleAsync(MethodToolTests.callOf("c4/t1", { folder: "/work/new" }, allowing));
+    await MethodToolTests.toolOf("teamrun_move_chat", services, handler)
+      .handleAsync(MethodToolTests.callOf("c4/t1", { chat_id: "c4", project_id: "p1" }, allowing));
+    await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_open_project", services, handler)
+      .handleAsync(MethodToolTests.callOf("c4/t1", { folder: "/work/other" }, denying)), ToolFailureException);
+    await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_move_chat", services, handler)
+      .handleAsync(MethodToolTests.callOf("c4/t1", { chat_id: "c4", project_id: "p1" }, denying)), ToolFailureException);
+
+    Assert.areEqual(JSON.stringify([
+      ["/work/new", "Open the folder \"new\" as a project", "Medium", [["Folder", "Code", "/work/new"]]],
+      ["c4", "Move the chat \"Notes\" to the project \"Site\"", "Medium",
+        [["Chat", "Text", "Notes"], ["Project", "Text", "Site"], ["Folder", "Code", "/work/site"]]]
+    ]), JSON.stringify(allowing.requests.map(t => [t.subject, t.title, t.risk, t.details.map(u => [u.label, u.kind, u.value])])));
+    Assert.areEqual(2, denying.requests.length);
+    Assert.areEqual(JSON.stringify([{ rootPath: "/work/new" }, { chatId: "c4", projectId: "p1", expectedFiles: 0 }]), JSON.stringify(handler.payloads));
+  }
+
+  @TestMethod
   public async refusesTheChangesItsCallersReplyCouldntRecord(): Promise<void> {
     const services = new ChangeServices();
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);

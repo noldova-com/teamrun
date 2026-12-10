@@ -206,7 +206,7 @@ class ScriptedSends implements ISenderSends {
   private announced: number = 0;
 
   public describeSendAsync(params: MessageSendParams): Promise<SendAsk | null> {
-    return Promise.resolve(new SendAsk(params.chatId, "Organization · Bo", "Send a message to the chat \"Organization · Bo\"", "Bo"));
+    return Promise.resolve(new SendAsk(params.chatId, "Organization · Bo", "Send a message to the chat \"Organization · Bo\"", "Bo", "/work/bo"));
   }
 
   public sendAllowedAsync(params: MessageSendParams): Promise<MessageSendResult> {

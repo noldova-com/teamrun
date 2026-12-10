@@ -366,7 +366,7 @@ export class SendPlanner {
     }
     const title = plan.conversation.title;
     return new SendAsk(plan.conversation.id, title, Resources.formatSendMessageRequest(title),
-      starts.length === 0 ? Resources.sendStartsNoOne : starts.join(Resources.sendStartsSeparator));
+      starts.length === 0 ? Resources.sendStartsNoOne : starts.join(Resources.sendStartsSeparator), plan.folder.path);
   }
 
   private async usableResponderOfAsync(conversation: Conversation, sender: MessageSender): Promise<UsableResponder | null> {

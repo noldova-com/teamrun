@@ -7,7 +7,7 @@
  */
 
 import { realpath } from "node:fs/promises";
-import { isAbsolute, resolve } from "node:path";
+import { basename, isAbsolute, resolve } from "node:path";
 
 import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
@@ -42,6 +42,8 @@ export class ChangeSubjects {
     this.organization = organization;
     this.views = new Map<MethodName, (payload: Readonly<Record<string, JsonValue>>) => Promise<ChangeView | null>>([
       [MethodName.ProjectForget, t => this.projectOfAsync(t)],
+      [MethodName.ProjectOpen, t => Promise.resolve(ChangeSubjects.openedProjectOf(t))],
+      [MethodName.ConversationMove, t => this.movedChatOfAsync(t)],
       [MethodName.ConversationDelete, t => this.chatOfAsync(t, Resources.formatDeleteChatRequest, true)],
       [MethodName.ConversationCancel, t => this.chatOfAsync(t, Resources.formatCancelRepliesRequest, false)],
       [MethodName.ConversationRemoveMember, t => this.memberOfAsync(t)],
@@ -164,6 +166,27 @@ export class ChangeSubjects {
       ChangeSubjects.detail(Resources.folderLabel, project.rootPath, PermissionDetailKind.Code),
       ChangeSubjects.detail(Resources.chatsLabel, String(chats))
     ], JSON.stringify([project.name, project.rootPath, chats]));
+  }
+
+  private static openedProjectOf(payload: Readonly<Record<string, JsonValue>>): ChangeView {
+    const folder = JsonReader.fromValue(payload).readString(Resources.rootPathField);
+    return new ChangeView(folder, Resources.formatOpenProjectRequest(basename(folder)), [
+      ChangeSubjects.detail(Resources.folderLabel, folder, PermissionDetailKind.Code)
+    ], JSON.stringify([folder]));
+  }
+
+  private async movedChatOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
+    const reader = JsonReader.fromValue(payload);
+    const chat = await this.conversations.findAsync(reader.readString(Resources.conversationIdField));
+    const project = await this.projects.findAsync(reader.readString(Resources.projectIdField));
+    if (Object.isNull(chat) || Object.isNull(project))
+      return null;
+
+    return new ChangeView(chat.id, Resources.formatMoveChatRequest(chat.title, project.name), [
+      ChangeSubjects.detail(Resources.chatLabel, chat.title),
+      ChangeSubjects.detail(Resources.projectLabel, project.name),
+      ChangeSubjects.detail(Resources.folderLabel, project.rootPath, PermissionDetailKind.Code)
+    ], JSON.stringify([chat.title, project.name, project.rootPath]));
   }
 
   private async chatOfAsync(payload: Readonly<Record<string, JsonValue>>, format: (title: string, files: number) => string, countsFiles: boolean): Promise<ChangeView | null> {
