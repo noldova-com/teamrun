@@ -3057,7 +3057,7 @@ export class ChatStoreService {
       read = Message.fromJson(value);
       details = [...details, ...read.details];
     }
-    return message.hasLaterDetails ? message.withDetails(details) : message;
+    return message.withDetails(details);
   }
 
   private withHeldDetails(message: Message): Message {
