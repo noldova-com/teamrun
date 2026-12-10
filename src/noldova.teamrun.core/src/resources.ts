@@ -926,7 +926,6 @@ export class Resources {
   public static readonly watchedIdsParameterName: string = "watchedIds";
   public static readonly permissionAskAllowsNothing: string = "A permission ask offers Allow once, Allow in this chat or a labelled Allow always.";
   public static readonly wakeWatchesNothing: string = "A wake watches at least one reply or sub-agent.";
-  public static readonly questionAskEmpty: string = "A question ask holds at least one question.";
   public static readonly wakeQuoteLength: number = 2_000;
   public static readonly wakeReadWhole: string = "Read a message whole with `teamrun_list_messages`.";
   public static readonly wakeChatDeletedSince: string = "That chat has since been deleted, so its messages can't be read.";

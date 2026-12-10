@@ -21,14 +21,12 @@ export class QuestionAsk {
   public constructor(providerRequestId: string, nativeKind: string, questions: readonly ApprovalQuestion[], subAgent: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(providerRequestId, Resources.providerRequestIdParameterName);
     ArgumentException.throwIfNullOrWhitespace(nativeKind, Resources.nativeKindParameterName);
-    const [first] = questions;
-    if (Object.isUndefined(first))
-      throw new ArgumentException(Resources.questionAskEmpty, Resources.questionsParameterName);
+    ArgumentException.throwIfEmpty(questions, Resources.questionsParameterName);
 
     this.providerRequestId = providerRequestId;
     this.nativeKind = nativeKind;
     this.questions = [...questions];
-    this.summary = first.text;
+    this.summary = questions[0].text;
     this.subAgent = subAgent;
   }
 }

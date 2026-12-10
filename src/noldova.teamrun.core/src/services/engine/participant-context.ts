@@ -16,6 +16,7 @@ import type { IConversationsService } from "../../interfaces/i-conversations.ser
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { MentionLine } from "../../models/mention-line.js";
+import { SummaryPrompt } from "../../models/summary-prompt.js";
 import { Resources } from "../../resources.js";
 import type { ChatSummary } from "../sustain/chat-summary.js";
 import { Handover } from "../sustain/handover.js";
@@ -136,7 +137,7 @@ export class ParticipantContext {
   }
 
   public async createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null)
-    : Promise<readonly [number, string] | null> {
+    : Promise<SummaryPrompt | null> {
     const chat = await this.chatBeforeAsync(reply, continued);
     const point = ParticipantContext.pointOf([...chat, continued ?? reply], reply.teammateId);
     if (Object.isUndefined(point))
@@ -145,7 +146,7 @@ export class ParticipantContext {
     const turns = this.turnsOf(reply, sent, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
     const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty)], [], Number.MAX_SAFE_INTEGER);
     const history = Handover.choose(reply.conversationId, turns, budget);
-    return Object.isNull(history) ? null : [point.sequence - 1, Resources.formatOwnSummaryPrompt(history.text)];
+    return Object.isNull(history) ? null : new SummaryPrompt(point.sequence - 1, Resources.formatOwnSummaryPrompt(history.text));
   }
 
   public async compactedAsync(reply: Message, continued: Message | null): Promise<boolean> {
