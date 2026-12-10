@@ -83,7 +83,10 @@ export class CodexDouble {
   public static readonly RESHOW_PAGE_PREFIX: string = "show page again: ";
   public static readonly CANVAS_PREFIX: string = "canvas: ";
   public static readonly CANVAS_TITLE: string = "Checkout options";
-  public static readonly ARTBOARD_TITLES: readonly string[] = ["Option A", "Option B"];
+  public static readonly SECOND_ARTBOARD: string = "Option B";
+  public static readonly ARTBOARD_TITLES: readonly string[] = ["Option A", CodexDouble.SECOND_ARTBOARD];
+  public static readonly ARTBOARD_WIDTH: number = 600;
+  public static readonly ARTBOARD_HEIGHT: number = 400;
   public static readonly TEAMMATE_PREFIX: string = "teammate: ";
   public static readonly TEAMMATE_OPENINGS: readonly string[] = ["You are @", "New messages for @"];
   public static readonly PERSON_LINE: string = "\n\nUser: ";
@@ -345,7 +348,7 @@ export class CodexDouble {
       let version = created.readInteger("version");
       for (const title of CodexDouble.ARTBOARD_TITLES) {
         const added = JsonReader.parse(CodexDouble.textOf(await this.callAsync(client, turn, title, "teamrun_canvas_add_artboard",
-          { canvas_id: id, base_version: version, path, title })));
+          { canvas_id: id, base_version: version, path, title, width: CodexDouble.ARTBOARD_WIDTH, height: CodexDouble.ARTBOARD_HEIGHT })));
         version = added.readObject("canvas").readInteger("version");
       }
       this.answer(turn, `${CodexDouble.CANVAS_PREFIX}v${version}`);

@@ -39,6 +39,26 @@ export class CanvasTab {
     return PartReads.text(this.element, ".nol-teamrun-canvas-state-heading");
   }
 
+  public get name(): string | undefined {
+    return PartReads.text(this.element, ".nol-teamrun-canvas-name");
+  }
+
+  public get zoomLabel(): string | undefined {
+    return PartReads.text(this.element, "button[data-action=\"zoom\"]");
+  }
+
+  public get zooms(): readonly string[] {
+    return this.view.calls.filter(t => t.startsWith("zoom"));
+  }
+
+  public get area(): DOMRect {
+    return PartReads.one(this.element, ".nol-teamrun-canvas-view").getBoundingClientRect();
+  }
+
+  public static withMod(init: KeyboardEventInit): KeyboardEventInit {
+    return navigator.platform.startsWith("Mac") ? { ...init, metaKey: true } : { ...init, ctrlKey: true };
+  }
+
   public get opens(): number {
     return this.context.requests.filter(t => t.method === "teamrun.canvasOpen").length;
   }
@@ -56,6 +76,27 @@ export class CanvasTab {
     await Wait.until(() => expect(context.pageViews.opened.length).toBe(1));
     await Wait.until(() => expect(tab.view.navigations.length).toBe(1));
     return tab;
+  }
+
+  public static menuItem(label: string): HTMLButtonElement {
+    return PartReads.buttonOf([...document.querySelectorAll("button[nol-menu-item]")].find(t => String(t.textContent).includes(label)));
+  }
+
+  public button(action: string): HTMLButtonElement {
+    return PartReads.buttonOf(this.element.querySelector(`button[data-action="${action}"]`));
+  }
+
+  public press(init: KeyboardEventInit): boolean {
+    const event = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+    this.element.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  public async chooseAsync(label: string): Promise<void> {
+    this.button("zoom").click();
+    await Wait.until(() => expect(document.querySelectorAll("button[nol-menu-item]").length).toBeGreaterThan(0));
+    CanvasTab.menuItem(label).click();
+    await this.fixture.whenStable();
   }
 
   public async reloadAsync(): Promise<void> {

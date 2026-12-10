@@ -11,10 +11,11 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WebViewEventKind } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { PageRequest } from "@noldova/teamrun.protocol";
+import { CanvasView, PageRequest } from "@noldova/teamrun.protocol";
 
 import { CanvasTab } from "../../../../fixtures/canvas-tab.fixture";
 import { DeferredResponse } from "../../../../fixtures/deferred-response.fixture";
+import { PartReads } from "../../../../fixtures/part-reads.fixture";
 import { PagesWindow, PagesWindowContext } from "../../../../fixtures/pages-window.fixture";
 import { Wait } from "../../../../fixtures/wait.fixture";
 
@@ -144,5 +145,111 @@ describe("CanvasDocumentComponent", () => {
     await Wait.until(() => expect(context.pageViews.opened.length).toBe(2));
     await Wait.until(() => expect(late.view.isClosed).toBe(true));
     expect([opened.isClosed, opened.calls.at(-1)]).toEqual([true, "close"]);
+  });
+
+  it("names its toolbar with the tab's title until the canvas answers, then with the canvas's, and offers the zoom menu only once it's open", async () => {
+    const answer = new DeferredResponse();
+    context.answerModule("teamrun.canvasOpen", () => answer.promise);
+    const tab = CanvasTab.create(context);
+    await Wait.until(() => expect(tab.opens).toBe(1));
+    const before = [tab.name, tab.zoomLabel];
+    answer.resolve(PagesWindow.canvasView(2).toJson());
+
+    await Wait.until(() => expect(tab.name).toBe("Sign-up flows"));
+    expect(before).toEqual(["", undefined]);
+    expect(tab.zoomLabel).toBe("100%");
+  });
+
+  it("zooms in and out by its buttons and keys, to a step and to 100% from its menu and keys, and shows the zoom its view took", async () => {
+    const tab = await CanvasTab.openAsync(context);
+
+    tab.button("zoom-in").click();
+    tab.button("zoom-out").click();
+    await tab.chooseAsync("50%");
+    await Wait.until(() => expect(tab.zoomLabel).toBe("50%"));
+    tab.view.emit(WebViewEventKind.Key, { name: "zoomIn" });
+    tab.view.emit(WebViewEventKind.Key, { name: "zoomOut" });
+    tab.view.emit(WebViewEventKind.Key, { name: "actualSize" });
+    const pressed = tab.press(CanvasTab.withMod({ key: "=", code: "Equal" }));
+
+    await Wait.until(() => expect(tab.zooms).toEqual(["zoom in", "zoom out", "zoom 0.5", "zoom in", "zoom out", "zoom 1", "zoom in"]));
+    await Wait.until(() => expect(tab.zoomLabel).toBe("100%"));
+    expect(pressed).toBe(true);
+  });
+
+  it("fits the whole stage to its view, and focuses each artboard by fitting it with a margin and going to its anchor, from the menu and keys", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const area = tab.area;
+    const fit = Math.min(area.width / 2000, area.height / 1100);
+    const home = Math.min(area.width / (1280 + 96), area.height / (824 + 96));
+    const pricing = Math.min(area.width / (576 + 96), area.height / (1004 + 96));
+
+    await tab.chooseAsync("Fit the canvas");
+    await tab.chooseAsync("Pricing & plans");
+    tab.view.emit(WebViewEventKind.Key, { name: "focusNextArtboard" });
+    await Wait.until(() => expect(tab.view.navigations.length).toBe(3));
+    tab.view.emit(WebViewEventKind.Key, { name: "fitCanvas" });
+    tab.view.emit(WebViewEventKind.Key, { name: "focusNextArtboard" });
+
+    await Wait.until(() => expect(tab.view.navigations.length).toBe(4));
+    expect([area.width, area.height]).toEqual([40 * rem, 27.5 * rem]);
+    expect(tab.zooms).toEqual([`zoom ${String(fit)}`, `zoom ${String(pricing)}`, `zoom ${String(home)}`, `zoom ${String(fit)}`, `zoom ${String(home)}`]);
+    expect(tab.view.navigations.slice(1)).toEqual([`${PagesWindow.canvasAddress}#artboard-a2`, `${PagesWindow.canvasAddress}#artboard-a1`,
+      `${PagesWindow.canvasAddress}#artboard-a1`]);
+    expect(tab.zoomLabel).toBe(`${String(Math.round(home * 100))}%`);
+  });
+
+  it("fits a very large canvas at a quarter at most zoomed out, and leaves out focusing for a canvas with no artboards", async () => {
+    const empty = PagesWindow.canvasView(2);
+    context.answerModule("teamrun.canvasOpen", () => new CanvasView(empty.page, empty.versions, 2, PagesWindow.canvasAddress, 100_000, 100_000, []).toJson());
+    const tab = await CanvasTab.openAsync(context);
+
+    tab.button("zoom").click();
+    await Wait.until(() => expect(document.querySelectorAll("button[nol-menu-item]").length).toBeGreaterThan(0));
+    const focusing = PartReads.texts(document, "button[nol-menu-item]").filter(t => t.includes("Focus"));
+    CanvasTab.menuItem("Fit the canvas").click();
+    tab.view.emit(WebViewEventKind.Key, { name: "focusNextArtboard" });
+    await tab.fixture.whenStable();
+
+    await Wait.until(() => expect(tab.zooms).toEqual(["zoom 0.25"]));
+    expect([focusing, tab.view.navigations.length]).toEqual([[], 1]);
+  });
+
+  it("leaves keys alone while composing or repeating and passes on one it doesn't know, and does nothing for a key before the canvas opens", async () => {
+    const answer = new DeferredResponse();
+    context.answerModule("teamrun.canvasOpen", () => answer.promise);
+    const tab = CanvasTab.create(context);
+    await Wait.until(() => expect(tab.opens).toBe(1));
+    const early = tab.press(CanvasTab.withMod({ key: "=", code: "Equal" }));
+    answer.resolve(PagesWindow.canvasView(2).toJson());
+    await Wait.until(() => expect(tab.view.navigations.length).toBe(1));
+
+    const pressed = [
+      tab.press(CanvasTab.withMod({ key: "=", code: "Equal", isComposing: true })),
+      tab.press(CanvasTab.withMod({ key: "=", code: "Equal", repeat: true })),
+      tab.press({ key: "a", code: "KeyA" })
+    ];
+    tab.view.emit(WebViewEventKind.Key, { name: "print" });
+    tab.view.emit(WebViewEventKind.Key, { name: "reload" });
+
+    await Wait.until(() => expect(tab.view.calls.filter(t => t === "reload")).toEqual(["reload"]));
+    expect([early, ...pressed, tab.zooms.length]).toEqual([true, false, false, false, 0]);
+  });
+
+  it("neither zooms nor focuses while the canvas is covered, or once its view has closed", async () => {
+    const tab = await CanvasTab.openAsync(context);
+
+    context.emitModule("teamrun.pageStopped", PagesWindow.canvas(2).toJson());
+    await Wait.until(() => expect(tab.heading).toBe("This canvas stopped responding"));
+    tab.view.emit(WebViewEventKind.Key, { name: "fitCanvas" });
+    tab.view.emit(WebViewEventKind.Key, { name: "focusNextArtboard" });
+    tab.view.emit(WebViewEventKind.Closed);
+    await tab.fixture.whenStable();
+    tab.press(CanvasTab.withMod({ key: "=", code: "Equal" }));
+    tab.press(CanvasTab.withMod({ key: "0", code: "Digit0" }));
+    await tab.fixture.whenStable();
+
+    expect([tab.zooms, tab.view.navigations.length]).toEqual([[], 1]);
   });
 });

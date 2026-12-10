@@ -8263,8 +8263,67 @@ export declare class PageListRequest {
 }
 
 /**
- * What the window needs to show a canvas: the canvas, its kept versions newest first, the version to show, and the address that loads
- * its stage from the runtime's page server.
+ * Where one artboard stands on a canvas's stage, in the stage's CSS pixels: the box of its title and its frame, so the window can fit
+ * the artboard to its view.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire and storage shape.
+ */
+export declare class CanvasFrame {
+  /**
+   * The artboard's id, as the canvas's manifest lists it.
+   */
+  public readonly artboardId: string;
+  /**
+   * The artboard's title.
+   */
+  public readonly title: string;
+  /**
+   * The id of the artboard's figure on the stage: the stage's address with it as its fragment scrolls the artboard into view.
+   */
+  public readonly anchor: string;
+  /**
+   * The box's left edge on the stage.
+   */
+  public readonly x: number;
+  /**
+   * The box's top edge on the stage.
+   */
+  public readonly y: number;
+  /**
+   * The box's width.
+   */
+  public readonly width: number;
+  /**
+   * The box's height, its title's included.
+   */
+  public readonly height: number;
+  /**
+   * Initializes the frame.
+   * @throws ArgumentException when the artboard id, the title or the anchor is blank.
+   * @throws ArgumentOutOfRangeException when a place isn't finite, or the width or the height isn't positive.
+   */
+  public constructor(artboardId: string, title: string, anchor: string, x: number, y: number, width: number, height: number);
+
+  /**
+   * Decodes the frame.
+   * @param value Object with artboardId, title, anchor, x, y, width and height.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The frame.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): CanvasFrame;
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with every field.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What the window needs to show a canvas: the canvas, its kept versions newest first, the version to show, the address that loads
+ * its stage from the runtime's page server, and the stage's size and artboards' frames.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire and storage shape.
@@ -8287,15 +8346,28 @@ export declare class CanvasView {
    */
   public readonly address: string;
   /**
+   * The stage's width, in its CSS pixels.
+   */
+  public readonly width: number;
+  /**
+   * The stage's height, in its CSS pixels.
+   */
+  public readonly height: number;
+  /**
+   * The frames of the artboards the stage shows, in the order it shows them; empty for a stage with none.
+   */
+  public readonly frames: readonly CanvasFrame[];
+  /**
    * Initializes the view.
    * @throws ArgumentException when the page isn't a canvas or the address is blank.
-   * @throws ArgumentOutOfRangeException when the version isn't one of the kept versions.
+   * @throws ArgumentOutOfRangeException when the version isn't one of the kept versions, or the width or the height isn't positive.
    */
-  public constructor(page: Page, versions: readonly PageVersion[], version: number, address: string);
+  public constructor(page: Page, versions: readonly PageVersion[], version: number, address: string, width: number, height: number,
+    frames: readonly CanvasFrame[]);
 
   /**
    * Decodes the view.
-   * @param value Object with page, versions, version and address.
+   * @param value Object with page, versions, version, address, width, height and frames.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The view.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -8304,7 +8376,7 @@ export declare class CanvasView {
   public static fromJson(value: unknown, path?: string): CanvasView;
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with every field, the page and versions as objects.
+   * @returns The object with every field, the page, versions and frames as objects.
    */
   public toJson(): JsonObject;
 }

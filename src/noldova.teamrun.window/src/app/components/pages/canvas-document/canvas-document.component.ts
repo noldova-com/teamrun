@@ -10,25 +10,43 @@ import {
   Component, DestroyRef, type ElementRef, type InputSignal, type Signal, type WritableSignal, afterRenderEffect, computed, effect, inject, input, signal,
   untracked, viewChild
 } from "@angular/core";
-import { ButtonComponent, ButtonVariant } from "@noldova/ui.components.angular";
+import {
+  ButtonComponent, ButtonVariant, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment,
+  OverlaySide, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+} from "@noldova/ui.components.angular";
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { QualifiedName, type WebViewEvent, WebViewEventKind, WebViewPane } from "@noldova/desktop.protocol";
 import { type IWebViewHandle, type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { CanvasView, Page, PageEventName, PageMethodName, PageRequest } from "@noldova/teamrun.protocol";
+import { type CanvasFrame, CanvasView, Page, PageEventName, PageMethodName, PageRequest } from "@noldova/teamrun.protocol";
 
 import { CanvasDocumentResources } from "../../../services/pages/canvas-document-resources";
 import { PageDocumentResources } from "../../../services/pages/page-document-resources";
+import { PageKeys } from "../../../services/pages/page-keys";
 
 @Component({
   selector: "nol-teamrun-canvas-document",
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, ToolbarButtonComponent,
+    ToolbarDirective, ToolbarItemDirective, TooltipDirective],
   templateUrl: "./canvas-document.component.html",
-  styleUrl: "./canvas-document.component.css"
+  styleUrl: "./canvas-document.component.css",
+  host: {
+    "(keydown)": "pressKey($event)"
+  }
 })
 export class CanvasDocumentComponent {
   protected readonly resources: typeof CanvasDocumentResources = CanvasDocumentResources;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
+  protected readonly quiet: ButtonVariant = ButtonVariant.Text;
+  protected readonly below: OverlaySide = OverlaySide.below;
+  protected readonly end: OverlayAlignment = OverlayAlignment.End;
+  protected readonly platform: string = PageKeys.platformOf(navigator.platform);
+  protected readonly isMac: boolean = this.platform === PageDocumentResources.macPlatform;
+  protected readonly zoomInShortcut: string = PageDocumentResources.formatShortcut(PageDocumentResources.zoomInChord, this.isMac);
+  protected readonly zoomOutShortcut: string = PageDocumentResources.formatShortcut(PageDocumentResources.zoomOutChord, this.isMac);
+  protected readonly fitShortcut: string = PageDocumentResources.formatShortcut(CanvasDocumentResources.fitChord, this.isMac);
+  protected readonly focusNextShortcut: string = PageDocumentResources.formatShortcut(CanvasDocumentResources.focusNextChord, this.isMac);
 
   public readonly instance: InputSignal<string> = input.required<string>();
   public readonly title: InputSignal<string> = input<string>(String.empty);
@@ -37,6 +55,10 @@ export class CanvasDocumentComponent {
   protected readonly isStopped: WritableSignal<boolean> = signal(false);
   protected readonly isUnopened: WritableSignal<boolean> = signal(false);
   protected readonly isCovered: Signal<boolean> = computed(() => this.isStopped() || this.isUnopened());
+  protected readonly zoom: WritableSignal<number> = signal(PageDocumentResources.actualZoom);
+  protected readonly zoomLabel: Signal<string> = computed(() => CanvasDocumentResources.formatZoom(this.zoom()));
+  protected readonly focused: WritableSignal<string | null> = signal(null);
+  protected readonly name: Signal<string> = computed(() => this.view()?.page.title ?? this.title());
 
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly placeholder: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("placeholder");
@@ -112,6 +134,7 @@ export class CanvasDocumentComponent {
     }
     this.destroyRef.onDestroy(handle.subscribe(t => this.onViewEvent(t)));
     this.handle.set(handle);
+    this.zoom.set(await handle.getZoomAsync());
     await this.loadAsync(handle);
   }
 
@@ -137,6 +160,84 @@ export class CanvasDocumentComponent {
     await (isSame ? handle.reloadAsync() : handle.navigateAsync(view.address)).catch(() => this.isUnopened.set(true));
   }
 
+  protected async zoomBy(change: number): Promise<void> {
+    const handle = this.handle();
+    if (!Object.isNull(handle))
+      this.zoom.set(await (change > 0 ? handle.zoomInAsync() : handle.zoomOutAsync()));
+  }
+
+  protected async zoomTo(factor: number): Promise<void> {
+    const handle = this.handle();
+    if (!Object.isNull(handle))
+      this.zoom.set(await handle.setZoomAsync(factor));
+  }
+
+  protected async fit(view: CanvasView): Promise<void> {
+    const area = this.placeholder();
+    if (!Object.isUndefined(area)) {
+      const bounds = area.nativeElement.getBoundingClientRect();
+      this.focused.set(null);
+      await this.zoomTo(CanvasDocumentResources.zoomOf(Math.min(bounds.width / view.width, bounds.height / view.height)));
+    }
+  }
+
+  protected async focus(view: CanvasView, frame: CanvasFrame): Promise<void> {
+    const area = this.placeholder();
+    const handle = this.handle();
+    if (!Object.isUndefined(area) && !Object.isNull(handle)) {
+      const bounds = area.nativeElement.getBoundingClientRect();
+      const margin = 2 * CanvasDocumentResources.focusMargin;
+      this.focused.set(frame.artboardId);
+      await this.zoomTo(CanvasDocumentResources.zoomOf(Math.min(bounds.width / (frame.width + margin), bounds.height / (frame.height + margin))));
+      await handle.navigateAsync(CanvasDocumentResources.formatFocusAddress(view.address, frame.anchor)).catch(() => this.isUnopened.set(true));
+    }
+  }
+
+  protected pressKey(event: KeyboardEvent): void {
+    if (event.isComposing || event.repeat)
+      return;
+    const name = PageKeys.find(event, this.platform);
+    if (!Object.isNull(name)) {
+      event.preventDefault();
+      this.onKey(name);
+    }
+  }
+
+  private onKey(name: string): void {
+    const view = this.view();
+    if (Object.isNull(view))
+      return;
+    switch (name) {
+      case PageDocumentResources.reloadKey:
+        void this.reload();
+        break;
+      case PageDocumentResources.zoomInKey:
+        void this.zoomBy(1);
+        break;
+      case PageDocumentResources.zoomOutKey:
+        void this.zoomBy(-1);
+        break;
+      case PageDocumentResources.actualSizeKey:
+        void this.zoomTo(PageDocumentResources.actualZoom);
+        break;
+      case CanvasDocumentResources.fitKey:
+        void this.fit(view);
+        break;
+      case CanvasDocumentResources.focusNextKey:
+        this.focusNextOf(view);
+        break;
+      default:
+        break;
+    }
+  }
+
+  protected focusNextOf(view: CanvasView): void {
+    const at = view.frames.findIndex(t => t.artboardId === this.focused());
+    const next = view.frames.slice(at + 1).concat(view.frames).slice(0, 1);
+    for (const frame of next)
+      void this.focus(view, frame);
+  }
+
   private onViewEvent(event: WebViewEvent): void {
     if (event.kind === WebViewEventKind.Crashed)
       this.isStopped.set(true);
@@ -144,6 +245,8 @@ export class CanvasDocumentComponent {
       this.handle.set(null);
       this.isUnopened.set(true);
     }
+    else if (event.kind === WebViewEventKind.Key)
+      this.onKey(JsonReader.fromValue(event.details).readString("name"));
   }
 
   private onUpdated(payload: unknown): void {

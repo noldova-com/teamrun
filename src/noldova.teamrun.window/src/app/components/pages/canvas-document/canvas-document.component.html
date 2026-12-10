@@ -6,6 +6,43 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
+<div class="nol-teamrun-canvas-toolbar" nolToolbar [nolToolbarLabel]="resources.toolbarLabel">
+  <div class="nol-teamrun-canvas-title" nolToolbarItem role="group" [attr.aria-label]="name()" [nolTooltip]="name()" [nolTooltipSide]="below"
+    [nolTooltipTruncated]="true">
+    <span class="nol-teamrun-canvas-name" data-truncates>{{ name() }}</span>
+  </div>
+  @if (view(); as current) {
+    <button nol-toolbar-button nolToolbarItem type="button" data-action="zoom-out" [label]="resources.zoomOut" [icon]="resources.zoomOutGlyph"
+      [nolTooltip]="resources.zoomOut" [nolTooltipDescription]="zoomOutShortcut" [nolTooltipSide]="below" (click)="zoomBy(-1)"></button>
+    <button nol-button nolToolbarItem type="button" class="nol-teamrun-canvas-zoom" data-action="zoom" [variant]="quiet" [attr.aria-label]="resources.zoomMenu"
+      [nolTooltip]="resources.zoomMenu" [nolTooltipSide]="below" [nolMenuTriggerFor]="zoomMenu" [nolMenuAlignment]="end">{{ zoomLabel() }}</button>
+    <button nol-toolbar-button nolToolbarItem type="button" data-action="zoom-in" [label]="resources.zoomIn" [icon]="resources.zoomInGlyph"
+      [nolTooltip]="resources.zoomIn" [nolTooltipDescription]="zoomInShortcut" [nolTooltipSide]="below" (click)="zoomBy(1)"></button>
+    <ng-template #zoomMenu>
+      <nol-menu>
+        <button nol-menu-item [label]="resources.fit" [icon]="resources.fitGlyph" [shortcut]="fitShortcut" (triggered)="fit(current)"></button>
+        @for (step of resources.zoomSteps; track step) {
+          <button nol-menu-item [label]="resources.formatZoom(step)" [checked]="step === zoom()" (triggered)="zoomTo(step)"></button>
+        }
+        @if (current.frames.length > 0) {
+          <nol-menu-separator />
+          <nol-menu-group [label]="resources.artboardsHeading" [uppercase]="true">
+            @for (frame of current.frames; track frame.artboardId) {
+              <button nol-menu-item [label]="frame.title" [icon]="resources.focusGlyph" [checked]="frame.artboardId === focused()"
+                (triggered)="focus(current, frame)"></button>
+            }
+          </nol-menu-group>
+          <button nol-menu-item [label]="resources.focusNext" [shortcut]="focusNextShortcut" (triggered)="focusNextOf(current)"></button>
+        }
+      </nol-menu>
+    </ng-template>
+  } @else {
+    <button nol-toolbar-button nolToolbarItem type="button" data-action="zoom-out" [label]="resources.zoomOut" [icon]="resources.zoomOutGlyph"
+      [isUnavailable]="true" [nolTooltip]="resources.zoomOut" [nolTooltipSide]="below"></button>
+    <button nol-toolbar-button nolToolbarItem type="button" data-action="zoom-in" [label]="resources.zoomIn" [icon]="resources.zoomInGlyph"
+      [isUnavailable]="true" [nolTooltip]="resources.zoomIn" [nolTooltipSide]="below"></button>
+  }
+</div>
 <div class="nol-teamrun-canvas-area">
   @if (isCovered()) {
     <div class="nol-teamrun-canvas-state">
