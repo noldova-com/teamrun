@@ -79,7 +79,7 @@ describe("The docs a release deploys", () => {
     assert.deepEqual([await unreleased.releasedVersionAsync(), await released.releasedVersionAsync()], ["0.0.10", "0.0.11"]);
   });
 
-  it("are built once, by the release's staging deploy, at its commit with the tag's version set, and production takes that image", async () => {
+  it("are built once, by the release's staging deploy, at its commit with the tag's version set, and production takes it once staging approved it", async () => {
     const find = await DeployWorkflow.jobAsync("find");
     const docs = await DeployWorkflow.jobAsync("docs");
 
@@ -88,6 +88,11 @@ describe("The docs a release deploys", () => {
     assert.match(docs, /ref: \$\{\{ needs\.find\.outputs\.commit \}\}\n/u);
     assert.match(docs, /tag: \$\{\{ inputs\.tag \}\}\n/u);
     assert.match(docs, /if: needs\.find\.outputs\.digest == '' && inputs\.environment == 'staging'\n/u);
+    const approved = await DeployWorkflow.jobAsync("approved");
+    assert.match(find, /if \[ "\$ENVIRONMENT" != staging \]; then\n\s+wanted="\$TAG-approved"\n/u);
     assert.match(find, /if \[ "\$ENVIRONMENT" != staging \]; then\n\s+echo "::error::.+"\n\s+exit 1\n/u);
+    assert.match(approved, /needs\.move\.result == 'success'/u);
+    assert.match(approved, /inputs\.environment == 'staging'/u);
+    assert.match(approved, /label: \$\{\{ inputs\.tag \}\}-approved\n/u);
   });
 });
