@@ -1657,7 +1657,9 @@ export interface IMessagesService {
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
   /**
    * Reads one range of a detail's value, at most `Resources.contentRangeLength` characters from the offset, straight from the stored
-   * row, so a clipped value is read whole in ranges without loading the message.
+   * row, so a clipped value is read whole in ranges without loading the message; the last value longer than a range is kept until its message, or any
+   * message, is written again, so reading it to its end takes the stored row once rather than once per range; a value read while a message
+   * was written isn't kept, since that write's time can match the time the read began with.
    * @param params The message id, the detail's sequence, the value's path in the detail and the offset.
    * @param transaction The transaction to read in, or the connection.
    * @returns The range, where the next one starts, and whether it reaches the end.
@@ -4231,6 +4233,15 @@ export declare class Resources {
    * Selects a message's JSON: `id`.
    */
   public static readonly selectMessageById: string;
+  /**
+   * Selects when a message was last written: `id`.
+   */
+  public static readonly selectMessageUpdatedAt: string;
+  /**
+   * Selects part of a value in a message's detail, as `text`, and the value's `length`: the first character, the count, the value's path,
+   * the detail's sequence path, `id` and the sequence.
+   */
+  public static readonly selectMessageContent: string;
   /**
    * Selects a conversation's messages' JSON after a sequence, in sequence order: `conversationId`, `sequence`.
    */

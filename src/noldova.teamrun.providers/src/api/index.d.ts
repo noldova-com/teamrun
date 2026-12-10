@@ -3666,6 +3666,7 @@ export declare class Resources {
   public static readonly acpJsonRpcVersion: string;
   public static readonly acpMaximumPending: number;
   public static readonly acpMaximumBufferedCharacters: number;
+  public static readonly rpcMaximumBufferedCharacters: number;
   public static readonly acpKillWait: number;
   public static readonly acpAlreadyStarted: string;
   public static readonly acpDisconnected: string;
@@ -6235,7 +6236,6 @@ export declare class Resources {
   public static readonly inputField: string;
   public static readonly roleField: string;
   public static readonly providerField: string;
-  public static readonly lineFeedByte: number;
   public static readonly maximumToolOutputLength: number;
   public static readonly piCompactTimeout: number;
   public static readonly piNotFound: string;
@@ -6245,6 +6245,7 @@ export declare class Resources {
   public static readonly piCompacted: string;
   public static readonly piForkCancelled: string;
   public static readonly piAlreadyStarted: string;
+  public static readonly piMessageTooLarge: string;
   public static readonly copilotMcpConfigFile: string;
   public static readonly copilotMcpServersField: string;
   public static readonly missingFileCode: string;
@@ -6337,6 +6338,7 @@ export declare class Resources {
   public static readonly codexLoginStatusArguments: readonly string[];
   public static readonly claudeNotFound: string;
   public static readonly appServerAlreadyStarted: string;
+  public static readonly appServerMessageTooLarge: string;
   public static readonly appServerNoRequestHandler: string;
   public static readonly appServerExitedDuringTurn: string;
   /**
@@ -9598,9 +9600,15 @@ export declare class AppServerClient {
     log?: ILog | null);
 
   /**
-   * Whether the process was started and has not exited.
+   * Whether the process was started, has not exited and was not stopped for a reason of TeamRun's.
    */
   public get isAlive(): boolean;
+
+  /**
+   * Why TeamRun stopped the app-server, such as `Resources.appServerMessageTooLarge`, kept past its exit to fail its requests and turn with;
+   * `null` when TeamRun didn't.
+   */
+  public get stopReason(): string | null;
 
   /**
    * The app-server's process id, or `null` before it started or when the system gave none.
@@ -12575,8 +12583,11 @@ export declare class PiRpcClient {
    */
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, starter: IProcessStarter, stopGrace: number);
 
-  /** Whether Pi has started and not exited. */
+  /** Whether Pi has started, not exited and wasn't stopped for a reason of TeamRun's. */
   public get isAlive(): boolean;
+
+  /** Why TeamRun stopped Pi, such as `Resources.piMessageTooLarge`, kept past its exit to fail its requests and turn with; `null` when TeamRun didn't. */
+  public get stopReason(): string | null;
 
   /** The end of what Pi wrote to stderr. */
   public get stderr(): string;

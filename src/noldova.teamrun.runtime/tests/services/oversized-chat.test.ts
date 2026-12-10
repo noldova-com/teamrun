@@ -45,7 +45,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class OversizedChatTests {
-  private static readonly OUTPUT_LENGTH: number = 32_000_000;
+  private static readonly OUTPUT_LENGTH: number = 100_000_000;
   private static readonly REPLIES: number = 28;
 
   @TestMethod

@@ -9,8 +9,8 @@ import "@noldova/context.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
 export class Listed {
-  public static at<T>(items: readonly T[], index: number): T {
-    const item = items.at(index);
+  public static at<T>(items: ArrayLike<T>, index: number): T {
+    const item = items[index];
     if (Object.isUndefined(item))
       throw new Error(`The list holds no item ${index}.`);
     return item;
