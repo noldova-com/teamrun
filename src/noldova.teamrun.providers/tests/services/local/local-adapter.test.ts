@@ -1,0 +1,115 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
+import { ApprovalKind, RequestedSettings } from "@noldova/teamrun.protocol";
+import { LocalAdapter } from "@noldova/teamrun.providers";
+
+import { LocalChatServer, type LocalChatServerAnswer } from "../../fixtures/local-chat-server.fixture.js";
+import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+
+@TestClass
+export class LocalAdapterTests {
+  private static readonly MADE: string = "made.txt";
+  private static readonly MAKE: string = `echo made > ${LocalAdapterTests.MADE}`;
+
+  @TestMethod
+  public async asksBeforeACommandWhenNoModeIsRequestedAndRunsItOnceAllowedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } }] });
+    turn.listener.decisions.push("allow");
+
+    const outcome = await turn.runAsync(null);
+
+    Assert.areEqual(TurnOutcome.Completed, outcome);
+    Assert.areEqual(JSON.stringify([[ApprovalKind.Command, "run_command"]]), JSON.stringify(turn.listener.asks.map(t => [t.kind, t.nativeKind])));
+    Assert.areEqual(JSON.stringify(["allow", "deny"]), JSON.stringify(turn.listener.asks[0]?.options.map(t => t.id)));
+    Assert.isTrue(existsSync(turn.directory.resolve(LocalAdapterTests.MADE)));
+  }
+
+  @TestMethod
+  public async runsNoCommandThePersonDeniedAndTellsTheModelSoAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } }] });
+    turn.listener.decisions.push("deny");
+
+    await turn.runAsync("ask");
+
+    Assert.areEqual(1, turn.listener.asks.length);
+    Assert.isFalse(existsSync(turn.directory.resolve(LocalAdapterTests.MADE)));
+    Assert.areEqual("The person denied this.", turn.server.messages(1).at(-1)?.["content"]);
+  }
+
+  @TestMethod
+  public async asksBeforeAFileChangeButNotBeforeReadingAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({
+      calls: [{ name: "read_file", arguments: { path: "seen.txt" } }, { name: "write_file", arguments: { path: LocalAdapterTests.MADE, content: "made" } }]
+    });
+    writeFileSync(turn.directory.resolve("seen.txt"), "seen");
+    turn.listener.decisions.push("allow");
+
+    await turn.runAsync("ask");
+
+    Assert.areEqual(JSON.stringify([[ApprovalKind.FileChange, "write_file"]]), JSON.stringify(turn.listener.asks.map(t => [t.kind, t.nativeKind])));
+    Assert.isTrue(existsSync(turn.directory.resolve(LocalAdapterTests.MADE)));
+  }
+
+  @TestMethod
+  public async runsCommandsWithoutAskingInAllowAllAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } }] });
+
+    await turn.runAsync("allow-all");
+
+    Assert.areEqual(0, turn.listener.asks.length);
+    Assert.isTrue(existsSync(turn.directory.resolve(LocalAdapterTests.MADE)));
+  }
+
+  @TestMethod
+  public async offersOnlyReadingToolsInReadOnlyAndRunsNoCommandItWasNotOfferedAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } }] });
+
+    await turn.runAsync("read-only");
+
+    Assert.areEqual(JSON.stringify(["list_files", "read_file"]), JSON.stringify(turn.server.toolNames(0)));
+    Assert.areEqual(0, turn.listener.asks.length);
+    Assert.isFalse(existsSync(turn.directory.resolve(LocalAdapterTests.MADE)));
+    Assert.areEqual("There's no tool run_command.", turn.server.messages(1).at(-1)?.["content"]);
+  }
+}
+
+class LocalTurn implements AsyncDisposable {
+  public readonly directory: TemporaryDirectory = new TemporaryDirectory();
+  public readonly models: TemporaryDirectory = new TemporaryDirectory();
+  public readonly listener: RecordingTurnListener = new RecordingTurnListener();
+  public readonly server: LocalChatServer;
+  private readonly adapter: LocalAdapter;
+
+  private constructor(server: LocalChatServer) {
+    this.server = server;
+    mkdirSync(this.models.path, { recursive: true });
+    writeFileSync(this.models.resolve("sources.json"), JSON.stringify([{ name: "Fake", address: server.address }]));
+    this.adapter = new LocalAdapter({ NOLDOVA_MODELS_DIR: this.models.path });
+  }
+
+  public static async startAsync(...answers: readonly LocalChatServerAnswer[]): Promise<LocalTurn> {
+    return new LocalTurn((await LocalChatServer.start()).answer(...answers));
+  }
+
+  public async runAsync(mode: string | null): Promise<TurnOutcome> {
+    const request = new TurnRequest(null, this.directory.path, "Go.", new RequestedSettings("local", null, null, null, mode), null);
+    return (await this.adapter.runTurn(request, this.listener, new AbortController().signal)).outcome;
+  }
+
+  public async [Symbol.asyncDispose](): Promise<void> {
+    await this.adapter.shutdown();
+    await this.server[Symbol.asyncDispose]();
+    this.directory[Symbol.dispose]();
+    this.models[Symbol.dispose]();
+  }
+}
