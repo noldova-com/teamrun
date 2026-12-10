@@ -1109,6 +1109,9 @@ export class Resources {
   public static readonly reportsField: string = "reports";
   public static readonly chatsField: string = "chats";
   public static readonly leadsField: string = "leads";
+  public static readonly underField: string = "under";
+  public static readonly leaderField: string = "leader";
+  public static readonly throughField: string = "through";
   public static readonly madeField: string = "made";
   public static readonly organizationRoleTeammateIdField: string = "organizationRoleTeammateId";
   public static readonly steeredIntoField: string = "steeredInto";

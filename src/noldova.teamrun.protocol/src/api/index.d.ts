@@ -13743,6 +13743,13 @@ export declare class Organization {
    */
   public typeOf(departmentId: string): NodeType | null;
   /**
+   * Gives a department's node type, which every department of the organization has.
+   * @param department The department.
+   * @returns Its node type.
+   * @throws {ArgumentException} When the organization has no node type of the department's type, as for a department from another organization.
+   */
+  public typeOfUnit(department: Department): NodeType;
+  /**
    * Returns the departments directly under a parent, in their order.
    * @param parent The parent.
    * @returns The departments.

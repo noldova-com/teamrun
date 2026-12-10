@@ -91,6 +91,13 @@ export class Organization {
     return this.nodeTypes.find(t => t.id === typeId) ?? null;
   }
 
+  public typeOfUnit(department: Department): NodeType {
+    const type = this.nodeTypes.find(t => t.id === department.typeId);
+    if (Object.isUndefined(type))
+      throw new ArgumentException(Resources.unknownNodeType, Resources.departmentsField);
+    return type;
+  }
+
   public departmentsUnder(parent: OrganizationParent): readonly Department[] {
     return this.departments.filter(t => t.parent.equals(parent));
   }
