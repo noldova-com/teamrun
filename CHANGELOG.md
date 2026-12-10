@@ -9,6 +9,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Added
 
+- **Messages sent to other chats:** a message a teammate sends to another chat, or hands to a report, now shows in its reply after the step that sent it, as a line such as *To Bob* *in Release* ›, with the chat's name opening that chat.
+  Messages from other chats folds or opens it like a received message, and one you opened or folded keeps that state while its chat is open; the send step stays among the reply's steps (#776).
 - **Claude memory:** Settings › TeamRun › Teammates and providers chooses where Claude Code keeps a teammate's memory, which Claude Code otherwise keeps in each Claude provider's folder, so a teammate moved to another provider didn't find it (#736).
   Follow the teammate, the default, keeps each teammate's memory in its own folder in TeamRun's data folder whichever provider runs it; The usual folder keeps it in `~/.claude`, shared with your own Claude Code.
   The first time a teammate's memory for a project goes to a place, the memory the providers' folders and the other place hold for it is copied in, and nothing is moved or deleted.
@@ -17,6 +19,7 @@ The pull request that then names the version here on `main` also adds the releas
   The card shows the folder the change attaches, with `..` worked out and links followed, and a folder that isn't a full path, doesn't exist or can't be read is refused with that reason before you're asked.
   A folder added by a link or a `..` path is removed by that same path.
   `teamrun_list_chats` names each chat's main and extra folders (#740, #757).
+- **Chat on the command line:** the command line's `chat <chatId>` sends each line you type, as `send` does, and prints the reply's text as it streams; an empty line or the end of the input ends it, and Ctrl+C stops the working reply (#21).
 
 ### Changed
 
@@ -31,12 +34,16 @@ The pull request that then names the version here on `main` also adds the releas
 ### Fixed
 
 - **Docks across chats:** a chat's terminal moved to another dock is still there after you switch to another chat and back, and a dock you collapsed stays collapsed; a terminal tab you close doesn't come back (Terminal 0.0.20, #739).
+- **Images under a reply:** a reply shows only the images it wrote, not the older ones its commands list, such as screenshots earlier replies left in the chat's folder; when TeamRun couldn't compare the folder after the reply, it shows the images the reply names that changed after its turn began, and says under the reply that it leaves out the others (#783).
 - **Large chats open quickly:** a chat with hundreds of long replies no longer waits several seconds for its Plan tab, which held the chat's history and its other tabs until it ended (#756).
 - **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
 - **Code block runs:** after a chat moves, or a folder is attached or detached, the next Run of a reply's code block runs in the chat's current folder, not in the terminal an earlier Run left in its old one (#41).
 - **Organization:** a message a lead with a unit of its own sends to one of its reports is drawn from the lead's card down to that report, not from your card around the outside of the chart (#741).
 - **ACP terminals:** a command an ACP agent runs in TeamRun's terminal no longer copies all its kept output on every chunk it prints, so a noisy build no longer slows TeamRun; the output kept and its cut are as before (#58).
 - **Claude at shutdown:** a Claude chat that was still starting when TeamRun shut down could go on to start Claude Code, which then ran with nothing to stop it; such a chat now ends with the shutdown and starts nothing (#56).
+- **Pi:** a Pi kept running between a chat's turns no longer holds on to each earlier turn until it exits, so a long chat with Pi no longer grows TeamRun's memory turn by turn (#59).
+- **ACP agents:** a permission card an ACP agent cancels while it waits, such as at its own timeout, goes away, as a cancelled question or plan does (#53).
+  A terminal request with a field of the wrong kind is answered as invalid parameters, not as unsupported (#54), and a terminal whose folder is a link inside the chat's folder to a folder outside it is refused (#55).
 
 ## 0.0.19
 

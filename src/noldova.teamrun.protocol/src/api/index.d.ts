@@ -2007,6 +2007,10 @@ export declare class Resources {
    */
   public static readonly changesNoteField: string;
   /**
+   * The partialEvidenceField protocol value: the payload field, `true`, of a reply's note that its changes details may not list every file it changed.
+   */
+  public static readonly partialEvidenceField: string;
+  /**
    * The checkpointReasonField protocol value: the payload field of the note that no checkpoint was taken before a reply, holding why, such as
    * `checkpointTooLargeReason`, another capture outcome of the checkpoints module, or `Failed`.
    */
@@ -12163,10 +12167,11 @@ export declare class ReplyPage {
 }
 
 /**
- * Finds the image files a reply wrote in its project: the PNG, JPEG, GIF and WebP files its file changes add or update, and the
- * absolute image paths its texts and payloads name, leaving out generated images and their stored copies, and every path a read,
- * search or listing step names: one whose payload is marked read-only or names a reading tool, and a tool result for such a step,
- * linked by its tool use id. Commands that no provider classifies still count, as they may write images. A path counts as in the
+ * Finds the image files a reply wrote in its project: the PNG, JPEG, GIF, WebP and SVG files its file changes add or update, leaving out
+ * generated images and their stored copies; an image a step only names is never counted as written, since it may be one an earlier reply
+ * wrote. When the reply's evidence is partial, it also lists the absolute image paths its tool steps name that its changes don't hold,
+ * leaving out every path a read, search or listing step names: one whose payload is marked read-only or names a reading tool, and a
+ * tool result for such a step, linked by its tool use id. A path counts as in the
  * project folder when it starts with the folder's path, compared without regard to slashes, and to case only when the folder is a
  * Windows path, one with a drive letter or backslashes, and has no `..` segment; Core checks the real path when it reads the file.
  */
@@ -12179,6 +12184,22 @@ export declare class WrittenImageReader {
    * Windows folder.
    */
   public pathsOf(message: Message, rootPath: string): readonly string[];
+  /**
+   * Lists the image files a reply's tool steps name but its changes don't hold, when a note marks its evidence partial, so the reply can say
+   * it may have written images it can't show.
+   * @param message The recorded reply.
+   * @param rootPath The chat's project folder.
+   * @returns The paths, as the steps name them, in their first-seen order, each file once; empty when the reply's evidence is complete.
+   */
+  public unconfirmedPathsOf(message: Message, rootPath: string): readonly string[];
+  /**
+   * Lists the image files in the project a reply's tool steps name, leaving out those its read, search or listing steps name, its generated images and the
+   * images its Markdown draws, whether or not it wrote them.
+   * @param message The recorded reply.
+   * @param rootPath The chat's project folder.
+   * @returns The paths, as the steps name them, in their first-seen order, each file once.
+   */
+  public namedPathsOf(message: Message, rootPath: string): readonly string[];
   /**
    * Lists the image files a reply's Markdown draws, which `pathsOf` leaves out: each `![alt](src)` and each reference definition
    * in its details' texts outside code spans, fenced code blocks and indented code blocks, with its backslash escapes removed, whose address

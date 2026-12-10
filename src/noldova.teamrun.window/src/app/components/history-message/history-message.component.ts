@@ -93,6 +93,7 @@ import { ReplyFoldSource } from "../../models/reply-fold-source";
 import type { ReplyGroups } from "../../models/reply-groups";
 import type { ReplySegment } from "../../models/reply-segment";
 import type { ReplyStats } from "../../models/reply-stats";
+import { SentMessage } from "../../models/sent-message";
 import type { SustainHandover } from "../../models/sustain-handover";
 import { TimedSegment } from "../../models/timed-segment";
 import { TitleReveal } from "../../models/title-reveal";
@@ -126,6 +127,7 @@ import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.comp
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
+import { SentMessageComponent } from "../sent-message/sent-message.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
 
 @Component({
@@ -133,7 +135,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   imports: [
     ActivityBlockComponent, ButtonComponent, ChipComponent, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent, InlineTerminalComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent,
-    ReplyStatsComponent, ShellRunOutputDirective, SpinnerComponent, TooltipDirective, WakeLineComponent
+    ReplyStatsComponent, SentMessageComponent, ShellRunOutputDirective, SpinnerComponent, TooltipDirective, WakeLineComponent
   ],
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ReplyLinksService],
   host: { "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "(focusin)": "followApproval()" },
@@ -227,6 +229,7 @@ export class HistoryMessageComponent implements OnInit {
     .filter(t => t.kind === ApprovalKind.Permission).map(t => PermissionPayload.fromJson(t.payload)));
   protected readonly segments: Signal<readonly ReplySegment[]> = computed(() => this.isPerson() ? [] : this.formatter.segments(this.message()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
+  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => this.activitySegments().flatMap(t => HistoryMessageComponent.sentOf(t)));
   protected readonly errorSegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.detail?.kind === DetailKind.Error));
   protected readonly stoppedErrors: Signal<ReadonlySet<MessageDetail | null>> = computed(() =>
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
@@ -297,6 +300,11 @@ export class HistoryMessageComponent implements OnInit {
     const rootPath = this.rootPath();
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
       : new WrittenImageReader().pathsOf(message, rootPath).map(t => ViewedImage.written(message.conversationId, message.id, t));
+  });
+  protected readonly unconfirmedImageCount: Signal<number> = computed(() => {
+    const message = this.message();
+    const rootPath = this.rootPath();
+    return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? 0 : new WrittenImageReader().unconfirmedPathsOf(message, rootPath).length;
   });
   protected readonly markdownImageSources: Signal<readonly MarkdownImageSource[]> = computed(() => {
     const message = this.message();
@@ -803,7 +811,7 @@ export class HistoryMessageComponent implements OnInit {
       blocks.push(new MessageSlot(Resources.filesSlot));
     if (this.edits().length > 0 && this.clippedChanges().length > 0)
       blocks.push(new MessageSlot(Resources.clippedFilesSlot));
-    if (this.writtenImages().length > 0)
+    if (this.writtenImages().length > 0 || this.unconfirmedImageCount() > 0)
       blocks.push(new MessageSlot(Resources.writtenImagesSlot));
     if (unplaced.has(latest))
       blocks.push(new MessageSlot(this.approvalsSlotOf(latest)));
@@ -843,7 +851,8 @@ export class HistoryMessageComponent implements OnInit {
     if (this.fold().foldedKeys.has(segment.key))
       return [];
     if (segment.kind === SegmentKind.Activity)
-      return this.fold().isLastTextOnly ? [] : [new MessageSlot(this.runSlotOf(segment.key))];
+      return [...this.fold().isLastTextOnly ? [] : [new MessageSlot(this.runSlotOf(segment.key))],
+        ...HistoryMessageComponent.sentOf(segment).map(t => new MessageSlot(Resources.formatSentSlot(t.sequence)))];
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
@@ -853,6 +862,13 @@ export class HistoryMessageComponent implements OnInit {
     if (this.generatedImages().has(segment.key) || this.missingImages().some(t => t.key === segment.key))
       return [new MessageSlot(this.imageSlotOf(segment.key))];
     return [];
+  }
+
+  private static sentOf(segment: ReplySegment): readonly SentMessage[] {
+    return segment.entries.flatMap(t => {
+      const sent = SentMessage.of(t);
+      return Object.isNull(sent) ? [] : [sent];
+    });
   }
 
   private planBlocks(key: number): readonly MessageBlock[] {

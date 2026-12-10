@@ -22,6 +22,8 @@ export class ProfileScenarios {
   private static readonly SCROLL_STEPS: number = 60;
   private static readonly SCROLL_DELTA: number = -400;
   private static readonly SCROLL_PAUSE: number = 25;
+  private static readonly DRAG_STEPS: number = 60;
+  private static readonly DRAG_GRIP: number = 4;
   private static readonly IDLE: number = 5000;
   private static readonly LONG_IDLE: number = 8000;
   private static readonly NEW_CHATS: number = 3;
@@ -58,6 +60,7 @@ export class ProfileScenarios {
       ["open-stress", () => this.openStressAsync()],
       ["type-stress", () => this.typeAsync()],
       ["scroll-stress", () => this.scrollAsync()],
+      ["drag-stress", () => this.dragAsync()],
       ["idle-stress", () => delay(ProfileScenarios.IDLE)],
       ["new-chats", () => this.newChatsAsync()],
       ["type-short", () => this.typeAsync()],
@@ -162,6 +165,36 @@ export class ProfileScenarios {
       await delay(ProfileScenarios.SCROLL_PAUSE);
     }
     await delay(500);
+  }
+
+  private async dragAsync(): Promise<void> {
+    const viewport = this.frame.locator(ProfileScenarios.VIEWPORT).first();
+    await viewport.evaluate((t: HTMLElement) => t.scrollTop = t.scrollHeight);
+    await this.settleAsync(viewport);
+    const box = await viewport.boundingBox();
+    if (Object.isNull(box))
+      throw new Error("No visible history viewport.");
+    const inner = await viewport.evaluate((t: HTMLElement) => ({ width: t.clientWidth, height: t.clientHeight }));
+    const x = box.x + (inner.width + box.width) / 2;
+    const bottom = box.y + inner.height - ProfileScenarios.DRAG_GRIP;
+    const top = box.y + ProfileScenarios.DRAG_GRIP;
+    await this.page.mouse.move(x, bottom);
+    await this.page.mouse.down();
+    await this.dragLegAsync(x, bottom, top);
+    const reached = await viewport.evaluate((t: HTMLElement) => t.scrollTop);
+    this.log(`thumb drag reached scrollTop ${reached}`);
+    if (reached > inner.height)
+      throw new Error(`The thumb drag didn't move the history to its start: scrollTop ${reached}.`);
+    await this.dragLegAsync(x, top, bottom);
+    await this.page.mouse.up();
+    await delay(500);
+  }
+
+  private async dragLegAsync(x: number, from: number, to: number): Promise<void> {
+    for (let i = 1; i <= ProfileScenarios.DRAG_STEPS; i++) {
+      await this.page.mouse.move(x, from + (to - from) * i / ProfileScenarios.DRAG_STEPS);
+      await delay(ProfileScenarios.SCROLL_PAUSE);
+    }
   }
 
   private async newChatsAsync(): Promise<void> {

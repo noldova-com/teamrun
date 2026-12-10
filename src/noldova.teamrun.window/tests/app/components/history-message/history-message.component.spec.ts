@@ -118,6 +118,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { RewindCase } from "../../../fixtures/rewind-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampledFrame } from "../../../fixtures/sampled-frame.fixture";
+import { SendSteps } from "../../../fixtures/send-steps.fixture";
 import { SenderFold } from "../../../fixtures/sender-fold.fixture";
 import { ShownNotice } from "../../../fixtures/shown-notice.fixture";
 import { ReplyTexts } from "../../../fixtures/reply-texts.fixture";
@@ -2520,6 +2521,24 @@ describe("HistoryMessageComponent", () => {
     expect([open, followed, one(".sender-toggle").getAttribute("aria-expanded")]).toEqual(["true", "false", "true"]);
   });
 
+  it("shows a message the reply sent to another chat after the step that sent it, folded to its line, and keeps the step among the reply's steps", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    const result = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      detail(0, DetailKind.Text, "Sending it on."),
+      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
+      SendSteps.answer(2, 1, result),
+      detail(3, DetailKind.Text, "Sent.")
+    ]));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-sent-message")).not.toBeNull());
+    const order = [...element().querySelectorAll(".nol-markdown-view, .sent-line > *")].map(t => t.textContent?.trim());
+
+    await click(element().querySelector(".run-toggle"));
+    await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
+
+    expect([order, element().querySelector(".sent-text")]).toEqual([["Sending it on.", "To Bob", "in First", Resources.collapsedIcon, "Sent."], null]);
+  });
+
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {
     const header = (): (string | undefined)[] => [...one(".nol-message-header").children].map(t => t.textContent?.trim());
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -3589,8 +3608,8 @@ describe("HistoryMessageComponent", () => {
     await store().selectConversation("c1");
     const wrote = [
       detail(0, DetailKind.FileChange, "Wrote the charts", { changes: [{ path: "D:\\repo\\out\\chart.png", kind: "add" }, { path: "D:\\repo\\old.png", kind: "delete" },
-        { path: "D:\\repo\\a.ts", kind: "update" }] }),
-      detail(1, DetailKind.Text, "Saved D:\\repo\\out\\graph.png and D:\\elsewhere\\x.png.")
+        { path: "D:\\repo\\a.ts", kind: "update" }, { path: "D:\\repo\\out\\graph.png", kind: "add" }, { path: "D:\\elsewhere\\x.png", kind: "add" }] }),
+      detail(1, DetailKind.Text, "Saved D:\\repo\\out\\graph.png and D:\\elsewhere\\x.png, beside D:\\repo\\out\\earlier.png.")
     ];
 
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, wrote));
@@ -4283,6 +4302,32 @@ describe("HistoryMessageComponent", () => {
     render(sentFrom("c1", linked));
     await Wait.until(() => expect(element().textContent).toContain("See the chart and the code."), MarkdownWait.coldImport);
     expect(links()).toHaveLength(0);
+  });
+
+  it("shows no image a finished reply's steps only name when it can't tell whether it wrote them, and says so under the reply", async () => {
+    context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage], false, false).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    const listed = [
+      detail(0, DetailKind.Command, "$ ls out", { tool: "Bash", toolUseId: "t1" }),
+      detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png\nD:\\repo\\out\\other.png", { toolUseId: "t1", isError: false }),
+      detail(2, DetailKind.Text, "Copied D:\\repo\\out\\third.png.")
+    ];
+    const partial = detail(3, DetailKind.Note, "The checkpoint wasn't taken.", { source: "workingTree", changesNote: true, partialEvidence: true });
+    const note = (): HTMLElement | null => element().querySelector(".unconfirmed-images-note");
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [...listed, partial]));
+    await frames(() => !Object.isNull(note()));
+    const partialShown = [element().querySelectorAll("nol-teamrun-image-preview").length, note()?.textContent?.trim()];
+    const one = [Required.of(listed[0]), detail(1, DetailKind.Note, "D:\\repo\\out\\earlier.png", { toolUseId: "t1", isError: false }), partial];
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, one));
+    await frames(() => note()?.textContent?.trim() === Resources.formatUnconfirmedImages(1));
+    const oneShown = note()?.textContent?.trim();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, listed));
+    await frames(() => Object.isNull(note()));
+
+    expect([...partialShown, oneShown, element().querySelectorAll("nol-teamrun-image-preview").length, note(), context.count(MethodName.WrittenImageRead)])
+      .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
   });
 
   it("keeps out a reply's written images when no project is open", async () => {
@@ -5253,6 +5298,21 @@ describe("HistoryMessageComponent", () => {
       ]));
 
       expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(sent);
+    });
+
+    it("draws a sent message's line in a reply as a received message's header: the names, the chat's link one header gap on, then the chevron", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      render(sentFrom("c1"));
+      const received = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
+
+      await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check the release" }),
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson())),
+        detail(2, DetailKind.Text, "Sent.")
+      ]));
+      await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());
+
+      expect(HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"))).toEqual(received);
     });
 
     it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {

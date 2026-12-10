@@ -59,6 +59,11 @@ LICENSE file in the root directory of this source tree.
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.foldedSlot" />
+  @for (sent of sentMessages(); track sent.sequence) {
+    <ng-template [nolMessageSlot]="resources.formatSentSlot(sent.sequence)">
+      <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" />
+    </ng-template>
+  }
   <ng-template [nolMessageSlot]="resources.wakeReceivedSlot">
     @if (wakeReceived(); as received) {
       <nol-teamrun-wake-line [message]="message()" [received]="received" [state]="state()" />
@@ -261,11 +266,18 @@ LICENSE file in the root directory of this source tree.
   }
   <ng-template [nolMessageSlot]="resources.writtenImagesSlot">
     @if (areSlotsShown()) {
-      <div class="written-images">
-        @for (image of writtenImages(); track image.key) {
-          <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
-        }
-      </div>
+      @if (writtenImages().length > 0) {
+        <div class="written-images">
+          @for (image of writtenImages(); track image.key) {
+            <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
+          }
+        </div>
+      }
+      @if (unconfirmedImageCount() > 0) {
+        <p class="unconfirmed-images-note nol-teamrun-note-line" role="status">
+          <span class="nol-teamrun-note-line-text">{{ resources.formatUnconfirmedImages(unconfirmedImageCount()) }}</span>
+        </p>
+      }
     }
   </ng-template>
   @for (group of approvalGroups(); track group.key) {
