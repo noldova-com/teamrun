@@ -497,6 +497,50 @@ export class ProviderAbilityTable {
     [ProviderAbility.CustomCommands]: AbilityCell.works(AbilitySource.Acp, Resources.acpCommandsItListsAbility)
   });
 
+  public static readonly local: ProviderAbilities = ProviderAbilityTable.row({
+    [ProviderAbility.RunTurn]: AbilityCell.works(AbilitySource.Outside),
+    [ProviderAbility.Resume]: AbilityCell.works(AbilitySource.Outside, Resources.localResumeAbility),
+    [ProviderAbility.Fork]: AbilityCell.works(AbilitySource.Outside, Resources.localForkAbility),
+    [ProviderAbility.Compact]: AbilityCell.cannot(Resources.localCompactAbility),
+    [ProviderAbility.Images]: AbilityCell.works(AbilitySource.Outside, Resources.localImagesAbility),
+    [ProviderAbility.Files]: AbilityCell.cannot(Resources.localFilesAbility),
+    [ProviderAbility.ExtraFolders]: AbilityCell.works(AbilitySource.Outside, Resources.localExtraFoldersAbility),
+    [ProviderAbility.SteerTurn]: AbilityCell.cannot(Resources.localSteerTurnAbility),
+    [ProviderAbility.ChatTitle]: AbilityCell.cannot(Resources.localChatTitleAbility),
+    [ProviderAbility.ChooseModel]: AbilityCell.works(AbilitySource.Outside),
+    [ProviderAbility.ChooseEffort]: AbilityCell.works(AbilitySource.Outside, Resources.localChooseEffortAbility),
+    [ProviderAbility.ChooseSpeed]: AbilityCell.cannot(Resources.localChooseSpeedAbility),
+    [ProviderAbility.ChooseContext]: AbilityCell.works(AbilitySource.Outside, Resources.localChooseContextAbility),
+    [ProviderAbility.PlanMode]: AbilityCell.cannot(Resources.localPlanModeAbility),
+    [ProviderAbility.ReadOnlyMode]: AbilityCell.works(AbilitySource.Outside, Resources.localModesAbility),
+    [ProviderAbility.UnrestrictedMode]: AbilityCell.works(AbilitySource.Outside, Resources.localModesAbility),
+    [ProviderAbility.PermissionCards]: AbilityCell.works(AbilitySource.Outside, Resources.localModesAbility),
+    [ProviderAbility.ApprovedTools]: AbilityCell.works(AbilitySource.Outside),
+    [ProviderAbility.Questions]: AbilityCell.cannot(Resources.localQuestionsAbility),
+    [ProviderAbility.PlanChecklist]: AbilityCell.cannot(Resources.localPlanChecklistAbility),
+    [ProviderAbility.ReplyUsage]: AbilityCell.works(AbilitySource.Outside),
+    [ProviderAbility.PlanLimits]: AbilityCell.cannot(Resources.localPlanLimitsAbility),
+    [ProviderAbility.SubAgentRows]: AbilityCell.cannot(Resources.localSubAgentsAbility),
+    [ProviderAbility.BackgroundSubAgents]: AbilityCell.cannot(Resources.localSubAgentsAbility),
+    [ProviderAbility.StopSubAgent]: AbilityCell.cannot(Resources.localSubAgentsAbility),
+    [ProviderAbility.BackgroundCommands]: AbilityCell.cannot(Resources.localBackgroundCommandsAbility),
+    [ProviderAbility.Explorer]: AbilityCell.works(AbilitySource.Outside, Resources.localExplorerAbility),
+    [ProviderAbility.GeneratedImages]: AbilityCell.cannot(Resources.localGeneratedImagesAbility),
+    [ProviderAbility.TeamRunTools]: AbilityCell.works(AbilitySource.Outside),
+    [ProviderAbility.SharedStdioServers]: AbilityCell.cannot(Resources.localSharedServersAbility),
+    [ProviderAbility.SharedHttpServers]: AbilityCell.cannot(Resources.localSharedServersAbility),
+    [ProviderAbility.OwnServersSwitch]: AbilityCell.cannot(Resources.localOwnServersAbility),
+    [ProviderAbility.OwnServersList]: AbilityCell.cannot(Resources.localOwnServersAbility),
+    [ProviderAbility.SignIn]: AbilityCell.cannot(Resources.localSignInAbility),
+    [ProviderAbility.SignOut]: AbilityCell.cannot(Resources.localSignInAbility),
+    [ProviderAbility.SeveralAccounts]: AbilityCell.works(AbilitySource.Outside),
+    [ProviderAbility.Account]: AbilityCell.cannot(Resources.localAccountAbility),
+    [ProviderAbility.Install]: AbilityCell.cannot(Resources.localInstallAbility),
+    [ProviderAbility.ListedCommands]: AbilityCell.cannot(Resources.localCommandsAbility),
+    [ProviderAbility.BuiltInCommands]: AbilityCell.cannot(Resources.localCommandsAbility),
+    [ProviderAbility.CustomCommands]: AbilityCell.cannot(Resources.localCommandsAbility)
+  });
+
   private static row(cells: Readonly<Record<Exclude<ProviderAbility, ProviderAbility.CompactCommand | ProviderAbility.LogoutCommand>, AbilityCell>>): ProviderAbilities {
     const { [ProviderAbility.ListedCommands]: listed, [ProviderAbility.BuiltInCommands]: builtIn, [ProviderAbility.CustomCommands]: custom, ...abilities } = cells;
     return new ProviderAbilities({ ...abilities, [ProviderAbility.CompactCommand]: cells[ProviderAbility.Compact], [ProviderAbility.ListedCommands]: listed,

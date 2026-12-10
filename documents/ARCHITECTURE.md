@@ -2410,58 +2410,58 @@ A kind's `singleAccount` reads its "Several accounts" row as `supportsFork` read
 A kind without a table gives the note it was given.
 This table shows a platform's own answer after the shared one, as `macOS: Can't`, and the Settings page shows it under the shared answer, naming the platform.
 
-| Ability | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Run and stop a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Resume a chat | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Rewind within the provider's session | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Works, outside ACP | Can't | Can't |
-| Compact the context | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
-| Images in a message | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Files in a message | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Extra folders beside the main folder | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Can't | Not checked yet | Not checked yet | Can't | Works, outside ACP | Can't | Not checked yet |
-| Steer a message into a running turn | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Can't | Works, outside ACP | Can't | Can't |
-| Chat title written by the model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Can't | Can't |
-| Choose a model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP |
-| Choose an effort | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP |
-| Choose a fast speed | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not built yet | Can't | Works, ACP | Can't | Can't | Can't | Can't |
-| Choose a context size | Works, outside ACP | Works, outside ACP | Can't | Not built yet | Not built yet | Can't | Can't | Can't | Can't | Can't | Can't |
-| Plan mode | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't |
-| Read-only mode | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Can't | Can't | Works, outside ACP | Can't | Can't |
-| Unrestricted mode | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP |
-| Permission cards | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| TeamRun's approved tools run without asking | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Can't | Works, ACP addition | Works, outside ACP | Not checked yet | Works, ACP addition |
-| The provider asks the person questions | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Plan checklist in the reply | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Works, ACP |
-| Tokens and cost of a reply | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP | Works, ACP | Can't | Works, ACP | Can't | Works, outside ACP | Can't | Works, ACP |
-| Plan-limit meters | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
-| Rows for the provider's own sub-agents | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP addition | Can't | Not built yet | Can't | Works, ACP | Can't | Can't | Can't |
-| A background sub-agent outlives its turn | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't |
-| Stop one sub-agent | Can't | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
-| Follow and stop background commands | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works, ACP |
-| TeamRun's explorer sub-agent | Can't | Works, outside ACP | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works, outside ACP | Can't | Not built yet |
-| Generated images in the reply | Works, outside ACP | Can't | Works, ACP addition | Can't | Not checked yet | Works, ACP addition | Can't | Works, ACP | Can't | Not checked yet | Works, ACP |
-| TeamRun's tools in a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Shared MCP servers, stdio | Works, outside ACP | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Not built yet |
-| Shared MCP servers, HTTP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Not built yet |
-| Switch the person's own servers on | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Not built yet | Not built yet | Can't | Not built yet | Not built yet |
-| List the person's own servers | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't |
-| Sign in from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Sign out from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Several accounts | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP; macOS: Can't | Can't | Works, outside ACP | Works, outside ACP | Not checked yet; macOS: Can't | Can't |
-| Show the signed-in account | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Not built yet | Works, outside ACP | Can't | Can't | Can't | Can't | Can't |
-| Install and update from TeamRun | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Works, outside ACP |
+| Ability | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Local models | Added ACP agent |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Run and stop a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| Resume a chat | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| Rewind within the provider's session | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Works, outside ACP | Can't | Works, outside ACP | Can't |
+| Compact the context | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Can't | Can't | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Images in a message | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| Files in a message | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Extra folders beside the main folder | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Can't | Not checked yet | Not checked yet | Can't | Works, outside ACP | Can't | Works, outside ACP | Not checked yet |
+| Steer a message into a running turn | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Can't | Works, outside ACP | Can't | Can't | Can't |
+| Chat title written by the model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Can't | Can't | Can't |
+| Choose a model | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP |
+| Choose an effort | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP |
+| Choose a fast speed | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not built yet | Can't | Works, ACP | Can't | Can't | Can't | Can't | Can't |
+| Choose a context size | Works, outside ACP | Works, outside ACP | Can't | Not built yet | Not built yet | Can't | Can't | Can't | Can't | Can't | Works, outside ACP | Can't |
+| Plan mode | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't |
+| Read-only mode | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Can't | Can't | Works, outside ACP | Can't | Works, outside ACP | Can't |
+| Unrestricted mode | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, ACP |
+| Permission cards | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| TeamRun's approved tools run without asking | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Can't | Works, ACP addition | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP addition |
+| The provider asks the person questions | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Plan checklist in the reply | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Can't | Works, ACP addition | Can't | Can't | Can't | Not checked yet | Can't | Works, ACP |
+| Tokens and cost of a reply | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP | Works, ACP | Can't | Works, ACP | Can't | Works, outside ACP | Can't | Works, outside ACP | Works, ACP |
+| Plan-limit meters | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
+| Rows for the provider's own sub-agents | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, ACP addition | Can't | Not built yet | Can't | Works, ACP | Can't | Can't | Can't | Can't |
+| A background sub-agent outlives its turn | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Not built yet | Can't | Can't | Can't | Can't | Can't | Can't |
+| Stop one sub-agent | Can't | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't |
+| Follow and stop background commands | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Can't | Works, ACP |
+| TeamRun's explorer sub-agent | Can't | Works, outside ACP | Not built yet | Not built yet | Not built yet | Not built yet | Not built yet | Can't | Works, outside ACP | Can't | Works, outside ACP | Not built yet |
+| Generated images in the reply | Works, outside ACP | Can't | Works, ACP addition | Can't | Not checked yet | Works, ACP addition | Can't | Works, ACP | Can't | Not checked yet | Can't | Works, ACP |
+| TeamRun's tools in a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| Shared MCP servers, stdio | Works, outside ACP | Works, outside ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Can't | Not built yet |
+| Shared MCP servers, HTTP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Not built yet | Can't | Works, outside ACP | Not checked yet | Can't | Not built yet |
+| Switch the person's own servers on | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Not built yet | Not built yet | Can't | Not built yet | Can't | Not built yet |
+| List the person's own servers | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Works, outside ACP | Can't | Can't |
+| Sign in from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Sign out from TeamRun | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Several accounts | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP; macOS: Can't | Can't | Works, outside ACP | Works, outside ACP | Not checked yet; macOS: Can't | Works, outside ACP | Can't |
+| Show the signed-in account | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Not built yet | Works, outside ACP | Can't | Can't | Can't | Can't | Can't | Can't |
+| Install and update from TeamRun | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Can't | Works, outside ACP |
 
 The `/` commands each provider has get a table of their own, from the same rows, which the Settings page shows last, as "/ commands".
 "/compact" answers as "Compact the context" does and "/logout" as "Sign out from TeamRun", since the composer runs TeamRun's own compaction and sign-out for them.
 "Commands the provider lists" is whether TeamRun runs a command the provider names for the chat; the other two rows are which commands those are, from the provider's own docs or source.
 
-| Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
-| Commands the provider lists | Can't | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
-| Other built-in commands | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Not checked yet | Can't | Works, ACP | Can't | Not checked yet | Works, ACP |
-| Custom commands, prompts and skills | Can't | Works, outside ACP | Works, ACP | Not checked yet | Works, ACP | Not checked yet | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
-| /logout | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
+| Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Local models | Added ACP agent |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Can't | Can't | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Commands the provider lists | Can't | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Other built-in commands | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Not checked yet | Can't | Works, ACP | Can't | Not checked yet | Can't | Works, ACP |
+| Custom commands, prompts and skills | Can't | Works, outside ACP | Works, ACP | Not checked yet | Works, ACP | Not checked yet | Can't | Can't | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| /logout | Works, outside ACP | Works, outside ACP | Works, ACP addition | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
 
 ### The reasons behind the cells
 

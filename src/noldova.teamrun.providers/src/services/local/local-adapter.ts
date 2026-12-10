@@ -15,6 +15,7 @@ import { type ForkRequest, type IProviderAdapter, type ITurnListener, type Sessi
 import { AuthStatus, ForkedSession, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList }
   from "@noldova/teamrun.protocol";
 
+import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LlamaServerProcess } from "./llama-server-process.js";
 import type { LocalModel } from "./local-model.js";
@@ -25,7 +26,7 @@ import { LocalTurn } from "./local-turn.js";
 
 export class LocalAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind = new ProviderKind(LocalResources.kindId, LocalResources.displayName, true, false, null, null, false, null, false,
-    null, false, null, null, false, false, undefined, null, false, false, true, false, true);
+    null, false, null, ProviderAbilityTable.local, false, false, undefined, null, false, false, true, false, true);
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(LocalResources.askMode, "Ask", "Asks before it changes a file or runs a command."),
     new ProviderMode(LocalResources.readOnlyMode, "Read only", "Reads files only; it can't change them or run commands.", false, true),

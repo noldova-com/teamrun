@@ -1886,6 +1886,8 @@ export declare class ProviderAbilityTable {
   public static readonly fx: ProviderAbilities;
   /** The answers of Muse Code. */
   public static readonly muse: ProviderAbilities;
+  /** The answers of Local models: a model server or a model file TeamRun runs with its own llama-server. */
+  public static readonly local: ProviderAbilities;
   /** The answers of an ACP agent a person adds, from the registry or a local command. */
   public static readonly acpAgent: ProviderAbilities;
 }
