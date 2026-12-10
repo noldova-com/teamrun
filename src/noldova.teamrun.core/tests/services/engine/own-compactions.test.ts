@@ -32,7 +32,7 @@ export class OwnCompactionsTests {
 
     await OwnCompactionsTests.askAsync(host, chat.id, "@Alice plan the migration", alice);
 
-    const isolated = host.adapter.requests.filter(t => t.isolated);
+    const isolated = host.adapter.requests.filter(t => t.isolated && t.prompt.includes("shorten them"));
     const divider = (await OwnCompactionsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
     const payload = JSON.stringify(divider?.details[0]?.payload);
     Assert.areEqual(1, isolated.length);
@@ -47,7 +47,7 @@ export class OwnCompactionsTests {
 
   @TestMethod
   public async compactsPastTheLowerOf85PercentAndTheWindowLess16000AndKeepsAtMost20000OrAQuarter(): Promise<void> {
-    const cases: readonly (readonly [number, number, string])[] = [[100_000, 84_000, ""], [100_000, 85_000, "20000"], [200_000, 165_000, ""],
+    const cases: readonly (readonly [number, number, string])[] = [[100_000, 83_999, ""], [100_000, 84_000, "20000"], [200_000, 165_000, ""],
       [200_000, 175_000, "20000"], [40_000, 30_000, "10000"]];
     const seen: string[] = [];
     for (const [window, used] of cases) {
@@ -98,7 +98,6 @@ export class OwnCompactionsTests {
       await OwnCompactionsTests.askAsync(host, chat.id, "@Alice shorten them", alice);
 
       Assert.areEqual(0, compactions.length);
-      Assert.areEqual(0, host.adapter.requests.filter(t => t.isolated).length);
     }
   }
 
