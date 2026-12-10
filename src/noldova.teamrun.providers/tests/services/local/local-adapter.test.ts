@@ -8,8 +8,8 @@
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
-import { ApprovalKind, RequestedSettings } from "@noldova/teamrun.protocol";
+import { TurnOutcome, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
+import { ApprovalKind, DetailKind, RequestedSettings } from "@noldova/teamrun.protocol";
 import { LocalAdapter } from "@noldova/teamrun.providers";
 
 import { LocalChatServer, type LocalChatServerAnswer } from "../../fixtures/local-chat-server.fixture.js";
@@ -26,7 +26,7 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } }] });
     turn.listener.decisions.push("allow");
 
-    const outcome = await turn.runAsync(null);
+    const outcome = (await turn.runAsync(null)).outcome;
 
     Assert.areEqual(TurnOutcome.Completed, outcome);
     Assert.areEqual(JSON.stringify([[ApprovalKind.Command, "run_command"]]), JSON.stringify(turn.listener.asks.map(t => [t.kind, t.nativeKind])));
@@ -81,6 +81,34 @@ export class LocalAdapterTests {
     Assert.isFalse(existsSync(turn.directory.resolve(LocalAdapterTests.MADE)));
     Assert.areEqual("There's no tool run_command.", turn.server.messages(1).at(-1)?.["content"]);
   }
+
+  @TestMethod
+  public async writesTheToolsIntoThePromptAndReadsCallsFromTheTextWhenTheServerCannotParseThemAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ error: "Failed to parse tool call" },
+      { text: "Reading.<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"seen.txt\"}}\n</tool_call>" }, { text: "It says seen." });
+    writeFileSync(turn.directory.resolve("seen.txt"), "seen");
+
+    const outcome = (await turn.runAsync("ask")).outcome;
+
+    Assert.areEqual(TurnOutcome.Completed, outcome);
+    Assert.areEqual(JSON.stringify([5, 0, 0]), JSON.stringify([0, 1, 2].map(t => turn.server.toolNames(t).length)));
+    Assert.isTrue(String(turn.server.messages(1)[0]?.["content"]).startsWith("# Tools"));
+    Assert.isTrue(String(turn.server.messages(2).at(-1)?.["content"]).endsWith("1\tseen"));
+    Assert.areEqual(JSON.stringify(["Reading.", "It says seen."]), JSON.stringify(turn.listener.details.filter(t => t.kind === DetailKind.Text).map(t => t.text)));
+    Assert.areEqual(0, turn.listener.asks.length);
+  }
+
+  @TestMethod
+  public async carriesTheConversationIntoTheTurnThatResumesItsSessionAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." });
+
+    const first = await turn.runAsync("ask", "First question.");
+    const second = await turn.runAsync("ask", "Second question.", first.nativeSessionId);
+
+    Assert.areEqual(first.nativeSessionId, second.nativeSessionId);
+    Assert.areEqual(JSON.stringify(["user First question.", "assistant First answer.", "user Second question."]),
+      JSON.stringify(turn.server.messages(1).map(t => `${String(t["role"])} ${String(t["content"])}`)));
+  }
 }
 
 class LocalTurn implements AsyncDisposable {
@@ -101,9 +129,9 @@ class LocalTurn implements AsyncDisposable {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers));
   }
 
-  public async runAsync(mode: string | null): Promise<TurnOutcome> {
-    const request = new TurnRequest(null, this.directory.path, "Go.", new RequestedSettings("local", null, null, null, mode), null);
-    return (await this.adapter.runTurn(request, this.listener, new AbortController().signal)).outcome;
+  public runAsync(mode: string | null, prompt: string = "Go.", resume: string | null = null): Promise<TurnResult> {
+    const request = new TurnRequest(null, this.directory.path, prompt, new RequestedSettings("local", null, null, null, mode), resume);
+    return this.adapter.runTurn(request, this.listener, new AbortController().signal);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

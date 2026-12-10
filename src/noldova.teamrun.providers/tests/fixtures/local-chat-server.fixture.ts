@@ -16,6 +16,7 @@ export interface LocalChatServerCall {
 }
 
 export interface LocalChatServerAnswer {
+  readonly error?: string;
   readonly text?: string;
   readonly calls?: readonly LocalChatServerCall[];
 }
@@ -79,6 +80,8 @@ export class LocalChatServer implements AsyncDisposable {
       chunks.push(chunk as Buffer);
     this.bodies.push(JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>);
     const answer = this.answers.shift() ?? { text: "Done." };
+    if (!Object.isUndefined(answer.error))
+      return [500, "application/json", JSON.stringify({ error: { message: answer.error } })];
     const events: unknown[] = [];
     if (!Object.isUndefined(answer.text))
       events.push({ choices: [{ delta: { content: answer.text } }] });
