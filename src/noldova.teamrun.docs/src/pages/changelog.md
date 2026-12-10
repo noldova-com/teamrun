@@ -60,7 +60,7 @@ A session reset for a teammate, Claude memory that follows the teammate, chattin
 - **A Git view that folds its groups.**
   The Staged and Changes groups fold from their headers, which end with Unstage all, Stage all and Discard all for the whole group, even files a long list doesn't show; Discard all asks first and keeps a checkpoint to undo.
   With tens of thousands of changes, the lists show before git has counted their lines, stage and unstage move the rows at once, and a file's diff opens quickly; on Windows, reading the changes is several times faster.
-  A long stage shows its progress and can be cancelled between batches.
+  A long stage shows its progress and can be cancelled between batches, and a commit the changes moved under says so and keeps its message.
   The branch card gains Open history, Pull, Push and Publish become icon buttons, and the undo list is named Recent actions.
 - **Steadier, leaner ACP agents, Codex and Pi.**
   A permission card an ACP agent cancels, such as at its own timeout, goes away, and a noisy command in an ACP agent's terminal no longer slows TeamRun.
