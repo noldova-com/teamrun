@@ -482,7 +482,8 @@ export class ReplyRun implements ITurnListener {
       this.pair(id, waiting, sequence);
     }
     const fields = Object.isNull(id) ? undefined : this.recordsByItem.get(id);
-    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(reported) : Object.isNull(id) ? undefined : this.secretsByItem.get(id);
+    const secret = Object.isNull(id) ? undefined : this.secretsByItem.get(id);
+    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(reported) : secret;
     const payload = Object.isUndefined(fields) ? reported : { ...reported, ...fields };
     if (Object.isUndefined(mask))
       return Object.isUndefined(fields) ? detail : new TurnDetail(detail.kind, detail.text, payload, id, detail.parentItemId);
