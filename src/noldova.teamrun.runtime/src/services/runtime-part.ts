@@ -122,17 +122,17 @@ import { WorkingMethod } from "./working-method.js";
 
 export class RuntimePart implements IRuntimePart {
   private static readonly WORK: ReadonlyMap<string, string> = new Map([
-    [MethodName.ConversationRewind, Resources.rewindWork],
-    [MethodName.ConversationMove, Resources.moveWork],
+    [MethodName.ChatRewind, Resources.rewindWork],
+    [MethodName.ChatMove, Resources.moveWork],
     [MethodName.ProviderKindInstall, Resources.installWork],
     [MethodName.ProviderSignIn, Resources.signInWork],
     [MethodName.ProviderProfileDiscover, Resources.discoverWork]
   ]);
-  private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ConversationRewind, MethodName.ConversationMove]);
+  private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove]);
   private static readonly OUTSIDE: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
-    MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ConversationSetMemberMode, MethodName.ConversationSetPlanFirst, MethodName.MessageApprovePlan,
-    MethodName.DefaultTeammateSet, MethodName.ConversationResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd, MethodName.SharedMcpServerCreate,
+    MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
+    MethodName.DefaultTeammateSet, MethodName.ChatResponderSet, MethodName.ComposerDefaultSave, MethodName.AcpLocalCommandAdd, MethodName.SharedMcpServerCreate,
     MethodName.SharedMcpServerUpdate, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet]);
   private static readonly MODE_SETTING: ReadonlySet<string> = new Set([MethodName.TeammateCreate, MethodName.TeammateUpdate]);
 
@@ -364,7 +364,7 @@ export class RuntimePart implements IRuntimePart {
     context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
     context.tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, conversations,
       teammates));
-    context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ConversationSetMemberSettings), engine,
+    context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       conversations, teammates));
     context.tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
     context.tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));

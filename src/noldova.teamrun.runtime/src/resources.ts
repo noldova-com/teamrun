@@ -144,7 +144,7 @@ export class Resources {
   public static readonly frameMargin: number = 65_536;
   public static readonly rejectedStatus: string = "rejected";
   public static readonly replyWork: string = "A reply is running.";
-  public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ConversationDeleted]);
+  public static readonly lastingWorkEvents: ReadonlySet<string> = new Set<string>([EventName.BackgroundTaskUpdated, EventName.ChatDeleted]);
   public static readonly replyFailedNotice: string = "replyFailed";
   public static readonly openChatCommand: string = "openChat";
   public static readonly openChatIdArgument: string = "chatId";
@@ -605,6 +605,8 @@ export class Resources {
   public static readonly modelLabel: string = "Model";
   public static readonly effortLabel: string = "Effort";
   public static readonly speedLabel: string = "Speed";
+  public static readonly modeLabel: string = "Permission mode";
+  public static readonly defaultModeValue: string = "back to the default";
   public static readonly contextWindowLabel: string = "Context window";
   public static readonly organizationLabel: string = "Organization";
   public static readonly unitLabel: string = "Unit";

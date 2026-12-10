@@ -16,7 +16,8 @@ describe("KitMessage", () => {
   afterEach(() => replies.removeAll());
 
   it("measures the gap from a kit message's top to its blocks, and reads whether it is a continuation", () => {
-    const reply = replies.show("<nol-message class=\"nol-message-continuation\" style=\"display: block; padding-top: 12px\"><div class=\"nol-message-main\">Text</div></nol-message>");
+    const reply = replies
+      .show("<nol-message class=\"nol-message-continuation\" style=\"display: block; padding-top: 12px\"><div class=\"nol-message-main\">Text</div></nol-message>");
 
     expect([KitMessage.gapAboveBlocksOf(reply), KitMessage.isContinuation(reply)]).toEqual([12, true]);
   });

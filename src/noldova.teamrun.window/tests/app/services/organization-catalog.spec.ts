@@ -133,8 +133,10 @@ describe("OrganizationCatalog", () => {
     await catalog.moveDepartmentAsync("elsewhere", "a", 0);
 
     expect([placed, moved]).toEqual(["a0,c0,b1,y0,z0,x1", "c0,b0,a1,x0,z0,y1"]);
-    expect([shown(), context.count(MethodName.TeammatePlace), context.count(MethodName.DepartmentMove), context.count(MethodName.OrganizationList)]).toEqual(["a0,c0,b1,x0,z0,y1", 1, 1, 3]);
-    expect(context.parametersOf(MethodName.TeammatePlace)).toEqual({ organizationId: tree.id, teammateId: "y", parent: { kind: "Person", id: null }, order: 0 });
+    expect([shown(), context.count(MethodName.TeammatePlace), context.count(MethodName.DepartmentMove), context.count(MethodName.OrganizationList)])
+      .toEqual(["a0,c0,b1,x0,z0,y1", 1, 1, 3]);
+    expect(context.parametersOf(MethodName.TeammatePlace))
+      .toEqual({ organizationId: tree.id, teammateId: "y", parent: { kind: "Person", id: null }, order: 0 });
     expect(context.lines).toEqual([Resources.formatOrganizationActionFailed("RuntimeRequestException: Gone.")]);
   });
 

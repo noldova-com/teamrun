@@ -1190,6 +1190,8 @@ export declare class Resources {
   /** A permission request detail's label, which the person sees. */
   public static readonly speedLabel: string;
   /** A permission request detail's label, which the person sees. */
+  public static readonly modeLabel: string;
+  /** A permission request detail's label, which the person sees. */
   public static readonly contextWindowLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly organizationLabel: string;
@@ -1217,6 +1219,8 @@ export declare class Resources {
   public static readonly noLeadValue: string;
   /** The Provider detail's value when the teammate's provider was deleted and the change keeps it: "No provider". */
   public static readonly noProviderValue: string;
+  /** The Permission mode detail's value when a move to another provider puts the teammate's mode back to the provider's default: "back to the default". */
+  public static readonly defaultModeValue: string;
   /** The `Stale` failure's message when what the person allowed changed before TeamRun acted: "What the person allowed changed before TeamRun acted, so nothing changed." */
   public static readonly changedBeforeAllowed: string;
   /** A change tool's refusal of a change its caller's reply couldn't record: "A teammate can't delete the chat it is answering in, since its reply couldn't record the result." */
@@ -2392,13 +2396,13 @@ export declare class SessionResetTool implements IToolHandler {
 
 /**
  * Handles `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, through
- * `MethodName.ConversationSetMemberSettings` with the calling turn's token.
+ * `MethodName.ChatSetMemberSettings` with the calling turn's token.
  */
 export declare class ChatSettingsTool implements IToolHandler {
   /**
    * Initializes the handler.
    * @param moduleId The module's id.
-   * @param handler The handler of `MethodName.ConversationSetMemberSettings`.
+   * @param handler The handler of `MethodName.ChatSetMemberSettings`.
    * @param senders The source of the calling turn's token.
    * @param conversations The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
@@ -2910,7 +2914,7 @@ export declare class EventCallback implements IEventListener {
 }
 
 /**
- * Removes a deleted chat's pages through the Pages API when a `ConversationDeleted` event names it, logging a removal that fails for
+ * Removes a deleted chat's pages through the Pages API when a `ChatDeleted` event names it, logging a removal that fails for
  * Pages' sweep at the next start to finish; other events are left out.
  */
 export declare class ChatPagesRemover implements IEventListener {
@@ -2922,7 +2926,7 @@ export declare class ChatPagesRemover implements IEventListener {
   public constructor(pages: IChatPages, log: ILog);
 
   /**
-   * Starts removing the pages of the chat a `ConversationDeleted` event names, without waiting for it; a removal that fails is logged.
+   * Starts removing the pages of the chat a `ChatDeleted` event names, without waiting for it; a removal that fails is logged.
    * @param event The event.
    */
   public onEvent(event: Event): void;
@@ -2968,7 +2972,7 @@ export declare class ChatTerminalsCloser implements IEventListener {
   public constructor(owners: () => RuntimeTerminalOwners, log: ILog);
 
   /**
-   * Closes the terminals of the chat a `ConversationDeleted` event names, without waiting; other events are left out.
+   * Closes the terminals of the chat a `ChatDeleted` event names, without waiting; other events are left out.
    * @param event The event.
    */
   public onEvent(event: Event): void;

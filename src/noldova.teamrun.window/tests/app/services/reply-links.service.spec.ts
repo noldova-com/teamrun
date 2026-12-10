@@ -52,7 +52,8 @@ describe("ReplyLinksService", () => {
     links.openLink(`${Resources.chatLinkPrefix}c1`, LinkGesture.Plain);
     links.openLink(`${Resources.chatLinkPrefix}missing`, LinkGesture.Plain);
 
-    expect([context.links, context.openedDocuments.map(t => [t.name, t.instance])]).toEqual([["https://example.com"], [[Resources.conversationDocumentName, "c1"]]]);
+    expect([context.links, context.openedDocuments.map(t => [t.name, t.instance])])
+      .toEqual([["https://example.com"], [[Resources.conversationDocumentName, "c1"]]]);
   });
 
   it("shows a chat's page in the browser under the chat's project", async () => {
@@ -134,7 +135,7 @@ describe("ReplyLinksService", () => {
     context.showInFolderFailure = "Not shown";
     const user = SampleData.userMessage;
     const other = new Message("m9", "c9", 0, user.author, null, MessageStatus.Completed, user.details, null, SampleData.timestamp, null, SampleData.timestamp);
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     await Wait.until(() => expect(store.isDeleted("c1")).toBe(true));
 
     links.openFile("/elsewhere/plan.md", linked, null);

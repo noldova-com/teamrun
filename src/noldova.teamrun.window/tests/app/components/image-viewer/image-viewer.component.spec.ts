@@ -135,7 +135,8 @@ describe("ImageViewerComponent", () => {
     const shown = part<HTMLImageElement>(".nol-teamrun-image-viewer-image");
 
     expect([shown?.src, shown?.naturalWidth]).toEqual([`data:image/png;base64,${pixels(30, 20)}`, 30]);
-    expect([context.count(MethodName.AttachmentShare), context.count(MethodName.AttachmentRead), context.discardedGrants]).toEqual([2, 0, ["1".padStart(32, "0")]]);
+    expect([context.count(MethodName.AttachmentShare), context.count(MethodName.AttachmentRead), context.discardedGrants])
+      .toEqual([2, 0, ["1".padStart(32, "0")]]);
   });
 
   it("starts a large image fitted to the space, and a small one at its own size", async () => {
@@ -503,7 +504,8 @@ describe("ImageViewerComponent", () => {
     shown.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: box(shown).left, clientY: box(shown).top }));
     await settle();
     const item = document.querySelector<HTMLButtonElement>("button[nol-menu-item]")!;
-    expect([item.querySelector(".nol-menu-item-label")?.textContent?.trim(), item.getAttribute("aria-disabled") === "true"]).toEqual([Resources.copyImageLabel, true]);
+    expect([item.querySelector(".nol-menu-item-label")?.textContent?.trim(), item.getAttribute("aria-disabled") === "true"])
+      .toEqual([Resources.copyImageLabel, true]);
     item.click();
     await settle();
     expect(answers).toHaveLength(1);
@@ -528,7 +530,8 @@ describe("ImageViewerComponent", () => {
     answers[0]!(true);
     await Wait.until(() => expect(button(".nol-teamrun-image-copy").getAttribute("aria-disabled")).toBeNull());
 
-    expect([name(), button(".nol-teamrun-image-copy").getAttribute("aria-label"), part('[role="alert"]')]).toEqual(["second.png", Resources.copyImageLabel, null]);
+    expect([name(), button(".nol-teamrun-image-copy").getAttribute("aria-label"), part('[role="alert"]')])
+      .toEqual(["second.png", Resources.copyImageLabel, null]);
   });
 
   it("clears a failed copy or download only when the same action next succeeds", async () => {
@@ -785,7 +788,8 @@ describe("ImageViewerComponent", () => {
       if (forcedColors === "none") {
         expect(fit.backgroundColor).toBe(colorOf("overlay-control"));
         expect(fit.color).toBe(colorOf("overlay-control-text"));
-        expect([getComputedStyle(faceOf(button(".nol-teamrun-image-previous"))).opacity, getComputedStyle(faceOf(button(".nol-teamrun-image-next"))).opacity]).toEqual(["0.35", "1"]);
+        expect([getComputedStyle(faceOf(button(".nol-teamrun-image-previous"))).opacity, getComputedStyle(faceOf(button(".nol-teamrun-image-next"))).opacity])
+          .toEqual(["0.35", "1"]);
       }
     });
 

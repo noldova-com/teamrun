@@ -51,6 +51,7 @@ describe("PageDocuments", () => {
 
     PageDocuments.open(context, PagesWindow.page(2, PagesWindow.sol));
 
-    expect(context.openedDocuments.map(t => [t.name, t.instance, t.title, t.options])).toEqual([["teamrun.page", PagesWindow.pageId, "Onboarding options", { imageGlyph: "web_asset" }]]);
+    expect(context.openedDocuments.map(t => [t.name, t.instance, t.title, t.options]))
+      .toEqual([["teamrun.page", PagesWindow.pageId, "Onboarding options", { imageGlyph: "web_asset" }]]);
   });
 });

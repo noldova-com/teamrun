@@ -288,8 +288,10 @@ describe("ChatPages", () => {
     context.saveOutcome = FileSaveOutcome.Failed;
     await store.save(options);
 
-    expect(context.savedFiles.map(t => [t.name, new TextDecoder().decode(t.bytes)])).toEqual([["p1.html", "<p>hi</p>"], ["p1.html", "<p>hi</p>"], ["p1.html", "<p>hi</p>"]]);
-    expect(context.requests.filter(t => t.method === SamplePages.read).map(t => t.parameters)).toEqual(Array.from({ length: 3 }, () => new PageRequest("p1").toJson()));
+    expect(context.savedFiles.map(t => [t.name, new TextDecoder().decode(t.bytes)]))
+      .toEqual([["p1.html", "<p>hi</p>"], ["p1.html", "<p>hi</p>"], ["p1.html", "<p>hi</p>"]]);
+    expect(context.requests.filter(t => t.method === SamplePages.read).map(t => t.parameters))
+      .toEqual(Array.from({ length: 3 }, () => new PageRequest("p1").toJson()));
     expect([cancelled, store.error()]).toEqual([null, "TeamRun couldn't save the page as a file."]);
   });
 
