@@ -2557,6 +2557,31 @@ export class Resources {
     return Object.isNull(by) ? `Context reset for ${whose}.` : `Context reset for ${whose} by ${by}.`;
   }
 
+  public static formatMemberSettings(name: string, by: string | null, model: string | null, effort: string | null, speed: string | null, cleared: boolean): string {
+    const who = Object.isNull(by) ? "You" : by;
+    if (cleared)
+      return `${who} cleared ${name}'s model and effort for this chat.`;
+    const parts = [Object.isNull(model) ? null : `model ${model}`, Object.isNull(effort) ? null : `effort ${effort}`, Object.isNull(speed) ? null : `speed ${speed}`]
+      .filter(t => !Object.isNull(t));
+    return `${who} set ${name}'s ${parts.join(", ")} for this chat.`;
+  }
+
+  public static formatMemberSettingsOutsideChat(chatId: string): string {
+    return `A teammate can set a teammate's model and effort only in the chat its turn runs in, not in chat ${chatId}.`;
+  }
+
+  public static formatModelNotOffered(provider: string, model: string, offered: readonly string[]): string {
+    return `${provider} doesn't offer the model ${model}; it offers ${offered.join(", ")}.`;
+  }
+
+  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[]): string {
+    return offered.length === 0 ? `${model} takes no effort, so not ${effort}.` : `${model} doesn't offer the effort ${effort}; it offers ${offered.join(", ")}.`;
+  }
+
+  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[]): string {
+    return offered.length === 0 ? `${model} has no speeds, so not ${speed}.` : `${model} doesn't offer the speed ${speed}; it offers ${offered.join(", ")}.`;
+  }
+
   public static formatSessionResetOutsideChat(chatId: string): string {
     return `A teammate can reset sessions only in the chat its turn runs in, not in chat ${chatId}.`;
   }

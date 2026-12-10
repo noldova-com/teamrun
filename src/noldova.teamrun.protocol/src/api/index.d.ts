@@ -684,6 +684,9 @@ export declare enum MethodName {
   ConversationSetMemberMode = "ConversationSetMemberMode",
   /**
    * Sets a teammate's model, effort and speed in one chat, or `null` to follow the teammate's own; it applies from the teammate's next reply in the chat.
+   * A value the teammate's provider doesn't offer is refused with `invalidParams`, naming it and what the provider offers; the chat gets a line,
+   * a note whose `source` is `memberSettingsSource`, saying who set what. With a `senderToken`, the teammate whose turn holds it sets them, in
+   * that turn's chat only.
    * Parameters: `ChatMemberSettingsParams`. Result: `ChatMember`.
    */
   ConversationSetMemberSettings = "ConversationSetMemberSettings",
@@ -1951,6 +1954,12 @@ export declare class Resources {
    * The wakeReceivedSource protocol value: the `source` of the note at the top of a reply that a chat's wake started, which names the chat and its replies for the person.
    */
   public static readonly wakeReceivedSource: string;
+  /**
+   * The memberSettingsSource protocol value: the `source` of the note a chat's model, effort and speed for a teammate posts as the chat's line,
+   * whose payload names the teammate by `teammateId` and `teammateName`, the teammate that set them by `byTeammateId` and `byName`, both `null`
+   * for the person, and the values set as `settings`, `null` when they were cleared.
+   */
+  public static readonly memberSettingsSource: string;
   /**
    * The sessionResetSource protocol value: the `source` of the note a session reset posts as the chat's divider, whose payload names the
    * teammate whose session was reset by `teammateId`, `null` for the chat's default teammate, and `teammateName`, and the teammate that reset it
@@ -14201,11 +14210,13 @@ export declare class ChatMemberSettingsParams {
   public readonly teammateId: string;
   /** The chat's own model, effort and speed for the teammate, or `null` to follow the teammate's own. */
   public readonly settings: ChatMemberSettings | null;
+  /** The sending turn's token when a teammate's turn sets them, naming it in the chat's line, or `null` when the person does. */
+  public readonly senderToken: string | null;
   /**
    * Creates a validated immutable value.
-   * @throws ArgumentException when an id is blank.
+   * @throws ArgumentException when an id or a given token is blank.
    */
-  public constructor(chatId: string, teammateId: string, settings: ChatMemberSettings | null);
+  public constructor(chatId: string, teammateId: string, settings: ChatMemberSettings | null, senderToken?: string | null);
 
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatMemberSettingsParams;
