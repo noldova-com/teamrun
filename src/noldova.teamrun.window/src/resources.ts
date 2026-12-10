@@ -623,6 +623,8 @@ export class Resources {
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
   public static readonly writtenImagesSlot: string = "writtenImages";
+  public static readonly readingRestSlot: string = "readingRest";
+  public static readonly readingRestNote: string = "Reading the rest of this reply…";
   public static readonly attachedImagesSlot: string = "attachedImages";
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";

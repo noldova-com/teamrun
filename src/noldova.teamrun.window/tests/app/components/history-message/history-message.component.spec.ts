@@ -4311,6 +4311,26 @@ describe("HistoryMessageComponent", () => {
       .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
   });
 
+  it("shows a finished reply that came cut by its details as a line that reads its rest, with nothing to copy, and its answer once whole, but a working cut reply as it streams", async () => {
+    const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null, [new ContentClip(ContentClip.pathOf(["text"]), 30)]);
+    const finished = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]);
+    const note = (): HTMLElement | null => element().querySelector(".reading-rest-note");
+    const answered = (): boolean => String(element().textContent).includes("The first part");
+
+    render(finished.withDetails([answer], true));
+    const writer = clipboard();
+    await frames(() => !Object.isNull(note()));
+    const cut = [note()?.textContent?.trim(), answered()];
+    await click(one(".nol-message-copy"));
+    await show(finished);
+    await frames(() => Object.isNull(note()));
+    const whole = answered();
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [answer]).withDetails([answer], true));
+    await frames(() => answered());
+
+    expect([...cut, writer.texts.some(t => t.includes("The first part")), whole, note()]).toEqual([Resources.readingRestNote, false, false, true, null]);
+  });
+
   it("keeps out a reply's written images when no project is open", async () => {
     const wrote = [detail(0, DetailKind.FileChange, "Wrote", { changes: [{ path: "D:\\repo\\chart.png", kind: "add" }] })];
 

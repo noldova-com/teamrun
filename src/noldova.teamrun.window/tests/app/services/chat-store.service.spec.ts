@@ -657,7 +657,7 @@ describe("ChatStoreService", () => {
     expect(kept).toEqual([first.id, second.id]);
   });
 
-  it("reads the rest of a message cut by its details before the history shows it, and completes a cut update or open reply in place", async () => {
+  it("reads the rest of a message cut by its details once the history holds it, and completes a cut update or open reply in place", async () => {
     const details = [0, 1, 2].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
     const whole = SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
     context.answer(MethodName.MessageListOpen, () => [whole.withDetails([], true).toJson()])
@@ -671,13 +671,43 @@ describe("ChatStoreService", () => {
     await store.selectConversation("c1");
     await Wait.until(() => expect(store.isBusy()).toBe(false));
 
-    expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2]");
+    await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2]"));
     const read = context.count(MethodName.MessageDetailsPage);
     context.emit(EventName.MessageUpdated, whole.withDetails(details.slice(0, 1), true).toJson());
     expect(CutContent.sequencesOf(messages().at(-1))).toBe("true [0,1,2]");
     await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1,2]"));
     expect(context.count(MethodName.MessageDetailsPage)).toBe(read + 1);
     expect(CutContent.sequencesOf(store.runningReply())).toBe("false [0,1,2]");
+  });
+
+  it("shows a page before the rest of a finished reply cut by its details arrives, on opening and on reading earlier rows, then the whole reply", async () => {
+    const details = [0, 1].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const reply = (id: string, sequence: number, cut: boolean): Message => new Message(id, "c1", sequence, MessageAuthor.Provider, null, MessageStatus.Completed,
+      cut ? details.slice(0, 1) : details, SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], null, null, [], null, cut);
+    const asked = new Message("m1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "hello")], null,
+      SampleData.timestamp, null, SampleData.timestamp);
+    const reads: DeferredResponse[] = [];
+    context.answer(MethodName.MessagePage, t => (Object.isNull(MessagePageParams.fromJson(t).beforeSequence)
+      ? new MessagePage([asked, reply("m2", 2, true)], true, false, 3) : new MessagePage([reply("m0", 0, true)], false, true, 3)).toJson())
+      .answer(MethodName.MessageDetailsPage, () => {
+        const read = new DeferredResponse();
+        reads.push(read);
+        return read.promise;
+      });
+    await store.initialize();
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(store.isBusy()).toBe(false));
+
+    const opened = CutContent.sequencesOf(messages().at(-1));
+    await Wait.until(() => expect(reads).toHaveLength(1));
+    reads[0]?.resolve(reply("m2", 2, false).withDetails(details.slice(1)).toJson());
+    await Wait.until(() => expect(CutContent.sequencesOf(messages().at(-1))).toBe("false [0,1]"));
+    const earlier = await Required.of(store.history()).readAsync(0, 1);
+    await Wait.until(() => expect(reads).toHaveLength(2));
+    reads[1]?.resolve(reply("m0", 0, false).withDetails(details.slice(1)).toJson());
+    await Wait.until(() => expect(CutContent.sequencesOf(store.history()?.heldAt(0))).toBe("false [0,1]"));
+
+    expect([opened, CutContent.sequencesOf(earlier[0])]).toEqual(["true [0]", "true [0]"]);
   });
 
   it("leaves a cut reply's read-on unapplied once the reply is whole, its read failed or no one holds it", async () => {
@@ -782,7 +812,7 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c1");
     await Wait.until(() => expect(store.isBusy()).toBe(false));
-    expect(CutContent.sequencesOf(messages()[0])).toBe("false [0]");
+    await Wait.until(() => expect(CutContent.sequencesOf(messages()[0])).toBe("false [0]"));
     const read = context.count(MethodName.MessageDetailsPage);
     context.answer(MethodName.MessageDetailsPage, () => new DeferredResponse().promise);
 

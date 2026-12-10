@@ -259,6 +259,13 @@ LICENSE file in the root directory of this source tree.
       }
     </ng-template>
   }
+  <ng-template [nolMessageSlot]="resources.readingRestSlot">
+    @if (areSlotsShown()) {
+      <p class="reading-rest-note nol-teamrun-note-line" role="status">
+        <span class="nol-teamrun-note-line-text">{{ resources.readingRestNote }}</span>
+      </p>
+    }
+  </ng-template>
   <ng-template [nolMessageSlot]="resources.writtenImagesSlot">
     @if (areSlotsShown()) {
       @if (writtenImages().length > 0) {
