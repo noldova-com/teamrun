@@ -416,8 +416,10 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
   protected readonly activityLabel: Signal<string> = computed(() => {
     const message = this.lineHead();
-    const activity = this.stopping() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(message.id) ? ReplyActivity.SavingCheckpoint
-      : this.store.compactingReplies().has(message.id) ? ReplyActivity.Compacting : this.store.thinkingReplies().has(message.id) ? ReplyActivity.Thinking : null;
+    const live = this.formatter.liveOf(message, this.lineFollowers());
+    const id = Object.isNull(live) ? message.id : live.id;
+    const activity = this.stopping() ? ReplyActivity.Stopping : this.store.savingCheckpointReplies().has(id) ? ReplyActivity.SavingCheckpoint
+      : this.store.compactingReplies().has(id) ? ReplyActivity.Compacting : this.store.thinkingReplies().has(id) ? ReplyActivity.Thinking : null;
 
     return this.formatter.activityLabel(message, this.now(), activity, this.lineFollowers());
   });
