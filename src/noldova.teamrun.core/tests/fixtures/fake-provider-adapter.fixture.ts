@@ -73,6 +73,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public signInCheck: SignInCheck | Promise<SignInCheck> = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("dev@example.com", "plus"), "1.0.0", null);
   public models: readonly string[] = ["fake-small", "fake-large"];
   public speeds: Readonly<Record<string, readonly string[]>> = {};
+  public effortLevels: readonly string[] | null = ["medium", "high"];
   public contextWindows: Readonly<Record<string, ProviderContextWindows>> = {};
   public modeIds: readonly string[] = [];
   public unrestrictedModes: readonly string[] = [];
@@ -219,7 +220,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
 
     const list = new ProviderModelList(this.models.map((id, index) => {
       const speeds = (this.speeds[id] ?? []).map(t => new ProviderSpeed(t));
-      return new ProviderModel(id, id, "Fixture", ["medium", "high"], index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null);
+      return new ProviderModel(id, id, "Fixture", this.effortLevels, index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null);
     }), this.signedIn, false, null, false, this.modes, this.defaultMode, false, null, this.listModelsPartial);
     return Object.isNull(this.listModelsHold) ? Promise.resolve(list) : this.listModelsHold.then(() => list);
   }

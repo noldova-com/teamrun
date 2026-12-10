@@ -1073,6 +1073,33 @@ export class CopilotAdapterTests {
   }
 
   @TestMethod
+  public async takesAChangedModelAndEffortOnAKeptSessionByStartingCopilotAgainWithThemAndLoadingTheSession(): Promise<void> {
+    await using host = new CopilotTestHost();
+    const adapter = host.createAdapter({}, host.command, null, host.timings, host.terminator, host.timer, host.idleTimer);
+    const before = new RecordingTurnListener();
+    const after = new RecordingTurnListener();
+    const argsOf = (listener: RecordingTurnListener): string => (JSON.parse(listener.texts.find(t => t.startsWith("{"))!) as { args: string[] }).args.join(" ");
+    const calls = (): string[][] => readFileSync(host.directory.resolve("work", "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" "));
+
+    const first = await adapter.runTurn(host.request("launch", null, "gpt-5", "low"), before, new AbortController().signal);
+    const kept = calls()[0]?.[2];
+    const keptAlive = !host.programs.ended.includes(Number(kept));
+    const keptStarts = host.programs.started.length;
+    const changed = await adapter.runTurn(host.request("launch", first.nativeSessionId, "gpt-5.4", "max"), after, new AbortController().signal);
+    await host.programs.endOf(Number(kept));
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${first.outcome} ${changed.outcome}`);
+    Assert.isTrue(keptAlive);
+    Assert.areEqual("--acp --stdio --no-auto-update --model gpt-5 --reasoning-effort low --disable-builtin-mcps", argsOf(before));
+    Assert.areEqual("--acp --stdio --no-auto-update --model gpt-5.4 --reasoning-effort max --disable-builtin-mcps", argsOf(after));
+    Assert.areEqual(keptStarts + 1, host.programs.started.length);
+    Assert.areEqual("copilot-session copilot-session", `${first.nativeSessionId} ${changed.nativeSessionId}`);
+    Assert.areEqual("gpt-5.4 max", `${changed.observed.model} ${changed.observed.effort}`);
+    Assert.areEqual("session/new - first|session/load copilot-session again",
+      calls().map(([method, id, pid]) => `${method} ${id} ${pid === kept ? "first" : "again"}`).join("|"));
+  }
+
+  @TestMethod
   public async streamsATurnLaunchedWithTheRequestedEffortAndTheProfileAsItsHome(): Promise<void> {
     await using host = new CopilotTestHost();
     const adapter = host.createAdapter({ COPILOT_HOME: host.directory.resolve("elsewhere"), COPILOT_ALLOW_ALL: "true" });

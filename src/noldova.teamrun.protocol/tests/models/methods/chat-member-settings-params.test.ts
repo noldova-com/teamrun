@@ -32,6 +32,17 @@ export class ChatMemberSettingsParamsTests {
   }
 
   @TestMethod
+  public carriesASenderTokenOnlyWhenATurnSetsThem(): void {
+    const value = new ChatMemberSettingsParams("chat-1", "teammate-1", null, "token-1");
+
+    Assert.areEqual(JSON.stringify({ chatId: "chat-1", teammateId: "teammate-1", settings: null, senderToken: "token-1" }), JSON.stringify(value.toJson()));
+    Assert.areEqual("token-1", ChatMemberSettingsParams.fromJson(value.toJson()).senderToken);
+    Assert.isNull(ChatMemberSettingsParams.fromJson({ chatId: "chat-1", teammateId: "teammate-1", settings: null }).senderToken);
+    Assert.areEqual("$.senderToken", Assert.throws(() => ChatMemberSettingsParams.fromJson({ ...value.toJson(), senderToken: " " }), JsonException).path);
+    Assert.areEqual("senderToken", Assert.throws(() => new ChatMemberSettingsParams("chat-1", "teammate-1", null, " "), ArgumentException).parameterName);
+  }
+
+  @TestMethod
   public validatesConstructorArguments(): void {
     Assert.areEqual("chatId", Assert.throws(() => new ChatMemberSettingsParams(" ", "teammate-1", null), ArgumentException).parameterName);
     Assert.areEqual("teammateId", Assert.throws(() => new ChatMemberSettingsParams("chat-1", " ", null), ArgumentException).parameterName);

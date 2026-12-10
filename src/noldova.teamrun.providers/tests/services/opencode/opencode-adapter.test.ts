@@ -304,6 +304,32 @@ export class OpencodeAdapterTests {
   }
 
   @TestMethod
+  public async takesAChangedModelAndEffortOnAKeptSessionBySettingThemOnTheLoadedSession(): Promise<void> {
+    await using host = new OpencodeTestHost();
+    const adapter = host.createAdapter();
+    const before = new RecordingTurnListener();
+    const after = new RecordingTurnListener();
+    const sets = (listener: RecordingTurnListener): string =>
+      (JSON.parse(listener.texts.find(t => t.startsWith("{\"methods\""))!) as { readonly sets: readonly string[] }).sets.filter(t => !t.startsWith("mode=")).sort()
+        .join(",");
+
+    const first = await adapter.runTurn(host.request("methods", null, null, [], "anthropic/claude-sonnet-4-5", "high"), before, new AbortController().signal);
+    const kept = [...host.programs.started];
+    const keptAlive = kept.every(t => !host.programs.ended.includes(t.processId));
+    const second = await adapter.runTurn(host.request("methods", null, first.nativeSessionId, [], "opencode/big-pickle", "low"), after, new AbortController().signal);
+    await Promise.all(kept.map(t => host.programs.endOf(t.processId)));
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${first.outcome} ${second.outcome}`, second.error ?? first.error ?? "");
+    Assert.isTrue(keptAlive);
+    Assert.areEqual("effort=high", sets(before));
+    Assert.areEqual(kept.length + 1, host.programs.started.length);
+    Assert.areEqual("session/new session/load", `${OpenedSession.of(before)} ${OpenedSession.of(after)}`);
+    Assert.areEqual("effort=low,model=opencode/big-pickle", sets(after));
+    Assert.areEqual("grok-session grok-session", `${first.nativeSessionId} ${second.nativeSessionId}`);
+    Assert.areEqual("opencode/big-pickle:low", `${second.observed.model}:${second.observed.effort}`);
+  }
+
+  @TestMethod
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
     await using host = new OpencodeTestHost();
     const adapter = host.createAdapter();

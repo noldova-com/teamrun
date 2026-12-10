@@ -737,6 +737,8 @@ export declare class Resources {
   public static readonly messageReportTool: string;
   /** The name of the tool that resets a teammate's session in the caller's chat. */
   public static readonly resetSessionTool: string;
+  /** The name of the tool that sets the model, effort or speed a teammate uses in the caller's chat. */
+  public static readonly setChatSettingsTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly readOrganizationTool: string;
   /** A tool's name, as `module.json` declares it. */
@@ -803,6 +805,8 @@ export declare class Resources {
   public static readonly messageReportTitle: string;
   /** The title of `teamrun_reset_session`. */
   public static readonly resetSessionTitle: string;
+  /** The title of `teamrun_set_chat_settings`. */
+  public static readonly setChatSettingsTitle: string;
   /** A tool's title. */
   public static readonly readOrganizationTitle: string;
   /** A tool's title. */
@@ -849,6 +853,26 @@ export declare class Resources {
   public static readonly resetNoRunningTurn: string;
   /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
   public static readonly resetDefaultTeammate: string;
+  /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
+  public static readonly settingsTeammateIdDescription: string;
+  /** The description of `teamrun_set_chat_settings`'s `model`. */
+  public static readonly chatModelDescription: string;
+  /** The description of `teamrun_set_chat_settings`'s `effort`. */
+  public static readonly chatEffortDescription: string;
+  /** The description of `teamrun_set_chat_settings`'s `speed`. */
+  public static readonly chatSpeedDescription: string;
+  /** The description of `teamrun_set_chat_settings`'s `clear`. */
+  public static readonly clearSettingsDescription: string;
+  /** The description of `teamrun_set_chat_settings`. */
+  public static readonly setChatSettingsDescription: string;
+  /** The refusal of `teamrun_set_chat_settings` from a call whose turn has ended. */
+  public static readonly settingsNoRunningTurn: string;
+  /** The refusal of `teamrun_set_chat_settings` for the chat's default teammate, which isn't a member with settings of its own. */
+  public static readonly settingsDefaultTeammate: string;
+  /** The refusal of `teamrun_set_chat_settings` that names neither a value nor `clear`. */
+  public static readonly settingsNothingToSet: string;
+  /** The refusal of `teamrun_set_chat_settings` that names values and `clear` together. */
+  public static readonly settingsClearWithValues: string;
   /** A tool's description, which the teammate reads. */
   public static readonly renameChatDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -923,6 +947,10 @@ export declare class Resources {
   public static readonly modelArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly effortArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly speedArgument: string;
+  /** A tool argument's name, in snake case. */
+  public static readonly clearArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly wakeWhenDoneArgument: string;
   /** A tool argument's name, in snake case. */
@@ -1107,6 +1135,8 @@ export declare class Resources {
   public static readonly modelLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly effortLabel: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly speedLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly contextWindowLabel: string;
   /** A permission request detail's label, which the person sees. */
@@ -1532,10 +1562,25 @@ export declare class Resources {
   public static formatResetSessionRequest(teammate: string, title: string): string;
 
   /**
-   * The refusal of `teamrun_reset_session` for a teammate that isn't in the caller's chat.
+   * The refusal of `teamrun_reset_session` and `teamrun_set_chat_settings` for a teammate that isn't in the caller's chat.
    * @param teammateId The teammate's id.
    */
   public static formatResetTeammateNotInChat(teammateId: string): string;
+
+  /**
+   * The title of the ask before `teamrun_set_chat_settings` sets another teammate's values.
+   * @param teammate The teammate's name.
+   * @param title The chat's title.
+   * @param values The values set, each as its argument's name and value, such as "model opus".
+   */
+  public static formatSetChatSettingsRequest(teammate: string, title: string, values: readonly string[]): string;
+
+  /**
+   * The title of the ask before `teamrun_set_chat_settings` clears another teammate's values.
+   * @param teammate The teammate's name.
+   * @param title The chat's title.
+   */
+  public static formatClearChatSettingsRequest(teammate: string, title: string): string;
 
   /**
    * The title of the request to stop another chat's replies.
@@ -2017,6 +2062,11 @@ export declare class TeamRunChanges {
   public static readonly messageReport: IToolDescriptor;
   /** `teamrun_reset_session`: resets a teammate's session in the caller's chat, or the caller's own, asking the person first for another's. */
   public static readonly resetSession: IToolDescriptor;
+  /**
+   * `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, asking the person
+   * first for another's.
+   */
+  public static readonly setChatSettings: IToolDescriptor;
 }
 
 /**
@@ -2283,6 +2333,33 @@ export declare class SessionResetTool implements IToolHandler {
    * @returns The divider the reset posted, marked with the tool's origin.
    * @throws ToolFailureException `Refused` without a running turn, for a blank `teammate_id`, for the chat's default teammate, or for a teammate that
    * isn't in the chat; the person's refusal; and the method's failure as `MethodFailures.ofRefusable` gives it.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, through
+ * `MethodName.ConversationSetMemberSettings` with the calling turn's token.
+ */
+export declare class ChatSettingsTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.ConversationSetMemberSettings`.
+   * @param senders The source of the calling turn's token.
+   * @param conversations The chats, to name the chat in the ask.
+   * @param teammates The teammates, to name the teammate in the ask.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+
+  /**
+   * Sets the given `model`, `effort` and `speed` of `teammate_id`, or the caller's own without it, replacing what was set for it in the chat
+   * before, or clears them with `clear`; another teammate's only after the person allows it, in an ask that names the teammate, the chat and the values.
+   * @param call The call.
+   * @returns The changed member, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank argument, for values with `clear` or neither, without a running turn, for the chat's
+   * default teammate, or for a teammate that isn't in the chat; the person's refusal; and the method's failure, such as a value the provider doesn't
+   * offer, as `MethodFailures.ofRefusable` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

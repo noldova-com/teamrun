@@ -336,6 +336,7 @@ export class Resources {
   public static readonly organizationPlaceTool: string = "teamrun_organization_place";
   public static readonly messageReportTool: string = "teamrun_message_report";
   public static readonly resetSessionTool: string = "teamrun_reset_session";
+  public static readonly setChatSettingsTool: string = "teamrun_set_chat_settings";
   public static readonly readOrganizationTool: string = "teamrun_read_organization";
   public static readonly createOrganizationTool: string = "teamrun_create_organization";
   public static readonly renameOrganizationTool: string = "teamrun_rename_organization";
@@ -369,6 +370,7 @@ export class Resources {
   public static readonly organizationPlaceTitle: string = "See your place in your organizations";
   public static readonly messageReportTitle: string = "Message a report";
   public static readonly resetSessionTitle: string = "Reset a session";
+  public static readonly setChatSettingsTitle: string = "Set a teammate's model and effort in a chat";
   public static readonly readOrganizationTitle: string = "Read your organizations";
   public static readonly createOrganizationTitle: string = "Create an organization";
   public static readonly renameOrganizationTitle: string = "Rename an organization";
@@ -454,6 +456,8 @@ export class Resources {
   public static readonly roleArgument: string = "role";
   public static readonly modelArgument: string = "model";
   public static readonly effortArgument: string = "effort";
+  public static readonly speedArgument: string = "speed";
+  public static readonly clearArgument: string = "clear";
   public static readonly wakeWhenDoneArgument: string = "wake_when_done";
   public static readonly contextWindowArgument: string = "context_window";
   public static readonly orderArgument: string = "order";
@@ -479,6 +483,19 @@ export class Resources {
   public static readonly resetNoRunningTurn: string = "This call's turn has ended, so it can't reset a session.";
   public static readonly resetDefaultTeammate: string = "The chat's default teammate's session is reset by the person, from the window; "
     + "name a teammate_id of a teammate in this chat.";
+  public static readonly settingsTeammateIdDescription: string = "The id of the teammate in this chat whose model and effort to set; leave it out to set your own.";
+  public static readonly chatModelDescription: string = "The model the teammate uses in this chat; its own model when left out.";
+  public static readonly chatEffortDescription: string = "The effort the teammate uses in this chat; its own effort when left out.";
+  public static readonly chatSpeedDescription: string = "The speed the teammate uses in this chat; its own speed when left out.";
+  public static readonly clearSettingsDescription: string = "True to clear the teammate's model, effort and speed for this chat, so it uses its own again.";
+  public static readonly setChatSettingsDescription: string = "Sets the model, effort or speed a teammate uses in this chat only, or yours, replacing what was set "
+    + "for it in this chat before; clear removes them. A value the teammate's provider doesn't offer is refused with the ones it does. Its next turn uses them, "
+    + "and the chat shows who set what. Setting another teammate's asks the person first.";
+  public static readonly settingsNoRunningTurn: string = "This call's turn has ended, so it can't set a model or effort.";
+  public static readonly settingsDefaultTeammate: string = "The chat's default teammate takes its model and effort from the composer's picker; "
+    + "name a teammate_id of a teammate in this chat.";
+  public static readonly settingsNothingToSet: string = "Name a model, effort or speed to set, or set clear to true.";
+  public static readonly settingsClearWithValues: string = "Either clear the settings or name a model, effort or speed, not both.";
   public static readonly folderChatIdDescription: string = "The id of the chat; leave it out to name teammate_id instead.";
   public static readonly folderReportIdDescription: string = "The id of your direct report, whose Organization chat this changes, instead of chat_id.";
   public static readonly chatFolderDescription: string = "The folder, as a full path.";
@@ -557,6 +574,7 @@ export class Resources {
   public static readonly providerLabel: string = "Provider";
   public static readonly modelLabel: string = "Model";
   public static readonly effortLabel: string = "Effort";
+  public static readonly speedLabel: string = "Speed";
   public static readonly contextWindowLabel: string = "Context window";
   public static readonly organizationLabel: string = "Organization";
   public static readonly unitLabel: string = "Unit";
@@ -730,6 +748,14 @@ export class Resources {
 
   public static formatResetTeammateNotInChat(teammateId: string): string {
     return `Teammate ${teammateId} isn't in this chat.`;
+  }
+
+  public static formatSetChatSettingsRequest(teammate: string, title: string, values: readonly string[]): string {
+    return `Set ${teammate}'s ${values.join(", ")} in the chat "${title}"`;
+  }
+
+  public static formatClearChatSettingsRequest(teammate: string, title: string): string {
+    return `Clear ${teammate}'s model and effort in the chat "${title}"`;
   }
 
   public static formatRemoveTeammateRequest(teammate: string, title: string): string {

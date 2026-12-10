@@ -15,7 +15,7 @@ import "@noldova/context.core";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, type TurnDetail, TurnOutcome, TurnRequest,
-  TurnSteer, TurnTools } from "@noldova/teamrun.core";
+  type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, DetailKind, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings, SharedMcpServerDefinition,
   SharedMcpTransport } from "@noldova/teamrun.protocol";
@@ -413,6 +413,39 @@ export class GrokAdapterTests {
     const second = await turnOf([host.directory.resolve("api")], first);
 
     Assert.areEqual(`${first} ${started}`, `${second} ${host.programs.started.length}`);
+  }
+
+  @TestMethod
+  public async takesAChangedEffortAndModelOnAKeptSessionByLoadingItInANewProcessLaunchedWithThem(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter(host.environment, host.command, host.terminator, host.timings, undefined, undefined, host.timer, null, host.idleTimer);
+    const turnOf = async (resume: string | null, model: string, effort: string | null, listener: RecordingTurnListener): Promise<TurnResult> => {
+      const begun = host.idleTimer.begun;
+      const result = await adapter.runTurn(host.request("methods", resume, model, effort), listener, new AbortController().signal);
+      await Wait.until(() => host.idleTimer.begun > begun, "The session was not kept for the idle limit.");
+      return result;
+    };
+    const opened = new RecordingTurnListener();
+    const effortChanged = new RecordingTurnListener();
+    const modelChanged = new RecordingTurnListener();
+
+    const first = await turnOf(null, "grok-test", "low", opened);
+    const second = await turnOf(first.nativeSessionId, "grok-test", "high", effortChanged);
+    const third = await turnOf(first.nativeSessionId, "grok-other", null, modelChanged);
+    await host.programs.endedAt(2);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed, first.nativeSessionId, first.nativeSessionId]),
+      JSON.stringify([first.outcome, second.outcome, third.outcome, second.nativeSessionId, third.nativeSessionId]));
+    Assert.areEqual(JSON.stringify(host.programs.started.slice(0, 2).map(t => t.processId)), JSON.stringify(host.programs.ended));
+    Assert.areEqual("--model grok-test --reasoning-effort low stdio|--model grok-test --reasoning-effort high stdio|--model grok-other stdio",
+      host.programs.started.map(t => t.arguments.slice(t.arguments.indexOf("--model")).join(" ")).join("|"));
+    const effortOf = (meta: string): string => String((JSON.parse(meta) as { readonly reasoningEffort?: string } | null)?.reasoningEffort ?? null);
+    Assert.areEqual("session/new low|session/load high|session/load null", readFileSync(host.directory.resolve("person", "session-meta.txt"), "utf8").trim()
+      .split("\n").map(t => `${t.slice(0, t.indexOf(" "))} ${effortOf(t.slice(t.indexOf(" ") + 1))}`).join("|"));
+    const sessions = ["session/new", "session/load", "session/resume", "session/set_model"];
+    Assert.areEqual("session/new|session/load|session/load,session/set_model", [opened, effortChanged, modelChanged]
+      .map(t => GrokAdapterTests.echoed(t).readStringArray("methods").filter(u => sessions.includes(u)).join(",")).join("|"));
+    Assert.areEqual("grok-test|grok-test|grok-other", [first, second, third].map(t => t.observed.model).join("|"));
   }
 
   @TestMethod

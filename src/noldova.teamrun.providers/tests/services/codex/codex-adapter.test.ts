@@ -3069,6 +3069,34 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsATurnThatWaitedOnTheThreadWithItsNewModelAndEffortOnlyOnceTheTurnRunningThereWithItsOwnEnds(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels }, host.command, host.timings, undefined,
+      log);
+    const holding = new AbortController();
+    const listener = new RecordingTurnListener();
+    const next = new RecordingTurnListener();
+    try {
+      const threadId = String((await adapter.runTurn(host.createRequest("echo"), new RecordingTurnListener(), new AbortController().signal)).nativeSessionId);
+      const held = adapter.runTurn(host.createRequest("hold", null, threadId, "gpt-astra", "xhigh"), listener, holding.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 1, held);
+      const changed = adapter.runTurn(host.createRequest("collaboration", null, threadId, "gpt-5.6-sol", "high"), next, new AbortController().signal);
+      await Wait.until(() => log.lines.some(t => t.includes(Resources.formatCodexTurnAwaitsThread(threadId))), "The log did not say the changed turn awaits the thread.");
+      const during = next.starts.length;
+      holding.abort();
+      const ended = await held;
+      const result = await changed;
+
+      Assert.areEqual(0, during);
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, threadId, TurnOutcome.Completed, threadId]),
+        JSON.stringify([ended.outcome, ended.nativeSessionId, result.outcome, result.nativeSessionId]));
+      Assert.areEqual(JSON.stringify({ model: "gpt-5.6-sol", effort: "high" }), JSON.stringify(JsonReader.parse(next.texts.join("")).toJson()["turnSettings"]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async sendsNoTurnForATurnStoppedWhileItOpensItsThread(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESUME: "fails" });
