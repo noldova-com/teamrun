@@ -8,6 +8,7 @@
 
 import type { Server } from "node:http";
 
+import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
 import type { ICliCommandHandler, ICliPartContext, ICliSecrets } from "@noldova/desktop.cli";
 import type { NotificationPost } from "@noldova/desktop.protocol";
@@ -1699,6 +1700,13 @@ export declare class Resources {
   public static formatRemoveTeammateFromOrganizationRequest(name: string, organization: string): string;
 
   /**
+   * The failure of a question about a change whose method shows no change to ask about.
+   * @param method The method's qualified name.
+   * @returns The failure.
+   */
+  public static formatNoChangeView(method: string): string;
+
+  /**
    * The refusal of a tool's request for a method the runtime part doesn't register.
    * @param method The method's qualified name.
    * @returns The refusal.
@@ -3169,6 +3177,85 @@ export declare class ModuleDatabaseProvider extends SqlProvider {
 }
 
 /**
+ * A served tool call in flight: its tool and input.
+ */
+export declare class ServedCall {
+  /**
+   * The tool's name.
+   */
+  public readonly tool: string;
+  /**
+   * The call's input.
+   */
+  public readonly input: JsonObject;
+
+  /**
+   * Initializes the call.
+   * @param tool The tool's name.
+   * @param input The call's input.
+   */
+  public constructor(tool: string, input: JsonObject);
+}
+
+/**
+ * A shared MCP server's saved sign-in, as kept in the module's secrets: where the sign-in returns, the server's metadata and scope, the
+ * registered client, its tokens and when the access token expires.
+ */
+export declare class SharedMcpSavedSignIn {
+  /**
+   * The address the sign-in returns to.
+   */
+  public readonly redirectUrl: string;
+  /**
+   * The server's protected resource metadata address, or `null` when it named none.
+   */
+  public readonly resourceMetadataUrl: string | null;
+  /**
+   * The scope asked for, or `null` when the server named none.
+   */
+  public readonly scope: string | null;
+  /**
+   * The client registered with the server's authorization server.
+   */
+  public readonly client: OAuthClientInformationFull;
+  /**
+   * The tokens the sign-in gave.
+   */
+  public readonly tokens: OAuthTokens;
+  /**
+   * When the access token expires, as an ISO time, or `null` when the server didn't say.
+   */
+  public readonly expiresAt: string | null;
+
+  /**
+   * Initializes the saved sign-in.
+   * @param redirectUrl The address the sign-in returns to.
+   * @param resourceMetadataUrl The server's protected resource metadata address, or `null`.
+   * @param scope The scope asked for, or `null`.
+   * @param client The registered client.
+   * @param tokens The tokens.
+   * @param expiresAt When the access token expires, or `null`.
+   */
+  public constructor(redirectUrl: string, resourceMetadataUrl: string | null, scope: string | null, client: OAuthClientInformationFull, tokens: OAuthTokens,
+    expiresAt: string | null);
+
+  /**
+   * Reads a saved sign-in from the text `toText` wrote.
+   * @param text The text.
+   * @returns The saved sign-in.
+   * @throws JsonException when the text isn't JSON, a field is missing or of another type, or the redirect address is blank.
+   * @throws ZodError when the client or the tokens don't match the OAuth schemas.
+   */
+  public static parse(text: string): SharedMcpSavedSignIn;
+
+  /**
+   * Writes the saved sign-in as JSON text.
+   * @returns The text.
+   */
+  public toText(): string;
+}
+
+/**
  * The served tool calls in flight across a part's turn sessions, by the id each call passes to the registry as its `callId`, so a
  * permission request can name the call that asked it.
  */
@@ -3192,7 +3279,7 @@ export declare class ServedCalls {
    * @param id The call's id, or `null`.
    * @returns The call's tool and input, or `null` for no id or one that isn't open.
    */
-  public find(id: string | null): { readonly tool: string; readonly input: JsonObject } | null;
+  public find(id: string | null): ServedCall | null;
 }
 
 /**

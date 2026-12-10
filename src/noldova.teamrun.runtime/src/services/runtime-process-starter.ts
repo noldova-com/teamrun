@@ -49,7 +49,7 @@ export class RuntimeProcessStarter implements IProcessStarter {
     started.attach(owned.processId, owned.input, owned.output, owned.errors, async () => {
       await owned.stopAsync();
     });
-    void owned.exited.then(exit => started.end(exit.code, exit.signal as NodeJS.Signals | null));
+    void owned.exited.then(exit => started.end(exit.code, exit.signal));
   }
 
   private static refuse(started: StartedProcess, error: Error): void {
