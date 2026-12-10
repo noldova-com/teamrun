@@ -728,6 +728,52 @@ describe("OrganizationViewComponent", () => {
     });
   });
 
+  it.each([false, true])("draws a lead's message to each of its several reports from the lead's card down to that report, and a report's message to another " +
+    "from its sender, with a unit under the lead: %s", async withUnit => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    const chats = ["bob", "offline", "reviewer"].map(t => new Conversation(`org-${t}`, null, t, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null,
+      false, [], false, false, null, new OrganizationChat("my-organization", t)));
+    await create(t => t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? chats.map(v => v.toJson()) : []));
+    await Wait.until(() => expect(ChatStoreService.of(context).conversation("org-reviewer")).not.toBeNull());
+    const units = withUnit ? [new Department("ops", "Ops", "department", OrganizationParent.teammate("alice"), null, 0, "c", "u")] : [];
+    context.emit(EventName.OrganizationChanged, SampleData.organizationOf(units, [new TeammatePlacement("alice", OrganizationParent.person, 0),
+      new TeammatePlacement("bob", OrganizationParent.teammate("alice"), 0), new TeammatePlacement("offline", OrganizationParent.teammate("alice"), 1),
+      new TeammatePlacement("reviewer", OrganizationParent.teammate("alice"), 2)]).toJson());
+    await Wait.until(() => expect(all("nol-teamrun-organization-card").length).toBe(4));
+    const round = (value: number): number => Math.round(value * 100) / 100;
+    const reports = ["bob", "offline", "reviewer"];
+    for (const report of reports)
+      context.emit(EventName.MessageSending, new MessageSendingPayload(`to-${report}`, "c7", "alice", `org-${report}`).toJson());
+    context.emit(EventName.MessageSending, new MessageSendingPayload("between", "c8", "bob", "org-reviewer").toJson());
+
+    await Wait.until(() => {
+      const tree = one(".tree");
+      const area = tree.getBoundingClientRect();
+      const scale = area.width / FlowFrame.layoutWidthOf(tree);
+      const local = (key: string): DOMRect => {
+        const box = one(`[data-flow-node=${key}]`).getBoundingClientRect();
+        return new DOMRect((box.left - area.left) / scale, (box.top - area.top) / scale, box.width / scale, box.height / scale);
+      };
+      const paths = all(".nol-teamrun-flow-overlay path").map(t => (t.getAttribute("d") ?? "").split(/[ML]/u).map(u => u.trim()).filter(u => !String.isNullOrEmpty(u))
+        .map(u => u.split(" ").map(Number)));
+      const lead = local("alice");
+      const fromLead = paths.slice(0, 3).map((t, i) => {
+        const report = local(reports[i] ?? "");
+        const start = t.at(0) ?? [];
+        const end = t.at(-1) ?? [];
+        return [(start[0] ?? 0) >= lead.left && (start[0] ?? 0) <= lead.right, t.every(u => (u[1] ?? 0) >= round(lead.bottom)),
+          end.join(" ") === `${round(report.left + report.width / 2)} ${round(report.top)}`];
+      });
+      const bob = local("bob");
+      const reviewer = local("reviewer");
+      const between = paths[3] ?? [];
+
+      expect([paths.length, fromLead, (between.at(0) ?? []).join(" "), (between.at(-1) ?? []).join(" "), between.every(t => (t[1] ?? 0) >= round(lead.bottom))])
+        .toEqual([4, [[true, true, true], [true, true, true], [true, true, true]], `${round(bob.left + bob.width / 2)} ${round(bob.top)}`,
+          `${round(reviewer.left + reviewer.width / 2)} ${round(reviewer.top)}`, true]);
+    });
+  });
+
   it("draws no message in the Tree while its setting is off or motion is reduced", async () => {
     const drawn = async (id: string): Promise<string[]> => {
       await flow(asked, answer(id, asked, "alice", MessageStatus.Pending));

@@ -1117,11 +1117,12 @@ export class Resources {
     `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
-  private static readonly planReplyPredicate: string = Resources.formatHasPlan("m")
-    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')",
+  private static readonly planReplyPredicate: string = `(CASE WHEN ${Resources.formatHasPlan("m")}`
+    + ` THEN NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')",
       "json_extract(m.json, '$.provenance.providerId')")}))`
     + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
-    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`;
+    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`
+    + " ELSE 0 END)";
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
