@@ -161,6 +161,16 @@ export class TeamRunApiTests {
       JSON.stringify([of("teamrun.outsideSessions"), of("teamrun.outsidePort")]));
   }
 
+  @TestMethod
+  public namesEveryKeyInItsSettingsTextsWithAKeyTokenSoEachPlatformShowsOnlyItsOwnForm(): void {
+    const texts = TeamRunApiTests.textsOf(TeamRunApiTests.read("settings.json"));
+    const untokened = texts.filter(t => /\b(?:Ctrl|Cmd|Alt|Option|Shift)\+/u.test(t.replaceAll(/\{key:[^{}]*\}/gu, "")));
+
+    Assert.areEqual("", untokened.join(" | "));
+    Assert.areEqual("", texts.filter(t => t.includes("macOS")).join(" | "));
+    Assert.areEqual("{key:Mod+Enter}", texts.find(t => t.startsWith("{key:")));
+  }
+
   private static declarationTexts(): readonly string[] {
     return ["module.json", "settings.json", "menus.json", "cli.json"].flatMap(t => TeamRunApiTests.textsOf(TeamRunApiTests.read(t)));
   }
