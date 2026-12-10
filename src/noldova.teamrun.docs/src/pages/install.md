@@ -77,4 +77,18 @@ Before installing an update, TeamRun checks the file's size and SHA-512 hash, an
 On Windows it also checks that the update is signed by TeamRun's publisher, and on Linux that the AppImage or `.deb` is signed with TeamRun's own key.
 A copy installed from the `.deb` asks for an administrator's password to install each update.
 
+### Quitting or updating while work runs
+
+Quitting TeamRun, or choosing **Restart to update**, asks first while work still runs outside a reply.
+The question lists that work, naming each task, sub-agent and wake by its teammate:
+
+- a background task or a sub-agent;
+- a wake still waiting for a command, a sub-agent, another chat's replies or its chat's folder;
+- a command running in a terminal;
+- a checkpoint being saved, restored or deleted, or a checkpoint store's housekeeping, such as "Saving a checkpoint of site.";
+- a Git write still running, such as "Git: Rebasing in site".
+
+**Stop** ends that work first; a checkpoint being saved is cancelled and leaves no checkpoint.
+**Wait** waits for it to end.
+
 What an update check sends is on [Privacy and network](privacy.md).
