@@ -24,6 +24,7 @@ export class Resources {
   public static readonly opencodeProfileSegments: readonly string[] = ["profiles", "opencode", "default"];
   public static readonly cursorProfileSegments: readonly string[] = ["profiles", "cursor", "default"];
   public static readonly copilotWorkSegments: readonly string[] = ["providers", "copilot", "work"];
+  public static readonly providerLaunchSegments: readonly string[] = ["providers", "launch"];
   public static readonly antigravityProfileSegments: readonly string[] = ["profiles", "antigravity", "default"];
   public static readonly antigravityInstallSegments: readonly string[] = ["providers", "antigravity"];
   public static readonly antigravityUnpackTimeout: number = 600_000;

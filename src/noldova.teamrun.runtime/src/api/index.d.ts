@@ -1347,6 +1347,7 @@ export declare class Resources {
   public static readonly opencodeProfileSegments: readonly string[];
   public static readonly cursorProfileSegments: readonly string[];
   public static readonly copilotWorkSegments: readonly string[];
+  public static readonly providerLaunchSegments: readonly string[];
   public static readonly antigravityProfileSegments: readonly string[];
   public static readonly antigravityInstallSegments: readonly string[];
   public static readonly antigravityUnpackTimeout: number;

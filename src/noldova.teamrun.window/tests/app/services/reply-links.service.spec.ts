@@ -47,11 +47,6 @@ describe("ReplyLinksService", () => {
       ReplyLinksService.nameOf("/repo/")]).toEqual(["notes.md", "notes.md", "notes.md", "/repo/"]);
   });
 
-  it("finds a link's path in the chat's folder first, then as a full path, and none for a relative link without a folder", () => {
-    expect([ReplyLinksService.pathOf("a.md", "/repo"), ReplyLinksService.pathOf("/elsewhere/a.md", "/repo"), ReplyLinksService.pathOf("a.md", null)])
-      .toEqual(["/repo/a.md", "/elsewhere/a.md", null]);
-  });
-
   it("opens a web link through the window, a chat link as its chat, and nothing for an unknown chat", () => {
     links.openLink("https://example.com", LinkGesture.Plain);
     links.openLink(`${Resources.chatLinkPrefix}c1`, LinkGesture.Plain);

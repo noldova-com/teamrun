@@ -50,9 +50,9 @@ export class GrokTestHost implements AsyncDisposable {
 
   public createAdapter(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand | null = this.command, terminator: ProcessTerminator = this.terminator,
     timings: ProviderTimings = this.timings, starter: IProcessStarter = new NodeProcessStarter(terminator), processTree: IProcessTree = new SettledProcessTree(), timer: ITimer = this.timer,
-    log: ILog | null = null, idleTimer: ITimer = this.elapsedIdleTimer): GrokAdapter {
+    log: ILog | null = null, idleTimer: ITimer = this.elapsedIdleTimer, launchDirectory: string = this.directory.path): GrokAdapter {
     const adapter = new GrokAdapter(command, environment, this.directory.resolve("profile"), this.info, this.programs.wrap(starter), timings, timer, processTree, undefined, log, null,
-      idleTimer);
+      idleTimer, launchDirectory);
     this.adapters.push(adapter);
     return adapter;
   }

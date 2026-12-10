@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import { ProfileSearch, type SharedMcpRefusal } from "@noldova/teamrun.core";
@@ -36,6 +39,7 @@ import { OpencodeMcpServers } from "./opencode-mcp-servers.js";
 export class OpencodeAgent implements IAcpAgent {
   private readonly commands: CommandSource;
   private readonly data: OpencodeDataFolder;
+  private readonly launchDirectory: string;
   private approvedTools: readonly string[] = [];
 
   public readonly descriptor: ProviderKind;
@@ -80,7 +84,8 @@ export class OpencodeAgent implements IAcpAgent {
   public readonly launchMode: string = Resources.opencodeAllowAllMode;
 
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string,
-    locate: () => ProcessCommand | null = CommandSource.none, data: OpencodeDataFolder = new OpencodeDataFolder(environment, formerProfileDirectory)) {
+    locate: () => ProcessCommand | null = CommandSource.none, data: OpencodeDataFolder = new OpencodeDataFolder(environment, formerProfileDirectory),
+    launchDirectory: string = join(tmpdir(), Resources.providerLaunchFolderName)) {
     this.descriptor = new ProviderKind(Resources.opencodeKindId, Resources.opencodeDisplayName, true, false, null,
       new ProviderProfile(Resources.xdgDataVariable, Resources.opencodeSignInCommand, data.directory, null, {}, {}, [data.directory, formerProfileDirectory]),
       false, Resources.opencodeSignOutCommand, true, null, false, Resources.opencodeOwnMcpServersNote,
@@ -90,14 +95,16 @@ export class OpencodeAgent implements IAcpAgent {
     this.commands = new CommandSource(command, locate);
     this.baseEnvironment = environment;
     this.data = data;
-    this.levels = new OpencodeLevelReader((provider, environment) => this.launchWith(Resources.opencodeLevelArguments, provider, null, environment, false));
+    this.launchDirectory = launchDirectory;
+    this.levels = new OpencodeLevelReader((provider, environment) => this.launchWith(Resources.opencodeLevelArguments, provider, null, environment, false,
+      null));
   }
 
-  public launch(provider: Provider | null, requested: RequestedSettings | null, _workingDirectory: string | null = null, approvedTools: readonly string[] | null = null,
-    environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false): AcpLaunch {
+  public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null = null,
+    approvedTools: readonly string[] | null = null, environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false): AcpLaunch {
     if (!Object.isNull(approvedTools))
       this.approvedTools = [...approvedTools];
-    return this.launchWith(Resources.opencodeArguments, provider, requested, environment, chatTurn);
+    return this.launchWith(Resources.opencodeArguments, provider, requested, environment, chatTurn, workingDirectory);
   }
 
   public currentCommand(): ProcessCommand | null {
@@ -153,12 +160,12 @@ export class OpencodeAgent implements IAcpAgent {
   }
 
   private launchWith(args: readonly string[], provider: Provider | null, requested: RequestedSettings | null, environment: NodeJS.ProcessEnv,
-    chatTurn: boolean): AcpLaunch {
+    chatTurn: boolean, workingDirectory: string | null): AcpLaunch {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.opencodeNotFound);
     const folder = this.data.of(provider, environment);
-    const directory = UsualFolder.home(environment);
+    const directory = UsualFolder.startFolder(workingDirectory, this.launchDirectory);
     return new AcpLaunch(command.withArguments(...args),
       OpencodeEnvironment.build(environment, folder, this.data.isAdded(provider), requested?.mode ?? null, this.approvedTools,
         chatTurn && provider?.ownMcpServers === true, chatTurn ? null : OpencodeMcpServers.names(environment, directory)), directory);
