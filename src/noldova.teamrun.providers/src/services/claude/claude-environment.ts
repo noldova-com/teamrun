@@ -32,8 +32,8 @@ export class ClaudeEnvironment {
     return environment;
   }
 
-  public static serverOf(address: string, model: string | null, window: number | null, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
-    const models = Object.isNull(model) ? [] : Resources.claudeServerModelVariables.map(t => [t, model]);
+  public static serverOf(address: string, model: string, window: number | null, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
+    const models = Resources.claudeServerModelVariables.map(t => [t, model]);
     const windows = Object.isNull(window) ? [] : [[Resources.claudeMaxContextTokensVariable, String(window)]];
     const cleared = [...Resources.claudeServerClearedVariables.map(t => [t, String.empty]), [Resources.claudeHostManagedVariable, Resources.enabledValue]];
     const host = new URL(address).hostname;

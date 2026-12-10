@@ -403,6 +403,27 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async failsAModelServersRefusalAtOnceNamingTheServerEvenWhenTheProviderHasAKey(): Promise<void> {
+    const retriedListener = new RecordingTurnListener();
+    const retried = new ClaudeTurn(retriedListener, null, new DeltaStream(retriedListener, 1), null, undefined, undefined, undefined, undefined, null,
+      null, Resources.claudeDisplayName, new TerminalSecrets(), null, "http://127.0.0.1:11434");
+    const retriedQuery = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.retry("s-1", 1, 401, "authentication_failed"),
+      SdkMessages.failure("s-1", "error_during_execution", [])]);
+    const answeredListener = new RecordingTurnListener();
+    const answered = new ClaudeTurn(answeredListener, null, new DeltaStream(answeredListener, 1), null, undefined, undefined, undefined, undefined, null,
+      null, Resources.claudeDisplayName, new TerminalSecrets(), "Work key", "http://127.0.0.1:11434");
+
+    await TurnFeed.consume(retried, retriedQuery);
+    await TurnFeed.consume(answered, new FakeClaudeQuery([SdkMessages.refused("00000000-0000-0000-0000-000000000001", "Invalid API key"),
+      SdkMessages.erroredSuccess("s-2", "Invalid API key")]));
+
+    const refused = Resources.formatClaudeServerRefused("http://127.0.0.1:11434");
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Failed, refused, 1], [TurnOutcome.Failed, refused]]),
+      JSON.stringify([[retried.outcome, retried.toResult().error, retriedQuery.interruptCount], [answered.outcome, answered.toResult().error]]));
+    Assert.areEqual(0, retriedListener.retries.length);
+  }
+
+  @TestMethod
   public async showsAnUnauthorizedRetryAsARetryWithASubscriptionSignInSinceClaudeCodeMayBeRefreshingItsToken(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));

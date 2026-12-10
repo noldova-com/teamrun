@@ -8258,6 +8258,11 @@ export declare class Resources {
    */
   public static formatClaudeKeyRefused(label: string): string;
   /**
+   * The turn error when the model server a provider runs on refuses Claude Code's request, naming the server rather than the provider's key or
+   * sign-in, which a model server's turn never sends.
+   */
+  public static formatClaudeServerRefused(address: string): string;
+  /**
    * Why Claude Code is retrying, such as `HTTP 429: rate limit`, `HTTP 529: overloaded` or `No response`.
    */
   public static formatClaudeRetryReason(status: number | null, error: string): string;
@@ -9762,10 +9767,12 @@ export declare class ClaudeTurn {
    * naming the key's label, never its value, and stops Claude Code's retries. Any other retry Claude Code reports goes to the listener's
    * `onRetrying` with its attempt, its maximum and why, and `null` once the turn goes on or ends. A result that succeeded but says it is an
    * error fails the turn with its text.
+   * @param server The address of the model server the turn runs on, or `null`, the default, for Anthropic's own service. A refusal on a model
+   * server fails the turn at once naming the server instead of a key or a sign-in, which a model server's turn never sends.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null);
+    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null);
 
   /**
    * Where the turn reports.

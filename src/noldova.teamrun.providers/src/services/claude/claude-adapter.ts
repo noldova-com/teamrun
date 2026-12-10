@@ -50,6 +50,7 @@ import { ReadOnlyMcpTools } from "../mcp/read-only-mcp-tools.js";
 import { ServedToolNames } from "../mcp/served-tool-names.js";
 import type { CommandRunner } from "../process/command-runner.js";
 import { ModelServer } from "../local/model-server.js";
+import type { ServedModel } from "../local/served-model.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
 import { ClaudeKeyCommand } from "./claude-key-command.js";
 import { ClaudeKeyServer } from "./claude-key-server.js";
@@ -343,14 +344,15 @@ export class ClaudeAdapter implements IProviderAdapter {
     const listed = await this.withListedSpeed(asked, signal);
     if (Object.isNull(listed))
       return new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null);
-    let request: TurnRequest;
+    let served: ServedModel | null;
     try {
-      request = await ModelServer.withModelAsync(listed, signal);
+      served = await ModelServer.servedAsync(listed, signal);
     }
     catch (error) {
       return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null)
         : ClaudeAdapter.fail(FailureDescriber.describe(error));
     }
+    const request = Object.isNull(served) ? listed : ModelServer.withServed(listed, served);
 
     const effort = request.requested.effort as EffortLevel | null;
 
@@ -362,14 +364,14 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (request.compacts && Object.isNull(resume))
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, new ObservedSettings(Resources.claudeKindId, null, null, null));
     const prompt = request.compacts ? CoreResources.compactCommand : request.prompt;
-    const turn = await this.runQuery(command, request, resume, prompt, effort, profileDir, listener, signal, shutdowns);
+    const turn = await this.runQuery(command, request, served, resume, prompt, effort, profileDir, listener, signal, shutdowns);
     if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
       return this.remember(request, turn);
 
     if (request.compacts)
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, turn.toResult().observed);
     await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(turn.error!), Resources.resumeNotePayload, null));
-    const fresh = await this.runQuery(command, request, null, request.freshPrompt ?? request.prompt, effort, profileDir, listener, signal, shutdowns);
+    const fresh = await this.runQuery(command, request, served, null, request.freshPrompt ?? request.prompt, effort, profileDir, listener, signal, shutdowns);
     return this.remember(request, fresh);
   }
 
@@ -440,10 +442,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     return { family, version: Object.isUndefined(minor) ? major : `${major}.${minor}` };
   }
 
-  private static serverEnvironmentOf(request: TurnRequest, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
-    const provider = request.provider;
-    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? {} : ClaudeEnvironment.serverOf(provider.serverAddress, request.requested.model,
-      request.requested.contextWindow, environment);
+  private static serverEnvironmentOf(served: ServedModel | null, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
+    return Object.isNull(served) ? {} : ClaudeEnvironment.serverOf(served.address, served.model, served.window, environment);
   }
 
   private static windowsOf(reported: number | null): ProviderContextWindows | null {
@@ -526,9 +526,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     return Object.isNull(profileDir) || ProfileFolderPath.isSame(profileDir, usual) ? null : profileDir;
   }
 
-  private async runQuery(command: ProcessCommand, request: TurnRequest, resume: string | null, text: string, effort: EffortLevel | null,
-    profileDir: string | null, listener: ITurnListener, signal: AbortSignal, shutdowns: number): Promise<ClaudeTurn> {
-    const [chat, settle] = await this.openChat(command, request, resume, effort, profileDir, listener, shutdowns,
+  private async runQuery(command: ProcessCommand, request: TurnRequest, served: ServedModel | null, resume: string | null, text: string,
+    effort: EffortLevel | null, profileDir: string | null, listener: ITurnListener, signal: AbortSignal, shutdowns: number): Promise<ClaudeTurn> {
+    const [chat, settle] = await this.openChat(command, request, served, resume, effort, profileDir, listener, shutdowns,
       await ServedToolNames.listAsync(request.tools, signal));
     let started = false;
     try {
@@ -537,7 +537,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
         this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
-          ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel);
+          ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address);
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
@@ -608,7 +608,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       this.plans.delete(this.plans.keys().next().value!);
   }
 
-  private async openChat(command: ProcessCommand, request: TurnRequest, resume: string | null, effort: EffortLevel | null,
+  private async openChat(command: ProcessCommand, request: TurnRequest, model: ServedModel | null, resume: string | null, effort: EffortLevel | null,
     profileDir: string | null, listener: ITurnListener, shutdowns: number, tools: readonly string[] | null): Promise<readonly [ClaudeChat, ((signal: AbortSignal) => Promise<void>) | null]> {
     const endpoint = request.tools?.endpoint ?? null;
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
@@ -664,7 +664,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),
-      ...ClaudeAdapter.serverEnvironmentOf(request, base) };
+      ...ClaudeAdapter.serverEnvironmentOf(model, base) };
     let query: IClaudeQuery;
     try {
       const trusted = !request.isolated && await this.trustsAsync(request);
@@ -672,7 +672,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       if (shutdowns !== this.shutdowns)
         throw this.stoppedForShutdown();
       grant = Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress) ? await this.keys.issueAsync(request.provider) : null;
-      query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted, memory, grant),
+      query = this.queryFactory.start(chat.input, this.createOptions(command, request, model, resume, effort, chat, environment, trusted, memory, grant),
         this.originOf(request.provider));
     }
     catch (error) {
@@ -902,6 +902,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private createOptions(
     command: ProcessCommand,
     request: TurnRequest,
+    served: ServedModel | null,
     resume: string | null,
     effort: EffortLevel | null,
     chat: ClaudeChat,
@@ -957,7 +958,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null
       : Math.min(chosen, Resources.claudeAutoCompactWindowMaximum);
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
-      ...ClaudeAdapter.serverEnvironmentOf(request, environment) };
+      ...ClaudeAdapter.serverEnvironmentOf(served, environment) };
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
       ...Object.keys(settingsEnvironment).length === 0 ? {} : { env: settingsEnvironment },
       ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...this.keySettingsOf(grant) };

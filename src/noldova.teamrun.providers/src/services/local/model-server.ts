@@ -14,6 +14,7 @@ import type { LocalModel } from "./local-model.js";
 import { LocalModelFacts } from "./local-model-facts.js";
 import { LocalResources } from "./local-resources.js";
 import { LocalSources } from "./local-sources.js";
+import { ServedModel } from "./served-model.js";
 
 export class ModelServer {
   public static async checkAsync(address: string): Promise<SignInCheck> {
@@ -40,17 +41,28 @@ export class ModelServer {
   }
 
   public static async withModelAsync(request: TurnRequest, stop: AbortSignal): Promise<TurnRequest> {
+    const served = await ModelServer.servedAsync(request, stop);
+    return Object.isNull(served) ? request : ModelServer.withServed(request, served);
+  }
+
+  public static async servedAsync(request: TurnRequest, stop: AbortSignal): Promise<ServedModel | null> {
     const provider = request.provider;
+    if (Object.isNull(provider) || Object.isNull(provider.serverAddress))
+      return null;
     const requested = request.requested;
-    if (Object.isNull(provider) || Object.isNull(provider.serverAddress) || (!Object.isNull(requested.model) && !Object.isNull(requested.contextWindow)))
-      return request;
     const signal = AbortSignal.any([stop, AbortSignal.timeout(LocalResources.checkTimeout)]);
     const model = Object.isNull(requested.model) ? (await LocalSources.listIdsAsync(provider.serverAddress, signal))[0] : requested.model;
     if (Object.isUndefined(model))
       throw new Error(LocalResources.formatServerEmpty(provider.serverAddress));
     const window = Object.isNull(requested.contextWindow)
       ? (await LocalModelFacts.readAsync(provider.serverAddress, model, signal)).contextLength : requested.contextWindow;
-    return request.withRequested(new RequestedSettings(requested.kind, model, requested.effort, requested.speed, requested.mode, requested.planFirst, window));
+    return new ServedModel(provider.serverAddress, model, window);
+  }
+
+  public static withServed(request: TurnRequest, served: ServedModel): TurnRequest {
+    const requested = request.requested;
+    return request.withRequested(new RequestedSettings(requested.kind, served.model, requested.effort, requested.speed, requested.mode, requested.planFirst,
+      served.window));
   }
 
   private static windowsOf(model: LocalModel): ProviderContextWindows {

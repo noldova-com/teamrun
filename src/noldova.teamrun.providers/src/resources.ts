@@ -3620,6 +3620,10 @@ export class Resources {
     return `Anthropic refused the API key ${label}. Check the key in Settings, API keys.`;
   }
 
+  public static formatClaudeServerRefused(address: string): string {
+    return `The model server at ${address} refused Claude Code's request. TeamRun sends a model server no key, so choose a server that needs none.`;
+  }
+
   public static formatClaudeRetryReason(status: number | null, error: string): string {
     const words = error === Resources.unknownAssistantError ? null : error.replaceAll("_", " ");
     const cause = Object.isNull(status) ? "No response" : `HTTP ${status}`;
