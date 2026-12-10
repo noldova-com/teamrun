@@ -8,8 +8,9 @@
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
-import { ApprovalKind, DetailKind, RequestedSettings } from "@noldova/teamrun.protocol";
+import type { JsonObject } from "@noldova/context.json";
+import { TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
+import { ApprovalKind, DetailKind, type IMcpToolHost, RequestedSettings } from "@noldova/teamrun.protocol";
 import { LocalAdapter } from "@noldova/teamrun.providers";
 
 import { LocalChatServer, type LocalChatServerAnswer } from "../../fixtures/local-chat-server.fixture.js";
@@ -109,6 +110,49 @@ export class LocalAdapterTests {
     Assert.areEqual(JSON.stringify(["user First question.", "assistant First answer.", "user Second question."]),
       JSON.stringify(turn.server.messages(1).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
+
+  @TestMethod
+  public async asksBeforeATeamRunToolThatChangesThingsButNotBeforeAReadOnlyOrApprovedOneAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({
+      calls: [{ name: "teamrun_read", arguments: {} }, { name: "teamrun_send", arguments: { text: "hi" } }, { name: "teamrun_rename", arguments: {} }]
+    });
+    const host = new LocalToolHost();
+    turn.listener.decisions.push("allow");
+
+    await turn.runAsync("ask", "Go.", null, new TurnTools(host, ["teamrun_rename"]));
+
+    Assert.areEqual(JSON.stringify([[ApprovalKind.Tool, "teamrun_send"]]), JSON.stringify(turn.listener.asks.map(t => [t.kind, t.nativeKind])));
+    Assert.areEqual("teamrun_read,teamrun_send,teamrun_rename", host.calls.join(","));
+    Assert.areEqual("teamrun_send ran", turn.server.messages(1).find(t => t["tool_call_id"] === "call-1-1")?.["content"]);
+  }
+
+  @TestMethod
+  public async offersOnlyTheReadOnlyTeamRunToolsInReadOnlyAndCallsNoOtherAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "teamrun_send", arguments: { text: "hi" } }] });
+    const host = new LocalToolHost();
+
+    await turn.runAsync("read-only", "Go.", null, new TurnTools(host, []));
+
+    Assert.areEqual(JSON.stringify(["list_files", "read_file", "teamrun_read"]), JSON.stringify(turn.server.toolNames(0)));
+    Assert.areEqual(0, host.calls.length);
+    Assert.areEqual("There's no tool teamrun_send.", turn.server.messages(1).at(-1)?.["content"]);
+  }
+}
+
+class LocalToolHost implements IMcpToolHost {
+  public readonly calls: string[] = [];
+
+  public listToolsAsync(_signal: AbortSignal): Promise<readonly JsonObject[]> {
+    return Promise.resolve([
+      { name: "teamrun_read", description: "Reads.", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+      { name: "teamrun_send", description: "Sends.", inputSchema: { type: "object" } },
+      { name: "teamrun_rename", description: "Renames.", inputSchema: { type: "object" } }]);
+  }
+
+  public callToolAsync(name: string, _input: JsonObject, _signal: AbortSignal): Promise<JsonObject> {
+    this.calls.push(name);
+    return Promise.resolve({ content: [{ type: "text", text: `${name} ran` }], isError: false });
+  }
 }
 
 class LocalTurn implements AsyncDisposable {
@@ -129,8 +173,8 @@ class LocalTurn implements AsyncDisposable {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers));
   }
 
-  public runAsync(mode: string | null, prompt: string = "Go.", resume: string | null = null): Promise<TurnResult> {
-    const request = new TurnRequest(null, this.directory.path, prompt, new RequestedSettings("local", null, null, null, mode), resume);
+  public runAsync(mode: string | null, prompt: string = "Go.", resume: string | null = null, tools: TurnTools | null = null): Promise<TurnResult> {
+    const request = new TurnRequest(null, this.directory.path, prompt, new RequestedSettings("local", null, null, null, mode), resume, [], null, null, {}, false, tools);
     return this.adapter.runTurn(request, this.listener, new AbortController().signal);
   }
 
