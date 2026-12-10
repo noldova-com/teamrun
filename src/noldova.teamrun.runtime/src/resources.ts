@@ -473,8 +473,10 @@ export class Resources {
   public static readonly resetTeammateIdDescription: string = "The id of the teammate in this chat whose session to reset; leave it out to reset your own.";
   public static readonly resetSessionDescription: string = "Resets a teammate's session in this chat, or yours: its next turn starts a new session that carries "
     + "nothing from before, neither the chat's messages nor a summary, and the chat shows a divider there. Use it between unrelated tasks; resetting "
-    + "another teammate asks the person first.";
+    + "another teammate asks the person first. The chat's default teammate's session is reset only by the person, from the window.";
   public static readonly resetNoRunningTurn: string = "This call's turn has ended, so it can't reset a session.";
+  public static readonly resetDefaultTeammate: string = "The chat's default teammate's session is reset by the person, from the window; "
+    + "name a teammate_id of a teammate in this chat.";
   public static readonly folderChatIdDescription: string = "The id of the chat; leave it out to name teammate_id instead.";
   public static readonly folderReportIdDescription: string = "The id of your direct report, whose Organization chat this changes, instead of chat_id.";
   public static readonly chatFolderDescription: string = "The folder, as a full path.";

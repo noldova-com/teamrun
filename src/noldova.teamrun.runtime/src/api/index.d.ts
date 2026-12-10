@@ -846,6 +846,8 @@ export declare class Resources {
   public static readonly resetTeammateIdDescription: string;
   /** The refusal of `teamrun_reset_session` when its turn has ended. */
   public static readonly resetNoRunningTurn: string;
+  /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
+  public static readonly resetDefaultTeammate: string;
   /** A tool's description, which the teammate reads. */
   public static readonly renameChatDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -2271,8 +2273,8 @@ export declare class SessionResetTool implements IToolHandler {
    * teammate and the chat.
    * @param call The call.
    * @returns The divider the reset posted, marked with the tool's origin.
-   * @throws ToolFailureException `Refused` without a running turn, for a blank `teammate_id`, or for a teammate that isn't in the chat; the
-   * person's refusal; and the method's failure as `MethodFailures.ofRefusable` gives it.
+   * @throws ToolFailureException `Refused` without a running turn, for a blank `teammate_id`, for the chat's default teammate, or for a teammate that
+   * isn't in the chat; the person's refusal; and the method's failure as `MethodFailures.ofRefusable` gives it.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

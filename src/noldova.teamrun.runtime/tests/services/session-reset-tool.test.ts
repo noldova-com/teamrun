@@ -47,13 +47,15 @@ export class SessionResetToolTests {
   }
 
   @TestMethod
-  public async resetsTheDefaultTeammatesOwnSessionWithoutAsking(): Promise<void> {
+  public async refusesTheDefaultTeammatesOwnResetSinceThePersonResetsItFromTheWindow(): Promise<void> {
     const handler = RecordingMethod.answering({ id: "m9" });
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
 
-    await SessionResetToolTests.toolOf(handler).handleAsync(SessionResetToolTests.callOf("c5/default", {}, permissions));
+    const thrown = await Assert.throwsAsync(() => SessionResetToolTests.toolOf(handler).handleAsync(SessionResetToolTests.callOf("c5/default", {}, permissions)),
+      ToolFailureException);
 
-    Assert.areEqual(JSON.stringify([{ chatId: "c5", teammateId: null, senderToken: "token-1" }]), JSON.stringify(handler.payloads));
+    Assert.isTrue(thrown.failure.message.startsWith("The chat's default teammate's session is reset by the person, from the window"), thrown.failure.message);
+    Assert.areEqual(0, handler.requests.length);
     Assert.areEqual(0, permissions.requests.length);
   }
 

@@ -53,7 +53,9 @@ export class SessionResetTool implements IToolHandler {
     const token = this.senders.senderTokenOf(call.session);
     if (Object.isNull(token))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.resetNoRunningTurn));
-    if (!Object.isNull(target) && target !== scope.teammateId)
+    if (Object.isNull(target))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.resetDefaultTeammate));
+    if (target !== scope.teammateId)
       await this.askAsync(call, scope.chatId, target);
     call.markSending();
     try {

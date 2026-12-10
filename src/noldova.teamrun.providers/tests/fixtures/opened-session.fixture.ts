@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { JsonReader } from "@noldova/context.json";
+
 import type { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
 
 export class OpenedSession {
@@ -13,7 +15,7 @@ export class OpenedSession {
 
   public static of(listener: RecordingTurnListener): string {
     const echoed = listener.texts.find(t => t.startsWith("{\"methods\""));
-    const methods = Object.isUndefined(echoed) ? [] : (JSON.parse(echoed) as { methods: readonly string[] }).methods;
+    const methods = Object.isUndefined(echoed) ? [] : JsonReader.parse(echoed).readStringArray("methods");
     return methods.filter(t => OpenedSession.OPENERS.includes(t)).at(-1) ?? "none";
   }
 }
