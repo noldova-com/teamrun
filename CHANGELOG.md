@@ -9,6 +9,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Organization:** a chat placed under a teammate or a department shows under it in the Organizations tree, newest first, and no longer in Chats, its project or Pinned; it opens from its row there, and its menu has no Pin (#298).
 - **Failed steps stay folded:** a reply's failed step no longer opens by itself; it folds like any other step, with its Failed status on its line, since a step often fails without a problem, such as a search that finds nothing.
   The new Open failed steps setting, under Settings › TeamRun › Chat details and off by default, opens them as before, in the replies already shown too, and a step you opened or folded keeps that state (#746).
 

@@ -3052,6 +3052,20 @@ describe("ProjectsViewComponent", () => {
       expect(names().slice(0, 3)).toEqual([organization.name, "Grok", "Opus 1"]);
     });
 
+    it("leaves Pin and Unpin out of a placed chat's menu and keeps a pinned chat that gets placed out of Pinned", async () => {
+      conversations = [SampleData.conversation, placedChatOf("g1", null, "Grok plan", at, OrganizationParent.teammate("grok"))];
+      await createOrganization(t => t.answer(MethodName.ProjectsLayoutRead, () => ({ [Resources.pinnedChatsField]: ["g1", SampleData.conversation.id] })));
+
+      conversationRow("Grok plan").querySelector<HTMLButtonElement>(".nol-teamrun-row-actions")?.click();
+      await settle();
+      const labels = texts("button[nol-menu-item] .nol-menu-item-label", document);
+
+      expect(pinned()).toEqual([SampleData.conversation.title]);
+      expect(labels).toEqual(expect.arrayContaining([Resources.renameConversationLabel, Resources.deleteConversationLabel]));
+      expect(labels).not.toContain(Resources.pinLabel);
+      expect(labels).not.toContain(Resources.unpinLabel);
+    });
+
     it("folds a department's placed chats with the department", async () => {
       conversations = [SampleData.conversation, placedChatOf("m1", null, "Launch", at, OrganizationParent.department("marketing"))];
       await createOrganization();

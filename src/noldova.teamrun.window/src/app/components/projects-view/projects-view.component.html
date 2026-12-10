@@ -273,8 +273,10 @@ LICENSE file in the root directory of this source tree.
       [nolMenuTriggerFor]="conversationMenu"></button>
     <ng-template #conversationMenu>
       <nol-menu>
-        <button nol-menu-item [icon]="isPinned(conversation.id) ? resources.unpinIcon : resources.pinIcon"
-          [label]="isPinned(conversation.id) ? resources.unpinLabel : resources.pinLabel" (triggered)="layout.togglePin(conversation.id)"></button>
+        @if (conversation.place === null) {
+          <button nol-menu-item [icon]="isPinned(conversation.id) ? resources.unpinIcon : resources.pinIcon"
+            [label]="isPinned(conversation.id) ? resources.unpinLabel : resources.pinLabel" (triggered)="layout.togglePin(conversation.id)"></button>
+        }
         <button nol-menu-item [icon]="resources.editIcon" [label]="resources.renameConversationLabel" (triggered)="rename(conversation, tree)"></button>
         <button nol-menu-item [icon]="resources.moveToProjectIcon"
           [label]="conversation.projectId === null ? resources.moveToProjectLabel : resources.moveToAnotherProjectLabel" [nolMenuTriggerFor]="moveMenu"></button>
