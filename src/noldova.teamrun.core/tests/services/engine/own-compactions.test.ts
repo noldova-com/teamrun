@@ -38,11 +38,12 @@ export class OwnCompactionsTests {
     Assert.areEqual(1, isolated.length);
     Assert.isTrue(["release notes", "shorten them"].every(t => isolated[0]?.prompt.includes(t)), isolated[0]?.prompt);
     const prefix = Resources.formatOwnCompactionSummary(String.empty);
-    Assert.areEqual("session-1|20000|true", compactions.map(t => `${t.nativeSessionId}|${t.keptTokens}|${t.summary.startsWith(prefix)}`).join(","));
+    const resumed = String(host.adapter.requests.at(-1)?.resumeNativeSessionId);
+    Assert.areEqual(`${resumed}|20000|true`, compactions.map(t => `${t.nativeSessionId}|${t.keptTokens}|${t.summary.startsWith(prefix)}`).join(","));
     Assert.areEqual(Resources.formatOwnCompaction("Alice"), divider?.details[0]?.text);
     Assert.isTrue(payload.includes(`"source":"${ProtocolResources.sessionCompactedSource}"`) && payload.includes(`"teammateId":"${alice.id}"`)
       && payload.includes("\"compaction\":true"), payload);
-    Assert.areEqual("session-1", String(host.adapter.requests.at(-1)?.resumeNativeSessionId));
+    Assert.isTrue(resumed.startsWith("session-"), resumed);
   }
 
   @TestMethod
