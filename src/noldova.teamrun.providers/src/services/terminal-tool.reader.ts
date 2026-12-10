@@ -26,8 +26,7 @@ export class TerminalToolReader {
     const args = TerminalToolReader.objectOf(input);
     const report = result?.report ?? null;
     const command = TerminalToolReader.commandOf(tool, args);
-    const title = TerminalToolReader.stringOf(report?.[Resources.terminalTitleKey]);
-    const terminalTitle = String.isNullOrWhitespace(title) ? null : title;
+    const terminalTitle = TerminalToolReader.nameOf(report);
     const exitCode = report?.[Resources.terminalExitCodeKey];
     const reported = TerminalToolReader.stringOf(report?.[Resources.terminalStatusKey]);
     const output = Object.isNull(report) ? result?.text ?? String.empty : TerminalToolReader.stringOf(report[Resources.terminalOutputKey]) ?? String.empty;
@@ -48,6 +47,17 @@ export class TerminalToolReader {
       return TerminalToolReader.stringOf(args?.[Resources.terminalCommandKey]) ?? tool;
     const keys = TerminalToolReader.stringOf(args?.[Resources.terminalKeysKey]);
     return Object.isNull(keys) ? tool : JSON.stringify(keys).slice(1, -1);
+  }
+
+  private static nameOf(report: JsonObject | null): string | null {
+    if (Object.isNull(report))
+      return null;
+    for (const key of [Resources.terminalNameKey, Resources.terminalShellNameKey]) {
+      const name = TerminalToolReader.stringOf(report[key]);
+      if (!Object.isNull(name) && !String.isNullOrWhitespace(name))
+        return name;
+    }
+    return null;
   }
 
   private static dialectOf(shell: JsonValue | undefined): ShellDialect | null {
