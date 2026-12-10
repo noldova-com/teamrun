@@ -16,6 +16,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { RecordingEventListener } from "../../fixtures/recording-event-listener.fixture.js";
+import { RecordedTasksService } from "../../fixtures/recorded-tasks-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 
 @TestClass
@@ -33,12 +34,12 @@ export class BackgroundTasksServiceTests {
     Assert.areEqual(JSON.stringify([started?.id]), JSON.stringify(tasks.map(t => t.id)));
     Assert.isNull(again);
     Assert.isNull(forgotten);
-    Assert.areEqual("npm run dev", tasks[0]!.command);
-    Assert.areEqual("msg-1", tasks[0]!.messageId);
-    Assert.areEqual("codex", tasks[0]!.kind);
-    Assert.areEqual(BackgroundTaskStatus.Running, tasks[0]!.status);
+    Assert.areEqual("npm run dev", BackgroundTasksServiceTests.at(tasks, 0).command);
+    Assert.areEqual("msg-1", BackgroundTasksServiceTests.at(tasks, 0).messageId);
+    Assert.areEqual("codex", BackgroundTasksServiceTests.at(tasks, 0).kind);
+    Assert.areEqual(BackgroundTaskStatus.Running, BackgroundTasksServiceTests.at(tasks, 0).status);
     Assert.areEqual(1, listener.count(EventName.BackgroundTaskUpdated));
-    Assert.areEqual(tasks[0]!.id, BackgroundTask.fromJson(listener.events[0]!.payload).id);
+    Assert.areEqual(BackgroundTasksServiceTests.at(tasks, 0).id, BackgroundTask.fromJson(BackgroundTasksServiceTests.at(listener.events, 0).payload).id);
   }
 
   @TestMethod
@@ -49,8 +50,9 @@ export class BackgroundTasksServiceTests {
 
     await service.closeAsync();
 
-    const tasks = await service.listAsync(new ConversationIdParams("conv-1"));
-    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Running, "serving\n"]), JSON.stringify([tasks[0]!.status, (await service.readAsync(new BackgroundTaskIdParams(tasks[0]!.id))).output]));
+    const task = await BackgroundTasksServiceTests.firstAsync(service);
+    const output = (await service.readAsync(new BackgroundTaskIdParams(task.id))).output;
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Running, "serving\n"]), JSON.stringify([task.status, output]));
   }
 
   @TestMethod
@@ -62,7 +64,7 @@ export class BackgroundTasksServiceTests {
     await service.endAsync("msg-1", new TaskEnd("task-1", BackgroundTaskStatus.Stopped));
 
     Assert.areEqual(JSON.stringify([null, "toolu_1"]), JSON.stringify((await service.listAsync(new ConversationIdParams("conv-1"))).map(t => t.subAgentId)));
-    Assert.areEqual("toolu_1", BackgroundTask.fromJson(listener.events.at(-1)!.payload).subAgentId);
+    Assert.areEqual("toolu_1", BackgroundTask.fromJson(listener.last().payload).subAgentId);
   }
 
   @TestMethod
@@ -78,8 +80,8 @@ export class BackgroundTasksServiceTests {
 
     const outputs = listener.events.filter(t => t.name === EventName.BackgroundTaskOutput).map(t => BackgroundTaskOutputPayload.fromJson(t.payload).text);
     Assert.areEqual(JSON.stringify(["one two\n", "three\n"]), JSON.stringify(outputs));
-    Assert.areEqual(EventName.BackgroundTaskUpdated, listener.events.at(-1)!.name);
-    const ended = BackgroundTask.fromJson(listener.events.at(-1)!.payload);
+    Assert.areEqual(EventName.BackgroundTaskUpdated, listener.last().name);
+    const ended = BackgroundTask.fromJson(listener.last().payload);
     Assert.areEqual(BackgroundTaskStatus.Failed, ended.status);
     Assert.areEqual(1, ended.exitCode);
     Assert.areEqual("one two\nthree\n", ended.output);
@@ -116,7 +118,8 @@ export class BackgroundTasksServiceTests {
     service.write("msg-1", "bash-3", "live");
     await listener.next(EventName.BackgroundTaskOutput);
 
-    const task = (await service.listAsync(new ConversationIdParams("conv-1"))).find(t => t.command === "sleep 5")!;
+    const task = (await service.listAsync(new ConversationIdParams("conv-1"))).find(t => t.command === "sleep 5");
+    Assert.isDefined(task);
     Assert.areEqual(BackgroundTaskStatus.Completed, task.status);
     Assert.isNull(task.exitCode);
     Assert.areEqual(String.empty, task.output);
@@ -150,10 +153,10 @@ export class BackgroundTasksServiceTests {
     const commandsOf = (page: BackgroundTaskPage): string => `${page.tasks.map(t => t.command).join(",")}:${page.hasLater}:${page.count}`;
 
     const first = await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 2));
-    const second = await service.pageAsync(new BackgroundTaskListParams("conv-1", first.tasks.at(-1)!.id, 2));
+    const second = await service.pageAsync(new BackgroundTaskListParams("conv-1", BackgroundTasksServiceTests.at(first.tasks, -1).id, 2));
     const all = await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 3));
     const gone = await service.pageAsync(new BackgroundTaskListParams("conv-1", "gone", 2));
-    const running = await service.pageAsync(new BackgroundTaskListParams("conv-1", (await service.listAsync(new ConversationIdParams("conv-1")))[0]!.id, 2));
+    const running = await service.pageAsync(new BackgroundTaskListParams("conv-1", (await BackgroundTasksServiceTests.firstAsync(service)).id, 2));
 
     Assert.areEqual("Review,run e,run a,run d,run c:true:3", commandsOf(first));
     Assert.areEqual("run b:false:3", commandsOf(second));
@@ -176,7 +179,7 @@ export class BackgroundTasksServiceTests {
     await service.endAsync("msg-1", new TaskEnd("a", BackgroundTaskStatus.Stopped));
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("f", "run f", () => Promise.resolve()));
     await service.endAsync("msg-1", new TaskEnd("f", BackgroundTaskStatus.Completed, 0));
-    const second = await service.pageAsync(new BackgroundTaskListParams("conv-1", first.tasks.at(-1)!.id, 2));
+    const second = await service.pageAsync(new BackgroundTaskListParams("conv-1", BackgroundTasksServiceTests.at(first.tasks, -1).id, 2));
     const fresh = await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 2));
 
     Assert.areEqual("run a,run e,run d:true:4", commandsOf(first));
@@ -198,23 +201,25 @@ export class BackgroundTasksServiceTests {
     let page = await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 500));
     const pages = [page];
     while (page.hasLater) {
-      page = await service.pageAsync(new BackgroundTaskListParams("conv-1", page.tasks.at(-1)!.id, 500));
+      page = await service.pageAsync(new BackgroundTaskListParams("conv-1", BackgroundTasksServiceTests.at(page.tasks, -1).id, 500));
       pages.push(page);
     }
 
     const tasks = pages.flatMap(t => t.tasks);
     const finished = tasks.filter(t => !t.isRunning);
+    const earliest = BackgroundTasksServiceTests.at(finished, 0);
     Assert.isTrue(JSON.stringify((await service.listAsync(new ConversationIdParams("conv-1"))).map(t => t.toJson())).length > frame);
     Assert.isTrue(pages.every(t => JSON.stringify(t.toJson()).length < frame / 2));
-    Assert.areEqual(`4:${count + 1}:${count}:${count}`, [pages.length, new Set(tasks.map(t => t.id)).size, finished.length, pages[0]!.count].join(":"));
+    Assert.areEqual(`4:${count + 1}:${count}:${count}`, [pages.length, new Set(tasks.map(t => t.id)).size, finished.length,
+      BackgroundTasksServiceTests.at(pages, 0).count].join(":"));
     Assert.isTrue(finished.every(t => t.commandCut && t.command.length === Resources.maximumListedCommand && Object.isNull(t.output)));
-    Assert.areEqual(`${count - 1} ${"x".repeat(10_000)}`, (await service.readAsync(new BackgroundTaskIdParams(finished[0]!.id))).command);
+    Assert.areEqual(`${count - 1} ${"x".repeat(10_000)}`, (await service.readAsync(new BackgroundTaskIdParams(earliest.id))).command);
 
     const cleared = await service.clearFinishedAsync(new ConversationIdParams("conv-1"));
 
     Assert.areEqual(count, cleared.count);
     Assert.areEqual("npm run dev:false:0", [(await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 500))).tasks.map(t => t.command).join(","),
-      (await service.pageAsync(new BackgroundTaskListParams("conv-1", finished[0]!.id, 500))).hasLater, (await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 500))).count].join(":"));
+      (await service.pageAsync(new BackgroundTaskListParams("conv-1", earliest.id, 500))).hasLater, (await service.pageAsync(new BackgroundTaskListParams("conv-1", null, 500))).count].join(":"));
   }
 
   @TestMethod
@@ -228,7 +233,7 @@ export class BackgroundTasksServiceTests {
       });
       return Promise.resolve();
     }));
-    const id = (await service.listAsync(new ConversationIdParams("conv-1")))[0]!.id;
+    const id = (await BackgroundTasksServiceTests.firstAsync(service)).id;
 
     const stopped = await service.stop(new BackgroundTaskIdParams(id));
     const again = await service.stop(new BackgroundTaskIdParams(id));
@@ -243,7 +248,7 @@ export class BackgroundTasksServiceTests {
   public async answersWithTheRunningTaskWhenTheProviderReportsNoEndInTime(): Promise<void> {
     const { service } = BackgroundTasksServiceTests.create(0, 20);
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("item-1", "npm run dev", () => Promise.resolve()));
-    const id = (await service.listAsync(new ConversationIdParams("conv-1")))[0]!.id;
+    const id = (await BackgroundTasksServiceTests.firstAsync(service)).id;
 
     const answered = await service.stop(new BackgroundTaskIdParams(id));
 
@@ -254,20 +259,20 @@ export class BackgroundTasksServiceTests {
   public async failsAStopTheProviderRefusesWithItsReason(): Promise<void> {
     const { service } = BackgroundTasksServiceTests.create();
     await service.startAsync("conv-1", "msg-1", "claude", new TaskStart("bash-1", "sleep 60", () => Promise.reject(new Error("No task found with ID bash-1"))));
-    const id = (await service.listAsync(new ConversationIdParams("conv-1")))[0]!.id;
+    const id = (await BackgroundTasksServiceTests.firstAsync(service)).id;
 
     const exception = await Assert.throwsAsync(() => service.stop(new BackgroundTaskIdParams(id)), ServiceException);
 
     Assert.areEqual(ErrorCode.ProviderError, exception.info.name);
     Assert.areEqual("The task could not be stopped: No task found with ID bash-1", exception.info.message);
-    Assert.areEqual(BackgroundTaskStatus.Running, (await service.listAsync(new ConversationIdParams("conv-1")))[0]!.status);
+    Assert.areEqual(BackgroundTaskStatus.Running, (await BackgroundTasksServiceTests.firstAsync(service)).status);
   }
 
   @TestMethod
   public async failsAStopRefusedWithoutAnErrorWithWhatTheProviderGave(): Promise<void> {
     const { service } = BackgroundTasksServiceTests.create();
     await service.startAsync("conv-1", "msg-1", "claude", new TaskStart("bash-1", "sleep 60", () => Promise.reject("busy")));
-    const id = (await service.listAsync(new ConversationIdParams("conv-1")))[0]!.id;
+    const id = (await BackgroundTasksServiceTests.firstAsync(service)).id;
 
     const exception = await Assert.throwsAsync(() => service.stop(new BackgroundTaskIdParams(id)), ServiceException);
 
@@ -281,7 +286,7 @@ export class BackgroundTasksServiceTests {
       await service.endAsync("msg-1", new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
       await service.clearFinishedAsync(new ConversationIdParams("conv-1"));
     }));
-    const id = (await service.listAsync(new ConversationIdParams("conv-1")))[0]!.id;
+    const id = (await BackgroundTasksServiceTests.firstAsync(service)).id;
 
     const exception = await Assert.throwsAsync(() => service.stop(new BackgroundTaskIdParams(id)), ServiceException);
 
@@ -296,7 +301,7 @@ export class BackgroundTasksServiceTests {
       service.forget(["conv-1"]);
       return Promise.resolve();
     }));
-    const id = (await service.listAsync(new ConversationIdParams("conv-1")))[0]!.id;
+    const id = (await BackgroundTasksServiceTests.firstAsync(service)).id;
 
     const answered = await service.stop(new BackgroundTaskIdParams(id));
 
@@ -338,7 +343,7 @@ export class BackgroundTasksServiceTests {
     Assert.areEqual(0, again.count);
     const published = listener.events.filter(t => t.name === EventName.BackgroundTasksCleared).map(t => BackgroundTasksClearedPayload.fromJson(t.payload));
     Assert.areEqual(1, published.length);
-    Assert.areEqual(JSON.stringify(cleared.toJson()), JSON.stringify(published[0]!.toJson()));
+    Assert.areEqual(JSON.stringify(cleared.toJson()), JSON.stringify(BackgroundTasksServiceTests.at(published, 0).toJson()));
   }
 
   @TestMethod
@@ -354,9 +359,11 @@ export class BackgroundTasksServiceTests {
       const cleared = await service.clearFinishedAsync(new ConversationIdParams("conv-1"));
       await service.endAsync("msg-1", new TaskEnd("item-2", BackgroundTaskStatus.Completed, 0));
 
-      const ended = BackgroundTask.fromJson(listener.events.filter(t => t.name === EventName.BackgroundTaskUpdated).at(-1)!.payload);
+      const updates = listener.events.filter(t => t.name === EventName.BackgroundTaskUpdated);
+      const ended = BackgroundTask.fromJson(BackgroundTasksServiceTests.at(updates, -1).payload);
       Assert.areEqual(late?.id, ended.id);
-      Assert.isTrue(ended.endedAt! > cleared.clearedAt);
+      Assert.isNotNull(ended.endedAt);
+      Assert.isTrue(ended.endedAt > cleared.clearedAt);
       Assert.areEqual(JSON.stringify([[late?.id, "Completed"]]), JSON.stringify((await service.listAsync(new ConversationIdParams("conv-1"))).map(t => [t.id, t.status])));
     }
     finally {
@@ -451,14 +458,14 @@ export class BackgroundTasksServiceTests {
     const log = new RecordingLog();
     const service = new BackgroundTasksService(new EventHub(), 0, 1000, log);
     await service.startAsync("conv-1", "msg-1", "codex", new TaskStart("t1", "deploy --secret-flag", () => Promise.reject(new TypeError("No such task."))), "ada");
-    const task = (await service.listAsync(new ConversationIdParams("conv-1")))[0]!;
+    const task = await BackgroundTasksServiceTests.firstAsync(service);
 
     service.stopTeammate("ada", null);
     for (let tick = 0; tick < 10 && log.lines.length === 0; tick++)
       await Promise.resolve();
 
     Assert.areEqual(JSON.stringify([`The background task ${task.id} of a teammate who left could not be stopped: TypeError.`]), JSON.stringify(log.lines));
-    Assert.isTrue((await service.listAsync(new ConversationIdParams("conv-1")))[0]!.isRunning);
+    Assert.isTrue((await BackgroundTasksServiceTests.firstAsync(service)).isRunning);
   }
 
   @TestMethod
@@ -470,7 +477,7 @@ export class BackgroundTasksServiceTests {
       calls += 1;
       return answered.promise;
     }), "ada");
-    const id = (await service.listAsync(new ConversationIdParams("conv-1")))[0]!.id;
+    const id = (await BackgroundTasksServiceTests.firstAsync(service)).id;
 
     service.stopTeammate("ada", "conv-1");
     const stopping = service.stop(new BackgroundTaskIdParams(id));
@@ -784,11 +791,21 @@ export class BackgroundTasksServiceTests {
     Assert.isNull((await restarted.readAsync(params)).output);
   }
 
-  private static create(outputInterval: number = 0, stopWait: number = 1000): { service: BackgroundTasksService; listener: RecordingEventListener } {
+  private static create(outputInterval: number = 0, stopWait: number = 1000): RecordedTasksService {
     const events = new EventHub();
     const listener = new RecordingEventListener();
     events.subscribe(listener);
-    return { service: new BackgroundTasksService(events, outputInterval, stopWait), listener };
+    return new RecordedTasksService(new BackgroundTasksService(events, outputInterval, stopWait), listener);
+  }
+
+  private static async firstAsync(service: BackgroundTasksService): Promise<BackgroundTask> {
+    return BackgroundTasksServiceTests.at(await service.listAsync(new ConversationIdParams("conv-1")), 0);
+  }
+
+  private static at<T>(items: readonly T[], index: number): T {
+    const item = items.at(index);
+    Assert.isDefined(item);
+    return item;
   }
 
   private static async startAsync(tasks: BackgroundTasksService, chatId: string, taskId: string, command: string): Promise<BackgroundTask> {
