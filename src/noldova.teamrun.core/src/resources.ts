@@ -808,6 +808,9 @@ export class Resources {
     "SELECT json FROM messages WHERE chatId = ? AND sequence < ? ORDER BY sequence DESC LIMIT ?";
   public static readonly selectMessagesAfterSequenceLimited: string =
     "SELECT json FROM messages WHERE chatId = ? AND sequence > ? ORDER BY sequence LIMIT ?";
+  public static readonly selectEarlierMessagesEndedAfter: string =
+    "SELECT json FROM messages WHERE chatId = ? AND sequence < ? AND (json_extract(json, '$.endedAt') IS NULL OR json_extract(json, '$.endedAt') > ?) "
+    + "ORDER BY sequence DESC LIMIT ?";
   public static readonly selectEarlierMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence < ? LIMIT 1";
   public static readonly selectLaterMessageExists: string = "SELECT 1 AS present FROM messages WHERE chatId = ? AND sequence > ? LIMIT 1";
   public static readonly selectOpenReplies: string =

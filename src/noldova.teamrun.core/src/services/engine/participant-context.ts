@@ -10,7 +10,8 @@ import { randomBytes } from "node:crypto";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { DetailKind, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePageParams, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
+import { DetailKind, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePage,
+  MessagePageParams, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
 
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -47,28 +48,25 @@ export class ParticipantContext {
     let before = reply.sequence;
     let omitted = false;
     let done = false;
-    let seenAt: string | null = null;
+    let late: MessagePage | null = null;
+    let lateRead = false;
     while (!done) {
-      const page = await this.messages.pageAsync(new MessagePageParams(reply.conversationId, before, null, Resources.contextPageSize));
+      const page: MessagePage = !Object.isNull(late) ? late
+        : await this.messages.pageAsync(new MessagePageParams(reply.conversationId, before, null, Resources.contextPageSize));
+      late = null;
       await this.addTitlesAsync(titles, page.messages);
       for (const message of [...page.messages].reverse()) {
         if (ParticipantContext.isResetOf(message, reply.teammateId)) {
           done = true;
           break;
         }
-        if (!Object.isNull(seenAt)) {
-          if (message.author === MessageAuthor.User && Object.isNull(message.sender)) {
-            done = true;
-            break;
-          }
-          if (!Object.isNull(message.endedAt) && message.endedAt <= seenAt)
-            continue;
-        }
-        else if (!Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)) {
+        if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)) {
           for (const sequence of steered.get(message.id) ?? [])
             lines.delete(sequence);
-          seenAt = message.startedAt ?? message.createdAt;
-          continue;
+          lateRead = true;
+          const ended = await this.messages.listEndedAfterAsync(reply.conversationId, message.sequence, message.startedAt ?? message.createdAt);
+          late = new MessagePage(ended, false, false, page.count);
+          break;
         }
         const into = ParticipantContext.steeredIntoOf(message);
         if (!Object.isNull(into))
@@ -100,6 +98,8 @@ export class ParticipantContext {
           break;
         }
       }
+      if (!Object.isNull(late))
+        continue;
       const [earliest] = page.messages;
       if (Object.isUndefined(earliest) || !page.hasEarlier)
         done = true;
