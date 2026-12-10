@@ -4383,6 +4383,7 @@ export class ClaudeAdapterTests {
     const adapter = host.createAdapter();
     const provider = host.createProvider().withServerAddress(server.address);
     host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "loaded", loaded_context_length: 8192 });
 
     const check = await adapter.checkSignIn(provider);
     const found = await adapter.checkFoundSignIn(provider);
@@ -4396,17 +4397,18 @@ export class ClaudeAdapterTests {
     const unlisted = host.factory.lastOptions;
     await adapter.shutdown();
     const variables = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
-      "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
+      "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"];
 
     Assert.areEqual(JSON.stringify([AuthStatus.LoggedIn, AuthStatus.LoggedIn]), JSON.stringify([check.authStatus, found.authStatus]));
     Assert.areEqual(LocalChatServer.MODEL, list.models.map(t => t.id).join(","));
     Assert.isNull(plan);
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.areEqual(JSON.stringify([server.address, "local", ...Array.from({ length: 5 }, () => LocalChatServer.MODEL), LocalChatServer.MODEL]),
+    Assert.areEqual(JSON.stringify([server.address, "local", ...Array.from({ length: 5 }, () => LocalChatServer.MODEL), "8192", LocalChatServer.MODEL]),
       JSON.stringify([...variables.map(t => options?.env?.[t]), options?.model]));
+    Assert.isFalse(JSON.stringify(options?.settings).includes("autoCompactWindow"));
     Assert.areEqual(JSON.stringify([server.address, "local"]),
       JSON.stringify([unlisted?.env?.["ANTHROPIC_BASE_URL"], unlisted?.env?.["ANTHROPIC_AUTH_TOKEN"]]));
-    Assert.areEqual(JSON.stringify([false, false]),
-      JSON.stringify([Object.hasOwn(unlisted?.env ?? {}, "ANTHROPIC_MODEL"), Object.hasOwn(unlisted ?? {}, "model")]));
+    Assert.areEqual(JSON.stringify([false, false, false]), JSON.stringify([Object.hasOwn(unlisted?.env ?? {}, "ANTHROPIC_MODEL"),
+      Object.hasOwn(unlisted?.env ?? {}, "CLAUDE_CODE_MAX_CONTEXT_TOKENS"), Object.hasOwn(unlisted ?? {}, "model")]));
   }
 }

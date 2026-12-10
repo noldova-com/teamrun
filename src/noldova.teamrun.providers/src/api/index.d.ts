@@ -3432,6 +3432,11 @@ export declare class Resources {
   public static readonly claudeAuthTokenVariable: string;
   /** The fixed word `local`, a placeholder token for a model server without a key, so Claude Code asks for no sign-in; it is no secret. */
   public static readonly claudeKeylessServerToken: string;
+  /**
+   * The variable that tells Claude Code the window of a model it doesn't know: on a model server, the context the person chose or else the one the
+   * server reports, so auto-compact keeps the chat within it even below `claudeAutoCompactWindowMinimum`, which only bounds the auto-compact window.
+   */
+  public static readonly claudeMaxContextTokensVariable: string;
   /** The variables that name the model a turn runs on a model server: the main model, the opus, sonnet and haiku defaults and the sub-agent model. */
   public static readonly claudeServerModelVariables: readonly string[];
   /**

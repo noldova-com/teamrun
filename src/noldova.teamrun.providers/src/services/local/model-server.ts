@@ -11,6 +11,7 @@ import { SignInCheck, type TurnRequest } from "@noldova/teamrun.core";
 import { AuthStatus, ProviderContextWindows, type ProviderMode, ProviderModel, ProviderModelList, RequestedSettings } from "@noldova/teamrun.protocol";
 import { FailureDescriber } from "../failure-describer.js";
 import type { LocalModel } from "./local-model.js";
+import { LocalModelFacts } from "./local-model-facts.js";
 import { LocalResources } from "./local-resources.js";
 import { LocalSources } from "./local-sources.js";
 
@@ -41,11 +42,15 @@ export class ModelServer {
   public static async withModelAsync(request: TurnRequest): Promise<TurnRequest> {
     const provider = request.provider;
     const requested = request.requested;
-    if (Object.isNull(provider) || Object.isNull(provider.serverAddress) || !Object.isNull(requested.model))
+    if (Object.isNull(provider) || Object.isNull(provider.serverAddress) || (!Object.isNull(requested.model) && !Object.isNull(requested.contextWindow)))
       return request;
-    const [first] = await LocalSources.listIdsAsync(provider.serverAddress, AbortSignal.timeout(LocalResources.checkTimeout));
-    return Object.isUndefined(first) ? request : request.withRequested(new RequestedSettings(requested.kind, first, requested.effort, requested.speed,
-      requested.mode, requested.planFirst, requested.contextWindow));
+    const signal = AbortSignal.timeout(LocalResources.checkTimeout);
+    const model = Object.isNull(requested.model) ? (await LocalSources.listIdsAsync(provider.serverAddress, signal))[0] : requested.model;
+    if (Object.isUndefined(model))
+      return request;
+    const window = Object.isNull(requested.contextWindow)
+      ? (await LocalModelFacts.readAsync(provider.serverAddress, model, signal)).contextLength : requested.contextWindow;
+    return request.withRequested(new RequestedSettings(requested.kind, model, requested.effort, requested.speed, requested.mode, requested.planFirst, window));
   }
 
   private static windowsOf(model: LocalModel): ProviderContextWindows {

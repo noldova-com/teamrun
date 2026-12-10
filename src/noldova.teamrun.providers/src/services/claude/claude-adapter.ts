@@ -395,7 +395,8 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   private static serverEnvironmentOf(request: TurnRequest): Readonly<Record<string, string>> {
     const provider = request.provider;
-    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? {} : ClaudeEnvironment.serverOf(provider.serverAddress, request.requested.model);
+    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? {} : ClaudeEnvironment.serverOf(provider.serverAddress, request.requested.model,
+      request.requested.contextWindow);
   }
 
   private static windowsOf(reported: number | null): ProviderContextWindows | null {
@@ -886,7 +887,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.maxTurns = 1;
       options.systemPrompt = String.empty;
     }
-    const window = request.requested.contextWindow;
+    const chosen = request.requested.contextWindow;
+    const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null : chosen;
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed,
       ...Object.isNull(window) ? {} : { autoCompactWindow: window, env: { [Resources.claudeAutoCompactWindowVariable]: String(window) } },
       ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory } };

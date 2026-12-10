@@ -4225,12 +4225,16 @@ export class CodexAdapterTests {
     const adapter = host.createAdapter();
     const provider = host.createProvider().withServerAddress(server.address);
     const down = host.createProvider("acc-2", "other").withServerAddress(address);
+    const defaulted = new RecordingTurnListener();
     const chosen = new RecordingTurnListener();
+    const sized = new RecordingTurnListener();
     const unlisted = new RecordingTurnListener();
     server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "loaded", loaded_context_length: 8192 });
     try {
       const windows = (await adapter.listModels(provider)).models.map(t => t.contextWindows?.toJson());
+      await adapter.runTurn(host.createRequest("echo", provider), defaulted, new AbortController().signal);
       await adapter.runTurn(host.createRequest("echo", provider, null, "chosen"), chosen, new AbortController().signal);
+      await adapter.runTurn(host.createRequest("echo", provider, null, "chosen", null, null, null, 4096), sized, new AbortController().signal);
       server.models = [];
       const empty = await adapter.listModels(provider);
       await adapter.runTurn(host.createRequest("echo", provider), unlisted, new AbortController().signal);
@@ -4238,7 +4242,7 @@ export class CodexAdapterTests {
       const missing = await adapter.listModels(down);
 
       Assert.areEqual(JSON.stringify([{ presets: [8192], minimum: 8192, maximum: 8192, reported: true }]), JSON.stringify(windows));
-      Assert.areEqual("chosen", JsonReader.parse(String(chosen.texts[0])).readObject("thread").readString("model"));
+      Assert.areEqual("fake-model 8192|chosen unset|chosen 4096", [defaulted, chosen, sized].map(t => CodexAdapterTests.threadOf(t)).join("|"));
       Assert.areEqual(JSON.stringify([0, true]), JSON.stringify([empty.models.length, empty.empty]));
       Assert.isNull(JsonReader.parse(String(unlisted.texts[0])).readObject("thread").readNullableString("model"));
       Assert.areEqual(AuthStatus.Error, silent.authStatus);
@@ -4247,5 +4251,11 @@ export class CodexAdapterTests {
     finally {
       await adapter.shutdown();
     }
+  }
+
+  private static threadOf(listener: RecordingTurnListener): string {
+    const thread = JsonReader.parse(String(listener.texts[0])).readObject("thread");
+    const config = thread.readObject("config");
+    return `${thread.readString("model")} ${config.hasField("model_context_window") ? String(config.readInteger("model_context_window")) : "unset"}`;
   }
 }
