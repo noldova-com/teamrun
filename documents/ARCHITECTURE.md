@@ -2448,7 +2448,7 @@ The `/` commands each provider has get a table of their own, from the same rows,
 
 | Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
+| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Commands the provider lists | Can't | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, ACP |
 | Other built-in commands | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Not checked yet | Can't | Works, ACP | Can't | Not checked yet | Works, ACP |
 | Custom commands, prompts and skills | Can't | Works, outside ACP | Works, ACP | Not checked yet | Works, ACP | Not checked yet | Can't | Can't | Works, outside ACP | Not checked yet | Works, ACP |
