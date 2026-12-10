@@ -7,6 +7,10 @@ The pull request that then names the version here on `main` also adds the releas
 
 ## Unreleased
 
+### Fixed
+
+- **Organization:** a message a lead with a unit of its own sends to one of its reports is drawn from the lead's card down to that report, not from your card around the outside of the chart (#741).
+
 ## 0.0.19
 
 ### Added
