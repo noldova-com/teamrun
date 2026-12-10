@@ -24,6 +24,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Fixed
 
 - **Organization:** a unit with no leader only groups people: a message to all leaders and your direct reports reaches its members when it sits right under you, a message to it reaches the leaders of the units inside it too, and your card counts them among your direct reports, as their role line already said.
+- **ACP terminals:** a command an ACP agent runs in TeamRun's terminal no longer copies all its kept output on every chunk it prints, so a noisy build no longer slows TeamRun; the output kept and its cut are as before (#58).
 
 ## 0.0.19
 

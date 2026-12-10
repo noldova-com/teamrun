@@ -1410,6 +1410,35 @@ export declare class BoundedOutput {
 }
 
 /**
+ * Text cut to its last bytes up to a limit: chunks are counted as they come, and the text is cut only once it passes the limit.
+ */
+export declare class TailOutput {
+  /**
+   * Initializes the output.
+   * @param byteLimit The maximum number of UTF-8 bytes kept.
+   * @throws ArgumentOutOfRangeException when the limit is negative.
+   */
+  public constructor(byteLimit: number);
+
+  /**
+   * Whether the limit cut any of the text.
+   */
+  public get truncated(): boolean;
+
+  /**
+   * Appends a chunk.
+   * @param text The chunk.
+   */
+  public append(text: string): void;
+
+  /**
+   * Returns the last bytes the limit keeps, starting at a whole character.
+   * @returns The text.
+   */
+  public toString(): string;
+}
+
+/**
  * A running Claude Code session with the controls needed to stop it.
  */
 export declare class ClaudeRun {
@@ -16675,18 +16704,15 @@ export interface IAcpTerminalExit {
 }
 
 /**
- * One command an ACP agent runs in TeamRun's terminal: what it ran, its process, the time before its start and the time it started by, the last output its byte limit keeps
- * and whether that cut any, its exit once it has one, and whether it is a task, is being stopped, or was released.
+ * One command an ACP agent runs in TeamRun's terminal: what it ran, its process, the time before its start and the time it started by, the output its byte limit keeps, its exit once it has one, and whether it is a task, is being stopped, or was released.
  */
 export interface IAcpTerminal {
   readonly command: string;
   readonly process: StartedProcess;
   readonly launched: number;
   startedBy: number | null;
-  readonly limit: number;
   readonly exited: Promise<IAcpTerminalExit>;
-  output: string;
-  truncated: boolean;
+  readonly output: TailOutput;
   exit: IAcpTerminalExit | null;
   isTask: boolean;
   stopping: boolean;
