@@ -4330,6 +4330,41 @@ describe("HistoryMessageComponent", () => {
       .toEqual([0, Resources.formatUnconfirmedImages(2), Resources.formatUnconfirmedImages(1), 0, null, 0]);
   });
 
+  it("shows a finished reply that came cut by its details as a line that reads its rest, with nothing to copy, and its answer once whole, but a working cut reply as it streams", async () => {
+    const clip = new ContentClip(ContentClip.pathOf(["text"]), 30);
+    const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null, [clip]);
+    const finished = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]);
+
+    render(finished.withDetails([answer], true));
+    const writer = clipboard();
+    await frames(() => !Object.isNull(element().querySelector(".reading-rest-note")));
+    const cut = [textOf(".reading-rest-note"), String(element().textContent).includes("The first part")];
+    await click(one(".nol-message-copy"));
+    await show(finished);
+    await frames(() => Object.isNull(element().querySelector(".reading-rest-note")));
+    const whole = String(element().textContent).includes("The first part");
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [answer]).withDetails([answer], true));
+    await frames(() => String(element().textContent).includes("The first part"));
+
+    expect([...cut, writer.texts.some(t => t.includes("The first part")), whole, textOf(".reading-rest-note")])
+      .toEqual([Resources.readingRestNote, false, false, true, null]);
+  });
+
+  it("shows a cut reply whose rest failed to read as a line that says so, with a Retry that asks the store to read it again", async () => {
+    const clip = new ContentClip(ContentClip.pathOf(["text"]), 30);
+    const answer = new MessageDetail(0, DetailKind.Text, "The first part", null, SampleData.timestamp, null, [clip]);
+    const cut = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [answer]).withDetails([answer], true);
+    vi.spyOn(store(), "hasUnreadRest").mockReturnValue(true);
+    const retried = vi.spyOn(store(), "retryRest").mockReturnValue();
+
+    render(cut);
+    await frames(() => !Object.isNull(element().querySelector(".reading-rest-retry")));
+    const shown = [textOf(".reading-rest-note .nol-teamrun-note-line-text"), textOf(".reading-rest-retry")];
+    await click(one(".reading-rest-retry"));
+
+    expect([...shown, retried.mock.calls.map(t => t[0].id)]).toEqual([Resources.unreadRestNote, Resources.retryLabel, [cut.id]]);
+  });
+
   it("keeps out a reply's written images when no project is open", async () => {
     const wrote = [detail(0, DetailKind.FileChange, "Wrote", { changes: [{ path: "D:\\repo\\chart.png", kind: "add" }] })];
 

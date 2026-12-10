@@ -137,6 +137,7 @@ import type {
   ContentRange,
   CutRange,
   MessageContentReadParams,
+  MessageDetailsPageParams,
   Request,
   RequestedSettings,
   Response,
@@ -1655,6 +1656,15 @@ export interface IMessagesService {
    * @returns The summary, or `null` when the message does not exist.
    */
   findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+  /**
+   * Reads a message with its details after a sequence, or from the first, straight from the stored row, so each page of a large reply
+   * reads only its own details: those whose stored JSON before them totals under `Resources.messagePageLength` (protocol), at least
+   * one, with `hasLaterDetails` set when more follow.
+   * @param params The message id and the last detail sequence the reader holds, or `null`.
+   * @param transaction The transaction to read in, or the connection.
+   * @returns The message with that page of its details, or `null` when it does not exist.
+   */
+  readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null>;
   /**
    * Reads one range of a detail's value, at most `Resources.contentRangeLength` characters from the offset, straight from the stored
    * row, so a clipped value is read whole in ranges without loading the message; the last value longer than a range is kept until its message, or any
@@ -8812,6 +8822,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public findSummaryAsync(messageId: string, transaction?: SqlTransaction): Promise<ReplySummary | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null>;
 
   /**
    * @inheritdoc

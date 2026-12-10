@@ -13,6 +13,7 @@ import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageContentReadParams,
+  type MessageDetailsPageParams,
   type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary,
   ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -71,6 +72,16 @@ export class MessagesService implements IMessagesService {
 
   public async findAsync(messageId: string, transaction?: SqlTransaction): Promise<Message | null> {
     return this.findOneAsync(Resources.selectMessageById, messageId, transaction);
+  }
+
+  public async readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null> {
+    const after = params.afterSequence ?? -1;
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageDetailsAfter,
+      [after, ProtocolResources.messagePageLength, after, params.messageId]));
+    if (Object.isUndefined(record))
+      return null;
+    const message = MessagesService.read(record);
+    return message.withDetails(message.details, message.details.length < record.readInteger(Resources.countColumn));
   }
 
   public async readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange> {
