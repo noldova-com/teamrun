@@ -675,6 +675,7 @@ export class Resources {
   public static readonly abilityResumeName: string = "Resume a chat";
   public static readonly abilityForkName: string = "Rewind within the provider's session";
   public static readonly abilityCompactName: string = "Compact the context";
+  public static readonly abilityAutoCompactName: string = "Compacts on its own";
   public static readonly abilityImagesName: string = "Images in a message";
   public static readonly abilityFilesName: string = "Files in a message";
   public static readonly abilityExtraFoldersName: string = "Extra folders beside the main folder";

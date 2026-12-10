@@ -11,6 +11,7 @@ export enum ProviderAbility {
   Resume = "Resume",
   Fork = "Fork",
   Compact = "Compact",
+  AutoCompact = "AutoCompact",
   Images = "Images",
   Files = "Files",
   ExtraFolders = "ExtraFolders",

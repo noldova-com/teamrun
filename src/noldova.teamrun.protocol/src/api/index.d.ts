@@ -3484,6 +3484,7 @@ export declare class Resources {
   public static readonly abilityForkName: string;
   /** An ability's name, as the table and the Settings page show it: `Compact the context`. */
   public static readonly abilityCompactName: string;
+  public static readonly abilityAutoCompactName: string;
   /** An ability's name, as the table and the Settings page show it: `Images in a message`. */
   public static readonly abilityImagesName: string;
   /** An ability's name, as the table and the Settings page show it: `Files in a message`. */
@@ -7106,6 +7107,7 @@ export declare enum ProviderAbility {
   Fork = "Fork",
   /** Compact the provider's context on request. */
   Compact = "Compact",
+  AutoCompact = "AutoCompact",
   /** Take images in a message. */
   Images = "Images",
   /** Take files in a message. */

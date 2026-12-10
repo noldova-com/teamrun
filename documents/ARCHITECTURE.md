@@ -2510,7 +2510,8 @@ This table shows a platform's own answer after the shared one, as `macOS: Can't`
 | Run and stop a turn | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
 | Resume a chat | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
 | Rewind within the provider's session | Works, outside ACP | Works, outside ACP | Works, ACP addition | Can't | Can't | Can't | Can't | Can't | Works, outside ACP | Can't | Works, outside ACP | Can't |
-| Compact the context | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| Compact the context | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
+| Compacts on its own | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Not checked yet | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Not checked yet |
 | Images in a message | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
 | Files in a message | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
 | Extra folders beside the main folder | Works, outside ACP | Works, outside ACP | Can't | Works, outside ACP | Can't | Not checked yet | Not checked yet | Can't | Works, outside ACP | Can't | Works, outside ACP | Not checked yet |
@@ -2552,7 +2553,7 @@ The `/` commands each provider has get a table of their own, from the same rows,
 
 | Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Local models | Added ACP agent |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
+| /compact | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Can't | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Works, outside ACP | Works, ACP |
 | Commands the provider lists | Can't | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, ACP | Works, outside ACP | Not checked yet | Can't | Works, ACP |
 | Other built-in commands | Works, outside ACP | Works, outside ACP | Works, ACP | Works, ACP | Works, ACP | Not checked yet | Can't | Works, ACP | Can't | Not checked yet | Can't | Works, ACP |
 | Custom commands, prompts and skills | Can't | Works, outside ACP | Works, ACP | Not checked yet | Works, ACP | Not checked yet | Can't | Can't | Works, outside ACP | Not checked yet | Can't | Works, ACP |
@@ -2709,6 +2710,9 @@ The technical detail behind each one follows, by provider, where the person's te
   A project's `.pi/mcp.json` counts only in a project the person trusts, and isn't listed.
 - Added ACP agent, "Compact the context" and "/compact": works only for an agent that lists `/compact` and reports a completed `compaction_update` for it.
   ACP leaves that report optional, and no live agent has been seen sending it yet; any other answer ends with a note that the context may not be compacted.
+- "Compacts on its own": a tool that compacts its own session near the context limit works; TeamRun compacts a session itself only where the cell says it can't, and leaves one alone while unchecked.
+  Cursor, Muse Code and an added ACP agent stay "Not checked" until a live session on an account that isn't the Owner's shows what they do near the limit.
+  Local models can't: TeamRun keeps their session, so TeamRun compacts it, as "TeamRun's own compaction" says.
 - Claude Code, "Steer a message into a running turn": a message added to the running query with priority `next` isn't read by the reply it was sent into; Claude Code answers it after that reply in a native turn of its own, which TeamRun doesn't show.
   Seen in a person's chat: the model answered such a message "No response requested." in a turn TeamRun never stored, and later replies of that session ended with `error_during_execution` and Claude Code's note `[ede_diagnostic] result_type=user`, for a run whose last message is the person's.
 - GitHub Copilot, OpenCode, Cursor, Antigravity, Muse Code and an added ACP agent, "Steer a message into a running turn": ACP has no method that adds a message to a running `session/prompt`, and TeamRun knows no extension of theirs that does.
