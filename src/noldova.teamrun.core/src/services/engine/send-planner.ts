@@ -226,6 +226,9 @@ export class SendPlanner {
       });
       sent = message;
       work = pending;
+      if (!Object.isNull(origin))
+        for (const item of pending)
+          item.sendFrom(origin);
       const into = Object.isNull(joining) ? null : this.findGroup(chat.id);
       if (!Object.isNull(into))
         this.state.join(into, pending);

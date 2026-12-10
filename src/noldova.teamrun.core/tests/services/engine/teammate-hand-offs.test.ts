@@ -917,6 +917,8 @@ export class TeammateHandOffsTests {
   @TestMethod
   public async startsWorkThatJoinsTheChatAfterTheRepliesThatWentAheadEndedWhileAReplyStillWaits(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
     const ops = await host.createChatAsync(project, "Ops");
@@ -1227,6 +1229,35 @@ export class TeammateHandOffsTests {
     Assert.isDefined(card);
     Assert.areEqual(Resources.formatHandOffModeRequest("Bob", Resources.formatHandOffModeUnlisted("yolo")), card.summary);
     Assert.areEqual("Bob, in yolo, a mode TeamRun doesn't know", PermissionPayload.fromJson(card.payload).details[1]?.value);
+  }
+
+  @TestMethod
+  public async asksBeforeAMessageFromAnotherChatStartsATeammateInAModeThatAllowsMoreThanTheSenders(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.sentAsync(host, "ask", "bypass");
+
+    await host.until("the hand-off's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat, bob.id)).length === 1, host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatHandOffModeRequest("Bob", "bypass"), card.summary);
+    Assert.areEqual("Alice, in ask", PermissionPayload.fromJson(card.payload).details[0]?.value);
+    Assert.areEqual(1, host.adapter.requests.length);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await host.engine.waitForIdle();
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async startsATeammateAMessageFromAnotherChatAddressesInAModeNoHigherThanTheSendersWithoutACard(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.sentAsync(host, "edit", "ask");
+
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, (await TeammateHandOffsTests.handOffCardsAsync(host, chat, bob.id)).length);
+    Assert.areEqual(2, host.adapter.requests.length);
   }
 
   @TestMethod
@@ -1594,6 +1625,21 @@ export class TeammateHandOffsTests {
     return new HandOffModes(new HandOffChat(chat.id, alice.id), bob);
   }
 
+  private static async sentAsync(host: CoreHost, from: string, to: string): Promise<SentModes> {
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, from, from);
+    const other = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(other.id, bob.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(other.id, bob.id, to));
+    host.adapter.turnTexts = [["Sent."], ["Bob done"]];
+    host.adapter.holdTurn = async request => {
+      if (request === host.adapter.requests[0])
+        await host.engine.sendAsync(new MessageSendParams(other.id, "@Bob check the fix", null, null, [], [bob.id], null,
+          SenderEnvironment.read(request.environment)));
+    };
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice ask Bob", null, null, [], [chat.alice]));
+    return new SentModes(other.id, bob);
+  }
+
   private static async handOffCardsAsync(host: CoreHost, chatId: string, teammateId: string): Promise<readonly Approval[]> {
     const replies = (await TeammateHandOffsTests.chatAsync(host, chatId)).filter(t => t.teammateId === teammateId);
     return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
@@ -1651,6 +1697,16 @@ class HandOffChat {
   public constructor(id: string, alice: string) {
     this.id = id;
     this.alice = alice;
+  }
+}
+
+class SentModes {
+  public readonly chat: string;
+  public readonly bob: Teammate;
+
+  public constructor(chat: string, bob: Teammate) {
+    this.chat = chat;
+    this.bob = bob;
   }
 }
 

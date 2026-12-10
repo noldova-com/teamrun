@@ -26,6 +26,8 @@ export class SendPlannerTests {
   @TestMethod
   public async sendsAsTheTeammateWhoseRunningTurnGaveTheTokenAndStartsTheTargetChatsTeammate(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, () => Promise.resolve(new TeammateCommand("acme teamrun", { PATH: "/command" })));
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Release plan");
     const second = await host.createChatAsync(project);
@@ -62,6 +64,8 @@ export class SendPlannerTests {
   @TestMethod
   public async readsATeammatesSendByTheQuoteRuleSoAQuotedNameStartsNoOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -92,6 +96,8 @@ export class SendPlannerTests {
   @TestMethod
   public async neverStartsTheTeammateASendNamesAsItsSenderOrGivesAsItsResponderAndLetsTheGivenResponderAnswerWhenNoOneElseIsNamed(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -129,6 +135,8 @@ export class SendPlannerTests {
   @TestMethod
   public async answersATeammatesSendNamingNoOneByTheTeammateOrDefaultTeammateTheTargetChatChoseAndPostsItForNoOneOtherwise(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const [alice, bob, carol, dave] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol", "Dave");
@@ -186,6 +194,8 @@ export class SendPlannerTests {
   @TestMethod
   public async givesTheDefaultTeammateTheNoteAndATokenThatItsTurnsEndRevokes(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, () => Promise.resolve(new TeammateCommand("acme teamrun", { PATH: "/command" })));
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync(await host.openProjectAsync());
     const target = await host.createChatAsync(await host.openProjectAsync());
 
@@ -266,6 +276,8 @@ export class SendPlannerTests {
   @TestMethod
   public async sendsAsTheChatsDefaultTeammateUnderItsProvidersNameAndTheAnswerReachesItsChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Release plan");
     const second = await host.createChatAsync(project, "Fixes");
@@ -351,6 +363,8 @@ export class SendPlannerTests {
   @TestMethod
   public async queuesATeammatesMessageToItsBusyChatAfterTheRunningReplyAndStillRefusesThePersons(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const second = await host.createChatAsync(project, "Fixes");
     const [bob, carol] = await SendPlannerTests.teamAsync(host, "Bob", "Carol");
@@ -386,6 +400,8 @@ export class SendPlannerTests {
   @TestMethod
   public async refusesAForgedTokenOrOneWhoseTurnEndedAndAMissingOrBusyChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -585,6 +601,8 @@ export class SendPlannerTests {
   @TestMethod
   public async refusesTheTokenOfATurnThatFailedOrWasStopped(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
@@ -618,6 +636,8 @@ export class SendPlannerTests {
   @TestMethod
   public async stopsALoopOfMessagesBetweenTwoChatsAtTheHandOffLimit(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, () => 2);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -654,6 +674,8 @@ export class SendPlannerTests {
   @TestMethod
   public async letsAnUnlimitedLoopOfMessagesBetweenTwoChatsRunPastAHundredHandOffsAndStopsItAtTheTurnLimit(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, () => Number.POSITIVE_INFINITY, undefined, null, true, undefined, undefined, () => 102);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -903,6 +925,8 @@ export class SendPlannerTests {
   @TestMethod
   public async refusesATeammatesSendNamingADisabledProviderAndASendWithoutAProviderWhoseUsualProviderIsDisabled(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -963,6 +987,8 @@ export class SendPlannerTests {
   @TestMethod
   public async keepsRefusingAnUnmentionedAtNameInAnOrdinaryChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     await SendPlannerTests.placedTeammateAsync(host, "Reviewer");
     const chat = await host.createChatAsync();
 

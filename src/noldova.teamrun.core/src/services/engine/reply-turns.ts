@@ -264,7 +264,7 @@ export class ReplyTurns {
 
   private sendersOf(item: ReplyWork): HandOffSender[] {
     const senders: HandOffSender[] = [];
-    for (const message of [item.trigger, ...item.handOffs, ...item.standsFor])
+    for (const message of [item.trigger, ...item.handOffs, ...item.standsFor, ...item.sentBy])
       if (message.author === MessageAuthor.Provider && !Object.isNull(message.teammateName) && !Object.isNull(message.provenance))
         senders.push(this.senderOf(message.teammateName, message.provenance.requested, message));
     return senders;

@@ -91,6 +91,8 @@ export class ChatWakesTests {
   @TestMethod
   public async tellsATurnAnsweringAMessageSentWithAWakeThatTheSenderGetsItsReplyByItself(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -122,6 +124,8 @@ export class ChatWakesTests {
   @TestMethod
   public async wakesNoOneForASendThatStartsNoReplyOrDoesNotAsk(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -149,6 +153,8 @@ export class ChatWakesTests {
   @TestMethod
   public async holdsAWakeUntilTheSendingChatIsIdleAndThenStartsItsTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -344,6 +350,8 @@ export class ChatWakesTests {
   @TestMethod
   public async deliversTheRepliesOfAReadyWakeWhoseChatWasDeletedBeforeTheSendingChatWasIdle(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(await host.openProjectAsync("beta"));
@@ -377,6 +385,8 @@ export class ChatWakesTests {
   @TestMethod
   public async stopsAChainOfSendsAndWakesBetweenTwoChatsAtTheTurnLimitSinceAWakesTurnKeepsTheDepthOfTheTurnThatSent(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, () => 1, undefined, null, true, undefined, undefined, () => 4);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -407,6 +417,8 @@ export class ChatWakesTests {
   @TestMethod
   public async keepsTheHopOfTheReplyAProvidersOwnWakeGoesOnFromSoItsSendStillStopsAtTheLimit(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, () => 1);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -437,6 +449,8 @@ export class ChatWakesTests {
   @TestMethod
   public async wakesTheStarterOfASubAgentThatEndsAfterItsTurnAndNotForOneThatEndsDuringIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const chat = await host.createChatAsync();
     host.adapter.turnTexts = [["Started."], ["Quick done."], ["All 12 pass."], ["Thanks."]];
     const slow = Promise.withResolvers<void>();
@@ -485,6 +499,8 @@ export class ChatWakesTests {
   @TestData(true)
   public async wakesASenderWhoseSendJoinsTheTargetChatsRunningWorkOnceAllOfItHasEnded(aliceFirst: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project, "Fixes");
@@ -652,6 +668,8 @@ export class ChatWakesTests {
   @TestMethod
   public async keepsTheHopOfAReplyWhoseProviderWakesItWhileItsGroupStillRuns(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, () => 1);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -690,6 +708,8 @@ export class ChatWakesTests {
   @TestMethod
   public async wakesTheSenderWithTheFailedRepliesOfASendThatFailedAfterItWasStored(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project, "Fixes");
@@ -1269,6 +1289,8 @@ export class ChatWakesTests {
   @TestMethod
   public async wakesTheLeadOnceWithALaterReplyTheReportsOwnBackgroundTaskStartsWhileTheGroupItsSendStartedStillRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -1331,6 +1353,8 @@ export class ChatWakesTests {
   }
 
   private static async leadWokenOnceAsync(host: CoreHost): Promise<WokenLead> {
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Release plan");
     const second = await host.createChatAsync(project, "Server");
@@ -1354,6 +1378,8 @@ export class ChatWakesTests {
   }
 
   private static async chainAsync(host: CoreHost): Promise<Chain> {
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const [tom, ann, rex, rio] = await ChatWakesTests.teamAsync(host, "Tom", "Ann", "Rex", "Rio");
     if (Object.isUndefined(tom) || Object.isUndefined(ann) || Object.isUndefined(rex) || Object.isUndefined(rio))
       throw new Error("The team wasn't made.");
