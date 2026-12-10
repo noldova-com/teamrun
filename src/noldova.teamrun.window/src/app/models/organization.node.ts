@@ -69,6 +69,22 @@ export class OrganizationNode {
     return Math.max(1, Math.min(this.reports.length, Math.max(OrganizationNode.fewestColumns, Math.ceil(Math.sqrt(this.reports.length)))));
   }
 
+  public get wrapped(): boolean {
+    return this.reports.length > this.columns;
+  }
+
+  public isRowStart(index: number): boolean {
+    return index % this.columns === 0;
+  }
+
+  public isRowEnd(index: number): boolean {
+    return index % this.columns === this.columns - 1 || index === this.reports.length - 1;
+  }
+
+  public hasRowBelow(index: number): boolean {
+    return this.isRowStart(index) && index + this.columns < this.reports.length;
+  }
+
   public static treeOf(organization: Organization, teammates: readonly Teammate[]): OrganizationNode {
     const nodesUnder = (parent: OrganizationParent): readonly OrganizationNode[] => organization.childrenOf(parent).flatMap(key => {
       if (key.kind === OrganizationNodeKind.Department)

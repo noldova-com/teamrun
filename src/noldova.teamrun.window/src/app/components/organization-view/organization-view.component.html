@@ -78,10 +78,10 @@ LICENSE file in the root directory of this source tree.
           </div>
         }
         @if (root().reports.length > 0 && root().departments.length === 0) {
-          <div class="reports" [style.--nol-teamrun-organization-columns]="root().columns">
+          <div class="reports" [class.wrapped]="root().wrapped" [style.--nol-teamrun-organization-columns]="root().columns">
             @for (node of root().reports; track node.id) {
-              <nol-teamrun-organization-department class="report" [class.first-row]="$index < root().columns" [class.row-start]="$index === 0"
-                [class.row-end]="$index === root().columns - 1" [node]="node" [editing]="editing()" (chosen)="chosen.set($event)" />
+              <nol-teamrun-organization-department class="report" [class.row-start]="root().isRowStart($index)" [class.row-end]="root().isRowEnd($index)"
+                [class.rail]="root().hasRowBelow($index)" [node]="node" [editing]="editing()" (chosen)="chosen.set($event)" />
             }
           </div>
         }
