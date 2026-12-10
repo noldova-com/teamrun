@@ -2573,8 +2573,10 @@ export class Resources {
     return count === 1 ? "1 server" : `${count} servers`;
   }
 
-  public static formatForgetText(name: string): string {
-    return `"${name}" and every chat under it are removed from TeamRun. The folder itself stays.`;
+  public static formatForgetText(name: string, checkpoints: number | null = null): string {
+    if (Object.isNull(checkpoints) || checkpoints === 0)
+      return `"${name}" and every chat under it are removed from TeamRun. The folder itself stays.`;
+    return `"${name}", every chat under it and its ${checkpoints === 1 ? "checkpoint" : `${checkpoints} checkpoints`} are removed from TeamRun. The folder itself stays.`;
   }
 
   public static formatShowMore(count: number): string {

@@ -83,6 +83,7 @@ export enum MethodName {
   ProjectList = "ProjectList",
   ProjectOpen = "ProjectOpen",
   ProjectForget = "ProjectForget",
+  ProjectCheckpointCount = "ProjectCheckpointCount",
   ProjectsLayoutRead = "ProjectsLayoutRead",
   ProjectsLayoutSave = "ProjectsLayoutSave",
   ConversationList = "ConversationList",

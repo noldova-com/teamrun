@@ -491,8 +491,9 @@ export class ProjectsViewComponent {
     return this.orderedProjects().filter(t => t.id !== conversation.projectId);
   }
 
-  protected forget(project: Project): void {
-    const request = new ConfirmRequest(Resources.forgetTitle, Resources.formatForgetText(project.name), Resources.forgetConfirmLabel, null, true);
+  protected async forget(project: Project): Promise<void> {
+    const checkpoints = await this.store.countProjectCheckpointsAsync(project.id);
+    const request = new ConfirmRequest(Resources.forgetTitle, Resources.formatForgetText(project.name, checkpoints), Resources.forgetConfirmLabel, null, true);
     this.confirm(request, () => this.store.forgetProject(project.id));
   }
 

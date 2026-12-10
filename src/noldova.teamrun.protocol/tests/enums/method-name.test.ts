@@ -41,6 +41,7 @@ export class MethodNameTests {
     Assert.areEqual("ProjectList", MethodName.ProjectList);
     Assert.areEqual("ProjectOpen", MethodName.ProjectOpen);
     Assert.areEqual("ProjectForget", MethodName.ProjectForget);
+    Assert.areEqual("ProjectCheckpointCount", MethodName.ProjectCheckpointCount);
     Assert.areEqual("ProjectsLayoutRead", MethodName.ProjectsLayoutRead);
     Assert.areEqual("ProjectsLayoutSave", MethodName.ProjectsLayoutSave);
     Assert.areEqual("ConversationList", MethodName.ConversationList);

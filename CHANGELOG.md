@@ -26,6 +26,7 @@ The pull request that then names the version here on `main` also adds the releas
   The new Open failed steps setting, under Settings › TeamRun › Chat details and off by default, opens them as before, in the replies already shown too, and a step you opened or folded keeps that state (#746).
 - **Messages from other chats:** a message a teammate sends from another chat and a reply that brings back work sent to another chat now look alike, under one line naming the teammates, the chat they come from as a link, and a chevron.
   The new Messages from other chats setting, under Settings › TeamRun › Chat details, shows both folded to that line, the default, or open, and one you opened or folded keeps that state while its chat is open; the line no longer reads "Received a message from" (#744).
+- **Forgetting a project:** forgetting a project also deletes its checkpoints, which nothing could use once its chats are gone, and the confirmation says how many it holds (#24).
 
 ### Fixed
 

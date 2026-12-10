@@ -347,6 +347,7 @@ export class Resources {
   public static readonly chatGitConfig: string = "[core]\n\trepositoryformatversion = 0\n\tbare = false\n";
   public static readonly removeRetries: number = 3;
   public static readonly checkpointsDeleted: string = "Deleted";
+  public static readonly checkpointsHeldUpForProject: string = "an interrupted restore holds them up";
   public static readonly checkpointsHeldUp: string = "its checkpoints are held up by an interrupted restore, so it is tried again at the next start";
   public static readonly approvalIdParameterName: string = "approvalId";
   public static readonly idParameterName: string = "id";
@@ -993,11 +994,14 @@ export class Resources {
   public static readonly checkpointPathSeparator: string = "/";
   public static readonly checkpointDeadline: number = 120_000;
   public static readonly checkpointDeleteDeadline: number = 10_000;
+  public static readonly checkpointListDeadline: number = 10_000;
   public static readonly captureTimedOut: string = `The checkpoints module took no checkpoint within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds.`;
   public static readonly compareTimedOut: string = `The checkpoints module didn't compare the reply's files within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds.`;
   public static readonly previewTimedOut: string = `The checkpoints module didn't plan the restore within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds, so no files were restored.`;
   public static readonly restoreTimedOut: string = `The restore didn't finish within ${Resources.checkpointDeadline / Resources.millisecondsPerSecond} seconds, so the chat rewound without it; the checkpoints module may still be putting files back, and until it ends the folder takes no replies or moves.`;
   public static readonly restoreStillRunningRefusal: string = "An earlier restore of this folder is still running, so no files were restored.";
+  public static readonly listTimedOut: string = `the checkpoints weren't listed within ${Resources.checkpointListDeadline / Resources.millisecondsPerSecond} seconds`;
+  public static readonly projectDeleteTimedOut: string = `they weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds`;
   public static readonly deleteTimedOut: string = `its checkpoints weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds, so it is tried again at the next start`;
   public static readonly noCheckpointRefusal: string = "No checkpoint was taken before that reply, so no files were restored.";
   public static readonly checkpointFolderChangedRefusal: string = "The chat's folder has changed since that reply, so no files were restored.";
@@ -1683,6 +1687,14 @@ export class Resources {
 
   public static formatScratchFolderKept(conversationId: string, reason: string): string {
     return `The scratch folder of the chat ${conversationId} was kept: ${reason}.`;
+  }
+
+  public static formatProjectCheckpointsUncounted(projectId: string, reason: string): string {
+    return `The checkpoints of the project ${projectId} weren't counted: ${reason}.`;
+  }
+
+  public static formatProjectCheckpointsKept(projectId: string, reason: string): string {
+    return `The checkpoints of the forgotten project ${projectId} were kept: ${reason}.`;
   }
 
   public static formatChatFolderKept(conversationId: string, reason: string): string {

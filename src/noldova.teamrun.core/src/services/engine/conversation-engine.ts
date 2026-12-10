@@ -54,6 +54,7 @@ import {
   type OrganizationReportParams,
   OrganizationParent,
   ProfileFolderPath,
+  type Project,
   Provenance,
   type ProviderMode,
   type McpToolCallParams,
@@ -734,6 +735,14 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
 
   public releaseFolderAsync(conversationId: string): Promise<void> {
     return this.keptSessions.releaseFolderAsync(conversationId);
+  }
+
+  public releaseProjectAsync(project: Project): Promise<void> {
+    return this.keptSessions.releaseProjectAsync(project);
+  }
+
+  public countProjectCheckpointsAsync(project: Project): Promise<number | null> {
+    return this.keptSessions.countProjectCheckpointsAsync(project);
   }
 
   public async requireNothingRunningAsync(conversationId: string, change: string): Promise<void> {

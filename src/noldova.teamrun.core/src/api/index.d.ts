@@ -13,8 +13,8 @@ import { DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { CaptureRequest, CaptureResult, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, PreviewRequest, PreviewResult,
-  ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest, PreviewRequest,
+  PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
@@ -2591,6 +2591,21 @@ export interface IConversationEngine {
   releaseFolderAsync(conversationId: string): Promise<void>;
 
   /**
+   * Deletes a forgotten project's checkpoints through the checkpoints module, the only time a project's checkpoints are deleted.
+   * Checkpoints held up by an interrupted restore, or that the module fails to delete, are kept and logged with why. Never rejects.
+   * @param project The forgotten project.
+   */
+  releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
+   * or doesn't give within `Resources.checkpointListDeadline`, is logged with why. Never rejects.
+   * @param project The project.
+   * @returns The number of checkpoints, or `null` without the checkpoints module or when it gave no count.
+   */
+  countProjectCheckpointsAsync(project: Project): Promise<number | null>;
+
+  /**
    * Finds a teammate's Organization chat in an organization, or makes it, titled with
    * `Resources.formatOrganizationChatTitle` and with the teammate as its member, without sending anything.
    * @param chat The organization and the teammate.
@@ -3804,6 +3819,10 @@ export declare class Resources {
    */
   public static readonly checkpointsDeleted: string;
   /**
+   * Why a forgotten project's checkpoints were kept while they are held up.
+   */
+  public static readonly checkpointsHeldUpForProject: string;
+  /**
    * Why a chat folder was kept while its checkpoints are held up.
    */
   public static readonly checkpointsHeldUp: string;
@@ -4603,6 +4622,10 @@ export declare class Resources {
    */
   public static readonly checkpointDeleteDeadline: number;
   /**
+   * How long a count of a project's checkpoints may take, in milliseconds: 10 seconds.
+   */
+  public static readonly checkpointListDeadline: number;
+  /**
    * The message of the `TimeoutException` a capture past `checkpointDeadline` ends with.
    */
   public static readonly captureTimedOut: string;
@@ -4627,6 +4650,14 @@ export declare class Resources {
    * Why a chat's folder was kept when its checkpoints weren't deleted within `checkpointDeleteDeadline`.
    */
   public static readonly deleteTimedOut: string;
+  /**
+   * Why a project's checkpoints weren't counted when the list took longer than `checkpointListDeadline`.
+   */
+  public static readonly listTimedOut: string;
+  /**
+   * Why a forgotten project's checkpoints were kept when their delete took longer than `checkpointDeleteDeadline`.
+   */
+  public static readonly projectDeleteTimedOut: string;
   /**
    * Why a rewind restored no files when no checkpoint was taken before the reply.
    */
@@ -6308,6 +6339,22 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatQuestionReplyNotSent(conversationId: string, reason: string): string;
+
+  /**
+   * The log line of a project's checkpoints that weren't counted.
+   * @param projectId The project id.
+   * @param reason Why, in plain words or by the failure's name.
+   * @returns The line.
+   */
+  public static formatProjectCheckpointsUncounted(projectId: string, reason: string): string;
+
+  /**
+   * The log line of a forgotten project's checkpoints that were kept.
+   * @param projectId The project id.
+   * @param reason Why, in plain words or by the failure's name.
+   * @returns The line.
+   */
+  public static formatProjectCheckpointsKept(projectId: string, reason: string): string;
 
   /**
    * The log line of a chat folder that was kept.
@@ -9828,6 +9875,7 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
 
 /**
@@ -10222,6 +10270,16 @@ export declare class ReplyCheckpoints {
    * @returns A promise of how it ended once it settles, the module's outcome or the failure's kind, which never rejects; or null when none runs.
    */
   public lateRestoreOf(workFolder: WorkFolder): Promise<string> | null;
+
+  /**
+   * Counts the work folder's checkpoints.
+   * @param folder The work folder.
+   * @param signal Ends the list when it aborts, as the checkpoints module's `List` does.
+   * @returns The number of checkpoints the module lists for the folder.
+   * @throws {Error} When the module fails to list them, or the signal aborts the list.
+   * @throws {TimeoutException} When the list takes longer than `Resources.checkpointListDeadline`, with `Resources.listTimedOut`.
+   */
+  public countAsync(folder: WorkFolder, signal?: AbortSignal): Promise<number>;
 
   /**
    * Deletes all of the work folder's checkpoints.
@@ -11104,6 +11162,16 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
    * See {@link IConversationEngine.releaseFolderAsync}.
    */
   public releaseFolderAsync(conversationId: string): Promise<void>;
+
+  /**
+   * See {@link IConversationEngine.releaseProjectAsync}.
+   */
+  public releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * See {@link IConversationEngine.countProjectCheckpointsAsync}.
+   */
+  public countProjectCheckpointsAsync(project: Project): Promise<number | null>;
 
   /**
    * See {@link IConversationEngine.openOrganizationChatAsync}.

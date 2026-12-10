@@ -84,6 +84,7 @@ import {
   PlanWindowName,
   Project,
   ProjectFolderChange,
+  ProjectIdParams,
   ProjectOpenParams,
   Provenance,
   Provider,
@@ -2896,6 +2897,20 @@ describe("ChatStoreService", () => {
     expect([store.folderOf("c5"), store.folderOf("c1"), store.folderOf("missing")]).toEqual(["/data/chats/c5", SampleData.project.rootPath, null]);
     expect(await store.countFolderFilesAsync("c5", ChatAction.DeleteChat)).toBe(4);
     expect(ConversationIdParams.fromJson(context.parametersOf(MethodName.ConversationFolderCount) ?? null).conversationId).toBe("c5");
+  });
+
+  it("counts a project's checkpoints, and gives no count for an answer that isn't a number or a failed request", async () => {
+    const answers: JsonValue[] = [37, null];
+    context.answer(MethodName.ProjectCheckpointCount, () => answers.shift() ?? null);
+    await store.initialize();
+
+    const counts = [await store.countProjectCheckpointsAsync("p1"), await store.countProjectCheckpointsAsync("p1")];
+    context.fail(MethodName.ProjectCheckpointCount, "The checkpoints didn't answer.");
+    counts.push(await store.countProjectCheckpointsAsync("p1"));
+
+    expect(counts).toEqual([37, null, null]);
+    expect(ProjectIdParams.fromJson(context.parametersOf(MethodName.ProjectCheckpointCount) ?? null).projectId).toBe("p1");
+    expect(context.noticeText()).toBeNull();
   });
 
   it("starts a chat without a project and lists it apart from each project's chats, also after a resync", async () => {

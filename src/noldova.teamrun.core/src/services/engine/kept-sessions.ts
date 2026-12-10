@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatRewindScope, type Conversation, ConversationMemberParams, type ConversationRewindParams, ConversationRewindResult, ConversationRewoundPayload,
-  ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor } from "@noldova/teamrun.protocol";
+  ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor, type Project } from "@noldova/teamrun.protocol";
 
 import { TimeoutException } from "../../exceptions/timeout.exception.js";
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
@@ -130,6 +130,30 @@ export class KeptSessions {
     }
     catch (error) {
       this.log?.write(Resources.formatChatFolderKept(conversationId, error instanceof TimeoutException ? error.message : Resources.formatFailureKind(error)));
+    }
+  }
+
+  public async releaseProjectAsync(project: Project, signal?: AbortSignal): Promise<void> {
+    if (Object.isNull(this.checkpoints))
+      return;
+    try {
+      if (!await this.checkpoints.deleteAsync(new WorkFolder(project.id, project.rootPath), signal))
+        this.log?.write(Resources.formatProjectCheckpointsKept(project.id, Resources.checkpointsHeldUpForProject));
+    }
+    catch (error) {
+      this.log?.write(Resources.formatProjectCheckpointsKept(project.id, error instanceof TimeoutException ? Resources.projectDeleteTimedOut : Resources.formatFailureKind(error)));
+    }
+  }
+
+  public async countProjectCheckpointsAsync(project: Project, signal?: AbortSignal): Promise<number | null> {
+    if (Object.isNull(this.checkpoints))
+      return null;
+    try {
+      return await this.checkpoints.countAsync(new WorkFolder(project.id, project.rootPath), signal);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatProjectCheckpointsUncounted(project.id, error instanceof TimeoutException ? error.message : Resources.formatFailureKind(error)));
+      return null;
     }
   }
 

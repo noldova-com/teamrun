@@ -1408,6 +1408,16 @@ export class ChatStoreService {
     return count;
   }
 
+  public async countProjectCheckpointsAsync(projectId: string): Promise<number | null> {
+    try {
+      const count = await this.request(MethodName.ProjectCheckpointCount, new ProjectIdParams(projectId).toJson());
+      return Object.isNumber(count) ? count : null;
+    }
+    catch {
+      return null;
+    }
+  }
+
   public async deleteConversation(conversationId: string): Promise<void> {
     await this.perform(async () => {
       await this.request(MethodName.ConversationDelete, new ConversationIdParams(conversationId).toJson());
