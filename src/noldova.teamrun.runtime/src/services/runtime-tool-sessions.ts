@@ -33,22 +33,22 @@ export class RuntimeToolSessions implements ITurnToolSessions {
     this.calls = calls;
   }
 
-  public open(scope: string, conversationId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession {
     const windows = this.windows;
-    return new RuntimeToolSession(this.tools.openSession(scope, RuntimeToolSessions.bindings(conversationId, workFolder, projectId, agentName)),
+    return new RuntimeToolSession(this.tools.openSession(scope, RuntimeToolSessions.bindings(chatId, workFolder, projectId, agentName)),
       Object.isNull(windows) ? null : async signal => {
-        await windows.requestAsync(PanelName.Page, conversationId, true, conversationId, signal);
+        await windows.requestAsync(PanelName.Page, chatId, true, chatId, signal);
       }, this.timer, record, this.calls);
   }
 
-  private static bindings(conversationId: string, workFolder: string, projectId: string | null, agentName: string): JsonObject {
+  private static bindings(chatId: string, workFolder: string, projectId: string | null, agentName: string): JsonObject {
     return {
       [Resources.terminalFolderBinding]: workFolder,
       [Resources.terminalSharedBinding]: [],
-      [Resources.terminalOwnerBinding]: `${ProtocolResources.chatTerminalOwnerPrefix}${conversationId}`,
+      [Resources.terminalOwnerBinding]: `${ProtocolResources.chatTerminalOwnerPrefix}${chatId}`,
       [Resources.gitFolderBinding]: workFolder,
-      [Resources.browserPageBinding]: conversationId,
+      [Resources.browserPageBinding]: chatId,
       [Resources.browserProfileBinding]: projectId ?? ProtocolResources.projectlessPageProfile,
       [Resources.browserAgentBinding]: agentName
     };

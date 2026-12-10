@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationIdParams, Event, EventName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, Event, EventName } from "@noldova/teamrun.protocol";
 import { ChatTerminalsCloser } from "@noldova/teamrun.runtime";
 
 import { RecordingTerminalOwners } from "../fixtures/recording-terminal-owners.fixture.js";
@@ -20,8 +20,8 @@ export class ChatTerminalsCloserTests {
     const lines: string[] = [];
     const closer = new ChatTerminalsCloser(() => owners, { write: t => lines.push(t) });
 
-    closer.onEvent(new Event(EventName.ChatDeleted, new ConversationIdParams("c1").toJson()));
-    closer.onEvent(new Event(EventName.ChatRewound, new ConversationIdParams("c2").toJson()));
+    closer.onEvent(new Event(EventName.ChatDeleted, new ChatIdParams("c1").toJson()));
+    closer.onEvent(new Event(EventName.ChatRewound, new ChatIdParams("c2").toJson()));
 
     Assert.areEqual("teamrun.chat/c1", owners.closed.join(","));
     Assert.areEqual(0, lines.length);
@@ -37,8 +37,8 @@ export class ChatTerminalsCloserTests {
       throw new RangeError("no terminal.owners");
     }, { write: t => lines.push(t) });
 
-    failing.onEvent(new Event(EventName.ChatDeleted, new ConversationIdParams("c1").toJson()));
-    missing.onEvent(new Event(EventName.ChatDeleted, new ConversationIdParams("c2").toJson()));
+    failing.onEvent(new Event(EventName.ChatDeleted, new ChatIdParams("c1").toJson()));
+    missing.onEvent(new Event(EventName.ChatDeleted, new ChatIdParams("c2").toJson()));
     await new Promise(resolve => setImmediate(resolve));
 
     Assert.areEqual("The terminals of deleted chat c1 could not be closed (TypeError).|The terminals of deleted chat c2 could not be closed (RangeError).",

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import type { Conversation, Project } from "@noldova/teamrun.protocol";
+import type { Chat, Project } from "@noldova/teamrun.protocol";
 import type { DialogService } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
@@ -29,17 +29,17 @@ export class ChatPlacement {
     this.dialogs = dialogs;
   }
 
-  public moveToProject(conversation: Conversation, project: Project): Promise<void> {
+  public moveToProject(conversation: Chat, project: Project): Promise<void> {
     return this.moveInto(conversation, project.name, () => Promise.resolve(project));
   }
 
-  public async moveToFolder(conversation: Conversation): Promise<void> {
+  public async moveToFolder(conversation: Chat): Promise<void> {
     const folder = await this.context.chooseFolderAsync();
     if (!Object.isNull(folder))
       await this.moveInto(conversation, ConversationActions.folderNameOf(folder), () => this.store.openProject(folder));
   }
 
-  public async attachFolder(conversation: Conversation): Promise<void> {
+  public async attachFolder(conversation: Chat): Promise<void> {
     const folder = await this.context.chooseFolderAsync();
     if (Object.isNull(folder))
       return;
@@ -53,21 +53,21 @@ export class ChatPlacement {
         Resources.replaceFolderConfirmLabel), attach);
   }
 
-  public async addFolder(conversation: Conversation): Promise<void> {
+  public async addFolder(conversation: Chat): Promise<void> {
     const folder = await this.context.chooseFolderAsync();
     if (!Object.isNull(folder))
       await this.store.addFolder(conversation.id, folder);
   }
 
-  public async removeFolder(conversation: Conversation, folder: string): Promise<void> {
+  public async removeFolder(conversation: Chat, folder: string): Promise<void> {
     await this.store.removeFolder(conversation.id, folder);
   }
 
-  public async detachFolder(conversation: Conversation): Promise<void> {
+  public async detachFolder(conversation: Chat): Promise<void> {
     await this.store.detachFolder(conversation.id);
   }
 
-  private async moveInto(conversation: Conversation, name: string, open: () => Promise<Project | null>): Promise<void> {
+  private async moveInto(conversation: Chat, name: string, open: () => Promise<Project | null>): Promise<void> {
     const count = Object.isNull(conversation.projectId) ? await this.store.countFolderFilesAsync(conversation.id, ChatAction.MoveChat) : 0;
     if (Object.isNull(count))
       return;

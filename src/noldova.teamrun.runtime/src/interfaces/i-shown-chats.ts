@@ -7,6 +7,6 @@
  */
 
 export interface IShownChats {
-  isShown(conversationId: string): boolean;
-  onShown(listener: (conversationId: string) => void): () => void;
+  isShown(chatId: string): boolean;
+  onShown(listener: (chatId: string) => void): () => void;
 }

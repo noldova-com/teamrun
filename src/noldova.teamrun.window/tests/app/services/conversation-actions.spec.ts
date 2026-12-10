@@ -10,15 +10,15 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import {
-  Conversation,
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationMember,
-  ConversationMemberParams,
-  ConversationResponder,
-  ConversationResponderParams,
-  ConversationSearchHit,
+  Chat,
+  ChatCreateParams,
+  ChatIdParams,
+  ChatListParams,
+  ChatMember,
+  ChatMemberParams,
+  ChatResponder,
+  ChatResponderParams,
+  ChatSearchHit,
   DefaultTeammate,
   Harness,
   MethodName,
@@ -42,11 +42,11 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("ConversationActions", () => {
-  const created = new Conversation("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp);
-  const third = new Conversation("c3", "p1", "Third", SampleData.timestamp, "2026-09-01T08:00:00.000Z");
+  const created = new Chat("c2", "p1", "New chat", SampleData.timestamp, SampleData.timestamp);
+  const third = new Chat("c3", "p1", "Third", SampleData.timestamp, "2026-09-01T08:00:00.000Z");
   const alice = new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", "high", "t", "t", "fast");
   const bob = new Teammate("bob", "Bob", null, "gone", Harness.Provider, "gpt-5", "high", "t", "t");
-  const kept = new ConversationResponder(null, new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1");
+  const kept = new ChatResponder(null, new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1");
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
 
@@ -56,9 +56,9 @@ describe("ConversationActions", () => {
       .answer(MethodName.ChatCreate, () => created.toJson())
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson())
       .answer(MethodName.TeammateList, () => [alice.toJson(), bob.toJson()])
-      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === "p1"
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1"
         ? [SampleData.conversation.toJson(), third.toJson()] : [])
-      .answer(MethodName.ChatTouch, t => SampleData.touched(ConversationIdParams.fromJson(t).conversationId === "c3" ? third : SampleData.conversation).toJson())
+      .answer(MethodName.ChatTouch, t => SampleData.touched(ChatIdParams.fromJson(t).chatId === "c3" ? third : SampleData.conversation).toJson())
       .answer(MethodName.ChatAddMember, () => null);
     TestBed.configureTestingModule({});
     store = ChatStoreService.of(context);
@@ -75,7 +75,7 @@ describe("ConversationActions", () => {
     expect([ConversationActions.breadcrumbOf(store, "p1", null), ConversationActions.breadcrumbOf(store, null, null),
       ConversationActions.breadcrumbOf(store, null, "D:\\docs\\notes"), ConversationActions.breadcrumbOf(store, "missing", null)])
       .toEqual([["repo"], [Resources.chatsTitle], [Resources.chatsTitle, "notes"], []]);
-    expect([ConversationActions.placeOf(store, SampleData.conversation), ConversationActions.placeOf(store, new Conversation("c3", null, "Loose", SampleData.timestamp,
+    expect([ConversationActions.placeOf(store, SampleData.conversation), ConversationActions.placeOf(store, new Chat("c3", null, "Loose", SampleData.timestamp,
       SampleData.timestamp)), ConversationActions.placeOf(store, null)]).toEqual(["repo", null, null]);
   });
 
@@ -94,7 +94,7 @@ describe("ConversationActions", () => {
   });
 
   it("opens a search hit's chat with its place and shows the hit's message in it", async () => {
-    const showing = ConversationActions.show(context, store, new ConversationSearchHit("c1", "p1", "First", "m1", "hello", SampleData.timestamp, 0), null);
+    const showing = ConversationActions.show(context, store, new ChatSearchHit("c1", "p1", "First", "m1", "hello", SampleData.timestamp, 0), null);
     const marked = store.markedConversationId();
     await showing;
 
@@ -164,19 +164,19 @@ describe("ConversationActions", () => {
 
     const chat = await ConversationActions.start(context, store, "p1");
 
-    expect([chat?.id, ConversationIdParams.fromJson(context.parametersOf(MethodName.ChatTouch)).conversationId]).toEqual(["c3", "c3"]);
+    expect([chat?.id, ChatIdParams.fromJson(context.parametersOf(MethodName.ChatTouch)).chatId]).toEqual(["c3", "c3"]);
   });
 
   it("skips an empty chat whose composer holds a draft and one whose members differ, and starts a new chat", async () => {
     CommandTargetsService.of(context).provideComposer("c1", () => undefined, () => false);
     context.answer(MethodName.ChatListEmpty, () => [SampleData.conversation.toJson(), third.toJson()])
-      .answer(MethodName.ChatListMembers, t => ConversationIdParams.fromJson(t).conversationId === "c3"
-        ? [new ConversationMember("c3", "bob", "t", null, false).toJson()] : []);
+      .answer(MethodName.ChatListMembers, t => ChatIdParams.fromJson(t).chatId === "c3"
+        ? [new ChatMember("c3", "bob", "t", null, false).toJson()] : []);
 
     const chat = await ConversationActions.start(context, store, "p1");
 
     expect([chat?.id, context.count(MethodName.ChatTouch), context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatListMembers))
-      .map(t => ConversationIdParams.fromJson(t.parameters).conversationId).filter(t => t !== "c2")]).toEqual(["c2", 0, ["c3"]]);
+      .map(t => ChatIdParams.fromJson(t.parameters).chatId).filter(t => t !== "c2")]).toEqual(["c2", 0, ["c3"]]);
   });
 
   it("starts no chat when an empty chat's members can't be listed", async () => {
@@ -228,9 +228,9 @@ describe("ConversationActions", () => {
     const first = await ConversationActions.start(context, store, "p1", "alice");
     const second = await ConversationActions.start(context, store, "p1", "alice");
     const responders = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatResponderSet))
-      .map(t => ConversationResponderParams.fromJson(t.parameters).responder);
+      .map(t => ChatResponderParams.fromJson(t.parameters).responder);
     const added = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatAddMember))
-      .map(t => ConversationMemberParams.fromJson(t.parameters)).map(t => [t.chatId, t.teammateId]);
+      .map(t => ChatMemberParams.fromJson(t.parameters)).map(t => [t.chatId, t.teammateId]);
 
     expect([first?.id, second?.id, added, responders.map(t => [t?.teammateId, t?.providerId, t?.requested?.kind, t?.requested?.model])])
       .toEqual(["c1", "c1", [["c1", "alice"], ["c1", "alice"]], [[null, "a1", "codex", null], [null, "a1", "codex", "gpt-5-mini"]]]);
@@ -238,13 +238,13 @@ describe("ConversationActions", () => {
 
   it("adds no member to a reused chat the teammate is in already, nor to a new chat it starts with the teammate", async () => {
     context.answer(MethodName.ChatListEmpty, () => [SampleData.conversation.toJson()])
-      .answer(MethodName.ChatListMembers, () => [new ConversationMember("c1", "alice", "t", null, false).toJson()]);
+      .answer(MethodName.ChatListMembers, () => [new ChatMember("c1", "alice", "t", null, false).toJson()]);
     const reused = await ConversationActions.start(context, store, "p1", "alice");
     context.answer(MethodName.ChatListEmpty, () => []);
 
     const fresh = await ConversationActions.start(context, store, "p1", "alice");
 
-    expect([reused?.id, fresh?.id, ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate)).teammateId,
+    expect([reused?.id, fresh?.id, ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate)).teammateId,
       context.count(MethodName.ChatAddMember), context.count(MethodName.ChatResponderSet)]).toEqual(["c1", "c2", "alice", 0, 0]);
   });
 

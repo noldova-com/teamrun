@@ -7,12 +7,12 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import type { Approval, ConversationIdParams } from "@noldova/teamrun.protocol";
+import type { Approval, ChatIdParams } from "@noldova/teamrun.protocol";
 
 export interface IApprovalsService {
   listPendingAllAsync(transaction?: SqlTransaction, afterId?: string | null): Promise<readonly Approval[]>;
   listUnsentAnswersAsync(transaction?: SqlTransaction): Promise<readonly Approval[]>;
-  listAsync(params: ConversationIdParams, afterId?: string | null): Promise<readonly Approval[]>;
+  listAsync(params: ChatIdParams, afterId?: string | null): Promise<readonly Approval[]>;
   findAsync(approvalId: string, transaction?: SqlTransaction): Promise<Approval | null>;
   listPendingAsync(messageId: string, transaction?: SqlTransaction): Promise<readonly Approval[]>;
   insertAsync(approval: Approval, transaction?: SqlTransaction): Promise<void>;

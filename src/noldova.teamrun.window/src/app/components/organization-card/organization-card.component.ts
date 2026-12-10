@@ -9,7 +9,7 @@
 import { Component, computed, effect, inject, type InputSignal, input, output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { type Conversation, type Department, OrganizationParent, type Project, type Teammate, type TeammateLastReply } from "@noldova/teamrun.protocol";
+import { type Chat, type Department, OrganizationParent, type Project, type Teammate, type TeammateLastReply } from "@noldova/teamrun.protocol";
 import { DialogService, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
   MeterComponent, PopoverTriggerDirective, SelectComponent, SelectOption } from "@noldova/ui.components.angular";
 
@@ -92,11 +92,11 @@ export class OrganizationCardComponent {
 
   protected readonly last: Signal<TeammateLastReply | null> = computed(() => this.statuses.lastReplyOf(this.teammate().id)());
 
-  protected readonly chat: Signal<Conversation | null> = computed(() => this.store.organizationChatOf(this.organization.id(), this.teammate().id));
+  protected readonly chat: Signal<Chat | null> = computed(() => this.store.organizationChatOf(this.organization.id(), this.teammate().id));
   protected readonly worksIn: Signal<string> = computed(() =>
     Resources.formatOrganizationWorksIn(this.teammate().name, ConversationActions.placeOf(this.store, this.chat()) ?? Resources.organizationOwnFolderInText));
   protected readonly inProject: Signal<boolean> = computed(() => !Object.isNull(this.chat()?.projectId ?? null));
-  protected readonly attachedChat: Signal<Conversation | null> = computed(() => Object.isNull(this.chat()?.attachedFolder ?? null) ? null : this.chat());
+  protected readonly attachedChat: Signal<Chat | null> = computed(() => Object.isNull(this.chat()?.attachedFolder ?? null) ? null : this.chat());
   protected readonly otherProjects: Signal<readonly Project[]> = computed(() =>
     this.projectsLayout.ordered(this.store.projects()).filter(t => t.id !== this.chat()?.projectId));
 
@@ -139,7 +139,7 @@ export class OrganizationCardComponent {
       await this.placement.attachFolder(chat);
   }
 
-  protected async detachFolder(chat: Conversation): Promise<void> {
+  protected async detachFolder(chat: Chat): Promise<void> {
     await this.placement.detachFolder(chat);
   }
 
@@ -178,7 +178,7 @@ export class OrganizationCardComponent {
     return [...this.store.teammates(), ...this.organization.organization().departments].find(t => t.id === parent?.id)?.name ?? Resources.organizationRemoveReportsToYou;
   }
 
-  private async openChat(): Promise<Conversation | null> {
+  private async openChat(): Promise<Chat | null> {
     return this.chat() ?? await this.organization.openOrganizationChat(this.teammate().id);
   }
 }

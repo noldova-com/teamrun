@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ConversationIdParams, ErrorCode, EventName, MessageAttachment, MethodName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, ErrorCode, EventName, MessageAttachment, MethodName } from "@noldova/teamrun.protocol";
 
 import { ImageDocumentComponent } from "../../../../src/app/components/image-document/image-document.component";
 import { ViewedImage } from "../../../../src/app/models/viewed-image";
@@ -84,11 +84,11 @@ describe("ImageDocumentComponent", () => {
     });
     const forgottenImages = (): readonly string[] => context.forgottenDocuments.filter(t => t.name === Resources.imageDocumentName).map(t => t.instance);
 
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     expect(forgottenImages()).toEqual([instances[0], instances[2]]);
 
     tabs[1]!.destroy();
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c2").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
     expect(forgottenImages()).toEqual([instances[0], instances[2]]);
   });
 

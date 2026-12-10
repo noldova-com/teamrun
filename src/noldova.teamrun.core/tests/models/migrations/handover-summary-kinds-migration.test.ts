@@ -20,7 +20,7 @@ export class HandoverSummaryKindsMigrationTests {
     const builder = new MigrationBuilder();
     migration.apply(builder);
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const connection = host.context.database.connection;
 
     await connection.executeAsync(new SqlQuery("INSERT INTO handoverSummaries (chatId, teammateId, through, text) VALUES (?, 'ann', 2, 'Earlier')", [chat.id]));

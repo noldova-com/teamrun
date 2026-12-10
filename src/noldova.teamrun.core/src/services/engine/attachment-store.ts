@@ -98,16 +98,16 @@ export class AttachmentStore {
       rmSync(attachment.path, { force: true });
   }
 
-  public saveDraft(conversationId: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[] {
-    return this.saveInto(this.draftDirectory(conversationId), inputs);
+  public saveDraft(chatId: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[] {
+    return this.saveInto(this.draftDirectory(chatId), inputs);
   }
 
   public saveWaiting(chatId: string, waitingId: string, inputs: readonly AttachmentInput[]): readonly MessageAttachment[] {
     return this.saveInto(this.waitingDirectory(chatId, waitingId), inputs);
   }
 
-  public removeDraftFiles(conversationId: string, keep: readonly MessageAttachment[] = []): void {
-    this.removeExcept(this.draftDirectory(conversationId), keep);
+  public removeDraftFiles(chatId: string, keep: readonly MessageAttachment[] = []): void {
+    this.removeExcept(this.draftDirectory(chatId), keep);
   }
 
   public removeWaitingFiles(chatId: string, waitingId: string | null = null, keep: readonly MessageAttachment[] = []): void {
@@ -291,8 +291,8 @@ export class AttachmentStore {
     return path;
   }
 
-  private draftDirectory(conversationId: string): string {
-    return resolve(this.directory, Resources.attachmentDraftFilesDirectoryName, AttachmentStore.folderName(conversationId));
+  private draftDirectory(chatId: string): string {
+    return resolve(this.directory, Resources.attachmentDraftFilesDirectoryName, AttachmentStore.folderName(chatId));
   }
 
   private waitingDirectory(...names: readonly string[]): string {

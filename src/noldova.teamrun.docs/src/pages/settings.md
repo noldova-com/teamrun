@@ -138,6 +138,8 @@ See [What each provider can do](provider-features.md).
 
 ## Settings of the app around TeamRun
 
+- **Follow .gitignore files**, on the Checkpoints page and on by default, keeps the files a folder's `.gitignore` files leave out, such as build output, out of checkpoints.
+  See [Checkpoints](projects.md#checkpoints).
 - **Check for updates** chooses when TeamRun looks for a newer version.
   Its choices are on [Install](install.md#updates).
 - Times follow the General page's **Time format** and **Date and time format**, in its Date and time group: a reply's time, a plan's reset today, and the date and time of a later reset, a computer use grant and a chat's tooltip in the Explorer.

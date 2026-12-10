@@ -11,8 +11,8 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ConversationIdParams,
-  ConversationRewoundPayload,
+  ChatIdParams,
+  ChatRewoundPayload,
   DetailEventPayload,
   DetailKind,
   EventName,
@@ -156,12 +156,12 @@ describe("ReplyHistoryService", () => {
     history.select("c1", ReplyPanel.Activity);
     await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1", "r2"]));
 
-    host.context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c2", 0).toJson());
+    host.context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
     host.context.emit(EventName.StateResyncRequested, null);
     await ReplyHistoryHost.settleAsync();
     expect(host.context.count(MethodName.MessageActivityPage)).toBe(1);
     host.replies.pop();
-    host.context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 3).toJson());
+    host.context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 3).toJson());
 
     await Wait.until(() => expect(ReplyHistoryHost.idsOf(history)).toEqual(["r1"]));
     expect(host.context.count(MethodName.MessageActivityPage)).toBe(2);
@@ -295,7 +295,7 @@ describe("ReplyHistoryService", () => {
         ReplyHistoryHost.planned("p4", 7, MessageStatus.AwaitingApproval)];
       cleared = ["p1", "p2"];
       host.context.answer(MethodName.MessagePlanPage, () => host.page())
-        .answer(MethodName.PlanClearFinished, t => new PlansClearedPayload(ConversationIdParams.fromJson(t).conversationId, SampleData.timestamp, cleared).toJson());
+        .answer(MethodName.PlanClearFinished, t => new PlansClearedPayload(ChatIdParams.fromJson(t).chatId, SampleData.timestamp, cleared).toJson());
     });
 
     it("counts an ended or approved plan as finished, and one that runs or waits for approval as not", async () => {
@@ -312,7 +312,7 @@ describe("ReplyHistoryService", () => {
       expect(history.clearing()).toBe(true);
       await clearing;
 
-      expect(ConversationIdParams.fromJson(host.context.parametersOf(MethodName.PlanClearFinished) ?? null).conversationId).toBe("c1");
+      expect(ChatIdParams.fromJson(host.context.parametersOf(MethodName.PlanClearFinished) ?? null).chatId).toBe("c1");
       expect(ReplyHistoryHost.idsOf(history)).toEqual(["p3", "p4"]);
       expect(history.clearing()).toBe(false);
       expect(history.clearError()).toBeNull();

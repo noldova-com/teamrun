@@ -34,10 +34,6 @@ export class PanelRequestedPayload {
     this.open = open;
   }
 
-  public get conversationId(): string | null {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): PanelRequestedPayload {
     const reader = JsonReader.fromValue(value, path);
     return new PanelRequestedPayload(reader.readNonBlankString(Resources.requestIdField), reader.readNonBlankString(Resources.windowIdField),
