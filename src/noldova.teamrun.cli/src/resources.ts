@@ -86,6 +86,7 @@ export class Resources {
   public static readonly conflictCode: string = "Conflict";
   public static readonly teammatesField: string = "teammates";
   public static readonly replyingField: string = "replying";
+  public static readonly mainFolderField: string = "mainFolder";
   public static readonly idField: string = "id";
   public static readonly nameField: string = "name";
   public static readonly roleField: string = "role";
@@ -123,6 +124,9 @@ export class Resources {
   public static readonly teammatesLabel: string = "teammates: ";
   public static readonly nameListSeparator: string = ", ";
   public static readonly noTeammates: string = "no teammates";
+  public static readonly mainFolderLabel: string = "main folder: ";
+  public static readonly noMainFolder: string = "no main folder";
+  public static readonly extraFoldersLabel: string = "extra folders: ";
   public static readonly replyingState: string = "replying";
   public static readonly idleState: string = "idle";
   public static readonly effortsLabel: string = "efforts: ";
@@ -178,9 +182,11 @@ export class Resources {
     return [project.id, project.name, project.rootPath].join(Resources.columnSeparator);
   }
 
-  public static formatChat(chat: Conversation, teammates: readonly string[], replying: boolean): string {
+  public static formatChat(chat: Conversation, mainFolder: string | null, teammates: readonly string[], replying: boolean): string {
     const names = teammates.length === 0 ? Resources.noTeammates : `${Resources.teammatesLabel}${teammates.join(Resources.nameListSeparator)}`;
-    return [chat.id, chat.title, names, replying ? Resources.replyingState : Resources.idleState].join(Resources.columnSeparator);
+    const main = Object.isNull(mainFolder) ? Resources.noMainFolder : `${Resources.mainFolderLabel}${mainFolder}`;
+    const extra = chat.extraFolders.length === 0 ? [] : [`${Resources.extraFoldersLabel}${chat.extraFolders.join(Resources.nameListSeparator)}`];
+    return [chat.id, chat.title, names, replying ? Resources.replyingState : Resources.idleState, main, ...extra].join(Resources.columnSeparator);
   }
 
   public static formatChatStarted(chat: Conversation): string {

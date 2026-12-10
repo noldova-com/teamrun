@@ -60,6 +60,7 @@ import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { DataFolder, EventName, MessageSendParams, MethodName, WaitingMessageAddParams, WaitingMessageEditParams } from "@noldova/teamrun.protocol";
 import { RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 
+import { ChangeGuard } from "../enums/change-guard.js";
 import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 import type { IProviderKindRegistryFactory } from "../interfaces/i-provider-kind-registry-factory.js";
 import { Resources } from "../resources.js";
@@ -67,6 +68,7 @@ import { AfterFirstAnswerMethod } from "./after-first-answer-method.js";
 import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
+import { ClaudeMemorySetting } from "./claude-memory-setting.js";
 import { CommandTool } from "./command-tool.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
@@ -274,7 +276,8 @@ export class RuntimePart implements IRuntimePart {
     const engine = new ConversationEngine(database, projects, conversations, messages, approvals, providers, teammates, registry, events, attachments,
       HopLimitSetting.readerOf(context.settings), context.log, () => this.readCommandAsync(context, command), tasks, planUsage, new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls),
       context.getService(Resources.checkpointsServiceName, CheckpointsService), sharedServers, null, new RuntimeCommandStarter(starter),
-      TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings));
+      TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings),
+      ClaudeMemorySetting.readerOf(context.settings));
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));
@@ -352,7 +355,8 @@ export class RuntimePart implements IRuntimePart {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
     for (const change of TeamRunChanges.all)
       context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, conversations,
-        change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null));
+        change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null,
+        change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null));
     const send = new SendTool(context.moduleId, engine, engine, teammates);
     context.tools.register(TeamRunChanges.send, send);
     context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));

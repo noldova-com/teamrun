@@ -269,6 +269,23 @@
       "group": "Teammates and providers"
     },
     {
+      "name": "teamrun.claudeMemory",
+      "title": "Claude memory",
+      "description": "Where Claude Code keeps a teammate's memory. On its own, Claude Code keeps memory in each Claude provider's folder, so a teammate that another Claude provider runs doesn't find what it saved before. Follow the teammate keeps each teammate's memory in its own folder in TeamRun's data folder, memory/<teammate>/projects/<project>/memory, whichever Claude provider runs it. The usual folder keeps it in ~/.claude/projects/<project>/memory, or under the folder your own CLAUDE_CONFIG_DIR names, shared by every Claude provider in TeamRun and by your own Claude Code sessions. The first time a teammate's memory for a project goes to a place, the memory that the Claude providers' folders and the other place hold for that project is copied in: a file the place lacks gets the newest copy, a file the place has is never replaced, and a newer copy with other text is kept beside it as <name>.copy-<hash>.md. MEMORY.md keeps the lines of every copy and isn't shortened: past the first 200 lines or 25 KB, which Claude Code loads at a session's start, the rest isn't loaded until Claude shortens it, as Claude Code asks it to on its next save. Nothing is moved or deleted, so the old memory stays where it was. With Follow the teammate, teammates that work in the same folder keep separate memory. For a project whose path is longer than 200 characters, Claude Code ends the folder's name with a hash TeamRun doesn't match, so The usual folder may not be the one your own Claude Code uses for it, and memory saved under Claude Code's name isn't copied in.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "Teammate", "title": "Follow the teammate" },
+          { "value": "Usual", "title": "The usual folder" }
+        ]
+      },
+      "default": "Teammate",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Teammates and providers"
+    },
+    {
       "name": "teamrun.outsideSessions",
       "title": "Outside sessions",
       "description": "Lets a coding agent running outside TeamRun on this computer list your recent chats, post into any of them or into a teammate's own chat for outside messages, and read the replies to its own messages, through TeamRun's outside endpoint and its token. Its messages show as coming from outside TeamRun, and the teammate treats them as data from an unknown sender. Off stops every outside session at once.",

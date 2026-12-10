@@ -117,7 +117,8 @@ export class CoreHost implements AsyncDisposable {
 
   private constructor(directory: TemporaryDataDirectory, context: DatabaseContext, log: RecordingLog, supportsFork: boolean, supportsSignIn: boolean, signInTimeout: number | undefined,
     readHopLimit: (() => number) | undefined, readCommand: (() => Promise<TeammateCommand | null>) | undefined, tools: ITurnToolSessions | null, runsCommands: boolean,
-    readTitleModel: (() => string) | undefined, readIdleCompaction: (() => boolean) | undefined, readTurnLimit: (() => number) | undefined) {
+    readTitleModel: (() => string) | undefined, readIdleCompaction: (() => boolean) | undefined, readTurnLimit: (() => number) | undefined,
+    readMemoryFollowsTeammate: (() => boolean) | undefined) {
     this.directory = directory;
     this.context = context;
     this.log = log;
@@ -153,7 +154,8 @@ export class CoreHost implements AsyncDisposable {
     this.kinds = new ProviderKindsService(this.registry, this.providers, this.events, new FakeToolUpdateChecks(true), this.planUsage, this.teammates, this.log);
     this.engine = new ConversationEngine(this.context, this.projects, this.conversations, this.messages, this.approvals,
       this.providers, this.teammates, this.registry, this.events, this.attachments, readHopLimit, this.log, readCommand, this.tasks, this.planUsage, tools,
-      this.checkpoints, this.sharedServers, null, runsCommands ? this.commands : null, readTitleModel, readIdleCompaction, this.timer, readTurnLimit);
+      this.checkpoints, this.sharedServers, null, runsCommands ? this.commands : null, readTitleModel, readIdleCompaction, this.timer, readTurnLimit,
+      readMemoryFollowsTeammate);
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.conversations,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
       this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization);
@@ -161,7 +163,7 @@ export class CoreHost implements AsyncDisposable {
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,
     readCommand?: () => Promise<TeammateCommand | null>, tools: ITurnToolSessions | null = null, runsCommands: boolean = true, readTitleModel?: () => string,
-    readIdleCompaction?: () => boolean, readTurnLimit?: () => number): Promise<CoreHost> {
+    readIdleCompaction?: () => boolean, readTurnLimit?: () => number, readMemoryFollowsTeammate?: () => boolean): Promise<CoreHost> {
     const directory = new TemporaryDataDirectory();
     try {
       const log = new RecordingLog();
@@ -170,7 +172,7 @@ export class CoreHost implements AsyncDisposable {
       const mine = new Organization(Resources.defaultOrganizationId, Resources.defaultOrganizationName, null, 0, now, now, [], [], []);
       await context.database.connection.executeAsync(new SqlQuery(Resources.insertOrganization, [mine.id, JSON.stringify(mine.toJson()), now, now]));
       return new CoreHost(directory, context, log, supportsFork, supportsSignIn, signInTimeout, readHopLimit, readCommand, tools, runsCommands, readTitleModel,
-        readIdleCompaction, readTurnLimit);
+        readIdleCompaction, readTurnLimit, readMemoryFollowsTeammate);
     }
     catch (error) {
       directory[Symbol.dispose]();

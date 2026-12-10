@@ -48,6 +48,7 @@ import { ServedToolNames } from "../mcp/served-tool-names.js";
 import type { CommandRunner } from "../process/command-runner.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
 import { ClaudeMcpServers } from "./claude-mcp-servers.js";
+import { ClaudeMemoryFolder } from "./claude-memory-folder.js";
 import { ClaudeSignInReader } from "./claude-sign-in.reader.js";
 import { DeltaStream } from "../delta-stream.js";
 import { ClaudeChat } from "./claude-chat.js";
@@ -87,6 +88,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly chats: Set<ClaudeChat> = new Set();
   private readonly servedTools: WeakMap<ClaudeChat, readonly string[] | null> = new WeakMap();
   private readonly chatProviders: WeakMap<ClaudeChat, string | null> = new WeakMap();
+  private readonly unplacedMemory: WeakSet<ClaudeChat> = new WeakSet();
   private readonly reportedEfforts: Map<string, string> = new Map();
   private readonly reportedWindows: Map<string, number> = new Map();
   private readonly listed: Map<string | null, readonly ProviderModel[]> = new Map();
@@ -542,7 +544,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
     const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy && !t.isReserved);
     try {
-      if (!Object.isUndefined(open) && !open.isRetired && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
+      if (!Object.isUndefined(open) && !open.isRetired && !this.unplacedMemory.has(open) && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
         && !open.isClosed) {
         if (open.adopts(request.tools)) {
           if (!request.requested.planFirst)
@@ -587,7 +589,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)) };
     const trusted = !request.isolated && await this.trustsAsync(request);
-    const query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted),
+    const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
+    const query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted, memory),
       this.originOf(request.provider));
     chat.attach(query, ClaudeAdapter.startModeOf(request));
     this.chats.add(chat);
@@ -665,6 +668,22 @@ export class ClaudeAdapter implements IProviderAdapter {
     catch (error) {
       this.log?.write(Resources.formatClaudeProjectServersUnread(FailureDescriber.describe(error)));
       return [];
+    }
+  }
+
+  private async memoryFolderOfAsync(request: TurnRequest, base: NodeJS.ProcessEnv, listener: ITurnListener, chat: ClaudeChat): Promise<string | null> {
+    if (request.isolated || Object.isNull(request.memory))
+      return null;
+    try {
+      return await ClaudeMemoryFolder.placeAsync(request.memory, request.workingDirectory,
+        UsualFolder.of(base, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, this.homeDirectory), this.homeDirectory);
+    }
+    catch (error) {
+      const text = Resources.formatClaudeMemoryUnplaced(FailureDescriber.describe(error));
+      this.log?.write(text);
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, text, null, null));
+      this.unplacedMemory.add(chat);
+      return null;
     }
   }
 
@@ -784,7 +803,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     return JSON.stringify([command.executable, request.provider?.id ?? null, profileDir, request.workingDirectory, request.instructions, request.requested.model,
       effort, request.requested.speed, request.requested.mode, request.requested.planFirst, request.requested.contextWindow, environment,
       request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools, request.scratchDirectory,
-      request.extraDirectories]);
+      request.extraDirectories, request.memory?.followsTeammate ?? null]);
   }
 
   private static writesScratch(scratch: string | null, toolName: string, input: Record<string, unknown>): boolean {
@@ -799,7 +818,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     effort: EffortLevel | null,
     chat: ClaudeChat,
     environment: Record<string, string | undefined>,
-    trusted: boolean): Options {
+    trusted: boolean,
+    memory: string | null): Options {
     const mode = ClaudeModes.of(request.requested.mode);
     const ownServers = ClaudeAdapter.startsOwnServers(request);
     const options: Options = {
@@ -846,7 +866,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
     const window = request.requested.contextWindow;
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed,
-      ...Object.isNull(window) ? {} : { autoCompactWindow: window, env: { [Resources.claudeAutoCompactWindowVariable]: String(window) } } };
+      ...Object.isNull(window) ? {} : { autoCompactWindow: window, env: { [Resources.claudeAutoCompactWindowVariable]: String(window) } },
+      ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory } };
     if (!Object.isNull(resume))
       options.resume = resume;
     if (!Object.isNull(resume) && !Object.isNull(request.resumeAt)) {

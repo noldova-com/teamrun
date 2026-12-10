@@ -150,6 +150,26 @@ export class OrganizationTests {
   }
 
   @TestMethod
+  public letsALeaderlessDepartmentReportToTheNearestManagerAboveItInTheLeadersAndDepartmentTargets(): void {
+    const departments = [new Department("design", "Design", "department", OrganizationParent.person, null, 0, "c", "u"),
+      new Department("web", "Web", "department", OrganizationParent.department("design"), "cat", 0, "c", "u"),
+      new Department("lab", "Lab", "department", OrganizationParent.department("design"), null, 1, "c", "u"),
+      new Department("ops", "Ops", "department", OrganizationParent.person, "fox", 1, "c", "u"),
+      new Department("team", "Team", "department", OrganizationParent.department("ops"), null, 0, "c", "u")];
+    const organization = OrganizationTests.of(departments, [new TeammatePlacement("ann", OrganizationParent.department("design"), 0),
+      new TeammatePlacement("bob", OrganizationParent.department("design"), 1), new TeammatePlacement("cat", OrganizationParent.department("web"), 0),
+      new TeammatePlacement("dan", OrganizationParent.department("web"), 1), new TeammatePlacement("eve", OrganizationParent.department("lab"), 0),
+      new TeammatePlacement("fox", OrganizationParent.department("ops"), 0), new TeammatePlacement("gil", OrganizationParent.department("team"), 0)]);
+    const teammates = ["ann", "bob", "cat", "dan", "eve", "fox", "gil", "solo"];
+    const to = (target: OrganizationTarget): string => organization.recipientsOf(target, teammates).join(",");
+
+    Assert.areEqual("ann,bob,cat,eve,fox|dan|gil|", [null, "cat", "fox", "ann"].map(t => organization.reportsOf(t, teammates).join(",")).join("|"));
+    Assert.areEqual("cat,fox,ann,bob,eve", to(OrganizationTarget.leaders));
+    Assert.areEqual("ann,bob,cat,eve", to(OrganizationTarget.department("design")));
+    Assert.areEqual("eve|cat,dan|fox|gil", ["lab", "web", "ops", "team"].map(t => to(OrganizationTarget.department(t))).join("|"));
+  }
+
+  @TestMethod
   public validatesConstructorArguments(): void {
     const d1 = OrganizationTests.department("d1", null, 0);
     const d2 = OrganizationTests.department("d2", null, 1);
