@@ -2531,12 +2531,12 @@ describe("HistoryMessageComponent", () => {
       detail(3, DetailKind.Text, "Sent.")
     ]));
     await Wait.until(() => expect(element().querySelector("nol-teamrun-sent-message")).not.toBeNull());
-    const order = [...element().querySelectorAll(".nol-markdown-view, nol-teamrun-sent-message")].map(t => t.textContent?.replace(/\s+/gu, " ").trim());
+    const order = [...element().querySelectorAll(".nol-markdown-view, .sent-line > *")].map(t => t.textContent?.trim());
 
     await click(element().querySelector(".run-toggle"));
     await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
 
-    expect([order, element().querySelector(".sent-text")]).toEqual([["Sending it on.", `To Bob in First ${Resources.collapsedIcon}`, "Sent."], null]);
+    expect([order, element().querySelector(".sent-text")]).toEqual([["Sending it on.", "To Bob", "in First", Resources.collapsedIcon, "Sent."], null]);
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {

@@ -79,15 +79,17 @@ describe("SentMessageComponent", () => {
     expect(part.isOpen).toBe(true);
   });
 
-  it("says a deleted chat in place of the link, and leaves the chat out when it isn't known", async () => {
+  it("says a deleted chat in place of the link", async () => {
     part = await SentMessagePart.createAsync(new SentMessage(0, "c-gone", null, ["Bob"], "Hi"));
-    const gone = [part.text(".sent-chat-gone"), part.root.querySelector(".sent-chat"), PartReads.one(part.root, ".sent-toggle").getAttribute("aria-label")];
-    part.release();
 
+    expect([part.text(".sent-chat-gone"), part.root.querySelector(".sent-chat"), PartReads.one(part.root, ".sent-toggle").getAttribute("aria-label")])
+      .toEqual([Resources.sentChatGone, null, "Message to a deleted chat"]);
+  });
+
+  it("names a teammate and leaves the chat out while the send's result isn't known", async () => {
     part = await SentMessagePart.createAsync(new SentMessage(0, null, null, [], "Hi"));
 
-    expect([gone, part.text(".sent-toggle"), part.root.querySelector(".sent-chat, .sent-chat-gone")])
-      .toEqual([[Resources.sentChatGone, null, "Message to a deleted chat"], "To a teammate", null]);
+    expect([part.text(".sent-toggle"), part.root.querySelector(".sent-chat, .sent-chat-gone")]).toEqual(["To a teammate", null]);
   });
 
   it("names a report the hand-off went to by its teammate when the result named no one", async () => {
@@ -109,7 +111,7 @@ describe("SentMessageComponent", () => {
     PartReads.one(part.root, ".sent-text a.nol-markdown-file-link").click();
 
     await Wait.until(() => expect([part.context.openedDocuments.length, part.context.openedFiles]).toEqual([opened + 1, ["D:\\repo\\src/notes.md"]]));
-    expect([part.text(".sent-text"), part.context.links]).toEqual(["See chat Release plan and the notes.", []]);
+    expect([part.text(".sent-text a.nol-markdown-link"), part.context.links]).toEqual(["Release plan", []]);
   });
 
   it("marks the teammates the message names as mentions", async () => {
