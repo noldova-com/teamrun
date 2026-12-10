@@ -338,8 +338,9 @@ It then waits on the `deploy-staging` or `deploy-production` environment, and mo
 gh workflow run deploy.yml -f environment=staging -f tag=teamrun-<version>
 ```
 
-It runs on its own after each release: once Release TeamRun in noldova-com/releases has published, it sends this repository the `teamrun-released` repository dispatch with the release's tag, and "Deploy the release", `.github/workflows/deploy-release.yml`, runs "Deploy" for staging, then for production only once staging has passed.
-Starting it by hand, as above, deploys a release again or moves a label back.
+It runs on its own after each release: once Release TeamRun in noldova-com/releases has published, it sends this repository the `teamrun-released` repository dispatch with the release's tag, and "Deploy the release", `.github/workflows/deploy-release.yml`, runs "Deploy" for staging, then for production only once staging has passed, so the docs reach production with no step from anyone.
+When that first deploy fails, starting "Deploy the release" by hand on `main` with the same tag, `gh workflow run deploy-release.yml -f tag=teamrun-<version>`, deploys staging and then production again.
+Starting "Deploy" by hand, as above, moves one environment's label only, such as to deploy a release again or to move a label back.
 
 The site counts visits to its production, teamrun.noldova.dev, with Cloudflare Web Analytics, which sets no cookie and stores nothing in the browser.
 `VisitCounter`, started once as the app starts, adds Cloudflare's beacon, `https://static.cloudflareinsights.com/beacon.min.js`, to the page's head as a deferred script with the site's token, from the site's own script in the browser and on that host only: the prerendered pages hold no script of Cloudflare's, and staging, the sandbox and local runs load none.

@@ -65,6 +65,14 @@ class DeployWorkflow {
   }
 }
 
+class ReleaseDeployWorkflow {
+  private static readonly FILE: string = path.join(REPOSITORY, ".github/workflows/deploy-release.yml");
+
+  public static async textAsync(): Promise<string> {
+    return await readFile(ReleaseDeployWorkflow.FILE, "utf8");
+  }
+}
+
 describe("The docs a release deploys", () => {
   const fixtures: DocsReleaseFixture[] = [];
 
@@ -98,5 +106,15 @@ describe("The docs a release deploys", () => {
     assert.match(approved, /needs\.move\.result == 'success'/u);
     assert.match(approved, /inputs\.environment == 'staging'/u);
     assert.match(approved, /label: \$\{\{ inputs\.tag \}\}-approved\n/u);
+  });
+
+  it("reach production once staging has, after the release's dispatch or when started by hand with its tag", async () => {
+    const release = (await ReleaseDeployWorkflow.textAsync()).replaceAll("\r\n", "\n");
+    const tag = "      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.client_payload.tag }}\n";
+
+    assert.match(release, /\n {2}repository_dispatch:\n {4}types: \[teamrun-released\]\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/u);
+    assert.match(release, /\n {2}production:\n(?: {4}.*\n)*? {4}needs: staging\n/u);
+    assert.match(release, /\n {2}production:\n(?: {4}.*\n)*? {6}environment: production\n/u);
+    assert.equal(release.split(tag).length - 1, 2);
   });
 });
