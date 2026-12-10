@@ -17,9 +17,12 @@ import {
   AcpAgentListing,
   AuthStatus,
   DataFolder,
+  ApiKey,
+  ApiKeyVendor,
   EventName,
   MethodName,
   Provider,
+  ProviderApiKeySetParams,
   ProviderCreateParams,
   ProviderKind,
   ProviderKindInstallation,
@@ -28,7 +31,7 @@ import {
   ProviderTool,
   ProviderUpdateParams
 } from "@noldova/teamrun.protocol";
-import { DialogService, DialogTokens, LinkGesture, type SelectComponent, SelectOption, ThemeMode } from "@noldova/ui.components.angular";
+import { DialogService, DialogTokens, LinkGesture, SelectComponent, SelectOption, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { ProviderDialogComponent } from "../../../../src/app/components/provider-dialog/provider-dialog.component";
@@ -698,6 +701,39 @@ describe("ProviderDialogComponent", () => {
 
     expect(context.parametersOf(MethodName.ProviderUpdate)).toEqual({ providerId: "a2", label: "Work", profileDir: "D:\\profiles", binaryPath: "" });
     expect(store.providers().find(t => t.id === "a2")?.binaryPath).toBeNull();
+  });
+
+  it("chooses the API key a provider whose tool takes one signs in with, offering only its vendor's keys, and sends the choice after the edit", async () => {
+    const claude = new ProviderKind("claude", "Claude", true, false, null, null, false, null, false, null, false, null, null, false, false,
+      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false, ApiKeyVendor.Anthropic);
+    const provider = new Provider("c1", "claude", "Work", "D:\\profiles\\claude", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
+    const keys = [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp),
+      new ApiKey("k2", ApiKeyVendor.OpenAI, "Other", SampleData.timestamp, SampleData.timestamp)];
+    await create(t => t.answer(MethodName.ProviderKindList, () => [claude.toJson()])
+      .answer(MethodName.ApiKeyList, () => keys.map(u => u.toJson()))
+      .answer(MethodName.ProviderUpdate, () => provider.toJson())
+      .answer(MethodName.ProviderApiKeySet, u => provider.withApiKey(ProviderApiKeySetParams.fromJson(u).apiKeyId).toJson()), provider);
+    const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
+    await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
+      .toEqual([["", "Its own sign-in"], ["k1", "The API key Team"]]));
+    expect(field(".nol-teamrun-provider-api-key-hint").textContent?.trim())
+      .toBe("An API key replaces the account it signed in with. Add Anthropic keys under Settings, API keys.");
+
+    select.valueChange.emit("k1");
+    await settle();
+    await submit();
+
+    await Wait.until(() => expect(closes).toBe(1));
+    expect(ProviderApiKeySetParams.fromJson(context.parametersOf(MethodName.ProviderApiKeySet)).apiKeyId).toBe("k1");
+    expect(store.providers().find(t => t.id === "c1")?.apiKeyId).toBe("k1");
+  });
+
+  it("offers no API key for a type whose tool takes none and sends no key choice", async () => {
+    await create(t => t.answer(MethodName.ProviderUpdate, () => SampleData.provider.toJson()), SampleData.provider);
+
+    expect(element().querySelector(".nol-teamrun-provider-api-key")).toBeNull();
+    await submit();
+    expect([context.count(MethodName.ApiKeyList), context.count(MethodName.ProviderApiKeySet)]).toEqual([0, 0]);
   });
 
   it("shows no binary path for a type that runs only its own server, and sends none", async () => {

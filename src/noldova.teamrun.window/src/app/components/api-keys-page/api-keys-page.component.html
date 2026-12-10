@@ -1,0 +1,104 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (error(); as message) {
+  <div class="nol-teamrun-error" role="alert">
+    <span class="nol-teamrun-error-text">{{ message }}</span>
+    <button type="button" nol-button class="nol-teamrun-dismiss" [variant]="text" (click)="error.set(null)">{{ resources.dismissLabel }}</button>
+  </div>
+}
+<section class="nol-settings-group nol-teamrun-api-keys" [attr.aria-label]="resources.apiKeysListTitle">
+  <h3 class="nol-settings-group-title">{{ resources.apiKeysListTitle }}</h3>
+  <div class="nol-settings-rows">
+    @if (readError(); as message) {
+      <div class="nol-setting-row">
+        <div class="nol-teamrun-error nol-teamrun-read-failed" role="alert">
+          <span class="nol-teamrun-error-text">{{ message }}</span>
+          <button type="button" nol-button class="nol-teamrun-dismiss nol-teamrun-retry-read" [variant]="text" [attr.aria-disabled]="reading()"
+            (click)="retry()">{{ resources.retryLabel }}</button>
+        </div>
+      </div>
+    }
+    @for (key of store.apiKeys(); track key.id) {
+      <div class="nol-setting-row nol-teamrun-api-key" [attr.data-api-key]="key.id">
+        @if (renaming() === key.id) {
+          <form class="nol-teamrun-api-key-rename" novalidate (submit)="saveRename(key, $event)">
+            <input nol-text-field class="nol-teamrun-api-key-new-name" name="label"
+              [attr.aria-label]="resources.formatRowAction(resources.renameApiKeyLabel, key.label)" [value]="renamed()" [disabled]="store.isBusy()"
+              (input)="edit(renamed, $event)" (keydown.escape)="cancelRename()">
+            <button type="submit" nol-button class="nol-teamrun-api-key-save" [disabled]="store.isBusy()">{{ resources.saveLabel }}</button>
+            <button type="button" nol-button class="nol-teamrun-api-key-cancel" [variant]="text" (click)="cancelRename()">{{ resources.cancelLabel }}</button>
+          </form>
+        } @else {
+          <div class="nol-setting-row-heading">
+            <span class="nol-setting-row-title nol-teamrun-api-key-name">{{ key.label }}</span>
+            <span class="nol-setting-row-end nol-teamrun-api-key-actions">
+              <button type="button" nol-icon-button class="nol-teamrun-api-key-rename-start" [icon]="resources.editIcon"
+                [label]="resources.formatRowAction(resources.renameApiKeyLabel, key.label)" [nolTooltip]="resources.renameApiKeyLabel"
+                [disabled]="store.isBusy()" (click)="startRename(key)"></button>
+              <button type="button" nol-icon-button class="nol-teamrun-api-key-remove" [icon]="resources.forgetIcon" [danger]="true"
+                [label]="resources.formatRowAction(resources.removeLabel, key.label)" [nolTooltip]="resources.removeLabel" [disabled]="store.isBusy()"
+                (click)="remove(key)"></button>
+            </span>
+          </div>
+        }
+        <div class="nol-setting-row-description nol-teamrun-api-key-description nol-teamrun-muted">
+          <span>{{ describe(key) }}</span>
+        </div>
+      </div>
+    } @empty {
+      @if (readError() === null) {
+        <div class="nol-setting-row">
+          <span class="nol-teamrun-muted nol-teamrun-no-api-keys" role="status">
+            {{ store.apiKeys() === null ? resources.readingApiKeys : resources.noApiKeys }}
+          </span>
+        </div>
+      }
+    }
+  </div>
+</section>
+<section class="nol-settings-group nol-teamrun-api-key-add" [attr.aria-label]="resources.apiKeysAddTitle">
+  <h3 class="nol-settings-group-title">{{ resources.apiKeysAddTitle }}</h3>
+  <form class="nol-settings-rows" novalidate autocomplete="off" (submit)="add($event)">
+    <div class="nol-setting-row">
+      <div class="nol-setting-row-heading">
+        <span class="nol-setting-row-title">{{ resources.apiKeyVendorLabel }}</span>
+      </div>
+      <div class="nol-setting-row-control">
+        <nol-select class="nol-teamrun-api-key-vendor" [label]="resources.apiKeyVendorLabel" [options]="vendorOptions" [value]="vendor()"
+          [disabled]="store.isBusy()" (valueChange)="chooseVendor($event)" />
+      </div>
+    </div>
+    <div class="nol-setting-row">
+      <div class="nol-setting-row-heading">
+        <label class="nol-setting-row-title" for="nol-teamrun-api-key-label">{{ resources.apiKeyNameLabel }}</label>
+      </div>
+      <div class="nol-setting-row-description nol-teamrun-muted" id="nol-teamrun-api-key-label-hint">{{ resources.apiKeyNameHint }}</div>
+      <div class="nol-setting-row-control">
+        <input nol-text-field id="nol-teamrun-api-key-label" class="nol-teamrun-api-key-label" name="label" aria-describedby="nol-teamrun-api-key-label-hint"
+          [value]="label()" [disabled]="store.isBusy()" (input)="edit(label, $event)">
+      </div>
+    </div>
+    <div class="nol-setting-row">
+      <div class="nol-setting-row-heading">
+        <label class="nol-setting-row-title" for="nol-teamrun-api-key-value">{{ resources.apiKeyValueLabel }}</label>
+      </div>
+      <div class="nol-setting-row-description nol-teamrun-muted" id="nol-teamrun-api-key-value-hint">{{ resources.apiKeyValueHint }}</div>
+      <div class="nol-setting-row-control">
+        <input nol-text-field id="nol-teamrun-api-key-value" class="nol-teamrun-api-key-value" name="value" type="password" autocomplete="off"
+          spellcheck="false"
+          aria-describedby="nol-teamrun-api-key-value-hint" [value]="value()" [disabled]="store.isBusy()" (input)="edit(value, $event)">
+      </div>
+    </div>
+    <div class="nol-setting-row">
+      <div class="nol-setting-row-control">
+        <button type="submit" nol-button class="nol-teamrun-api-key-add-button" [attr.aria-disabled]="!canAdd()">{{ resources.addApiKeyLabel }}</button>
+      </div>
+    </div>
+  </form>
+</section>

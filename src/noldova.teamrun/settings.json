@@ -331,6 +331,7 @@
     }
   ],
   "pages": [
-    { "name": "teamrun.abilities", "title": "What each provider can do" }
+    { "name": "teamrun.abilities", "title": "What each provider can do" },
+    { "name": "teamrun.apiKeys", "title": "API keys" }
   ]
 }

@@ -164,6 +164,7 @@ export { ProviderKind } from "../models/provider-kind.js";
 export { ProviderAbility } from "../enums/provider-ability.js";
 export { AbilityAnswer } from "../enums/ability-answer.js";
 export { AbilitySource } from "../enums/ability-source.js";
+export { ApiKeyVendor } from "../enums/api-key-vendor.js";
 export { AbilityCell } from "../models/ability-cell.js";
 export { ProviderAbilities } from "../models/provider-abilities.js";
 export { ProviderProfile } from "../models/provider-profile.js";
@@ -254,6 +255,7 @@ export { SharedMcpTeammateSetting } from "../models/shared-mcp-teammate-setting.
 export { SharedMcpServer } from "../models/shared-mcp-server.js";
 export { SharedMcpUnavailability } from "../models/shared-mcp-unavailability.js";
 export { SharedMcpSecret } from "../models/shared-mcp-secret.js";
+export { ApiKey } from "../models/api-key.js";
 export { SharedMcpSignIn } from "../models/shared-mcp-sign-in.js";
 export { SharedMcpSignInStarted } from "../models/shared-mcp-sign-in-started.js";
 export { AcpAgentEntry } from "../models/acp-agent-entry.js";
@@ -269,6 +271,10 @@ export { SharedMcpServerUpdateParams } from "../models/methods/shared-mcp-server
 export { SharedMcpProviderSetParams } from "../models/methods/shared-mcp-provider-set-params.js";
 export { SharedMcpTeammateSetParams } from "../models/methods/shared-mcp-teammate-set-params.js";
 export { SharedMcpSecretSetParams } from "../models/methods/shared-mcp-secret-set-params.js";
+export { ApiKeyCreateParams } from "../models/methods/api-key-create-params.js";
+export { ApiKeyIdParams } from "../models/methods/api-key-id-params.js";
+export { ApiKeyRenameParams } from "../models/methods/api-key-rename-params.js";
+export { ProviderApiKeySetParams } from "../models/methods/provider-api-key-set-params.js";
 export { AcpAgentIdParams } from "../models/methods/acp-agent-id-params.js";
 export { AcpLocalCommandAddParams } from "../models/methods/acp-local-command-add-params.js";
 export { TeammateName } from "../services/teammate-name.js";

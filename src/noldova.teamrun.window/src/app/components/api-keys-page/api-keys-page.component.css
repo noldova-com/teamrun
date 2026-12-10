@@ -1,0 +1,38 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: contents;
+}
+
+.nol-teamrun-muted {
+  color: var(--nol-text-muted);
+}
+
+.nol-teamrun-api-key-name,
+.nol-teamrun-api-key-description {
+  overflow-wrap: anywhere;
+}
+
+.nol-teamrun-api-key-actions {
+  display: inline-flex;
+  gap: var(--nol-space-1);
+}
+
+.nol-teamrun-api-key-rename {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+}
+
+.nol-teamrun-api-key-new-name,
+.nol-teamrun-api-key-label,
+.nol-teamrun-api-key-value,
+.nol-teamrun-api-key-vendor {
+  width: 100%;
+}

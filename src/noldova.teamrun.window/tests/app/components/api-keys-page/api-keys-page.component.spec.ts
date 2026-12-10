@@ -1,0 +1,107 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { userEvent } from "vitest/browser";
+
+import "@noldova/context.core";
+import { ApiKey, ApiKeyCreateParams, ApiKeyIdParams, ApiKeyVendor, ErrorCode, EventName, MethodName } from "@noldova/teamrun.protocol";
+
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ApiKeysPage } from "../../../fixtures/api-keys-page.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
+
+describe("ApiKeysPageComponent", () => {
+  const value = "placeholder-value-not-a-key";
+  const work = new ApiKey("k1", ApiKeyVendor.Anthropic, "Work", "2026-12-09T10:00:00.000Z", "2026-12-09T10:00:00.000Z");
+  const home = new ApiKey("k2", ApiKeyVendor.OpenAI, "home", "2026-12-09T11:00:00.000Z", "2026-12-09T11:00:00.000Z");
+  let page: ApiKeysPage;
+
+  beforeEach(() => {
+    page = new ApiKeysPage([work, home], [SampleData.provider.withApiKey("k1")]);
+  });
+
+  afterEach(() => ChatStoreService.release(page.context));
+
+  it("lists each key by name with its vendor, a masked value and the providers that use it, and never a value", async () => {
+    await page.openAsync();
+
+    expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Work"]);
+    expect(page.texts(".nol-teamrun-api-key-description")).toEqual([
+      "OpenAI key ••••••••. No provider uses it.",
+      `Anthropic key ••••••••. Used by ${SampleData.provider.label}.`
+    ]);
+    expect(page.one(".nol-teamrun-api-key-remove", page.row("k1")).getAttribute("aria-label")).toBe("Remove Work");
+    expect(page.field(".nol-teamrun-api-key-value").type).toBe("password");
+  });
+
+  it("saves a new key's value in the secret store and sends the runtime part only its vendor, name and reference, then clears the fields", async () => {
+    await page.openAsync();
+
+    await page.addAsync("  Team  ", value);
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Team", "Work"]));
+    const params = ApiKeyCreateParams.fromJson(Required.of(page.context.parametersOf(MethodName.ApiKeyCreate)));
+    expect([params.vendor, params.label]).toEqual([ApiKeyVendor.Anthropic, "Team"]);
+    expect(params.reference).toMatch(/^teamrun\.apiKey[0-9a-f]{32}$/u);
+    expect(page.context.secretStore.values.get(params.reference)).toBe(value);
+    expect(page.sent().includes(value)).toBe(false);
+    expect(Required.of(page.element().textContent).includes(value)).toBe(false);
+    expect([page.field(".nol-teamrun-api-key-label").value, page.field(".nol-teamrun-api-key-value").value]).toEqual(["", ""]);
+  });
+
+  it("adds nothing without a name and a value", async () => {
+    await page.openAsync();
+
+    await userEvent.type(page.field(".nol-teamrun-api-key-label"), "Team");
+    await userEvent.keyboard("{Enter}");
+
+    expect([page.context.count(MethodName.ApiKeyCreate), page.context.secretStore.values.size]).toEqual([0, 0]);
+    expect(page.one(".nol-teamrun-api-key-add-button").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("removes the saved value again when the runtime part refuses the key, says why and keeps what was typed", async () => {
+    await page.openAsync();
+    page.context.refuse(MethodName.ApiKeyCreate, ErrorCode.Conflict, "That reference is already a key's.");
+
+    await page.addAsync("Team", value);
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual(["That reference is already a key's."]));
+    expect([page.context.secretStore.values.size, page.context.secretStore.removed.length]).toEqual([0, 1]);
+    expect(page.field(".nol-teamrun-api-key-label").value).toBe("Team");
+  });
+
+  it("renames a key in place and removes one through the runtime part", async () => {
+    await page.openAsync();
+
+    await userEvent.click(page.one(".nol-teamrun-api-key-rename-start", page.row("k1")));
+    await userEvent.clear(page.field(".nol-teamrun-api-key-new-name", page.row("k1")));
+    await userEvent.type(page.field(".nol-teamrun-api-key-new-name", page.row("k1")), "Office");
+    await userEvent.click(page.one(".nol-teamrun-api-key-save", page.row("k1")));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Office"]));
+    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["Office"]));
+    expect(ApiKeyIdParams.fromJson(Required.of(page.context.parametersOf(MethodName.ApiKeyRemove))).apiKeyId).toBe("k2");
+  });
+
+  it("says when the keys can't be read and lists them on Retry, and lists them again when they change", async () => {
+    page.unreadable = true;
+    await page.openAsync();
+    expect(page.texts(".nol-teamrun-read-failed .nol-teamrun-error-text")).toEqual(["The runtime is restarting."]);
+
+    page.unreadable = false;
+    await userEvent.click(page.one(".nol-teamrun-retry-read"));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Work"]));
+    page.keys = [work];
+    page.context.emit(EventName.ApiKeysChanged, null);
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["Work"]));
+  });
+});

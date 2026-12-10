@@ -22,6 +22,7 @@ import type {
   IAcpAgentCatalog,
   ILog,
   IProviderAdapter,
+  IProviderApiKeys,
   IProviderKindInstallation,
   IProviderTool,
   ISharedMcpSecrets,
@@ -8538,9 +8539,10 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param homeDirectory The person's home folder, where the default profile's `.claude` and `.claude.json` are; this process's by default.
    * @param log Where the adapter notes an MCP server Claude couldn't set; nowhere by default.
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
+   * @param apiKeys Reads the API key a provider runs on, passed to Claude Code only in `ANTHROPIC_API_KEY`; none by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, appVersion: string, queryFactory: IClaudeQueryFactory, runner: CommandRunner, versionReader: ExecutableVersionReader, timings: ProviderTimings, timer?: ITimer, locate?: () => ProcessCommand | null,
-    installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer);
+    installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer, apiKeys?: IProviderApiKeys | null);
 
   /**
    * How TeamRun installs and updates Claude Code, when it was given one.

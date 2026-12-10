@@ -235,6 +235,12 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ProviderAbility);
     Assert.isDefined(api.AbilityAnswer);
     Assert.isDefined(api.AbilitySource);
+    Assert.isDefined(api.ApiKeyVendor);
+    Assert.isDefined(api.ApiKey);
+    Assert.isDefined(api.ApiKeyCreateParams);
+    Assert.isDefined(api.ApiKeyRenameParams);
+    Assert.isDefined(api.ApiKeyIdParams);
+    Assert.isDefined(api.ProviderApiKeySetParams);
     Assert.isDefined(api.AbilityCell);
     Assert.isDefined(api.ProviderAbilities);
     Assert.isDefined(api.ProviderProfile);

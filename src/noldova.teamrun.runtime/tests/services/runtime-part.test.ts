@@ -49,6 +49,7 @@ import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.js
 import {
   AcpAgentOffer,
   AcpStoredAgent,
+  ApiKeyStore,
   ApprovalAsk,
   ChatScratchFolders,
   ConversationEngine,
@@ -58,6 +59,7 @@ import {
   type IAcpAgentCatalog,
   type ILog,
   type IProviderAdapter,
+  type IProviderApiKeys,
   type ISignInListener,
   type ITurnListener,
   MessagesService,
@@ -271,6 +273,7 @@ export class RuntimePartTests {
     Assert.areEqual("1.2.3", registries.productVersion);
     Assert.areEqual(directory.path, registries.dataDirectory);
     Assert.isTrue(registries.log === context.log);
+    Assert.isTrue(registries.apiKeys instanceof ApiKeyStore);
     Assert.areEqual(directory.path, folder.path);
     Assert.areEqual(join(directory.path, "teamrun.sqlite"), folder.databaseFile);
     Assert.areEqual(part.migrations, HostedMigrations.all);
@@ -1510,6 +1513,9 @@ export class RuntimePartTests {
       ["teamrun.sharedMcpProviderSet", { serverId: "s1", providerId: provider.id, on: true }],
       ["teamrun.sharedMcpTeammateSet", { serverId: "s1", teammateId: "t1", setting: "on" }],
       ["teamrun.sharedMcpSecretSet", { serverId: "s1", variable: "TOKEN", reference: "teamrun.outsideToken" }],
+      ["teamrun.apiKeyCreate", { vendor: "Anthropic", label: "Work", reference: `teamrun.apiKey${"0".repeat(32)}` }],
+      ["teamrun.apiKeyRemove", { apiKeyId: "k1" }],
+      ["teamrun.providerApiKeySet", { providerId: provider.id, apiKeyId: null }],
       ["teamrun.providerCreate", { kind: MentioningAdapter.id, label: "Chosen", profileDir: join(directory.path, "chosen") }]
     ];
     const codes = await Promise.all(calls.map(([method, payload]) => RuntimePartTests.failureCodeAsync(context, method, payload, client)));
@@ -2886,15 +2892,18 @@ class RecordingRegistries implements IProviderKindRegistryFactory {
   public productVersion: string | null = null;
   public dataDirectory: string | null = null;
   public log: ILog | null | undefined = undefined;
+  public apiKeys: IProviderApiKeys | null | undefined = undefined;
 
   public constructor(registry: ProviderKindRegistry) {
     this.registry = registry;
   }
 
-  public create(productVersion: string, dataDirectory: string, _starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry {
+  public create(productVersion: string, dataDirectory: string, _starter: IProcessStarter, log?: ILog | null,
+    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry {
     this.productVersion = productVersion;
     this.dataDirectory = dataDirectory;
     this.log = log;
+    this.apiKeys = apiKeys;
     return this.registry;
   }
 }

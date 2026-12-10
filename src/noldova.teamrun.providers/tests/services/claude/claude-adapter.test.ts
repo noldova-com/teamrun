@@ -28,6 +28,7 @@ import { ClaudeModelListRecording } from "../../fixtures/claude-model-list.recor
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { FailureStep } from "../../fixtures/failure-step.fixture.js";
+import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -2216,7 +2217,8 @@ export class ClaudeAdapterTests {
     Assert.isNull(adapter.descriptor.ownMcpServersUnavailable);
     Assert.areEqual(Resources.claudeOwnMcpServersNote, adapter.descriptor.ownMcpServersNote);
     Assert.areEqual("your Claude account's connectors", adapter.descriptor.ownMcpServersShortNote);
-    Assert.areEqual("true:true:false", [adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked].join(":"));
+    Assert.areEqual("true:true:false:Anthropic", [adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked,
+      adapter.descriptor.apiKeyVendor].join(":"));
     await Assert.throwsAsync(() => adapter.signIn(host.createProvider(), new AbortController().signal), InvalidOperationException);
   }
 
@@ -2617,6 +2619,62 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual("1|9000|none", [chat?.["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], chat?.["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], chat?.["CLAUDE_CODE_OAUTH_TOKEN"] ?? "none"].join("|"));
     Assert.areEqual("none|none", [title?.["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] ?? "none", title?.["CLAUDE_CODE_OAUTH_TOKEN"] ?? "none"].join("|"));
+  }
+
+  @TestMethod
+  public async passesTheChosenKeyOnlyToItsOwnProvidersProcessesInTheEnvironmentAndNeverInArgumentsOrTheLog(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const log = new RecordingLog();
+    const environment = { ...host.environment, TEAMRUN_FAKE_CLAUDE_OUTPUT: "{\"loggedIn\":true,\"authMethod\":\"api_key\"}" };
+    const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys());
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+    const other = host.createProvider("acc-2", "other");
+
+    const keyedCheck = await adapter.checkSignIn(keyed);
+    const afterKeyed = host.starter.environments.length;
+    const otherCheck = await adapter.checkSignIn(other);
+    const afterOther = host.starter.environments.length;
+    await adapter.signOut(keyed);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", "high", []), SdkMessages.success("s-1", "done")]);
+    await adapter.runTurn(host.createRequest("Hi", keyed), new RecordingTurnListener(), new AbortController().signal);
+    const keyedTurn = host.factory.lastOptions;
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-2", "none", "high", []), SdkMessages.success("s-2", "done")]);
+    await adapter.runTurn(host.createRequest("Hi", other), new RecordingTurnListener(), new AbortController().signal);
+    const otherTurn = host.factory.lastOptions;
+
+    const value = FixedApiKeys.value;
+    Assert.areEqual(AuthStatus.LoggedIn, keyedCheck.authStatus);
+    Assert.areEqual("api_key", keyedCheck.identity?.authMethod);
+    Assert.areEqual(AuthStatus.LoggedIn, otherCheck.authStatus);
+    Assert.isTrue(afterKeyed > 0 && afterOther > afterKeyed && host.starter.environments.length > afterOther);
+    Assert.isTrue(host.starter.environments.slice(0, afterKeyed).every(t => t["ANTHROPIC_API_KEY"] === value));
+    Assert.isTrue(host.starter.environments.slice(afterKeyed, afterOther).every(t => Object.isUndefined(t["ANTHROPIC_API_KEY"])));
+    Assert.isTrue(host.starter.environments.slice(afterOther).every(t => t["ANTHROPIC_API_KEY"] === value));
+    Assert.areEqual(value, keyedTurn?.env?.["ANTHROPIC_API_KEY"]);
+    Assert.isDefined(otherTurn?.env);
+    Assert.isUndefined(otherTurn?.env?.["ANTHROPIC_API_KEY"]);
+    Assert.isFalse(JSON.stringify(host.starter.started.map(t => [t.executable, ...t.arguments])).includes(value));
+    Assert.isFalse(JSON.stringify([keyedTurn?.extraArgs, keyedTurn?.executableArgs, keyedTurn?.pathToClaudeCodeExecutable]).includes(value));
+    Assert.isFalse(log.lines.some(t => t.includes(value)));
+  }
+
+  @TestMethod
+  public async saysWhyAKeyCannotBeReadInTheSignInCheckAndTheTurnAndStartsNothing(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, new FixedApiKeys(new Error("The key Work isn't in the system's secret store.")));
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+
+    const check = await adapter.checkSignIn(keyed);
+    const turn = await adapter.runTurn(host.createRequest("Hi", keyed), new RecordingTurnListener(), new AbortController().signal)
+      .then(t => t.error, (error: unknown) => error instanceof Error ? error.message : String(error));
+
+    Assert.areEqual(AuthStatus.Error, check.authStatus);
+    Assert.areEqual("The key Work isn't in the system's secret store.", check.error);
+    Assert.areEqual("The key Work isn't in the system's secret store.", turn);
+    Assert.areEqual(0, host.starter.started.length);
+    Assert.isUndefined(host.factory.lastOptions);
   }
 
   @TestMethod

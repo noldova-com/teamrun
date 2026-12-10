@@ -43,6 +43,8 @@ export type { IReadingPositionsService } from "../interfaces/i-reading-positions
 export type { ISharedMcpServersService } from "../interfaces/i-shared-mcp-servers.service.js";
 export type { IAcpAgentCatalog } from "../interfaces/i-acp-agent-catalog.js";
 export type { IAcpAgentsService } from "../interfaces/i-acp-agents.service.js";
+export type { IApiKeysService } from "../interfaces/i-api-keys.service.js";
+export type { IProviderApiKeys } from "../interfaces/i-provider-api-keys.js";
 export type { ISharedMcpSecrets } from "../interfaces/i-shared-mcp-secrets.js";
 export type { ISharedMcpSignIn } from "../interfaces/i-shared-mcp-sign-in.js";
 export type { ISharedMcpAccounts } from "../interfaces/i-shared-mcp-accounts.js";
@@ -77,6 +79,7 @@ export { ChatLayoutNamesMigration } from "../models/migrations/chat-layout-names
 export { ChatWakesMigration } from "../models/migrations/chat-wakes-migration.js";
 export { BackgroundTasksMigration } from "../models/migrations/background-tasks-migration.js";
 export { AcpAgentsMigration } from "../models/migrations/acp-agents-migration.js";
+export { ApiKeysMigration } from "../models/migrations/api-keys-migration.js";
 export { ReplyIdentityMigration } from "../models/migrations/reply-identity-migration.js";
 export { WaitingMessagesMigration } from "../models/migrations/waiting-messages-migration.js";
 export { RunOutputsMigration } from "../models/migrations/run-outputs-migration.js";
@@ -90,6 +93,7 @@ export { CheckpointFoldersMigration } from "../models/migrations/checkpoint-fold
 export { DepartmentsMigration } from "../models/migrations/departments-migration.js";
 export { AcpAgentOffer } from "../models/acp-agent-offer.js";
 export { AcpStoredAgent } from "../models/acp-stored-agent.js";
+export { StoredApiKey } from "../models/stored-api-key.js";
 export { SharedMcpFailure } from "../models/shared-mcp-failure.js";
 export { ReportedSharedMcpFailures } from "../models/reported-shared-mcp-failures.js";
 export { SharedMcpRefusal } from "../models/shared-mcp-refusal.js";
@@ -220,5 +224,7 @@ export { ClearedPlansMigration } from "../models/migrations/cleared-plans-migrat
 export { PlacementNameOrderMigration } from "../models/migrations/placement-name-order-migration.js";
 export { SharedMcpServersService } from "../services/shared-mcp-servers/shared-mcp-servers.service.js";
 export { AcpAgentsService } from "../services/acp-agents/acp-agents.service.js";
+export { ApiKeyStore } from "../services/api-keys/api-key-store.js";
+export { ApiKeysService } from "../services/api-keys/api-keys.service.js";
 export { ComputerUseGrantsService } from "../services/computer-use-grants/computer-use-grants.service.js";
 export { NodeTimer } from "../services/node-timer.js";

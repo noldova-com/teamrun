@@ -14,9 +14,10 @@ import { join } from "node:path";
 import type { EffortLevel, McpServerConfig, McpServerStatus, ModelInfo, Options, PermissionMode, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type IProviderKindInstallation, type ITimer, type ITurnListener, NodeTimer, PlanReading,
-  ProfileSearch, SessionCarry, SharedMcpFailure, SharedMcpFailureKind, SharedMcpRefusal, SignInCheck, TimeoutException, TurnDetail, type TurnRequest, TurnOutcome, TurnResult, type TurnTools } from "@noldova/teamrun.core";
-import { RoleApplication, AuthStatus, DetailKind, ForkedSession, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind,
+import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type IProviderApiKeys, type IProviderKindInstallation, type ITimer,
+  type ITurnListener, NodeTimer, PlanReading, ProfileSearch, SessionCarry, SharedMcpFailure, SharedMcpFailureKind, SharedMcpRefusal, SignInCheck,
+  TimeoutException, TurnDetail, type TurnRequest, TurnOutcome, TurnResult, type TurnTools } from "@noldova/teamrun.core";
+import { ApiKeyVendor, RoleApplication, AuthStatus, DetailKind, ForkedSession, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind,
   ProfileFolderPath, ProviderContextWindows, ProviderModel, ProviderProfile, type ProviderMode, ProviderModelList, type ProviderSignInCommand, ProviderSpeed, RequestedSettings, Resources as ProtocolResources, type SharedMcpServerDefinition }
   from "@noldova/teamrun.protocol";
 
@@ -83,6 +84,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly timer: ITimer;
   private readonly idleTimer: ITimer;
   private readonly log: ILog | null;
+  private readonly apiKeys: IProviderApiKeys | null;
   private readonly signInReader: ClaudeSignInReader = new ClaudeSignInReader();
   private readonly runs: Set<ClaudeRun> = new Set();
   private readonly chats: Set<ClaudeChat> = new Set();
@@ -111,9 +113,11 @@ export class ClaudeAdapter implements IProviderAdapter {
     installation: IProviderKindInstallation | null = null,
     homeDirectory: string = homedir(),
     log: ILog | null = null,
-    idleTimer: ITimer = new NodeTimer()) {
+    idleTimer: ITimer = new NodeTimer(),
+    apiKeys: IProviderApiKeys | null = null) {
     this.log = log;
     this.idleTimer = idleTimer;
+    this.apiKeys = apiKeys;
     this.kind = ClaudeAdapter.kindOf(UsualFolder.of(baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, homeDirectory));
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, homeDirectory),
       Resources.claudeProfileEntries);
@@ -163,7 +167,14 @@ export class ClaudeAdapter implements IProviderAdapter {
 
     mkdirSync(provider.profileDir, { recursive: true });
     const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
-    const environment = { ...ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider.profileDir), this.appVersion), ...quiet };
+    let key: Record<string, string>;
+    try {
+      key = await this.keyOf(provider);
+    }
+    catch (error) {
+      return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
+    }
+    const environment = { ...ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider.profileDir), this.appVersion), ...quiet, ...key };
     const own = command.withOrigin(this.originOf(provider));
     const version = await this.versionReader.read(own, environment);
     try {
@@ -215,9 +226,10 @@ export class ClaudeAdapter implements IProviderAdapter {
       throw new ExecutableNotFoundException(Resources.claudeNotFound);
     const abort = new AbortController();
     const passed = await this.readBeforeStartAsync();
+    const key = await this.keyOf(provider);
     const query = this.queryFactory.start(ClaudeAdapter.emptyPrompt(), {
       pathToClaudeCodeExecutable: command.executable,
-      env: ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider?.profileDir ?? null), this.appVersion),
+      env: { ...ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider?.profileDir ?? null), this.appVersion), ...key },
       settingSources: [], strictMcpConfig: true, mcpServers: {}, plugins: [], tools: [], persistSession: false, abortController: abort
     }, this.originOf(provider));
     const run = new ClaudeRun(query, abort, this.timings.interruptTimeout);
@@ -253,7 +265,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       throw new ExecutableNotFoundException(Resources.claudeNotFound);
 
     const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
-    const environment = ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider.profileDir), this.appVersion);
+    const environment = { ...ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider.profileDir), this.appVersion), ...await this.keyOf(provider) };
     const logout = command.withOrigin(this.originOf(provider)).withArguments(Resources.authArgument, Resources.logoutArgument);
     const result = await this.runner.run(logout, environment, this.timings.signInCheckTimeout);
     if (result.timedOut)
@@ -449,7 +461,12 @@ export class ClaudeAdapter implements IProviderAdapter {
     return new ProviderKind(Resources.claudeKindId, Resources.claudeDisplayName, true, false, null,
       new ProviderProfile(Resources.claudeConfigDirVariable, Resources.claudeSignInCommand, usual, null, {}, {}, [usual]),
       true, null, false, null, false, Resources.claudeOwnMcpServersNote, ProviderAbilityTable.claude, false, false, undefined,
-      Resources.claudeOwnMcpServersShortNote, false, true);
+      Resources.claudeOwnMcpServersShortNote, false, true, true, false, ApiKeyVendor.Anthropic);
+  }
+
+  private async keyOf(provider: Provider | null): Promise<Record<string, string>> {
+    const value = Object.isNull(provider) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readAsync(provider);
+    return Object.isNull(value) ? {} : { [Resources.anthropicApiKeyVariable]: value };
   }
 
   private ownFolderOf(passed: NodeJS.ProcessEnv, profileDir: string | null): string | null {
@@ -573,6 +590,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
 
     const base = await this.readBeforeStartAsync(shutdowns);
+    const apiKey = await this.keyOf(request.provider);
     let served: { url: string; token: string } | null = null;
     let revoke = (): void => undefined;
     if (!Object.isNull(endpoint)) {
@@ -598,8 +616,9 @@ export class ClaudeAdapter implements IProviderAdapter {
       chat.close();
       throw this.stoppedForShutdown();
     }
-    const query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted, memory),
-      this.originOf(request.provider));
+    const keyed = { ...environment, ...apiKey };
+    const options = this.createOptions(command, request, resume, effort, chat, keyed, trusted, memory);
+    const query = this.queryFactory.start(chat.input, options, this.originOf(request.provider));
     chat.attach(query, ClaudeAdapter.startModeOf(request));
     this.chats.add(chat);
     this.chatProviders.set(chat, request.provider?.id ?? null);
@@ -808,8 +827,9 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   private static keyOf(command: ProcessCommand, request: TurnRequest, effort: EffortLevel | null, profileDir: string | null, tools: readonly string[] | null): string {
     const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
-    return JSON.stringify([command.executable, request.provider?.id ?? null, profileDir, request.workingDirectory, request.instructions, request.requested.model,
-      effort, request.requested.speed, request.requested.mode, request.requested.planFirst, request.requested.contextWindow, environment,
+    return JSON.stringify([command.executable, request.provider?.id ?? null, request.provider?.apiKeyId ?? null, profileDir, request.workingDirectory,
+      request.instructions, request.requested.model, effort, request.requested.speed, request.requested.mode, request.requested.planFirst,
+      request.requested.contextWindow, environment,
       request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools, request.scratchDirectory,
       request.extraDirectories, request.memory?.followsTeammate ?? null]);
   }

@@ -13,8 +13,9 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AppLook, ApprovalAsk, ConversationEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch, ProviderKindVersions, RememberedAppGrant, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail }
-  from "@noldova/teamrun.core";
+import { AppLook, ApprovalAsk, ConversationEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
+  ProviderKindVersions, RememberedAppGrant, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail
+} from "@noldova/teamrun.core";
 import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ConversationPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
@@ -22,7 +23,15 @@ import { ConversationPosition, ObservedSettings, PanelAnsweredParams, PanelName,
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { PlansClearedPayload } from "@noldova/teamrun.protocol";
+import {
+  ApiKey,
+  ApiKeyCreateParams,
+  ApiKeyIdParams,
+  ApiKeyRenameParams,
+  ApiKeyVendor,
+  PlansClearedPayload,
+  ProviderApiKeySetParams
+} from "@noldova/teamrun.protocol";
 import { MessageDelivery, WaitingListParams, WaitingMessage, WaitingMessageAddParams, WaitingMessageEditParams, WaitingMessageIdParams, WaitingMessagesPayload }
   from "@noldova/teamrun.protocol";
 import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ConversationMember, ConversationMemberParams, EventName, Harness,
@@ -121,6 +130,7 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
+import { RecordingApiKeysService } from "../../fixtures/recording-api-keys-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 
 class RecordingEngine extends ConversationEngine {
@@ -1973,6 +1983,40 @@ export class RequestDispatcherTests {
 
       Assert.areEqual(ErrorCode.UnknownMethod, response.info?.name, method);
       Assert.areEqual(method, response.info?.arguments[0], method);
+    }
+  }
+
+  @TestMethod
+  public async handsTheApiKeyMethodsToTheirServiceInvalidatesStateWhenProvidersChangeAndKnowsNoneWithoutIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync("fake", "Work");
+    const key = new ApiKey("k1", ApiKeyVendor.Anthropic, "Work", "t", "t");
+    const service = new RecordingApiKeysService(key, provider);
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages, host.approvals, host.engine,
+      host.teammates, host.events, host.drafts, null, null, null, null, null, null, null, null, null, null, service);
+    const payloads = new Map<MethodName, unknown>([[MethodName.ApiKeyList, null],
+      [MethodName.ApiKeyCreate, new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", `teamrun.apiKey${"0".repeat(32)}`).toJson()],
+      [MethodName.ApiKeyRename, new ApiKeyRenameParams("k1", "Home").toJson()], [MethodName.ApiKeyRemove, new ApiKeyIdParams("k1").toJson()],
+      [MethodName.ProviderApiKeySet, new ProviderApiKeySetParams(provider.id, "k1").toJson()]]);
+
+    const listed = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ApiKeyList, null);
+    const created = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ApiKeyCreate, payloads.get(MethodName.ApiKeyCreate));
+    const renamed = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ApiKeyRename, payloads.get(MethodName.ApiKeyRename));
+    const invalidated = host.listener.names().filter(t => t === EventName.StateInvalidated).length;
+    const removed = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ApiKeyRemove, payloads.get(MethodName.ApiKeyRemove));
+    const set = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.ProviderApiKeySet, payloads.get(MethodName.ProviderApiKeySet));
+
+    Assert.areEqual(JSON.stringify([key.toJson()]), JSON.stringify(listed));
+    Assert.areEqual("k1:k1", [ApiKey.fromJson(created).id, ApiKey.fromJson(renamed).id].join(":"));
+    Assert.isNull(removed);
+    Assert.areEqual("k1", Provider.fromJson(set).apiKeyId);
+    Assert.areEqual(invalidated + 2, host.listener.names().filter(t => t === EventName.StateInvalidated).length);
+    Assert.areEqual("create Work,rename Home,remove k1,set k1", service.asked.join(","));
+
+    for (const [method, payload] of payloads) {
+      const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+
+      Assert.areEqual(ErrorCode.UnknownMethod, response.info?.name, method);
     }
   }
 

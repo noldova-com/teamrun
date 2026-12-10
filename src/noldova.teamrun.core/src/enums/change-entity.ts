@@ -20,5 +20,6 @@ export enum ChangeEntity {
   Department = "Department",
   DepartmentMember = "DepartmentMember",
   TeammatePlacement = "TeammatePlacement",
-  Organization = "Organization"
+  Organization = "Organization",
+  ApiKey = "ApiKey"
 }
