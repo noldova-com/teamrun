@@ -7277,7 +7277,7 @@ export declare class Resources {
    */
   public static formatCompactionUnreported(kind: string): string;
   /**
-   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Antigravity can't compact its context.".
+   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Cursor can't compact its context.".
    * @param kind The kind's display name.
    * @returns The note.
    */
