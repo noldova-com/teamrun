@@ -453,6 +453,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
   protected readonly isReadingRest: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive() && this.message().hasLaterDetails);
+  protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isFolded())
       return [new MessageSlot(Resources.foldedSlot)];
@@ -583,6 +584,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected clippedStateOf(sequences: readonly number[]): ToolCallOutputState {
     return this.clipped.stateOf(this.message().id, sequences);
+  }
+
+  protected retryRest(): void {
+    this.store.retryRest(this.message());
   }
 
   protected retryClipped(sequences: readonly number[]): void {

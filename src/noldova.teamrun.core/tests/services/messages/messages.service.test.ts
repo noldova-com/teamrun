@@ -52,6 +52,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 import { PlanReplies } from "../../fixtures/plan-replies.fixture.js";
 
 @TestClass
@@ -237,7 +238,9 @@ export class MessagesServiceTests {
 
     const pages: Message[] = [];
     for (let page = await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(large.id, null)); !Object.isNull(page);
-      page = page.hasLaterDetails ? await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(large.id, page.details.at(-1)?.sequence ?? null)) : null)
+      page = page.hasLaterDetails
+        ? await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(large.id, Listed.at(page.details, -1).sequence))
+        : null)
       pages.push(page);
     const before = pages.map(t => t.details.slice(0, -1).reduce((all, detail) => all + JSON.stringify(detail.toJson()).length, 0));
     const hugePages = [null, 0].map(async t => MessagesServiceTests.detailsOf(await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(huge.id, t))));

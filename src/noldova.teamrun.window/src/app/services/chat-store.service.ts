@@ -273,6 +273,7 @@ export class ChatStoreService {
   private readonly selectedConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly stoppingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly unreadRestsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly conversationsInViewSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly focusSignal: WritableSignal<MessageFocus | null> = signal(null);
   private readonly planFocusSignal: WritableSignal<MessageFocus | null> = signal(null);
@@ -1558,6 +1559,15 @@ export class ChatStoreService {
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
     }
+  }
+
+  public hasUnreadRest(messageId: string): boolean {
+    return this.unreadRestsSignal().has(messageId);
+  }
+
+  public retryRest(message: Message): void {
+    this.unreadRestsSignal.update(t => new Set([...t].filter(u => u !== message.id)));
+    this.completeLater(message);
   }
 
   public isStopping(conversationId: string): boolean {
@@ -3097,7 +3107,10 @@ export class ChatStoreService {
         this.trackWorking(whole);
         this.upsertMessage(whole);
         this.learnReplies([whole]);
-      }, (error: unknown) => ChatStoreService.rethrowUnlessRead(error))
+      }, (error: unknown) => {
+        ChatStoreService.rethrowUnlessRead(error);
+        this.unreadRestsSignal.update(t => new Set([...t, message.id]));
+      })
       .finally(() => {
         this.completingMessages.delete(message.id);
         if (this.recompletingMessages.delete(message.id))
