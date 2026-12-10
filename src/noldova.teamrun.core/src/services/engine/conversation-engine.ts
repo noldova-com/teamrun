@@ -1337,11 +1337,12 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
           .filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === conversationId)) {
           if (!await this.watchedEndedAsync(wake, transaction))
             continue;
+          const wakeTurns = Math.max(turns, wake.turnsSoFar);
           if (wake.continued.length > 0 && await this.sentToAskerAsync(wake, transaction)) {
-            await this.wakes.updateAsync(wake.settled(ChatWakeState.Delivered, Resources.wakeSentByItself, wake.hop, Math.max(turns, wake.turns ?? 0)), transaction);
+            await this.wakes.updateAsync(wake.settled(ChatWakeState.Delivered, Resources.wakeSentByItself, wake.hop, wakeTurns), transaction);
             continue;
           }
-          await this.wakes.updateAsync(wake.settled(ChatWakeState.Ready, await this.wakeTextOfAsync(wake, work, transaction), wake.hop, Math.max(turns, wake.turns ?? 0),
+          await this.wakes.updateAsync(wake.settled(ChatWakeState.Ready, await this.wakeTextOfAsync(wake, work, transaction), wake.hop, wakeTurns,
             await this.wakeViewOfAsync(wake, null, transaction)), transaction);
           ready.push(wake);
         }

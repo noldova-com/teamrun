@@ -219,13 +219,13 @@ export class WakeTurns {
     for (const state of [ChatWakeState.Waiting, ChatWakeState.Ready, ChatWakeState.Delivered, ChatWakeState.Undeliverable])
       watching.push(...(await this.wakes.listAsync(state, transaction)).filter(t => t.kind === ChatWakeKind.Reply && t.watchedChatId === source.conversationId));
     for (const chatId of new Set(watching.map(t => t.chatId))) {
-      const wake = watching.filter(t => t.chatId === chatId).reduce((t, u) => u.createdAt > t.createdAt ? u : t);
-      if (!wake.isContinuedFrom(source.id) || (wake.state !== ChatWakeState.Waiting && (wake.turns ?? 0) > this.readTurnLimit()))
+      const wake = watching.filter(t => t.chatId === chatId).toSorted((t, u) => t.createdAt.localeCompare(u.createdAt)).at(-1)!;
+      if (!wake.isContinuedFrom(source.id) || (wake.state !== ChatWakeState.Waiting && wake.turnsSoFar > this.readTurnLimit()))
         continue;
       await (wake.state === ChatWakeState.Waiting
         ? this.wakes.updateAsync(wake.continuedBy(source.id, reply.id), transaction)
         : this.wakes.addAsync(new ChatWake(Guid.createVersion7().toString(), ChatWakeKind.Reply, wake.chatId, wake.sourceMessageId, wake.watchedChatId,
-          [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, (wake.turns ?? 0) + 1, [new WakeLink(source.id, reply.id)]), transaction));
+          [reply.id], ChatWakeState.Waiting, null, wake.hop, now, null, wake.turnsSoFar + 1, [new WakeLink(source.id, reply.id)]), transaction));
     }
   }
 
