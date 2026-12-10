@@ -15,6 +15,8 @@ import { GitAttributesValidator } from "../documents/git-attributes.validator.ts
 import { MarkdownDocument } from "../documents/markdown-document.ts";
 import { SentenceBreaker } from "../documents/sentence-breaker.ts";
 import { TextFormatValidator } from "../documents/text-format.validator.ts";
+import { ChangeEntry } from "../packages/change-entry.ts";
+import { VersionSetter } from "../packages/version-setter.ts";
 import type { RepositoryFiles } from "../repository/repository-files.ts";
 import type { ICheck } from "./interfaces/i-check.ts";
 
@@ -47,6 +49,10 @@ export class DocumentCheck implements ICheck {
         const text = content.toString("utf8");
         documents.push(new MarkdownDocument(file, text));
         findings.push(...breaker.findCrowdedLines(text).map(t => `${file}:${t}: holds more than one sentence; put each sentence on its own line, as npm run format:documents does.`));
+        if (ChangeEntry.isEntry(file))
+          findings.push(...ChangeEntry.findings(file, text));
+        if (file === VersionSetter.CHANGELOG_FILE)
+          findings.push(...VersionSetter.findUnreleased(text));
       }
     }
 
