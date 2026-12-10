@@ -825,6 +825,41 @@ describe("ChatStoreService", () => {
     expect(asked).toEqual(["null", "p2", "p3", "null", "l2", "l3"]);
   });
 
+  it("keeps every step when an append or update for a later unread step beats the page, and reads on after the last step in a row", async () => {
+    const details = [0, 1, 2, 3, 4].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const later = SampleData.detail(3, DetailKind.Text, "part 3, from its event");
+    const firsts = new Map<string, DeferredResponse>();
+    context.answer(MethodName.MessagePage, () => new MessagePage([CutContent.finished("m2", 2, details, true), CutContent.finished("m3", 3, details, true)],
+      false, false, 2).toJson())
+      .answer(MethodName.MessageDetailsPage, t => {
+        const params = MessageDetailsPageParams.fromJson(t);
+        const first = new DeferredResponse();
+        if (params.afterSequence === 0 && !firsts.has(params.messageId))
+          firsts.set(params.messageId, first);
+        const rest = params.afterSequence === 0 ? details.slice(1, 3) : details.slice(3);
+        return firsts.get(params.messageId) === first ? first.promise
+          : CutContent.finished(params.messageId, 0, details, false).withDetails(rest, params.afterSequence === 0).toJson();
+      });
+    await store.initialize();
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(firsts.size).toBe(2));
+
+    context.emit(EventName.DetailAppended, new DetailEventPayload("m2", later).toJson());
+    context.emit(EventName.DetailUpdated, new DetailEventPayload("m3", later).toJson());
+    const waiting = messages().map(t => CutContent.sequencesOf(t));
+    Required.of(firsts.get("m2")).resolve(CutContent.finished("m2", 2, details, false).withDetails(details.slice(1, 3), true).toJson());
+    Required.of(firsts.get("m3")).reject(new RuntimeRequestException(FailureCode.Unavailable, "The runtime is restarting."));
+    await Wait.until(() => expect(store.hasUnreadRest("m3")).toBe(true));
+    store.retryRest(Required.of(messages().at(-1)));
+    await Wait.until(() => expect(messages().map(t => CutContent.sequencesOf(t))).toEqual(["false [0,1,2,3,4]", "false [0,1,2,3,4]"]));
+
+    expect(waiting).toEqual(["true [0,3]", "true [0,3]"]);
+    expect(messages().map(t => t.details.map(u => u.text))).toEqual([0, 1].map(() => ["part 0", "part 1", "part 2", "part 3, from its event", "part 4"]));
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageDetailsPage))
+      .map(t => MessageDetailsPageParams.fromJson(t.parameters)).map(t => `${t.messageId} ${String(t.afterSequence)}`).toSorted())
+      .toEqual(["m2 0", "m2 2", "m3 0", "m3 0", "m3 2"]);
+  });
+
   it("shows what it read of a cut message deleted meanwhile, keeps a cut one cut through a new detail, and reads nothing for one no window holds", async () => {
     const added = SampleData.detail(1, DetailKind.Text, "part 1");
     const details = [SampleData.detail(0, DetailKind.Text, "part 0"), added];

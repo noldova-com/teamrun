@@ -3068,20 +3068,22 @@ export class ChatStoreService {
 
   private async readRestAsync(message: Message): Promise<Message> {
     let details = message.details;
+    let after = ChatStoreService.contiguousEndOf(details);
     for (let read = message; read.hasLaterDetails;) {
-      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, details.at(-1)?.sequence ?? null).toJson());
+      const value = await this.request(MethodName.MessageDetailsPage, new MessageDetailsPageParams(message.id, after).toJson());
       if (Object.isNull(value))
         break;
       read = Message.fromJson(value);
-      details = [...details, ...read.details];
+      details = ChatStoreService.mergedDetails(read.details, details);
+      const last = read.details.at(-1);
+      after = Object.isUndefined(last) ? after : last.sequence;
     }
     return message.withDetails(details);
   }
 
   private withHeldDetails(message: Message): Message {
     const held = message.hasLaterDetails ? this.heldMessage(message) : null;
-    const last = message.details.at(-1)?.sequence ?? -1;
-    return Object.isNull(held) ? message : message.withDetails([...message.details, ...held.details.filter(t => t.sequence > last)], true);
+    return Object.isNull(held) ? message : message.withDetails(ChatStoreService.mergedDetails(held.details, message.details), true);
   }
 
   private heldMessage(message: Message): Message | null {
@@ -3110,8 +3112,7 @@ export class ChatStoreService {
         const held = this.heldMessage(read);
         if (Object.isNull(held) || !held.hasLaterDetails)
           return;
-        const last = held.details.at(-1)?.sequence ?? -1;
-        const whole = held.withDetails([...held.details, ...read.details.filter(t => t.sequence > last)], this.recompletingMessages.has(message.id));
+        const whole = held.withDetails(ChatStoreService.mergedDetails(read.details, held.details), this.recompletingMessages.has(message.id));
         this.trackWorking(whole);
         this.upsertMessage(whole);
         this.learnReplies([whole]);
@@ -3717,6 +3718,21 @@ export class ChatStoreService {
     for (const message of [...first, ...second])
       byId.set(message.id, message);
     return [...byId.values()].toSorted((a, b) => a.sequence - b.sequence);
+  }
+
+  private static mergedDetails(older: readonly MessageDetail[], newer: readonly MessageDetail[]): readonly MessageDetail[] {
+    const kept = new Set(newer.map(t => t.sequence));
+    return [...older.filter(t => !kept.has(t.sequence)), ...newer].toSorted((a, b) => a.sequence - b.sequence);
+  }
+
+  private static contiguousEndOf(details: readonly MessageDetail[]): number | null {
+    let end: number | null = null;
+    for (const detail of details) {
+      if (!Object.isNull(end) && detail.sequence !== end + 1)
+        break;
+      end = detail.sequence;
+    }
+    return end;
   }
 
   private static withAppliedDetail(message: Message, detail: MessageDetail): Message {
