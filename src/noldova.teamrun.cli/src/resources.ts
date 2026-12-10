@@ -267,6 +267,10 @@ export class Resources {
       + `Read them with ${Resources.formatReadContent(messageId, sequence, clip.path)}.]`;
   }
 
+  public static formatStopFailed(error: unknown): string {
+    return `[Couldn't stop the reply: ${Resources.formatReason(error)}]`;
+  }
+
   public static formatReplyEnded(status: MessageStatus): string {
     return `[The reply ended as ${status}.]`;
   }
