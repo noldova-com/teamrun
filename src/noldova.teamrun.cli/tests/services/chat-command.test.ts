@@ -82,7 +82,7 @@ export class ChatCommandTests {
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Running, [ChatCommandTests.text(1, "first line\nsecond")])],
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Running, [ChatCommandTests.text(1, "first line\nsecond line\n")])],
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Running,
-        [ChatCommandTests.text(1, "first line\nsecond line\n"), ChatCommandTests.detail(2, DetailKind.Thinking, "hmm"), ChatCommandTests.text(3, "and")])],
+        [ChatCommandTests.text(1, "first line\nsecond line\n"), ChatCommandTests.detail(2, DetailKind.Reasoning, "hmm"), ChatCommandTests.text(3, "and")])],
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Running, [ChatCommandTests.text(3, "and then")])],
       [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Completed, [ChatCommandTests.text(3, "and then\nthe end")])]
     ]]);
@@ -181,7 +181,7 @@ export class ChatCommandTests {
     Assert.areEqual("Chat ended after 1 message.", result.text);
     Assert.areEqual(1, context.payloadsOf("teamrun.messageSend").length);
     Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.conversationCancel")));
-    Assert.isFalse(context.signals.at(-1)?.aborted);
+    Assert.areEqual("false", String(context.signals.at(-1)?.aborted));
   }
 
   @TestMethod
