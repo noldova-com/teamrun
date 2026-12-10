@@ -22,7 +22,7 @@ import { ProfileScenarios } from "./profile-scenarios.ts";
 import { ProfiledApp } from "./profiled-app.ts";
 
 export class Profile {
-  private static readonly USAGE: string = "Usage: npm run profile -- <label> [--seed [--pairs <count>]] [--scenarios <name>,...] [--node]\n"
+  private static readonly USAGE: string = "Usage: npm run profile -- <label> [--seed [--pairs <count>]] [--scenarios <name>,...] [--node] [--trace]\n"
     + "Run npm run install:app and npm run build:app first.\n";
   private static readonly USAGE_EXIT_CODE: number = 2;
   private static readonly DATA_VARIABLE: string = "TEAMRUN_DATA_DIR";
@@ -77,7 +77,7 @@ export class Profile {
     try {
       await app.skipWelcomeAsync(welcome);
       await delay(Profile.SETTLE);
-      recorder = await ProfileRecorder.startAsync(app.page, app.frame, folder, this.root, t => this.log(t));
+      recorder = await ProfileRecorder.startAsync(app.page, app.frame, folder, this.root, t => this.log(t), options.trace);
       const scenarios = new ProfileScenarios(app.page, app.frame, t => this.log(t));
       const unknown = (options.scenarios ?? []).filter(t => !scenarios.names.includes(t));
       if (unknown.length > 0) {
