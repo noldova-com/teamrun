@@ -79,16 +79,20 @@ A copy installed from the `.deb` asks for an administrator's password to install
 
 ### Quitting or updating while work runs
 
-Quitting TeamRun, or choosing **Restart to update**, asks first while work still runs outside a reply.
-The question lists that work, naming each task, sub-agent and wake by its teammate:
+Quitting TeamRun, or choosing **Restart to update**, asks first while work still runs: a reply, or work outside one.
+The question lists up to five items of that work, naming each task, sub-agent and wake by its teammate, then says how many more there are:
 
+- a reply;
+- a chat rewinding or moving to a project;
+- a provider installing, a sign-in or a search for providers;
 - a background task or a sub-agent;
 - a wake still waiting for a command, a sub-agent, another chat's replies or its chat's folder;
 - a command running in a terminal;
 - a checkpoint being saved, restored or deleted, or a checkpoint store's housekeeping, such as "Saving a checkpoint of site.";
 - a Git write still running, such as "Git: Rebasing in site".
 
-**Stop** ends that work first; a checkpoint being saved is cancelled and leaves no checkpoint.
-**Wait** waits for it to end.
+**Stop the work and quit** (or **Stop the work and update**) ends that work first; a checkpoint being saved is cancelled and leaves no checkpoint.
+**Wait, then quit** (or **Wait, then update**) waits for it to end, and you can still stop it while it waits.
+**Cancel** keeps TeamRun open.
 
 What an update check sends is on [Privacy and network](privacy.md).
