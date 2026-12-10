@@ -1826,7 +1826,8 @@ describe("HistoryComponent", () => {
       expect(alone?.closest("nol-teamrun-history-message")).toBeNull();
       expect(feed.element().textContent).not.toMatch(/has ended|teamrun_list_messages|\(c2\)|n9/);
       for (const line of [inside, alone])
-        expect([line?.querySelector(".wake-toggle")?.textContent?.trim(), line?.querySelector(".wake-chat")?.textContent?.trim()]).toEqual(["Received a message from", "Second"]);
+        expect([line?.querySelector(".wake-toggle")?.textContent?.trim(), line?.querySelector(".wake-chat")?.textContent?.trim()])
+          .toEqual(["Bob", "from Second"]);
       const row = alone?.querySelector(".wake-line")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
       expect(document.getElementById(alone?.closest("[role='article']")?.getAttribute("aria-labelledby") ?? "")).toBe(alone?.querySelector(".wake-line"));
       AppearanceFixture.expectPixels(row.left, reply.left);
@@ -2063,9 +2064,9 @@ describe("HistoryComponent", () => {
       await feed.settleAsync();
 
       expect(rows.wakeLines().map(t => [...ReplyRows.textOf(t, ".wake-toggle, .wake-label"), ...ReplyRows.textOf(t, ".wake-chat, .wake-chat-gone")])).toEqual([
-        ["Received a message from", "Second"], ["Received a message from", "Second"], ["No reply came back from", "Second"],
-        ["No reply came back from", "a deleted chat"], ["Received a message from", "Second"], ["A sub-agent or background command of this chat ended"],
-        ["No reply came back from", "Second"], ["No reply came back from", "a deleted chat"], ["Received a message from", "a deleted chat"]]);
+        ["Bob", "from Second"], ["Bob", "from Second"], ["No reply", "from Second"],
+        ["No reply", "from a deleted chat"], ["Bob", "from Second"], ["A sub-agent or background command of this chat ended"],
+        ["No reply", "from Second"], ["No reply", "from a deleted chat"], ["Bob", "from a deleted chat"]]);
       expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-note"))).toEqual([[notWoken], [stopped], [], [], [], [], [], [], []]);
       const lostText = "TeamRun restarted before the work sent there ended.";
       const deletedText = "The chat was deleted before the work sent there ended.";
