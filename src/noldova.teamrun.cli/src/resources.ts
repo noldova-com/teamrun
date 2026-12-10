@@ -264,6 +264,10 @@ export class Resources {
       + `Read them with teamrun.messageContentRead: message ${messageId}, detail ${sequence}.]`;
   }
 
+  public static formatStopFailed(error: unknown): string {
+    return `[Couldn't stop the reply: ${Resources.formatReason(error)}]`;
+  }
+
   public static formatReplyEnded(status: MessageStatus): string {
     return `[The reply ended as ${status}.]`;
   }
