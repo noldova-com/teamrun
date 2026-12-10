@@ -3937,11 +3937,11 @@ describe("ProvidersViewComponent", () => {
       await settle();
 
       button(".nol-teamrun-start-chatting").click();
-      await Wait.until(() => expect(context.count(MethodName.ConversationCreate)).toBe(1));
+      await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));
 
       expect(context.parametersOf(MethodName.TeammateCreate))
         .toMatchObject({ name: "Coder", role: null, providerId: SampleData.provider.id, model: null, effort: null, mode: null });
-      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate))).toEqual(new ConversationCreateParams(null, null, "t1"));
+      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ConversationCreateParams(null, null, "t1"));
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
       await Wait.until(() => expect(TestBed.inject(ComposerChoicesService).choiceOf("c7"))
         .toEqual(new ComposerSettings(SampleData.provider.kind, null, null, SampleData.provider.id, "t1")));
@@ -4009,7 +4009,7 @@ describe("ProvidersViewComponent", () => {
 
       expect([
         !Object.isNull(step()),
-        context.count(MethodName.ConversationCreate),
+        context.count(MethodName.ChatCreate),
         nameField().getAttribute("aria-describedby"),
         nameField().getAttribute("aria-invalid")
       ]).toEqual([true, 0, "nol-teamrun-first-teammate-message", null]);
@@ -4021,7 +4021,7 @@ describe("ProvidersViewComponent", () => {
       button(".nol-teamrun-not-now").click();
       await Wait.until(() => expect(step()).toBeNull());
 
-      expect([context.count(MethodName.TeammateCreate), context.count(MethodName.ConversationCreate), welcome(),
+      expect([context.count(MethodName.TeammateCreate), context.count(MethodName.ChatCreate), welcome(),
         !Object.isNull(element().querySelector(".nol-teamrun-your-providers"))]).toEqual([0, 0, null, true]);
     });
 
@@ -4038,7 +4038,7 @@ describe("ProvidersViewComponent", () => {
         .toEqual([Resources.firstTeammateTitle, "Coder"]);
       await Wait.until(() => expect(dialog.querySelector<HTMLButtonElement>(".nol-teamrun-save")?.disabled).toBe(false));
       part<HTMLButtonElement>(".nol-teamrun-save", dialog).click();
-      await Wait.until(() => expect(context.count(MethodName.ConversationCreate)).toBe(1));
+      await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));
 
       expect(context.parametersOf(MethodName.TeammateCreate)).toMatchObject({ name: "Coder", providerId: SampleData.provider.id });
       await Wait.until(() => expect([step(), document.querySelector(".cdk-overlay-container .nol-teamrun-teammate-name")]).toEqual([null, null]));

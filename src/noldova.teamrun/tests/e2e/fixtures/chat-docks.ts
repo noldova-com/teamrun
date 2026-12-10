@@ -60,16 +60,21 @@ export class ChatDocks {
     return (await page.locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").innerText()).trim();
   }
 
-  public static async openTerminalAsync(app: TeamRunApp): Promise<OpenedTerminal> {
-    const shellFile = app.pidFile("shell");
-    const page = await app.openChatAsync();
-    await app.sendAsync(`${CodexDouble.RUN_PREFIX}${ChatDocks.writePidOf(shellFile)}`);
+  public static async sendCommandAsync(app: TeamRunApp, command: string, variables: Readonly<Record<string, string>> = {}): Promise<Page> {
+    const page = await app.openChatAsync(variables);
+    await app.sendAsync(`${CodexDouble.RUN_PREFIX}${command}`);
 
     for (const tool of ["terminal_open", "terminal_run"]) {
       await page.getByRole("button", { name: /^Allow/ }).first().click({ timeout: 60_000 });
       await expect.poll(() => existsSync(app.codexLog) && readFileSync(app.codexLog, "utf8").includes(`${tool}: `), TeamRunApp.pollOf(30_000)).toBe(true);
     }
     await expect(page.getByText(/^Worked for /).first()).toBeVisible({ timeout: 60_000 });
+    return page;
+  }
+
+  public static async openTerminalAsync(app: TeamRunApp): Promise<OpenedTerminal> {
+    const shellFile = app.pidFile("shell");
+    const page = await ChatDocks.sendCommandAsync(app, ChatDocks.writePidOf(shellFile));
     await expect.poll(() => TeamRunApp.readPid(shellFile), TeamRunApp.pollOf(30_000)).not.toBeNull();
     const found = ChatDocks.terminalTabsOf(page).first();
     await expect(found).toBeVisible({ timeout: 30_000 });
@@ -123,8 +128,8 @@ export class ChatDocks {
   }
 
   public static async isCollapsedAsync(page: Page, side: string): Promise<boolean> {
-    return await ChatDocks.dockOf(page, side).evaluate(t => t.classList.contains("nol-dock-collapsed"))
-      && await ChatDocks.dockOf(page, side).locator(".nol-dock-strip-view").count() > 0;
+    return await ChatDocks.dockOf(page, side).evaluate(t => t.classList.contains("nol-dock-collapsed")) &&
+      await ChatDocks.dockOf(page, side).locator(".nol-dock-strip-view").count() > 0;
   }
 
   public static async quitAsync(app: TeamRunApp, pids: readonly number[], isWorking: boolean = false): Promise<void> {

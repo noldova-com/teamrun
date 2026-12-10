@@ -683,7 +683,7 @@ describe("ReplyHistoryComponent", () => {
     const reads = context.count(MethodName.MessageActivityPage);
     replies = replies.filter(t => t.sequence < 3);
 
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 3).toJson());
+    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 3).toJson());
 
     await Wait.until(() => expect(headers()).toEqual([header(replies[0] as Message)]));
     expect(context.count(MethodName.MessageActivityPage)).toBe(reads + 1);

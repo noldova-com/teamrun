@@ -279,8 +279,8 @@ describe("ConversationPlaceholderComponent", () => {
 
     one(HTMLButtonElement, ".nol-teamrun-placeholder-new-chat").click();
 
-    await Wait.until(() => expect(context.count(MethodName.ConversationCreate)).toBe(1));
-    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate)))
+    await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));
+    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate)))
       .toEqual(new ConversationCreateParams(SampleData.otherProject.id, null, null));
   });
 

@@ -304,7 +304,7 @@ export class ChildRunsTests {
     await ChildRunsTests.sendToAsync(host, conversation.id);
     await host.engine.waitForIdle();
     const before = await ChildRunsTests.statesAsync(host);
-    const deleted = await host.dispatcher.dispatch(new Request("r1", MethodName.ConversationDelete, new ConversationIdParams(conversation.id).toJson()));
+    const deleted = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ConversationIdParams(conversation.id).toJson()));
     await host.engine.waitForIdle();
 
     Assert.isFalse(deleted.hasErrors);
@@ -567,8 +567,8 @@ export class ChildRunsTests {
     const [first] = started;
     Assert.isDefined(first);
     await host.tasks.stop(new BackgroundTaskIdParams(first.id));
-    const removed = await host.dispatcher.dispatch(new Request("r1", MethodName.ConversationRemoveMember, member.toJson()));
-    const added = await host.dispatcher.dispatch(new Request("r2", MethodName.ConversationAddMember, member.toJson()));
+    const removed = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatRemoveMember, member.toJson()));
+    const added = await host.dispatcher.dispatch(new Request("r2", MethodName.ChatAddMember, member.toJson()));
     await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Ada again", null, null, [], [ada.id]));
     await host.engine.waitForIdle();
 
@@ -725,7 +725,7 @@ export class ChildRunsTests {
     await ChildRunsTests.replyAsync(host, chat.id, "fake");
     const reply = await ChildRunsTests.sessionsOfAsync(host, chat.id, "fake");
 
-    await ChildRunsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await ChildRunsTests.succeedAsync(host, MethodName.ChatDelete, new ConversationIdParams(chat.id).toJson());
 
     const [kind, ids] = closed.join(";").split(" ");
     Assert.areEqual(JSON.stringify([2, "fake", [reply, "session-2"].sort()]), JSON.stringify([host.adapter.requests.length, kind, ids?.split(",").sort()]));
@@ -752,7 +752,7 @@ export class ChildRunsTests {
     const chat = await host.createConversationAsync();
     await ChildRunsTests.replyAsync(host, chat.id, "fake");
     const reply = await ChildRunsTests.sessionsOfAsync(host, chat.id, "fake");
-    await ChildRunsTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson());
+    await ChildRunsTests.succeedAsync(host, MethodName.ChatDelete, new ConversationIdParams(chat.id).toJson());
 
     release.resolve();
     await both.promise;

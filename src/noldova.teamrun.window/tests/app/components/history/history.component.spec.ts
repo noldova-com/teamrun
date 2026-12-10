@@ -133,7 +133,7 @@ describe("HistoryComponent", () => {
   beforeEach(() => {
     AppearanceFixture.apply();
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson(), empty.toJson(), chain.toJson(), ...left.map(t => t.toJson()), far.toJson(), farAgent.toJson()])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), empty.toJson(), chain.toJson(), ...left.map(t => t.toJson()), far.toJson(), farAgent.toJson()])
       .answer(MethodName.MessagePage, t => listed.pageOf(t));
     ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
@@ -1521,7 +1521,7 @@ describe("HistoryComponent", () => {
     const between = new DeferredResponse();
     context
       .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).beforeSequence === 4_950 ? between.promise : listed.pageOf(t))
-      .answer(MethodName.ConversationSetPlanFirst, () => SampleData.conversation.withPlanFirst(true).toJson());
+      .answer(MethodName.ChatSetPlanFirst, () => SampleData.conversation.withPlanFirst(true).toJson());
     const planned = new Message("m5000", "c1", 5_000, MessageAuthor.Provider, "m4999", MessageStatus.Completed,
       [SampleData.detail(0, DetailKind.Text, "Message 5000"), new MessageDetail(1, DetailKind.Plan, "Tidy", new ReplyPlan([], null, "Tidy the cache first.", false, false).toJson(), SampleData.timestamp)],
       new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
@@ -2198,7 +2198,7 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
   beforeEach(async () => {
     AppearanceFixture.apply();
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson()])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson()])
       .answer(MethodName.MessagePage, t => LongHistory.pageOfAsync(t));
     TestBed.configureTestingModule({
       imports: [HistoryComponent],

@@ -16,12 +16,12 @@ export class DeleteChatCommandTests {
   @TestMethod
   public async deletesAChat(): Promise<void> {
     const context = await RecordingCliContext.activateAsync();
-    context.answer("teamrun.conversationDelete", () => null);
+    context.answer("teamrun.chatDelete", () => null);
 
     const result = await context.runAsync("teamrun.deleteChat", { chatId: "c1" });
 
     Assert.areEqual("Deleted chat c1.", result.text);
     Assert.isNull(result.value);
-    Assert.areEqual("c1", ConversationIdParams.fromJson(context.payloadsOf("teamrun.conversationDelete")[0]).conversationId);
+    Assert.areEqual("c1", ConversationIdParams.fromJson(context.payloadsOf("teamrun.chatDelete")[0]).conversationId);
   }
 }

@@ -225,7 +225,7 @@ describe("HistoryMessageComponent", () => {
     new Provenance("a1", SampleData.provenance.requested.withPlanFirst(true), SampleData.provenance.observed, "s1", false), SampleData.timestamp, SampleData.timestamp,
     SampleData.timestamp);
   const planningChat = async (planFirst: boolean = true, messages: readonly Message[] = [SampleData.userMessage, awaitingPlan()]): Promise<void> => {
-    context.answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
+    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
       ? [SampleData.conversation.withPlanFirst(planFirst).toJson()] : [])
       .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -3428,7 +3428,7 @@ describe("HistoryMessageComponent", () => {
     beforeEach(async () => {
       const release = new Conversation(id, null, "Release plan", SampleData.timestamp, SampleData.timestamp);
       context
-        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
+        .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
       await Wait.until(() => expect(store().loaded()).toBe(true));
     });
 
@@ -3474,13 +3474,13 @@ describe("HistoryMessageComponent", () => {
 
     it("follows the chat's rename after the reply shows, and shows the raw id once the chat is deleted", async () => {
       context
-        .answer(MethodName.ConversationRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
+        .answer(MethodName.ChatRename, t => new Conversation(id, null, ConversationRenameParams.fromJson(t).title, SampleData.timestamp, SampleData.timestamp).toJson());
       render(replyWith(MessageStatus.Completed, text));
       await Wait.until(() => expect(links()).toEqual(["Release plan"]), MarkdownWait.coldImport);
 
       await store().renameConversation(id, "Ship plan");
       await Wait.until(() => expect(links()).toEqual(["Ship plan"]));
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams(id).toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams(id).toJson());
       await Wait.until(() => expect(textOf(".nol-markdown-view")).toBe(text));
       expect(links()).toEqual([]);
     });
@@ -3496,7 +3496,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("offers Rewind to here before Copy under the person's own message, and rewinds from it in its dialog", async () => {
-    context.answer(MethodName.ConversationRewind, () => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
+    context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
     render(SampleData.userMessage);
@@ -3514,7 +3514,7 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-confirm")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
 
-    expect(context.parametersOf(MethodName.ConversationRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
+    expect(context.parametersOf(MethodName.ChatRewind)).toEqual(new ConversationRewindParams("c1", "m1", true).toJson());
     expect(store().history()?.held).toEqual([]);
   });
 
@@ -3525,7 +3525,7 @@ describe("HistoryMessageComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     await Wait.until(() => expect(document.querySelector(".nol-dialog-title")).toBeNull());
 
-    expect(context.count(MethodName.ConversationRewind)).toBe(0);
+    expect(context.count(MethodName.ChatRewind)).toBe(0);
   });
 
   it.each([
@@ -4018,7 +4018,7 @@ describe("HistoryMessageComponent", () => {
     let asked = 0;
     context.answer(MethodName.AttachmentExists, () => {
       asked++;
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
       throw new RefusedError("No chat c1.", ErrorCode.NotFound, "c1");
     });
     const button = await attached("notes.txt", stored);
@@ -4084,7 +4084,7 @@ describe("HistoryMessageComponent", () => {
     context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
     context.openFileFailure = "The file's kind isn't opened.";
     const shown = vi.spyOn(context, "showInFolderAsync").mockImplementation(() => {
-      context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+      context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
       return Promise.reject(new Error("The file is gone."));
     });
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -4277,7 +4277,7 @@ describe("HistoryMessageComponent", () => {
   it("opens a file a reply of a chat without a project links to from that chat's own folder", async () => {
     const scratch = new Conversation("c5", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
     context.answer(MethodName.ProjectList, () => [])
-      .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : [])
+      .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [scratch.toJson()] : [])
       .answer(MethodName.MessagePage, () => new MessagePage([], false, false, 0).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c5");
@@ -6348,7 +6348,7 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("hands the person's own message to the composer with its GitHub links as typed when they rewind to it", async () => {
-      context.answer(MethodName.ConversationRewind, () => new ConversationRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
+      context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
       await Wait.until(() => expect(store().loaded()).toBe(true));
       await store().selectConversation("c1");
       render(own());

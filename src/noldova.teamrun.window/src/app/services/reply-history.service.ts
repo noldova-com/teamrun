@@ -73,7 +73,7 @@ export class ReplyHistoryService {
   public readonly clearError: Signal<string | null> = this.clearErrorSignal.asReadonly();
 
   public constructor() {
-    const names = [EventName.MessageCreated, EventName.MessageUpdated, EventName.DetailAppended, EventName.DetailUpdated, EventName.ConversationRewound,
+    const names = [EventName.MessageCreated, EventName.MessageUpdated, EventName.DetailAppended, EventName.DetailUpdated, EventName.ChatRewound,
       EventName.PlansCleared];
     this.subscriptions = names.map(t => this.context.onEvent(Resources.formatQualifiedName(t), u => this.apply(t, u)));
     inject(DestroyRef).onDestroy(() => {
@@ -281,7 +281,7 @@ export class ReplyHistoryService {
         }
         break;
       }
-      case EventName.ConversationRewound: {
+      case EventName.ChatRewound: {
         const rewind = ConversationRewoundPayload.fromJson(payload);
         if (rewind.conversationId === this.conversationId)
           this.retry();

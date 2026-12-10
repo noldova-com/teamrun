@@ -161,9 +161,9 @@ export class TeammatesCommandTests {
     context.answer("teamrun.teammateList", () => [SampleData.alice, SampleData.chat, bob, dana, eve, finn].map(t => t.toJson()))
       .answer("teamrun.providerList", () => [work.toJson(), home.toJson(), pilot.toJson(), desk.toJson()])
       .answer("teamrun.projectList", () => SampleData.listed.map(t => t.toJson()))
-      .answer("teamrun.conversationList", t => [SampleData.release, SampleData.notes, SampleData.scratch]
+      .answer("teamrun.chatList", t => [SampleData.release, SampleData.notes, SampleData.scratch]
         .filter(u => u.projectId === ConversationListParams.fromJson(t).projectId).map(u => u.toJson()))
-      .answer("teamrun.conversationListMembers", t => members.filter(u => u.chatId === ConversationIdParams.fromJson(t).chatId).map(u => u.toJson()))
+      .answer("teamrun.chatListMembers", t => members.filter(u => u.chatId === ConversationIdParams.fromJson(t).chatId).map(u => u.toJson()))
       .answer("teamrun.messageListOpen", () => [SampleData.reply("m9", "c1", 4, MessageStatus.Running, [], SampleData.alice).toJson()])
       .answer("teamrun.teammateUsageList", () => [
         new TeammateUsage("t1", "c1", "m8", time, time, new ReplyUsage(1200, 300, 0.02, new ContextUsage(4000, 200000, null))).toJson(),
