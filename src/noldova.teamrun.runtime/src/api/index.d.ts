@@ -1190,6 +1190,8 @@ export declare class Resources {
   /** A permission request detail's label, which the person sees. */
   public static readonly speedLabel: string;
   /** A permission request detail's label, which the person sees. */
+  public static readonly modeLabel: string;
+  /** A permission request detail's label, which the person sees. */
   public static readonly contextWindowLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly organizationLabel: string;
@@ -1217,6 +1219,8 @@ export declare class Resources {
   public static readonly noLeadValue: string;
   /** The Provider detail's value when the teammate's provider was deleted and the change keeps it: "No provider". */
   public static readonly noProviderValue: string;
+  /** The Permission mode detail's value when a move to another provider puts the teammate's mode back to the provider's default: "back to the default". */
+  public static readonly defaultModeValue: string;
   /** The `Stale` failure's message when what the person allowed changed before TeamRun acted: "What the person allowed changed before TeamRun acted, so nothing changed." */
   public static readonly changedBeforeAllowed: string;
   /** A change tool's refusal of a change its caller's reply couldn't record: "A teammate can't delete the chat it is answering in, since its reply couldn't record the result." */

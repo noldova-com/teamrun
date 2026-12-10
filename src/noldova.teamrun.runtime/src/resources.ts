@@ -604,6 +604,8 @@ export class Resources {
   public static readonly modelLabel: string = "Model";
   public static readonly effortLabel: string = "Effort";
   public static readonly speedLabel: string = "Speed";
+  public static readonly modeLabel: string = "Permission mode";
+  public static readonly defaultModeValue: string = "back to the default";
   public static readonly contextWindowLabel: string = "Context window";
   public static readonly organizationLabel: string = "Organization";
   public static readonly unitLabel: string = "Unit";
