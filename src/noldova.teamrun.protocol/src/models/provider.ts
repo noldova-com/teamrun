@@ -28,6 +28,7 @@ export class Provider {
   public readonly enabled: boolean;
   public readonly ownMcpServers: boolean;
   public readonly binaryPath: string | null;
+  public readonly apiKeyId: string | null;
   public readonly serverAddress: string | null;
 
   public constructor(
@@ -44,6 +45,7 @@ export class Provider {
     enabled: boolean = true,
     ownMcpServers: boolean = false,
     binaryPath: string | null = null,
+    apiKeyId: string | null = null,
     serverAddress: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(kind, Resources.kindField);
@@ -52,6 +54,8 @@ export class Provider {
     ArgumentException.throwIfNullOrWhitespace(createdAt, Resources.createdAtField);
     if (!Object.isNull(binaryPath))
       ArgumentException.throwIfNullOrWhitespace(binaryPath, Resources.binaryPathField);
+    if (!Object.isNull(apiKeyId))
+      ArgumentException.throwIfNullOrWhitespace(apiKeyId, Resources.apiKeyIdField);
     if (!Object.isNull(serverAddress))
       ArgumentException.throwIfNullOrWhitespace(serverAddress, Resources.serverAddressField);
 
@@ -68,6 +72,7 @@ export class Provider {
     this.enabled = enabled;
     this.ownMcpServers = ownMcpServers;
     this.binaryPath = binaryPath;
+    this.apiKeyId = apiKeyId;
     this.serverAddress = serverAddress;
   }
 
@@ -108,6 +113,7 @@ export class Provider {
       reader.hasField(Resources.enabledField) ? reader.readBoolean(Resources.enabledField) : true,
       reader.hasField(Resources.ownMcpServersField) ? reader.readBoolean(Resources.ownMcpServersField) : false,
       reader.hasField(Resources.binaryPathField) ? reader.readNullableString(Resources.binaryPathField) : null,
+      reader.hasField(Resources.apiKeyIdField) ? reader.readNullableString(Resources.apiKeyIdField) : null,
       reader.hasField(Resources.serverAddressField) ? reader.readNullableString(Resources.serverAddressField) : null);
   }
 
@@ -131,6 +137,7 @@ export class Provider {
       [Resources.enabledField]: this.enabled,
       [Resources.ownMcpServersField]: this.ownMcpServers,
       [Resources.binaryPathField]: this.binaryPath,
+      [Resources.apiKeyIdField]: this.apiKeyId,
       [Resources.serverAddressField]: this.serverAddress
     };
   }
@@ -142,26 +149,26 @@ export class Provider {
     lastCheckedAt: string | null,
     lastError: string | null): Provider {
     return new Provider(this.id, this.kind, this.label, this.profileDir, authStatus, identity, harnessVersion, lastCheckedAt, lastError, this.createdAt,
-      this.enabled, this.ownMcpServers, this.binaryPath, this.serverAddress);
+      this.enabled, this.ownMcpServers, this.binaryPath, this.apiKeyId, this.serverAddress);
   }
 
   public withProfile(label: string, profileDir: string): Provider {
     if (profileDir === this.profileDir)
       return new Provider(this.id, this.kind, label, profileDir, this.authStatus, this.identity, this.harnessVersion, this.lastCheckedAt, this.lastError, this.createdAt,
-        this.enabled, this.ownMcpServers, this.binaryPath, this.serverAddress);
+        this.enabled, this.ownMcpServers, this.binaryPath, this.apiKeyId, this.serverAddress);
 
     return new Provider(this.id, this.kind, label, profileDir, AuthStatus.Unknown, null, null, null, null, this.createdAt, this.enabled,
-      this.ownMcpServers, this.binaryPath, this.serverAddress);
+      this.ownMcpServers, this.binaryPath, this.apiKeyId, this.serverAddress);
   }
 
   public withEnabled(enabled: boolean): Provider {
     return new Provider(this.id, this.kind, this.label, this.profileDir, this.authStatus, this.identity, this.harnessVersion, this.lastCheckedAt, this.lastError,
-      this.createdAt, enabled, this.ownMcpServers, this.binaryPath, this.serverAddress);
+      this.createdAt, enabled, this.ownMcpServers, this.binaryPath, this.apiKeyId, this.serverAddress);
   }
 
   public withOwnMcpServers(ownMcpServers: boolean): Provider {
     return new Provider(this.id, this.kind, this.label, this.profileDir, this.authStatus, this.identity, this.harnessVersion, this.lastCheckedAt, this.lastError,
-      this.createdAt, this.enabled, ownMcpServers, this.binaryPath, this.serverAddress);
+      this.createdAt, this.enabled, ownMcpServers, this.binaryPath, this.apiKeyId, this.serverAddress);
   }
 
   public withBinaryPath(binaryPath: string | null): Provider {
@@ -169,7 +176,15 @@ export class Provider {
       return this;
 
     return new Provider(this.id, this.kind, this.label, this.profileDir, AuthStatus.Unknown, null, null, null, null, this.createdAt, this.enabled,
-      this.ownMcpServers, binaryPath, this.serverAddress);
+      this.ownMcpServers, binaryPath, this.apiKeyId, this.serverAddress);
+  }
+
+  public withApiKey(apiKeyId: string | null): Provider {
+    if (apiKeyId === this.apiKeyId)
+      return this;
+
+    return new Provider(this.id, this.kind, this.label, this.profileDir, AuthStatus.Unknown, null, null, null, null, this.createdAt, this.enabled,
+      this.ownMcpServers, this.binaryPath, apiKeyId, this.serverAddress);
   }
 
   public withServerAddress(serverAddress: string | null): Provider {
@@ -177,6 +192,6 @@ export class Provider {
       return this;
 
     return new Provider(this.id, this.kind, this.label, this.profileDir, AuthStatus.Unknown, null, null, null, null, this.createdAt, this.enabled,
-      this.ownMcpServers, this.binaryPath, serverAddress);
+      this.ownMcpServers, this.binaryPath, this.apiKeyId, serverAddress);
   }
 }

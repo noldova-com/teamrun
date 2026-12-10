@@ -463,7 +463,8 @@ describe("ConversationComponent", () => {
     await store().renameConversation("c1", "Renamed");
     await settle();
 
-    expect(context.updates.map(t => t.update)).toEqual([{ breadcrumb: [Resources.chatsTitle, "site"] }, { breadcrumb: [Resources.chatsTitle, "/home/ada/notes/"] },
+    expect(context.updates.map(t => t.update))
+      .toEqual([{ breadcrumb: [Resources.chatsTitle, "site"] }, { breadcrumb: [Resources.chatsTitle, "/home/ada/notes/"] },
       { breadcrumb: [Resources.chatsTitle] }, { title: "Renamed" }]);
   });
 
@@ -616,17 +617,20 @@ describe("ConversationComponent", () => {
 
     it("says once, politely, that the teammate replied when a reply in the chat on screen ends, nothing while it streams, and what it asks when a card appears", async () => {
       const said = await start();
-      context.emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Running, [SampleData.detail(0, DetailKind.Text, "Half a reply")]).toJson());
+      context
+        .emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Running, [SampleData.detail(0, DetailKind.Text, "Half a reply")]).toJson());
       context.emit(EventName.ApprovalCreated, card.toJson());
       await Wait.until(() => expect(store().pendingApprovals().map(t => t.id)).toContain("ap9"));
       await settle();
       const streaming = said();
-      context.emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "A reply")]).toJson());
+      context
+        .emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "A reply")]).toJson());
       await Wait.until(() => expect(store().workingReplies()).toEqual([]));
       await settle();
 
       expect(streaming).toEqual([asked]);
-      expect(said().slice(1)).toEqual([[Resources.formatReplied("Codex · Work"), AnnouncementPoliteness.Polite, { key: `${Resources.replyEndedKeyPrefix}m9` }]]);
+      expect(said().slice(1))
+        .toEqual([[Resources.formatReplied("Codex · Work"), AnnouncementPoliteness.Polite, { key: `${Resources.replyEndedKeyPrefix}m9` }]]);
     });
 
     it.each([MessageStatus.Cancelled, MessageStatus.Failed])("says nothing, rather than that the teammate replied, when a reply in the chat on screen ends %s", async status => {
@@ -640,7 +644,8 @@ describe("ConversationComponent", () => {
 
     it("says what the teammate asks when a card appears in a reply of the chat on screen after the reply ended", async () => {
       const said = await start();
-      context.emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "A reply")]).toJson());
+      context
+        .emit(EventName.MessageUpdated, SampleData.withStatus(working, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "A reply")]).toJson());
       await Wait.until(() => expect(store().workingReplies()).toEqual([]));
       await settle();
       context.emit(EventName.ApprovalCreated, card.toJson());

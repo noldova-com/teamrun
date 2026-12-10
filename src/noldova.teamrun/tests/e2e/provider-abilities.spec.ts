@@ -72,7 +72,8 @@ test("Settings' page of what each provider can do lines up with Settings' other 
   await picker.click();
   const providers = (await page.getByRole("listbox", { name: PROVIDER }).getByRole("option").allTextContents()).map(t => t.trim());
   await page.keyboard.press("Escape");
-  expect([...providers].sort((a, b) => a.localeCompare(b)), "the picker lists every built-in provider").toEqual([...BUILT_IN_PROVIDERS].sort((a, b) => a.localeCompare(b)));
+  expect([...providers].sort((a, b) => a.localeCompare(b)), "the picker lists every built-in provider")
+    .toEqual([...BUILT_IN_PROVIDERS].sort((a, b) => a.localeCompare(b)));
   const offTheirLine: string[] = [];
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look.colorScheme, forcedColors: look.forcedColors });
@@ -104,7 +105,9 @@ test("Settings search finds an ability by its title and opens the providers page
   const content = page.locator(".nol-settings-content");
   await expect(heading).toHaveText(ABILITIES_PAGE);
   await expect(row).toHaveClass(/nol-setting-row-found/u);
-  await expect.poll(() => content.evaluate(t => t.scrollTop), { message: "the Settings column scrolled to the row", ...TeamRunApp.pollOf() }).toBeGreaterThan(0);
+  await expect
+    .poll(() => content.evaluate(t => t.scrollTop), { message: "the Settings column scrolled to the row", ...TeamRunApp.pollOf() })
+    .toBeGreaterThan(0);
 
   const visible = await content.evaluate(t => {
     const box = t.getBoundingClientRect();
@@ -113,7 +116,8 @@ test("Settings search finds an ability by its title and opens the providers page
       bottom: (box.top + t.clientTop + t.clientHeight) / rem };
   });
   const [rowBox, headingBox] = [await ElementBox.ofAsync(row), await ElementBox.ofAsync(heading)];
-  expect(rowBox.top, "the row starts below the column's visible top").toBeGreaterThanOrEqual(Math.max(visible.top, headingBox.bottom) - ElementBox.TOLERANCE_REM);
+  expect(rowBox.top, "the row starts below the column's visible top")
+    .toBeGreaterThanOrEqual(Math.max(visible.top, headingBox.bottom) - ElementBox.TOLERANCE_REM);
   expect(rowBox.bottom, "the row ends above the column's visible bottom").toBeLessThanOrEqual(visible.bottom + ElementBox.TOLERANCE_REM);
   expect(rowBox.left, "the row starts inside the column").toBeGreaterThanOrEqual(visible.left - ElementBox.TOLERANCE_REM);
   expect(rowBox.right, "the row ends inside the column").toBeLessThanOrEqual(visible.right + ElementBox.TOLERANCE_REM);

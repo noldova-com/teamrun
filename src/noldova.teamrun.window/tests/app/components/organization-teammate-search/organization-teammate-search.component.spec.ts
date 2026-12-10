@@ -146,7 +146,8 @@ describe("OrganizationTeammateSearchComponent", () => {
     const look = getComputedStyle(one("nol-teamrun-organization-teammate-search nol-quick-input"));
     AppearanceFixture.expectPixels(popover.getBoundingClientRect().width, 22 * rem);
     AppearanceFixture.expectPixels(input.width, popover.clientWidth - Number.parseFloat(frame.paddingLeft) - Number.parseFloat(frame.paddingRight));
-    expect([look.borderTopWidth, look.borderTopLeftRadius, look.backgroundColor, look.boxShadow, look.marginTop]).toEqual(["0px", "0px", "rgba(0, 0, 0, 0)", "none", "0px"]);
+    expect([look.borderTopWidth, look.borderTopLeftRadius, look.backgroundColor, look.boxShadow, look.marginTop])
+      .toEqual(["0px", "0px", "rgba(0, 0, 0, 0)", "none", "0px"]);
     AppearanceFixture.expectPixels(error.left, input.left);
     expect(error.top - input.bottom).toBeGreaterThanOrEqual(AppearanceFixture.measureLook("space-2") - 0.5);
     await userEvent.keyboard("{Escape}");

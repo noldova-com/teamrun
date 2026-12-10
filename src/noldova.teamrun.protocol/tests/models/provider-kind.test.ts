@@ -10,7 +10,9 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AbilityCell, AbilityPlatform, AbilitySource, ProviderAbilities, ProviderAbility, ProviderKind, ProviderProfile } from "@noldova/teamrun.protocol";
+import {
+  AbilityCell, AbilityPlatform, AbilitySource, ApiKeyVendor, ProviderAbilities, ProviderAbility, ProviderKind, ProviderProfile
+} from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ProviderKindTests {
@@ -38,6 +40,7 @@ export class ProviderKindTests {
     reportsLimits: true,
     carriesSessions: false,
     sessionsChecked: true,
+    apiKeyVendor: "OpenAI",
     takesServerAddress: true
   };
 
@@ -99,7 +102,7 @@ export class ProviderKindTests {
   @TestMethod
   public saysWhetherAProviderOfTheKindCanNameAModelServer(): void {
     const takes = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, true);
+      false, false, true, false, null, true);
 
     Assert.isTrue(ProviderKind.fromJson(ProviderKindTests.json).takesServerAddress);
     Assert.isFalse(ProviderKind.fromJson({ ...ProviderKindTests.json, takesServerAddress: undefined }).takesServerAddress);
@@ -125,6 +128,21 @@ export class ProviderKindTests {
     Assert.areEqual("true:true:true", flags(codex.withNamesChats(true)));
     for (const field of ["reportsLimits", "carriesSessions", "sessionsChecked"])
       Assert.areEqual(`$.${field}`, Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, [field]: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
+  public namesTheVendorWhoseKeyItsToolTakesThroughJsonAndACopyAndReadsAnOlderDescriptorWithout(): void {
+    const untabled = { resume: false, fork: false, ownMcpServersUnavailable: null };
+    const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, null, false, false, untabled,
+      null, false, false, true, false, ApiKeyVendor.Anthropic);
+
+    Assert.areEqual(JSON.stringify([ApiKeyVendor.Anthropic, ApiKeyVendor.Anthropic, ApiKeyVendor.OpenAI, null, null, null]), JSON.stringify([
+      ProviderKind.fromJson(claude.toJson()).apiKeyVendor, claude.withNamesChats(true).apiKeyVendor, ProviderKind.fromJson(ProviderKindTests.json).apiKeyVendor,
+      ProviderKind.fromJson({ ...ProviderKindTests.json, apiKeyVendor: undefined }).apiKeyVendor,
+      ProviderKind.fromJson({ ...ProviderKindTests.json, apiKeyVendor: null }).apiKeyVendor, new ProviderKind("cursor", "Cursor", true).apiKeyVendor]));
+    Assert.areEqual("$.apiKeyVendor", Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, apiKeyVendor: "Acme" }), JsonException).path);
+    Assert.areEqual("apiKeyVendor", Assert.throws(() => new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false,
+      null, null, false, false, untabled, null, false, false, true, false, "Acme" as ApiKeyVendor), ArgumentException).parameterName);
   }
 
   @TestMethod

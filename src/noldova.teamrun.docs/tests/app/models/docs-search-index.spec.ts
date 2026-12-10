@@ -32,7 +32,8 @@ describe("DocsSearchIndex", () => {
     const [result, ...others] = DocsSearchIndex.catalog.search("SHA256");
 
     expect(others).toEqual([]);
-    expect([result?.page.title, result?.heading, result?.fragment, result?.link]).toEqual(["Install", "Checking a download", "checking-a-download", "/install#checking-a-download"]);
+    expect([result?.page.title, result?.heading, result?.fragment, result?.link])
+      .toEqual(["Install", "Checking a download", "checking-a-download", "/install#checking-a-download"]);
     expect(result?.snippet.filter(t => t.isMatch).map(t => t.text)).toEqual(["sha256"]);
   });
 
@@ -68,7 +69,8 @@ describe("DocsSearchIndex", () => {
   });
 
   it("keeps the Markdown out of the text it searches: no links, images, emphasis, code marks or table rules", () => {
-    expect(DocsSearchIndex.catalog.sections.filter(t => /\]\(|!\[|\*\*|`|\|\s*-{3}|^#/u.test(t.text)).map(t => `${t.page.file}#${t.fragment ?? ""}`)).toEqual([]);
+    expect(DocsSearchIndex.catalog.sections.filter(t => /\]\(|!\[|\*\*|`|\|\s*-{3}|^#/u.test(t.text)).map(t => `${t.page.file}#${t.fragment ?? ""}`))
+      .toEqual([]);
   });
 
   it("cuts the snippet at spaces a little before the first hit, with an ellipsis where the text goes on", () => {

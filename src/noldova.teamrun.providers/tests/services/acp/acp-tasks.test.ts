@@ -22,8 +22,7 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const command = "Write-Output 'background wait started'; Start-Sleep -Seconds 60; Write-Output 'background wait done'";
 
@@ -276,7 +275,7 @@ export class AcpTasksTests {
     const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "background", new RequestedSettings("grok", null, null), null, [], null, null, {},
       false, turnTools), listener, new AbortController().signal);
     tokens.close("turn");
-    const token = RecordedMcpServers.bearerOf(readFileSync(join(host.directory.resolve("person"), "mcp-servers.txt"), "utf8").trimEnd());
+    const token = RecordedMcpServers.bearerOf(readFileSync(host.directory.resolve("mcp-servers.txt"), "utf8").trimEnd());
     const between = tokens.find(token);
     await listener.wakeTurn.useToolsAsync(new TurnTools(toolHost, approvedTools, wakeEndpoint));
     AcpTasksTests.endTask(host, {});
@@ -420,9 +419,8 @@ export class AcpTasksTests {
       Assert.areEqual(1, host.programs.started.length);
     }
     finally {
-      const home = host.directory.resolve("person");
-      for (const tree of readdirSync(home).filter(t => t.startsWith("task-tree-")))
-        FakeTaskTree.endAll(join(home, tree));
+      for (const tree of readdirSync(host.directory.path).filter(t => t.startsWith("task-tree-")))
+        FakeTaskTree.endAll(host.directory.resolve(tree));
     }
   }
 
@@ -536,8 +534,8 @@ export class AcpTasksTests {
     const secondWoken = secondTurn.follow(second, new AbortController().signal);
 
     await AcpTasksTests.adapter(host).runTurn(host.request("background-and-sub-agent"), listener, new AbortController().signal);
-    writeFileSync(join(host.directory.resolve("person"), "sub-agent-end.json"), "{}");
-    renameSync(join(host.directory.resolve("person"), "sub-agent-end.json"), join(host.directory.resolve("person"), "sub-agent-end.txt"));
+    writeFileSync(host.directory.resolve("sub-agent-end.json"), "{}");
+    renameSync(host.directory.resolve("sub-agent-end.json"), host.directory.resolve("sub-agent-end.txt"));
     const firstWake = await firstWoken;
     AcpTasksTests.endTask(host, { wakeReason: "approve" });
     const secondWake = await secondWoken;
@@ -701,9 +699,8 @@ export class AcpTasksTests {
       Assert.areEqual(JSON.stringify([0]), JSON.stringify(listener.runningAtEnd));
     }
     finally {
-      const home = host.directory.resolve("person");
-      for (const tree of readdirSync(home).filter(t => t.startsWith("task-tree-")))
-        FakeTaskTree.endAll(join(home, tree));
+      for (const tree of readdirSync(host.directory.path).filter(t => t.startsWith("task-tree-")))
+        FakeTaskTree.endAll(host.directory.resolve(tree));
     }
   }
 
@@ -716,14 +713,14 @@ export class AcpTasksTests {
     const result = await adapter.runTurn(host.request("complete"), new RecordingTurnListener(), new AbortController().signal);
     await host.programs.endedAt(1);
     await adapter.shutdown();
-    const child = Number(readFileSync(join(host.directory.resolve("person"), "close-child.txt"), "utf8"));
+    const child = Number(readFileSync(host.directory.resolve("close-child.txt"), "utf8"));
     try {
       await Wait.until(() => !TreeWatchingListener.runs(child), "The child process still ran.");
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
     }
     finally {
-      FakeTaskTree.endAll(join(host.directory.resolve("person"), "close-child-tree.txt"));
+      FakeTaskTree.endAll(host.directory.resolve("close-child-tree.txt"));
     }
   }
 
@@ -811,7 +808,7 @@ export class AcpTasksTests {
     const whileWorking = [closed(busyGrok), closed(runningGrok)];
     AcpTasksTests.endTask(host, { willWake: false });
     await Wait.until(() => closed(busyGrok), "The deleted chat's busy Grok did not close once its task ended.");
-    writeFileSync(host.directory.resolve("person", "prompt-released.txt"), "");
+    writeFileSync(host.directory.resolve("prompt-released.txt"), "");
     const result = await running;
     await Wait.until(() => closed(runningGrok), "The deleted chat's running Grok did not close once its turn ended.");
 
@@ -1011,7 +1008,7 @@ export class AcpTasksTests {
     await Wait.until(() => host.timer.requested.includes(Resources.teamRunToolsWait), "The adapter did not wait for the TeamRun tools.");
     stop.abort();
     const result = await running;
-    const servers = readFileSync(join(host.directory.resolve("person"), "mcp-servers.txt"), "utf8");
+    const servers = readFileSync(host.directory.resolve("mcp-servers.txt"), "utf8");
 
     Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
     Assert.isTrue(servers.includes("http://127.0.0.1:4711/mcp"));
@@ -1069,8 +1066,7 @@ export class AcpTasksTests {
   }
 
   private static writtenTree(host: GrokTestHost): number[] {
-    const home = host.directory.resolve("person");
-    return existsSync(home) ? readdirSync(home).filter(t => t.startsWith("task-tree-")).flatMap(t => FakeTaskTree.read(join(home, t))) : [];
+    return readdirSync(host.directory.path).filter(t => t.startsWith("task-tree-")).flatMap(t => FakeTaskTree.read(host.directory.resolve(t)));
   }
 
   private static runs(processId: number): boolean {
@@ -1084,8 +1080,7 @@ export class AcpTasksTests {
   }
 
   private static endTask(host: GrokTestHost, end: object): void {
-    const home = host.directory.resolve("person");
-    writeFileSync(join(home, "task-end.json"), JSON.stringify(end));
-    renameSync(join(home, "task-end.json"), join(home, "task-end.txt"));
+    writeFileSync(host.directory.resolve("task-end.json"), JSON.stringify(end));
+    renameSync(host.directory.resolve("task-end.json"), host.directory.resolve("task-end.txt"));
   }
 }

@@ -17,7 +17,15 @@ export class TurnState {
   public readonly runs: Map<string, ActiveRun> = new Map();
   public readonly replyRuns: Map<ReplyWork, ReplyRun> = new Map();
   public readonly runWaits: Map<ReplyWork, Set<() => void>> = new Map();
+  public readonly groupJoins: Map<ReplyWork[], () => void> = new Map();
   public readonly continuing: Set<string> = new Set();
   public readonly sessions: TurnToolSession[] = [];
   public closing: boolean = false;
+
+  public join(group: ReplyWork[], items: readonly ReplyWork[]): void {
+    group.push(...items);
+    const wake = this.groupJoins.get(group);
+    if (!Object.isUndefined(wake))
+      wake();
+  }
 }

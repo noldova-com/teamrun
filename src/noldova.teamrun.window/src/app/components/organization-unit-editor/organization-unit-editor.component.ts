@@ -64,7 +64,7 @@ export class OrganizationUnitEditorComponent {
 
   protected confirmDelete(department: Department): void {
     const dialog = this.dialogs.open(ConfirmDialogComponent, ".nol-teamrun-cancel");
-    dialog.componentRef?.setInput("request", OrganizationEdits.deleteRequest(department, this.organization.organization().typeOf(department.id),
+    dialog.componentRef?.setInput("request", OrganizationEdits.deleteRequest(department,
       [...this.organization.organization().departments, ...this.store.teammates()]));
     dialog.componentInstance?.answered.subscribe(confirmed => {
       dialog.close();

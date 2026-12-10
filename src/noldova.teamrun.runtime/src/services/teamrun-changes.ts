@@ -44,8 +44,8 @@ export class TeamRunChanges {
   public static readonly all: readonly TeamRunChange[] = [
     new TeamRunChange(TeamRunChanges.changing(Resources.listProjectsTool, Resources.openProjectTool,
       Resources.openProjectTitle, Resources.openProjectDescription,
-      { [Resources.folderArgument]: TeamRunChanges.text(Resources.folderDescription) }, [Resources.folderArgument]),
-    MethodName.ProjectOpen, new Map([[Resources.folderArgument, Resources.rootPathField]])),
+      { [Resources.folderArgument]: TeamRunChanges.text(Resources.folderDescription) }, [Resources.folderArgument], ToolRisk.Medium),
+    MethodName.ProjectOpen, new Map([[Resources.folderArgument, Resources.rootPathField]]), true),
     new TeamRunChange(TeamRunChanges.changing(Resources.listProjectsTool, Resources.forgetProjectTool,
       Resources.forgetProjectTitle, Resources.forgetProjectDescription,
       { [Resources.projectIdArgument]: TeamRunChanges.text(Resources.changedProjectIdDescription) }, [Resources.projectIdArgument], ToolRisk.High),
@@ -70,9 +70,9 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.moveChatTool, Resources.moveChatTitle, Resources.moveChatDescription, {
       [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription),
       [Resources.projectIdArgument]: TeamRunChanges.text(Resources.targetProjectIdDescription)
-    }, [Resources.chatIdArgument, Resources.projectIdArgument]), MethodName.ChatMove, new Map([
+    }, [Resources.chatIdArgument, Resources.projectIdArgument], ToolRisk.Medium), MethodName.ChatMove, new Map([
       [Resources.chatIdArgument, Resources.conversationIdField], [Resources.projectIdArgument, Resources.projectIdField]
-    ]), false, ChangeGuard.ChatFiles),
+    ]), true, ChangeGuard.ChatFiles),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.deleteChatTool, Resources.deleteChatTitle, Resources.deleteChatDescription,
       { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument], ToolRisk.High),
     MethodName.ChatDelete, TeamRunChanges.CHAT, true, ChangeGuard.OwnChat),
@@ -98,7 +98,7 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.updateTeammateTool,
       Resources.updateTeammateTitle, Resources.updateTeammateDescription,
       TeamRunChanges.teammate({ [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.teammateIdDescription) }), [Resources.teammateIdArgument],
-      ToolRisk.Medium),
+      ToolRisk.Medium, ToolRisk.High),
     MethodName.TeammateUpdate, new Map([...TeamRunChanges.TEAMMATE, [Resources.teammateIdArgument, Resources.teammateIdField]]), true),
     new TeamRunChange(TeamRunChanges.changing(Resources.listTeammatesTool, Resources.deleteTeammateTool,
       Resources.deleteTeammateTitle, Resources.deleteTeammateDescription,
@@ -191,14 +191,14 @@ export class TeamRunChanges {
   }, [], ToolRisk.Medium);
 
   private static changing(nextTool: string, name: string, title: string, description: string, properties: JsonObject, required: readonly string[],
-    risk: ToolRisk = ToolRisk.Low): IToolDescriptor {
+    risk: ToolRisk = ToolRisk.Low, maximum: ToolRisk = risk): IToolDescriptor {
     return {
       name,
       title,
       description,
       inputSchema: { type: "object", properties, required: [...required], additionalProperties: false },
       hints: { isReadOnly: false, isDestructive: risk !== ToolRisk.Low, isOpenWorld: false },
-      risk: { default: risk, maximum: risk },
+      risk: { default: risk, maximum },
       marksSending: true,
       deadline: { default: TeamRunChanges.DEADLINE, maximum: TeamRunChanges.MAXIMUM_DEADLINE },
       nextTool

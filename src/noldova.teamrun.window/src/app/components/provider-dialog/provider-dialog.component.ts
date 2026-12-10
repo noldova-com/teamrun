@@ -24,7 +24,7 @@ import {
 } from "@angular/core";
 
 import "@noldova/context.core";
-import { ProfileFolderName, type Provider, type ProviderProfile } from "@noldova/teamrun.protocol";
+import { type ApiKeyVendor, ProfileFolderName, type Provider, type ProviderProfile } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -44,10 +44,12 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { ProviderKeyChoice } from "../../models/provider-key-choice";
 import { ProviderWizardRow } from "../../models/provider-wizard-row";
 import { TakenKind } from "../../models/taken-kind";
 import { AcpAgentsBrowser } from "../../services/acp-agents-browser";
 import type { ChatStoreService } from "../../services/chat-store.service";
+import { OrganizationStoreService } from "../../services/organization-store.service";
 import { ServerAddressCheck } from "../../services/server-address-check";
 
 @Component({
@@ -93,6 +95,7 @@ export class ProviderDialogComponent {
   protected readonly label: WritableSignal<string> = linkedSignal(() => this.provider()?.label ?? String.empty);
   protected readonly profileDir: WritableSignal<string> = linkedSignal(() => this.provider()?.profileDir ?? String.empty);
   protected readonly binaryPath: WritableSignal<string> = linkedSignal(() => this.provider()?.binaryPath ?? String.empty);
+  protected readonly apiKeyId: WritableSignal<string> = linkedSignal(() => this.provider()?.apiKeyId ?? String.empty);
   protected readonly folderChoice: WritableSignal<string | null> = signal(this.newFolderChoice);
   protected readonly saving: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
@@ -114,6 +117,14 @@ export class ProviderDialogComponent {
   protected readonly addressKind: Signal<FieldMessageKind> = computed(() => this.addressRefused() ? FieldMessageKind.Error : FieldMessageKind.Warning);
   protected readonly choosesServerPath: Signal<boolean> = computed(() =>
     !Object.isNull(this.provider()) && this.store().kinds().some(t => t.id === this.kind() && t.choosesServerPath));
+  protected readonly keyVendor: Signal<ApiKeyVendor | null> = computed(() => Object.isNull(this.provider()) ? null
+    : this.store().kinds().find(t => t.id === this.kind())?.apiKeyVendor ?? null);
+  protected readonly keyChoice: Signal<ProviderKeyChoice | null> = computed(() => {
+    const vendor = this.keyVendor();
+    return Object.isNull(vendor) ? null : new ProviderKeyChoice([new SelectOption(String.empty, Resources.providerOwnSignInOption),
+      ...(this.store().apiKeys() ?? []).filter(t => t.vendor === vendor).map(t => new SelectOption(t.id, Resources.formatProviderApiKeyOption(t.label)))],
+      Resources.formatProviderApiKeyHint(Resources.apiKeyVendorNames[vendor]));
+  });
   protected readonly makesFolder: Signal<boolean> = computed(() => Object.isNull(this.provider()) && this.folderChoice() === this.newFolderChoice);
   protected readonly folderName: Signal<string | null> = computed(() => ProfileFolderName.of(this.label().trim()));
   protected readonly sharesSignIn: Signal<boolean> = computed(() =>
@@ -164,6 +175,11 @@ export class ProviderDialogComponent {
       const store = this.store();
       if (Object.isNull(this.provider()))
         untracked(() => void store.readDataFolder().then(t => this.dataFolder.set(t.path), () => undefined));
+    });
+    effect(() => {
+      const store = this.store();
+      if (!Object.isNull(this.keyVendor()))
+        untracked(() => void store.listApiKeys().catch((error: unknown) => this.error.set(OrganizationStoreService.messageOf(error))));
     });
   }
 
@@ -250,11 +266,14 @@ export class ProviderDialogComponent {
     const report = (message: string): void => this.error.set(message);
     const binaryPath = this.binaryPath().trim();
     const address = this.serverAddress().trim();
+    const apiKeyId = this.apiKeyId() || null;
     const saved = await (Object.isNull(provider)
       ? store.addProvider(this.kind(), this.label().trim(), this.makesFolder() ? null : this.profileDir().trim(), report, true,
         this.takesServerAddress() && address.length > 0 ? address : null)
       : store.updateProvider(provider.id, this.label().trim(), this.profileDir().trim(), this.choosesServerPath() ? binaryPath : null, report,
-        this.takesServerAddress() ? address : null));
+        this.takesServerAddress() ? address : null)
+        .then(async t => t && (Object.isNull(this.keyVendor()) || apiKeyId === provider.apiKeyId
+          || await store.setProviderApiKey(provider.id, apiKeyId, report))));
     this.saving.set(false);
     if (saved)
       this.closed.emit();

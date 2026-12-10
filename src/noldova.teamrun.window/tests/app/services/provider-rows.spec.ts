@@ -10,6 +10,8 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import {
+  ApiKey,
+  ApiKeyVendor,
   AuthStatus,
   DiscoveredProfile,
   EventName,
@@ -102,6 +104,17 @@ describe("ProviderRows", () => {
       [Resources.disabledProviderHint, "Ann@example.com", "Acme", Resources.formatProfileFolder("D:\\profiles\\a3")].join(Resources.titleSeparator)]);
   });
 
+  it("says which API key a provider runs on, by its name once the keys are listed, and none for a provider without one", async () => {
+    context.answer(MethodName.ApiKeyList, () => [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp).toJson()]);
+    const keyed = lounge.withApiKey("k1");
+    const before = rows.groupOf("claude", [keyed, desk]).rows.map(t => t.apiKey);
+
+    await store.listApiKeys();
+
+    expect([before, rows.groupOf("claude", [keyed, desk]).rows.map(t => t.apiKey)])
+      .toEqual([["Runs on an API key", null], ["Runs on the API key Team", null]]);
+  });
+
   it("matches accounts by email or user name, and never matches two providers that report neither", () => {
     const group = rows.groupOf("codex", [RowProvider.of("a1", "codex", "First", AuthStatus.LoggedIn), RowProvider.of("a2", "codex", "Second", AuthStatus.LoggedIn),
       RowProvider.of("a3", "codex", "Named", AuthStatus.LoggedIn, new ProviderIdentity(undefined, undefined, undefined, undefined, " Ann ")),
@@ -157,7 +170,8 @@ describe("ProviderRows", () => {
     const plain = RowProvider.of("a1", "codex", "Work", AuthStatus.LoggedIn, ann);
     const own = plain.withBinaryPath("/opt/codex").withCheck(AuthStatus.LoggedIn, ann, "1.0", SampleData.timestamp, null);
     const failed = RowProvider.of("a2", "codex", "Home", AuthStatus.LoggedOut, null, "Token revoked");
-    context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("codex", ProviderKindInstallState.Unavailable, "unzip is missing").toJson());
+    context
+      .emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("codex", ProviderKindInstallState.Unavailable, "unzip is missing").toJson());
     await Wait.until(() => expect(store.installations().get("codex")?.state).toBe(ProviderKindInstallState.Unavailable));
     const unavailable = rows.groupOf("codex", [plain, own]);
     context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("codex", ProviderKindInstallState.NotInstalled).toJson());
@@ -172,9 +186,10 @@ describe("ProviderRows", () => {
     await Wait.until(() => expect(store.installations().get("codex")?.state).toBe(ProviderKindInstallState.Installed));
     const installed = rows.groupOf("codex", [plain, failed]).rows;
 
-    expect([unavailable.installation?.state, unavailable.rows.map(t => [t.status, t.dot, t.account, t.isFailed])]).toEqual([ProviderKindInstallState.Unavailable, [
-      [Resources.notInstalledLabel, Resources.failedStatusDot, "unzip is missing", true],
-      [Resources.providerStatusLabels[AuthStatus.LoggedIn], Resources.providerStatusDots[AuthStatus.LoggedIn], "Ann@example.com", false]]]);
+    expect([unavailable.installation?.state, unavailable.rows.map(t => [t.status, t.dot, t.account, t.isFailed])])
+      .toEqual([ProviderKindInstallState.Unavailable, [
+        [Resources.notInstalledLabel, Resources.failedStatusDot, "unzip is missing", true],
+        [Resources.providerStatusLabels[AuthStatus.LoggedIn], Resources.providerStatusDots[AuthStatus.LoggedIn], "Ann@example.com", false]]]);
     expect(unavailable.rows[1]?.accountDetail.endsWith(Resources.formatBinaryPath("/opt/codex"))).toBe(true);
     expect([missing, stopped].map(t => [t?.status, t?.dot, t?.account, t?.isFailed])).toEqual([
       [Resources.notInstalledLabel, Resources.quietStatusDot, Resources.notInstalledLabel, false],
@@ -187,7 +202,8 @@ describe("ProviderRows", () => {
   it("keeps a quiet Not installed, not its last check's error, while its kind installs for the first time, and its account while the kind updates", async () => {
     const missing = RowProvider.of("a1", "codex", "Work", AuthStatus.Error, null, "The Codex executable was not found.");
     const signedIn = RowProvider.of("a2", "codex", "Home", AuthStatus.LoggedIn, ann);
-    context.emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 420, 1000).toJson());
+    context
+      .emit(EventName.ProviderKindInstallationChanged, new ProviderKindInstallation("codex", ProviderKindInstallState.Installing, null, 420, 1000).toJson());
     await Wait.until(() => expect(store.installations().get("codex")?.state).toBe(ProviderKindInstallState.Installing));
     const installing = rows.groupOf("codex", [missing]).rows[0];
     context.emit(EventName.ProviderKindInstallationChanged,
@@ -231,7 +247,8 @@ describe("ProviderRows", () => {
       expect(live.map(t => [t?.status, t?.dot, t?.account, t?.announcement, t?.command])).toEqual([
         [Resources.signingInLabel, Resources.liveStatusDot, Resources.signingInTerminalNote, Resources.formatLiveStatus("Desk", Resources.signingInLabel), "claude login"],
         [Resources.signingInLabel, Resources.liveStatusDot, Resources.signingInTerminalNote, Resources.formatLiveStatus("Agent", Resources.signingInLabel), "pi"]]);
-      expect(live.map(t => t?.accountDetail.split(Resources.titleSeparator)[0])).toEqual([Resources.terminalSigningInHint, Resources.terminalSigningInHints.get("pi")]);
+      expect(live.map(t => t?.accountDetail.split(Resources.titleSeparator)[0]))
+        .toEqual([Resources.terminalSigningInHint, Resources.terminalSigningInHints.get("pi")]);
       expect([store.unfinishedSignIns().get("c1"), unfinished?.status, unfinished?.dot, unfinished?.account, unfinished?.isError])
         .toEqual(["claude login", Resources.providerStatusLabels[AuthStatus.LoggedOut], Resources.failedStatusDot, Resources.formatSignInUnfinished("claude login"), true]);
       expect([signedIn?.status, signedIn?.account, signedIn?.isNote]).toEqual([Resources.providerStatusLabels[AuthStatus.LoggedIn], "Ann@example.com", false]);
@@ -287,7 +304,8 @@ describe("ProviderRows", () => {
   it("describes an unchecked found profile as checked once added, a signed-out one by its status, and a signed-in one by its account, organization and plan", () => {
     const unchecked = rows.foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.Unknown));
     const signedOut = rows.foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.LoggedOut));
-    const signedIn = rows.foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.LoggedIn, new ProviderIdentity("ann@example.com", "MAX", "Acme")));
+    const signedIn = rows
+      .foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.LoggedIn, new ProviderIdentity("ann@example.com", "MAX", "Acme")));
 
     expect([[unchecked.account, unchecked.state, unchecked.isNote, unchecked.plan, unchecked.accountDetail],
       [signedOut.account, signedOut.state, signedOut.isNote], [signedIn.account, signedIn.isNote, signedIn.plan, signedIn.accountDetail.includes("Acme")]])

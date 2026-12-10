@@ -15,7 +15,7 @@ import { PagesResources } from "./pages-resources.js";
 
 export class PagePing {
   private readonly views: () => IRuntimeWebViews;
-  private readonly document: string;
+  private readonly documents: readonly string[];
   private readonly clock: IPagesClock;
   private readonly stoppedAsync: (pageId: string) => Promise<void>;
   private readonly log: IModuleLog;
@@ -23,9 +23,10 @@ export class PagePing {
   private readonly stop: AbortController = new AbortController();
   private running: Promise<void> | null = null;
 
-  public constructor(views: () => IRuntimeWebViews, document: string, clock: IPagesClock, stoppedAsync: (pageId: string) => Promise<void>, log: IModuleLog) {
+  public constructor(views: () => IRuntimeWebViews, documents: readonly string[], clock: IPagesClock, stoppedAsync: (pageId: string) => Promise<void>,
+    log: IModuleLog) {
     this.views = views;
-    this.document = document;
+    this.documents = documents;
     this.clock = clock;
     this.stoppedAsync = stoppedAsync;
     this.log = log;
@@ -55,7 +56,7 @@ export class PagePing {
   private async pingAllAsync(): Promise<void> {
     let views: readonly WebViewInfo[];
     try {
-      views = this.views().list().filter(t => t.pane.name.text === this.document);
+      views = this.views().list().filter(t => this.documents.includes(t.pane.name.text));
     }
     catch (error) {
       this.log.write(PagesResources.formatPingNotListed(PagesResources.formatFailureKind(error)));

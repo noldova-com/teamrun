@@ -1095,7 +1095,7 @@ class LocalTurn implements AsyncDisposable {
 
   public providerAt(address: string | null): Provider {
     return new Provider("p1", "local", "Fake", this.models.path, AuthStatus.LoggedIn, null, null, null, null, "2026-12-10T00:00:00Z", true, false, null,
-      address);
+      null, address);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

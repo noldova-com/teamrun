@@ -37,7 +37,8 @@ describe("ReplyAnnouncements", () => {
     const streaming = [...said];
     announcements.ended(SampleData.withStatus(reply, MessageStatus.Completed));
 
-    expect([streaming, said]).toEqual([[], [[Resources.formatReplied("Alice"), AnnouncementPoliteness.Polite, { key: `${Resources.replyEndedKeyPrefix}${reply.id}` }]]]);
+    expect([streaming, said])
+      .toEqual([[], [[Resources.formatReplied("Alice"), AnnouncementPoliteness.Polite, { key: `${Resources.replyEndedKeyPrefix}${reply.id}` }]]]);
   });
 
   it.each([MessageStatus.Cancelled, MessageStatus.Failed, MessageStatus.Interrupted, MessageStatus.Pending])("says nothing when a reply of the chat on screen ends %s", status => {
@@ -52,7 +53,8 @@ describe("ReplyAnnouncements", () => {
     announcements.update("c1", true, [reply], [SampleData.approval], none);
     announcements.update("c1", true, [reply], [SampleData.approval], none);
 
-    expect(said).toEqual([[Resources.formatAsks("Alice", "Run a command"), AnnouncementPoliteness.Polite, { key: `${Resources.approvalAskedKeyPrefix}${SampleData.approval.id}` }]]);
+    expect(said)
+      .toEqual([[Resources.formatAsks("Alice", "Run a command"), AnnouncementPoliteness.Polite, { key: `${Resources.approvalAskedKeyPrefix}${SampleData.approval.id}` }]]);
   });
 
   it("says what the teammate asks when a card appears in a reply of the chat on screen that has ended", () => {
@@ -61,7 +63,8 @@ describe("ReplyAnnouncements", () => {
     announcements.update("c1", true, [], [], find);
     announcements.update("c1", true, [], [SampleData.approval], find);
 
-    expect(said).toEqual([[Resources.formatAsks("Alice", "Run a command"), AnnouncementPoliteness.Polite, { key: `${Resources.approvalAskedKeyPrefix}${SampleData.approval.id}` }]]);
+    expect(said)
+      .toEqual([[Resources.formatAsks("Alice", "Run a command"), AnnouncementPoliteness.Polite, { key: `${Resources.approvalAskedKeyPrefix}${SampleData.approval.id}` }]]);
   });
 
   it("says nothing for a chat off screen, another chat's reply, a card whose reply it can't find, or what was already there when it started", () => {

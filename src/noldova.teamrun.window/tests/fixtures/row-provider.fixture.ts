@@ -17,6 +17,6 @@ export class RowProvider {
 
   public static served(id: string, kind: string, label: string, authStatus: AuthStatus, serverAddress: string, lastError: string | null = null): Provider {
     return new Provider(id, kind, label, `D:\\profiles\\${id}`, authStatus, null, null, SampleData.timestamp, lastError, SampleData.timestamp, true, false, null,
-      serverAddress);
+      null, serverAddress);
   }
 }

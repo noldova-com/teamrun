@@ -35,11 +35,6 @@ export class ReplyLinksService {
     return name.length === 0 ? path : name;
   }
 
-  public static pathOf(target: string, rootPath: string | null): string | null {
-    const reader = new WrittenImageReader();
-    return (Object.isNull(rootPath) ? null : reader.linkedPathOf(target, rootPath)) ?? reader.localPathOf(target);
-  }
-
   public openLink(url: string, gesture: LinkGesture): void {
     if (!url.startsWith(Resources.chatLinkPrefix)) {
       void this.context.openLinkAsync(url, { gesture });

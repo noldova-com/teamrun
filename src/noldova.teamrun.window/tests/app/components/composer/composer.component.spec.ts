@@ -379,7 +379,8 @@ describe("ComposerComponent", () => {
     await choose();
 
     const groups = [...document.querySelectorAll<HTMLElement>('nol-menu-group[role="group"]')];
-    expect(groups.map(t => Required.of(Required.of(t.querySelector(".nol-menu-label")).textContent).trim())).toEqual([Resources.modelLabel, Resources.effortLabel]);
+    expect(groups.map(t => Required.of(Required.of(t.querySelector(".nol-menu-label")).textContent).trim()))
+      .toEqual([Resources.modelLabel, Resources.effortLabel]);
     expect(Required.of(groups[0]).getBoundingClientRect().right).toBeLessThanOrEqual(Required.of(groups[1]).getBoundingClientRect().left + 0.5);
     expect(Required.of(groups[0]).getBoundingClientRect().top).toBeCloseTo(Required.of(groups[1]).getBoundingClientRect().top, 1);
     expect(labels()).toEqual([Resources.formatProviderDefault("Codex", "gpt-5"), "gpt-5", "gpt-5-mini", "Medium", "High", "Work · Codex"]);
@@ -789,7 +790,8 @@ describe("ComposerComponent", () => {
     await render();
     await ready();
 
-    expect([buttonLabel(), root().querySelector(".nol-teamrun-composer-short")?.textContent?.trim(), providerLine()]).toEqual(["@Alice · gpt-5 · High", "@Alice", "Work · Codex"]);
+    expect([buttonLabel(), root().querySelector(".nol-teamrun-composer-short")?.textContent?.trim(), providerLine()])
+      .toEqual(["@Alice · gpt-5 · High", "@Alice", "Work · Codex"]);
   });
 
   it("tells apart providers of one kind by name beside the button and on the picker's provider row, and names a provider called as its kind once", async () => {
@@ -1092,7 +1094,8 @@ describe("ComposerComponent", () => {
       SampleData.timestamp, SampleData.timestamp, null);
     context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
     await reopen();
-    expect(rows()).toEqual([["Standard", "false"], ["Fast", "true"], ["Fast mode needs usage credits, which are turned off. Replies run at standard speed.", "null"]]);
+    expect(rows())
+      .toEqual([["Standard", "false"], ["Fast", "true"], ["Fast mode needs usage credits, which are turned off. Replies run at standard speed.", "null"]]);
     expect(note()).toBe("Fast mode needs usage credits, which are turned off. Replies run at standard speed.");
     await close();
     await choose("Standard");
@@ -1118,7 +1121,8 @@ describe("ComposerComponent", () => {
       String(t.getAttribute("aria-checked"))]);
 
     await choose();
-    expect(rows()).toEqual([[Resources.modelDefaultSpeed, "", "true"], ["Fast", "Faster replies at a higher cost.", "false"], ["Flex", "Slower replies at a lower cost.", "false"]]);
+    expect(rows())
+      .toEqual([[Resources.modelDefaultSpeed, "", "true"], ["Fast", "Faster replies at a higher cost.", "false"], ["Flex", "Slower replies at a lower cost.", "false"]]);
     await click(item("Flex"));
     await ready();
     expect(choice()?.speed).toBe("flex");
@@ -1129,7 +1133,8 @@ describe("ComposerComponent", () => {
       SampleData.timestamp, SampleData.timestamp, null);
     context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
     await reopen();
-    expect(document.querySelector(".nol-teamrun-speed-note .nol-menu-item-label")?.textContent?.trim()).toBe("The provider served another speed. Replies run at Fast speed.");
+    expect(document.querySelector(".nol-teamrun-speed-note .nol-menu-item-label")?.textContent?.trim())
+      .toBe("The provider served another speed. Replies run at Fast speed.");
     await close();
     await choose("GPT-5 Mini");
     await reopen();
@@ -1391,7 +1396,8 @@ describe("ComposerComponent", () => {
     await Wait.until(() => expect(chatSettings()).toEqual([chosen("gpt-5-mini", null), chosen("gpt-5-mini", "medium")]));
     await Wait.until(() => expect(summary()).toContain("Alice · gpt-5-mini · Medium · Codex · Work · This computer"));
 
-    expect([choice()?.model, context.count(MethodName.TeammateUpdate), store.teammate("alice")?.model, store.teammate("alice")?.effort]).toEqual(["gpt-5", 0, "gpt-5", "high"]);
+    expect([choice()?.model, context.count(MethodName.TeammateUpdate), store.teammate("alice")?.model, store.teammate("alice")?.effort])
+      .toEqual(["gpt-5", 0, "gpt-5", "high"]);
     await choose("gpt-5-mini");
     expect(chatSettings()).toHaveLength(2);
     await choose();
@@ -1540,7 +1546,8 @@ describe("ComposerComponent", () => {
 
     await choose();
 
-    expect(rowsOf("speeds").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf)).toEqual([Resources.formatUnlisted(Resources.formatEffort("turbo"))]);
+    expect(rowsOf("speeds").filter(t => t.getAttribute("aria-checked") === "true").map(labelOf))
+      .toEqual([Resources.formatUnlisted(Resources.formatEffort("turbo"))]);
   });
 
   it("sets the named teammate's speed for this chat from its Speed column without changing the default responder's speed or the teammate", async () => {
@@ -1583,8 +1590,10 @@ describe("ComposerComponent", () => {
       .toEqual(["Default", Resources.permissionsGlyph, Resources.formatChatPermissions("Default"), false]);
     await click(access());
     const menu = Required.of(document.querySelector("nol-menu"));
-    expect([menu.getAttribute("aria-label"), menu.querySelector(".nol-menu-label")?.textContent?.trim()]).toEqual([Resources.chatPermissionsLabel, Resources.formatChatPermissionsOf("Codex")]);
-    expect(modeRows()).toEqual([["Default", Required.of(modes[0]).description, Resources.defaultModeTag, "", "true"], ["Read Only", Required.of(modes[1]).description, "", "", "false"],
+    expect([menu.getAttribute("aria-label"), menu.querySelector(".nol-menu-label")?.textContent?.trim()])
+      .toEqual([Resources.chatPermissionsLabel, Resources.formatChatPermissionsOf("Codex")]);
+    expect(modeRows())
+      .toEqual([["Default", Required.of(modes[0]).description, Resources.defaultModeTag, "", "true"], ["Read Only", Required.of(modes[1]).description, "", "", "false"],
       ["Full Access", Required.of(modes[2]).description, "", Resources.unrestrictedModeGlyph, "false"], [Resources.toolsFollowMode, "", "", "", "null"]]);
     expect(item(Resources.toolsFollowMode).getAttribute("aria-disabled")).toBe("true");
     await click(access());
@@ -1883,7 +1892,8 @@ describe("ComposerComponent", () => {
     await render();
     await ready();
 
-    expect([access().disabled, modeLabel(), access().getAttribute("aria-label")]).toEqual([true, Resources.permissionsLabel, Resources.formatChatPermissions(Resources.permissionsLabel)]);
+    expect([access().disabled, modeLabel(), access().getAttribute("aria-label")])
+      .toEqual([true, Resources.permissionsLabel, Resources.formatChatPermissions(Resources.permissionsLabel)]);
   });
 
   it("offers Plan first as a checkbox under the modes of a provider that names a plan mode, turns it on and off for the chat, and names it on the permission button", async () => {
@@ -1906,7 +1916,8 @@ describe("ComposerComponent", () => {
     expect(planFirstRow()?.getAttribute("aria-checked")).toBe("true");
     await click(shownPlanFirstRow());
     await Wait.until(() => expect(modeLabel()).toBe("Default"));
-    expect([plansFirst(), access().querySelector(".nol-teamrun-composer-glyph")?.textContent?.trim()]).toEqual([[["c1", true], ["c1", false]], Resources.permissionsGlyph]);
+    expect([plansFirst(), access().querySelector(".nol-teamrun-composer-glyph")?.textContent?.trim()])
+      .toEqual([[["c1", true], ["c1", false]], Resources.permissionsGlyph]);
   });
 
   it.each([
@@ -1921,7 +1932,8 @@ describe("ComposerComponent", () => {
     await ready();
     await click(access());
 
-    expect([planFirstRow(), modeLabel(), access().querySelector(".nol-teamrun-composer-glyph")?.textContent?.trim()]).toEqual([null, mode, Resources.permissionsGlyph]);
+    expect([planFirstRow(), modeLabel(), access().querySelector(".nol-teamrun-composer-glyph")?.textContent?.trim()])
+      .toEqual([null, mode, Resources.permissionsGlyph]);
   });
 
   describe("with a provider whose cells say it can't", () => {
@@ -2217,7 +2229,8 @@ describe("ComposerComponent", () => {
     await chooseMode("Full Access");
 
     expect(confirmTitle()).toBe(Resources.formatUnrestrictedModeTitle("Full Access"));
-    expect(document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim()).toBe(Resources.formatUnrestrictedModeText("Codex", Required.of(modes[2]).description));
+    expect(document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim())
+      .toBe(Resources.formatUnrestrictedModeText("Codex", Required.of(modes[2]).description));
     expect(choice()?.mode ?? null).toBeNull();
     await answerConfirm(button);
 
@@ -2231,8 +2244,10 @@ describe("ComposerComponent", () => {
     await render();
     await ready();
 
-    expect([...picker().querySelectorAll<HTMLElement>(".material-symbols-rounded:not(.nol-teamrun-composer-glyph)")].map(t => getComputedStyle(t).display)).toEqual(["none"]);
-    expect([risky()?.textContent?.trim(), modeLabel(), access().getAttribute("aria-label")]).toEqual([Resources.unrestrictedModeGlyph, "Full Access", Resources.formatChatPermissions("Full Access")]);
+    expect([...picker().querySelectorAll<HTMLElement>(".material-symbols-rounded:not(.nol-teamrun-composer-glyph)")].map(t => getComputedStyle(t).display))
+      .toEqual(["none"]);
+    expect([risky()?.textContent?.trim(), modeLabel(), access().getAttribute("aria-label")])
+      .toEqual([Resources.unrestrictedModeGlyph, "Full Access", Resources.formatChatPermissions("Full Access")]);
     expect(summary()?.endsWith(`${Resources.titleSeparator}Full Access`)).toBe(true);
     await chooseMode("Full Access");
     expect([confirmTitle(), choice()?.mode]).toEqual([undefined, "full-access"]);
@@ -2274,7 +2289,8 @@ describe("ComposerComponent", () => {
 
     expect(modeLabel()).toBe("Read Only");
     await click(access());
-    expect(modeRows()).toEqual([["Default", Required.of(modes[0]).description, "", "", "false"], ["Read Only", Required.of(modes[1]).description, Resources.formatOwnDefaultMode("Alice"), "", "true"],
+    expect(modeRows())
+      .toEqual([["Default", Required.of(modes[0]).description, "", "", "false"], ["Read Only", Required.of(modes[1]).description, Resources.formatOwnDefaultMode("Alice"), "", "true"],
       ["Full Access", Required.of(modes[2]).description, "", Resources.unrestrictedModeGlyph, "false"], [Resources.formatChangeDefaultMode("Alice"), Resources.toolsFollowMode, "", "", "null"]]);
     await click(item(Resources.formatChangeDefaultMode("Alice")));
 
@@ -2336,7 +2352,8 @@ describe("ComposerComponent", () => {
     await choose("Medium");
 
     await Wait.until(() => expect(context.count(MethodName.ChatSetMemberSettings)).toBe(2));
-    expect([store.teammate("alice")?.model, store.teammate("alice")?.effort, store.membersOf("c1").find(t => t.teammateId === "alice")?.settings]).toEqual(["gpt-5", "high", null]);
+    expect([store.teammate("alice")?.model, store.teammate("alice")?.effort, store.membersOf("c1").find(t => t.teammateId === "alice")?.settings])
+      .toEqual(["gpt-5", "high", null]);
     expect([choice()?.model, context.count(MethodName.TeammateUpdate)]).toEqual(["gpt-5", 0]);
     expect(summary()).toContain("Alice · gpt-5 · High");
   });
@@ -3348,7 +3365,8 @@ describe("ComposerComponent", () => {
     it.each([new SendKeyCase("MacIntel", "Cmd"), new SendKeyCase("Win32", "Ctrl")])("offers each way to send beside Stop with its key on $platform, and sends by the one picked", async ({ platform, modifier }) => {
       vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
       await running();
-      expect([main().getAttribute("aria-label"), arrow().getAttribute("aria-label")]).toEqual([Resources.deliveryLabels[MessageDelivery.Steer], Resources.deliveryMenuLabel]);
+      expect([main().getAttribute("aria-label"), arrow().getAttribute("aria-label")])
+        .toEqual([Resources.deliveryLabels[MessageDelivery.Steer], Resources.deliveryMenuLabel]);
       const stop = present(root().querySelector(".nol-teamrun-composer-stop"));
       expect(stop.nextElementSibling).toBe(deliver());
 
@@ -3433,7 +3451,8 @@ describe("ComposerComponent", () => {
       const composing = [editingNote(), box().value];
       await escape();
 
-      expect([composing, [editingNote(), box().value], context.count(MethodName.ChatCancel)]).toEqual([[Resources.editingWaitingNote, "first"], [undefined, ""], 0]);
+      expect([composing, [editingNote(), box().value], context.count(MethodName.ChatCancel)])
+        .toEqual([[Resources.editingWaitingNote, "first"], [undefined, ""], 0]);
     });
 
     it("puts the focus back in the box once Cancel edit ends an edit", async () => {
@@ -3645,7 +3664,8 @@ describe("ComposerComponent", () => {
       await type("first, changed");
 
       await listed();
-      expect([editingNote(), box().value, main().getAttribute("aria-label")]).toEqual([undefined, "first, changed", Resources.deliveryLabels[MessageDelivery.Steer]]);
+      expect([editingNote(), box().value, main().getAttribute("aria-label")])
+        .toEqual([undefined, "first, changed", Resources.deliveryLabels[MessageDelivery.Steer]]);
       await key("Enter");
       expect([edited(), added()]).toEqual([[], ["Steer:c1:first, changed"]]);
     });
@@ -3926,7 +3946,8 @@ describe("ComposerComponent", () => {
       await userEvent.keyboard("{ArrowDown}");
       await fixture.whenStable();
 
-      expect([first, document.activeElement === refresh(), Required.of(refresh().closest("nol-menu")).contains(document.activeElement)]).toEqual([[refresh()], false, true]);
+      expect([first, document.activeElement === refresh(), Required.of(refresh().closest("nol-menu")).contains(document.activeElement)])
+        .toEqual([[refresh()], false, true]);
     }
     finally {
       document.removeEventListener("focusin", track);
@@ -4152,7 +4173,8 @@ describe("ComposerComponent", () => {
     await press("Enter");
     await Wait.until(() => expect(choice()?.kind).toBe("claude"));
 
-    expect([reached, choice()?.providerId, document.querySelectorAll("nol-menu").length, document.activeElement === picker()]).toEqual(["Work · Claude Code", "claude-1", 0, true]);
+    expect([reached, choice()?.providerId, document.querySelectorAll("nol-menu").length, document.activeElement === picker()])
+      .toEqual(["Work · Claude Code", "claude-1", 0, true]);
   });
 
   it("offers no provider of another kind while a teammate answers", async () => {
@@ -4216,7 +4238,8 @@ describe("ComposerComponent", () => {
     expect(empty).toContain("copilot login in a terminal with COPILOT_HOME set to D:\\profiles\\copilot, then");
     expect(item(empty).getAttribute("aria-disabled")).toBe("true");
     expect([refreshes(), labels().includes(Resources.refreshModelsLabel)]).toEqual([1, false]);
-    expect([Required.of(Required.of(menu.querySelector(".nol-menu-label")).textContent).trim(), menu.querySelector("button[nol-menu-item]")]).toEqual([Resources.modelLabel, item(empty)]);
+    expect([Required.of(Required.of(menu.querySelector(".nol-menu-label")).textContent).trim(), menu.querySelector("button[nol-menu-item]")])
+      .toEqual([Resources.modelLabel, item(empty)]);
     expect(action.top + action.height / 2).toBeGreaterThan(label.top);
     expect(action.top + action.height / 2).toBeLessThan(Math.min(label.bottom, reason.top));
     expect(action.left).toBeGreaterThan(label.left);
@@ -4539,7 +4562,8 @@ describe("ComposerComponent", () => {
     await render("c3");
     await ready();
     expect(summary()).toContain("Codex · Work · This computer · gpt-5-mini");
-    expect(ComposerDefaultSaveParams.fromJson(context.parametersOf(MethodName.ComposerDefaultSave)).toJson()).toEqual(new ComposerDefaultSaveParams(moved.toJson(), true).toJson());
+    expect(ComposerDefaultSaveParams.fromJson(context.parametersOf(MethodName.ComposerDefaultSave)).toJson())
+      .toEqual(new ComposerDefaultSaveParams(moved.toJson(), true).toJson());
     expect(JSON.parse(Required.of(localStorage.getItem(key)))).not.toHaveProperty(Resources.defaultChoiceField);
   });
 
@@ -4917,7 +4941,8 @@ describe("ComposerComponent", () => {
       const title = (): string | null | undefined => document.querySelector(".nol-dialog-title")?.textContent;
 
       beforeEach(() => {
-        context.answer(MethodName.MessagePage, () => SampleData.page([asked, SampleData.withStatus(SampleData.reply, MessageStatus.Completed)], false, false).toJson());
+        context
+          .answer(MethodName.MessagePage, () => SampleData.page([asked, SampleData.withStatus(SampleData.reply, MessageStatus.Completed)], false, false).toJson());
         context.answer(MethodName.ChatRewind, () => new ConversationRewindResult(SampleData.conversation, ["m1", "m2"], null).toJson());
       });
 
@@ -4943,7 +4968,8 @@ describe("ComposerComponent", () => {
         new TeammateFixture(context);
         const mentioned = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
           [SampleData.detail(0, DetailKind.Text, "Ask @Alice")], null, SampleData.timestamp, null, SampleData.timestamp, [], null, null, [new TeammateMention("alice", "Alice")]);
-        context.answer(MethodName.MessagePage, () => SampleData.page([mentioned, SampleData.withStatus(SampleData.reply, MessageStatus.Completed)], false, false).toJson());
+        context
+          .answer(MethodName.MessagePage, () => SampleData.page([mentioned, SampleData.withStatus(SampleData.reply, MessageStatus.Completed)], false, false).toJson());
         const store = await prepare();
         await render();
 
@@ -6092,7 +6118,8 @@ describe("ComposerComponent", () => {
       const text = box(field());
       const padding = Number.parseFloat(getComputedStyle(field()).paddingInlineStart);
       const baselineOf = (element: Element): number => {
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, t => Required.of(t.textContent).trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT);
+        const walker = document
+          .createTreeWalker(element, NodeFilter.SHOW_TEXT, t => Required.of(t.textContent).trim() === "" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT);
         const text = Required.of(walker.nextNode());
         const probe = Required.of(text.parentNode).insertBefore(document.createElement("span"), text);
         probe.style.display = "inline-block";
@@ -6155,7 +6182,8 @@ describe("ComposerComponent", () => {
       const check = (row: HTMLElement): HTMLElement => part(".nol-menu-item-check", row);
       const color = getComputedStyle(check(unlisted)).color;
 
-      expect([labelOf(unlisted), unlisted.getAttribute("aria-checked"), unlisted.getAttribute("aria-disabled")]).toEqual([Resources.formatUnlisted("Extra high"), "true", "true"]);
+      expect([labelOf(unlisted), unlisted.getAttribute("aria-checked"), unlisted.getAttribute("aria-disabled")])
+        .toEqual([Resources.formatUnlisted("Extra high"), "true", "true"]);
       expect([getComputedStyle(check(unlisted)).visibility, box(check(unlisted)).width > 0]).toEqual(["visible", true]);
       expect(AppearanceFixture.contrast(color, colorOf("menu")), `the mark ${color}`).toBeGreaterThan(1);
       AppearanceFixture.expectPixels(box(check(unlisted)).right, box(check(listed)).right);
@@ -6450,7 +6478,8 @@ describe("ComposerComponent", () => {
         const sol = item("GPT-6 Sol");
         const terra = item(Resources.formatModelUnavailable("GPT-6 Terra", "needs Codex 0.167"));
 
-        expect([terra.getAttribute("aria-disabled"), terra.getAttribute("aria-checked"), terra.classList.contains("nol-teamrun-unavailable-model")]).toEqual(["true", "false", true]);
+        expect([terra.getAttribute("aria-disabled"), terra.getAttribute("aria-checked"), terra.classList.contains("nol-teamrun-unavailable-model")])
+          .toEqual(["true", "false", true]);
         AppearanceFixture.expectPixels(textStart(terra), textStart(sol));
         AppearanceFixture.expectPixels(box(terra).height, box(sol).height);
         await click(terra);
@@ -6569,7 +6598,8 @@ describe("ComposerComponent", () => {
         await Wait.until(() => expect(root().querySelector(".nol-teamrun-composer-stop")).toBeNull());
         await Wait.until(() => expect(levelOf()).toBe(ComposerBar.lineHidden));
 
-        expect([idle, running, refolded, fits()]).toEqual([[ComposerBar.lineHidden, true, true], [true, true, true, true], [true, true, true, true], [true, true]]);
+        expect([idle, running, refolded, fits()])
+          .toEqual([[ComposerBar.lineHidden, true, true], [true, true, true, true], [true, true, true, true], [true, true]]);
       });
 
       it("keeps a folded picker's hidden full label inside it, so the chat gets no sideways overflow, and still unfolds once the full label fits", async ({ signal }) => {
@@ -6599,7 +6629,8 @@ describe("ComposerComponent", () => {
 
         await resize(Required.of(points[ComposerBar.unfolded]) + 1 / 16, signal);
 
-        expect([unfolded, folded, levelOf()]).toEqual([[ComposerBar.unfolded, "Personal account for the long weekend project · Codex"], [true, true, true, true],
+        expect([unfolded, folded, levelOf()])
+          .toEqual([[ComposerBar.unfolded, "Personal account for the long weekend project · Codex"], [true, true, true, true],
           ComposerBar.unfolded]);
       });
 
@@ -6783,7 +6814,8 @@ describe("ComposerComponent", () => {
                 return [getComputedStyle(access()).display === "none", getComputedStyle(badge).display !== "none" && inside(badge, picker())];
               };
 
-              expect([await AccessibilityFixture.forcedAsync(folded), await AccessibilityFixture.zoomedAsync(folded)]).toEqual([[narrowest, narrowest], [narrowest, narrowest]]);
+              expect([await AccessibilityFixture.forcedAsync(folded), await AccessibilityFixture.zoomedAsync(folded)])
+                .toEqual([[narrowest, narrowest], [narrowest, narrowest]]);
               await AccessibilityFixture.expectVisibleForcedAsync(root());
               await AccessibilityFixture.expectFitsZoomedAsync(root(), () => fixture.whenStable(), [".nol-teamrun-context-track-only"]);
               await click(picker());
@@ -6933,7 +6965,8 @@ describe("ComposerComponent", () => {
         : [true, "50%", colorOf("widget-border"), colorOf("text-muted")]);
       await type("Ask");
       await Wait.until(() => expect(send.disabled).toBe(false));
-      expect(look()).toEqual(forcedColors === "active" ? ["50%", system("ButtonText"), system("ButtonText")] : ["50%", colorOf("button"), colorOf("button-text")]);
+      expect(look())
+        .toEqual(forcedColors === "active" ? ["50%", system("ButtonText"), system("ButtonText")] : ["50%", colorOf("button"), colorOf("button-text")]);
     });
 
     it("sizes the provider and kind submenus 15.75rem wide while their rows are narrower, and the permissions menu at least that, 252px like the 18rem of a 14px root", async () => {
@@ -6972,7 +7005,8 @@ describe("ComposerComponent", () => {
       const middle = (rect: DOMRect): number => rect.top + rect.height / 2;
       const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-composer-access")).injector.get(TooltipDirective).text();
 
-      expect([label.width > 0, box(part(".nol-teamrun-composer-summary", access)).right <= box(access).right + 0.5, tooltip]).toEqual([true, true, Resources.chatPermissionsLabel]);
+      expect([label.width > 0, box(part(".nol-teamrun-composer-summary", access)).right <= box(access).right + 0.5, tooltip])
+        .toEqual([true, true, Resources.chatPermissionsLabel]);
       AppearanceFixture.expectPixels(label.left - lead.right, space(1));
       AppearanceFixture.expectPixels(chevron.left - label.right, space(1));
       AppearanceFixture.expectPixels(box(access).right - chevron.right, border() + AppearanceFixture.measureLook("button-padding"));
@@ -7018,7 +7052,8 @@ describe("ComposerComponent", () => {
       await click(shownPlanFirstRow());
       await Wait.until(() => expect(label().textContent?.trim()).toBe(Resources.planFirstLabel));
 
-      expect([glyph().textContent?.trim(), box(part(".nol-teamrun-composer-summary", access)).right <= box(access).right + 0.5]).toEqual([Resources.planFirstGlyph, true]);
+      expect([glyph().textContent?.trim(), box(part(".nol-teamrun-composer-summary", access)).right <= box(access).right + 0.5])
+        .toEqual([Resources.planFirstGlyph, true]);
       AppearanceFixture.expectPixels(box(glyph()).left, glyphBefore.left);
       AppearanceFixture.expectPixels(box(label()).left, labelBefore.left);
       AppearanceFixture.expectPixels(box(glyph()).top, glyphBefore.top);
@@ -7250,7 +7285,8 @@ describe("ComposerComponent", () => {
     const statusItem = (): StatusBarItem => Required.of(context.statusBarItems.find(t => t.name === Resources.planUsageStatusItem));
 
     it("shows how full the replying session is from the chat's latest reply, and follows each new reply", async () => {
-      context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, withContext("m2", "2026-10-22T08:00:00.000Z", 172_000)], false, false).toJson());
+      context
+        .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, withContext("m2", "2026-10-22T08:00:00.000Z", 172_000)], false, false).toJson());
       const store = await prepare();
       await render();
 
@@ -7263,7 +7299,8 @@ describe("ComposerComponent", () => {
     });
 
     it("names the chosen teammate in the gauge's detail, and TeamRun when no provider is chosen", async () => {
-      context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, withContext("m2", "2026-10-22T08:00:00.000Z", 50_000, null)], false, false).toJson());
+      context
+        .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, withContext("m2", "2026-10-22T08:00:00.000Z", 50_000, null)], false, false).toJson());
       new TeammateFixture(context);
       const store = await prepare();
       remember(new ComposerSettings("codex", "gpt-5", "medium", null, "alice"));
@@ -7340,12 +7377,14 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(statusItem().state().text).toBe("5h 64% · Week 20%"));
       const read = PlanUsageParams.fromJson(context.parametersOf(MethodName.PlanUsageRead));
       expect(read.kind).toBe("codex");
-      expect([statusItem().state().icon, statusItem().state().isHidden, statusItem().state().command]).toEqual(["data_usage", false, Resources.showProvidersCommand]);
+      expect([statusItem().state().icon, statusItem().state().isHidden, statusItem().state().command])
+        .toEqual(["data_usage", false, Resources.showProvidersCommand]);
       expect(statusItem().state().tooltip).toMatch(/^Codex[^.]*\. 5-hour: 64% used, no reset time reported\. Weekly: 20% used, no reset time reported\.$/);
       context.emit(EventName.PlanUsageUpdated, plan(83, "2026-10-22T10:00:00.000Z", read.providerId).toJson());
       await fixture.whenStable();
       expect([statusItem().state().text, statusItem().state().icon]).toEqual(["5h 83% · Week 20%", "warning"]);
-      expect(statusItem().state().tooltip).toMatch(/^Codex[^.]*\. Near the plan limit\. 5-hour: 83% used, no reset time reported\. Weekly: 20% used, no reset time reported\.$/);
+      expect(statusItem().state().tooltip)
+        .toMatch(/^Codex[^.]*\. Near the plan limit\. 5-hour: 83% used, no reset time reported\. Weekly: 20% used, no reset time reported\.$/);
       expect(context.count(MethodName.PlanUsageRead)).toBe(1);
 
       fixture.destroy();

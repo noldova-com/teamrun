@@ -24,6 +24,7 @@ export enum EventName {
   ProviderSignInsChanged = "ProviderSignInsChanged",
   ProviderKindInstallationChanged = "ProviderKindInstallationChanged",
   ProviderKindsChanged = "ProviderKindsChanged",
+  ApiKeysChanged = "ApiKeysChanged",
   SignInLink = "SignInLink",
   ChatRewound = "ChatRewound",
   ChatDeleted = "ChatDeleted",

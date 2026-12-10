@@ -41,7 +41,7 @@ describe("ProviderAddComponent", () => {
   const droid = new ProviderKind("droid", "Droid", true, false);
   const singleCodex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, oneAccount);
   const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-    false, false, true, false, true);
+    false, false, true, false, null, true);
   const notInstalled = new ProviderKindInstallation("claude", ProviderKindInstallState.NotInstalled);
   const unavailable = new ProviderKindInstallation("antigravity", ProviderKindInstallState.Unavailable, unzip, 0, 0, null, null, true, "unzip");
   let part: ProviderAddPart;
@@ -105,7 +105,8 @@ describe("ProviderAddComponent", () => {
     part.save.click();
     await Wait.until(() => expect(part.closed).toBe(1));
 
-    expect(ProviderCreateParams.fromJson(part.context.parametersOf(MethodName.ProviderCreate))).toMatchObject({ kind: "codex", label: "Laptop", profileDir: "D:\\mine" });
+    expect(ProviderCreateParams.fromJson(part.context.parametersOf(MethodName.ProviderCreate)))
+      .toMatchObject({ kind: "codex", label: "Laptop", profileDir: "D:\\mine" });
   });
 
   it("asks a type that takes a server address for one, refuses a non-address, warns of an unencrypted one, and adds with it from Enter", async () => {
@@ -254,7 +255,8 @@ describe("ProviderAddComponent", () => {
     await Wait.until(() => expect([part.context.count(MethodName.ProviderKindInstall), part.save.disabled]).toEqual([1, true]));
 
     expect(ProviderKindParams.fromJson(part.context.parametersOf(MethodName.ProviderKindInstall)).kind).toBe("claude");
-    expect([part.nameField.disabled, part.card("Codex").disabled, part.button(".nol-teamrun-use-folder").disabled, part.created]).toEqual([true, true, true, []]);
+    expect([part.nameField.disabled, part.card("Codex").disabled, part.button(".nol-teamrun-use-folder").disabled, part.created])
+      .toEqual([true, true, true, []]);
     expect(part.box(".nol-teamrun-add-busy").right).toBeLessThanOrEqual(part.save.getBoundingClientRect().left);
     install.resolve(new ProviderKindInstallation("claude", ProviderKindInstallState.Installed, null, 0, 0, "2.1.0").toJson());
     await Wait.until(() => expect(part.closed).toBe(1));
@@ -287,7 +289,8 @@ describe("ProviderAddComponent", () => {
       expect(note.textContent?.trim()).toBe(Resources.formatKindUnavailableNote("unzip"));
       for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
         AppearanceFixture.apply(DefaultTheme.theme, mode);
-        expect([mode, getComputedStyle(note).color === getComputedStyle(PartReads.one(part.card("Codex"), ".nol-teamrun-kind-card-note")).color]).toEqual([mode, false]);
+        expect([mode, getComputedStyle(note).color === getComputedStyle(PartReads.one(part.card("Codex"), ".nol-teamrun-kind-card-note")).color])
+          .toEqual([mode, false]);
       }
       part.card("Antigravity").click();
       await Wait.until(() => expect(part.text(".nol-teamrun-add-step[role=alert] .nol-teamrun-add-step-text")).toBe(Resources.formatUnavailableStep(unzip)));
@@ -386,7 +389,8 @@ describe("ProviderAddComponent", () => {
     part.terminals.endCommand(0, 1);
     await Wait.until(() => expect(part.text(".nol-teamrun-add-error")).toBe(Resources.formatToolInstallFailed("Grok CLI")));
 
-    expect([part.save.disabled, part.text(".nol-teamrun-add-terminal .nol-teamrun-fake-terminal"), part.created, part.closed]).toEqual([false, "terminal-1", [], 0]);
+    expect([part.save.disabled, part.text(".nol-teamrun-add-terminal .nol-teamrun-fake-terminal"), part.created, part.closed])
+      .toEqual([false, "terminal-1", [], 0]);
   });
 
   it("offers Add again with no error and nothing added when a type's install terminal closes before its tool is found", async () => {
