@@ -11,9 +11,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, McpEndpoint, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { AuthStatus, DetailKind, type PlanWindow, PlanWindowName, Provider, ProviderAbility, ReplyAction, ReplyPlan, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatMemberSettings, DetailKind, type PlanWindow, PlanWindowName, Provider, ProviderAbility, ReplyAction, ReplyPlan, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { AcpRequestException, CopilotAdapter, CopilotAgent, ExecutableNotFoundException, ModelListException, ProviderAbilityTable, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -435,6 +435,21 @@ export class CopilotAdapterTests {
     Assert.areEqual(CopilotAdapterTests.sessionMethods(false), readFileSync(host.directory.resolve("work", "headless-methods.txt"), "utf8"));
     Assert.areEqual(1, host.programs.started.length);
     Assert.areEqual(1, host.programs.ended.length);
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new CopilotTestHost();
+
+    const listed = await host.createAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: "serve" }).listModels(host.provider);
+    const refusal = (ownModel: string | null, model: string | null, effort: string | null, speed: string | null = null): string =>
+      OfferedSettings.refusalOf(host.provider.label, listed, ownModel, new ChatMemberSettings(model, effort, speed)) ?? "null";
+    const refusals = [refusal(null, "gpt-5", "high"), refusal(null, "o-preview", "max"), refusal(null, null, "max"), refusal(null, "gpt-9", null),
+      refusal(null, "gpt-5", "max"), refusal("gpt-5", null, "max"), refusal(null, "claude-sonnet-4.5", "low"), refusal(null, "gpt-5", null, "fast")];
+
+    Assert.areEqual(["null", "null", "null", "Work doesn't offer the model gpt-9; it offers claude-sonnet-4.5, gpt-5, o-preview, bare.",
+      "GPT-5 ✦ doesn't offer the effort max; it offers low, medium, ultra, high.", "GPT-5 ✦ doesn't offer the effort max; it offers low, medium, ultra, high.",
+      "Claude Sonnet 4.5 takes no effort, so not low.", "GPT-5 ✦ has no speeds, so not fast."].join("|"), refusals.join("|"));
   }
 
   @TestMethod

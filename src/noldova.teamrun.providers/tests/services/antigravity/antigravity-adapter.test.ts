@@ -11,8 +11,9 @@ import { dirname, join } from "node:path";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, type ITimer, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
-import { AuthStatus, Provider, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { ForkRequest, type ITimer, OfferedSettings, Resources as CoreResources, SharedMcpValues, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
+import { AuthStatus, ChatMemberSettings, Provider, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport }
+  from "@noldova/teamrun.protocol";
 import { type AcpAdapter, AntigravityAdapter, AntigravityAgent, AntigravityInstallation, AntigravityInstaller, AntigravityProfile, AntigravityServer, CommandRunner,
   ExecutableSource, type IProcessStarter, ProcessCommand, ProviderAbilityTable, type ProviderTimings, Resources,
   UnsupportedVersionException } from "@noldova/teamrun.providers";
@@ -494,6 +495,26 @@ export class AntigravityAdapterTests {
       Assert.areEqual(false, signedOut.signedIn);
       Assert.areEqual(false, signedOut.awaitsTurn);
     }, {}, Resources.windowsPlatform);
+  }
+
+  @TestMethod
+  public refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
+      const list = await adapter.listModels(provider);
+      const refusals = [new ChatMemberSettings("gemini-pro", null), new ChatMemberSettings("nope", null), new ChatMemberSettings(null, "high"),
+        new ChatMemberSettings("partner-large", "low"), new ChatMemberSettings("gemini-pro", null, "fast")]
+        .map(t => String(OfferedSettings.refusalOf(provider.label, list, null, t)));
+
+      Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
+      Assert.areEqual([
+        "null",
+        "Work doesn't offer the model nope; it offers gemini-fast, gemini-pro, partner-large.",
+        "Gemini Fast takes no effort, so not high.",
+        "Partner Large takes no effort, so not low.",
+        "Gemini Pro has no speeds, so not fast."
+      ].join("|"), refusals.join("|"));
+    });
   }
 
   @TestMethod

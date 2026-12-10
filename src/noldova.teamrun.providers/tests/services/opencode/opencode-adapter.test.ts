@@ -10,8 +10,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { type IProviderAdapter, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
-import { AuthStatus, MessageAttachment, ProviderAbility, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { type IProviderAdapter, OfferedSettings, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
+import { AuthStatus, ChatMemberSettings, MessageAttachment, ProviderAbility, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { type IProcessStarter, NodeProcessStarter, ProviderAbilityTable, Resources, SignInException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -106,6 +106,22 @@ export class OpencodeAdapterTests {
     Assert.areEqual("build:Build:false:false,plan:Plan:false:true,allowAll:Allow All:true:false",
       listed.modes.map(t => [t.id, t.name, t.unrestricted, t.readOnly].join(":")).join(","));
     Assert.areEqual("build", listed.defaultMode);
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new OpencodeTestHost();
+
+    const listed = await host.createAdapter().listModels(host.provider);
+    const refusal = (ownModel: string | null, model: string | null, effort: string | null, speed: string | null = null): string =>
+      OfferedSettings.refusalOf(host.provider.label, listed, ownModel, new ChatMemberSettings(model, effort, speed)) ?? "null";
+    const refusals = [refusal(null, "opencode/beam-free", "xhigh"), refusal(null, "openai/gpt-5", null), refusal(null, "opencode/beam-free", "ultra"),
+      refusal(null, null, "max"), refusal("opencode/big-pickle", null, "low"), refusal(null, "opencode/beam-free", null, "fast")];
+
+    Assert.areEqual(["null", "Work doesn't offer the model openai/gpt-5; it offers anthropic/claude-sonnet-4-5, opencode/beam-free, opencode/big-pickle.",
+      "OpenCode Zen/Beam Free doesn't offer the effort ultra; it offers low, medium, high, xhigh, max, default.",
+      "Anthropic/Claude Sonnet 4.5 doesn't offer the effort max; it offers high, low, default.", "OpenCode Zen/Big Pickle takes no effort, so not low.",
+      "OpenCode Zen/Beam Free has no speeds, so not fast."].join("|"), refusals.join("|"));
   }
 
   @TestMethod

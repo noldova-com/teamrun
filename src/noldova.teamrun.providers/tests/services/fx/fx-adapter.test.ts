@@ -10,8 +10,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, McpEndpoint, SessionTokens, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
-import { AbilityAnswer, AbilitySource, AuthStatus, MessageAttachment, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition,
+import { ForkRequest, McpEndpoint, OfferedSettings, SessionTokens, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
+import { AbilityAnswer, AbilitySource, AuthStatus, ChatMemberSettings, MessageAttachment, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition,
   SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, SignInException, SignOutException } from "@noldova/teamrun.providers";
 
@@ -330,6 +330,28 @@ export class FxAdapterTests {
     Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
     Assert.areEqual("mode=ask", FxAdapterTests.setsOf(listener));
     Assert.isNull(listener.lastObserved?.speed ?? null);
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new FxTestHost();
+    const label = host.provider.label;
+
+    const listed = await host.createAdapter().listModels(host.provider);
+    const plain = await host.createAdapter({ TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify(FxAdapterTests.options(false)) }).listModels(host.provider);
+    const refusals = [new ChatMemberSettings("openai/gpt-5", "low", "fast"), new ChatMemberSettings("nope", null), new ChatMemberSettings(null, "max"),
+      new ChatMemberSettings("openai/gpt-5", null, "ultra")].map(t => String(OfferedSettings.refusalOf(label, listed, null, t)));
+    const plainRefusals = [new ChatMemberSettings("gemini-x", "high"), new ChatMemberSettings(null, null, "fast")]
+      .map(t => String(OfferedSettings.refusalOf(label, plain, null, t)));
+
+    Assert.areEqual([
+      "null",
+      "Work doesn't offer the model nope; it offers anthropic/claude-sonnet-4.5, openai/gpt-5.",
+      "anthropic/claude-sonnet-4.5 doesn't offer the effort max; it offers auto, low, high.",
+      "openai/gpt-5 doesn't offer the speed ultra; it offers standard, fast.",
+      "gemini-x takes no effort, so not high.",
+      "gemini-x has no speeds, so not fast."
+    ].join("|"), [...refusals, ...plainRefusals].join("|"));
   }
 
   @TestMethod

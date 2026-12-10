@@ -11,9 +11,9 @@ import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { McpEndpoint, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
-import { ApprovalKind, AuthStatus, DetailKind, MessageAttachment, ProviderAbility, QuestionAnswer, ReplyPlan, RequestedSettings, SharedMcpServerDefinition,
-  SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { McpEndpoint, OfferedSettings, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
+import { ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, ProviderAbility, QuestionAnswer, ReplyPlan, RequestedSettings,
+  SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { NodeProcessStarter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SignInException, SignOutException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -108,6 +108,22 @@ export class CursorAdapterTests {
       + "composer-2.5[fast=true]:composer-2.5:false:[]:null|claude-opus-5-5[context=300k,effort=medium,fast=false]:claude-opus-5-5:false:[]:null|"
       + "gemini-4-argon[reasoning_effort=medium]:gemini-4-argon:false:[]:null|gpt-5.6-sol[context=272k,reasoning=medium,fast=false]:gpt-5.6-sol:false:[]:null",
     listed.models.map(t => [t.id, t.displayName, t.isDefault, JSON.stringify(t.effortLevels), String(t.defaultEffort)].join(":")).join("|"));
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new CursorTestHost();
+
+    const listed = await host.createAdapter({ TEAMRUN_FAKE_CURSOR_MODELS: "live" }).listModels(host.provider);
+    const refusal = (ownModel: string | null, model: string | null, effort: string | null, speed: string | null = null): string =>
+      OfferedSettings.refusalOf(host.provider.label, listed, ownModel, new ChatMemberSettings(model, effort, speed)) ?? "null";
+    const refusals = [refusal(null, "composer-2.5[fast=true]", null), refusal(null, null, null), refusal(null, "gpt-5", null), refusal(null, null, "high"),
+      refusal("composer-2.5[fast=true]", null, "low"), refusal(null, "default[]", null, "fast")];
+
+    Assert.areEqual(["null", "null", "Work doesn't offer the model gpt-5; it offers default[], grok-4.7[context=256k,reasoning_effort=high,fast=true], "
+      + "composer-2.5[fast=true], claude-opus-5-5[context=300k,effort=medium,fast=false], gemini-4-argon[reasoning_effort=medium], "
+      + "gpt-5.6-sol[context=272k,reasoning=medium,fast=false].",
+      "Auto takes no effort, so not high.", "composer-2.5 takes no effort, so not low.", "Auto has no speeds, so not fast."].join("|"), refusals.join("|"));
   }
 
   @TestMethod

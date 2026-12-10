@@ -12,10 +12,11 @@ import { join } from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, NodeTimer, OfferedSettings, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest,
+  type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ApprovalKind, AuthStatus, DetailKind, MessageAttachment, type Provider, ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpHeader,
-  SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type Provider, ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
+  SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexAppServerProgram, CommandRunner, ExecutableNotFoundException, type IOrphanSweep, ProcessCommand,
   ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
 
@@ -1801,6 +1802,36 @@ export class CodexAdapterTests {
     await adapter.shutdown();
 
     Assert.isFalse(list.partial);
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
+    const label = host.createProvider().label;
+    try {
+      const list = await adapter.listModels(null);
+      const refusal = (ownModel: string | null, settings: ChatMemberSettings): string => OfferedSettings.refusalOf(label, list, ownModel, settings) ?? "null";
+
+      Assert.areEqual([
+        "null",
+        "null",
+        "Work doesn't offer the model gpt-5.6-mini; it offers gpt-5.6-sol, gpt-astra.",
+        "Sol doesn't offer the effort medium; it offers high, low.",
+        "Astra doesn't offer the effort low; it offers medium, xhigh.",
+        "Astra doesn't offer the speed flex; it offers standard, priority.",
+        "Sol has no speeds, so not priority."
+      ].join("|"), [
+        refusal(null, new ChatMemberSettings("gpt-astra", "xhigh", "priority")),
+        refusal("gpt-astra", new ChatMemberSettings("gpt-5.6-sol", "high")),
+        refusal(null, new ChatMemberSettings("gpt-5.6-mini", null)),
+        refusal(null, new ChatMemberSettings(null, "medium")),
+        refusal("gpt-astra", new ChatMemberSettings(null, "low")),
+        refusal(null, new ChatMemberSettings("gpt-astra", null, "flex")),
+        refusal(null, new ChatMemberSettings(null, null, "priority"))
+      ].join("|"));
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod

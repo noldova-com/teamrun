@@ -11,8 +11,8 @@ import { pathToFileURL } from "node:url";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome } from "@noldova/teamrun.core";
-import { AuthStatus, MessageAttachment, ProviderAbility, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { OfferedSettings, TurnOutcome } from "@noldova/teamrun.core";
+import { AuthStatus, ChatMemberSettings, MessageAttachment, ProviderAbility, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { Resources, SignOutException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -90,6 +90,21 @@ export class MuseAdapterTests {
     Assert.areEqual("muse-1,muse-2", listed.models.map(t => t.id).join(","));
     Assert.areEqual("on-request:Ask on request,allow-all:Allow all", listed.modes.map(t => `${t.id}:${t.name}`).join(","));
     Assert.areEqual("on-request", listed.defaultMode);
+  }
+
+  @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    await using host = new MuseTestHost();
+
+    const listed = await host.createAdapter().listModels(host.provider);
+    const refusal = (ownModel: string | null, model: string | null, effort: string | null, speed: string | null = null): string =>
+      OfferedSettings.refusalOf(host.provider.label, listed, ownModel, new ChatMemberSettings(model, effort, speed)) ?? "null";
+    const refusals = [refusal(null, "muse-2", "low"), refusal(null, "muse-9", null), refusal(null, "muse-2", "max"), refusal(null, null, "max"),
+      refusal("muse-2", null, "max"), refusal(null, "muse-1", "high", "fast")];
+
+    Assert.areEqual(["null", "Work doesn't offer the model muse-9; it offers muse-1, muse-2.", "Muse 2 doesn't offer the effort max; it offers high, low.",
+      "Muse 1 doesn't offer the effort max; it offers high, low.", "Muse 2 doesn't offer the effort max; it offers high, low.",
+      "Muse 1 has no speeds, so not fast."].join("|"), refusals.join("|"));
   }
 
   @TestMethod
