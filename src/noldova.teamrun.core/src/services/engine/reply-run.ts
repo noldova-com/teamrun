@@ -314,7 +314,7 @@ export class ReplyRun implements ITurnListener {
 
   public async onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
     signal?.throwIfAborted();
-    const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Question, ask.nativeKind, ask.questions[0]!.text,
+    const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Question, ask.nativeKind, ask.summary,
       Object.isNull(ask.subAgent) ? null : { [Resources.subAgentField]: ask.subAgent }, Resources.questionOptions, ApprovalStatus.Pending, null, ReplyRun.now(), null,
       ask.questions);
     const decision = await this.awaitDecisionAsync(approval, signal);

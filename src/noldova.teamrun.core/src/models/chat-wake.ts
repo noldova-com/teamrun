@@ -83,6 +83,10 @@ export class ChatWake {
       this.continued);
   }
 
+  public get turnsSoFar(): number {
+    return this.turns ?? 0;
+  }
+
   public isContinuedFrom(replyId: string): boolean {
     return this.watchedIds.includes(replyId) || this.continued.some(t => t.from === replyId);
   }

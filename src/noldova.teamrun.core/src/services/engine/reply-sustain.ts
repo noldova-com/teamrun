@@ -269,12 +269,11 @@ export class ReplySustain {
     const asked = Object.isNull(read) ? await context.createSummaryPromptAsync(item.message, item.trigger, item.continued, window) : null;
     if (Object.isNull(asked))
       return read;
-    const [through, prompt] = asked;
-    const kept = await this.summaries.findAsync(chatId, teammateId, through);
+    const kept = await this.summaries.findAsync(chatId, teammateId, asked.through);
     if (!Object.isNull(kept))
       return kept;
     await askingAsync();
-    return await this.summaries.writeAsync(chatId, teammateId, through, provider, requested, prompt, item.run.signal);
+    return await this.summaries.writeAsync(chatId, teammateId, asked.through, provider, requested, asked.text, item.run.signal);
   }
 
   private async postMovedAsync(reply: Message, note: string | null): Promise<Message | null> {

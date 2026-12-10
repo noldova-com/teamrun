@@ -2989,6 +2989,10 @@ export declare class Resources {
    */
   public static readonly replyEndedWhileSent: string;
   /**
+   * The text a lead's wake keeps when the report's later reply it followed sent its own message to the lead's chat, so the wake starts no turn.
+   */
+  public static readonly wakeSentByItself: string;
+  /**
    * The refusal of a teammate's send that asks for one of its kind's unrestricted modes, which only the person chooses.
    */
   public static readonly unrestrictedModeRefused: string;
@@ -6719,6 +6723,10 @@ export declare class QuestionAsk {
    */
   public readonly questions: readonly ApprovalQuestion[];
   /**
+   * The first question's text, which the question's approval shows as its summary.
+   */
+  public readonly summary: string;
+  /**
    * The description of the sub-agent that asks, or `null` when the reply's own agent asks.
    */
   public readonly subAgent: string | null;
@@ -9297,6 +9305,22 @@ export declare class HandoverHistory {
   public readonly covered: ReadonlySet<number>;
 
   public constructor(text: string, kept: ReadonlySet<number>, covered?: ReadonlySet<number>);
+}
+
+/**
+ * The prompt of TeamRun's own summary of the chat a compaction covers.
+ */
+export declare class SummaryPrompt {
+  /**
+   * The last sequence number the summary covers.
+   */
+  public readonly through: number;
+  /**
+   * The prompt.
+   */
+  public readonly text: string;
+
+  public constructor(through: number, text: string);
 }
 
 /**
@@ -13313,10 +13337,10 @@ export declare class ParticipantContext {
    * @param sent The message it answers, left out of the summary.
    * @param continued The reply that stopped at a usage limit, or null.
    * @param windowTokens The window of the entry the request runs on, or null.
-   * @returns The last sequence number the summary covers, before the point `compactedAsync` finds, and the prompt, whose chat is chosen as a handover's
-   * history is, to the window's budget; or null without a point, or when not even the left-out line fits.
+   * @returns The prompt and the last sequence number the summary covers, before the point `compactedAsync` finds, with the prompt's chat chosen as a
+   * handover's history is, to the window's budget; or null without a point, or when not even the left-out line fits.
    */
-  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<readonly [number, string] | null>;
+  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<SummaryPrompt | null>;
 
   /**
    * Whether a reply of the teammate's before the reply, or the continued reply itself, holds a compaction note of its own, not a sub-agent's,
