@@ -46,7 +46,7 @@ import {
   AttachmentContent,
   AttachmentInput,
   AttachmentReadParams,
-  LinkedPaths,
+  LinkedFolderListParams,
   MessageAttachment,
   Approval,
   ApprovalDecideParams,
@@ -1408,12 +1408,12 @@ export class RequestDispatcherTests {
     const paths = [file, folder, join(project.rootPath, "gone"), "icon-preview", network, control, project.rootPath];
     const before = host.folderStat.paths.length;
 
-    const answer = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths(paths).toJson());
+    const answer = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", paths, true).toJson());
 
     Assert.areEqual(JSON.stringify({ paths: [folder, project.rootPath] }), JSON.stringify(answer));
     Assert.areEqual(JSON.stringify([file, folder, join(project.rootPath, "gone"), project.rootPath]), JSON.stringify(host.folderStat.paths.slice(before)));
     Assert.areEqual(JSON.stringify({ paths: [] }),
-      JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths([]).toJson())));
+      JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", [], true).toJson())));
   }
 
   @TestMethod
@@ -1427,7 +1427,7 @@ export class RequestDispatcherTests {
     host.folderStat.hold(share);
     host.folderStat.hold(local);
 
-    const listing = RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths([share, local]).toJson());
+    const listing = RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", [share, local], true).toJson());
     const projects = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ProjectList, null));
     Assert.isTrue(host.folderStat.paths.includes(local));
     host.folderStat.release(local, true);
@@ -1452,17 +1452,41 @@ export class RequestDispatcherTests {
     }
     const before = host.folderStat.paths.length;
 
-    const listing = RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths(links).toJson());
+    const listing = RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", links, true).toJson());
     const projects = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ProjectList, null));
     host.timer.advance(1_000);
     const first = await listing;
-    const later = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths([local]).toJson());
+    const later = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams("chat", [local], true).toJson());
     const read = host.folderStat.paths.slice(before);
 
     Assert.areEqual(JSON.stringify([{ paths: [] }, { paths: [] }]), JSON.stringify([first, later]));
     Assert.areEqual(links.slice(0, Resources.maximumLinkedFolderChecks).join(), read.filter(t => t.startsWith(share)).join());
     Assert.areEqual(JSON.stringify([project.rootPath]), JSON.stringify(read.filter(t => !t.startsWith(share))));
     Assert.areEqual(1, projects.length);
+  }
+
+  @TestMethod
+  public async looksOnlyInTheChatsFolderWithoutFollowingALinkWhenAReplyIsShownAndAnywhereWhenThePersonClicks(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const conversation = await host.createConversationAsync(project);
+    const inside = join(project.rootPath, "inside");
+    const outside = join(dirname(project.rootPath), "outside");
+    const link = join(project.rootPath, "link");
+    const behind = join(link, "behind");
+    mkdirSync(inside);
+    mkdirSync(join(outside, "behind"), { recursive: true });
+    symlinkSync(outside, link, "junction");
+    const paths = [inside, outside, link, behind];
+    const before = host.folderStat.paths.length;
+
+    const shown = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams(conversation.id, paths, false).toJson());
+    const read = host.folderStat.paths.slice(before);
+    const clicked = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams(conversation.id, paths, true).toJson());
+    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.LinkedFolderList, new LinkedFolderListParams("gone", paths, false).toJson()));
+
+    Assert.areEqual(JSON.stringify([{ paths: [inside] }, [], { paths }]), JSON.stringify([shown, read, clicked]));
+    Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
   }
 
   @TestMethod
@@ -1475,7 +1499,8 @@ export class RequestDispatcherTests {
     const checked = folders.slice(0, Resources.maximumLinkedFolderPaths);
     const before = host.folderStat.paths.length;
 
-    const listed = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedPaths([...folders.slice(0, 1), ...folders]).toJson());
+    const listed = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList,
+      new LinkedFolderListParams("chat", [...folders.slice(0, 1), ...folders], true).toJson());
 
     Assert.areEqual(JSON.stringify({ paths: checked }), JSON.stringify(listed));
     Assert.areEqual(checked.join(), host.folderStat.paths.slice(before).join());

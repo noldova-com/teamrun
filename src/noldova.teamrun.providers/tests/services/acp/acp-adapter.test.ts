@@ -95,7 +95,7 @@ export class AcpAdapterTests {
     const result = await adapter.runTurn(new TurnRequest(null, asked.workingDirectory, "Task: /deploy", asked.requested, background.nativeSessionId, [], null, null, {},
       false, null, [], null, () => false, SharedMcpValues.none, null, false, "/deploy"), listener, new AbortController().signal);
 
-    Assert.isTrue(existsSync(host.directory.resolve("person", "late-sent.txt")));
+    Assert.isTrue(existsSync(host.directory.resolve("late-sent.txt")));
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, [Resources.formatCommandUnlisted(adapter.descriptor.displayName, "/deploy", [])]]),
       JSON.stringify([result.outcome, listener.texts]));
   }

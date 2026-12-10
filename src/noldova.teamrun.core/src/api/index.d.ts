@@ -166,6 +166,7 @@ import type {
   WindowFocusedParams,
   WindowIdParams,
   WrittenImageReadParams,
+  LinkedFolderListParams,
   LinkedPaths,
   Department,
   DepartmentCreateParams,
@@ -1207,9 +1208,11 @@ export interface IProjectsService {
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
    * @param path The path.
+   * @param within The folder the path lies in, whose entries on the way to it are read without following a symbolic link, one of which
+   * leaves the path out as missing; or `null`, the default, to follow links.
    * @returns What the check found.
    */
-  checkLinkedFolderAsync(path: string): Promise<FolderState>;
+  checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Finds a project by id.
@@ -2391,12 +2394,15 @@ export interface IConversationEngine {
 
   /**
    * Says which of the paths a reply links to are folders on this computer, so the window shows a folder rather than asking to open it as a file.
-   * @param params The paths, as the window resolved them from the reply's links.
+   * @param params The chat, the paths, as the window resolved them from the reply's links, and whether the person clicked the link.
    * @returns The paths that are folders, in the order given; a path that isn't absolute, names a network share or holds a control character is
-   * never looked at, and one that is gone, can't be read, is a file or doesn't answer within the folder probe's deadline is left out. Each path
-   * is read through the projects' folder probe, off Core's thread.
+   * never looked at, and one that is gone, can't be read, is a file or doesn't answer within the folder probe's deadline is left out. Unless the
+   * link was clicked, a path outside the chat's own folder is never looked at either, and one reached through a symbolic link is left out
+   * without following it, so showing a reply never reads a protected folder. Each path is read through the projects' folder probe, off Core's
+   * thread.
+   * @throws ServiceException NotFound when the link wasn't clicked and the chat doesn't exist.
    */
-  listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths>;
+  listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
 
   /**
    * Reads the bytes of an image file a reply wrote in its conversation's project, as `WrittenImageReader` finds it in that reply, or one
@@ -8351,8 +8357,10 @@ export declare class FolderProbe {
    * @param statAsync Reads a path's details, such as `stat` from `node:fs/promises`.
    * @param timings How long a check waits for its read, and a listing for its checks.
    * @param timer Waits out each deadline, a wait that ends once the work it bounds does.
+   * @param lstatAsync Reads a path's own details without following a symbolic link; `lstat` from `node:fs/promises` by default.
    */
-  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer);
+  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
+    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>);
 
   /**
    * Checks a path.
@@ -8367,10 +8375,12 @@ export declare class FolderProbe {
    * unanswered, a check of another path answers `FolderState.Unreachable` at once and starts no read, so
    * links to a stalled share hold at most that many threads, whatever a reply names.
    * @param path The path.
+   * @param within The folder the path lies in: each entry from it to the path is read without following a symbolic link, and a link, a
+   * file or a missing entry on the way leaves the path out as missing. `null`, the default, reads the path following links.
    * @returns What the check found, or `FolderState.Unreachable` once the timings' deadline passes or while
    * the reads are stalled.
    */
-  public checkLinkedAsync(path: string): Promise<FolderState>;
+  public checkLinkedAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Waits for a listing's checks, but no longer than the timings' list wait.
@@ -8550,9 +8560,11 @@ export declare class ProjectsService implements IProjectsService {
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
    * @param path The path.
+   * @param within The folder the path lies in, whose entries on the way to it are read without following a symbolic link, one of which
+   * leaves the path out as missing; or `null`, the default, to follow links.
    * @returns What the check found.
    */
-  public checkLinkedFolderAsync(path: string): Promise<FolderState>;
+  public checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Finds a project by id.
@@ -11091,7 +11103,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   /**
    * @inheritdoc
    */
-  public listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths>;
+  public listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
 
   /**
    * @inheritdoc

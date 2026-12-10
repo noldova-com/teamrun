@@ -7,7 +7,6 @@
  */
 
 import { existsSync, renameSync, symlinkSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -83,6 +82,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
     const versionReader = new ExecutableVersionReader(runner, timings.versionTimeout);
     const renames = new InstallRename(process.platform, renameSync);
     const settle = renames.moveAsync.bind(renames);
+    const launchDirectory = join(dataDirectory, ...Resources.providerLaunchSegments);
     const tool = (kind: string, locate: () => LocatedExecutable | null, posixCommand: string, windowsCommand: string | null, subscribeUrl: string | null,
       hint: (path: string) => string | null, environment: NodeJS.ProcessEnv = this.baseEnvironment): CommandLineTool =>
       new CommandLineTool(kind, locate, versionReader, environment, CommandLineTool.installCommandFor(process.platform, posixCommand, windowsCommand), subscribeUrl,
@@ -128,7 +128,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       this.locator.grokInstallDirectory(), process.platform, GrokInstaller.programOf, symlinkSync, renameSync, settle);
     registry.register(new GrokAdapter(ProviderKindRegistryFactory.toCommand(this.locator.locateGrok(null)), this.baseEnvironment,
       join(dataDirectory, ...Resources.grokProfileSegments), clientInfo, starter, timings, undefined, undefined,
-      () => ProviderKindRegistryFactory.toCommand(this.locator.locateGrok(null)), log, grokInstaller),
+      () => ProviderKindRegistryFactory.toCommand(this.locator.locateGrok(null)), log, grokInstaller, undefined, launchDirectory),
       tool(ProviderResources.grokKindId, () => this.locator.locateGrok(null), ProviderResources.grokPosixInstallCommand, ProviderResources.grokWindowsInstallCommand,
         ProviderResources.grokSubscribeUrl, UpdateHints.unlessOwn(grokInstaller, ProviderResources.comesWithTeamRunHint, hints(null, null,
           ProviderResources.formatUpdateWith(ProviderResources.grokSelfUpdateCommand)))));
@@ -150,7 +150,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       join(dataDirectory, ...Resources.opencodeProfileSegments), clientInfo, starter, timings, undefined, undefined,
       () => ProviderKindRegistryFactory.toCommand(locateOpencode()), log,
       fromNpm(new FoundProgramInstallation(locateOpencode, ProviderResources.opencodeDisplayName), ProviderResources.opencodeDisplayName,
-        ProviderResources.opencodeNpmPackage, ProviderResources.opencodeNpmMajor)),
+        ProviderResources.opencodeNpmPackage, ProviderResources.opencodeNpmMajor), launchDirectory),
       tool(ProviderResources.opencodeKindId, locateOpencode, ProviderResources.opencodePosixInstallCommand, ProviderResources.opencodeWindowsInstallCommand,
         ProviderResources.opencodeSubscribeUrl, hints(ProviderResources.opencodeNpmPackage, null, ProviderResources.formatUpdateWith(ProviderResources.opencodeSelfUpdateCommand))));
     const cursorDirectory = join(dataDirectory, ...Resources.cursorInstallSegments);
@@ -165,7 +165,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
           ProviderResources.formatUpdateWith(ProviderResources.cursorSelfUpdateCommand)))));
     const locateFx = (): LocatedExecutable | null => this.locator.locateFx(null, this.baseEnvironment[ProviderResources.fxInstallDirectoryVariable] ?? null);
     registry.register(new FxAdapter(ProviderKindRegistryFactory.toCommand(locateFx()), this.baseEnvironment, clientInfo, starter, timings,
-      undefined, undefined, () => ProviderKindRegistryFactory.toCommand(locateFx()), log),
+      undefined, undefined, () => ProviderKindRegistryFactory.toCommand(locateFx()), log, undefined, launchDirectory),
       tool(ProviderResources.fxKindId, locateFx, ProviderResources.fxInstallCommand, null, ProviderResources.fxSubscribeUrl,
         hints(null, null, ProviderResources.formatUpdateWith(ProviderResources.fxSetupAgainCommand))));
     const antigravityDirectory = join(dataDirectory, ...Resources.antigravityInstallSegments);
@@ -187,7 +187,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
         hints(ProviderResources.piNpmPackage, null, ProviderResources.formatUpdateWith(ProviderResources.piSelfUpdateCommand))));
     const locateMuse = (): LocatedExecutable | null => this.locator.locateMuse(null, this.baseEnvironment[ProviderResources.museInstallDirectoryVariable] ?? null);
     registry.register(new MuseAdapter(null, this.baseEnvironment, UsualFolder.home(this.baseEnvironment), clientInfo, starter,
-      timings, () => ProviderKindRegistryFactory.toCommand(locateMuse()), undefined, log),
+      timings, () => ProviderKindRegistryFactory.toCommand(locateMuse()), undefined, log, undefined, launchDirectory),
       tool(ProviderResources.museKindId, locateMuse, ProviderResources.musePosixInstallCommand, ProviderResources.museWindowsInstallCommand, ProviderResources.museSubscribeUrl,
         hints(null, null, ProviderResources.updatesItselfHint)));
 
@@ -199,10 +199,11 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
     const timings = ProviderTimings.createDefault();
     const clientInfo = new AppServerClientInfo(Resources.clientName, Resources.clientTitle, productVersion);
     const renames = new InstallRename(process.platform, renameSync);
+    const launchDirectory = join(dataDirectory, ...Resources.providerLaunchSegments);
     return new AcpAgentCatalog(
       new AcpRegistrySource(ProviderResources.acpRegistryUrl, join(folder, Resources.acpRegistryFileName), ProviderResources.acpRegistryMaxAge, Resources.acpRegistryTimeout),
       new AcpRegistryIcons(join(folder, Resources.acpIconsFolderName), Resources.acpRegistryTimeout), join(folder, Resources.acpInstallsFolderName),
-      AcpRegistryAgent.targetOf(process.platform, process.arch), process.platform, this.baseEnvironment, homedir(),
+      AcpRegistryAgent.targetOf(process.platform, process.arch), process.platform, this.baseEnvironment, launchDirectory,
       new AcpInstallTools(this.locator.locateTar(), this.locator.locateUnzip(), this.locator.locateNpm()), new CommandRunner(starter), renameSync, renames.moveAsync.bind(renames), secrets,
       (agent, installation) => new GeneralAcpAdapter(agent, installation, clientInfo, starter, timings, log));
   }
