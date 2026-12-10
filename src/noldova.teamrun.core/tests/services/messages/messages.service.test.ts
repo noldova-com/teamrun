@@ -20,10 +20,10 @@ import { ChangeEntity, FolderState, Resources } from "@noldova/teamrun.core";
 import {
   ChatFolderAttachParams,
   ChatPlanFirstParams,
-  ConversationIdParams,
+  ChatIdParams,
   ContextUsage,
-  ConversationCreateParams,
-  ConversationMemberParams,
+  ChatCreateParams,
+  ChatMemberParams,
   ContentClip,
   type ContentRange,
   type CutRange,
@@ -60,7 +60,7 @@ export class MessagesServiceTests {
   @TestMethod
   public async pagesMatchingRepliesWithSmallSummariesAndExclusiveCursors(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const activity: number[] = [];
     const changes: number[] = [];
     for (let i = 0; i < 180; i++) {
@@ -73,25 +73,25 @@ export class MessagesServiceTests {
         details.push(new MessageDetail(2, DetailKind.FileChange, "changes", { source: "workingTree", changes: [{ path: "a.ts", diff: "-old\n+new" }] }, "t"));
         changes.push(i);
       }
-      await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, i, MessageStatus.Running).withDetails(details).withStatus(MessageStatus.Completed, "t2"));
+      await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, i, MessageStatus.Running).withDetails(details).withStatus(MessageStatus.Completed, "t2"));
     }
     for (const [panel, sequences] of [[ReplyPanel.Activity, activity], [ReplyPanel.Changes, changes]] as const) {
-      const newest = await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, null, 5), panel);
+      const newest = await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 5), panel);
       Assert.areEqual(sequences.slice(-5).toReversed().join(","), newest.replies.map(t => t.preview.sequence).join(","));
       Assert.isTrue(newest.hasEarlier);
       Assert.isFalse(newest.hasLater);
       const cursor = newest.replies.at(-1)?.preview.sequence ?? 0;
-      const older = await host.messages.replyPageAsync(new MessagePageParams(conversation.id, cursor, null, 5), panel);
+      const older = await host.messages.replyPageAsync(new MessagePageParams(chat.id, cursor, null, 5), panel);
       Assert.areEqual(sequences.slice(-10, -5).toReversed().join(","), older.replies.map(t => t.preview.sequence).join(","));
       Assert.isTrue(older.hasLater);
-      const newer = await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, older.replies[0]?.preview.sequence ?? 0, 2), panel);
+      const newer = await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, older.replies[0]?.preview.sequence ?? 0, 2), panel);
       Assert.areEqual(sequences.slice(-5, -3).toReversed().join(","), newer.replies.map(t => t.preview.sequence).join(","));
       Assert.isTrue(newer.hasEarlier);
       Assert.isTrue(newer.hasLater);
-      const earliest = await host.messages.replyPageAsync(new MessagePageParams(conversation.id, 1, null, 50), panel);
+      const earliest = await host.messages.replyPageAsync(new MessagePageParams(chat.id, 1, null, 50), panel);
       Assert.areEqual(1, earliest.replies.length);
       Assert.isFalse(earliest.hasEarlier);
-      const empty = await host.messages.replyPageAsync(new MessagePageParams(conversation.id, 0, null, 50), panel);
+      const empty = await host.messages.replyPageAsync(new MessagePageParams(chat.id, 0, null, 50), panel);
       Assert.areEqual(0, empty.replies.length);
       Assert.isFalse(empty.hasLater);
       Assert.isFalse(JSON.stringify(newest.toJson()).includes("outputoutput"));
@@ -100,34 +100,34 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async matchesClaudeEditsAndExcludesOtherConversationsImagesAndMalformedChanges(): Promise<void> {
+  public async matchesClaudeEditsAndExcludesOtherChatsImagesAndMalformedChanges(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const details = [new MessageDetail(0, DetailKind.FileChange, "Bad changes", { changes: ["junk", 5, {}, { path: " " }] }, "t"),
       new MessageDetail(1, DetailKind.Note, "Image", { itemType: "imageGeneration" }, "t"),
       new MessageDetail(2, DetailKind.Error, "failed", null, "t"),
       new MessageDetail(3, DetailKind.FileChange, "Write", { tool: "Write", input: { file_path: "x", content: "a\nb" } }, "t")];
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails(details));
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 2, MessageStatus.Running).withDetails(details.slice(1, 2)).withStatus(MessageStatus.Completed, "t2"));
-    await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 3, "text"));
-    const page = await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, null, 50), ReplyPanel.Changes);
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails(details));
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 2, MessageStatus.Running).withDetails(details.slice(1, 2)).withStatus(MessageStatus.Completed, "t2"));
+    await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 3, "text"));
+    const page = await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), ReplyPanel.Changes);
     Assert.areEqual(1, page.replies.length);
     Assert.areEqual(2, page.replies[0]?.files[0]?.additions);
-    Assert.areEqual(1, (await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, null, 50), ReplyPanel.Activity)).replies.length);
+    Assert.areEqual(1, (await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), ReplyPanel.Activity)).replies.length);
     Assert.areEqual(0, (await host.messages.replyPageAsync(new MessagePageParams("different", null, null, 50), ReplyPanel.Changes)).replies.length);
   }
 
   @TestMethod
   public async matchesAClaudeNotebookEditByTheNotebookItNames(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const inputs: JsonValue[] = [{ notebook_path: "/elsewhere/n.ipynb", new_source: "a\nb" }, { file_path: "n.ipynb", new_source: "a" },
       { notebook_path: " ", new_source: "a" }, { notebook_path: 5 }];
     for (const [i, input] of inputs.entries())
-      await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, i + 1, MessageStatus.Running)
+      await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, i + 1, MessageStatus.Running)
         .withDetails([new MessageDetail(0, DetailKind.FileChange, "NotebookEdit", { tool: "NotebookEdit", input }, "t")]).withStatus(MessageStatus.Completed, "t2"));
 
-    const page = await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, null, 50), ReplyPanel.Changes);
+    const page = await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), ReplyPanel.Changes);
 
     Assert.areEqual("1", page.replies.map(t => t.preview.sequence).join());
     Assert.areEqual("/elsewhere/n.ipynb:update:2", page.replies[0]?.files.map(t => `${t.path}:${t.kind}:${t.additions}`).join());
@@ -136,35 +136,35 @@ export class MessagesServiceTests {
   @TestMethod
   public async pagesAChangesNoteAsAChangeAndSaysWhetherAnEndedReplyOfTheChatRanACommand(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const other = await host.createConversationAsync();
-    const ended = (conversationId: string, sequence: number, details: readonly MessageDetail[]): Message =>
-      MessagesServiceTests.reply(conversationId, sequence, MessageStatus.Running).withDetails(details).withStatus(MessageStatus.Completed, "t2");
-    const page = (conversationId: string, panel: ReplyPanel): Promise<ReplyPage> => host.messages.replyPageAsync(new MessagePageParams(conversationId, null, null, 50), panel);
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    const ended = (chatId: string, sequence: number, details: readonly MessageDetail[]): Message =>
+      MessagesServiceTests.reply(chatId, sequence, MessageStatus.Running).withDetails(details).withStatus(MessageStatus.Completed, "t2");
+    const page = (chatId: string, panel: ReplyPanel): Promise<ReplyPage> => host.messages.replyPageAsync(new MessagePageParams(chatId, null, null, 50), panel);
     const command = new MessageDetail(0, DetailKind.Command, "> ls", { command: "ls", cwd: "/tmp" }, "t");
     const note = (outside: boolean): MessageDetail => new MessageDetail(1, DetailKind.Note, "Commands ran in /tmp", { source: "workingTree", changesNote: outside }, "t");
-    await host.messages.insertAsync(ended(conversation.id, 1, [new MessageDetail(0, DetailKind.FileChange, "Write", { tool: "Write", input: { file_path: "x", content: "a" } }, "t")]));
+    await host.messages.insertAsync(ended(chat.id, 1, [new MessageDetail(0, DetailKind.FileChange, "Write", { tool: "Write", input: { file_path: "x", content: "a" } }, "t")]));
     await host.messages.insertAsync(new Message("msg-9", other.id, 1, MessageAuthor.User, null, MessageStatus.Completed, [command], null, "t", null, "t"));
 
-    Assert.isFalse((await page(conversation.id, ReplyPanel.Changes)).ranCommands);
+    Assert.isFalse((await page(chat.id, ReplyPanel.Changes)).ranCommands);
     Assert.isFalse((await page(other.id, ReplyPanel.Changes)).ranCommands);
     await host.messages.insertAsync(MessagesServiceTests.reply(other.id, 2, MessageStatus.Running).withDetails([command]));
     Assert.isFalse((await page(other.id, ReplyPanel.Changes)).ranCommands);
-    await host.messages.insertAsync(ended(conversation.id, 3, [command, note(false)]));
-    await host.messages.insertAsync(ended(conversation.id, 4, [command, note(true)]));
+    await host.messages.insertAsync(ended(chat.id, 3, [command, note(false)]));
+    await host.messages.insertAsync(ended(chat.id, 4, [command, note(true)]));
     await host.messages.insertAsync(ended(other.id, 5, [command]));
 
-    const changes = await page(conversation.id, ReplyPanel.Changes);
+    const changes = await page(chat.id, ReplyPanel.Changes);
     Assert.areEqual("reply-4,reply-1", changes.replies.map(t => t.preview.id).join(","));
     Assert.isTrue(changes.ranCommands);
-    Assert.isFalse((await page(conversation.id, ReplyPanel.Activity)).ranCommands);
+    Assert.isFalse((await page(chat.id, ReplyPanel.Activity)).ranCommands);
     Assert.areEqual("0:true", [await page(other.id, ReplyPanel.Changes)].map(t => `${t.replies.length}:${t.ranCommands}`).join(","));
   }
 
   @TestMethod
   public async pagesTheRepliesWithAPlanAndLeavesAPlanAloneOutOfTheActivity(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const plan = (sequence: number, payload: JsonValue): MessageDetail => new MessageDetail(sequence, DetailKind.Plan, "plan", payload, "t");
     const checklist = { steps: [{ text: "Read", status: "Pending", activeText: null }], explanation: null };
     const replies = [
@@ -174,20 +174,20 @@ export class MessagesServiceTests {
       [plan(0, { steps: [], explanation: null, text: 5 })],
       [plan(0, checklist), new MessageDetail(1, DetailKind.Command, "> ls", null, "t")]];
     for (const [i, details] of replies.entries())
-      await host.messages.insertAsync(MessagesServiceTests.said(conversation.id, i + 1, `teammate-${i + 1}`, MessageStatus.Running, null, details));
-    await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 6, "text"));
-    const ids = async (panel: ReplyPanel): Promise<string> => (await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, null, 50), panel)).replies.map(t => t.preview.id).join(",");
+      await host.messages.insertAsync(MessagesServiceTests.said(chat.id, i + 1, `teammate-${i + 1}`, MessageStatus.Running, null, details));
+    await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 6, "text"));
+    const ids = async (panel: ReplyPanel): Promise<string> => (await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), panel)).replies.map(t => t.preview.id).join(",");
 
     Assert.areEqual("reply-5,reply-2,reply-1", await ids(ReplyPanel.Plan));
     Assert.areEqual("reply-5", await ids(ReplyPanel.Activity));
-    Assert.areEqual("Move the cache", ReplyPlan.ofDetails((await host.messages.replyPageAsync(new MessagePageParams(conversation.id, 3, null, 1), ReplyPanel.Plan))
+    Assert.areEqual("Move the cache", ReplyPlan.ofDetails((await host.messages.replyPageAsync(new MessagePageParams(chat.id, 3, null, 1), ReplyPanel.Plan))
       .replies[0]!.preview.details)?.title);
   }
 
   @TestMethod
   public async readsEachMessageOfAChatWithHundredsOfLargeRepliesWithoutPlansAtMostTwiceForItsPlanPage(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const plans = new PlanReplies(host);
     const steps = (count: number, length: number): MessageDetail[] => Array.from({ length: count }, (_, t) => new MessageDetail(t, DetailKind.Command, "x".repeat(length), null, "t"));
     const big = new Set([97, 195, 293, 391, 489, 587, 685, 783, 881, 961, 975, 989]);
@@ -229,7 +229,7 @@ export class MessagesServiceTests {
   @TestMethod
   public async readsALargeReplysDetailsInPagesOfOnlyTheirOwnStepsEachWithinAFrameAndAtLeastOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const large = PlanReplies.reply(chat.id, 1, MessageStatus.Completed, Array.from({ length: 771 }, (_, t) => new MessageDetail(t, DetailKind.Command, "x".repeat(4_500), null, "t")));
     const huge = PlanReplies.reply(chat.id, 3, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Started.", null, "t"),
       new MessageDetail(1, DetailKind.Text, "y".repeat(2 * ProtocolResources.messagePageLength), null, "t")]);
@@ -256,8 +256,8 @@ export class MessagesServiceTests {
   @TestMethod
   public async clearsAChatsFinishedPlansFromThePlanPanelOnlyKeepingOnesThatRunOrWaitAndShowsAReplyThatPlansAgain(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.setPlanFirstAsync(new ChatPlanFirstParams((await host.createConversationAsync()).id, true));
-    const other = await host.createConversationAsync();
+    const chat = await host.chats.setPlanFirstAsync(new ChatPlanFirstParams((await host.createChatAsync()).id, true));
+    const other = await host.createChatAsync();
     const plans = new PlanReplies(host);
     const done = PlanReplies.reply(chat.id, 1, MessageStatus.Completed, [PlanReplies.plan(0, "# Done")]);
     await host.messages.insertAsync(done);
@@ -289,7 +289,7 @@ export class MessagesServiceTests {
   @TestMethod
   public async showsOnlyATeammatesNewerPlanInThePlanPanelOnceItReplacesAnUnfinishedOneAndKeepsFinishedPlansAndOtherTeammates(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const plans = new PlanReplies(host);
     const { Completed, InProgress, Pending } = PlanStepStatus;
     const said = [
@@ -317,7 +317,7 @@ export class MessagesServiceTests {
   @TestMethod
   public async showsOnlyAProvidersNewerPlanWithNoTeammateInThePlanPanelOnceItReplacesAnUnfinishedOneAndKeepsAnotherProviders(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const plans = new PlanReplies(host);
     const { InProgress, Pending } = PlanStepStatus;
     await host.messages.insertAsync(PlanReplies.reply(chat.id, 1, MessageStatus.Cancelled, [PlanReplies.checklist(0, [InProgress, Pending])], null, "codex"));
@@ -333,8 +333,8 @@ export class MessagesServiceTests {
   @TestMethod
   public async forgetsAChatsClearedPlansWhenTheChatIsDeleted(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
-    const kept = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
+    const kept = await host.createChatAsync();
     const plans = new PlanReplies(host);
     for (const [i, id] of [chat.id, kept.id].entries()) {
       await host.messages.insertAsync(MessagesServiceTests.said(id, i + 1, null, MessageStatus.Completed, "t2",
@@ -343,7 +343,7 @@ export class MessagesServiceTests {
     }
     const before = await plans.clearedChatsAsync(kept.id);
 
-    await host.conversations.deleteAsync(new ConversationIdParams(chat.id));
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
 
     Assert.areEqual(2, before.split(",").length);
     Assert.areEqual("kept", await plans.clearedChatsAsync(kept.id));
@@ -352,17 +352,17 @@ export class MessagesServiceTests {
   @TestMethod
   public async countsASubAgentInTheActivityButItsOwnStepsAndPlanOnlyThroughTheirFileChanges(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const answer = new MessageDetail(0, DetailKind.Text, "answer", null, "t");
     const nested = (sequence: number, kind: DetailKind, payload: JsonValue): MessageDetail => new MessageDetail(sequence, kind, "step", payload, "t", 0);
     const agent = { toolUseId: "t1", type: null, description: "Explore", model: null, status: "Running", isBackground: false, toolUses: null, tokens: null,
       durationMs: null, summary: null };
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([answer,
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([answer,
       new MessageDetail(1, DetailKind.SubAgent, "Explore", agent, "t")]));
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 2, MessageStatus.Running).withDetails([answer, nested(1, DetailKind.Command, null),
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 2, MessageStatus.Running).withDetails([answer, nested(1, DetailKind.Command, null),
       nested(2, DetailKind.Plan, { steps: [{ text: "Read", status: "Pending", activeText: null }], explanation: null, text: "# Its plan" }),
       nested(3, DetailKind.FileChange, { changes: [{ path: "a.ts", kind: "update", diff: "+a" }] })]));
-    const ids = async (panel: ReplyPanel): Promise<string> => (await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, null, 50), panel)).replies.map(t => t.preview.id).join(",");
+    const ids = async (panel: ReplyPanel): Promise<string> => (await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), panel)).replies.map(t => t.preview.id).join(",");
 
     Assert.areEqual("reply-1||reply-2", (await Promise.all([ReplyPanel.Activity, ReplyPanel.Plan, ReplyPanel.Changes].map(t => ids(t)))).join("|"));
   }
@@ -370,20 +370,20 @@ export class MessagesServiceTests {
   @TestMethod
   public async pagesTheRepliesThatStartedASubAgentThemselvesWithTheSubAgentWholeNewestFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const answer = new MessageDetail(0, DetailKind.Text, "answer", null, "t");
     const agent = (description: string): JsonValue => ({ toolUseId: "t1", type: "Explore", description, model: "haiku", status: "Completed", isBackground: false,
       toolUses: 14, tokens: 38200, durationMs: 72000, summary: "Found it." });
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([answer,
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([answer,
       new MessageDetail(1, DetailKind.SubAgent, "Explore", agent("Find the parser"), "t")]).withStatus(MessageStatus.Completed, "t2"));
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 2, MessageStatus.Running).withDetails([answer,
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 2, MessageStatus.Running).withDetails([answer,
       new MessageDetail(1, DetailKind.Command, "> ls", null, "t"), new MessageDetail(2, DetailKind.SubAgent, "Explore", agent("Nested"), "t", 1)])
       .withStatus(MessageStatus.Completed, "t2"));
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 3, MessageStatus.Running).withDetails([answer]).withStatus(MessageStatus.Completed, "t2"));
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 4, MessageStatus.Running).withDetails([
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 3, MessageStatus.Running).withDetails([answer]).withStatus(MessageStatus.Completed, "t2"));
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 4, MessageStatus.Running).withDetails([
       new MessageDetail(0, DetailKind.SubAgent, "Explore", agent("Read the store"), "t")]));
     const page = (before: number | null, size: number): Promise<ReplyPage> =>
-      host.messages.replyPageAsync(new MessagePageParams(conversation.id, before, null, size), ReplyPanel.SubAgents);
+      host.messages.replyPageAsync(new MessagePageParams(chat.id, before, null, size), ReplyPanel.SubAgents);
 
     Assert.areEqual("reply-4,reply-1", (await page(null, 50)).replies.map(t => t.preview.id).join(","));
     Assert.areEqual("reply-4|true", `${(await page(null, 1)).replies.map(t => t.preview.id).join(",")}|${(await page(null, 1)).hasEarlier}`);
@@ -394,12 +394,12 @@ export class MessagesServiceTests {
   @TestMethod
   public async listsTheMessagesWithASubAgentStillRunning(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const agent = (status: string): MessageDetail => new MessageDetail(0, DetailKind.SubAgent, "Explore", { toolUseId: null, type: null, description: "Explore",
       model: null, status, isBackground: true, toolUses: null, tokens: null, durationMs: null, summary: null }, "t");
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([agent("Completed")]).withStatus(MessageStatus.Completed, "t2"));
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 2, MessageStatus.Running).withDetails([agent("Running")]).withStatus(MessageStatus.Completed, "t2"));
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 3, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Note, "Explore",
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([agent("Completed")]).withStatus(MessageStatus.Completed, "t2"));
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 2, MessageStatus.Running).withDetails([agent("Running")]).withStatus(MessageStatus.Completed, "t2"));
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 3, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Note, "Explore",
       { status: "Running" }, "t")]));
 
     Assert.areEqual("reply-2", (await host.messages.listWithRunningSubAgentsAsync()).map(t => t.id).join());
@@ -408,25 +408,25 @@ export class MessagesServiceTests {
   @TestMethod
   public async leavesACancelledReplyWhoseOnlyStepIsItsStoredCancelNoteOutOfTheActivity(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const note = (sequence: number, text: string): MessageDetail => new MessageDetail(sequence, DetailKind.Note, text, null, "t");
     const reply = (sequence: number, status: MessageStatus, details: readonly MessageDetail[]): Message =>
-      MessagesServiceTests.reply(conversation.id, sequence, MessageStatus.Running).withDetails(details).withStatus(status, "t2");
+      MessagesServiceTests.reply(chat.id, sequence, MessageStatus.Running).withDetails(details).withStatus(status, "t2");
     await host.messages.insertAsync(reply(1, MessageStatus.Cancelled, [note(0, "The reply was cancelled.")]));
     await host.messages.insertAsync(reply(2, MessageStatus.Cancelled, [new MessageDetail(0, DetailKind.Text, "partial", null, "t"), note(1, "Cancelled before this participant started.")]));
     await host.messages.insertAsync(reply(3, MessageStatus.Cancelled, [new MessageDetail(0, DetailKind.Command, "> ls", null, "t"), note(1, "The reply was cancelled.")]));
     await host.messages.insertAsync(reply(4, MessageStatus.Completed, [note(0, "The reply was cancelled.")]));
 
-    const page = await host.messages.replyPageAsync(new MessagePageParams(conversation.id, null, null, 50), ReplyPanel.Activity);
+    const page = await host.messages.replyPageAsync(new MessagePageParams(chat.id, null, null, 50), ReplyPanel.Activity);
     Assert.areEqual("reply-3,reply-4", page.replies.map(t => t.preview.id).sort().join(","));
   }
 
   @TestMethod
   public async persistsStreamProgressWithoutKeepingEveryGrowingCopyInTheFeed(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 0, "Hi"));
-    let reply = MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running);
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 0, "Hi"));
+    let reply = MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running);
     await host.messages.insertAsync(reply);
     for (let i = 0; i < 100; i++) {
       reply = reply.withDetails([new MessageDetail(0, DetailKind.Text, "x".repeat(i + 1), null, "t")]);
@@ -442,17 +442,17 @@ export class MessagesServiceTests {
   @TestMethod
   public async insertsListsAndFindsMessagesInSequenceOrder(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const first = MessagesServiceTests.userMessage(conversation.id, 0, "First");
-    const second = MessagesServiceTests.userMessage(conversation.id, 1, "Second");
+    const chat = await host.createChatAsync();
+    const first = MessagesServiceTests.userMessage(chat.id, 0, "First");
+    const second = MessagesServiceTests.userMessage(chat.id, 1, "Second");
 
-    Assert.areEqual(0, await host.messages.nextSequenceAsync(conversation.id));
+    Assert.areEqual(0, await host.messages.nextSequenceAsync(chat.id));
     await host.messages.insertAsync(second);
     await host.messages.insertAsync(first);
 
-    Assert.areEqual(2, await host.messages.nextSequenceAsync(conversation.id));
-    Assert.areEqual("First,Second", (await host.messages.listAsync(new MessageListParams(conversation.id, null))).map(t => t.details[0]?.text).join(","));
-    Assert.areEqual("Second", (await host.messages.listAsync(new MessageListParams(conversation.id, 0)))[0]?.details[0]?.text);
+    Assert.areEqual(2, await host.messages.nextSequenceAsync(chat.id));
+    Assert.areEqual("First,Second", (await host.messages.listAsync(new MessageListParams(chat.id, null))).map(t => t.details[0]?.text).join(","));
+    Assert.areEqual("Second", (await host.messages.listAsync(new MessageListParams(chat.id, 0)))[0]?.details[0]?.text);
     Assert.areEqual("First", (await host.messages.findAsync(first.id))?.details[0]?.text);
     Assert.isNull(await host.messages.findAsync("nope"));
     Assert.areEqual(2, (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.Message && t.operation === ChangeOperation.Insert).length);
@@ -461,11 +461,11 @@ export class MessagesServiceTests {
   @TestMethod
   public async listsOnlyTheDetailsOfTheKindsAsked(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 0, "Hi"));
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 0, "Hi"));
 
-    const texts = await host.messages.listAsync(new MessageListParams(conversation.id, null, [DetailKind.Text]));
-    const notes = await host.messages.listAsync(new MessageListParams(conversation.id, null, [DetailKind.Note]));
+    const texts = await host.messages.listAsync(new MessageListParams(chat.id, null, [DetailKind.Text]));
+    const notes = await host.messages.listAsync(new MessageListParams(chat.id, null, [DetailKind.Note]));
 
     Assert.areEqual(1, texts[0]?.details.length);
     Assert.areEqual(0, notes[0]?.details.length);
@@ -474,35 +474,35 @@ export class MessagesServiceTests {
   @TestMethod
   public async listsOutlinesWithoutDetails(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 0, "Hi"));
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running));
-    await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 2, "Again"));
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 0, "Hi"));
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running));
+    await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 2, "Again"));
 
-    const all = await host.messages.listOutlinesAsync(conversation.id, null);
-    const after = await host.messages.listOutlinesAsync(conversation.id, 0);
+    const all = await host.messages.listOutlinesAsync(chat.id, null);
+    const after = await host.messages.listOutlinesAsync(chat.id, 0);
 
     Assert.areEqual("msg-0,reply-1,msg-2", all.map(t => t.id).join(","));
     Assert.areEqual(0, all.flatMap(t => t.details).length);
     Assert.areEqual(MessageAuthor.Provider, all[1]?.author);
     Assert.areEqual("fake", all[1]?.provenance?.requested.kind);
     Assert.areEqual("reply-1,msg-2", after.map(t => t.id).join(","));
-    Assert.areEqual("Hi", (await host.messages.listAsync(new MessageListParams(conversation.id, null)))[0]?.details[0]?.text);
+    Assert.areEqual("Hi", (await host.messages.listAsync(new MessageListParams(chat.id, null)))[0]?.details[0]?.text);
   }
 
   @TestMethod
   public async pagesTheNewestMessagesAndAroundACursor(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     for (let i = 0; i < 5; i++)
-      await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, i, `M${i}`));
+      await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, i, `M${i}`));
     const texts = (page: { messages: readonly { details: readonly { text: string }[] }[] }): string => page.messages.map(t => t.details[0]?.text).join(",");
 
-    const newest = await host.messages.pageAsync(new MessagePageParams(conversation.id, null, null, 2));
-    const before = await host.messages.pageAsync(new MessagePageParams(conversation.id, 3, null, 2));
-    const after = await host.messages.pageAsync(new MessagePageParams(conversation.id, null, 1, 10));
-    const all = await host.messages.pageAsync(new MessagePageParams(conversation.id, null, null, 10));
-    const none = await host.messages.pageAsync(new MessagePageParams(conversation.id, 0, null, 10));
+    const newest = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 2));
+    const before = await host.messages.pageAsync(new MessagePageParams(chat.id, 3, null, 2));
+    const after = await host.messages.pageAsync(new MessagePageParams(chat.id, null, 1, 10));
+    const all = await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 10));
+    const none = await host.messages.pageAsync(new MessagePageParams(chat.id, 0, null, 10));
 
     Assert.areEqual("M3,M4", texts(newest));
     Assert.isTrue(newest.hasEarlier);
@@ -525,62 +525,62 @@ export class MessagesServiceTests {
   @TestMethod
   public async findsTheOpenReplyAndUpdatesMessages(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const reply = MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Pending);
-    await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 0, "Hi"));
+    const chat = await host.createChatAsync();
+    const reply = MessagesServiceTests.reply(chat.id, 1, MessageStatus.Pending);
+    await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 0, "Hi"));
     await host.messages.insertAsync(reply);
 
-    Assert.areEqual(reply.id, (await host.messages.findOpenReplyAsync(conversation.id))?.id);
+    Assert.areEqual(reply.id, (await host.messages.findOpenReplyAsync(chat.id))?.id);
     await host.messages.updateAsync(reply.withStatus(MessageStatus.Completed, "t2"));
 
-    Assert.isNull(await host.messages.findOpenReplyAsync(conversation.id));
+    Assert.isNull(await host.messages.findOpenReplyAsync(chat.id));
     Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(reply.id))?.status);
     Assert.areEqual(ChangeOperation.Update, (await host.context.database.changeFeed.readAfterAsync(0)).at(-1)?.operation);
   }
 
   @TestMethod
-  public async findsAnAttachmentOnlyInTheConversationWhoseMessageHoldsIt(): Promise<void> {
+  public async findsAnAttachmentOnlyInTheChatWhoseMessageHoldsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const other = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const notes = new MessageAttachment("notes.txt", "text/plain", 5, "/data/attachments/notes.txt");
     const image = new MessageAttachment("picture.png", "image/png", 3, "/data/attachments/picture.png");
-    await host.messages.insertAsync(new Message("msg-0", conversation.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t", [notes, image]));
-    await host.messages.insertAsync(MessagesServiceTests.userMessage(conversation.id, 1, "No files"));
+    await host.messages.insertAsync(new Message("msg-0", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t", [notes, image]));
+    await host.messages.insertAsync(MessagesServiceTests.userMessage(chat.id, 1, "No files"));
 
-    Assert.areEqual(JSON.stringify(image.toJson()), JSON.stringify((await host.messages.findAttachmentAsync(conversation.id, image.path))?.toJson()));
-    Assert.areEqual(JSON.stringify(notes.toJson()), JSON.stringify((await host.messages.findAttachmentAsync(conversation.id, notes.path))?.toJson()));
+    Assert.areEqual(JSON.stringify(image.toJson()), JSON.stringify((await host.messages.findAttachmentAsync(chat.id, image.path))?.toJson()));
+    Assert.areEqual(JSON.stringify(notes.toJson()), JSON.stringify((await host.messages.findAttachmentAsync(chat.id, notes.path))?.toJson()));
     Assert.isNull(await host.messages.findAttachmentAsync(other.id, notes.path));
-    Assert.isNull(await host.messages.findAttachmentAsync(conversation.id, "/data/attachments/missing.txt"));
+    Assert.isNull(await host.messages.findAttachmentAsync(chat.id, "/data/attachments/missing.txt"));
   }
 
   @TestMethod
-  public async listsEachTeammatesLatestReplyThatReportsUsageInItsCurrentSessionPerConversation(): Promise<void> {
+  public async listsEachTeammatesLatestReplyThatReportsUsageInItsCurrentSessionPerChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const other = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const provider = await host.createProviderAsync();
     const teammate = async (name: string): Promise<string> => (await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null))).id;
     const [ada, bob, cyd] = [await teammate("Ada"), await teammate("Bob"), await teammate("Cyd")];
-    for (const [conversationId, teammateId] of [[conversation.id, ada], [conversation.id, bob], [conversation.id, cyd], [other.id, ada]] as const)
-      await host.conversations.addMemberAsync(new ConversationMemberParams(conversationId, teammateId));
-    await host.conversations.setMemberSessionAsync(new ConversationMemberParams(conversation.id, cyd), "native-2", true);
+    for (const [chatId, teammateId] of [[chat.id, ada], [chat.id, bob], [chat.id, cyd], [other.id, ada]] as const)
+      await host.chats.addMemberAsync(new ChatMemberParams(chatId, teammateId));
+    await host.chats.setMemberSessionAsync(new ChatMemberParams(chat.id, cyd), "native-2", true);
     const first = new ReplyUsage(100, 10, 0.5, null);
     const latest = new ReplyUsage(200, null, null, new ContextUsage(5000, 200_000, null));
-    await host.messages.insertAsync(MessagesServiceTests.teammateReply(conversation.id, 1, ada, first));
-    await host.messages.insertAsync(MessagesServiceTests.teammateReply(conversation.id, 2, ada, latest));
-    await host.messages.insertAsync(MessagesServiceTests.teammateReply(conversation.id, 3, ada, null));
-    await host.messages.insertAsync(MessagesServiceTests.teammateReply(conversation.id, 4, bob, null));
-    await host.messages.insertAsync(MessagesServiceTests.teammateReply(conversation.id, 7, cyd, latest, "native-1"));
-    const plain = MessagesServiceTests.reply(conversation.id, 5, MessageStatus.Running);
+    await host.messages.insertAsync(MessagesServiceTests.teammateReply(chat.id, 1, ada, first));
+    await host.messages.insertAsync(MessagesServiceTests.teammateReply(chat.id, 2, ada, latest));
+    await host.messages.insertAsync(MessagesServiceTests.teammateReply(chat.id, 3, ada, null));
+    await host.messages.insertAsync(MessagesServiceTests.teammateReply(chat.id, 4, bob, null));
+    await host.messages.insertAsync(MessagesServiceTests.teammateReply(chat.id, 7, cyd, latest, "native-1"));
+    const plain = MessagesServiceTests.reply(chat.id, 5, MessageStatus.Running);
     await host.messages.insertAsync(plain.withProvenance(plain.provenance!.withUsage(first)));
     await host.messages.insertAsync(MessagesServiceTests.teammateReply(other.id, 6, ada, first).withStatus(MessageStatus.Running, null));
 
     const listed = await host.messages.listTeammateUsageAsync();
-    const [mine, theirs] = [listed.find(t => t.conversationId === conversation.id), listed.find(t => t.conversationId === other.id)];
+    const [mine, theirs] = [listed.find(t => t.chatId === chat.id), listed.find(t => t.chatId === other.id)];
 
     Assert.areEqual(2, listed.length);
-    Assert.areEqual(JSON.stringify({ teammateId: ada, chatId: conversation.id, messageId: "reply-2", startedAt: "t", endedAt: "t2",
+    Assert.areEqual(JSON.stringify({ teammateId: ada, chatId: chat.id, messageId: "reply-2", startedAt: "t", endedAt: "t2",
       usage: latest.toJson() }), JSON.stringify(mine?.toJson()));
     Assert.areEqual(JSON.stringify(first.toJson()), JSON.stringify(theirs?.usage.toJson()));
     Assert.isNull(theirs?.endedAt);
@@ -589,8 +589,8 @@ export class MessagesServiceTests {
   @TestMethod
   public async listsEachTeammatesLatestCompletedReplyWithTextInAnyChatAndSkipsRepliesWithoutText(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const other = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const provider = await host.createProviderAsync();
     const names = new Map<string, string>();
     const teammate = async (name: string): Promise<string> => {
@@ -602,20 +602,20 @@ export class MessagesServiceTests {
     const text = (value: string): MessageDetail => new MessageDetail(0, DetailKind.Text, value, null, "t");
     const reasoning = new MessageDetail(1, DetailKind.Reasoning, "thinking", null, "t");
     for (const message of [
-      MessagesServiceTests.said(conversation.id, 1, ada, MessageStatus.Completed, "2026-11-20T10:00:00.000Z", [text("Old")]),
+      MessagesServiceTests.said(chat.id, 1, ada, MessageStatus.Completed, "2026-11-20T10:00:00.000Z", [text("Old")]),
       MessagesServiceTests.said(other.id, 2, ada, MessageStatus.Completed, "2026-11-20T11:00:00.000Z", [text("Shipped"), reasoning, text("it.")]),
-      MessagesServiceTests.said(conversation.id, 3, ada, MessageStatus.Completed, "2026-11-20T12:00:00.000Z", [reasoning]),
-      MessagesServiceTests.said(conversation.id, 4, ada, MessageStatus.Completed, "2026-11-20T12:30:00.000Z", [text(" ")]),
-      MessagesServiceTests.said(conversation.id, 5, ada, MessageStatus.Completed, "2026-11-20T12:40:00.000Z", [text("\n\n")]),
-      MessagesServiceTests.said(conversation.id, 6, ada, MessageStatus.Completed, "2026-11-20T12:50:00.000Z", [text("\u00a0\t\r\n\u3000")]),
-      MessagesServiceTests.said(conversation.id, 7, ada, MessageStatus.Failed, "2026-11-20T13:00:00.000Z", [text("Broke")]),
-      MessagesServiceTests.said(conversation.id, 8, bob, MessageStatus.Completed, "2026-11-20T09:00:00.000Z", [text("First")]),
+      MessagesServiceTests.said(chat.id, 3, ada, MessageStatus.Completed, "2026-11-20T12:00:00.000Z", [reasoning]),
+      MessagesServiceTests.said(chat.id, 4, ada, MessageStatus.Completed, "2026-11-20T12:30:00.000Z", [text(" ")]),
+      MessagesServiceTests.said(chat.id, 5, ada, MessageStatus.Completed, "2026-11-20T12:40:00.000Z", [text("\n\n")]),
+      MessagesServiceTests.said(chat.id, 6, ada, MessageStatus.Completed, "2026-11-20T12:50:00.000Z", [text("\u00a0\t\r\n\u3000")]),
+      MessagesServiceTests.said(chat.id, 7, ada, MessageStatus.Failed, "2026-11-20T13:00:00.000Z", [text("Broke")]),
+      MessagesServiceTests.said(chat.id, 8, bob, MessageStatus.Completed, "2026-11-20T09:00:00.000Z", [text("First")]),
       MessagesServiceTests.said(other.id, 9, bob, MessageStatus.Completed, "2026-11-20T09:00:00.000Z", [text("Second")]),
-      MessagesServiceTests.said(conversation.id, 10, cyd, MessageStatus.Running, null, [text("Working")]),
-      MessagesServiceTests.said(conversation.id, 11, dee, MessageStatus.Completed, "2026-11-20T14:00:00.000Z", [text("\t")]),
-      MessagesServiceTests.said(conversation.id, 12, "gone", MessageStatus.Completed, "2026-11-20T14:00:00.000Z", [text("Deleted teammate")]),
-      MessagesServiceTests.said(conversation.id, 13, null, MessageStatus.Completed, "2026-11-20T14:00:00.000Z", [text("No teammate")]),
-      MessagesServiceTests.userMessage(conversation.id, 14, "Hello")
+      MessagesServiceTests.said(chat.id, 10, cyd, MessageStatus.Running, null, [text("Working")]),
+      MessagesServiceTests.said(chat.id, 11, dee, MessageStatus.Completed, "2026-11-20T14:00:00.000Z", [text("\t")]),
+      MessagesServiceTests.said(chat.id, 12, "gone", MessageStatus.Completed, "2026-11-20T14:00:00.000Z", [text("Deleted teammate")]),
+      MessagesServiceTests.said(chat.id, 13, null, MessageStatus.Completed, "2026-11-20T14:00:00.000Z", [text("No teammate")]),
+      MessagesServiceTests.userMessage(chat.id, 14, "Hello")
     ])
       await host.messages.insertAsync(message);
 
@@ -652,12 +652,12 @@ export class MessagesServiceTests {
   public async readsTheFoldersAndTheDocumentsOfATeammatesCompletedRepliesNewestFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync("beta");
-    const inProject = await host.createConversationAsync(project);
-    const ownFolder = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    const attached = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const inProject = await host.createChatAsync(project);
+    const ownFolder = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const attached = await host.chats.createAsync(new ChatCreateParams(null, null));
     const site = join(host.directory.path, "site");
     mkdirSync(site, { recursive: true });
-    await host.conversations.attachFolderAsync(new ChatFolderAttachParams(attached.id, site), async () => FolderState.Present);
+    await host.chats.attachFolderAsync(new ChatFolderAttachParams(attached.id, site), async () => FolderState.Present);
     const [ada, bob] = ["tm-ada", "tm-bob"];
     const own = host.context.chatFolders.pathOf(ownFolder.id);
     const readme = join(project.rootPath, "README.md");
@@ -697,7 +697,7 @@ export class MessagesServiceTests {
   public async leavesOutADocumentANewerReplyDeletedOrMovedAndListsAMovedDocumentAtItsNewPath(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const reply = (sequence: number, endedAt: string, changes: JsonObject[]): Message => new Message(`reply-${sequence}`, chat.id, sequence, MessageAuthor.Provider,
       "msg-0", MessageStatus.Completed, [new MessageDetail(0, DetailKind.FileChange, "Changed files", { changes }, "t")], MessagesServiceTests.provenance(), "t", "t",
       endedAt, [], "tm-ada", "Ada");
@@ -716,7 +716,7 @@ export class MessagesServiceTests {
   public async keepsATeammatesNewestTwentyDocumentsLeavingOutAnOlderReplysOnes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const changes = Array.from({ length: 25 }, (_, index) => ({ path: `doc-${String(index).padStart(2, "0")}.md`, kind: "add", diff: null }));
     await host.messages.insertAsync(new Message("reply-1", chat.id, 1, MessageAuthor.Provider, "msg-0", MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.FileChange, "Changed files", { changes }, "t")], MessagesServiceTests.provenance(), "t", "t", "2026-11-20T09:00:00.000Z", [], "tm-ada", "Ada"));
@@ -745,8 +745,8 @@ export class MessagesServiceTests {
   @TestMethod
   public async listsTheFoldersOfTheFilesAChatsRepliesChangedEachOnceInTheOrderLastWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
-    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const other = await host.chats.createAsync(new ChatCreateParams(null, null));
     const own = host.context.chatFolders.pathOf(chat.id);
     const elsewhere = join(host.directory.path, "elsewhere", "api");
     const tool = (name: string, file: string): MessageDetail => new MessageDetail(0, DetailKind.Command, name, { tool: name, input: { file_path: file, content: "x" } }, "t");
@@ -772,7 +772,7 @@ export class MessagesServiceTests {
   @TestMethod
   public async movesAFoldersPlaceToTheEndWhenOneReplyChangesAFileInItAgain(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const own = host.context.chatFolders.pathOf(chat.id);
     const changed = (index: number, file: string): MessageDetail => new MessageDetail(index, DetailKind.FileChange, "Changed files", { changes: [{ path: file, kind: "update", diff: null }] }, "t");
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Running, null, [changed(0, "api/a.ts"), changed(1, "web/b.ts"), changed(2, "api/a.ts")]));
@@ -787,7 +787,7 @@ export class MessagesServiceTests {
   @TestMethod
   public async leavesOutTheFilesAChatsRepliesChangedInItsScratchFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
     const own = host.context.chatFolders.pathOf(chat.id);
     const scratch = host.context.chatScratch.pathOf(chat.id);
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [
@@ -825,8 +825,8 @@ export class MessagesServiceTests {
   @TestMethod
   public async readsWhyTheChatsLatestEarlierReplyThatTriedTookNoCheckpointAndListsNoReplyWhoseOnlyNoteRepeats(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
-    const other = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
     const plain = new MessageDetail(0, DetailKind.Note, "Plain", { changesNote: true }, "t");
     await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, null, MessageStatus.Completed, "t", []));
     await host.messages.setCheckpointAsync("reply-1", "checkpoint-1");
@@ -869,18 +869,18 @@ export class MessagesServiceTests {
     return new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
   }
 
-  private static said(conversationId: string, sequence: number, teammateId: string | null, status: MessageStatus, endedAt: string | null,
+  private static said(chatId: string, sequence: number, teammateId: string | null, status: MessageStatus, endedAt: string | null,
     details: readonly MessageDetail[]): Message {
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    return new Message(`reply-${sequence}`, conversationId, sequence, MessageAuthor.Provider, null, status, details, provenance, "t", "t", endedAt, [],
+    return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, null, status, details, provenance, "t", "t", endedAt, [],
       teammateId, teammateId);
   }
 
-  private static teammateReply(conversationId: string, sequence: number, teammateId: string, usage: ReplyUsage | null,
+  private static teammateReply(chatId: string, sequence: number, teammateId: string, usage: ReplyUsage | null,
     nativeSessionId: string | null = null): Message {
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null),
       nativeSessionId, false, null, null, usage);
-    return new Message(`reply-${sequence}`, conversationId, sequence, MessageAuthor.Provider, "msg-0", MessageStatus.Completed, [], provenance, "t",
+    return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, "msg-0", MessageStatus.Completed, [], provenance, "t",
       "t", "t2", [], teammateId, teammateId.toUpperCase());
   }
 
@@ -888,17 +888,17 @@ export class MessagesServiceTests {
     return `${String(message?.hasEarlierDetails)} [${message?.details.map(t => t.sequence).join(",") ?? String.empty}]`;
   }
 
-  private static userMessage(conversationId: string, sequence: number, text: string): Message {
+  private static userMessage(chatId: string, sequence: number, text: string): Message {
     const detail = new MessageDetail(0, DetailKind.Text, text, null, "t");
-    return new Message(`msg-${sequence}`, conversationId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [detail], null, "t", null, "t");
+    return new Message(`msg-${sequence}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed, [detail], null, "t", null, "t");
   }
 
   @TestMethod
   public async readsAStoredValueInRangesUpToTheRangeLength(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const output = "0123456789".repeat(ProtocolResources.contentRangeLength / 4);
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([
       new MessageDetail(0, DetailKind.Text, "answer", null, "t"),
       new MessageDetail(1, DetailKind.Command, "$ run", { output: ["first", output] }, "t")]));
     const parts: string[] = [];
@@ -923,10 +923,10 @@ export class MessagesServiceTests {
   @TestMethod
   public async readsALongValueToItsEndTakingItFromTheStoredRowOnceAndAgainOnceAMessageIsWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const output = "0123456789".repeat(ProtocolResources.contentRangeLength / 2);
     const changed = "abcdefghij".repeat(ProtocolResources.contentRangeLength / 2);
-    const reply = MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output }, "t")]);
+    const reply = MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output }, "t")]);
     await host.messages.insertAsync(reply);
     const query = mock.method(host.context.database.connection, "queryAsync");
     const taken = (): number => query.mock.calls.filter(t => t.arguments[0].text === Resources.selectMessageContent).length;
@@ -949,10 +949,10 @@ export class MessagesServiceTests {
   @TestMethod
   public async keepsNoValueItReadWhileTheMessageWasWrittenInTheSameMillisecond(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const output = "0123456789".repeat(ProtocolResources.contentRangeLength / 5);
     const changed = "abcdefghij".repeat(ProtocolResources.contentRangeLength / 5);
-    const reply = MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output }, "t")]);
+    const reply = MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output }, "t")]);
     await host.messages.insertAsync(reply);
     const connection = host.context.database.connection;
     const stamp = new SqlQuery("UPDATE messages SET updatedAt = ? WHERE id = ?", ["2026-12-10T03:00:00.000Z", reply.id]);
@@ -981,9 +981,9 @@ export class MessagesServiceTests {
   @TestMethod
   public async readsAValueUnderAKeyWithAQuoteOrABackslashInRanges(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const output = "0123456789".repeat(ProtocolResources.contentRangeLength / 8);
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([
       new MessageDetail(0, DetailKind.Command, "$ run", { ["a\"b\\c"]: output }, "t")]));
     const path = ContentClip.pathOf(["payload", "a\"b\\c"]);
     const first = await host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, path, 0));
@@ -998,8 +998,8 @@ export class MessagesServiceTests {
   @TestMethod
   public async walksAnEscapedPathThroughArraysAndObjectsAndRefusesOneThatLeavesThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([
       new MessageDetail(0, DetailKind.Command, "$ run", { ["a\"b"]: [{ c: "x" }, null], ["q\""]: "s" }, "t")]));
     const misses = [["payload", "a\"b", "c"], ["payload", "a\"b", 1, "c"], ["payload", 0, "a\"b"], ["payload", "q\"", 0], ["payload", "a\"b"]];
 
@@ -1013,8 +1013,8 @@ export class MessagesServiceTests {
   @TestMethod
   public async refusesAContentReadThatFindsNoValue(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([
       new MessageDetail(0, DetailKind.Command, "$ run", { output: "x" }, "t")]));
     const cases: readonly MessageContentReadParams[] = [
       new MessageContentReadParams("missing", 0, "$.\"payload\".\"output\"", 0),
@@ -1033,11 +1033,11 @@ export class MessagesServiceTests {
   @TestMethod
   public async readsACutArrayOrObjectInRangesOfEntriesUpToTheRangeLengthAndAtLeastOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const cells = Array.from({ length: 300_000 }, (_, index) => index);
     const keys = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => [`k${String(index)}`, index]));
     const large = ["x".repeat(ProtocolResources.contentRangeLength + 1), "y"];
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([
       new MessageDetail(0, DetailKind.Command, "$ run", { cells, keys, large }, "t")]));
 
     const read = async (path: string): Promise<readonly CutRange[]> => {
@@ -1064,8 +1064,8 @@ export class MessagesServiceTests {
   @TestMethod
   public async readsACutObjectUnderAKeyWithAQuoteAndRefusesAPathWithNoArrayOrObject(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    await host.messages.insertAsync(MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(MessagesServiceTests.reply(chat.id, 1, MessageStatus.Running).withDetails([
       new MessageDetail(0, DetailKind.Command, "$ run", { ["a\"b"]: { c: 1, d: 2 }, output: "x" }, "t")]));
     const cases: readonly MessageContentReadParams[] = [
       new MessageContentReadParams("missing", 0, "$.\"payload\"", 0),
@@ -1090,9 +1090,9 @@ export class MessagesServiceTests {
     return Array.isArray(value) ? value : [];
   }
 
-  private static reply(conversationId: string, sequence: number, status: MessageStatus): Message {
+  private static reply(chatId: string, sequence: number, status: MessageStatus): Message {
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    return new Message(`reply-${sequence}`, conversationId, sequence, MessageAuthor.Provider, "msg-0", status, [], provenance, "t",
+    return new Message(`reply-${sequence}`, chatId, sequence, MessageAuthor.Provider, "msg-0", status, [], provenance, "t",
       status === MessageStatus.Pending ? null : "t", null);
   }
 

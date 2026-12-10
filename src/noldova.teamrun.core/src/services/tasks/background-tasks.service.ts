@@ -13,7 +13,7 @@ import {
   BackgroundTaskPage,
   BackgroundTasksClearedPayload,
   BackgroundTaskStatus,
-  ConversationIdParams,
+  ChatIdParams,
   ErrorCode,
   Event,
   EventName,
@@ -60,15 +60,15 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     this.saved = Object.isNull(context) ? null : new BackgroundTaskStore(context, log);
   }
 
-  public async startAsync(conversationId: string, messageId: string, kind: string, start: TaskStart, teammateId: string | null = null): Promise<BackgroundTask | null> {
-    if (this.forgotten.has(conversationId)) {
+  public async startAsync(chatId: string, messageId: string, kind: string, start: TaskStart, teammateId: string | null = null): Promise<BackgroundTask | null> {
+    if (this.forgotten.has(chatId)) {
       void start.stop().catch(() => undefined);
       return null;
     }
     const key = BackgroundTasksService.keyOf(messageId, start.taskId);
     if (this.owned.has(key))
       return null;
-    const task = new BackgroundTask(Guid.createVersion7().toString(), conversationId, messageId, kind, start.command, BackgroundTaskStatus.Running,
+    const task = new BackgroundTask(Guid.createVersion7().toString(), chatId, messageId, kind, start.command, BackgroundTaskStatus.Running,
       null, this.now(), null, String.empty, start.subAgentId);
     this.owned.set(key, task.id);
     this.stops.set(task.id, start.stop);
@@ -105,14 +105,14 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     this.endings.delete(task.id);
   }
 
-  public async listAsync(params: ConversationIdParams): Promise<readonly BackgroundTask[]> {
-    await this.loadAsync(params.conversationId);
-    const tasks = [...this.tasks.values()].filter(t => t.conversationId === params.conversationId).reverse();
+  public async listAsync(params: ChatIdParams): Promise<readonly BackgroundTask[]> {
+    await this.loadAsync(params.chatId);
+    const tasks = [...this.tasks.values()].filter(t => t.chatId === params.chatId).reverse();
     return [...tasks.filter(t => t.isRunning), ...tasks.filter(t => !t.isRunning)].map(t => t.withoutOutput());
   }
 
   public async pageAsync(params: BackgroundTaskListParams): Promise<BackgroundTaskPage> {
-    const tasks = await this.listAsync(new ConversationIdParams(params.chatId));
+    const tasks = await this.listAsync(new ChatIdParams(params.chatId));
     const finished = tasks.filter(t => !t.isRunning && Object.isNull(t.subAgentId));
     const after = Object.isNull(params.afterTaskId) ? 0 : finished.findIndex(t => t.id === params.afterTaskId) + 1;
     const shown = Object.isNull(params.afterTaskId) || after > 0 ? finished.slice(after, after + params.limit) : [];
@@ -147,7 +147,7 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     if (!Object.isNull(timer))
       clearTimeout(timer);
     const current = this.tasks.get(task.id);
-    if (!Object.isUndefined(current) || this.forgotten.has(task.conversationId))
+    if (!Object.isUndefined(current) || this.forgotten.has(task.chatId))
       return current ?? task;
     throw new ServiceException(ErrorCode.NotFound, Resources.formatBackgroundTaskNotFound(params.taskId), [params.taskId]);
   }
@@ -156,27 +156,27 @@ export class BackgroundTasksService implements IBackgroundTasksService {
     return [...this.tasks.values()].filter(t => t.isRunning);
   }
 
-  public async clearFinishedAsync(params: ConversationIdParams): Promise<BackgroundTasksClearedPayload> {
-    await this.loadAsync(params.conversationId);
+  public async clearFinishedAsync(params: ChatIdParams): Promise<BackgroundTasksClearedPayload> {
+    await this.loadAsync(params.chatId);
     const clearedAt = this.now();
-    const finished = [...this.tasks.values()].filter(t => t.conversationId === params.conversationId && !t.isRunning);
+    const finished = [...this.tasks.values()].filter(t => t.chatId === params.chatId && !t.isRunning);
     for (const task of finished)
       this.tasks.delete(task.id);
     await this.saved?.deleteAsync(finished.map(t => t.id));
-    const cleared = new BackgroundTasksClearedPayload(params.conversationId, clearedAt, finished.length);
+    const cleared = new BackgroundTasksClearedPayload(params.chatId, clearedAt, finished.length);
     if (finished.length > 0)
       this.events.publish(new Event(EventName.BackgroundTasksCleared, cleared.toJson()));
     return cleared;
   }
 
-  public forget(conversationIds: readonly string[]): void {
-    const gone = new Set(conversationIds);
+  public forget(chatIds: readonly string[]): void {
+    const gone = new Set(chatIds);
     for (const id of gone) {
       this.forgotten.add(id);
       this.loaded.delete(id);
     }
     const dropped = new Set<string>();
-    for (const task of [...this.tasks.values()].filter(t => gone.has(t.conversationId))) {
+    for (const task of [...this.tasks.values()].filter(t => gone.has(t.chatId))) {
       const stop = this.stops.get(task.id);
       dropped.add(task.id);
       this.tasks.delete(task.id);
@@ -193,9 +193,9 @@ export class BackgroundTasksService implements IBackgroundTasksService {
         this.owned.delete(key);
   }
 
-  public stopTeammate(teammateId: string, conversationId: string | null): void {
+  public stopTeammate(teammateId: string, chatId: string | null): void {
     for (const [id, stop] of [...this.stops])
-      if (this.teammates.get(id) === teammateId && (Object.isNull(conversationId) || this.tasks.get(id)?.conversationId === conversationId))
+      if (this.teammates.get(id) === teammateId && (Object.isNull(chatId) || this.tasks.get(id)?.chatId === chatId))
         void this.stopOnce(id, stop)
           .catch((error: unknown) => this.log?.write(Resources.formatTeammateTaskStopFailed(id, Resources.formatFailureKind(error))));
   }
@@ -212,14 +212,14 @@ export class BackgroundTasksService implements IBackgroundTasksService {
       await saved?.saveAsync(task);
   }
 
-  private async loadAsync(conversationId: string): Promise<void> {
-    if (Object.isNull(this.saved) || this.loaded.has(conversationId))
+  private async loadAsync(chatId: string): Promise<void> {
+    if (Object.isNull(this.saved) || this.loaded.has(chatId))
       return;
-    const listed = await this.saved.listAsync(conversationId);
-    if (this.loaded.has(conversationId) || this.forgotten.has(conversationId))
+    const listed = await this.saved.listAsync(chatId);
+    if (this.loaded.has(chatId) || this.forgotten.has(chatId))
       return;
     const earlier = listed.filter(t => !this.tasks.has(t.id));
-    this.loaded.add(conversationId);
+    this.loaded.add(chatId);
     if (earlier.length === 0)
       return;
     const current = [...this.tasks.values()];
@@ -256,7 +256,7 @@ export class BackgroundTasksService implements IBackgroundTasksService {
       return task;
     const written = task.withOutput(text);
     this.tasks.set(task.id, written);
-    this.events.publish(new Event(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload(task.conversationId, task.id, text).toJson()));
+    this.events.publish(new Event(EventName.BackgroundTaskOutput, new BackgroundTaskOutputPayload(task.chatId, task.id, text).toJson()));
     return written;
   }
 

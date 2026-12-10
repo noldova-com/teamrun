@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
-import { ConversationResponder, type DefaultTeammate, RequestedSettings } from "@noldova/teamrun.protocol";
+import { ChatResponder, type DefaultTeammate, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 
@@ -44,7 +44,7 @@ export class ComposerSettings {
       ComposerSettings.readOptional(record[Resources.speedField]), ComposerSettings.readOptional(record[Resources.modeField]));
   }
 
-  public static fromResponder(responder: ConversationResponder): ComposerSettings | null {
+  public static fromResponder(responder: ChatResponder): ComposerSettings | null {
     const requested = responder.requested;
     return Object.isNull(requested) ? null
       : new ComposerSettings(requested.kind, requested.model, requested.effort, responder.providerId, null, requested.speed, requested.mode);
@@ -75,12 +75,12 @@ export class ComposerSettings {
     return new RequestedSettings(this.kind, this.model, this.effort, this.speed, this.mode);
   }
 
-  public toResponder(): ConversationResponder {
-    return Object.isNull(this.responderTeammateId) ? new ConversationResponder(null, this.toRequested(), this.providerId)
-      : new ConversationResponder(this.responderTeammateId);
+  public toResponder(): ChatResponder {
+    return Object.isNull(this.responderTeammateId) ? new ChatResponder(null, this.toRequested(), this.providerId)
+      : new ChatResponder(this.responderTeammateId);
   }
 
-  public following(responder: ConversationResponder): ComposerSettings {
+  public following(responder: ChatResponder): ComposerSettings {
     return ComposerSettings.fromResponder(responder) ?? this.withResponder(responder.teammateId);
   }
 

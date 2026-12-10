@@ -102,7 +102,7 @@ export class PermissionAsks {
       run.decide(params);
     if (!Object.isNull(queued)) {
       this.queueAnswer(queued);
-      await this.sendAnswersAsync(queued.params.conversationId);
+      await this.sendAnswersAsync(queued.params.chatId);
     }
     return decided;
   }
@@ -158,48 +158,48 @@ export class PermissionAsks {
     const prompt = Object.isUndefined(format) ? null : replies.map(t => format(replyTo, t.question, t.answer)).join(Resources.lineSeparator);
     const text = replies.map(t => Resources.formatQuestionReply(t.question, t.answer)).join(Resources.transcriptSeparator);
     const params = Object.isNull(reply.teammateId)
-      ? new MessageSendParams(reply.conversationId, text, provenance.requested, provenance.providerId)
-      : new MessageSendParams(reply.conversationId, text, null, null, [], [], reply.teammateId);
+      ? new MessageSendParams(reply.chatId, text, provenance.requested, provenance.providerId)
+      : new MessageSendParams(reply.chatId, text, null, null, [], [], reply.teammateId);
     return new QueuedAnswer(approval, replyTo, params, prompt);
   }
 
   public queueAnswer(queued: QueuedAnswer): void {
-    const conversationId = queued.params.conversationId;
-    const waiting = this.answers.get(conversationId) ?? [];
+    const chatId = queued.params.chatId;
+    const waiting = this.answers.get(chatId) ?? [];
     waiting.push(queued);
-    this.answers.set(conversationId, waiting);
+    this.answers.set(chatId, waiting);
   }
 
-  public async sendAnswersAsync(conversationId: string): Promise<void> {
-    const waiting = this.answers.get(conversationId);
-    if (this.state.closing || Object.isUndefined(waiting) || !this.beginSending(conversationId))
+  public async sendAnswersAsync(chatId: string): Promise<void> {
+    const waiting = this.answers.get(chatId);
+    if (this.state.closing || Object.isUndefined(waiting) || !this.beginSending(chatId))
       return;
     let open: Message | null;
     try {
-      open = await this.messages.findOpenReplyAsync(conversationId);
+      open = await this.messages.findOpenReplyAsync(chatId);
     }
     catch (error) {
-      this.endSending(conversationId);
+      this.endSending(chatId);
       throw error;
     }
     const [next] = waiting;
-    if (!Object.isNull(open) || this.state.closing || Object.isUndefined(next) || !Object.isNull(this.findGroup(conversationId))) {
-      this.endSending(conversationId);
+    if (!Object.isNull(open) || this.state.closing || Object.isUndefined(next) || !Object.isNull(this.findGroup(chatId))) {
+      this.endSending(chatId);
       return;
     }
     waiting.shift();
     if (waiting.length === 0)
-      this.answers.delete(conversationId);
-    this.track(conversationId, this.sendMessageAsync(next.params, next.prompt, null, undefined).finally(() => this.endSending(conversationId)).then(async () => {
+      this.answers.delete(chatId);
+    this.track(chatId, this.sendMessageAsync(next.params, next.prompt, null, undefined).finally(() => this.endSending(chatId)).then(async () => {
       const sent = PermissionAsks.withAnswerUnsent(next.approval, next.replyTo, false);
       await this.approvals.updateAsync(sent);
       this.events.publish(new Event(EventName.ApprovalUpdated, sent.toJson()));
-      await this.sendAnswersAsync(conversationId);
-      await this.sendWaitingAsync(conversationId);
+      await this.sendAnswersAsync(chatId);
+      await this.sendWaitingAsync(chatId);
     }, async (error: unknown) => {
-      this.log?.write(Resources.formatQuestionReplyNotSent(conversationId, Resources.formatFailureKind(error)));
-      await this.sendAnswersAsync(conversationId);
-      await this.sendWaitingAsync(conversationId);
+      this.log?.write(Resources.formatQuestionReplyNotSent(chatId, Resources.formatFailureKind(error)));
+      await this.sendAnswersAsync(chatId);
+      await this.sendWaitingAsync(chatId);
     }));
   }
 

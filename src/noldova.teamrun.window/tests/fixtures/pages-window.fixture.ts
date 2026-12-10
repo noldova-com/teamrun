@@ -8,7 +8,7 @@
 
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowWebViews } from "@noldova/desktop.window";
-import { CanvasView, Page, PageAuthor, PageKind, PageRequest, PageVersion, PageView } from "@noldova/teamrun.protocol";
+import { CanvasFrame, CanvasView, Page, PageAuthor, PageKind, PageRequest, PageVersion, PageView } from "@noldova/teamrun.protocol";
 
 import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { RecordingWebViews } from "./recording-web-view.fixture";
@@ -30,6 +30,10 @@ export class PagesWindow {
   public static readonly file: string = "C:\\Chats\\c1\\options.html";
   public static readonly canvasId: string = "66666666-7777-4888-8999-aaaaaaaaaaaa";
   public static readonly canvasAddress: string = `http://127.0.0.1:4100/canvases/${PagesWindow.canvasId}?k=key`;
+  public static readonly frames: readonly CanvasFrame[] = [
+    new CanvasFrame("a1", "Home", "artboard-a1", 48, 48, 1280, 824),
+    new CanvasFrame("a2", "Pricing & plans", "artboard-a2", 1376, 48, 576, 1004)
+  ];
 
   public static minutesAgo(minutes: number): string {
     return new Date(Date.now() - minutes * 60_000).toISOString();
@@ -59,7 +63,7 @@ export class PagesWindow {
 
   public static canvasView(version: number = 1): CanvasView {
     const versions = [new PageVersion(version, PagesWindow.opus, PagesWindow.minutesAgo(5))];
-    return new CanvasView(PagesWindow.canvas(version), versions, version, PagesWindow.canvasAddress);
+    return new CanvasView(PagesWindow.canvas(version), versions, version, PagesWindow.canvasAddress, 2000, 1100, PagesWindow.frames);
   }
 
   public static versionOf(parameters: JsonValue): number | null {

@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ConversationMember, Message } from "@noldova/teamrun.protocol";
+import type { ChatMember, Message } from "@noldova/teamrun.protocol";
 
 export class MemberSettingsChange {
-  public readonly member: ConversationMember;
+  public readonly member: ChatMember;
   public readonly line: Message;
 
-  public constructor(member: ConversationMember, line: Message) {
+  public constructor(member: ChatMember, line: Message) {
     this.member = member;
     this.line = line;
   }

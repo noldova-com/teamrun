@@ -8,33 +8,33 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ConversationTitle, TitleModel } from "@noldova/teamrun.core";
+import { ChatTitle, TitleModel } from "@noldova/teamrun.core";
 
 @TestClass
-export class ConversationTitleTests {
+export class ChatTitleTests {
   @TestMethod
   public takesTheFirstLineWithTextTrimmed(): void {
-    Assert.areEqual("Fix the login bug", new ConversationTitle("\n \n  Fix the login bug  \nand more").text);
+    Assert.areEqual("Fix the login bug", new ChatTitle("\n \n  Fix the login bug  \nand more").text);
   }
 
   @TestMethod
   public refusesAMessageWithNoLineThatIsntBlank(): void {
-    Assert.areEqual("message", Assert.throws(() => new ConversationTitle(" \n "), ArgumentException).parameterName);
+    Assert.areEqual("message", Assert.throws(() => new ChatTitle(" \n "), ArgumentException).parameterName);
   }
 
   @TestMethod
   public cutsALongLineToSixtyCharactersEndingWithAnEllipsis(): void {
-    Assert.areEqual("x".repeat(60), new ConversationTitle("x".repeat(60)).text);
-    Assert.areEqual(`${"x".repeat(50)}…`, new ConversationTitle(`${"x".repeat(50)}         ${"y".repeat(20)}`).text);
-    Assert.areEqual(`${"z".repeat(59)}…`, new ConversationTitle("z".repeat(80)).text);
+    Assert.areEqual("x".repeat(60), new ChatTitle("x".repeat(60)).text);
+    Assert.areEqual(`${"x".repeat(50)}…`, new ChatTitle(`${"x".repeat(50)}         ${"y".repeat(20)}`).text);
+    Assert.areEqual(`${"z".repeat(59)}…`, new ChatTitle("z".repeat(80)).text);
   }
 
   @TestMethod
   public cutsByCodePointSoAnEmojiIsNeverSplit(): void {
     const emoji = String.fromCodePoint(0x1F600);
-    Assert.areEqual(emoji.repeat(60), new ConversationTitle(emoji.repeat(60)).text);
-    Assert.areEqual(`${emoji.repeat(59)}…`, new ConversationTitle(emoji.repeat(80)).text);
-    Assert.areEqual(`${"x".repeat(58)}${emoji}…`, new ConversationTitle(`${"x".repeat(58)}${emoji.repeat(5)}`).text);
+    Assert.areEqual(emoji.repeat(60), new ChatTitle(emoji.repeat(60)).text);
+    Assert.areEqual(`${emoji.repeat(59)}…`, new ChatTitle(emoji.repeat(80)).text);
+    Assert.areEqual(`${"x".repeat(58)}${emoji}…`, new ChatTitle(`${"x".repeat(58)}${emoji.repeat(5)}`).text);
   }
 
   @TestMethod
@@ -44,7 +44,7 @@ export class ConversationTitleTests {
   @TestData("1\uFE0F\u20E3")
   @TestData("e\u0301")
   public endsACutTitleBeforeACharacterTheCutWouldSplit(character: string): void {
-    Assert.areEqual(`${"x".repeat(58)}…`, new ConversationTitle(`${"x".repeat(58)}${character}${"y".repeat(10)}`).text);
+    Assert.areEqual(`${"x".repeat(58)}…`, new ChatTitle(`${"x".repeat(58)}${character}${"y".repeat(10)}`).text);
   }
 
   @TestMethod
@@ -71,15 +71,15 @@ export class ConversationTitleTests {
   @TestData("Titel des Chats: Datei lesen", "Datei lesen")
   @TestData("Titel der Unterhaltung: Datei lesen", "Datei lesen")
   public readsATitleFromAModelsAnswer(answer: string, title: string): void {
-    Assert.areEqual(title, ConversationTitle.ofAnswer(answer));
+    Assert.areEqual(title, ChatTitle.ofAnswer(answer));
   }
 
   @TestMethod
   public cutsALongAnswerAndFindsNoTitleInAnEmptyOne(): void {
-    Assert.areEqual(`${"z".repeat(59)}…`, ConversationTitle.ofAnswer("z".repeat(80)));
-    Assert.isNull(ConversationTitle.ofAnswer(String.empty));
-    Assert.isNull(ConversationTitle.ofAnswer(" \n "));
-    Assert.isNull(ConversationTitle.ofAnswer("\"...\""));
+    Assert.areEqual(`${"z".repeat(59)}…`, ChatTitle.ofAnswer("z".repeat(80)));
+    Assert.isNull(ChatTitle.ofAnswer(String.empty));
+    Assert.isNull(ChatTitle.ofAnswer(" \n "));
+    Assert.isNull(ChatTitle.ofAnswer("\"...\""));
   }
 
   @TestMethod

@@ -232,7 +232,7 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       <div class="pages">
         @for (card of pageCards(); track card.pageId) {
-          <nol-teamrun-page-card [chatId]="message().conversationId" [pageId]="card.pageId" [page]="card.page" />
+          <nol-teamrun-page-card [chatId]="message().chatId" [pageId]="card.pageId" [page]="card.page" />
         }
       </div>
     }

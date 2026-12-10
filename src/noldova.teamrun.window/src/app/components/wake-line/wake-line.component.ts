@@ -9,7 +9,7 @@
 import { Component, computed, effect, inject, input, type InputSignal, type Signal, untracked } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type Conversation, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type Chat, DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
@@ -50,15 +50,15 @@ export class WakeLineComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
   protected readonly references: Signal<ILinkReferenceSource | null> =
-    GitHubReferenceSource.readerOf(this.context, () => this.store.folderOf(this.message().conversationId));
+    GitHubReferenceSource.readerOf(this.context, () => this.store.folderOf(this.message().chatId));
   protected readonly commandTask: string = ProtocolResources.wakeCommandTask;
-  protected readonly chat: Signal<Conversation | null> = computed(() => {
+  protected readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.received().chatId;
     return Object.isNull(chatId) ? null : this.store.conversation(chatId);
   });
   protected readonly controls: Signal<MessageControlState> = computed(() => {
     const message = this.message();
-    return this.state() ?? this.store.messageControlsOf(message.conversationId, message.id) ?? this.fallback;
+    return this.state() ?? this.store.messageControlsOf(message.chatId, message.id) ?? this.fallback;
   });
   protected readonly endText: Signal<string | null> = computed(() => {
     const { end, task } = this.received();
@@ -111,7 +111,7 @@ export class WakeLineComponent {
       const controls = this.controls();
       controls.hasChanges;
       if (Object.isNull(this.state()))
-        untracked(() => this.store.rememberMessageControls(message.id, controls, message.conversationId));
+        untracked(() => this.store.rememberMessageControls(message.id, controls, message.chatId));
     });
   }
 
@@ -119,7 +119,7 @@ export class WakeLineComponent {
     this.controls().wakeChoice.set(!this.isOpen());
   }
 
-  protected open(chat: Conversation): void {
+  protected open(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat);
   }
 
@@ -133,7 +133,7 @@ export class WakeLineComponent {
 
   protected openFile(target: string): void {
     const message = this.message();
-    this.links.openFile(target, message, this.store.folderOf(message.conversationId));
+    this.links.openFile(target, message, this.store.folderOf(message.chatId));
   }
 
   protected headingOf(reply: WakeReply): string {

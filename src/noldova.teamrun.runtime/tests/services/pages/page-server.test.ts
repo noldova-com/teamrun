@@ -25,7 +25,8 @@ import { RefusingServer } from "../../fixtures/refusing-server.fixture.js";
 @TestClass
 export class PageServerTests {
   private static readonly add: string = "teamrun_canvas_add_artboard";
-  private static readonly frame: RegExp = /<figure class="artboard" style="([^"]*)"><figcaption>([^<]*)<\/figcaption><iframe title="[^"]*" src="([^"]*)"/gu;
+  private static readonly frame: RegExp = new RegExp("<figure class=\"artboard\" id=\"[^\"]+\" style=\"([^\"]*)\"><figcaption>([^<]*)</figcaption>"
+    + "<iframe title=\"[^\"]*\" src=\"([^\"]*)\"", "gu");
   private static readonly stagePolicy: string = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; style-src 'unsafe-inline'";
   private static readonly policy: string = "sandbox allow-scripts allow-modals allow-popups-to-escape-sandbox; default-src 'none'; base-uri 'none'; "
     + "form-action 'none'; frame-src 'none'; connect-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; "
@@ -238,6 +239,9 @@ export class PageServerTests {
       Assert.isTrue(stage.body.includes("<main class=\"stage\" style=\"width: 696px; height: 520px\">"));
       Assert.areEqual(["left: 48px; top: 88px; width: 300px|A &quot;first&quot;", "left: 448px; top: 48px; width: 200px|B"].join(","),
         frames.map(t => t.slice(1, 3).join("|")).join(","));
+      const placed = view.frames
+        .map(t => `${t.title}@${String(t.x)},${String(t.y)} ${String(t.width)}x${String(t.height)} ${String(stage.body.includes(`id="${t.anchor}"`))}`);
+      Assert.areEqual("696x520|A \"first\"@48,88 300x224 true|B@448,48 200x424 true", [`${String(view.width)}x${String(view.height)}`, ...placed].join("|"));
       Assert.areEqual(2, [...stage.body.matchAll(/sandbox="allow-scripts allow-modals allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"/gu)].length);
       Assert.areEqual("<p>a</p>,<p>b</p>", artboards.map(t => t.body).join(","));
       Assert.isTrue(sources.every(t => new URL(t).origin === new URL(view.address).origin && /\/pages\/[0-9a-f-]+\?k=[^&]+&v=1$/u.test(t)));

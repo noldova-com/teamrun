@@ -110,7 +110,7 @@ export class PagesResources {
   public static readonly stageStyle: string = ":root { color-scheme: light dark; } "
     + "body { margin: 0; background: #f3f3f3; color: #3b3b3b; font: 12px system-ui, sans-serif; } "
     + ".stage { position: relative; } "
-    + ".artboard { position: absolute; margin: 0; } "
+    + ".artboard { position: absolute; margin: 0; scroll-margin: 48px; } "
     + ".artboard figcaption { height: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 24px; } "
     + ".artboard iframe { display: block; border: 0; background: Canvas; box-shadow: 0 0 0 1px rgb(0 0 0 / 12%); } "
     + ".empty { padding: 48px; } "
@@ -303,8 +303,12 @@ export class PagesResources {
       + `<body><p class="empty">${PagesResources.emptyCanvas}</p></body></html>`;
   }
 
-  public static formatStageArtboard(title: string, left: number, top: number, width: number, height: number, address: string): string {
-    return `<figure class="artboard" style="left: ${String(left)}px; top: ${String(top)}px; width: ${String(width)}px">`
+  public static formatArtboardAnchor(artboardId: string): string {
+    return `artboard-${artboardId}`;
+  }
+
+  public static formatStageArtboard(anchor: string, title: string, left: number, top: number, width: number, height: number, address: string): string {
+    return `<figure class="artboard" id="${anchor}" style="left: ${String(left)}px; top: ${String(top)}px; width: ${String(width)}px">`
       + `<figcaption>${title}</figcaption><iframe title="${title}" src="${address}" width="${String(width)}" height="${String(height)}" `
       + `sandbox="${PagesResources.artboardSandbox}" referrerpolicy="no-referrer"></iframe></figure>`;
   }

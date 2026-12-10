@@ -27,10 +27,6 @@ export class WrittenImageReadParams {
     this.path = path;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): WrittenImageReadParams {
     const reader = JsonReader.fromValue(value, path);
     return new WrittenImageReadParams(reader.readNonBlankString(Resources.chatIdField), reader.readNonBlankString(Resources.messageIdField),

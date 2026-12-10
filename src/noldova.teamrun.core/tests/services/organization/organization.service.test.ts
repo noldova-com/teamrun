@@ -11,7 +11,7 @@ import { ChangeOperation } from "@noldova/context.data";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, OrganizationService } from "@noldova/teamrun.core";
 import {
-  ConversationCreateParams, type Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, ErrorCode, Harness,
+  ChatCreateParams, type Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, ErrorCode, Harness,
   NodeTypeCreateParams, NodeTypeIdParams, NodeTypeUpdateParams, type Organization, OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationLayoutSaveParams, OrganizationMoveParams, OrganizationNodeKind, OrganizationParent,
   OrganizationUpdateParams, Resources, type Teammate, TeammateCreateParams, TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
@@ -460,8 +460,8 @@ export class OrganizationServiceTests {
     const art = await host.organization.createAsync(new DepartmentCreateParams(studio.id, "Art", studioType, OrganizationParent.person, ada.id));
     await host.organization.saveLayoutAsync(new OrganizationLayoutSaveParams(studio.id, { collapsed: [art.id] }));
     await host.organization.saveLayoutAsync(new OrganizationLayoutSaveParams(OrganizationServiceTests.mine, { collapsed: [] }));
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "Organization · Ada", ada.id), undefined, new OrganizationChat(studio.id, ada.id));
-    const kept = await host.conversations.createAsync(new ConversationCreateParams(null, "Organization · Ada", ada.id), undefined,
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "Organization · Ada", ada.id), undefined, new OrganizationChat(studio.id, ada.id));
+    const kept = await host.chats.createAsync(new ChatCreateParams(null, "Organization · Ada", ada.id), undefined,
       new OrganizationChat(OrganizationServiceTests.mine, ada.id));
 
     await host.organization.deleteOrganizationAsync(new OrganizationIdParams(studio.id));
@@ -472,9 +472,9 @@ export class OrganizationServiceTests {
     Assert.areEqual("Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.TeammatePlacement));
     Assert.areEqual("Insert,Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Preference));
     Assert.areEqual("Insert,Insert,Update", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Chat));
-    Assert.isNull((await host.conversations.findAsync(chat.id))?.organizationChat);
-    Assert.areEqual("Organization · Ada", (await host.conversations.findAsync(chat.id))?.title);
-    Assert.areEqual(OrganizationServiceTests.mine, (await host.conversations.findAsync(kept.id))?.organizationChat?.organizationId);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.organizationChat);
+    Assert.areEqual("Organization · Ada", (await host.chats.findAsync(chat.id))?.title);
+    Assert.areEqual(OrganizationServiceTests.mine, (await host.chats.findAsync(kept.id))?.organizationChat?.organizationId);
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.readLayoutAsync(new OrganizationIdParams(studio.id)));
     await OrganizationServiceTests.failsAsync(ErrorCode.NotFound, () => host.organization.saveLayoutAsync(new OrganizationLayoutSaveParams(studio.id, {})));
   }
@@ -486,7 +486,7 @@ export class OrganizationServiceTests {
     const design = await OrganizationServiceTests.createAsync(host, "Design");
     await host.organization.setMemberAsync(new DepartmentMemberSetParams(OrganizationServiceTests.mine, ada.id, design.id));
     await host.organization.saveLayoutAsync(new OrganizationLayoutSaveParams(OrganizationServiceTests.mine, { collapsed: [design.id] }));
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "Organization · Ada", ada.id), undefined,
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "Organization · Ada", ada.id), undefined,
       new OrganizationChat(OrganizationServiceTests.mine, ada.id));
 
     await host.organization.deleteOrganizationAsync(new OrganizationIdParams(OrganizationServiceTests.mine));
@@ -499,7 +499,7 @@ export class OrganizationServiceTests {
     Assert.areEqual("0|0|Studio:0", [left, atStart, (await organizations.listAsync()).map(t => `${t.name}:${t.order}`).join(",")].join("|"));
     Assert.areEqual(studio.id, (await organizations.findAsync(studio.id))?.id);
     Assert.areEqual("Ada", (await host.teammates.listAsync()).map(t => t.name).join(","));
-    Assert.isNull((await host.conversations.findAsync(chat.id))?.organizationChat);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.organizationChat);
     Assert.areEqual("Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Department));
     Assert.areEqual("Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.TeammatePlacement));
     Assert.areEqual("Delete", await OrganizationServiceTests.feedAsync(host, ChangeEntity.Preference));

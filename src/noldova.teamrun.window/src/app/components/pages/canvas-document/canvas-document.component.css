@@ -15,6 +15,43 @@
   background: var(--nol-panel);
 }
 
+.nol-teamrun-canvas-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.125rem;
+  box-sizing: border-box;
+  height: 2.5rem;
+  padding: 0 0.375rem;
+}
+
+.nol-teamrun-canvas-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 1.875rem;
+  margin: 0 0.375rem;
+  padding: 0 0.625rem;
+  border-radius: var(--nol-radius-small);
+  background: var(--nol-window);
+}
+
+.nol-teamrun-canvas-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nol-teamrun-canvas-zoom {
+  min-width: 3.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .nol-teamrun-canvas-area {
   position: relative;
   flex: 1 1 auto;

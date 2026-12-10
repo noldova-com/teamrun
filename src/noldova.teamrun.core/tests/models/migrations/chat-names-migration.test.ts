@@ -11,7 +11,7 @@ import { MigrationBuilder, type SqlConnection, SqlQuery } from "@noldova/context
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatNamesMigration, ConversationsService, MigrationCatalog, ReadingPositionsService, Resources } from "@noldova/teamrun.core";
+import { ChatNamesMigration, ChatsService, MigrationCatalog, ReadingPositionsService, Resources } from "@noldova/teamrun.core";
 import {
   Chat,
   ChatMember,
@@ -145,7 +145,7 @@ export class ChatNamesMigrationTests {
     Assert.areEqual(JSON.stringify(member.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM chatTeammates"), ChatMember));
     Assert.areEqual(JSON.stringify(draft.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM drafts"), Draft));
     Assert.areEqual(JSON.stringify(position.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM readingPositions"), ChatPosition));
-    Assert.areEqual("Plans", (await new ConversationsService(current).findAsync(chat.id))?.title);
+    Assert.areEqual("Plans", (await new ChatsService(current).findAsync(chat.id))?.title);
     Assert.areEqual(JSON.stringify([position.toJson()]), JSON.stringify((await new ReadingPositionsService(current).listAsync()).map(t => t.toJson())));
     const changes = await current.database.changeFeed.readAfterAsync(0);
     Assert.areEqual("Chat,ChatMember,Message,Approval", changes.map(t => t.entity).join(","));

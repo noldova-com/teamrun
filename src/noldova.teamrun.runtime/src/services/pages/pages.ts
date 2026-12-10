@@ -54,7 +54,8 @@ export class Pages {
       return (await this.store.readAsync(page.chatId, id, version)).html;
     }, async (id, version) => {
       const canvas = await this.store.findCanvasAsync(id);
-      return CanvasStage.htmlOf(await this.canvases.readAsync(canvas.chatId, id, version), (pageId, pageVersion) => this.server.addressOf(pageId, pageVersion));
+      const stage = CanvasStage.of(await this.canvases.readAsync(canvas.chatId, id, version));
+      return stage.htmlOf((pageId, pageVersion) => this.server.addressOf(pageId, pageVersion));
     }, error => this.log.write(PagesResources.formatServerFailed(PagesResources.formatFailureKind(error))), server);
   }
 
@@ -73,7 +74,7 @@ export class Pages {
       this.channels.set(event, context.declareEvent(PagesResources.formatQualifiedName(context.moduleId, event)));
     for (const method of Object.values(PageMethodName))
       context.registerMethod(PagesResources.formatQualifiedName(context.moduleId, method),
-        new PageMethod(method, this.store, this.server, () => this.origins, t => this.publish(PageEventName.PageUpdated, t)));
+        new PageMethod(method, this.store, this.canvases, this.server, () => this.origins, t => this.publish(PageEventName.PageUpdated, t)));
     try {
       await this.server.listenAsync();
     }

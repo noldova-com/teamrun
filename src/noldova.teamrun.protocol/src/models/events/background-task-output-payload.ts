@@ -26,10 +26,6 @@ export class BackgroundTaskOutputPayload {
     this.text = text;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): BackgroundTaskOutputPayload {
     const reader = JsonReader.fromValue(value, path);
     return new BackgroundTaskOutputPayload(reader.readNonBlankString(Resources.chatIdField), reader.readNonBlankString(Resources.taskIdField),

@@ -36,6 +36,9 @@ export class CanvasResources {
   public static readonly notesField: string = "notes";
   public static readonly marksField: string = "marks";
   public static readonly guidesField: string = "guides";
+  public static readonly framesField: string = "frames";
+  public static readonly artboardIdField: string = "artboardId";
+  public static readonly anchorField: string = "anchor";
   public static readonly duplicateId: string = "Every page, artboard, note and mark in a canvas needs its own id.";
   public static readonly unknownCanvasPage: string = "Every artboard, note, mark and guide must be on one of the canvas's pages.";
   public static readonly noPages: string = "A canvas needs at least one page.";

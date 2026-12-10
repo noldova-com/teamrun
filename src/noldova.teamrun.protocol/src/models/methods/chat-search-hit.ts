@@ -38,10 +38,6 @@ export class ChatSearchHit {
     this.sequence = sequence;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatSearchHit {
     const reader = JsonReader.fromValue(value, path);
     return new ChatSearchHit(

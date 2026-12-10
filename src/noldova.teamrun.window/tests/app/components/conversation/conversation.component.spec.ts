@@ -13,9 +13,9 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Approval,
   ChatFolderAttachParams,
-  Conversation,
-  ConversationListParams,
-  ConversationMoveParams,
+  Chat,
+  ChatListParams,
+  ChatMoveParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -59,7 +59,7 @@ describe("ConversationComponent", () => {
   const answer = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
     [SampleData.detail(0, DetailKind.Text, "Use `npm test`:\n\n```ts\nconst done = true;\n```\n\nThat is **all**.")], SampleData.provenance, SampleData.timestamp,
     SampleData.timestamp, SampleData.timestamp);
-  const second = new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
+  const second = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
   const elsewhere = new Message("n0", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "From the *second* tab")], null,
     SampleData.timestamp, null, SampleData.timestamp);
   let context: FakeWindowPartContext;
@@ -77,7 +77,7 @@ describe("ConversationComponent", () => {
     shown = signal(false);
     context = SampleData.createContext()
       .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
-      .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).conversationId === "c2" ? [elsewhere] : [SampleData.userMessage, answer], false, false)
+      .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "c2" ? [elsewhere] : [SampleData.userMessage, answer], false, false)
         .toJson())
       .answer(MethodName.ChatRename, () => (store().conversation("c1") ?? SampleData.conversation).withTitle("Renamed", SampleData.timestamp).toJson());
     TestBed.configureTestingModule({
@@ -247,7 +247,7 @@ describe("ConversationComponent", () => {
     });
 
     it("stops it once on Escape from the page after a click in its history while an opened project sets its chat aside", async () => {
-      context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()] : [])
+      context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()] : [])
         .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
       await Wait.until(() => expect(store().selectedConversationId()).toBe("c1"));
       await store().openProject(SampleData.otherProject.rootPath);
@@ -448,7 +448,7 @@ describe("ConversationComponent", () => {
   });
 
   it("follows its chat's attached folder in the tab's breadcrumb, once one is attached, replaced or detached", async () => {
-    const own = new Conversation("c1", null, SampleData.conversation.title, SampleData.timestamp, SampleData.timestamp);
+    const own = new Chat("c1", null, SampleData.conversation.title, SampleData.timestamp, SampleData.timestamp);
     context.answer(MethodName.ChatFolderAttach, t => own.withAttachedFolder(ChatFolderAttachParams.fromJson(t).folder, SampleData.timestamp).toJson())
       .answer(MethodName.ChatFolderDetach, () => own.toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -469,12 +469,12 @@ describe("ConversationComponent", () => {
   });
 
   it("follows its chat's project in the tab's breadcrumb, once the chat moves into another project, and from Chats into one", async () => {
-    const loose = new Conversation("c1", null, SampleData.conversation.title, SampleData.timestamp, SampleData.timestamp);
+    const loose = new Chat("c1", null, SampleData.conversation.title, SampleData.timestamp, SampleData.timestamp);
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
       .answer(MethodName.ChatFolderAttach, t => loose.withAttachedFolder(ChatFolderAttachParams.fromJson(t).folder, SampleData.timestamp).toJson())
       .answer(MethodName.ChatMove, t => {
-        const params = ConversationMoveParams.fromJson(t);
-        return new Conversation(params.chatId, params.projectId, SampleData.conversation.title, SampleData.timestamp, SampleData.timestamp).toJson();
+        const params = ChatMoveParams.fromJson(t);
+        return new Chat(params.chatId, params.projectId, SampleData.conversation.title, SampleData.timestamp, SampleData.timestamp).toJson();
       });
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await settle();
@@ -495,11 +495,11 @@ describe("ConversationComponent", () => {
   });
 
   it("writes the breadcrumb of a tab opened before the store lists its chat's project, once the project comes", async () => {
-    const moved = new Conversation("c2", SampleData.otherProject.id, second.title, SampleData.timestamp, SampleData.timestamp);
+    const moved = new Chat("c2", SampleData.otherProject.id, second.title, SampleData.timestamp, SampleData.timestamp);
     await Wait.until(() => expect(store().loaded()).toBe(true));
     context.answer(MethodName.ChatMove, () => moved.toJson())
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson())
-      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.otherProject.id ? [moved.toJson()] : []);
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.otherProject.id ? [moved.toJson()] : []);
     await store().moveConversation("c2", SampleData.otherProject.id);
     await settle();
     const other = TestBed.createComponent(ConversationComponent);
@@ -550,7 +550,7 @@ describe("ConversationComponent", () => {
   });
 
   it("keeps a project opened while its chat shows as the selection when focus or a click lands back in the chat, until the chat is shown anew", async () => {
-    context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()] : [])
+    context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()] : [])
       .answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson());
     shown.set(true);
     await Wait.until(() => expect(store().selectedConversationId()).toBe("c1"));

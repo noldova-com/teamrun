@@ -11,10 +11,10 @@ import { join } from "node:path";
 import type { Writable } from "node:stream";
 
 import { type DataDirectory, ModuleDatabase, OwnershipLock } from "@noldova/desktop.runtime";
-import { AttachmentStore, ConversationsService, DatabaseContext, DraftsService, FolderCheckTimings, FolderProbe, MessagesService, NodeTimer, ProjectsService }
+import { AttachmentStore, ChatsService, DatabaseContext, DraftsService, FolderCheckTimings, FolderProbe, MessagesService, NodeTimer, ProjectsService }
   from "@noldova/teamrun.core";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
-import { ConversationCreateParams, ConversationListParams, type MessageAttachment, MessageListParams, type Project, ProjectIdParams, ProjectOpenParams }
+import { ChatCreateParams, ChatListParams, type MessageAttachment, MessageListParams, type Project, ProjectIdParams, ProjectOpenParams }
   from "@noldova/teamrun.protocol";
 
 import { RuntimePartException } from "../../exceptions/runtime-part.exception.js";
@@ -54,23 +54,23 @@ export class StressChatSeeder {
   private async writeAsync(context: DatabaseContext, folder: string, pairs: number): Promise<Project> {
     const attachments = new AttachmentStore(folder);
     const drafts = new DraftsService(context, attachments, this.output);
-    const conversations = new ConversationsService(context, drafts);
-    const projects = new ProjectsService(context, conversations, drafts, null, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), this.output);
+    const chats = new ChatsService(context, drafts);
+    const projects = new ProjectsService(context, chats, drafts, null, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), this.output);
     const messages = new MessagesService(context);
     const root = join(folder, StressChatResources.projectFolderName);
     const replaced = (await projects.listProjectsAsync()).filter(t => t.rootPath === root);
     const earlier: MessageAttachment[] = [];
     for (const old of replaced)
-      for (const conversation of await conversations.listAsync(new ConversationListParams(old.id)))
-        for (const message of await messages.listAsync(new MessageListParams(conversation.id, null)))
+      for (const chat of await chats.listAsync(new ChatListParams(old.id)))
+        for (const message of await messages.listAsync(new MessageListParams(chat.id, null)))
           earlier.push(...message.attachments);
     const saved = attachments.save(new StressChatProject(root).write());
     const project = await context.database.connection.runInTransactionAsync(async transaction => {
       for (const old of replaced)
         await projects.forgetAsync(new ProjectIdParams(old.id), transaction);
       const opened = await projects.openAsync(new ProjectOpenParams(root), transaction);
-      const conversation = await conversations.createAsync(new ConversationCreateParams(opened.id, StressChatResources.formatTitle(pairs)), transaction);
-      for (const message of new StressChatComposer(conversation.id, root, saved).compose(pairs, new Date()))
+      const chat = await chats.createAsync(new ChatCreateParams(opened.id, StressChatResources.formatTitle(pairs)), transaction);
+      for (const message of new StressChatComposer(chat.id, root, saved).compose(pairs, new Date()))
         await messages.insertAsync(message, transaction);
       return opened;
     });
