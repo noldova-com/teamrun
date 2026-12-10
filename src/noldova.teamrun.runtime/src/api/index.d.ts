@@ -48,12 +48,12 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
-  ConversationEngine,
+  ChatEngine,
   EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
-  IConversationsService,
+  IChatsService,
   IEventListener,
   ILastingWorkSource,
   ILog,
@@ -68,6 +68,7 @@ import type {
   IRememberedAppGrants,
   ISenderSends,
   ISenderTokens,
+  ISharedMcpAccountConsent,
   ISharedMcpAccounts,
   ISharedMcpSecrets,
   ISharedMcpSignIn,
@@ -88,7 +89,7 @@ import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
 import type {
   AttachmentInput,
-  Conversation,
+  Chat,
   Event,
   IMcpTransport,
   McpToolCallParams,
@@ -171,6 +172,24 @@ export interface IComputerUseAppDescription {
 }
 
 /**
+ * The GitHub module's answer while signed in.
+ */
+export interface IGitHubGrant {
+  /** The token the GitHub module's sign-in holds; never logged, kept or shown. */
+  readonly token: string;
+  /** The signed-in account's login. */
+  readonly login: string;
+}
+
+/**
+ * The GitHub module's answer when it can't give a token.
+ */
+export interface IGitHubRefusal {
+  /** Why, in words the person can act on. */
+  readonly reason: string;
+}
+
+/**
  * The GitHub module's access service, `git-github.access`, as TeamRun calls it: the signed-in token with its login, or why there is none.
  */
 export interface IGitHubAccess {
@@ -178,7 +197,47 @@ export interface IGitHubAccess {
    * Answers the token the GitHub module's sign-in holds, with the account's login, or the reason it can't.
    * @param signal Withdraws the call.
    */
-  accessAsync(signal: AbortSignal): Promise<{ readonly token: string; readonly login: string } | { readonly reason: string }>;
+  accessAsync(signal: AbortSignal): Promise<IGitHubGrant | IGitHubRefusal>;
+  /**
+   * Answers the token of the account that reaches a repository, when the person keeps several; absent from a GitHub module older than that.
+   * @param repository The repository's host and path, and the folder of its checkout.
+   * @param signal Withdraws the call.
+   */
+  accessForAsync?(repository: GitHubRepositoryQuery, signal: AbortSignal): Promise<IGitHubGrant | IGitHubRefusal>;
+}
+
+/**
+ * A remote's address as the Git module reads it.
+ */
+export interface IGitRemoteAddress {
+  /** The address's host, such as `github.com`, or `null` when it has none, as a local folder's. */
+  readonly host: string | null;
+  /** The repository's path on the host, such as `noldova-com/teamrun`, or `null` when it has none. */
+  readonly path: string | null;
+}
+
+/**
+ * The Git module's reads, `git.repositories`, as TeamRun calls them; the Git module's `GitRepositories` answers it.
+ */
+export interface IGitRepositories {
+  /**
+   * Reads one remote of the repository that holds a folder.
+   * @param folder The folder.
+   * @param name The remote's name, such as `origin`.
+   * @param signal Withdraws the call.
+   * @returns The remote's host and path, each `null` when its address has none, or `null` when the repository has no remote of that name.
+   */
+  readRemoteAsync(folder: string, name: string, signal: AbortSignal): Promise<IGitRemoteAddress | null>;
+}
+
+/**
+ * The repository a GitHub account is asked for: its host and path, and the folder of its checkout, whose remote names the account Git already uses there.
+ */
+export declare class GitHubRepositoryQuery {
+  public readonly host: string;
+  public readonly path: string;
+  public readonly folder: string;
+  public constructor(host: string, path: string, folder: string);
 }
 
 /**
@@ -301,13 +360,13 @@ export interface IChatPages {
 /**
  * Finds a chat by its id.
  */
-export interface IConversationLookup {
+export interface IChatLookup {
   /**
    * Finds a chat.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @returns The chat, or `null` when there is none.
    */
-  findAsync(conversationId: string): Promise<Conversation | null>;
+  findAsync(chatId: string): Promise<Chat | null>;
 }
 
 /**
@@ -421,17 +480,17 @@ export interface IReplyRuns {
 export interface IShownChats {
   /**
    * Checks whether a window shows a chat.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @returns Whether a window shows it.
    */
-  isShown(conversationId: string): boolean;
+  isShown(chatId: string): boolean;
 
   /**
    * Listens for a chat that a window starts showing.
    * @param listener Called with the chat's id.
    * @returns Stops the listening.
    */
-  onShown(listener: (conversationId: string) => void): () => void;
+  onShown(listener: (chatId: string) => void): () => void;
 }
 
 /**
@@ -1099,7 +1158,7 @@ export declare class Resources {
   /** A method payload's field that a tool argument fills. */
   public static readonly projectIdField: string;
   /** A method payload's field that a tool argument fills. */
-  public static readonly conversationIdField: string;
+  public static readonly chatIdField: string;
   /** A move's or delete's payload field with the files counted in the chat's own folder when the tool checked or asked. */
   public static readonly expectedFilesField: string;
   /** A method payload's field that a tool argument fills. */
@@ -1477,8 +1536,29 @@ export declare class Resources {
    */
   public static formatSharedMcpAccountInactive(account: string): string;
 
+  /**
+   * @param kind The failure's kind, such as `TypeError`.
+   * @returns The log line for a working folder whose origin can't be read.
+   */
+  public static formatSharedMcpRemoteUnreadable(kind: string): string;
+
+  /**
+   * @param host The origin's host, such as `github.com`.
+   * @param path The origin's path, such as `octo/site`.
+   * @returns The repository as the account question names it, such as `github.com/octo/site`.
+   */
+  public static formatGitHubOrigin(host: string, path: string): string;
+
   /** The GitHub module's access service, `git-github.access`, which `SharedMcpAccounts` finds as an optional dependency's service. */
   public static readonly gitHubAccessService: string;
+
+  /** The Git module's reads, `git.repositories`, which `SharedMcpAccounts` finds as an optional dependency's service. */
+  public static readonly gitRepositoriesService: string;
+
+  /** The remote whose host and path name a working folder's repository. */
+  public static readonly originRemote: string;
+  /** The host whose origins the GitHub module is asked for an account by repository; any other host keeps the first account. */
+  public static readonly gitHubHost: string;
 
   /**
    * Wraps a background command in the quotes `cmd.exe /s /c` takes away, so the command's own quotes and operators reach
@@ -1507,19 +1587,19 @@ export declare class Resources {
 
   /**
    * The log line for a deleted chat whose terminals could not be closed.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line.
    */
-  public static formatChatTerminalsNotClosed(conversationId: string, kind: string): string;
+  public static formatChatTerminalsNotClosed(chatId: string, kind: string): string;
 
   /**
    * The log line for a deleted chat whose pages could not be removed.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line.
    */
-  public static formatChatPagesNotRemoved(conversationId: string, kind: string): string;
+  public static formatChatPagesNotRemoved(chatId: string, kind: string): string;
 
   /**
    * The title of a failed reply's notice.
@@ -1567,11 +1647,11 @@ export declare class Resources {
   /**
    * Composes a panel tool's answer: the panel, or the chat it opened or closed.
    * @param panel The panel's name.
-   * @param conversationId The chat's id for a chat, else null.
+   * @param chatId The chat's id for a chat, else null.
    * @param open Whether the panel was opened.
    * @returns The answer.
    */
-  public static formatPanelAnswer(panel: string, conversationId: string | null, open: boolean): string;
+  public static formatPanelAnswer(panel: string, chatId: string | null, open: boolean): string;
 
   /**
    * The answer of a Browser call that found the chat's page closed when TeamRun couldn't open it: the Browser's failure, then why, so the
@@ -2157,13 +2237,13 @@ export declare class ChangeSubjects {
   /**
    * Initializes the reader.
    * @param projects The projects.
-   * @param conversations The chats.
+   * @param chats The chats.
    * @param teammates The teammates.
    * @param providers The providers.
    * @param organization The organizations, which tell whether the caller is placed in a new chat's or an organization change's organization,
    * and what an organization change shows the person.
    */
-  public constructor(projects: IProjectsService, conversations: IConversationsService, teammates: ITeammatesService, providers: IProvidersService,
+  public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,
     organization: IOrganizationService);
 
   /**
@@ -2212,11 +2292,11 @@ export declare class ChangeSubjects {
 
   /**
    * Counts the files in a chat's own folder, without holding up Core's other requests.
-   * @param conversationId The chat.
+   * @param chatId The chat.
    * @returns How many files it holds.
    * @throws {ToolFailureException} `Refused` when the folder can't be read, so the change does nothing.
    */
-  public countFilesOfAsync(conversationId: string): Promise<number>;
+  public countFilesOfAsync(chatId: string): Promise<number>;
 }
 
 /**
@@ -2258,13 +2338,13 @@ export declare class MethodTool implements IToolHandler {
    * @param change The change.
    * @param handler The method's handler.
    * @param subjects What reads the change's subject.
-   * @param conversations The chats, which give the caller's project.
+   * @param chats The chats, which give the caller's project.
    * @param placer The handler of `MethodName.TeammatePlace`, which places the calling teammate at the top of the organization the change creates;
    * `null` by default, for a change that creates none.
    * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
    * names by `teammate_id`; `null` by default, for a change that names its chat by `chat_id` only.
    */
-  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, conversations: IConversationsService,
+  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, chats: IChatsService,
     placer?: IMethodHandler | null, opener?: IMethodHandler | null);
 
   /**
@@ -2402,10 +2482,10 @@ export declare class SessionResetTool implements IToolHandler {
    * @param moduleId The module's id.
    * @param handler The handler of `MethodName.ChatSessionReset`.
    * @param senders The source of the calling turn's token.
-   * @param conversations The chats, to name the chat in the ask.
+   * @param chats The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
    */
-  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService);
 
   /**
    * Resets the session of `teammate_id`, or the caller's own without it; another teammate's only after the person allows it, in an ask that names the
@@ -2428,10 +2508,10 @@ export declare class ChatSettingsTool implements IToolHandler {
    * @param moduleId The module's id.
    * @param handler The handler of `MethodName.ChatSetMemberSettings`.
    * @param senders The source of the calling turn's token.
-   * @param conversations The chats, to name the chat in the ask.
+   * @param chats The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
    */
-  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService);
 
   /**
    * Sets the given `model`, `effort` and `speed` of `teammate_id`, or the caller's own without it, replacing what was set for it in the chat
@@ -2655,16 +2735,29 @@ export declare class SharedMcpOauth implements ISharedMcpSignIn {
  * listing and each turn so signing out of GitHub stops the next turn's token; the token is never logged or kept.
  */
 export declare class SharedMcpAccounts implements ISharedMcpAccounts {
-  /** @param find Finds the GitHub module's access service, or `null` while that module isn't on at the version TeamRun names. */
-  public constructor(find: () => IGitHubAccess | null);
+  /**
+   * @param find Finds the GitHub module's access service, or `null` while that module isn't on at the version TeamRun names.
+   * @param findRepositories Finds the Git module's `git.repositories`, or `null` while that module isn't on.
+   * @param log Takes the line for a working folder whose origin can't be read.
+   */
+  public constructor(find: () => IGitHubAccess | null, findRepositories: () => IGitRepositories | null, log: IModuleLog);
   /** Whether a published service is the GitHub module's access service. */
   public static isGitHubAccess(service: object): service is IGitHubAccess;
+  /** Whether a published service is the Git module's `git.repositories`. */
+  public static isGitRepositories(service: object): service is IGitRepositories;
   /**
+   * Asks for the account that reaches the working folder's `origin` when the folder has one on `github.com` with a path and the GitHub module answers per
+   * repository; else for the first account. A folder outside a repository leaves the first account quietly; an origin that can't be read for another
+   * reason is logged and leaves the first account. An account other than the first is used only when `consent` allows it, asked with the account's
+   * login and the origin as `formatGitHubOrigin` writes it, and the first account's answer, its token or its refusal, is given otherwise; that
+   * holds when the first account is refused too, so another account is never used without the chat's consent.
    * @param account The account the server signs in with.
+   * @param workingDirectory The turn's working directory, or `null`.
+   * @param consent The chat's consent to another account, or `null` where no one can be asked.
    * @returns The token, granted with no expiry; or refused with the GitHub module's reason, or `formatSharedMcpAccountInactive` while it isn't on.
-   * @throws The service's error, or a timeout after five seconds.
+   * @throws The service's error, or a timeout after five seconds for the module's answers; the person's answer has no time limit.
    */
-  public accessAsync(account: SharedMcpAccount): Promise<SharedMcpAccess>;
+  public accessAsync(account: SharedMcpAccount, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null): Promise<SharedMcpAccess>;
 }
 
 /**
@@ -2880,14 +2973,14 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * Opens a session, binding Terminal's tools to the chat's working folder, with no shared terminals and the chat as their owner, the Git modules'
    * tools to the same folder, and the Browser's tools to the chat's own page, in the chat's project's workspace, as the teammate.
    * @param scope The session's scope.
-   * @param conversationId The chat whose turn the session serves.
+   * @param chatId The chat whose turn the session serves.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null outside projects.
    * @param agentName The teammate's name.
    * @param record Takes each Browser call's record for its step in the reply.
    * @returns The session.
    */
-  public open(scope: string, conversationId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 
@@ -2963,9 +3056,9 @@ export declare class ChatPagesRemover implements IEventListener {
 export declare class TeamRunPagesHost implements IPagesHost {
   /**
    * Initializes the host.
-   * @param conversations The chats.
+   * @param chats The chats.
    */
-  public constructor(conversations: IConversationLookup);
+  public constructor(chats: IChatLookup);
 
   /** @inheritdoc */
   public chatOf(call: ToolCall): string;
@@ -3641,7 +3734,7 @@ export declare class ReplyFailureNotices implements IEventListener, Disposable {
 }
 
 /**
- * Reports to Noldova Desktop, one work item each, the work that runs apart from a running reply, as `ConversationEngine.readLastingWorkAsync`
+ * Reports to Noldova Desktop, one work item each, the work that runs apart from a running reply, as `ChatEngine.readLastingWorkAsync`
  * reads it, so a restart to update or a quit asks first. Desktop's Stop aborts each item's signal, which stops a task or sub-agent;
  * a wake's item has nothing of its own to stop, so the restart goes ahead and delivers the wake as lost.
  */

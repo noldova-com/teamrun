@@ -26,7 +26,7 @@ export class DetailEventPayload {
   public static fromJson(value: unknown, path?: string): DetailEventPayload {
     const reader = JsonReader.fromValue(value, path);
     const detail = reader.readObject(Resources.detailField);
-    return new DetailEventPayload(reader.readNonBlankString(Resources.messageIdField), MessageDetail.fromJson(detail.toJson(), detail.path));
+    return new DetailEventPayload(reader.readNonBlankString(Resources.messageIdField), MessageDetail.fromReader(detail));
   }
 
   public toJson(): JsonObject {

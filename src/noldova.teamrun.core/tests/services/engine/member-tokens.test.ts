@@ -16,8 +16,8 @@ export class MemberTokensTests {
   @TestMethod
   public async issuesOneTokenToTwoCallsForTheSameMemberThatRunAtOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
-    const tokens = new MemberTokens(host.conversations);
+    const chat = await host.createChatAsync();
+    const tokens = new MemberTokens(host.chats);
     const earlier = await tokens.issueAsync(chat.id, null);
 
     const [first, second] = await Promise.all([tokens.issueAsync(chat.id, "alice"), tokens.issueAsync(chat.id, "alice")]);
@@ -30,14 +30,14 @@ export class MemberTokensTests {
   @TestMethod
   public async findsTheMemberOfAHeldTokenAndNothingForAnUnknownOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
-    const tokens = new MemberTokens(host.conversations);
+    const chat = await host.createChatAsync();
+    const tokens = new MemberTokens(host.chats);
     const token = await tokens.issueAsync(chat.id, "alice");
 
     const member = await tokens.findAsync(token);
 
     Assert.isInstanceOf(member, MemberToken);
-    Assert.areEqual(JSON.stringify([chat.id, "alice", null]), JSON.stringify([member?.conversationId, member?.teammateId, member?.joinedAt]));
+    Assert.areEqual(JSON.stringify([chat.id, "alice", null]), JSON.stringify([member?.chatId, member?.teammateId, member?.joinedAt]));
     Assert.areEqual(token, await tokens.issueAsync(chat.id, "alice"));
     Assert.isNull(await tokens.findAsync("unknown"));
   }

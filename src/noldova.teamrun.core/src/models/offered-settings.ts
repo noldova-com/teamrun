@@ -13,12 +13,14 @@ import { Resources } from "../resources.js";
 import { SettingRefusal } from "./setting-refusal.js";
 
 export class OfferedSettings {
-  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings): string | null {
-    const refusal = OfferedSettings.settingRefusalOf(provider, list, ownModel, settings);
+  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings,
+    ownEffort: string | null = null, ownSpeed: string | null = null): string | null {
+    const refusal = OfferedSettings.settingRefusalOf(provider, list, ownModel, settings, ownEffort, ownSpeed);
     return Object.isNull(refusal) ? null : refusal.reason;
   }
 
-  public static settingRefusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings): SettingRefusal | null {
+  public static settingRefusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings,
+    ownEffort: string | null = null, ownSpeed: string | null = null): SettingRefusal | null {
     if (list.partial || list.models.length === 0)
       return null;
     const chosen = settings.model ?? ownModel;
@@ -26,10 +28,14 @@ export class OfferedSettings {
     if (Object.isUndefined(model))
       return Object.isNull(settings.model) ? null
         : new SettingRefusal(ProtocolResources.modelField, Resources.formatModelNotOffered(provider, settings.model, list.models.map(t => t.id)));
-    if (!Object.isNull(settings.effort) && !Object.isNull(model.effortLevels) && !model.effortLevels.includes(settings.effort))
-      return new SettingRefusal(ProtocolResources.effortField, Resources.formatEffortNotOffered(model.displayName, settings.effort, model.effortLevels));
-    if (!Object.isNull(settings.speed) && !model.speeds.some(t => t.id === settings.speed))
-      return new SettingRefusal(ProtocolResources.speedField, Resources.formatSpeedNotOffered(model.displayName, settings.speed, model.speeds.map(t => t.id)));
+    const effort = settings.effort ?? ownEffort;
+    const speed = settings.speed ?? ownSpeed;
+    if (!Object.isNull(effort) && !Object.isNull(model.effortLevels) && !model.effortLevels.includes(effort))
+      return new SettingRefusal(ProtocolResources.effortField,
+        Resources.formatEffortNotOffered(model.displayName, effort, model.effortLevels, Object.isNull(settings.effort)));
+    if (!Object.isNull(speed) && !model.speeds.some(t => t.id === speed))
+      return new SettingRefusal(ProtocolResources.speedField,
+        Resources.formatSpeedNotOffered(model.displayName, speed, model.speeds.map(t => t.id), Object.isNull(settings.speed)));
     return null;
   }
 }

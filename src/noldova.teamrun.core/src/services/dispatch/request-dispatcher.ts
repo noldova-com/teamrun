@@ -14,7 +14,7 @@ import {
   AttachmentInput,
   AttachmentReadParams,
   WrittenImageReadParams,
-  ConversationMemberParams,
+  ChatMemberParams,
   ChatDeleteParams,
   ChatFindParams,
   ChatWrittenFoldersParams,
@@ -73,14 +73,14 @@ import {
   CommandStartParams,
   SubAgentStopParams,
   SubAgentWaitParams,
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationMoveParams,
-  ConversationRenameParams,
-  ConversationResponderParams,
-  ConversationRewindParams,
-  ConversationSearchParams,
+  ChatCreateParams,
+  ChatIdParams,
+  ChatListParams,
+  ChatMoveParams,
+  ChatRenameParams,
+  ChatResponderParams,
+  ChatRewindParams,
+  ChatSearchParams,
   DataFolder,
   DraftDiscardParams,
   DraftSaveParams,
@@ -105,6 +105,7 @@ import {
   ProviderIdParams,
   ProviderProfileDiscoverParams,
   ProviderKindParams,
+  ProviderKindListParams,
   ProviderUpdateParams,
   ProviderEnabledParams,
   PlanUsageParams,
@@ -125,8 +126,8 @@ import {
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { IComputerUseGrantsService } from "../../interfaces/i-computer-use-grants.service.js";
-import type { IConversationEngine } from "../../interfaces/i-conversation-engine.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatEngine } from "../../interfaces/i-chat-engine.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
@@ -162,10 +163,10 @@ export class RequestDispatcher {
   private readonly kinds: IProviderKindsService;
   private readonly providers: IProvidersService;
   private readonly projects: IProjectsService;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly approvals: IApprovalsService;
-  private readonly engine: IConversationEngine;
+  private readonly engine: IChatEngine;
   private readonly teammates: ITeammatesService;
   private readonly drafts: IDraftsService | null;
   private readonly dataFolder: DataFolder | null;
@@ -184,10 +185,10 @@ export class RequestDispatcher {
     kinds: IProviderKindsService,
     providers: IProvidersService,
     projects: IProjectsService,
-    conversations: IConversationsService,
+    chats: IChatsService,
     messages: IMessagesService,
     approvals: IApprovalsService,
-    engine: IConversationEngine,
+    engine: IChatEngine,
     teammates: ITeammatesService,
     events: IEventSink | null = null,
     drafts: IDraftsService | null = null,
@@ -210,7 +211,7 @@ export class RequestDispatcher {
     this.kinds = kinds;
     this.providers = providers;
     this.projects = projects;
-    this.conversations = conversations;
+    this.chats = chats;
     this.messages = messages;
     this.approvals = approvals;
     this.engine = engine;
@@ -365,26 +366,26 @@ export class RequestDispatcher {
         return choice;
       }
       case MethodName.ChatListMembers:
-        return (await this.conversations.listMembersAsync(ConversationIdParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.chats.listMembersAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatAddMember:
-        return (await this.conversations.addMemberAsync(ConversationMemberParams.fromJson(payload))).toJson();
+        return (await this.chats.addMemberAsync(ChatMemberParams.fromJson(payload))).toJson();
       case MethodName.ChatRemoveMember: {
-        const params = ConversationMemberParams.fromJson(payload);
-        await this.conversations.removeMemberAsync(params);
-        this.tasks?.stopTeammate(params.teammateId, params.conversationId);
-        this.engine.forgetTeammate(params.teammateId, params.conversationId);
+        const params = ChatMemberParams.fromJson(payload);
+        await this.chats.removeMemberAsync(params);
+        this.tasks?.stopTeammate(params.teammateId, params.chatId);
+        this.engine.forgetTeammate(params.teammateId, params.chatId);
         return null;
       }
       case MethodName.ChatSetMemberMode:
-        return (await this.conversations.setMemberModeAsync(ChatMemberModeParams.fromJson(payload))).toJson();
+        return (await this.chats.setMemberModeAsync(ChatMemberModeParams.fromJson(payload))).toJson();
       case MethodName.ChatSetMemberSettings:
         return (await this.engine.setMemberSettingsAsync(ChatMemberSettingsParams.fromJson(payload))).toJson();
       case MethodName.ChatSetPlanFirst: {
         const params = ChatPlanFirstParams.fromJson(payload);
-        const conversation = await this.conversations.setPlanFirstAsync(params);
+        const chat = await this.chats.setPlanFirstAsync(params);
         if (params.planFirst)
           await this.engine.planFirstAsync(params.chatId);
-        return conversation.toJson();
+        return chat.toJson();
       }
       case MethodName.AttachmentPrepare:
         return this.engine.prepareAttachment(AttachmentInput.fromJson(payload)).toJson();
@@ -393,11 +394,11 @@ export class RequestDispatcher {
         return null;
       case MethodName.AttachmentRead: {
         const params = AttachmentReadParams.fromJson(payload);
-        return (await this.engine.readAttachmentAsync(params, await RequestDispatcher.require(this.drafts, method).readAsync(new ConversationIdParams(params.conversationId)))).toJson();
+        return (await this.engine.readAttachmentAsync(params, await RequestDispatcher.require(this.drafts, method).readAsync(new ChatIdParams(params.chatId)))).toJson();
       }
       case MethodName.AttachmentShare: {
         const params = AttachmentReadParams.fromJson(payload);
-        return (await this.engine.locateAttachmentAsync(params, await RequestDispatcher.require(this.drafts, method).readAsync(new ConversationIdParams(params.conversationId)))).toJson();
+        return (await this.engine.locateAttachmentAsync(params, await RequestDispatcher.require(this.drafts, method).readAsync(new ChatIdParams(params.chatId)))).toJson();
       }
       case MethodName.AttachmentExists:
         return await this.engine.hasAttachmentAsync(AttachmentReadParams.fromJson(payload));
@@ -410,7 +411,7 @@ export class RequestDispatcher {
       case MethodName.DraftSave:
         return (await RequestDispatcher.require(this.drafts, method).saveAsync(DraftSaveParams.fromJson(payload))).toJson();
       case MethodName.DraftRead:
-        return (await RequestDispatcher.require(this.drafts, method).readAsync(ConversationIdParams.fromJson(payload)))?.toJson() ?? null;
+        return (await RequestDispatcher.require(this.drafts, method).readAsync(ChatIdParams.fromJson(payload)))?.toJson() ?? null;
       case MethodName.DraftDiscard:
         await RequestDispatcher.require(this.drafts, method).discardAsync(DraftDiscardParams.fromJson(payload));
         return null;
@@ -420,9 +421,9 @@ export class RequestDispatcher {
         await RequestDispatcher.require(this.readingPositions, method).saveAsync(ReadingPositionSaveParams.fromJson(payload));
         return null;
       case MethodName.RunOutputList:
-        return (await this.conversations.listRunOutputsAsync(ConversationIdParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.chats.listRunOutputsAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.RunOutputSave:
-        await this.conversations.saveRunOutputAsync(RunOutput.fromJson(payload));
+        await this.chats.saveRunOutputAsync(RunOutput.fromJson(payload));
         return null;
       case MethodName.DataFolderRead:
         return RequestDispatcher.require(this.dataFolder, method).toJson();
@@ -431,7 +432,7 @@ export class RequestDispatcher {
       case MethodName.FirstLaunchFinish:
         return (await this.providers.finishFirstLaunchAsync()).toJson();
       case MethodName.ProviderKindList:
-        return (await this.kinds.listAsync()).map(t => t.toJson());
+        return (await this.kinds.listAsync(ProviderKindListParams.fromJson(payload).refresh)).map(t => t.toJson());
       case MethodName.ProviderListModels:
         return [...await this.kinds.listModelsAsync(ProviderListModelsParams.fromJson(payload))];
       case MethodName.ProviderModelCatalog:
@@ -490,70 +491,70 @@ export class RequestDispatcher {
         return layout;
       }
       case MethodName.ChatList:
-        return (await this.conversations.listAsync(ConversationListParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.chats.listAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatListEmpty:
-        return (await this.conversations.listEmptyAsync(ConversationListParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.chats.listEmptyAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatCreate:
-        return (await this.engine.createChatAsync(ConversationCreateParams.fromJson(payload))).toJson();
+        return (await this.engine.createChatAsync(ChatCreateParams.fromJson(payload))).toJson();
       case MethodName.ChatPlace:
         return (await this.engine.placeChatAsync(ChatPlaceParams.fromJson(payload))).toJson();
       case MethodName.ChatSessionReset:
         return (await this.engine.resetSessionAsync(ChatSessionResetParams.fromJson(payload))).toJson();
       case MethodName.ChatRename:
-        return (await this.conversations.renameAsync(ConversationRenameParams.fromJson(payload))).toJson();
+        return (await this.chats.renameAsync(ChatRenameParams.fromJson(payload))).toJson();
       case MethodName.ChatTouch:
-        return (await this.conversations.touchAsync(ConversationIdParams.fromJson(payload))).toJson();
+        return (await this.chats.touchAsync(ChatIdParams.fromJson(payload))).toJson();
       case MethodName.ChatResponderSet:
-        return (await this.engine.setResponderAsync(ConversationResponderParams.fromJson(payload))).toJson();
+        return (await this.engine.setResponderAsync(ChatResponderParams.fromJson(payload))).toJson();
       case MethodName.ChatMove: {
-        const params = ConversationMoveParams.fromJson(payload);
-        await this.engine.requireNothingRunningAsync(params.conversationId, Resources.chatMoveChange);
-        const moved = await this.conversations.moveAsync(params);
+        const params = ChatMoveParams.fromJson(payload);
+        await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatMoveChange);
+        const moved = await this.chats.moveAsync(params);
         await this.engine.releaseFolderAsync(moved.id);
         return moved.toJson();
       }
       case MethodName.ChatDelete: {
         const params = ChatDeleteParams.fromJson(payload);
-        await this.conversations.deleteAsync(new ConversationIdParams(params.chatId), undefined, params.expectedFiles);
+        await this.chats.deleteAsync(new ChatIdParams(params.chatId), undefined, params.expectedFiles);
         await this.publishDeletedAsync([params.chatId]);
         await this.cleanUpAsync(() => this.engine.releaseFolderAsync(params.chatId));
         return null;
       }
       case MethodName.ChatFolderCount:
-        return await this.conversations.countFolderFilesAsync(ConversationIdParams.fromJson(payload));
+        return await this.chats.countFolderFilesAsync(ChatIdParams.fromJson(payload));
       case MethodName.ChatFolderAttach: {
         const params = ChatFolderAttachParams.fromJson(payload);
         await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatAttachChange);
 
-        return (await this.conversations.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t))).toJson();
+        return (await this.chats.attachFolderAsync(params, t => this.projects.checkAttachedFolderAsync(t))).toJson();
       }
       case MethodName.ChatFolderAdd:
-        return (await this.conversations.addFolderAsync(ChatFolderAttachParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
+        return (await this.chats.addFolderAsync(ChatFolderAttachParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderRemove:
-        return (await this.conversations.removeFolderAsync(ChatFolderAttachParams.fromJson(payload))).toJson();
+        return (await this.chats.removeFolderAsync(ChatFolderAttachParams.fromJson(payload))).toJson();
       case MethodName.AttachedFolderList:
         return (await this.projects.listAttachedFoldersAsync()).map(t => t.toJson());
       case MethodName.ChatFolderCheck:
-        return (await this.conversations.checkFoldersAsync(ConversationIdParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
+        return (await this.chats.checkFoldersAsync(ChatIdParams.fromJson(payload), t => this.projects.checkFolderAsync(t, null))).toJson();
       case MethodName.ChatFolderDetach: {
-        const params = ConversationIdParams.fromJson(payload);
-        await this.engine.requireNothingRunningAsync(params.conversationId, Resources.chatDetachChange);
-        return (await this.conversations.detachFolderAsync(params)).toJson();
+        const params = ChatIdParams.fromJson(payload);
+        await this.engine.requireNothingRunningAsync(params.chatId, Resources.chatDetachChange);
+        return (await this.chats.detachFolderAsync(params)).toJson();
       }
       case MethodName.ChatRewind:
-        return (await this.engine.rewindAsync(ConversationRewindParams.fromJson(payload))).toJson();
+        return (await this.engine.rewindAsync(ChatRewindParams.fromJson(payload))).toJson();
       case MethodName.ChatRewindScope:
-        return (await this.engine.rewindScopeAsync(ConversationRewindParams.fromJson(payload))).toJson();
+        return (await this.engine.rewindScopeAsync(ChatRewindParams.fromJson(payload))).toJson();
       case MethodName.ChatSearch:
-        return (await this.conversations.searchAsync(ConversationSearchParams.fromJson(payload))).toJson();
+        return (await this.chats.searchAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.ChatFind:
-        return (await this.conversations.findChatsAsync(ChatFindParams.fromJson(payload))).toJson();
+        return (await this.chats.findChatsAsync(ChatFindParams.fromJson(payload))).toJson();
       case MethodName.ChatWrittenFolders: {
         const params = ChatWrittenFoldersParams.fromJson(payload);
         return (await this.messages.listWrittenFoldersAsync(params.chatId, params.messageId)).toJson();
       }
       case MethodName.MessageSearch:
-        return (await this.conversations.searchMessagesAsync(ConversationSearchParams.fromJson(payload))).toJson();
+        return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.MessageList:
         return (await this.messages.listAsync(MessageListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.MessageListOpen:
@@ -594,12 +595,12 @@ export class RequestDispatcher {
       case MethodName.MessageApprovePlan:
         return (await this.engine.approvePlanAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.ChatCancel:
-        return (await this.engine.cancelConversationAsync(ConversationIdParams.fromJson(payload))).map(t => t.toJson());
+        return (await this.engine.cancelChatAsync(ChatIdParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.WaitingMessageAdd:
         return (await this.engine.addWaitingAsync(WaitingMessageAddParams.fromJson(payload))).toJson();
       case MethodName.WaitingMessageList: {
         const params = WaitingListParams.fromJson(payload);
-        return (await this.engine.listWaitingAsync(new ConversationIdParams(params.chatId))).after(params.afterId).toJson();
+        return (await this.engine.listWaitingAsync(new ChatIdParams(params.chatId))).after(params.afterId).toJson();
       }
       case MethodName.WaitingMessageEdit:
         return (await this.engine.editWaitingAsync(WaitingMessageEditParams.fromJson(payload))).toJson();
@@ -610,7 +611,7 @@ export class RequestDispatcher {
         return (await this.engine.sendWaitingNowAsync(WaitingMessageIdParams.fromJson(payload))).toJson();
       case MethodName.ApprovalList: {
         const params = ApprovalListParams.fromJson(payload);
-        return (await this.approvals.listAsync(new ConversationIdParams(params.chatId), params.afterId)).map(t => t.toJson());
+        return (await this.approvals.listAsync(new ChatIdParams(params.chatId), params.afterId)).map(t => t.toJson());
       }
       case MethodName.ApprovalListPending:
         return (await this.approvals.listPendingAllAsync(undefined, ApprovalPendingParams.fromJson(payload).afterId)).map(t => t.toJson());
@@ -633,12 +634,12 @@ export class RequestDispatcher {
       case MethodName.BackgroundTaskStop:
         return (await RequestDispatcher.require(this.tasks, method).stop(BackgroundTaskIdParams.fromJson(payload))).toJson();
       case MethodName.BackgroundTaskClearFinished:
-        return (await RequestDispatcher.require(this.tasks, method).clearFinishedAsync(ConversationIdParams.fromJson(payload))).toJson();
+        return (await RequestDispatcher.require(this.tasks, method).clearFinishedAsync(ChatIdParams.fromJson(payload))).toJson();
       case MethodName.PlanClearFinished: {
-        const conversationId = ConversationIdParams.fromJson(payload).conversationId;
-        const chat = await this.conversations.findAsync(conversationId);
+        const chatId = ChatIdParams.fromJson(payload).chatId;
+        const chat = await this.chats.findAsync(chatId);
         if (Object.isNull(chat))
-          throw new ServiceException(ErrorCode.NotFound, Resources.formatConversationNotFound(conversationId), [conversationId]);
+          throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
         const cleared = await this.messages.clearFinishedPlansAsync(chat);
         if (cleared.messageIds.length > 0)
           this.publish(new Event(EventName.PlansCleared, cleared.toJson()));
@@ -726,12 +727,12 @@ export class RequestDispatcher {
     return this.kinds.list().find(t => t.id === kind) ?? null;
   }
 
-  private async publishDeletedAsync(conversationIds: readonly string[]): Promise<void> {
-    await this.cleanUpAsync(() => this.tasks?.forget(conversationIds));
-    await this.cleanUpAsync(() => this.engine.forgetAsync(conversationIds));
-    await this.cleanUpAsync(() => this.computerUseGrants?.forget(conversationIds));
-    for (const conversationId of conversationIds)
-      this.publish(new Event(EventName.ChatDeleted, new ConversationIdParams(conversationId).toJson()));
+  private async publishDeletedAsync(chatIds: readonly string[]): Promise<void> {
+    await this.cleanUpAsync(() => this.tasks?.forget(chatIds));
+    await this.cleanUpAsync(() => this.engine.forgetAsync(chatIds));
+    await this.cleanUpAsync(() => this.computerUseGrants?.forget(chatIds));
+    for (const chatId of chatIds)
+      this.publish(new Event(EventName.ChatDeleted, new ChatIdParams(chatId).toJson()));
   }
 
   private async organizeAsync(organization: IOrganizationService, method: string, payload: JsonValue): Promise<JsonValue> {

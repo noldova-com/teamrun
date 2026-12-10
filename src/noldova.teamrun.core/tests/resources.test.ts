@@ -59,7 +59,7 @@ export class ResourcesTests {
     Assert.areEqual("providers", Resources.providersTable);
     Assert.areEqual("updatedAt", Resources.updatedAtColumn);
     Assert.areEqual("20260908120000_Initial", Resources.initialMigrationId);
-    Assert.areEqual("New chat", Resources.defaultConversationTitle);
+    Assert.areEqual("New chat", Resources.defaultChatTitle);
     Assert.areEqual("The TeamRun window didn't answer.", Resources.windowDidNotAnswer);
     Assert.areEqual("The person is typing in TeamRun, so the panel was left as it is; ask again when they stop.", Resources.panelRefused);
     Assert.areEqual("The TeamRun window couldn't change the panel.", Resources.panelFailed);
@@ -153,7 +153,7 @@ export class ResourcesTests {
     Assert.areEqual("The computer-use grant \"g\" does not exist or was already revoked.", Resources.formatComputerUseGrantNotFound("g"));
     Assert.areEqual("The task could not be stopped: gone", Resources.formatBackgroundTaskStopFailed("gone"));
     Assert.areEqual("The background task t of a teammate who left could not be stopped: Error.", Resources.formatTeammateTaskStopFailed("t", "Error"));
-    Assert.areEqual("The chat \"c\" does not exist.", Resources.formatConversationNotFound("c"));
+    Assert.areEqual("The chat \"c\" does not exist.", Resources.formatChatNotFound("c"));
     Assert.areEqual("The draft's file \"a.txt\" does not exist.", Resources.formatDraftFileNotFound("a.txt"));
     Assert.areEqual(12, Resources.loggedIdLength);
     Assert.areEqual("The draft files of the chat ending in \"23456789abcd\" were not removed: EBUSY.",

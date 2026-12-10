@@ -31,5 +31,7 @@ LICENSE file in the root directory of this source tree.
     <router-outlet />
   </main>
   <nol-docs-on-this-page [content]="main" />
-  <nol-site-footer [wordmark]="resources.productWordmarkFile" [wordmarkRatio]="resources.productWordmarkRatio" [homeLabel]="resources.homeLabel" [wordmarkSize]="large" [homeHref]="resources.homeLink" [line]="resources.footerLine" [finePrint]="resources.footerFinePrint" [groups]="footerGroups()" (click)="followLink($event)" />
 </div>
+<nol-site-footer [wordmark]="resources.productWordmarkFile" [wordmarkRatio]="resources.productWordmarkRatio" [homeLabel]="resources.homeLabel"
+  [wordmarkSize]="large" [homeHref]="resources.homeLink" [line]="resources.footerLine" [finePrint]="resources.footerFinePrint"
+  [groups]="footerGroups()" (click)="followLink($event)" />

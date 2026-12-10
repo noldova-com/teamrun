@@ -71,7 +71,10 @@ export class ProviderModel {
   }
 
   public static fromJson(value: unknown, path?: string): ProviderModel {
-    const reader = JsonReader.fromValue(value, path);
+    return ProviderModel.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ProviderModel {
     return new ProviderModel(reader.readNonBlankString(Resources.idField), reader.readNonBlankString(Resources.displayNameField),
       reader.readString(Resources.descriptionField),
       Object.isNull(reader.toJson()[Resources.effortLevelsField]) ? null : reader.readStringArray(Resources.effortLevelsField),
@@ -79,7 +82,7 @@ export class ProviderModel {
       Object.isNull(reader.toJson()[Resources.supportsImagesField]) ? null : reader.readBoolean(Resources.supportsImagesField),
       reader.hasField(Resources.defaultEffortField) ? reader.readNullableString(Resources.defaultEffortField) : null,
       ProviderModel.namesFromJson(reader),
-      reader.hasField(Resources.speedsField) ? reader.readObjectArray(Resources.speedsField).map(t => ProviderSpeed.fromJson(t.toJson(), t.path)) : [],
+      reader.hasField(Resources.speedsField) ? reader.readObjectArray(Resources.speedsField).map(t => ProviderSpeed.fromReader(t)) : [],
       reader.hasField(Resources.defaultSpeedField) ? reader.readNullableString(Resources.defaultSpeedField) : null,
       ProviderModel.windowsFromJson(reader),
       reader.hasField(Resources.unavailableReasonField) ? reader.readNullableString(Resources.unavailableReasonField) : null,
@@ -88,7 +91,7 @@ export class ProviderModel {
 
   private static windowsFromJson(reader: JsonReader): ProviderContextWindows | null {
     const windows = reader.hasField(Resources.contextWindowsField) ? reader.readNullableObject(Resources.contextWindowsField) : null;
-    return Object.isNull(windows) ? null : ProviderContextWindows.fromJson(windows.toJson(), windows.path);
+    return Object.isNull(windows) ? null : ProviderContextWindows.fromReader(windows);
   }
 
   private static namesFromJson(reader: JsonReader): Record<string, string> {

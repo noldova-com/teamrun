@@ -97,9 +97,16 @@ export class Resources {
   public static readonly conversationMembersLabel: string = "Chat members";
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
-  public static readonly sessionResetTimeFormat: string = "shortTime";
+  public static readonly noteLineTimeFormat: string = "shortTime";
   public static readonly resetSessionLabel: string = "Reset session";
   public static readonly removeMemberLabel: string = "Remove from chat";
+  public static readonly chatSettingsLabel: string = "Model and effort";
+  public static readonly chatModelGroupLabel: string = "Model in this chat";
+  public static readonly chatEffortGroupLabel: string = "Effort in this chat";
+  public static readonly chatSpeedGroupLabel: string = "Speed in this chat";
+  public static readonly modelValueName: string = "model";
+  public static readonly effortValueName: string = "effort";
+  public static readonly speedValueName: string = "speed";
   public static readonly noTeammatesToAdd: string = "No teammates yet";
   public static readonly attachmentsLabel: string = "Attachments";
   public static readonly addFilesLabel: string = "Add files";
@@ -815,6 +822,11 @@ export class Resources {
     [ToolCallStatus.Denied]: BrowserStepPhase.Denied
   };
   public static readonly subAgentField: string = "subAgent";
+  public static readonly approvalInputField: string = "input";
+  public static readonly approvalToolCallField: string = "toolCall";
+  public static readonly approvalRawInputField: string = "rawInput";
+  public static readonly approvalCommandField: string = "command";
+  public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
   public static readonly paragraphSeparator: string = "\n\n";
   public static readonly paragraphBreak: RegExp = /\n\s*\n/;
@@ -2240,6 +2252,10 @@ export class Resources {
     return `in ${title}`;
   }
 
+  public static formatOrganizationPlace(place: string): string {
+    return `· ${place}`;
+  }
+
   public static formatSentToggleLabel(title: string | null): string {
     return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.sentToggleChatGone : `to ${title}`}`;
   }
@@ -2250,6 +2266,15 @@ export class Resources {
 
   public static formatSessionResetLine(teammate: string | null, by: string | null, time: string): string {
     return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} context reset by ${by ?? "you"} · ${time}`;
+  }
+
+  public static formatUseOwnSettings(teammate: string): string {
+    return `Use ${teammate}'s own model and effort`;
+  }
+
+  public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
+    const what = values.length === 0 ? `cleared ${teammate}'s model and effort for this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
+    return `${by ?? "You"} ${what} · ${time}`;
   }
 
   public static formatNoticeKey(action: string, target: string): string {

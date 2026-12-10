@@ -26,7 +26,10 @@ export class SharedMcpHeader {
   }
 
   public static fromJson(value: unknown, path?: string): SharedMcpHeader {
-    const reader = JsonReader.fromValue(value, path);
+    return SharedMcpHeader.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SharedMcpHeader {
     return new SharedMcpHeader(reader.readString(Resources.nameField), reader.readString(Resources.variableField));
   }
 

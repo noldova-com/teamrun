@@ -62,7 +62,7 @@
   display: grid;
   grid-template-columns: repeat(var(--nol-teamrun-organization-columns), minmax(13.25rem, auto));
   justify-content: center;
-  gap: var(--nol-space-3) var(--nol-space-4);
+  gap: calc(var(--nol-space-3) * 2) var(--nol-space-4);
   padding-top: calc(var(--nol-space-3) * 2);
 }
 
@@ -88,7 +88,7 @@
   content: "";
 }
 
-.report.first-row::after {
+.report::after {
   position: absolute;
   top: calc(var(--nol-space-3) * -1);
   right: calc(var(--nol-space-4) / -2);
@@ -105,9 +105,18 @@
   right: 50%;
 }
 
-.report.row-start.row-end::after,
-.report:not(.first-row)::before {
+.report.row-start.row-end::after {
   display: none;
+}
+
+.wrapped > .report.row-start::after {
+  left: calc(var(--nol-space-4) / -2);
+  display: block;
+}
+
+.report.rail::after {
+  bottom: calc(var(--nol-space-3) * -1);
+  border-left: 1px solid var(--nol-menu-border);
 }
 
 .adds {

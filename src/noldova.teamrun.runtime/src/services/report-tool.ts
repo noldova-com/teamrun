@@ -45,7 +45,7 @@ export class ReportTool implements IToolHandler {
     catch (error) {
       throw new ToolFailureException(MethodFailures.ofRefusable(this.moduleId, error));
     }
-    const sent = await this.send.sendToAsync(call, opened.readNonBlankString(Resources.conversationIdField), text, Resources.messageReportTool,
+    const sent = await this.send.sendToAsync(call, opened.readNonBlankString(Resources.chatIdField), text, Resources.messageReportTool,
       true);
     const result = { ...opened.toJson(), [Resources.sentField]: sent };
 

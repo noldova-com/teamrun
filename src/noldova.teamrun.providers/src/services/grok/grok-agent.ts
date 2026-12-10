@@ -93,7 +93,7 @@ export class GrokAgent implements IAcpAgent {
   public readonly interactiveSignIn: boolean = false;
   public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
-    new ProviderMode(Resources.grokDefaultMode, Resources.grokDefaultModeName, Resources.grokDefaultModeDescription),
+    new ProviderMode(Resources.grokDefaultMode, Resources.grokDefaultModeName, Resources.grokDefaultModeDescription, false, false, false, true),
     new ProviderMode(Resources.grokPlanMode, Resources.grokPlanModeName, Resources.grokPlanModeDescription, false, true),
     new ProviderMode(Resources.grokAskMode, Resources.grokAskModeName, Resources.grokAskModeDescription, false, true),
     new ProviderMode(Resources.grokAlwaysApproveMode, Resources.grokAlwaysApproveModeName, Resources.grokAlwaysApproveModeDescription, true)];

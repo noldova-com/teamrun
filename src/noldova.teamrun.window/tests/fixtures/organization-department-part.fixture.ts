@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { MethodName, type Organization, type OrganizationTarget } from "@noldova/teamrun.protocol";
+import { MethodName, type Organization, type OrganizationTarget, type Teammate } from "@noldova/teamrun.protocol";
 
 import { OrganizationDepartmentComponent } from "../../src/app/components/organization-department/organization-department.component";
 import { OrganizationNode } from "../../src/app/models/organization.node";
@@ -49,20 +49,34 @@ export class OrganizationDepartmentPart {
       this.root.querySelectorAll(":scope > nol-teamrun-organization-card.leader, :scope > .kids").length, this.texts(":scope > .hidden")];
   }
 
+  public get memberLines(): unknown[] {
+    const reports = [...this.root.querySelectorAll<HTMLElement>(":scope > .reports > .report")];
+    const starts = reports.filter(t => t.classList.contains("row-start"));
+    const rails = starts.filter(t => t.classList.contains("rail"));
+    return [reports.filter(t => getComputedStyle(t, "::before").display !== "none").length, starts.map(t => getComputedStyle(t, "::after").display),
+      rails.map((t, u) => Math.abs(OrganizationDepartmentPart.busOf(Required.of(starts[u + 1])) - OrganizationDepartmentPart.railEndOf(t)) < 1),
+      rails.map(t => getComputedStyle(t, "::after").borderLeftStyle),
+      new Set(starts.map(t => Math.round(t.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(t, "::after").left)))).size];
+  }
+
   public static async unitAsync(organization: Organization, id: string, editing: boolean): Promise<OrganizationDepartmentPart> {
-    return OrganizationDepartmentPart.createAsync(organization, tree => tree.departments.find(t => t.id === id), editing);
+    return OrganizationDepartmentPart.createAsync(organization, tree => tree.departments.find(t => t.id === id), editing, []);
+  }
+
+  public static async crowdedAsync(organization: Organization, id: string, crowd: readonly Teammate[]): Promise<OrganizationDepartmentPart> {
+    return OrganizationDepartmentPart.createAsync(organization, tree => tree.departments.find(t => t.id === id), false, crowd);
   }
 
   public static async reportAsync(organization: Organization, id: string): Promise<OrganizationDepartmentPart> {
-    return OrganizationDepartmentPart.createAsync(organization, tree => tree.reports.find(t => t.id === id), false);
+    return OrganizationDepartmentPart.createAsync(organization, tree => tree.reports.find(t => t.id === id), false, []);
   }
 
   private static async createAsync(organization: Organization, pick: (tree: OrganizationNode) => OrganizationNode | undefined,
-    editing: boolean): Promise<OrganizationDepartmentPart> {
+    editing: boolean, crowd: readonly Teammate[]): Promise<OrganizationDepartmentPart> {
     const context = SampleData.createContext().answer(MethodName.OrganizationList, () => [organization.toJson()])
       .answer(MethodName.OrganizationLayoutSave, () => null);
     const data = new TeammateFixture(context);
-    data.teammates.push(data.reviewer);
+    data.teammates.push(data.reviewer, ...crowd);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }, { provide: WindowPartTokens.activeDocument, useValue: signal(true).asReadonly() }] });
     const part = new OrganizationDepartmentPart(context, TestBed.createComponent(OrganizationDepartmentComponent));
@@ -74,6 +88,14 @@ export class OrganizationDepartmentPart {
     await Wait.until(() => expect(context.count(MethodName.OrganizationLayoutRead)).toBe(1));
     await part.fixture.whenStable();
     return part;
+  }
+
+  private static busOf(start: HTMLElement): number {
+    return start.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(start, "::after").top);
+  }
+
+  private static railEndOf(start: HTMLElement): number {
+    return start.getBoundingClientRect().bottom - Number.parseFloat(getComputedStyle(start, "::after").bottom);
   }
 
   public one(selector: string): HTMLElement {

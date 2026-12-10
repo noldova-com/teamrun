@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import type { Conversation, ConversationSearchHit, Teammate } from "@noldova/teamrun.protocol";
+import type { Chat, ChatSearchHit, Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ComposerSettings } from "../models/composer-settings";
@@ -18,25 +18,25 @@ import { ComposerDefaultService } from "./composer-default.service";
 import { CommandTargetsService } from "./command-targets.service";
 
 export class ConversationActions {
-  public static open(context: IWindowPartContext, store: ChatStoreService, conversation: Conversation, preview: boolean = true): void {
+  public static open(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, preview: boolean = true): void {
     store.conversationOpening(conversation.id);
     context.openDocument(Resources.conversationDocumentName, conversation.id, conversation.title,
       { preview, breadcrumb: ConversationActions.breadcrumbOf(store, conversation.projectId, conversation.attachedFolder) });
   }
 
-  public static async show(context: IWindowPartContext, store: ChatStoreService, hit: ConversationSearchHit, text: string | null): Promise<void> {
-    store.conversationOpening(hit.conversationId);
-    context.openDocument(Resources.conversationDocumentName, hit.conversationId, hit.title, { breadcrumb: ConversationActions.breadcrumbOf(store, hit.projectId, null) });
+  public static async show(context: IWindowPartContext, store: ChatStoreService, hit: ChatSearchHit, text: string | null): Promise<void> {
+    store.conversationOpening(hit.chatId);
+    context.openDocument(Resources.conversationDocumentName, hit.chatId, hit.title, { breadcrumb: ConversationActions.breadcrumbOf(store, hit.projectId, null) });
     await store.showMessage(hit, text);
   }
 
   public static start(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,
-    teammateId: string | null = null, report?: (message: string) => void): Promise<Conversation | null> {
+    teammateId: string | null = null, report?: (message: string) => void): Promise<Chat | null> {
     return CommandTargetsService.of(context).startOneAtATime(() => ConversationActions.startNext(context, store, projectId, teammateId, report));
   }
 
   public static async startWith(context: IWindowPartContext, store: ChatStoreService, choices: ComposerChoicesService, projectId: string | null,
-    teammate: Teammate, report?: (message: string) => void): Promise<Conversation | null> {
+    teammate: Teammate, report?: (message: string) => void): Promise<Chat | null> {
     const created = await ConversationActions.start(context, store, projectId, teammate.id, report);
     if (Object.isNull(created))
       return null;
@@ -70,7 +70,7 @@ export class ConversationActions {
     return Object.isUndefined(project) ? [] : [project.name];
   }
 
-  public static placeOf(store: ChatStoreService, conversation: Conversation | null): string | null {
+  public static placeOf(store: ChatStoreService, conversation: Chat | null): string | null {
     if (Object.isNull(conversation) || (Object.isNull(conversation.projectId) && Object.isNull(conversation.attachedFolder)))
       return null;
     return ConversationActions.breadcrumbOf(store, conversation.projectId, conversation.attachedFolder).at(-1) ?? null;
@@ -82,7 +82,7 @@ export class ConversationActions {
   }
 
   private static async startNext(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,
-    teammateId: string | null, report: ((message: string) => void) | undefined): Promise<Conversation | null> {
+    teammateId: string | null, report: ((message: string) => void) | undefined): Promise<Chat | null> {
     const targets = CommandTargetsService.of(context);
     await store.waitForResponderWrites();
     const empty = await store.listEmptyConversations(projectId, report);
@@ -90,7 +90,7 @@ export class ConversationActions {
       return null;
     const candidates = store.conversationsOf(projectId).filter(t => empty.includes(t.id))
       .toSorted((a, b) => Number(targets.canFocusComposer(b.id)) - Number(targets.canFocusComposer(a.id)));
-    let fresh: Conversation | null = null;
+    let fresh: Chat | null = null;
     let hasTeammate = false;
     for (const candidate of candidates.filter(t => targets.isFresh(t.id))) {
       const members = await store.listMembers(candidate.id, report);

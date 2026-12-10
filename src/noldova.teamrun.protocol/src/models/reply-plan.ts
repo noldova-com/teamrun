@@ -62,7 +62,7 @@ export class ReplyPlan {
   public static fromJson(value: unknown, path?: string): ReplyPlan {
     const reader = JsonReader.fromValue(value, path);
     return new ReplyPlan(
-      reader.readObjectArray(Resources.stepsField).map(t => PlanStep.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.stepsField).map(t => PlanStep.fromReader(t)),
       reader.readNullableString(Resources.explanationField),
       reader.hasField(Resources.textField) ? reader.readNullableString(Resources.textField) : null,
       reader.hasField(Resources.rejectedField) && reader.readBoolean(Resources.rejectedField),

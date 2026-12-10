@@ -8,7 +8,7 @@
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ConversationRewoundPayload,
+  ChatRewoundPayload,
   DetailEventPayload,
   DetailKind,
   EventName,
@@ -55,7 +55,7 @@ describe("SubAgentsBadge", () => {
   const page = async (parameters: JsonValue): Promise<JsonValue> => {
     await hold?.promise;
     const params = MessagePageParams.fromJson(parameters);
-    const matching = replies.filter(t => t.conversationId === params.chatId).map(t => ReplySummary.fromMessage(t)).filter(t => t.matches(ReplyPanel.SubAgents))
+    const matching = replies.filter(t => t.chatId === params.chatId).map(t => ReplySummary.fromMessage(t)).filter(t => t.matches(ReplyPanel.SubAgents))
       .toSorted((a, b) => b.preview.sequence - a.preview.sequence).filter(t => Object.isNull(params.beforeSequence) || t.preview.sequence < params.beforeSequence);
     return new ReplyPage(matching.slice(0, size), matching.length > size, false).toJson();
   };
@@ -91,6 +91,38 @@ describe("SubAgentsBadge", () => {
   afterEach(() => {
     SubAgentsBadge.release(context);
     ChatStoreService.release(context);
+  });
+
+  it("asks for its first page only once the shown chat's own first page is read", async () => {
+    const read = new DeferredResponse();
+    context = SampleData.createContext().answer(MethodName.MessageSubAgentsPage, page).answer(MethodName.MessagePage, () => read.promise);
+    store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    SubAgentsBadge.register(context, store);
+
+    const shown = store.conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(context.requests.some(t => t.method === Resources.formatQualifiedName(MethodName.MessagePage))).toBe(true));
+    expect(pages()).toBe(0);
+    read.resolve(SampleData.page([], false, false).toJson());
+    await shown;
+
+    await Wait.until(() => expect(pages()).toBe(1));
+  });
+
+  it("still asks for its first page when the shown chat's own first page fails to read", async () => {
+    const read = new DeferredResponse();
+    context = SampleData.createContext().answer(MethodName.MessageSubAgentsPage, page).answer(MethodName.MessagePage, () => read.promise);
+    store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    SubAgentsBadge.register(context, store);
+
+    const shown = store.conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(context.requests.some(t => t.method === Resources.formatQualifiedName(MethodName.MessagePage))).toBe(true));
+    read.reject(new Error("The runtime stopped."));
+    await shown;
+
+    await Wait.until(() => expect(pages()).toBe(1));
+    expect(badge()).toBe(running(2));
   });
 
   it("counts a sub-agent that starts while the Sub-agents view was never opened", async () => {
@@ -144,7 +176,7 @@ describe("SubAgentsBadge", () => {
       SampleData.timestamp, SampleData.timestamp, null, []).toJson());
     context.emit(EventName.DetailAppended, new DetailEventPayload("x1", agent(0, finding)).toJson());
     context.emit(EventName.DetailAppended, new DetailEventPayload("x2", agent(0, checking)).toJson());
-    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("another-chat", 1).toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("another-chat", 1).toJson());
 
     expect(badge()).toBe(running(2));
     expect(pages()).toBe(read);
@@ -153,7 +185,7 @@ describe("SubAgentsBadge", () => {
   it.each([
     { cause: "the runtime asks for a resync", resync: (): void => context.emit(EventName.StateResyncRequested, null) },
     { cause: "the window reconnects", resync: (): void => SubAgentsBadge.reload(context) },
-    { cause: "the chat is rewound", resync: (): void => context.emit(EventName.ChatRewound, new ConversationRewoundPayload(SampleData.conversation.id, 4).toJson()) }
+    { cause: "the chat is rewound", resync: (): void => context.emit(EventName.ChatRewound, new ChatRewoundPayload(SampleData.conversation.id, 4).toJson()) }
   ])("reads the chat's pages again after $cause, so the sub-agents a restart stopped leave the badge", async ({ resync }) => {
     await create();
     await Wait.until(() => expect(badge()).toBe(running(2)));
@@ -172,7 +204,7 @@ describe("SubAgentsBadge", () => {
     await Wait.until(() => expect(badge()).toBe(running(2)));
     replies = replies.slice(0, 2);
 
-    context.emit(EventName.ChatRewound, new ConversationRewoundPayload(SampleData.conversation.id, 4).toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload(SampleData.conversation.id, 4).toJson());
 
     await Wait.until(() => expect(badge()).toBeNull());
   });

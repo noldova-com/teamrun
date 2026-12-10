@@ -14,7 +14,7 @@ import type { ICliCommandConsole } from "@noldova/desktop.cli";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
 import {
-  ContentClip, ConversationIdParams, DetailKind, Message, MessageDetail, MessageDetailsPageParams, MessageSendParams, MessageSendResult, MessageStatus
+  ContentClip, ChatIdParams, DetailKind, Message, MessageDetail, MessageDetailsPageParams, MessageSendParams, MessageSendResult, MessageStatus
 } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
@@ -95,7 +95,7 @@ export class ChatCommandTests {
     Assert.areEqual(0, console.listening);
     const params = MessageSendParams.fromJson(context.payloadsOf("teamrun.messageSend")[0]);
     Assert.areEqual("c1 Hi there t2", `${params.chatId} ${params.text} ${params.responderTeammateId}`);
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatListMembers")));
+    Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatListMembers")));
     const sent = (result.value as JsonValue[]).map(t => MessageSendResult.fromJson(t));
     Assert.areEqual("m1 m2 Completed and then\nthe end", `${sent[0]?.sent.id} ${sent[0]?.replies[0]?.id} ${sent[0]?.replies[0]?.status} ${sent[0]?.replies[0]?.details.at(-1)?.text}`);
   }
@@ -181,7 +181,7 @@ export class ChatCommandTests {
     Assert.areEqual("Note one|Chat GPT:|working", console.lines.join("|"));
     Assert.areEqual("Chat ended after 1 message.", result.text);
     Assert.areEqual(1, context.payloadsOf("teamrun.messageSend").length);
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
+    Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual("false", String(context.signals.at(-1)?.aborted));
   }
 
@@ -197,7 +197,7 @@ export class ChatCommandTests {
     const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, controller.signal, console);
 
     Assert.areEqual("Chat ended after 1 message.", result.text);
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
+    Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual(0, console.listening);
   }
 
@@ -216,7 +216,7 @@ export class ChatCommandTests {
     const thrown = await Assert.throwsAsync(() => context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, controller.signal, console), Error);
 
     Assert.isTrue(thrown === stopped);
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
+    Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual(0, console.listening);
   }
 

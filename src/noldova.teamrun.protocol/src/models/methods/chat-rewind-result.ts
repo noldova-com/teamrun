@@ -27,15 +27,11 @@ export class ChatRewindResult {
     this.restoreRefusal = restoreRefusal;
   }
 
-  public get conversation(): Chat {
-    return this.chat;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatRewindResult {
     const reader = JsonReader.fromValue(value, path);
     const chat = reader.readObject(Resources.chatField);
     return new ChatRewindResult(
-      Chat.fromJson(chat.toJson(), chat.path),
+      Chat.fromReader(chat),
       reader.readStringArray(Resources.removedMessageIdsField),
       reader.readNullableInteger(Resources.restoredFilesField),
       reader.hasField(Resources.sessionKeptField) ? reader.readBoolean(Resources.sessionKeptField) : false,

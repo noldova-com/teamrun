@@ -24,14 +24,10 @@ export class ChatPlaceParams {
     this.place = place;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatPlaceParams {
     const reader = JsonReader.fromValue(value, path);
     const place = reader.readNullableObject(Resources.placeField);
-    return new ChatPlaceParams(reader.readNonBlankString(Resources.chatIdField), Object.isNull(place) ? null : ChatPlace.fromJson(place.toJson(), place.path));
+    return new ChatPlaceParams(reader.readNonBlankString(Resources.chatIdField), Object.isNull(place) ? null : ChatPlace.fromReader(place));
   }
 
   public toJson(): JsonObject {

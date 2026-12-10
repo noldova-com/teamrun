@@ -99,7 +99,7 @@ export class OrganizationChatComponent {
   }));
 
   public constructor() {
-    const stopWatching = this.store.onReplyEnded(t => this.ended.update(u => new Map(u).set(t.conversationId, t.status)));
+    const stopWatching = this.store.onReplyEnded(t => this.ended.update(u => new Map(u).set(t.chatId, t.status)));
     inject(DestroyRef).onDestroy(() => {
       stopWatching();
       this.environment.destroy();

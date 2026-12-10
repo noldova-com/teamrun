@@ -87,7 +87,7 @@ export class TeamRunSearchSources {
   }
 
   private static async open(context: IWindowPartContext, store: ChatStoreService, hit: ChatSearchHit, text: string | null = null): Promise<void> {
-    if (!store.isDeleted(hit.conversationId))
+    if (!store.isDeleted(hit.chatId))
       await ConversationActions.show(context, store, hit, text);
   }
 

@@ -7,7 +7,7 @@
  */
 
 import {
-  type Approval, type ContentClip, type ContentRange, type Conversation, type ConversationRewindResult, type ConversationSearchHit, type CutRange, DetailKind, type Message, type MessageSender, type MessageSendResult,
+  type Approval, type ContentClip, type ContentRange, type Chat, type ChatRewindResult, type ChatSearchHit, type CutRange, DetailKind, type Message, type MessageSender, type MessageSendResult,
   MessageStatus, type PlanWindow, type Project, type Provider, ProviderContextWindows, ProviderIdentity, type ProviderModel, type Teammate, type TeammateUsage
 } from "@noldova/teamrun.protocol";
 
@@ -195,18 +195,18 @@ export class Resources {
     return [project.id, project.name, project.rootPath].join(Resources.columnSeparator);
   }
 
-  public static formatChat(chat: Conversation, mainFolder: string | null, teammates: readonly string[], replying: boolean): string {
+  public static formatChat(chat: Chat, mainFolder: string | null, teammates: readonly string[], replying: boolean): string {
     const names = teammates.length === 0 ? Resources.noTeammates : `${Resources.teammatesLabel}${teammates.join(Resources.nameListSeparator)}`;
     const main = Object.isNull(mainFolder) ? Resources.noMainFolder : `${Resources.mainFolderLabel}${mainFolder}`;
     const extra = chat.extraFolders.length === 0 ? [] : [`${Resources.extraFoldersLabel}${chat.extraFolders.join(Resources.nameListSeparator)}`];
     return [chat.id, chat.title, names, replying ? Resources.replyingState : Resources.idleState, main, ...extra].join(Resources.columnSeparator);
   }
 
-  public static formatChatStarted(chat: Conversation): string {
+  public static formatChatStarted(chat: Chat): string {
     return `Started chat ${chat.id}: ${chat.title}`;
   }
 
-  public static formatChatRenamed(chat: Conversation): string {
+  public static formatChatRenamed(chat: Chat): string {
     return `Renamed chat ${chat.id}: ${chat.title}`;
   }
 
@@ -222,16 +222,16 @@ export class Resources {
     return `Forgot project ${projectId} and deleted its chats.`;
   }
 
-  public static formatChatMoved(chat: Conversation, projectId: string): string {
+  public static formatChatMoved(chat: Chat, projectId: string): string {
     return `Moved chat ${chat.id} to project ${projectId}: ${chat.title}`;
   }
 
-  public static formatSearchHit(hit: ConversationSearchHit): string {
+  public static formatSearchHit(hit: ChatSearchHit): string {
     const found = Object.isNull(hit.sequence) ? Resources.titleHit : `#${hit.sequence}: ${hit.snippet}`;
     return [hit.chatId, hit.title, found].join(Resources.columnSeparator);
   }
 
-  public static formatRewound(result: ConversationRewindResult): string {
+  public static formatRewound(result: ChatRewindResult): string {
     const removed = result.removedMessageIds.length;
     const messages = removed === 1 ? "1 message" : `${removed} messages`;
     const files = Object.isNull(result.restoredFiles) ? "no files restored" : result.restoredFiles === 1 ? "1 file restored" : `${result.restoredFiles} files restored`;
@@ -311,7 +311,7 @@ export class Resources {
 
   public static formatSender(sender: MessageSender, title: string | null): string {
     const name = Object.isNull(sender.teammateId) ? `the default teammate (${sender.name})` : `@${sender.name}`;
-    return Object.isNull(title) ? `${name} in a deleted chat (${sender.conversationId})` : `${name} in chat ${JSON.stringify(title)} (${sender.conversationId})`;
+    return Object.isNull(title) ? `${name} in a deleted chat (${sender.chatId})` : `${name} in chat ${JSON.stringify(title)} (${sender.chatId})`;
   }
 
   public static formatSent(result: MessageSendResult): string {
@@ -347,7 +347,7 @@ export class Resources {
     return [model.id, model.displayName, efforts, ...model.isDefault ? [Resources.defaultModel] : []].join(Resources.columnSeparator);
   }
 
-  public static formatTeammate(teammate: Teammate, provider: Provider | null, chats: readonly Conversation[], answering: boolean): string {
+  public static formatTeammate(teammate: Teammate, provider: Provider | null, chats: readonly Chat[], answering: boolean): string {
     const account = Object.isNull(provider) ? null : ProviderIdentity.describeAccount(provider.authStatus, provider.identity);
     const named = Object.isNull(provider) ? Resources.deletedProvider : Object.isNull(account) ? provider.label : `${provider.label} (${account})`;
     const joined = chats.length === 0 ? Resources.noChats : `${Resources.chatsLabel}${chats.map(t => `${t.title} (${t.id})`).join(Resources.listSeparator)}`;
@@ -366,7 +366,7 @@ export class Resources {
     ].filter((t): t is string => !Object.isNull(t));
     if (parts.length === 0)
       return null;
-    const chat = Object.isNull(chatTitle) ? `chat ${reply.conversationId}` : `${chatTitle} (${reply.conversationId})`;
+    const chat = Object.isNull(chatTitle) ? `chat ${reply.chatId}` : `${chatTitle} (${reply.chatId})`;
     return `${Resources.detailIndent}last reply in ${chat}: ${parts.join(Resources.listSeparator)}`;
   }
 

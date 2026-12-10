@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Conversation } from "@noldova/teamrun.protocol";
+import type { Chat } from "@noldova/teamrun.protocol";
 
 export class OrganizationChatOpening {
-  public readonly conversation: Conversation;
+  public readonly chat: Chat;
   public readonly made: boolean;
 
-  public constructor(conversation: Conversation, made: boolean) {
-    this.conversation = conversation;
+  public constructor(chat: Chat, made: boolean) {
+    this.chat = chat;
     this.made = made;
   }
 }

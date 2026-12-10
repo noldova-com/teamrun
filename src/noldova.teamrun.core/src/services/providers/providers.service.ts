@@ -43,7 +43,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
@@ -59,7 +59,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 export class ProvidersService implements IProvidersService {
   private readonly context: DatabaseContext;
   private readonly registry: ProviderKindRegistry;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly events: IEventSink;
   private readonly signInTimeout: number;
   private readonly log: ILog | null;
@@ -68,11 +68,11 @@ export class ProvidersService implements IProvidersService {
   private readonly signOutRuns: Map<string, number> = new Map();
   private readonly discoveries: Map<string, Promise<ProviderProfileDiscovery>> = new Map();
 
-  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, conversations: IConversationsService, events: IEventSink,
+  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, chats: IChatsService, events: IEventSink,
     signInTimeout: number = Resources.signInTimeout, log: ILog | null = null) {
     this.context = context;
     this.registry = registry;
-    this.conversations = conversations;
+    this.chats = chats;
     this.events = events;
     this.signInTimeout = signInTimeout;
     this.log = log;
@@ -144,7 +144,7 @@ export class ProvidersService implements IProvidersService {
       const switched = Object.isNull(params.ownMcpServers) ? kept : kept.withOwnMcpServers(params.ownMcpServers);
       const provider = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
       if (provider.profileDir !== current.profileDir) {
-        await this.conversations.resetProviderSessionsAsync(provider.id, transaction);
+        await this.chats.resetProviderSessionsAsync(provider.id, transaction);
         this.prepareChosenProfile(provider);
       }
       const now = new Date().toISOString();
@@ -343,10 +343,22 @@ export class ProvidersService implements IProvidersService {
 
   private async searchAsync(adapters: readonly IProviderAdapter[]): Promise<ProviderProfileDiscovery> {
     const used = await this.usedFoldersAsync();
-    const found = adapters.flatMap(adapter => this.foldersOf(adapter).filter(t => !ProvidersService.isUsed(t, used)).map(t => this.profileOf(adapter, t)));
+    const found = adapters.flatMap(adapter => {
+      const refreshed = this.refreshForSearchAsync(adapter);
+      return this.foldersOf(adapter).filter(t => !ProvidersService.isUsed(t, used)).map(t => refreshed.then(() => this.profileOf(adapter, t)));
+    });
     const profiles = await Promise.all(found);
     const order = (profile: DiscoveredProfile): number => adapters.findIndex(t => t.descriptor.id === profile.kind);
     return new ProviderProfileDiscovery(profiles.toSorted((a, b) => order(a) - order(b) || Number(b.usual) - Number(a.usual) || a.label.localeCompare(b.label)));
+  }
+
+  private async refreshForSearchAsync(adapter: IProviderAdapter): Promise<void> {
+    try {
+      await this.registry.refreshDescriptorAsync(adapter, true);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatDescriptorNotRefreshed(adapter.descriptor.id, error instanceof Error ? error.name : typeof error));
+    }
   }
 
   private foldersOf(adapter: IProviderAdapter): readonly string[] {

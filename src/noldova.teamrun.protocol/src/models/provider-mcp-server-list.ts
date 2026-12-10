@@ -27,7 +27,7 @@ export class ProviderMcpServerList {
     const reader = JsonReader.fromValue(value, path);
     const providerId = reader.readNonBlankString(Resources.providerIdField);
     return new ProviderMcpServerList(providerId, reader.readValue(Resources.serversField) === null ? null
-      : reader.readObjectArray(Resources.serversField).map(t => OwnMcpServer.fromJson(t.toJson(), t.path)));
+      : reader.readObjectArray(Resources.serversField).map(t => OwnMcpServer.fromReader(t)));
   }
 
   public toJson(): JsonObject {

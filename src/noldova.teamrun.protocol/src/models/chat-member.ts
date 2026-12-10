@@ -56,10 +56,6 @@ export class ChatMember {
     this.sessionProviderId = sessionProviderId;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatMember {
     const reader = JsonReader.fromValue(value, path);
     return new ChatMember(
@@ -103,6 +99,6 @@ export class ChatMember {
   private static readSettings(reader: JsonReader): ChatMemberSettings | null {
     const settings = reader.hasField(Resources.settingsField) ? reader.readNullableObject(Resources.settingsField) : null;
 
-    return Object.isNull(settings) ? null : ChatMemberSettings.fromJson(settings.toJson(), settings.path);
+    return Object.isNull(settings) ? null : ChatMemberSettings.fromReader(settings);
   }
 }

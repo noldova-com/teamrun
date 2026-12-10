@@ -20,8 +20,8 @@ import {
   ApprovalQuestion,
   ApprovalScope,
   ApprovalStatus,
-  Conversation,
-  ConversationListParams,
+  Chat,
+  ChatListParams,
   EventName,
   Message,
   MessageAuthor,
@@ -131,9 +131,9 @@ describe("QuestionCardComponent", () => {
   });
 
   it("links a bare chat id by the chat's title, marks a teammate's mention and hands a file link on to open, as a reply's text", async () => {
-    const release = new Conversation("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
+    const release = new Chat("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
     context
-      .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
+      .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]);
     const scope = new ApprovalQuestion("scope", "Scope", "Like chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f, not 0192e4f0-7c1a-7b2e-9d3f-000000000000, @Bob? Read [the notes](src/notes.md).",
       [new QuestionOption("Yes", "Keep them")], false, true, false);
     await render(asking([scope]));

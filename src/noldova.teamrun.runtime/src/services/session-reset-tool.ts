@@ -22,8 +22,8 @@ import {
 } from "@noldova/desktop.runtime";
 import { JsonReader } from "@noldova/context.json";
 import "@noldova/context.core";
-import type { IConversationsService, ISenderTokens, ITeammatesService } from "@noldova/teamrun.core";
-import { ChatSessionResetParams, ConversationMemberParams } from "@noldova/teamrun.protocol";
+import type { IChatsService, ISenderTokens, ITeammatesService } from "@noldova/teamrun.core";
+import { ChatSessionResetParams, ChatMemberParams } from "@noldova/teamrun.protocol";
 
 import { PermissionTitle } from "../models/permission-title.js";
 import { ToolArguments } from "../models/tool-arguments.js";
@@ -35,14 +35,14 @@ export class SessionResetTool implements IToolHandler {
   private readonly moduleId: string;
   private readonly handler: IMethodHandler;
   private readonly senders: ISenderTokens;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly teammates: ITeammatesService;
 
-  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService) {
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService) {
     this.moduleId = moduleId;
     this.handler = handler;
     this.senders = senders;
-    this.conversations = conversations;
+    this.chats = chats;
     this.teammates = teammates;
   }
 
@@ -69,10 +69,10 @@ export class SessionResetTool implements IToolHandler {
   }
 
   private async askAsync(call: ToolCall, chatId: string, teammateId: string): Promise<void> {
-    const chat = await this.conversations.findAsync(chatId);
+    const chat = await this.chats.findAsync(chatId);
     const teammate = await this.teammates.findAsync(teammateId);
     if (Object.isNull(chat) || Object.isNull(teammate)
-      || Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(chatId, teammateId))))
+      || Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammateId))))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatResetTeammateNotInChat(teammateId)));
     const outcome = await call.requestPermissionAsync({
       action: Resources.formatPermissionAction(this.moduleId, Resources.resetSessionTool),

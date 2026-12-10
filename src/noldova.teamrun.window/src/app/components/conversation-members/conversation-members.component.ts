@@ -12,7 +12,7 @@ import {
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type Conversation, NameOrder, ProviderAbility, type Teammate } from "@noldova/teamrun.protocol";
+import { type Chat, ChatMemberSettings, NameOrder, ProviderAbility, type ProviderModel, type Teammate } from "@noldova/teamrun.protocol";
 import {
   DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent,
   MenuTriggerDirective, TooltipDirective
@@ -62,7 +62,7 @@ export class ConversationMembersComponent {
 
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
-  protected readonly conversation: Signal<Conversation | null> = computed(() => this.store.conversation(this.conversationId()));
+  protected readonly conversation: Signal<Chat | null> = computed(() => this.store.conversation(this.conversationId()));
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
   protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });
@@ -189,6 +189,72 @@ export class ConversationMembersComponent {
     const thread = Object.isUndefined(provider) ? null
       : this.store.followedThreadOf(this.conversationId(), teammate.id, provider.kind, provider.id, teammate.model, teammate.effort);
     return [teammate.name, this.formatter.teammateSummary(teammate, this.store.providers(), this.store.kinds(), catalog, thread), ...state].join(Resources.titleSeparator);
+  }
+
+  protected catalogOf(teammate: Teammate): ModelCatalog | null {
+    const provider = this.store.providers().find(t => t.id === teammate.providerId);
+    const catalog = Object.isUndefined(provider) ? undefined : this.catalogs().get(ConversationMembersComponent.catalogKey(provider.kind, provider.id));
+    return Object.isUndefined(catalog) || !catalog.knowsModels ? null : catalog;
+  }
+
+  protected memberSettingsOf(teammate: Teammate): ChatMemberSettings | null {
+    return this.store.membersOf(this.conversationId()).find(t => t.teammateId === teammate.id)?.settings ?? null;
+  }
+
+  protected chosenModelOf(teammate: Teammate): string | null {
+    return this.currentSettingsOf(teammate).model;
+  }
+
+  protected chosenEffortOf(teammate: Teammate, catalog: ModelCatalog): string | null {
+    const model = this.chosenModelOf(teammate);
+    return this.currentSettingsOf(teammate).effort ?? catalog.selectedEffortOf(model);
+  }
+
+  protected chosenSpeedOf(teammate: Teammate, catalog: ModelCatalog): string | null {
+    const model = this.chosenModelOf(teammate);
+    return this.currentSettingsOf(teammate).speed ?? catalog.defaultSpeedOf(model);
+  }
+
+  protected isChosenModel(teammate: Teammate, model: ProviderModel): boolean {
+    const chosen = this.chosenModelOf(teammate);
+    return Object.isNull(chosen) ? model.isDefault : model.matches(chosen);
+  }
+
+  protected chooseModel(teammate: Teammate, catalog: ModelCatalog, model: ProviderModel): void {
+    if (this.isChosenModel(teammate, model))
+      return;
+    const current = this.currentSettingsOf(teammate);
+    void this.setSettings(teammate, model.id, catalog.resolveEffort(model.id, current.effort), catalog.resolveSpeed(model.id, current.speed));
+  }
+
+  protected chooseEffort(teammate: Teammate, catalog: ModelCatalog, effort: string): void {
+    if (effort === this.chosenEffortOf(teammate, catalog))
+      return;
+    const current = this.currentSettingsOf(teammate);
+    void this.setSettings(teammate, current.model, effort, current.speed);
+  }
+
+  protected chooseSpeed(teammate: Teammate, catalog: ModelCatalog, speed: string): void {
+    if (speed === this.chosenSpeedOf(teammate, catalog))
+      return;
+    const current = this.currentSettingsOf(teammate);
+    void this.setSettings(teammate, current.model, current.effort, speed);
+  }
+
+  protected useOwnSettings(teammate: Teammate): void {
+    void this.store.setMemberSettings(this.conversationId(), teammate.id, null);
+  }
+
+  private currentSettingsOf(teammate: Teammate): ChatMemberSettings {
+    const chosen = this.memberSettingsOf(teammate);
+    if (Object.isNull(chosen))
+      return new ChatMemberSettings(teammate.model, teammate.effort, teammate.speed);
+    return new ChatMemberSettings(chosen.model ?? teammate.model, chosen.effort ?? teammate.effort, chosen.speed ?? teammate.speed);
+  }
+
+  private setSettings(teammate: Teammate, model: string | null, effort: string | null, speed: string | null): Promise<boolean> {
+    const own = model === teammate.model && effort === teammate.effort && speed === teammate.speed;
+    return this.store.setMemberSettings(this.conversationId(), teammate.id, own ? null : new ChatMemberSettings(model, effort, speed));
   }
 
   private static catalogKey(kind: string, providerId: string | null): string {

@@ -28,7 +28,10 @@ export class TeammateMention {
   }
 
   public static fromJson(value: unknown, path?: string): TeammateMention {
-    const reader = JsonReader.fromValue(value, path);
+    return TeammateMention.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): TeammateMention {
     return new TeammateMention(
       reader.readNonBlankString(Resources.teammateIdField),
       TeammateName.read(reader));

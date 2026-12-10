@@ -92,7 +92,7 @@ export class Provider {
 
   private static identityFromJson(reader: JsonReader): ProviderIdentity | null {
     const identity = reader.readNullableObject(Resources.identityField);
-    return Object.isNull(identity) ? null : ProviderIdentity.fromJson(identity.toJson(), identity.path);
+    return Object.isNull(identity) ? null : ProviderIdentity.fromReader(identity);
   }
 
   public toJson(): JsonObject {

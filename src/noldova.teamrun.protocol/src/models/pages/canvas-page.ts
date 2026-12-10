@@ -28,7 +28,10 @@ export class CanvasPage {
   }
 
   public static fromJson(value: unknown, path?: string): CanvasPage {
-    const reader = JsonReader.fromValue(value, path);
+    return CanvasPage.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): CanvasPage {
     return new CanvasPage(reader.readNonBlankString(CanvasResources.idField), reader.readNonBlankString(CanvasResources.nameField));
   }
 

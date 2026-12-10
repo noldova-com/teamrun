@@ -30,7 +30,10 @@ export class ForkedSession {
   }
 
   public static fromJson(value: unknown, path?: string): ForkedSession {
-    const reader = JsonReader.fromValue(value, path);
+    return ForkedSession.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ForkedSession {
     return new ForkedSession(
       reader.readNonBlankString(Resources.kindField),
       reader.readNullableString(Resources.providerIdField),

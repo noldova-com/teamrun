@@ -28,7 +28,10 @@ export class SharedMcpUnavailability {
   }
 
   public static fromJson(value: unknown, path?: string): SharedMcpUnavailability {
-    const reader = JsonReader.fromValue(value, path);
+    return SharedMcpUnavailability.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SharedMcpUnavailability {
     return new SharedMcpUnavailability(reader.readNonBlankString(Resources.providerIdField), reader.readNonBlankString(Resources.reasonField),
       reader.hasField(Resources.shortField) ? reader.readNullableString(Resources.shortField) : null);
   }

@@ -19,7 +19,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, ProfileSearch, Resources, SignInCheck } from "@noldova/teamrun.core";
 import {
   AuthStatus,
-  ConversationMemberParams,
+  ChatMemberParams,
   DefaultTeammate,
   DefaultTeammateSetParams,
   type DiscoveredProfile,
@@ -549,31 +549,31 @@ export class ProvidersServiceTests {
     const other = await host.createProviderAsync("fake", "Other");
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
-    const untouched = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
+    const untouched = await host.createChatAsync(project);
     const settings = new RequestedSettings("fake", null, null);
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Hello", settings, provider.id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", settings, provider.id));
     await host.engine.waitForIdle();
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice hello", null, null, [], [alice.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice hello", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     await host.engine.sendAsync(new MessageSendParams(untouched.id, "Hello", settings, other.id));
     await host.engine.waitForIdle();
-    const member = new ConversationMemberParams(conversation.id, alice.id);
+    const member = new ChatMemberParams(chat.id, alice.id);
 
     await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Personal", provider.profileDir));
-    const renamedMember = await host.conversations.findMemberAsync(member);
-    const renamed = await host.conversations.findAsync(conversation.id);
+    const renamedMember = await host.chats.findMemberAsync(member);
+    const renamed = await host.chats.findAsync(chat.id);
     Assert.isNotNull(renamedMember);
     Assert.isNotNull(renamed);
     const renamedSession = renamedMember.nativeSessionId;
     const renamedReset = renamed.sessionReset;
     await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Personal", join(host.directory.path, "profiles", "moved")));
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Again", settings, provider.id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Again", settings, provider.id));
     await host.engine.waitForIdle();
     const directRequest = host.adapter.requests.at(-1);
     Assert.isDefined(directRequest);
     const direct = directRequest.resumeNativeSessionId;
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice again", null, null, [], [alice.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice again", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     const teammateRequest = host.adapter.requests.at(-1);
     Assert.isDefined(teammateRequest);
@@ -594,26 +594,26 @@ export class ProvidersServiceTests {
   public async forgetsAForkedSessionOfAMovedProfile(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
-    const conversation = await host.createConversationAsync();
-    await host.conversations.setForkedSessionAsync(conversation.id, new ForkedSession("fake", provider.id, "fork-1"));
+    const chat = await host.createChatAsync();
+    await host.chats.setForkedSessionAsync(chat.id, new ForkedSession("fake", provider.id, "fork-1"));
 
     await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Work", join(host.directory.path, "profiles", "moved")));
 
-    const reset = await host.conversations.findAsync(conversation.id);
+    const reset = await host.chats.findAsync(chat.id);
     Assert.isNotNull(reset);
     Assert.isFalse(reset.sessionReset);
     Assert.isNull(reset.forkedSession);
   }
 
   @TestMethod
-  public async forgetsOnlyTheMovedProvidersSessionsInAConversationWithTwoProviders(): Promise<void> {
+  public async forgetsOnlyTheMovedProvidersSessionsInAChatWithTwoProviders(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const moved = await host.createProviderAsync();
     const kept = await host.createProviderAsync("fake", "Other");
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
     const reply = async (providerId: string): Promise<string | null> => {
-      await host.engine.sendAsync(new MessageSendParams(conversation.id, "Hello", settings, providerId));
+      await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", settings, providerId));
       await host.engine.waitForIdle();
       const request = host.adapter.requests.at(-1);
       Assert.isDefined(request);
@@ -621,12 +621,12 @@ export class ProvidersServiceTests {
     };
     await reply(moved.id);
     await reply(kept.id);
-    const keptSession = await host.messages.findResumableSessionAsync(conversation.id, "fake", kept.id);
+    const keptSession = await host.messages.findResumableSessionAsync(chat.id, "fake", kept.id);
 
     await host.providers.updateAsync(new ProviderUpdateParams(moved.id, "Work", join(host.directory.path, "profiles", "moved")));
     const afterMoveOnKept = await reply(kept.id);
     const afterMoveOnMoved = await reply(moved.id);
-    const freshOnMoved = await host.messages.findResumableSessionAsync(conversation.id, "fake", moved.id);
+    const freshOnMoved = await host.messages.findResumableSessionAsync(chat.id, "fake", moved.id);
     const againOnMoved = await reply(moved.id);
 
     Assert.isFalse(Object.isNull(keptSession));
@@ -634,7 +634,7 @@ export class ProvidersServiceTests {
     Assert.isNull(afterMoveOnMoved);
     Assert.isFalse(Object.isNull(freshOnMoved));
     Assert.areEqual(freshOnMoved, againOnMoved);
-    const stored = await host.conversations.findAsync(conversation.id);
+    const stored = await host.chats.findAsync(chat.id);
     Assert.isNotNull(stored);
     Assert.isFalse(stored.sessionReset);
   }
@@ -643,10 +643,10 @@ export class ProvidersServiceTests {
   public async keepsForgettingTheSessionsOfEarlierMoves(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
     const reply = async (): Promise<string | null> => {
-      await host.engine.sendAsync(new MessageSendParams(conversation.id, "Hello", settings, provider.id));
+      await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", settings, provider.id));
       await host.engine.waitForIdle();
       const request = host.adapter.requests.at(-1);
       Assert.isDefined(request);
@@ -657,7 +657,7 @@ export class ProvidersServiceTests {
     await reply();
     await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Work", join(host.directory.path, "profiles", "second")));
 
-    Assert.isNull(await host.messages.findResumableSessionAsync(conversation.id, "fake", provider.id));
+    Assert.isNull(await host.messages.findResumableSessionAsync(chat.id, "fake", provider.id));
     Assert.isNull(await reply());
   }
 
@@ -665,9 +665,9 @@ export class ProvidersServiceTests {
   public async refusesToMoveAProfileWhileAReplyOnItIsOpen(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     host.adapter.holdUntilAbort = true;
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Wait", new RequestedSettings("fake", null, null), provider.id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), provider.id));
     await host.adapter.requested(1);
 
     const refused = await Assert.throwsAsync(() => host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Work",
@@ -1336,6 +1336,36 @@ export class ProvidersServiceTests {
     Assert.areEqual([first.id, second.id].join(","), (await host.providers.listAsync()).filter(t => t.label === "Home" && t.kind === "usual").map(t => t.id).join(","));
     Assert.isNull(await host.providers.findUsualAsync("fake"));
     Assert.isNull(await host.providers.findUsualAsync("gone"));
+  }
+
+  @TestMethod
+  public async marksAsUsualTheFolderTheKindsRebuiltDescriptorNamesAndSearchesAKindWhoseRebuildFails(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const home = join(host.directory.path, "home");
+    const adapter = ProvidersServiceTests.register(host, "found", join(home, ".found"), [join(home, ".found"), join(home, ".moved")]);
+    adapter.refreshDescriptorAsync = () => {
+      adapter.descriptor = new FakeProviderAdapter("found", false, false, join(home, ".moved")).descriptor;
+      return Promise.resolve();
+    };
+    const broken = ProvidersServiceTests.register(host, "broken", null, [join(home, ".broken")]);
+    broken.refreshDescriptorAsync = () => Promise.reject(new Error("The environment couldn't be read."));
+    const refused = ProvidersServiceTests.register(host, "refused", null, [join(home, ".refused")]);
+    refused.refreshDescriptorAsync = () => Promise.reject("refused");
+    ProvidersServiceTests.file(join(home, ".found"), "settings.json");
+    ProvidersServiceTests.file(join(home, ".moved"), "settings.json");
+    ProvidersServiceTests.file(join(home, ".broken"), "settings.json");
+    ProvidersServiceTests.file(join(home, ".refused"), "settings.json");
+
+    const found = await host.providers.discoverAsync(new ProviderProfileDiscoverParams(["found", "broken", "refused"]));
+
+    Assert.areEqual([
+      `found ${join(home, ".moved")} Fake provider true`,
+      `found ${join(home, ".found")} found false`,
+      `broken ${join(home, ".broken")} broken false`,
+      `refused ${join(home, ".refused")} refused false`
+    ].join("\n"), found.profiles.map(t => `${t.kind} ${t.profileDir} ${t.label} ${t.usual}`).join("\n"));
+    Assert.areEqual(JSON.stringify([Resources.formatDescriptorNotRefreshed("broken", "Error"), Resources.formatDescriptorNotRefreshed("refused", "string")]),
+      JSON.stringify(host.log.lines));
   }
 
   @TestMethod

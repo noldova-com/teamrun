@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ConversationPosition, type ReadingPositionSaveParams } from "@noldova/teamrun.protocol";
+import { ChatPosition, type ReadingPositionSaveParams } from "@noldova/teamrun.protocol";
 
 import type { IReadingPositionsService } from "../../interfaces/i-reading-positions.service.js";
 import { Resources } from "../../resources.js";
@@ -22,9 +22,9 @@ export class ReadingPositionsService implements IReadingPositionsService {
     this.context = context;
   }
 
-  public async listAsync(): Promise<readonly ConversationPosition[]> {
+  public async listAsync(): Promise<readonly ChatPosition[]> {
     return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectReadingPositions)))
-      .map(t => ConversationPosition.fromJson(JsonReader.parse(t.readString(Resources.jsonColumn)).toJson()));
+      .map(t => ChatPosition.fromJson(JsonReader.parse(t.readString(Resources.jsonColumn)).toJson()));
   }
 
   public async saveAsync(params: ReadingPositionSaveParams): Promise<void> {
@@ -32,11 +32,11 @@ export class ReadingPositionsService implements IReadingPositionsService {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       for (const position of params.positions)
         await transaction.executeAsync(new SqlQuery(Resources.upsertReadingPosition,
-          [position.conversationId, JSON.stringify(position.toJson()), updatedAt, position.conversationId]));
-      for (const conversationId of params.cleared)
-        await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPosition, [conversationId]));
+          [position.chatId, JSON.stringify(position.toJson()), updatedAt, position.chatId]));
+      for (const chatId of params.cleared)
+        await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPosition, [chatId]));
       for (const position of params.dropped)
-        await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPositionAt, [position.conversationId, position.messageId]));
+        await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPositionAt, [position.chatId, position.messageId]));
     });
   }
 }

@@ -39,12 +39,15 @@ export class ApprovalQuestion {
   }
 
   public static fromJson(value: unknown, path?: string): ApprovalQuestion {
-    const reader = JsonReader.fromValue(value, path);
+    return ApprovalQuestion.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ApprovalQuestion {
     return new ApprovalQuestion(
       reader.readNonBlankString(Resources.idField),
       reader.readString(Resources.headerField),
       reader.readNonBlankString(Resources.textField),
-      reader.readObjectArray(Resources.optionsField).map(t => QuestionOption.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.optionsField).map(t => QuestionOption.fromReader(t)),
       reader.readBoolean(Resources.multipleField),
       reader.readBoolean(Resources.otherField),
       reader.readBoolean(Resources.secretField));

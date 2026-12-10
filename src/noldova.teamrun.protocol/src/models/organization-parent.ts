@@ -42,7 +42,10 @@ export class OrganizationParent {
   }
 
   public static fromJson(value: unknown, path?: string): OrganizationParent {
-    const reader = JsonReader.fromValue(value, path);
+    return OrganizationParent.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): OrganizationParent {
     return new OrganizationParent(
       reader.readOneOf(Resources.kindField, Object.values(OrganizationNodeKind)),
       reader.readNullableString(Resources.idField));

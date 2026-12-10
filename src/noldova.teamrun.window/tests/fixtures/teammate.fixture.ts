@@ -11,10 +11,10 @@ import {
   ChatMemberModeParams,
   ChatMemberSettingsParams,
   ChatResponderParams,
-  type Conversation,
-  ConversationCreateParams,
-  ConversationMember,
-  ConversationMemberParams,
+  type Chat,
+  ChatCreateParams,
+  ChatMember,
+  ChatMemberParams,
   Harness,
   MethodName,
   Teammate,
@@ -31,7 +31,7 @@ export class TeammateFixture {
   public readonly unavailable: Teammate = new Teammate("offline", "Offline", null, "missing", Harness.Provider, null, null, "t", "t");
   public readonly reviewer: Teammate = new Teammate("reviewer", "Code Reviewer", null, "a1", Harness.Provider, null, null, "t", "t");
   public teammates: Teammate[] = [this.bob, this.alice, this.unavailable];
-  public members: ConversationMember[] = [new ConversationMember("c1", "alice", "t", null, false)];
+  public members: ChatMember[] = [new ChatMember("c1", "alice", "t", null, false)];
 
   public constructor(context: FakeWindowPartContext) {
     context.answer(MethodName.ApprovalList, () => [])
@@ -57,32 +57,32 @@ export class TeammateFixture {
         return null;
       })
       .answer(MethodName.ChatAddMember, t => {
-        const params = ConversationMemberParams.fromJson(t);
-        const member = new ConversationMember(params.conversationId, params.teammateId, "t", null, false);
+        const params = ChatMemberParams.fromJson(t);
+        const member = new ChatMember(params.chatId, params.teammateId, "t", null, false);
         this.members.push(member);
         return member.toJson();
       })
       .answer(MethodName.ChatRemoveMember, t => {
-        const params = ConversationMemberParams.fromJson(t);
-        this.members = this.members.filter(u => u.teammateId !== params.teammateId || u.conversationId !== params.conversationId);
+        const params = ChatMemberParams.fromJson(t);
+        this.members = this.members.filter(u => u.teammateId !== params.teammateId || u.chatId !== params.chatId);
         return null;
       })
       .answer(MethodName.ChatSetMemberMode, t => {
         const params = ChatMemberModeParams.fromJson(t);
-        this.members = this.members.map(u => u.teammateId === params.teammateId && u.conversationId === params.chatId ? u.withMode(params.mode) : u);
-        return this.members.find(u => u.teammateId === params.teammateId && u.conversationId === params.chatId)!.toJson();
+        this.members = this.members.map(u => u.teammateId === params.teammateId && u.chatId === params.chatId ? u.withMode(params.mode) : u);
+        return this.members.find(u => u.teammateId === params.teammateId && u.chatId === params.chatId)!.toJson();
       })
       .answer(MethodName.ChatSetMemberSettings, t => {
         const params = ChatMemberSettingsParams.fromJson(t);
-        this.members = this.members.map(u => u.teammateId === params.teammateId && u.conversationId === params.chatId ? u.withSettings(params.settings) : u);
-        return this.members.find(u => u.teammateId === params.teammateId && u.conversationId === params.chatId)!.toJson();
+        this.members = this.members.map(u => u.teammateId === params.teammateId && u.chatId === params.chatId ? u.withSettings(params.settings) : u);
+        return this.members.find(u => u.teammateId === params.teammateId && u.chatId === params.chatId)!.toJson();
       });
   }
 
-  public start(parameters: JsonValue, chat: Conversation): Conversation {
-    const teammateId = ConversationCreateParams.fromJson(parameters).teammateId;
+  public start(parameters: JsonValue, chat: Chat): Chat {
+    const teammateId = ChatCreateParams.fromJson(parameters).teammateId;
     if (teammateId !== null)
-      this.members.push(new ConversationMember(chat.id, teammateId, "t", null, false));
+      this.members.push(new ChatMember(chat.id, teammateId, "t", null, false));
     return chat;
   }
 
