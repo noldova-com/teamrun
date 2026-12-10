@@ -166,6 +166,7 @@ import type {
   WindowFocusedParams,
   WindowIdParams,
   WrittenImageReadParams,
+  LinkedFolderListParams,
   LinkedPaths,
   Department,
   DepartmentCreateParams,
@@ -1207,9 +1208,11 @@ export interface IProjectsService {
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
    * @param path The path.
+   * @param within The folder the path lies in, whose entries on the way to it are read without following a symbolic link, one of which
+   * leaves the path out as missing; or `null`, the default, to follow links.
    * @returns What the check found.
    */
-  checkLinkedFolderAsync(path: string): Promise<FolderState>;
+  checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Finds a project by id.
@@ -1642,6 +1645,16 @@ export interface IMessagesService {
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
    */
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+
+  /**
+   * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
+   * @param conversationId The conversation's id.
+   * @param beforeSequence The sequence the messages come before.
+   * @param endedAfter The ISO time the messages ended after.
+   * @param transaction The transaction to read in, or none.
+   * @returns The messages, oldest first.
+   */
+  listEndedAfterAsync(conversationId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -2391,12 +2404,15 @@ export interface IConversationEngine {
 
   /**
    * Says which of the paths a reply links to are folders on this computer, so the window shows a folder rather than asking to open it as a file.
-   * @param params The paths, as the window resolved them from the reply's links.
+   * @param params The chat, the paths, as the window resolved them from the reply's links, and whether the person clicked the link.
    * @returns The paths that are folders, in the order given; a path that isn't absolute, names a network share or holds a control character is
-   * never looked at, and one that is gone, can't be read, is a file or doesn't answer within the folder probe's deadline is left out. Each path
-   * is read through the projects' folder probe, off Core's thread.
+   * never looked at, and one that is gone, can't be read, is a file or doesn't answer within the folder probe's deadline is left out. Unless the
+   * link was clicked, a path outside the chat's own folder is never looked at either, and one reached through a symbolic link is left out
+   * without following it, so showing a reply never reads a protected folder. Each path is read through the projects' folder probe, off Core's
+   * thread.
+   * @throws ServiceException NotFound when the link wasn't clicked and the chat doesn't exist.
    */
-  listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths>;
+  listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
 
   /**
    * Reads the bytes of an image file a reply wrote in its conversation's project, as `WrittenImageReader` finds it in that reply, or one
@@ -2877,6 +2893,26 @@ export declare class Resources {
    */
   public static readonly reasonParameterName: string;
   /**
+   * What stands in for a secret in a kept approval or step.
+   */
+  public static readonly maskedSecret: string;
+  /**
+   * The browser tool that types text into a page's field.
+   */
+  public static readonly browserTypeTool: string;
+  /**
+   * The field of a browser call's record that names the element it acted on.
+   */
+  public static readonly browserElementField: string;
+  /**
+   * The field of that element that says it is a password or another secret field, whose typed text a stored step masks.
+   */
+  public static readonly browserIsSecretField: string;
+  /**
+   * The field of a browser_type call's input that holds the typed text.
+   */
+  public static readonly browserTextField: string;
+  /**
    * The parameter name of a shared MCP refusal's few words, `short`.
    */
   public static readonly shortParameterName: string;
@@ -3023,6 +3059,10 @@ export declare class Resources {
    * The label of whose reply a send starts on its ask.
    */
   public static readonly sendStartsLabel: string;
+  /**
+   * The label of the folder a send's chat runs its replies in on its ask.
+   */
+  public static readonly sendFolderLabel: string;
   /**
    * The label of a send's text on its ask.
    */
@@ -4382,6 +4422,7 @@ export declare class Resources {
    */
   public static readonly selectRepliesWithRunningSubAgents: string;
   public static readonly selectOpenReplyByConversation: string;
+  public static readonly selectOpenReplyByMember: string;
   /**
    * Replaces a message's status and JSON: `status`, `json`, `updatedAt`, `id`.
    */
@@ -4630,6 +4671,22 @@ export declare class Resources {
    * The `source` of the note at the top of a reply the provider started on its own, which marks what started it; with `taskId` when a task's end did.
    */
   public static readonly wakeSource: string;
+  /**
+   * The `source` of the note that tells a reply waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadSource: string;
+  /**
+   * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
+   */
+  public static readonly wentAheadNote: string;
+  /**
+   * The note in a manager's organization chat that the manager's report waits on the person's answer in another chat.
+   */
+  public static formatWaitingOnPerson(name: string, title: string, chatId: string): string;
+  /**
+   * The log line when telling that a chat's reply waits on the person's answer failed.
+   */
+  public static formatWaitingNotTold(chatId: string, kind: string): string;
   /**
    * The payload field, `true`, that marks a wake note as a provider's compaction of an idle chat.
    */
@@ -5046,7 +5103,7 @@ export declare class Resources {
   public static readonly organizationRoleTeammateIdField: string;
   /** The field of a teammate's organization place for its manager: `manager`. */
   public static readonly managerField: string;
-  /** The field of a teammate's organization place for the units it is in or leads: `units`. */
+  /** The field of a teammate's organization place for the units it is in, leads or has under it: `units`. */
   public static readonly unitsField: string;
   /** The field of a teammate's organization place for its direct reports: `reports`. */
   public static readonly reportsField: string;
@@ -5054,6 +5111,18 @@ export declare class Resources {
   public static readonly chatsField: string;
   /** The field of a unit in a teammate's organization place for whether the teammate leads it: `leads`. */
   public static readonly leadsField: string;
+  /**
+   * The field of a unit in a teammate's organization place for whether it is under the teammate, its leader or members reporting
+   * to the teammate, rather than a unit the teammate is in or leads: `under`.
+   */
+  public static readonly underField: string;
+  /** The field of a unit in a teammate's organization place for its leader's id and name, or `null` for a unit with no leader: `leader`. */
+  public static readonly leaderField: string;
+  /**
+   * The field of a direct report in a teammate's organization place for the unit with no leader it reports through, its id and
+   * name, or `null` when it reports to the teammate directly: `through`.
+   */
+  public static readonly throughField: string;
   /** The field of an opened report chat for whether it was made: `made`. */
   public static readonly madeField: string;
   /**
@@ -6292,6 +6361,11 @@ export declare class Resources {
   public static formatReplyInProgress(conversationId: string): string;
 
   /**
+   * Composes the conflict message for a teammate that can't leave a chat while its own reply there is open.
+   */
+  public static formatMemberReplyInProgress(conversationId: string, teammateId: string, messageId: string): string;
+
+  /**
    * Composes the conflict message for a reply whose plan doesn't wait for approval.
    */
   public static formatPlanNotAwaitingApproval(messageId: string): string;
@@ -6656,6 +6730,11 @@ export declare class ActiveRun {
    * Settles once the run's decisions close.
    */
   public get released(): Promise<void>;
+
+  /**
+   * Settles once the run first waits on a decision, so the replies queued behind it in its chat need not wait for the person's answer.
+   */
+  public get asked(): Promise<void>;
 
   /**
    * Registers one independently addressable approval decision.
@@ -7727,6 +7806,10 @@ export declare class SendAsk {
    * Whose reply the send starts, as `ISenderSends.describeSendAsync` says.
    */
   public readonly starts: string;
+  /**
+   * The folder the chat's replies run in: its project's, its attached one or its own.
+   */
+  public readonly folder: string;
 
   /**
    * Creates the ask.
@@ -7734,8 +7817,9 @@ export declare class SendAsk {
    * @param chatTitle The chat's title.
    * @param title The ask's title.
    * @param starts Whose reply the send starts.
+   * @param folder The folder the chat's replies run in.
    */
-  public constructor(chatId: string, chatTitle: string, title: string, starts: string);
+  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string);
 }
 
 /**
@@ -7926,6 +8010,22 @@ export declare class WakeTurn implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   /** @inheritdoc */
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
+}
+
+/** Replaces each place a secret appears in a text or a JSON value with `Resources.maskedSecret`, so what is kept holds no secret. */
+export declare class SecretMask {
+  /** The secrets, without empty ones. */
+  public readonly secrets: readonly string[];
+
+  /** Initializes the mask; an empty secret is dropped, since it would match everywhere. */
+  public constructor(secrets: readonly string[]);
+
+  /** The text with each secret replaced. */
+  public text(value: string): string;
+  /** A copy of the object with each secret replaced in every string it holds, at any depth. */
+  public object(value: JsonObject): JsonObject;
+  /** A copy of the value with each secret replaced in every string it holds, at any depth. */
+  public value(value: JsonValue): JsonValue;
 }
 
 /**
@@ -8342,8 +8442,10 @@ export declare class FolderProbe {
    * @param statAsync Reads a path's details, such as `stat` from `node:fs/promises`.
    * @param timings How long a check waits for its read, and a listing for its checks.
    * @param timer Waits out each deadline, a wait that ends once the work it bounds does.
+   * @param lstatAsync Reads a path's own details without following a symbolic link; `lstat` from `node:fs/promises` by default.
    */
-  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer);
+  public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
+    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>);
 
   /**
    * Checks a path.
@@ -8358,10 +8460,12 @@ export declare class FolderProbe {
    * unanswered, a check of another path answers `FolderState.Unreachable` at once and starts no read, so
    * links to a stalled share hold at most that many threads, whatever a reply names.
    * @param path The path.
+   * @param within The folder the path lies in: each entry from it to the path is read without following a symbolic link, and a link, a
+   * file or a missing entry on the way leaves the path out as missing. `null`, the default, reads the path following links.
    * @returns What the check found, or `FolderState.Unreachable` once the timings' deadline passes or while
    * the reads are stalled.
    */
-  public checkLinkedAsync(path: string): Promise<FolderState>;
+  public checkLinkedAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Waits for a listing's checks, but no longer than the timings' list wait.
@@ -8541,9 +8645,11 @@ export declare class ProjectsService implements IProjectsService {
   /**
    * Checks a path a reply links to, through the probe's limit on such reads.
    * @param path The path.
+   * @param within The folder the path lies in, whose entries on the way to it are read without following a symbolic link, one of which
+   * leaves the path out as missing; or `null`, the default, to follow links.
    * @returns What the check found.
    */
-  public checkLinkedFolderAsync(path: string): Promise<FolderState>;
+  public checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
    * Finds a project by id.
@@ -8891,6 +8997,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public pageAsync(params: MessagePageParams, transaction?: SqlTransaction): Promise<MessagePage>;
+
+  /**
+   * @inheritdoc
+   */
+  public listEndedAfterAsync(conversationId: string, beforeSequence: number, endedAfter: string, transaction?: SqlTransaction): Promise<readonly Message[]>;
 
   /**
    * Lists a bounded page of matching provider replies without output or diff bodies, read in one transaction.
@@ -11082,7 +11193,7 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
   /**
    * @inheritdoc
    */
-  public listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths>;
+  public listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
 
   /**
    * @inheritdoc

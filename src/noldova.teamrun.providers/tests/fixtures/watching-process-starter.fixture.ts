@@ -16,6 +16,7 @@ export class WatchingProcessStarter implements IProcessStarter {
 
   public readonly started: ProcessCommand[] = [];
   public readonly environments: NodeJS.ProcessEnv[] = [];
+  public readonly directories: (string | null)[] = [];
   public current: NodeJS.ProcessEnv = {};
   public reading: Promise<void> = Promise.resolve();
   public reads: number = 0;
@@ -30,6 +31,7 @@ export class WatchingProcessStarter implements IProcessStarter {
       return started;
     this.started.push(command);
     this.environments.push(environment);
+    this.directories.push(directory);
     this.onStart(command, started);
     return started;
   }

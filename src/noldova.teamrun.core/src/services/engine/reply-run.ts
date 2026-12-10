@@ -65,6 +65,7 @@ import type { ToolCallPermission } from "../../models/tool-call-permission.js";
 import type { ToolCallRecord } from "../../models/tool-call-record.js";
 import { TurnDetail } from "../../models/turn-detail.js";
 import type { TurnRequest } from "../../models/turn-request.js";
+import { SecretMask } from "../../models/secret-mask.js";
 import { TurnResult } from "../../models/turn-result.js";
 import type { UsageLimit } from "../../models/usage-limit.js";
 import type { TurnStart } from "../../models/turn-start.js";
@@ -86,8 +87,10 @@ import { ToolWindows } from "./tool-windows.js";
 
 export class ReplyRun implements ITurnListener {
   private readonly detailsByItem: Map<string, MessageDetail> = new Map();
+  private readonly reportedByItem: Map<string, TurnDetail> = new Map();
   private readonly recordsByItem: Map<string, JsonObject> = new Map();
   private readonly unpairedRecords: ToolCallRecord[] = [];
+  private readonly secretsByItem: Map<string, SecretMask> = new Map();
   private readonly askedIds: Set<string> = new Set();
   private readonly runningSubAgents: Set<string> = new Set();
   private readonly runningTasks: Map<string, TaskStart> = new Map();
@@ -470,18 +473,43 @@ export class ReplyRun implements ITurnListener {
 
   private withRecordOf(detail: TurnDetail, sequence: number): TurnDetail {
     const id = detail.providerItemId;
-    if (Object.isNull(id) || !ReplyRun.isJsonObject(detail.payload))
+    if (!ReplyRun.isJsonObject(detail.payload))
       return detail;
-    const waiting = this.recordsByItem.has(id) ? undefined : this.unpairedRecords.find(t => ReplyRun.isCallOf(t, detail.payload));
-    if (!Object.isUndefined(waiting)) {
+    const reported = detail.payload;
+    const waiting = Object.isNull(id) || this.recordsByItem.has(id) ? undefined : this.unpairedRecords.find(t => ReplyRun.isCallOf(t, reported));
+    if (!Object.isNull(id) && !Object.isUndefined(waiting)) {
       this.unpairedRecords.splice(this.unpairedRecords.indexOf(waiting), 1);
       this.pair(id, waiting, sequence);
     }
-    const fields = this.recordsByItem.get(id);
-    return Object.isUndefined(fields) ? detail : new TurnDetail(detail.kind, detail.text, { ...detail.payload, ...fields }, id, detail.parentItemId);
+    const fields = Object.isNull(id) ? undefined : this.recordsByItem.get(id);
+    const secret = Object.isNull(id) ? undefined : this.secretsByItem.get(id);
+    const mask = Object.isUndefined(fields) ? ReplyRun.typedTextOf(reported) : secret;
+    const payload = Object.isUndefined(fields) ? reported : { ...reported, ...fields };
+    if (Object.isUndefined(mask))
+      return Object.isUndefined(fields) ? detail : new TurnDetail(detail.kind, detail.text, payload, id, detail.parentItemId);
+    return new TurnDetail(detail.kind, mask.text(detail.text), { ...mask.object(payload), ...ReplyRun.toolNamesOf(payload) }, id, detail.parentItemId);
+  }
+
+  private static toolNamesOf(payload: JsonObject): JsonObject {
+    const names: Record<string, JsonValue> = {};
+    for (const field of [ProtocolResources.toolField, ProtocolResources.servedToolField]) {
+      const name = payload[field];
+      if (!Object.isUndefined(name))
+        names[field] = name;
+    }
+    return names;
+  }
+
+  private static typedTextOf(payload: JsonObject): SecretMask | undefined {
+    const input = payload[ProtocolResources.servedInputField];
+    const text = ReplyRun.isJsonObject(input) ? input[Resources.browserTextField] : undefined;
+    return payload[ProtocolResources.servedToolField] === Resources.browserTypeTool && Object.isString(text) ? new SecretMask([text]) : undefined;
   }
 
   private pair(id: string, record: ToolCallRecord, sequence: number): void {
+    const secret = ReplyRun.secretOf(record);
+    if (!Object.isNull(secret))
+      this.secretsByItem.set(id, new SecretMask([secret]));
     const path = Object.isNull(record.image) ? null : this.writeImage(record.image.data, record.image.mediaType, sequence);
     this.recordsByItem.set(id, {
       ...record.fields,
@@ -497,6 +525,13 @@ export class ReplyRun implements ITurnListener {
       [ProtocolResources.isRememberedField]: permission.isRemembered,
       [ProtocolResources.isAskedField]: this.askedIds.has(permission.id)
     };
+  }
+
+  private static secretOf(record: ToolCallRecord): string | null {
+    const element = record.fields[Resources.browserElementField];
+    const text = record.input[Resources.browserTextField];
+    return record.tool === Resources.browserTypeTool && ReplyRun.isJsonObject(element) && element[Resources.browserIsSecretField] === true
+      && Object.isString(text) ? text : null;
   }
 
   private static isCallOf(record: ToolCallRecord, payload: JsonValue): boolean {
@@ -973,7 +1008,10 @@ export class ReplyRun implements ITurnListener {
     this.windows.note(reported, Date.now());
     const id = reported.providerItemId;
     const known = Object.isNull(id) ? undefined : this.detailsByItem.get(id);
-    const detail = this.withRecordOf(this.stampScratch(this.storeImage(reported)), known?.sequence ?? this.message.details.length);
+    const prepared = this.stampScratch(this.storeImage(reported));
+    if (!Object.isNull(id))
+      this.reportedByItem.set(id, prepared);
+    const detail = this.withRecordOf(prepared, known?.sequence ?? this.message.details.length);
     if (detail.kind !== DetailKind.Reasoning)
       this.thinkingReported = false;
     if (!Object.isUndefined(known))
@@ -989,14 +1027,15 @@ export class ReplyRun implements ITurnListener {
   }
 
   private async onToolCalledAsync(record: ToolCallRecord): Promise<void> {
-    const step = [...this.detailsByItem].find(([id, t]) => !this.recordsByItem.has(id) && ReplyRun.isCallOf(record, t.payload));
-    if (Object.isUndefined(step)) {
+    const step = [...this.reportedByItem].find(([id, t]) => !this.recordsByItem.has(id) && ReplyRun.isCallOf(record, t.payload));
+    const stored = Object.isUndefined(step) ? undefined : this.detailsByItem.get(step[0]);
+    if (Object.isUndefined(step) || Object.isUndefined(stored)) {
       this.unpairedRecords.push(record);
       return;
     }
-    const [id, detail] = step;
-    this.pair(id, record, detail.sequence);
-    await this.replaceDetailAsync(detail, this.withRecordOf(new TurnDetail(detail.kind, detail.text, detail.payload, id), detail.sequence));
+    const [id, reported] = step;
+    this.pair(id, record, stored.sequence);
+    await this.replaceDetailAsync(stored, this.withRecordOf(new TurnDetail(reported.kind, reported.text, reported.payload, id), stored.sequence));
   }
 
   private async notePlanApprovedAsync(detail: TurnDetail): Promise<void> {

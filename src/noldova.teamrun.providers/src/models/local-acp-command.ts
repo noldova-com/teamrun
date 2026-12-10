@@ -53,9 +53,9 @@ export class LocalAcpCommand {
       [Resources.acpRegistryArgumentsField]: [...this.arguments], [Resources.acpLocalSecretsField]: this.secrets.map(t => t.toJson()) };
   }
 
-  public toAgent(values: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>), environment: NodeJS.ProcessEnv, homeDirectory: string,
+  public toAgent(values: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>), environment: NodeJS.ProcessEnv, launchDirectory: string,
     platform: string = process.platform): GeneralAcpAgent {
-    return new GeneralAcpAgent(this.kindId, this.name, null, values, environment, homeDirectory,
+    return new GeneralAcpAgent(this.kindId, this.name, null, values, environment, launchDirectory,
       () => this.commandFor(platform, environment, typeof values === "function" ? {} : values), () => this.arguments.length === 0 ? this.command : null);
   }
 

@@ -26,7 +26,7 @@ export class ModuleDatabaseProviderTests {
     const rows = await connection.queryAsync(new SqlQuery("SELECT id FROM notes"));
 
     Assert.isInstanceOf(connection, ModuleDatabaseConnection);
-    Assert.areEqual(Resources.foreignKeysStatement, database.statements[0]);
+    Assert.areEqual(JSON.stringify([Resources.foreignKeysStatement, Resources.secureDeleteStatement]), JSON.stringify(database.statements.slice(0, 2)));
     Assert.areEqual(7, rows[0]?.readInteger("id"));
   }
 

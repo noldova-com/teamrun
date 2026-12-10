@@ -338,8 +338,9 @@ It then waits on the `deploy-staging` or `deploy-production` environment, and mo
 gh workflow run deploy.yml -f environment=staging -f tag=teamrun-<version>
 ```
 
-It runs on its own after each release: once Release TeamRun in noldova-com/releases has published, it sends this repository the `teamrun-released` repository dispatch with the release's tag, and "Deploy the release", `.github/workflows/deploy-release.yml`, runs "Deploy" for staging, then for production only once staging has passed.
-Starting it by hand, as above, deploys a release again or moves a label back.
+It runs on its own after each release: once Release TeamRun in noldova-com/releases has published, it sends this repository the `teamrun-released` repository dispatch with the release's tag, and "Deploy the release", `.github/workflows/deploy-release.yml`, runs "Deploy" for staging, then for production only once staging has passed, so the docs reach production with no step from anyone.
+When that first deploy fails, starting "Deploy the release" by hand on `main` with the same tag, `gh workflow run deploy-release.yml -f tag=teamrun-<version>`, deploys staging and then production again.
+Starting "Deploy" by hand, as above, moves one environment's label only, such as to deploy a release again or to move a label back.
 
 The site counts visits to its production, teamrun.noldova.dev, with Cloudflare Web Analytics, which sets no cookie and stores nothing in the browser.
 `VisitCounter`, started once as the app starts, adds Cloudflare's beacon, `https://static.cloudflareinsights.com/beacon.min.js`, to the page's head as a deferred script with the site's token, from the site's own script in the browser and on that host only: the prerendered pages hold no script of Cloudflare's, and staging, the sandbox and local runs load none.
@@ -515,7 +516,8 @@ A common word selects checks that read too: `names`, `files` or `values` runs Bu
 The shared workflow runs the end-to-end test in a job of its own on each target the targets' jobs run, named such as "End-to-end test (Windows x64)", beside them, so a pull request's checks take no longer: Linux x64, Windows x64 and macOS arm64 for a pull request, and Linux arm64, Windows arm64 and macOS x64 too for a push to `main`.
 `end-to-end-targets` takes the same list as `targets` through the YAML anchor `targets`, so a target added there is tested end to end too.
 It builds the packages as a target's job does, then runs `npm run install:app && npm run build:app`, which the `end-to-end-prepare` input names; `build:app` downloads Electron's binary.
-It then runs `npm run test:e2e`, on Linux under Xvfb with a session bus of its own and an unlocked keyring, and on Windows and macOS in the runner's own desktop session, and stops the test three minutes before the job's 55 minutes run out, so its report is still kept.
+It then runs `npm run test:e2e`, on Linux under Xvfb with a session bus of its own, an unlocked keyring and a tray host, and on Windows and macOS in the runner's own desktop session, and stops the test three minutes before the job's 55 minutes run out, so its report is still kept.
+On Linux the tray host owns `org.kde.StatusNotifierWatcher` and `org.freedesktop.Notifications` on that bus, as a Linux desktop with a tray does, so the app keeps running in the tray when its window closes; the tray test in `browser-restore.spec.ts` runs there rather than skips, and fails when the app finds no tray host.
 `npm run test:e2e` first type-checks the specs and fixtures in `src/noldova.teamrun/tests/e2e/` with its own `tsconfig.json`, as strict as the app's code, then runs the specs with Playwright's test runner, from the Angular project's `playwright`, and writes its report to `_build/e2e/`, which a failed job keeps as the artifact `end-to-end-report-<target>-<attempt>`, such as `end-to-end-report-windows-x64-1`, for the days `versions.yml` keeps a run's artifacts.
 Each spec starts the built app from `app/` with Electron, with a data folder, a device folder and a home folder of its own, and quits it through the app's command line.
 A test may run five minutes, and the whole run 35, so a run that hangs ends well before the job's stop, which only kills the processes and names nothing.

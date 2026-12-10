@@ -16,7 +16,7 @@ import { ChangeGuard, Resources, TeamRunChanges } from "@noldova/teamrun.runtime
 @TestClass
 export class TeamRunChangesTests {
   @TestMethod
-  public describesEachChangeOnceAsASendingToolThatTakesOnlyItsOwnArgumentsAndIsDestructiveAboveLowRisk(): void {
+  public describesEachChangeOnceAsASendingToolThatTakesOnlyItsOwnArgumentsIsDestructiveAboveLowRiskAndCanRiseAboveItsDefaultOnlyForATeammateUpdate(): void {
     const descriptors = [...TeamRunChanges.all.map(t => t.descriptor), TeamRunChanges.send, TeamRunChanges.messageReport];
 
     Assert.areEqual(descriptors.length, new Set(descriptors.map(t => t.name)).size);
@@ -24,7 +24,7 @@ export class TeamRunChangesTests {
       const schema = JsonReader.fromValue(descriptor.inputSchema);
       Assert.isTrue(descriptor.marksSending ?? false, descriptor.name);
       Assert.isFalse(schema.readBoolean("additionalProperties"), descriptor.name);
-      Assert.areEqual(descriptor.risk?.default, descriptor.risk?.maximum, descriptor.name);
+      Assert.areEqual(descriptor.name === Resources.updateTeammateTool ? ToolRisk.High : descriptor.risk?.default, descriptor.risk?.maximum, descriptor.name);
       Assert.areEqual(descriptor.risk?.default !== ToolRisk.Low, descriptor.hints?.isDestructive, descriptor.name);
     }
   }

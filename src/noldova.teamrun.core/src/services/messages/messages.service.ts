@@ -66,6 +66,13 @@ export class MessagesService implements IMessagesService {
     return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.conversationId, transaction));
   }
 
+  public async listEndedAfterAsync(conversationId: string, beforeSequence: number, endedAfter: string,
+    transaction?: SqlTransaction): Promise<readonly Message[]> {
+    const records = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectEarlierMessagesEndedAfter,
+      [conversationId, beforeSequence, endedAfter, Resources.contextPageSize]));
+    return records.toReversed().map(t => MessagesService.read(t));
+  }
+
   private async existsAsync(statement: string, conversationId: string, sequence: number, transaction: SqlTransaction): Promise<boolean> {
     return (await transaction.queryAsync(new SqlQuery(statement, [conversationId, sequence]))).length > 0;
   }

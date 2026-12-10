@@ -42,6 +42,7 @@ import {
   EventName,
   Harness,
   Message,
+  LinkedFolderListParams,
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
@@ -4196,6 +4197,28 @@ describe("HistoryMessageComponent", () => {
     expect(context.requests.filter(t => t.method === "teamrun.linkedFolderList").map(t => LinkedPaths.fromJson(t.parameters).paths))
       .toEqual([[folder, notes], [notes]]);
     expect(link("the notes")?.querySelector(".nol-file-badge-glyph")?.textContent).not.toBe("folder");
+  });
+
+  it("asks whether a linked path is a folder only for paths in the chat's folder, and for any other path only when it is clicked", async () => {
+    const inside = "D:\\repo\\icon-preview";
+    const outside = "D:/Users/a/Downloads/report";
+    context.answer(MethodName.MessagePage, () => new MessagePage([SampleData.userMessage], false, false, 1).toJson());
+    context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === inside || u === outside)).toJson());
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    await store().selectConversation("c1");
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text,
+      `See [the previews](icon-preview) and [the report](${outside}).`)]));
+    await Wait.until(() => expect(element().querySelectorAll("a.nol-markdown-link")).toHaveLength(2), MarkdownWait.coldImport);
+    await Wait.until(() => expect(element().querySelector("a.nol-markdown-link .nol-file-badge-glyph")?.textContent).toBe("folder"));
+    const askedOnShow = context.requests.filter(t => t.method === "teamrun.linkedFolderList").map(t => LinkedPaths.fromJson(t.parameters).paths);
+
+    await click(Required.of([...element().querySelectorAll<HTMLAnchorElement>("a.nol-markdown-link")].find(t => ShownText.of(t) === "the report")));
+
+    await Wait.until(() => expect(context.shownInFolder).toEqual([outside]));
+    expect(askedOnShow).toEqual([[inside]]);
+    expect(context.requests.filter(t => t.method === "teamrun.linkedFolderList").map(t => LinkedFolderListParams.fromJson(t.parameters).toJson()))
+      .toEqual([{ chatId: "c1", paths: [inside], clicked: false }, { chatId: "c1", paths: [outside], clicked: true }]);
+    expect(context.openedFiles).toEqual([]);
   });
 
   it("opens a folder link as a file, as before, when it can't be told a folder, and asks again at the next click", async () => {

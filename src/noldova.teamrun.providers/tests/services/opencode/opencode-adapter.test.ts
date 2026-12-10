@@ -152,6 +152,18 @@ export class OpencodeAdapterTests {
   }
 
   @TestMethod
+  public async listsModelsAndTheirLevelsInTheLaunchFolderNeverTheHomeFolder(): Promise<void> {
+    await using host = new OpencodeTestHost();
+    const starter = new WatchingProcessStarter(() => undefined);
+    const launch = host.directory.resolve("launch");
+
+    await host.createAdapter({}, host.command, starter).listModels(host.provider);
+
+    Assert.isTrue(starter.started.some(t => t.arguments.join(" ").endsWith("models --verbose")));
+    Assert.areEqual(starter.directories.map(() => launch).join(","), starter.directories.join(","));
+  }
+
+  @TestMethod
   public offersEachModelTheVariantsItsVerboseListNamesThenDefaultWithTheFirstAsItsDefaultNoneWhereItNamesNoneAndTheSessionsLevelsWhereItIsntListed(): Promise<void> {
     return OpencodeAdapterTests.assertLevels({},
       "anthropic/claude-sonnet-4-5:high,low,default:default|opencode/beam-free:low,medium,high,xhigh,max,default:low|opencode/big-pickle::null");

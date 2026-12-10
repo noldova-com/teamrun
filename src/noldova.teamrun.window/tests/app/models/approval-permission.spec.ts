@@ -223,6 +223,32 @@ describe("ApprovalPermission", () => {
       ["deny", PermissionEffect.Deny, PermissionScope.Once]]);
   });
 
+  it("shows a detail its module marks bare as its value alone, escaped, each detail a block of its own, and keeps a bare secret's label", () => {
+    const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [
+      new PermissionDetail("Message", PermissionDetailKind.AgentText, "Fix the header\u202E", true),
+      new PermissionDetail("Files", PermissionDetailKind.Code, "M src/header.ts\nA src/footer.ts", true),
+      new PermissionDetail("Author", PermissionDetailKind.Text, "A Person"),
+      new PermissionDetail("Token", PermissionDetailKind.Secret, null, true)]), "Alice", null, "Codex");
+
+    expect(request.details).toBe("\u2502 Fix the header\\u{202E}\n\nM src/header.ts\nA src/footer.ts\n\nAuthor: A Person\n\nToken: hidden");
+  });
+
+  it("sets every line of a bare message apart with a bar, so a message whose lines look like files never reads as the file list", () => {
+    const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [
+      new PermissionDetail("Message", PermissionDetailKind.AgentText, "Tidy up\n\nM src/safe.ts\nD src/keys.ts", true),
+      new PermissionDetail("Files", PermissionDetailKind.Code, "M src/keys.ts", true)]), "Alice", null, "Codex");
+
+    expect(request.details).toBe("\u2502 Tidy up\n\u2502 \n\u2502 M src/safe.ts\n\u2502 D src/keys.ts\n\nM src/keys.ts");
+  });
+
+  it("keeps the label of a bare detail whose value is blank, and lines up details one under another when none shows bare", () => {
+    const blank = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [new PermissionDetail("Message", PermissionDetailKind.AgentText, " ", true),
+      new PermissionDetail("Files", PermissionDetailKind.Code, String.empty, true), new PermissionDetail("Author", PermissionDetailKind.Text, "A Person")]),
+      "Alice", null, "Codex");
+
+    expect(blank.details).toBe("Message:  \nFiles: \nAuthor: A Person");
+  });
+
   it("shows each control and bidirectional control character in a detail's value escaped, keeping its line breaks and backslashes", () => {
     const value = ["git commit -m \"a", "\tb\"", String.fromCodePoint(0x202e), "exe.txt", String.fromCodePoint(0x2066), "C:\\x\r\n2nd", String.fromCodePoint(0), "\n3rd",
       String.fromCodePoint(0xe0041), String.fromCodePoint(0x200f)].join(String.empty);

@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app",
-  "version": "0.0.20",
+  "version": "0.0.21",
   "workspaces": [
     "src/noldova.teamrun.window.app"
   ],
@@ -156,7 +156,7 @@
     "@noldova/git": "0.0.37",
     "@noldova/git.azure-devops": "0.0.37",
     "@noldova/git.github": "0.0.37",
-    "@noldova/teamrun": "0.0.20",
+    "@noldova/teamrun": "0.0.21",
     "@noldova/terminal": "0.0.20"
   },
   "devDependencies": {

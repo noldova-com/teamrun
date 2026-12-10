@@ -18,7 +18,7 @@ export interface IProjectsService {
   checkFolderAsync(path: string, projectId: string | null): Promise<FolderState>;
   listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]>;
   checkAttachedFolderAsync(path: string): Promise<FolderState>;
-  checkLinkedFolderAsync(path: string): Promise<FolderState>;
+  checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
   findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null>;
   openAsync(params: ProjectOpenParams, transaction?: SqlTransaction): Promise<Project>;
   forgetAsync(params: ProjectIdParams, transaction?: SqlTransaction): Promise<readonly string[]>;

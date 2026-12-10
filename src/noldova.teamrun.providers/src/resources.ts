@@ -410,6 +410,7 @@ export class Resources {
   public static readonly acpCloseCapabilityField: string = "close";
   public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";
   public static readonly profileMarker: string = ".teamrun-managed-profile";
+  public static readonly providerLaunchFolderName: string = "teamrun-launch";
   public static readonly profileDirectoryParameter: string = "profileDirectory";
   public static readonly acpModelsField: string = "models";
   public static readonly acpStopReasonField: string = "stopReason";
@@ -2372,6 +2373,8 @@ export class Resources {
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
+  public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
+  public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
   public static readonly terminalNameKey: string = "name";
   public static readonly terminalShellNameKey: string = "shell_name";
   public static readonly terminalStatusKey: string = "status";

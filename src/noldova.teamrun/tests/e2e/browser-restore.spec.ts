@@ -103,7 +103,7 @@ test("three pages open as tabs in two workspaces come back after a restart at th
 
 test("three pages open as tabs still show their pages after the window closes to the tray and comes back", async ({ app }, testInfo) => {
   const page = await app.openChatAsync();
-  test.skip(await page.evaluate(() => window.desktop.readTrayAvailable()) === false, "The app found no tray host, so closing the window quits the app.");
+  expect(await page.evaluate(() => window.desktop.readTrayAvailable()), "The app found a tray host, so closing the window keeps it running.").toBe(true);
   const site = await LinkedSite.startAsync();
   try {
     await openThreeAsync(app, site, page);

@@ -731,9 +731,10 @@ export declare enum MethodName {
    */
   WrittenImageShare = "WrittenImageShare",
   /**
-   * Says which of the given paths a reply links to are folders on this computer; LinkedPaths in, LinkedPaths of the paths that are folders out,
-   * in the order given. A path that isn't absolute, names a network share, or holds a control character is never looked at, and one that
-   * is gone, can't be read, or is a file is left out.
+   * Says which of the given paths a reply links to are folders on this computer; LinkedFolderListParams in, LinkedPaths of the paths that are
+   * folders out, in the order given. A path that isn't absolute, names a network share, or holds a control character is never looked at, and
+   * one that is gone, can't be read, or is a file is left out. Unless the person clicked the link, a path outside the chat's own folder is never
+   * looked at either, and one reached through a symbolic link is left out without following the link.
    */
   LinkedFolderList = "LinkedFolderList",
   /** Saves a chat's unsent draft, replacing the one it holds; DraftSaveParams in, Draft out. */
@@ -2363,6 +2364,10 @@ export declare class Resources {
    */
   public static readonly pathsField: string;
   /**
+   * The clickedField protocol value.
+   */
+  public static readonly clickedField: string;
+  /**
    * The changesField protocol value.
    */
   public static readonly changesField: string;
@@ -2680,6 +2685,10 @@ export declare class Resources {
    * Name of a kind installation's notice about how TeamRun runs it: `notice`.
    */
   public static readonly noticeField: string;
+  /**
+   * Name of a permission detail's field that marks it shown without its label: `isBare`.
+   */
+  public static readonly isBareField: string;
   /**
    * Name of a provider's label field: `label`.
    */
@@ -4621,19 +4630,24 @@ export declare class PermissionDetail {
    * The value; `null` exactly when the detail is a secret, whose value is never kept.
    */
   public readonly value: string | null;
+  /**
+   * Whether the window shows the value without its label, as the module that asked marked it; a secret still shows its label.
+   */
+  public readonly isBare: boolean;
 
   /**
    * Initializes the detail.
    * @param label The label; must not be blank.
    * @param kind How the window shows it.
    * @param value The value; `null` exactly for a secret.
+   * @param isBare Whether the window shows the value without its label; `false` by default.
    * @throws ArgumentException when the label is blank, a secret has a value, or another detail has none.
    */
-  public constructor(label: string, kind: PermissionDetailKind, value: string | null);
+  public constructor(label: string, kind: PermissionDetailKind, value: string | null, isBare?: boolean);
 
   /**
    * Reads a detail from untrusted JSON.
-   * @param value The untrusted value, expected to carry `label`, `kind`, and `value`.
+   * @param value The untrusted value, expected to carry `label`, `kind`, and `value`, and `isBare` when true; a value without `isBare` isn't bare.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The detail.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -4642,7 +4656,7 @@ export declare class PermissionDetail {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `label`, `kind`, and `value`.
+   * @returns The object with `label`, `kind`, and `value`, and `isBare` only when true.
    */
   public toJson(): JsonObject;
 }
@@ -7876,6 +7890,26 @@ export declare class DraftSaveParams {
   public toJson(): JsonObject;
 }
 
+/** The paths a chat's reply links to, to learn which are folders, and whether the person clicked the link. */
+export declare class LinkedFolderListParams {
+  /** The chat's id. */
+  public readonly chatId: string;
+  /** Paths a reply links to, as the window resolved them. */
+  public readonly paths: readonly string[];
+  /** Whether the person clicked the link; otherwise only paths in the chat's own folder are looked at, without following symbolic links. */
+  public readonly clicked: boolean;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the id or a path is blank.
+   */
+  public constructor(chatId: string, paths: readonly string[], clicked: boolean);
+
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): LinkedFolderListParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 /**
  * Names one image file a reply wrote in its chat's project, to read back.
  */
@@ -8411,8 +8445,67 @@ export declare class PageListRequest {
 }
 
 /**
- * What the window needs to show a canvas: the canvas, its kept versions newest first, the version to show, and the address that loads
- * its stage from the runtime's page server.
+ * Where one artboard stands on a canvas's stage, in the stage's CSS pixels: the box of its title and its frame, so the window can fit
+ * the artboard to its view.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire and storage shape.
+ */
+export declare class CanvasFrame {
+  /**
+   * The artboard's id, as the canvas's manifest lists it.
+   */
+  public readonly artboardId: string;
+  /**
+   * The artboard's title.
+   */
+  public readonly title: string;
+  /**
+   * The id of the artboard's figure on the stage: the stage's address with it as its fragment scrolls the artboard into view.
+   */
+  public readonly anchor: string;
+  /**
+   * The box's left edge on the stage.
+   */
+  public readonly x: number;
+  /**
+   * The box's top edge on the stage.
+   */
+  public readonly y: number;
+  /**
+   * The box's width.
+   */
+  public readonly width: number;
+  /**
+   * The box's height, its title's included.
+   */
+  public readonly height: number;
+  /**
+   * Initializes the frame.
+   * @throws ArgumentException when the artboard id, the title or the anchor is blank.
+   * @throws ArgumentOutOfRangeException when a place isn't finite, or the width or the height isn't positive.
+   */
+  public constructor(artboardId: string, title: string, anchor: string, x: number, y: number, width: number, height: number);
+
+  /**
+   * Decodes the frame.
+   * @param value Object with artboardId, title, anchor, x, y, width and height.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The frame.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): CanvasFrame;
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with every field.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What the window needs to show a canvas: the canvas, its kept versions newest first, the version to show, the address that loads
+ * its stage from the runtime's page server, and the stage's size and artboards' frames.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire and storage shape.
@@ -8435,15 +8528,28 @@ export declare class CanvasView {
    */
   public readonly address: string;
   /**
+   * The stage's width, in its CSS pixels.
+   */
+  public readonly width: number;
+  /**
+   * The stage's height, in its CSS pixels.
+   */
+  public readonly height: number;
+  /**
+   * The frames of the artboards the stage shows, in the order it shows them; empty for a stage with none.
+   */
+  public readonly frames: readonly CanvasFrame[];
+  /**
    * Initializes the view.
    * @throws ArgumentException when the page isn't a canvas or the address is blank.
-   * @throws ArgumentOutOfRangeException when the version isn't one of the kept versions.
+   * @throws ArgumentOutOfRangeException when the version isn't one of the kept versions, or the width or the height isn't positive.
    */
-  public constructor(page: Page, versions: readonly PageVersion[], version: number, address: string);
+  public constructor(page: Page, versions: readonly PageVersion[], version: number, address: string, width: number, height: number,
+    frames: readonly CanvasFrame[]);
 
   /**
    * Decodes the view.
-   * @param value Object with page, versions, version and address.
+   * @param value Object with page, versions, version, address, width, height and frames.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The view.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -8452,7 +8558,7 @@ export declare class CanvasView {
   public static fromJson(value: unknown, path?: string): CanvasView;
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with every field, the page and versions as objects.
+   * @returns The object with every field, the page, versions and frames as objects.
    */
   public toJson(): JsonObject;
 }
@@ -13717,6 +13823,13 @@ export declare class Organization {
    * @returns Its node type, or null when no department has that id.
    */
   public typeOf(departmentId: string): NodeType | null;
+  /**
+   * Gives a department's node type, which every department of the organization has.
+   * @param department The department.
+   * @returns Its node type.
+   * @throws {ArgumentException} When the organization has no node type of the department's type, as for a department from another organization.
+   */
+  public typeOfUnit(department: Department): NodeType;
   /**
    * Returns the departments directly under a parent, in their order.
    * @param parent The parent.
