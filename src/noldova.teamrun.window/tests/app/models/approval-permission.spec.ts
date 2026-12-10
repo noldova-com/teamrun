@@ -147,6 +147,16 @@ describe("ApprovalPermission", () => {
       ["deny", PermissionEffect.Deny, PermissionScope.Once]]);
   });
 
+  it("shows a detail its module marks bare as its value alone, escaped, and keeps a bare secret's label so it never shows as a blank line", () => {
+    const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [
+      new PermissionDetail("Message", PermissionDetailKind.AgentText, "Fix the header\u202E", true),
+      new PermissionDetail("Files", PermissionDetailKind.Code, "M src/header.ts\nA src/footer.ts", true),
+      new PermissionDetail("Author", PermissionDetailKind.Text, "A Person"),
+      new PermissionDetail("Token", PermissionDetailKind.Secret, null, true)]), "Alice", null, "Codex");
+
+    expect(request.details).toBe("Fix the header\\u{202E}\nM src/header.ts\nA src/footer.ts\nAuthor: A Person\nToken: hidden");
+  });
+
   it("shows each control and bidirectional control character in a detail's value escaped, keeping its line breaks and backslashes", () => {
     const value = ["git commit -m \"a", "\tb\"", String.fromCodePoint(0x202e), "exe.txt", String.fromCodePoint(0x2066), "C:\\x\r\n2nd", String.fromCodePoint(0), "\n3rd",
       String.fromCodePoint(0xe0041), String.fromCodePoint(0x200f)].join(String.empty);
