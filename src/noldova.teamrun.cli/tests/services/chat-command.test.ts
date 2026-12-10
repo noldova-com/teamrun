@@ -185,6 +185,22 @@ export class ChatCommandTests {
   }
 
   @TestMethod
+  public async endsOnceTheRuntimeStopsTheWorkingReplyWhenStoppedWhileAReplyStreams(): Promise<void> {
+    const controller = new AbortController();
+    const console = new ScriptedConsole(["Go"], controller.signal);
+    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[
+      [ChatCommandTests.UPDATED, ChatCommandTests.reply("m2", MessageStatus.Running, [ChatCommandTests.text(1, "working\nst")])]
+    ]], [["m2"]], () => controller.abort());
+    context.answer("teamrun.conversationCancel", () => null);
+
+    const result = await context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, controller.signal, console);
+
+    Assert.areEqual("Chat ended after 1 message.", result.text);
+    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.conversationCancel")));
+    Assert.areEqual(0, console.listening);
+  }
+
+  @TestMethod
   public async failsWithTheRuntimesLossWhenItGoesAwayWhileAReplyStreams(): Promise<void> {
     const controller = new AbortController();
     const console = new ScriptedConsole(["Go"], controller.signal);
