@@ -7,7 +7,7 @@
  */
 
 import { existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { ForkRequest, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
@@ -231,6 +231,36 @@ export class LocalAdapterTests {
     Assert.areNotEqual(first.nativeSessionId, fork.nativeSessionId);
     Assert.areEqual("user First question.,assistant First answer.,user Forked question.",
       turn.server.messages(1).map(t => `${String(t["role"])} ${String(t["content"])}`).join(","));
+  }
+
+  @TestMethod
+  public async failsTheTurnOfADownloadedModelWhenLlamaServerIsMissingAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const server = LocalAdapterTests.download(turn);
+
+    const result = await turn.runAsync({});
+
+    Assert.areEqual(`${TurnOutcome.Failed} llama-server isn't at ${server}.`, `${result.outcome} ${String(result.error)}`);
+  }
+
+  @TestMethod
+  public async failsTheTurnOfADownloadedModelWhenLlamaServerCannotStartAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const server = LocalAdapterTests.download(turn);
+    mkdirSync(dirname(server), { recursive: true });
+    writeFileSync(server, "not a program");
+
+    const result = await turn.runAsync({});
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.isTrue(String(result.error).includes("llama-server"), String(result.error));
+    Assert.isFalse(existsSync(turn.models.resolve("llama-server", "llama-server.pid")));
+  }
+
+  private static download(turn: LocalTurn): string {
+    mkdirSync(turn.models.resolve("models"));
+    writeFileSync(turn.models.resolve("models", "Tiny-Q4_0.gguf"), "model");
+    return turn.models.resolve("llama-server", process.platform === "win32" ? "llama-server.exe" : "llama-server");
   }
 
   private static attach(turn: LocalTurn): readonly MessageAttachment[] {

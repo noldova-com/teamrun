@@ -66,6 +66,10 @@ export class LocalResources {
     return `llama-server isn't at ${path}.`;
   }
 
+  public static formatServerFailed(reason: string): string {
+    return `llama-server couldn't start: ${reason}`;
+  }
+
   public static formatServerEnded(code: number | null, log: string): string {
     return `llama-server ended with ${String(code)} before it was ready: ${log}`;
   }

@@ -58,7 +58,7 @@ export class LlamaServerProcess {
     const args = ["--model", modelFile, "--host", LocalResources.loopback, "--port", String(port), "--ctx-size", String(LocalResources.contextSize),
       "--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on", "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--checkpoint-min-step", String(LocalResources.checkpointStep), "--threads", String(LocalResources.serverThreads), "--jinja", "--no-webui",
       ...Object.isNull(projectorFile) ? [] : ["--mmproj", projectorFile]];
-    const child = spawn(serverFile, args, { cwd: dirname(serverFile), stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    const child = LlamaServerProcess.spawnServer(serverFile, args);
     if (!Object.isUndefined(child.pid))
       writeFileSync(pidFile, String(child.pid));
     const server = new LlamaServerProcess(child, `http://${LocalResources.loopback}:${String(port)}`, modelFile, pidFile);
@@ -67,14 +67,17 @@ export class LlamaServerProcess {
     child.stderr?.on("data", (text: string) => {
       log = (log + text).slice(-4000);
     });
-    const exited = new Promise<number | null>(resolve => child.once("exit", code => resolve(code)));
+    const ended = new Promise<() => string>(resolve => {
+      child.once("exit", code => resolve(() => LocalResources.formatServerEnded(code, log.trim().split("\n").slice(-3).join(" | "))));
+      child.once("error", error => resolve(() => LocalResources.formatServerFailed(error.message)));
+    });
     const started = Date.now();
     try {
       for (;;) {
         signal.throwIfAborted();
-        const code = await Promise.race([exited, new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), LocalResources.healthInterval))]);
-        if (!Object.isUndefined(code))
-          throw new Error(LocalResources.formatServerEnded(code, log.trim().split("\n").slice(-3).join(" | ")));
+        const reason = await Promise.race([ended, new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), LocalResources.healthInterval))]);
+        if (!Object.isUndefined(reason))
+          throw new Error(reason());
         const health = await fetch(`${server.address}${LocalResources.healthPath}`).then(t => t.status, () => 0);
         if (health === 200) {
           server.vision = !Object.isNull(projectorFile) && await LlamaServerProcess.seesImagesAsync(server.address);
@@ -94,6 +97,15 @@ export class LlamaServerProcess {
     if (this.isRunning)
       this.child.kill();
     rmSync(this.pidFile, { force: true });
+  }
+
+  private static spawnServer(serverFile: string, args: readonly string[]): ChildProcess {
+    try {
+      return spawn(serverFile, args, { cwd: dirname(serverFile), stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    }
+    catch (error) {
+      throw new Error(LocalResources.formatServerFailed(error instanceof Error ? error.message : String(error)), { cause: error });
+    }
   }
 
   private static async seesImagesAsync(address: string): Promise<boolean> {
