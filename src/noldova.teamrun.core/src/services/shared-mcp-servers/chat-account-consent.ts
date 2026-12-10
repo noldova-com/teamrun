@@ -33,10 +33,10 @@ export class ChatAccountConsent implements ISharedMcpAccountConsent {
   }
 
   public async allowsAsync(login: string, origin: string): Promise<boolean> {
-    return await this.asks.joinAsync(this.chatId, login, () => this.askAsync(login, origin));
+    return await this.asks.joinAsync(this.chatId, login, this.signal, () => this.askAsync(login, origin));
   }
 
-  private async askAsync(login: string, origin: string): Promise<boolean> {
+  private async askAsync(login: string, origin: string): Promise<boolean | null> {
     const chat = await this.answers.findAsync(this.chatId);
     if (Object.isNull(chat))
       return false;
@@ -50,7 +50,7 @@ export class ChatAccountConsent implements ISharedMcpAccountConsent {
     const answer = await this.decider.decideAsync(
       new PermissionAsk(Resources.gitHubAccountAction, Resources.formatGitHubAccountTitle(login), payload.toJson(), true), this.signal);
     if (this.signal.aborted || Object.isNull(answer))
-      return false;
+      return null;
     const isAllowed = answer === PermissionAnswer.AllowedAlways;
     await this.answers.setGitHubAccountAnswerAsync(this.chatId, login, isAllowed);
     return isAllowed;

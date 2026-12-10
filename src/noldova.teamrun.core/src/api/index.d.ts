@@ -12593,13 +12593,15 @@ export declare class ChatAccountConsent implements ISharedMcpAccountConsent {
  */
 export declare class GitHubAccountAsks {
   /**
-   * Joins the question in flight for the chat and login, or starts it with `ask`; it ends for everyone when `ask` settles.
+   * Joins the question in flight for the chat and login, or starts it with `ask`. A turn leaves on its own stop with `false`, and a turn
+   * whose question ended without a decision, its asker stopped or its approval unsaved, asks again with its own `ask`.
    * @param chatId The chat.
    * @param login The account.
-   * @param ask Asks, when no question for the two is in flight.
-   * @returns The question's answer.
+   * @param signal The joining turn's stop.
+   * @param ask Asks for the joining turn, when no question for the two is in flight: the answer, or `null` when it ended undecided.
+   * @returns The question's answer, or `false` when the turn stopped or its own question ended undecided.
    */
-  public joinAsync(chatId: string, login: string, ask: () => Promise<boolean>): Promise<boolean>;
+  public joinAsync(chatId: string, login: string, signal: AbortSignal, ask: () => Promise<boolean | null>): Promise<boolean>;
 }
 
 /**

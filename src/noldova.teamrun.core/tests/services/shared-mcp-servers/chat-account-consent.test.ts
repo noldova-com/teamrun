@@ -98,11 +98,13 @@ export class ChatAccountConsentTests {
     const asks = new GitHubAccountAsks();
     const run = new FakePermissionRun(PermissionAnswer.AllowedAlways);
     run.hold();
-    const consentOf = (id: string): ChatAccountConsent => new ChatAccountConsent(id, host.chats, run, asks, new AbortController().signal);
+    const signal = new AbortController().signal;
+    const [first, second] = [new ChatAccountConsent(chat.id, host.chats, run, asks, signal), new ChatAccountConsent(chat.id, host.chats, run, asks, signal)];
+    const [third, fourth] = [new ChatAccountConsent(chat.id, host.chats, run, asks, signal), new ChatAccountConsent(other.id, host.chats, run, asks, signal)];
 
     const origin = "github.com/noldova-com/private";
-    const asking = [consentOf(chat.id).allowsAsync("octo", origin), consentOf(chat.id).allowsAsync("octo", origin),
-      consentOf(chat.id).allowsAsync("hubot", origin), consentOf(other.id).allowsAsync("octo", origin)];
+    const asking = [first.allowsAsync("octo", origin), second.allowsAsync("octo", origin), third.allowsAsync("hubot", origin),
+      fourth.allowsAsync("octo", origin)];
     while (run.asks.length < 3)
       await new Promise(resolve => setImmediate(resolve));
     const asked = run.asks.map(t => t.title).sort();
@@ -112,6 +114,58 @@ export class ChatAccountConsentTests {
     Assert.areEqual(JSON.stringify([true, true, true, true]), JSON.stringify(answers));
     Assert.areEqual(JSON.stringify(["hubot", "octo", "octo"].map(t => Resources.formatGitHubAccountTitle(t))), JSON.stringify(asked));
     Assert.areEqual(3, run.asks.length);
+  }
+
+  @TestMethod
+  public async asksAgainForATurnThatWasWaitingOnTheQuestionOfATurnStoppedBeforeThePersonAnswered(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const asks = new GitHubAccountAsks();
+    const run = new FakePermissionRun(PermissionAnswer.AllowedAlways);
+    run.hold();
+    const stopped = new AbortController();
+    const asker = new ChatAccountConsent(chat.id, host.chats, run, asks, stopped.signal);
+    const joiner = new ChatAccountConsent(chat.id, host.chats, run, asks, new AbortController().signal);
+
+    const asking = asker.allowsAsync("octo", "github.com/noldova-com/private");
+    const joining = joiner.allowsAsync("octo", "github.com/noldova-com/private");
+    while (run.asks.length < 1)
+      await new Promise(resolve => setImmediate(resolve));
+    stopped.abort();
+    const refused = await asking;
+    while (run.asks.length < 2)
+      await new Promise(resolve => setImmediate(resolve));
+    run.release();
+    const allowed = await joining;
+
+    const saved = await host.chats.findAsync(chat.id);
+    Assert.isNotNull(saved);
+    Assert.areEqual(JSON.stringify([false, true, 2, true]), JSON.stringify([refused, allowed, run.asks.length, saved.gitHubAccountAnswerOf("octo")]));
+  }
+
+  @TestMethod
+  public async letsATurnStoppedWhileItWaitsOnAnotherTurnsQuestionLeaveAtOnceAndTheQuestionGoOn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const asks = new GitHubAccountAsks();
+    const run = new FakePermissionRun(PermissionAnswer.AllowedAlways);
+    run.hold();
+    const stopped = new AbortController();
+    const asker = new ChatAccountConsent(chat.id, host.chats, run, asks, new AbortController().signal);
+    const joiner = new ChatAccountConsent(chat.id, host.chats, run, asks, stopped.signal);
+
+    const asking = asker.allowsAsync("octo", "github.com/noldova-com/private");
+    const joining = joiner.allowsAsync("octo", "github.com/noldova-com/private");
+    while (run.asks.length < 1)
+      await new Promise(resolve => setImmediate(resolve));
+    stopped.abort();
+    const left = await joining;
+    run.release();
+    const allowed = await asking;
+
+    Assert.areEqual(JSON.stringify([false, true, 1]), JSON.stringify([left, allowed, run.asks.length]));
+    Assert.isFalse(await joiner.allowsAsync("hubot", "github.com/noldova-com/private"));
+    Assert.areEqual(1, run.asks.length);
   }
 
   @TestMethod
