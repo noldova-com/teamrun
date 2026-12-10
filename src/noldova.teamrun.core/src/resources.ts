@@ -1019,7 +1019,7 @@ export class Resources {
   public static readonly unnamedToolWindowPrefix: string = "unnamed:";
   public static readonly taskWindowPrefix: string = "task:";
   public static readonly outsideFilesField: string = "outsideFiles";
-  public static readonly partialEvidenceField: string = "partialEvidence";
+  public static readonly partialEvidenceField: string = ProtocolResources.partialEvidenceField;
   public static readonly outsideChangesShown: number = 5;
   public static readonly gitExecutable: string = "git";
   public static readonly gitFolderOption: string = "-C";
@@ -2134,6 +2134,10 @@ export class Resources {
     const shown = names.slice(0, Resources.outsideChangesShown).join(Resources.listSeparator);
     const more = names.length - Resources.outsideChangesShown;
     return `Changed while this reply ran, but not by its tools: ${shown}${more > 0 ? ` and ${more} more` : String.empty}`;
+  }
+
+  public static formatDatedImages(names: string): string {
+    return `Images this reply's steps name that changed after its turn began: ${names}`;
   }
 
   public static formatCommandWrites(names: string): string {

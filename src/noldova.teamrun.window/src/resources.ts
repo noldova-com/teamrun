@@ -1895,6 +1895,12 @@ export class Resources {
     return `${count} ${count === 1 ? one : many}`;
   }
 
+  public static formatUnconfirmedImages(count: number): string {
+    const one = count === 1;
+    return `This reply names ${one ? "an image" : `${count} images`} in its folder that it may not have written: `
+      + `TeamRun couldn't fully compare the folder after this reply, so it doesn't show ${one ? "it" : "them"}.`;
+  }
+
   public static formatTeammateChanges(count: number): string {
     return Resources.formatCount(count, "changed file", "changed files");
   }

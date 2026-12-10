@@ -23,7 +23,7 @@ import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalO
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
   Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyUsage, RequestedSettings, SenderEnvironment,
   SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
-  SubAgentWaitParams, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+  SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
 import { AfterStatusMessages } from "../../fixtures/after-status-messages.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -886,6 +886,31 @@ export class ReplyRunTests {
     Assert.areEqual(["new.txt", "old.txt"].map(t => join(folder, t)).join(),
       [...ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField)].sort().join());
     Assert.areEqual(0, ReplyRunTests.outsideFiles(reply).length);
+  }
+
+  @TestMethod
+  public async showsOnlyTheImageAReplysCommandWroteInAFolderOfOlderImagesWhenItsTurnHasNoCheckpointAndSaysItCantTellTheOthers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync("chat");
+    const folder = ReplyRunTests.folder(project.rootPath, { "shots/old.png": "earlier reply" });
+    const old = new Date(Date.now() - 3 * 60 * 60 * 1_000);
+    utimesSync(join(folder, "shots", "old.png"), old, old);
+    const conversation = await host.createConversationAsync(project);
+    host.checkpoints.captureError = new Error("The folder couldn't be read.");
+    const listing = ["old.png", "new.png"].map(t => join(folder, "shots", t)).join("\n");
+    host.adapter.steps = [
+      new TurnDetail(DetailKind.Command, "Bash", { tool: "Bash", input: { command: "cp ~/shot.png shots/new.png && ls shots" }, toolUseId: "use-cp",
+        writes: ["shots/new.png"], unnamedWrites: [] }, "claude-cp"),
+      () => writeFileSync(join(folder, "shots", "new.png"), "this reply"),
+      new TurnDetail(DetailKind.Note, listing, { toolUseId: "use-cp", isError: false }, "claude-cp-result")
+    ];
+
+    const reply = await ReplyRunTests.send(host, conversation.id);
+    const reader = new WrittenImageReader();
+
+    Assert.areEqual(`${join(folder, "shots", "new.png")}|${join(folder, "shots", "old.png")}`,
+      `${reader.pathsOf(reply, folder).join(",")}|${reader.unconfirmedPathsOf(reply, folder).join(",")}`);
+    Assert.isTrue(reply.details.some(t => t.text === Resources.formatCheckpointNotTakenNote(Resources.checkpointFailedReason)));
   }
 
   @TestMethod

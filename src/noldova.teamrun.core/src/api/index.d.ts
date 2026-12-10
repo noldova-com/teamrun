@@ -6404,6 +6404,11 @@ export declare class Resources {
   public static formatCommandsOutsideFolder(folder: string): string;
 
   /**
+   * Composes the text of a reply's step that lists the images its steps name in the chat's folder that changed after its turn began, when the folder
+   * wasn't compared after it.
+   */
+  public static formatDatedImages(names: string): string;
+  /**
    * Composes the text of a reply's step that lists the files its commands named and changed outside the chat's folder.
    */
   public static formatCommandWrites(names: string): string;
