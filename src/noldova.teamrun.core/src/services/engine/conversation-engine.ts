@@ -112,6 +112,7 @@ import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-ser
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
 import { Guid } from "../../models/guid.js";
+import { MemberSettingsChange } from "../../models/member-settings-change.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
@@ -568,7 +569,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       && Object.isNull(params.settings.speed)) ? null : params.settings;
     if (!Object.isNull(settings))
       await this.refuseUnofferedAsync(teammate, settings);
-    const [member, line] = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<readonly [ConversationMember, Message]> => {
+    const change = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<MemberSettingsChange> => {
       const chat = await this.requireConversationAsync(params.chatId, transaction);
       if (Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(chat.id, teammate.id), transaction)))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, teammate.id), [chat.id, teammate.id]);
@@ -587,10 +588,10 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       const message = new Message(Guid.createVersion7().toString(), chat.id, await this.messages.nextSequenceAsync(chat.id, transaction), MessageAuthor.TeamRun, null,
         MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now);
       await this.messages.insertAsync(message, transaction);
-      return [updated, message];
+      return new MemberSettingsChange(updated, message);
     });
-    this.events.publish(new Event(EventName.MessageCreated, line.toJson()));
-    return member;
+    this.events.publish(new Event(EventName.MessageCreated, change.line.toJson()));
+    return change.member;
   }
 
   public async readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]> {
@@ -973,7 +974,6 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
   }
-
 
   private canReply(provider: Provider | null): boolean {
     return !Object.isNull(provider) && provider.enabled && provider.authStatus !== AuthStatus.LoggedOut && this.registry.has(provider.kind);

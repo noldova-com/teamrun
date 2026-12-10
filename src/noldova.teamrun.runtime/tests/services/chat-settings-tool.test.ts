@@ -7,7 +7,7 @@
  */
 
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { MethodFailureException, PermissionDecision, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
+import { MethodFailureException, PermissionDecision, ToolCall } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
@@ -17,6 +17,7 @@ import { ChatSettingsTool, TeamRunChanges } from "@noldova/teamrun.runtime";
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
 import { RecordingMethod } from "../fixtures/recording-method.fixture.js";
 import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js";
+import { ToolFailureText } from "../fixtures/tool-failure-text.fixture.js";
 
 @TestClass
 export class ChatSettingsToolTests {
@@ -69,21 +70,19 @@ export class ChatSettingsToolTests {
   public async setsNothingForBadArgumentsTheDefaultTeammateADenialAnOutsiderAnEndedTurnOrAnEngineRefusal(): Promise<void> {
     const handler = RecordingMethod.answering({ teammateId: "t2" });
     const denying = new ScriptedPermissions(() => PermissionDecision.Denied);
-    const failures: string[] = [];
-    const failOf = async (tool: ChatSettingsTool, call: ToolCall): Promise<void> => {
-      const thrown = await Assert.throwsAsync(() => tool.handleAsync(call), ToolFailureException);
-      failures.push(`${thrown.failure.code} ${thrown.failure.message}`);
-    };
     const refusing = RecordingMethod.refusing(new MethodFailureException(new Failure(FailureCode.InvalidParams, "fake doesn't offer the model huge.")));
 
-    await failOf(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c2/t1", {}));
-    await failOf(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c2/t1", { model: "opus", clear: true }));
-    await failOf(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c2/t1", { effort: " " }));
-    await failOf(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c5/default", { effort: "high" }));
-    await failOf(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c2/t1", { teammate_id: "t2", effort: "high" }, denying));
-    await failOf(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c1/t1", { teammate_id: "t2", effort: "high" }));
-    await failOf(ChatSettingsToolTests.toolOf(handler, null), ChatSettingsToolTests.callOf("c2/t1", { effort: "high" }));
-    await failOf(ChatSettingsToolTests.toolOf(refusing), ChatSettingsToolTests.callOf("c2/t1", { model: "huge" }));
+    const failures = [
+      await ToolFailureText.ofAsync(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c2/t1", {})),
+      await ToolFailureText.ofAsync(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c2/t1", { model: "opus", clear: true })),
+      await ToolFailureText.ofAsync(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c2/t1", { effort: " " })),
+      await ToolFailureText.ofAsync(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c5/default", { effort: "high" })),
+      await ToolFailureText.ofAsync(ChatSettingsToolTests.toolOf(handler),
+        ChatSettingsToolTests.callOf("c2/t1", { teammate_id: "t2", effort: "high" }, denying)),
+      await ToolFailureText.ofAsync(ChatSettingsToolTests.toolOf(handler), ChatSettingsToolTests.callOf("c1/t1", { teammate_id: "t2", effort: "high" })),
+      await ToolFailureText.ofAsync(ChatSettingsToolTests.toolOf(handler, null), ChatSettingsToolTests.callOf("c2/t1", { effort: "high" })),
+      await ToolFailureText.ofAsync(ChatSettingsToolTests.toolOf(refusing), ChatSettingsToolTests.callOf("c2/t1", { model: "huge" }))
+    ];
 
     Assert.areEqual(0, handler.requests.length);
     Assert.areEqual(8, failures.length);

@@ -14,7 +14,7 @@ import type { AccountInfo, ApiKeySource, EffortLevel, ModelInfo, SDKAssistantMes
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  Resources as CoreResources, ForkRequest, OfferedSettings, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
+  Resources as CoreResources, ForkRequest, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
   TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn
 } from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings,
@@ -30,6 +30,7 @@ import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { FailureStep } from "../../fixtures/failure-step.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -1992,7 +1993,6 @@ export class ClaudeAdapterTests {
     host.factory.next.models = ClaudeModelListRecording.models.map(t => t.value === "claude-opus-4-6" ? { ...t, supportsFastMode: true } : t);
     const provider = host.createProvider();
     const list = await host.createAdapter().listModels(provider);
-    const refusal = (ownModel: string | null, settings: ChatMemberSettings): string => OfferedSettings.refusalOf(provider.label, list, ownModel, settings) ?? "null";
 
     Assert.areEqual([
       "null",
@@ -2003,13 +2003,13 @@ export class ClaudeAdapterTests {
       "Opus 4.6 doesn't offer the speed turbo; it offers standard, fast.",
       "Haiku 4.5 has no speeds, so not fast."
     ].join("|"), [
-      refusal(null, new ChatMemberSettings("claude-opus-4-6", "max", "fast")),
-      refusal(null, new ChatMemberSettings("claude-haiku-4-5-20251001", "max")),
-      refusal(null, new ChatMemberSettings("claude-sonnet-5", null)),
-      refusal("claude-opus-4-6", new ChatMemberSettings(null, "xhigh")),
-      refusal(null, new ChatMemberSettings(null, "ultra")),
-      refusal(null, new ChatMemberSettings("claude-opus-4-6", null, "turbo")),
-      refusal(null, new ChatMemberSettings("claude-haiku-4-5-20251001", null, "fast"))
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-opus-4-6", "max", "fast")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-haiku-4-5-20251001", "max")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-sonnet-5", null)),
+      OfferedSettingsCase.refusalOf(provider.label, list, "claude-opus-4-6", new ChatMemberSettings(null, "xhigh")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings(null, "ultra")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-opus-4-6", null, "turbo")),
+      OfferedSettingsCase.refusalOf(provider.label, list, null, new ChatMemberSettings("claude-haiku-4-5-20251001", null, "fast"))
     ].join("|"));
   }
 

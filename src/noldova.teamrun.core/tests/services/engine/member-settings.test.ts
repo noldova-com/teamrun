@@ -17,6 +17,7 @@ import {
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import { StoredEffort } from "../../fixtures/stored-effort.fixture.js";
 
 @TestClass
 export class MemberSettingsTests {
@@ -84,7 +85,9 @@ export class MemberSettingsTests {
     refusals.map(t => t.info?.message).join("|"));
     Assert.areEqual("fake doesn't offer the model fake-huge; it offers fake-small, fake-large.", Resources.formatModelNotOffered("fake", "fake-huge", ["fake-small", "fake-large"]));
     Assert.areEqual("fake-large has no speeds, so not fast.", Resources.formatSpeedNotOffered("fake-large", "fast", []));
-    Assert.isNull((await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, alice.id)))?.settings ?? null);
+    const member = await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, alice.id));
+    Assert.isNotNull(member);
+    Assert.isNull(member.settings);
     Assert.areEqual(before, (await MemberSettingsTests.chatAsync(host, chat.id)).length);
   }
 
@@ -121,22 +124,18 @@ export class MemberSettingsTests {
     host.registry.unregister("other");
     const odds = new ChatMemberSettings(null, "max", "slow");
     const stored: (string | null)[] = [];
-    const store = async (teammate: Teammate): Promise<void> => {
-      stored.push((await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, odds))).settings?.effort ?? null);
-    };
 
     host.adapter.listModelsFailure = new Error("offline");
-    await store(alice);
+    stored.push(await StoredEffort.ofAsync(host, chat.id, alice.id, odds));
     host.adapter.listModelsFailure = null;
     host.adapter.listModelsPartial = true;
-    await store(alice);
+    stored.push(await StoredEffort.ofAsync(host, chat.id, alice.id, odds));
     host.adapter.listModelsPartial = false;
     host.adapter.models = [];
-    await store(alice);
+    stored.push(await StoredEffort.ofAsync(host, chat.id, alice.id, odds));
     host.adapter.models = ["fake-small", "fake-large"];
-    await store(odd);
-    await store(outside);
-    await store(orphan);
+    for (const teammate of [odd, outside, orphan])
+      stored.push(await StoredEffort.ofAsync(host, chat.id, teammate.id, odds));
 
     Assert.areEqual("max,max,max,max,max,max", stored.join(","));
   }
@@ -151,9 +150,10 @@ export class MemberSettingsTests {
     const carol = await MemberSettingsTests.teammateAsync(host, "Carol");
     await MemberSettingsTests.askAsync(host, chat.id, "@Bob draft it", bob);
     const refusals: (string | undefined)[] = [];
-    let token: string | null = null;
+    const tokens: (string | null)[] = [];
     host.adapter.holdTurn = async request => {
-      token = SenderEnvironment.read(request.environment);
+      const token = SenderEnvironment.read(request.environment);
+      tokens.push(token);
       if (Object.isNull(token) || request.instructions?.startsWith("Alice") !== true)
         return;
       await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", null), token));
@@ -164,7 +164,10 @@ export class MemberSettingsTests {
     };
 
     await MemberSettingsTests.askAsync(host, chat.id, "@Alice tidy up", alice);
-    const ended = await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, bob.id, null, token ?? "ended"));
+    const held = tokens.at(-1);
+    if (Object.isNullOrUndefined(held))
+      throw new Error("Alice's turn carried no sender token.");
+    const ended = await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, bob.id, null, held));
     const line = (await MemberSettingsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
 
     Assert.areEqual(JSON.stringify({ source: ProtocolResources.memberSettingsSource, teammateId: bob.id, teammateName: "Bob", byTeammateId: alice.id, byName: "Alice",

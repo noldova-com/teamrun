@@ -12,8 +12,8 @@ import { join } from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome,
-  TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
+import { Resources as CoreResources, ForkRequest, type IProviderAdapter, McpEndpoint, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools }
+  from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, Provider, ProviderAbility, Resources as ProtocolResources, QuestionAnswer, ReplyAction, RequestedSettings,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
@@ -23,8 +23,10 @@ import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixt
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { NpmCopy } from "../../fixtures/npm-copy.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SteerableTurn } from "../../fixtures/steerable-turn.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 @TestClass
@@ -450,7 +452,6 @@ export class PiAdapterTests {
     await using host = new PiTestHost();
     const label = host.createProvider().label;
     const list = await host.createAdapter().listModels(null);
-    const refusal = (ownModel: string | null, settings: ChatMemberSettings): string => OfferedSettings.refusalOf(label, list, ownModel, settings) ?? "null";
 
     Assert.areEqual([
       "null",
@@ -460,12 +461,12 @@ export class PiAdapterTests {
       "openai/gpt-10 doesn't offer the effort minimal; it offers off, low, medium, high, xhigh.",
       "Sonnet 9 has no speeds, so not fast."
     ].join("|"), [
-      refusal(null, new ChatMemberSettings("anthropic/sonnet-9", "minimal")),
-      refusal(null, new ChatMemberSettings("openai/gpt-9", "high")),
-      refusal(null, new ChatMemberSettings("openai/gpt-11", null)),
-      refusal(null, new ChatMemberSettings(null, "xhigh")),
-      refusal("anthropic/sonnet-9", new ChatMemberSettings("openai/gpt-10", "minimal")),
-      refusal(null, new ChatMemberSettings("anthropic/sonnet-9", null, "fast"))
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("anthropic/sonnet-9", "minimal")),
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("openai/gpt-9", "high")),
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("openai/gpt-11", null)),
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings(null, "xhigh")),
+      OfferedSettingsCase.refusalOf(label, list, "anthropic/sonnet-9", new ChatMemberSettings("openai/gpt-10", "minimal")),
+      OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("anthropic/sonnet-9", null, "fast"))
     ].join("|"));
   }
 
@@ -1275,24 +1276,12 @@ export class PiAdapterTests {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
     const provider = host.createProvider();
     const adapter = host.createAdapter();
-    const turn = async (prompt: string, resume: string | null, model: string, effort: string)
-      : Promise<{ readonly listener: RecordingTurnListener; readonly finish: () => Promise<TurnResult> }> => {
-      const listener = new RecordingTurnListener();
-      const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
-      listener.onSteerable = t => offers.push(t);
-      const running = adapter.runTurn(host.createRequest(prompt, provider, resume, model, effort), listener, new AbortController().signal);
-      await Wait.untilOrSettled(() => offers.length === 1, running);
-      return { listener, finish: async () => {
-        await offers[0]?.(new TurnSteer("Done", []));
-        return running;
-      } };
-    };
 
-    const running = await turn("Hi", null, "openai/gpt-10", "high");
+    const running = await SteerableTurn.startAsync(adapter, host.createRequest("Hi", provider, null, "openai/gpt-10", "high"));
     const session = String(running.listener.starts[0]?.nativeSessionId);
-    const changed = await turn("Again", session, "openai/gpt-9", "low");
-    const first = await running.finish();
-    const second = await changed.finish();
+    const changed = await SteerableTurn.startAsync(adapter, host.createRequest("Again", provider, session, "openai/gpt-9", "low"));
+    const first = await running.finishAsync();
+    const second = await changed.finishAsync();
 
     const launches = host.records.map(t => t["argv"]).filter((t): t is string[] => Array.isArray(t));
     Assert.areEqual(JSON.stringify([[TurnOutcome.Completed, session, "openai/gpt-10", "high"], [TurnOutcome.Completed, session, "openai/gpt-9", "low"]]),

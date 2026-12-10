@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, McpEndpoint, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, ChatMemberSettings, DetailKind, type PlanWindow, PlanWindowName, Provider, ProviderAbility, ReplyAction, ReplyPlan, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { AcpRequestException, CopilotAdapter, CopilotAgent, ExecutableNotFoundException, ModelListException, ProviderAbilityTable, ProviderTimings, Resources } from "@noldova/teamrun.providers";
@@ -22,14 +22,17 @@ import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { CopilotTestHost } from "../../fixtures/copilot-test-host.fixture.js";
 import { CountingManualTimer } from "../../fixtures/counting-manual-timer.fixture.js";
+import { EchoedTurn } from "../../fixtures/echoed-turn.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { LaunchSeen } from "../../fixtures/launch-seen.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
+import { SessionProcessCalls } from "../../fixtures/session-process-calls.fixture.js";
 import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -441,11 +444,18 @@ export class CopilotAdapterTests {
   public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
     await using host = new CopilotTestHost();
 
+    const label = host.provider.label;
     const listed = await host.createAdapter({ TEAMRUN_FAKE_COPILOT_HEADLESS: "serve" }).listModels(host.provider);
-    const refusal = (ownModel: string | null, model: string | null, effort: string | null, speed: string | null = null): string =>
-      OfferedSettings.refusalOf(host.provider.label, listed, ownModel, new ChatMemberSettings(model, effort, speed)) ?? "null";
-    const refusals = [refusal(null, "gpt-5", "high"), refusal(null, "o-preview", "max"), refusal(null, null, "max"), refusal(null, "gpt-9", null),
-      refusal(null, "gpt-5", "max"), refusal("gpt-5", null, "max"), refusal(null, "claude-sonnet-4.5", "low"), refusal(null, "gpt-5", null, "fast")];
+    const refusals = [
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("gpt-5", "high")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("o-preview", "max")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings(null, "max")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("gpt-9", null)),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("gpt-5", "max")),
+      OfferedSettingsCase.refusalOf(label, listed, "gpt-5", new ChatMemberSettings(null, "max")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("claude-sonnet-4.5", "low")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("gpt-5", null, "fast"))
+    ];
 
     Assert.areEqual(["null", "null", "null", "Work doesn't offer the model gpt-9; it offers claude-sonnet-4.5, gpt-5, o-preview, bare.",
       "GPT-5 ✦ doesn't offer the effort max; it offers low, medium, ultra, high.", "GPT-5 ✦ doesn't offer the effort max; it offers low, medium, ultra, high.",
@@ -1093,11 +1103,10 @@ export class CopilotAdapterTests {
     const adapter = host.createAdapter({}, host.command, null, host.timings, host.terminator, host.timer, host.idleTimer);
     const before = new RecordingTurnListener();
     const after = new RecordingTurnListener();
-    const argsOf = (listener: RecordingTurnListener): string => JsonReader.parse(listener.texts.find(t => t.startsWith("{")) ?? "").readStringArray("args").join(" ");
-    const calls = (): string[][] => readFileSync(host.directory.resolve("work", "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" "));
+    const processes = host.directory.resolve("work", "session-processes.txt");
 
     const first = await adapter.runTurn(host.request("launch", null, "gpt-5", "low"), before, new AbortController().signal);
-    const kept = calls()[0]?.[2];
+    const kept = SessionProcessCalls.processOf(processes, 0);
     const keptAlive = !host.programs.ended.includes(Number(kept));
     const keptStarts = host.programs.started.length;
     const changed = await adapter.runTurn(host.request("launch", first.nativeSessionId, "gpt-5.4", "max"), after, new AbortController().signal);
@@ -1105,13 +1114,15 @@ export class CopilotAdapterTests {
 
     Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${first.outcome} ${changed.outcome}`);
     Assert.isTrue(keptAlive);
-    Assert.areEqual("--acp --stdio --no-auto-update --model gpt-5 --reasoning-effort low --disable-builtin-mcps", argsOf(before));
-    Assert.areEqual("--acp --stdio --no-auto-update --model gpt-5.4 --reasoning-effort max --disable-builtin-mcps", argsOf(after));
+    Assert.areEqual("--acp --stdio --no-auto-update --model gpt-5 --reasoning-effort low --disable-builtin-mcps",
+      EchoedTurn.of(before, "{").readStringArray("args").join(" "));
+    Assert.areEqual("--acp --stdio --no-auto-update --model gpt-5.4 --reasoning-effort max --disable-builtin-mcps",
+      EchoedTurn.of(after, "{").readStringArray("args").join(" "));
     Assert.areEqual(keptStarts + 1, host.programs.started.length);
     Assert.areEqual("copilot-session copilot-session", `${first.nativeSessionId} ${changed.nativeSessionId}`);
     Assert.areEqual("gpt-5.4 max", `${changed.observed.model} ${changed.observed.effort}`);
     Assert.areEqual("session/new - first|session/load copilot-session again",
-      calls().map(([method, id, pid]) => `${method} ${id} ${pid === kept ? "first" : "again"}`).join("|"));
+      SessionProcessCalls.read(processes).map(([method, id, pid]) => `${method} ${id} ${pid === kept ? "first" : "again"}`).join("|"));
   }
 
   @TestMethod

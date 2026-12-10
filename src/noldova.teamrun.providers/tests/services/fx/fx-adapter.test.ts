@@ -18,6 +18,7 @@ import { NodeProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, S
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
+import { EchoedTurn } from "../../fixtures/echoed-turn.fixture.js";
 import { FxTestHost } from "../../fixtures/fx-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
@@ -448,8 +449,9 @@ export class FxAdapterTests {
     Assert.areEqual(JSON.stringify([[1, 0], 2, [host.programs.started[0]?.processId]]), JSON.stringify([kept, host.programs.started.length, host.programs.ended]));
     Assert.areEqual("effort=low,mode=ask|model=openai/gpt-5,effort=high,fast=true,mode=ask", `${FxAdapterTests.setsOf(opened)}|${FxAdapterTests.setsOf(changed)}`);
     const sessions = ["session/new", "session/load", "session/resume"];
-    Assert.areEqual("session/new|session/resume", [opened, changed].map(t => JsonReader.parse(t.texts.find(u => u.startsWith("{\"methods\"")) ?? "")
-      .readStringArray("methods").filter(u => sessions.includes(u)).join(",")).join("|"));
+    Assert.areEqual("session/new|session/resume", [opened, changed]
+      .map(t => EchoedTurn.of(t, "{\"methods\"").readStringArray("methods").filter(u => sessions.includes(u)).join(","))
+      .join("|"));
     Assert.isTrue(changed.starts[0]?.resumedNativeSession ?? false);
     Assert.areEqual("openai/gpt-5|high|fast", `${changed.lastObserved?.model}|${changed.lastObserved?.effort}|${changed.lastObserved?.speed}`);
   }

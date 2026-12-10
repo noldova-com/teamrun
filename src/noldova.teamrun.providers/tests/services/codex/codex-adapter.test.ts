@@ -12,8 +12,7 @@ import { join } from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, NodeTimer, OfferedSettings, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest,
-  type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type Provider, ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
@@ -27,6 +26,7 @@ import { CodexModelListRecording } from "../../fixtures/codex-model-list.recordi
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -1811,7 +1811,6 @@ export class CodexAdapterTests {
     const label = host.createProvider().label;
     try {
       const list = await adapter.listModels(null);
-      const refusal = (ownModel: string | null, settings: ChatMemberSettings): string => OfferedSettings.refusalOf(label, list, ownModel, settings) ?? "null";
 
       Assert.areEqual([
         "null",
@@ -1822,13 +1821,13 @@ export class CodexAdapterTests {
         "Astra doesn't offer the speed flex; it offers standard, priority.",
         "Sol has no speeds, so not priority."
       ].join("|"), [
-        refusal(null, new ChatMemberSettings("gpt-astra", "xhigh", "priority")),
-        refusal("gpt-astra", new ChatMemberSettings("gpt-5.6-sol", "high")),
-        refusal(null, new ChatMemberSettings("gpt-5.6-mini", null)),
-        refusal(null, new ChatMemberSettings(null, "medium")),
-        refusal("gpt-astra", new ChatMemberSettings(null, "low")),
-        refusal(null, new ChatMemberSettings("gpt-astra", null, "flex")),
-        refusal(null, new ChatMemberSettings(null, null, "priority"))
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("gpt-astra", "xhigh", "priority")),
+        OfferedSettingsCase.refusalOf(label, list, "gpt-astra", new ChatMemberSettings("gpt-5.6-sol", "high")),
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("gpt-5.6-mini", null)),
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings(null, "medium")),
+        OfferedSettingsCase.refusalOf(label, list, "gpt-astra", new ChatMemberSettings(null, "low")),
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("gpt-astra", null, "flex")),
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings(null, null, "priority"))
       ].join("|"));
     }
     finally { await adapter.shutdown(); }

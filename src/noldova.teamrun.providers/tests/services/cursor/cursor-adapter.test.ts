@@ -11,7 +11,7 @@ import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { McpEndpoint, OfferedSettings, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
+import { McpEndpoint, SessionTokens, SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, TurnTools } from "@noldova/teamrun.core";
 import { ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, ProviderAbility, QuestionAnswer, ReplyPlan, RequestedSettings,
   SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { NodeProcessStarter, ProcessCommand, ProviderAbilityTable, ProviderTimings, Resources, SignInException, SignOutException } from "@noldova/teamrun.providers";
@@ -20,6 +20,8 @@ import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixt
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { CursorTestHost } from "../../fixtures/cursor-test-host.fixture.js";
+import { EchoedTurn } from "../../fixtures/echoed-turn.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -114,11 +116,16 @@ export class CursorAdapterTests {
   public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
     await using host = new CursorTestHost();
 
+    const label = host.provider.label;
     const listed = await host.createAdapter({ TEAMRUN_FAKE_CURSOR_MODELS: "live" }).listModels(host.provider);
-    const refusal = (ownModel: string | null, model: string | null, effort: string | null, speed: string | null = null): string =>
-      OfferedSettings.refusalOf(host.provider.label, listed, ownModel, new ChatMemberSettings(model, effort, speed)) ?? "null";
-    const refusals = [refusal(null, "composer-2.5[fast=true]", null), refusal(null, null, null), refusal(null, "gpt-5", null), refusal(null, null, "high"),
-      refusal("composer-2.5[fast=true]", null, "low"), refusal(null, "default[]", null, "fast")];
+    const refusals = [
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("composer-2.5[fast=true]", null)),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings(null, null)),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("gpt-5", null)),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings(null, "high")),
+      OfferedSettingsCase.refusalOf(label, listed, "composer-2.5[fast=true]", new ChatMemberSettings(null, "low")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("default[]", null, "fast"))
+    ];
 
     Assert.areEqual(["null", "null", "Work doesn't offer the model gpt-5; it offers default[], grok-4.7[context=256k,reasoning_effort=high,fast=true], "
       + "composer-2.5[fast=true], claude-opus-5-5[context=300k,effort=medium,fast=false], gemini-4-argon[reasoning_effort=medium], "
@@ -327,11 +334,10 @@ export class CursorAdapterTests {
     const second = await adapter.runTurn(host.request("methods", null, first.nativeSessionId, [], "gpt-5"), changed, new AbortController().signal);
     await Promise.all(kept.map(t => host.programs.endOf(t.processId)));
 
-    const echoed = JsonReader.parse(changed.texts.find(t => t.startsWith("{\"methods\"")) ?? "");
+    const echoed = EchoedTurn.of(changed, "{\"methods\"");
     Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${first.outcome} ${second.outcome}`, second.error ?? first.error ?? "");
     Assert.isTrue(keptAlive);
-    Assert.areEqual("--model,auto,--disable-project-configs,acp", JsonReader.parse(launched.texts.find(t => t.startsWith("{\"args\"")) ?? "").readStringArray("args")
-      .join(","));
+    Assert.areEqual("--model,auto,--disable-project-configs,acp", EchoedTurn.of(launched, "{\"args\"").readStringArray("args").join(","));
     Assert.areEqual("--model,gpt-5,--disable-project-configs,acp", host.programs.started.slice(kept.length).map(t => t.arguments.slice(1).join(",")).join("|"));
     Assert.areEqual("session/load", OpenedSession.of(changed));
     Assert.areEqual("", echoed.readStringArray("sets").join(","));

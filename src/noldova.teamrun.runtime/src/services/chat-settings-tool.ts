@@ -25,6 +25,7 @@ import "@noldova/context.core";
 import type { IConversationsService, ISenderTokens, ITeammatesService } from "@noldova/teamrun.core";
 import { ChatMemberSettings, ChatMemberSettingsParams, ConversationMemberParams } from "@noldova/teamrun.protocol";
 
+import { ChatSettingValue } from "../models/chat-setting-value.js";
 import { PermissionTitle } from "../models/permission-title.js";
 import { ToolArguments } from "../models/tool-arguments.js";
 import { Resources } from "../resources.js";
@@ -70,10 +71,9 @@ export class ChatSettingsTool implements IToolHandler {
   }
 
   private static settingsOf(input: JsonReader, clear: boolean): ChatMemberSettings | null {
-    const read = (name: string): string | null => input.hasField(name) ? ToolArguments.readNonBlank(input, name) : null;
-    const model = read(Resources.modelArgument);
-    const effort = read(Resources.effortArgument);
-    const speed = read(Resources.speedArgument);
+    const model = ChatSettingsTool.optionalOf(input, Resources.modelArgument);
+    const effort = ChatSettingsTool.optionalOf(input, Resources.effortArgument);
+    const speed = ChatSettingsTool.optionalOf(input, Resources.speedArgument);
     const named = !Object.isNull(model) || !Object.isNull(effort) || !Object.isNull(speed);
     if (clear && named)
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.settingsClearWithValues));
@@ -82,24 +82,39 @@ export class ChatSettingsTool implements IToolHandler {
     return clear ? null : new ChatMemberSettings(model, effort, speed);
   }
 
+  private static optionalOf(input: JsonReader, name: string): string | null {
+    return input.hasField(name) ? ToolArguments.readNonBlank(input, name) : null;
+  }
+
+  private static givenOf(settings: ChatMemberSettings | null): readonly ChatSettingValue[] {
+    if (Object.isNull(settings))
+      return [];
+    const given: ChatSettingValue[] = [];
+    if (!Object.isNull(settings.model))
+      given.push(new ChatSettingValue(Resources.modelLabel, Resources.modelArgument, settings.model));
+    if (!Object.isNull(settings.effort))
+      given.push(new ChatSettingValue(Resources.effortLabel, Resources.effortArgument, settings.effort));
+    if (!Object.isNull(settings.speed))
+      given.push(new ChatSettingValue(Resources.speedLabel, Resources.speedArgument, settings.speed));
+    return given;
+  }
+
   private async askAsync(call: ToolCall, chatId: string, teammateId: string, settings: ChatMemberSettings | null): Promise<void> {
     const chat = await this.conversations.findAsync(chatId);
     const teammate = await this.teammates.findAsync(teammateId);
     if (Object.isNull(chat) || Object.isNull(teammate)
       || Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(chatId, teammateId))))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatResetTeammateNotInChat(teammateId)));
-    const values: [string, string, string | null][] = [[Resources.modelLabel, Resources.modelArgument, settings?.model ?? null],
-      [Resources.effortLabel, Resources.effortArgument, settings?.effort ?? null], [Resources.speedLabel, Resources.speedArgument, settings?.speed ?? null]];
-    const given = values.filter((t): t is [string, string, string] => !Object.isNull(t[2]));
+    const given = ChatSettingsTool.givenOf(settings);
     const outcome = await call.requestPermissionAsync({
       action: Resources.formatPermissionAction(this.moduleId, Resources.setChatSettingsTool),
       subject: `${chat.id}${Resources.nameSeparator}${teammate.id}`,
       title: PermissionTitle.clean(Object.isNull(settings) ? Resources.formatClearChatSettingsRequest(teammate.name, chat.title)
-        : Resources.formatSetChatSettingsRequest(teammate.name, chat.title, given.map(t => `${t[1]} ${t[2]}`))),
+        : Resources.formatSetChatSettingsRequest(teammate.name, chat.title, given.map(t => `${t.argument} ${t.value}`))),
       details: [
         { label: Resources.teammateLabel, value: teammate.name, kind: PermissionDetailKind.Text },
         { label: Resources.chatLabel, value: chat.title, kind: PermissionDetailKind.Text },
-        ...given.map(t => ({ label: t[0], value: t[2], kind: PermissionDetailKind.Text }))
+        ...given.map(t => ({ label: t.label, value: t.value, kind: PermissionDetailKind.Text }))
       ],
       risk: ToolRisk.Medium,
       options: [PermissionOption.AllowOnce, PermissionOption.Deny]

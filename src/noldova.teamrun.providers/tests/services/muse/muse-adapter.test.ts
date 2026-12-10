@@ -11,14 +11,16 @@ import { pathToFileURL } from "node:url";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { OfferedSettings, TurnOutcome } from "@noldova/teamrun.core";
+import { TurnOutcome } from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, MessageAttachment, ProviderAbility, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { Resources, SignOutException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
+import { EchoedTurn } from "../../fixtures/echoed-turn.fixture.js";
 import { MuseTestHost } from "../../fixtures/muse-test-host.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -96,11 +98,16 @@ export class MuseAdapterTests {
   public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
     await using host = new MuseTestHost();
 
+    const label = host.provider.label;
     const listed = await host.createAdapter().listModels(host.provider);
-    const refusal = (ownModel: string | null, model: string | null, effort: string | null, speed: string | null = null): string =>
-      OfferedSettings.refusalOf(host.provider.label, listed, ownModel, new ChatMemberSettings(model, effort, speed)) ?? "null";
-    const refusals = [refusal(null, "muse-2", "low"), refusal(null, "muse-9", null), refusal(null, "muse-2", "max"), refusal(null, null, "max"),
-      refusal("muse-2", null, "max"), refusal(null, "muse-1", "high", "fast")];
+    const refusals = [
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("muse-2", "low")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("muse-9", null)),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("muse-2", "max")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings(null, "max")),
+      OfferedSettingsCase.refusalOf(label, listed, "muse-2", new ChatMemberSettings(null, "max")),
+      OfferedSettingsCase.refusalOf(label, listed, null, new ChatMemberSettings("muse-1", "high", "fast"))
+    ];
 
     Assert.areEqual(["null", "Work doesn't offer the model muse-9; it offers muse-1, muse-2.", "Muse 2 doesn't offer the effort max; it offers high, low.",
       "Muse 1 doesn't offer the effort max; it offers high, low.", "Muse 2 doesn't offer the effort max; it offers high, low.",
@@ -164,16 +171,14 @@ export class MuseAdapterTests {
     const adapter = host.createAdapter();
     const before = new RecordingTurnListener();
     const after = new RecordingTurnListener();
-    const sets = (listener: RecordingTurnListener): string =>
-      JsonReader.parse(MuseAdapterTests.textOf(listener, "{\"methods\"")).readStringArray("sets").filter(t => !t.startsWith("mode=")).sort().join(",");
 
     const first = await adapter.runTurn(host.request("methods", null, [], null, "muse-1", "high"), before, new AbortController().signal);
     const second = await adapter.runTurn(host.request("methods", first.nativeSessionId, [], null, "muse-2", "low"), after, new AbortController().signal);
 
     Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${first.outcome} ${second.outcome}`, second.error ?? first.error ?? "");
-    Assert.areEqual("", sets(before));
+    Assert.areEqual("", EchoedTurn.setsOf(before));
     Assert.areEqual("session/new session/resume", `${OpenedSession.of(before)} ${OpenedSession.of(after)}`);
-    Assert.areEqual("effort=low,model=muse-2", sets(after));
+    Assert.areEqual("effort=low,model=muse-2", EchoedTurn.setsOf(after));
     Assert.areEqual("grok-session grok-session", `${first.nativeSessionId} ${second.nativeSessionId}`);
     Assert.areEqual("muse-2:low", `${second.observed.model}:${second.observed.effort}`);
   }
