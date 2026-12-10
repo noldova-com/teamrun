@@ -17,6 +17,7 @@ import {
   DetailKind,
   EventName,
   MessageDetailsPageParams,
+  MessageIdParams,
   MessageStatus,
   MethodName,
   PlansClearedPayload,
@@ -122,7 +123,8 @@ describe("ReplyHistoryService", () => {
       SampleData.detail(2, DetailKind.Command, "step 2"), SampleData.detail(3, DetailKind.Command, "step 3")];
     const reply = ReplyHistoryHost.reply("r1", 1).withDetails(details);
     const before: (number | null)[] = [];
-    host.context.answer(MethodName.MessageDetails, () => reply.withDetails(details.slice(-1), true).toJson())
+    host.context.answer(MethodName.MessageDetails, t =>
+      reply.withDetails(MessageIdParams.fromJson(t).messageId === "bare" ? [] : details.slice(-1), true).toJson())
       .answer(MethodName.MessageDetailsAfter, () => reply.withDetails(details.slice(-1), true).toJson())
       .answer(MethodName.MessageDetailsPage, t => {
         const params = MessageDetailsPageParams.fromJson(t);
@@ -133,12 +135,14 @@ describe("ReplyHistoryService", () => {
     const read = await history.readDetails("r1");
     const later = await history.readDetailsAfter("r1", 1, []);
     const changed = await history.readDetailsAfter("r1", 1, [0]);
+    const bare = await history.readDetails("bare");
     host.context.answer(MethodName.MessageDetailsPage, () => null);
     const gone = await history.readDetails("r1");
 
     expect([read?.hasEarlierDetails, read?.details.map(t => t.sequence)]).toEqual([false, [0, 2, 3]]);
     expect([later?.details.map(t => t.sequence), changed?.details.map(t => t.sequence)]).toEqual([[2, 3], [0, 2, 3]]);
-    expect(before).toEqual([3, 1, 3, 3, 1]);
+    expect(bare?.details.map(t => t.sequence)).toEqual([0]);
+    expect(before).toEqual([3, 1, 3, 3, 1, null]);
     expect(gone).toBeNull();
   });
 
