@@ -1142,6 +1142,17 @@ export interface ILog {
 }
 
 /**
+ * What asks the person on a reply and tells their decision apart from a failure; `ReplyRun` is one.
+ */
+export interface IPermissionDecider {
+  /**
+   * Asks the person and waits for their decision.
+   * @returns The option the person chose, or `null` when no one decided: the signal aborted, the reply ended or the ask couldn't be shown.
+   */
+  decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null>;
+}
+
+/**
  * What answers a Noldova Desktop permission request by asking the person on a running reply.
  */
 export interface IPermissionAsker {
@@ -1255,9 +1266,24 @@ export interface IProjectsService {
 }
 
 /**
+ * Reads a chat and saves its answer for a GitHub account, as a chat's consent to another account needs.
+ */
+export interface IGitHubAccountAnswers {
+  /**
+   * Reads the chat, or `null` when there is none.
+   */
+  findAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat | null>;
+  /**
+   * Saves whether the chat allows the GitHub account, keeping its `updatedAt`.
+   * @throws ServiceException `NotFound` when there is no such chat.
+   */
+  setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
+}
+
+/**
  * The conversation methods of the catalog over TeamRun's record, plus the lookup the engine needs.
  */
-export interface IChatsService {
+export interface IChatsService extends IGitHubAccountAnswers {
   /**
    * Lists memberships in join order; the conversation must exist.
    */
@@ -1579,6 +1605,17 @@ export interface IChatsService {
    * @returns The conversation as stored.
    */
   setSessionResetAsync(chatId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Chat>;
+
+  /**
+   * Remembers a person's answer for a GitHub account the chat's turns would sign in with though another is the default, keeping the
+   * update time.
+   * @param chatId The chat id.
+   * @param login The account's login.
+   * @param isAllowed Whether the chat may sign in with it.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns The chat as stored.
+   */
+  setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Records the forked session a rewind made (clearing the reset mark), or forgets it.
@@ -3053,6 +3090,22 @@ export declare class Resources {
    * The label of a send's chat on its ask.
    */
   public static readonly sendChatLabel: string;
+  /**
+   * The action a chat's ask before signing in to GitHub with an account other than the default names, `teamrun.gitHubAccount`.
+   */
+  public static readonly gitHubAccountAction: string;
+  /**
+   * The module TeamRun's own permission asks name, `teamrun`.
+   */
+  public static readonly teamRunModule: string;
+  /**
+   * The label of the GitHub account on that ask.
+   */
+  public static readonly gitHubAccountLabel: string;
+  /**
+   * The label of the repository's origin, as `host/path`, on that ask.
+   */
+  public static readonly gitHubOriginLabel: string;
   /**
    * The label of whose reply a send starts on its ask.
    */
@@ -5657,6 +5710,9 @@ export declare class Resources {
 
   /** Why a shared MCP server whose sign-in couldn't be read is left out of a session, with why. */
   public static formatSharedMcpSignInUnreadable(reason: string): string;
+
+  /** The title of a chat's ask before it signs in to GitHub as an account other than the default. */
+  public static formatGitHubAccountTitle(login: string): string;
 
   /** Why a shared MCP server whose account's sign-in couldn't be read is left out of a session, with why. */
   public static formatSharedMcpAccountUnreadable(account: string, reason: string): string;
@@ -8952,6 +9008,18 @@ export declare class ChatsService implements IChatsService {
   public setSessionResetAsync(chatId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
+   * Remembers a person's answer for a GitHub account the chat's turns would sign in with though another is the default, keeping the
+   * update time, and logs the update.
+   * @param chatId The chat id.
+   * @param login The account's login.
+   * @param isAllowed Whether the chat may sign in with it.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns The chat as stored.
+   * @throws ServiceException `NotFound` when the chat does not exist.
+   */
+  public setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
+
+  /**
    * Records the forked session a rewind made (clearing the reset mark), or forgets it, logging the update.
    * @param chatId The conversation id.
    * @param forkedSession The forked session, or `null`.
@@ -10830,7 +10898,7 @@ export declare class ChatTitles {
   public shutdown(): Promise<void>;
 }
 
-export declare class ReplyRun implements ITurnListener {
+export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Initializes the run over the pending reply.
    * @param message The pending reply as persisted.
@@ -11007,6 +11075,15 @@ export declare class ReplyRun implements ITurnListener {
    * the reply ended.
    */
   public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
+
+  /**
+   * Shows the request as `onPermissionRequested` does and waits for the person's decision, telling it apart from a failure.
+   * @param ask The request.
+   * @param signal Aborts when the answer is no longer wanted; the approval is then withdrawn.
+   * @returns The option the person chose, as `Resources.permissionAnswers` maps it; `null` when no one decided: the signal aborted, the reply
+   * ended, the approval couldn't be saved, or the option is one the map doesn't know.
+   */
+  public decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null>;
 
   /**
    * @inheritdoc
@@ -12487,10 +12564,64 @@ export declare class SharedMcpAccess {
  */
 export interface ISharedMcpAccounts {
   /**
-   * Reads the account's token; refused, with why, when the account isn't signed in or TeamRun can't reach its sign-in.
+   * Reads the account's token for the repository checked out in the working directory, so a host with several accounts answers the one that reaches
+   * it, or the first account's where the turn has no working directory; refused, with why, when the account isn't signed in or TeamRun can't reach
+   * its sign-in. An account other than the first is used only when `consent` allows it; otherwise the first account's token is answered.
+   * @param account The account the server signs in with.
+   * @param workingDirectory The turn's folder, or `null` for none.
+   * @param consent Asks the person, once for each chat, whether the chat may use an account other than the first, or `null` where no one can be asked.
    * @throws Error with the reason when the sign-in can't be read.
    */
-  accessAsync(account: SharedMcpAccount): Promise<SharedMcpAccess>;
+  accessAsync(account: SharedMcpAccount, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null): Promise<SharedMcpAccess>;
+}
+
+/**
+ * Whether a chat may sign a shared MCP server in with an account other than the host's first, which the chat's turns would use for the
+ * repository in their folder.
+ */
+export interface ISharedMcpAccountConsent {
+  /**
+   * Answers what the person answered for the account in this chat, asking them the first time.
+   * @param login The account's login.
+   * @param origin The repository the account reaches, as its host and path, which the question names.
+   * @returns Whether the chat may use the account.
+   */
+  allowsAsync(login: string, origin: string): Promise<boolean>;
+}
+
+/**
+ * A chat's consent to a GitHub account other than the first: it answers what the chat remembers for the account, and otherwise asks the person
+ * on the turn's reply with Allow in this chat or Deny, naming the account and the repository, and remembers the person's answer in the chat.
+ * Turns of one chat that need the same account at once share one question. A question the turn's end withdraws, or one that fails before
+ * the person decides, is answered as refused and isn't remembered.
+ */
+export declare class ChatAccountConsent implements ISharedMcpAccountConsent {
+  /**
+   * Initializes the consent for one turn.
+   * @param chatId The chat.
+   * @param answers Reads the chat and saves the answer.
+   * @param decider The turn's reply, which shows the question.
+   * @param asks The questions in flight, shared by the engine's turns.
+   * @param signal The turn's signal, which withdraws the question when it aborts.
+   */
+  public constructor(chatId: string, answers: IGitHubAccountAnswers, decider: IPermissionDecider, asks: GitHubAccountAsks, signal: AbortSignal);
+  public allowsAsync(login: string, origin: string): Promise<boolean>;
+}
+
+/**
+ * The GitHub account questions in flight, one per chat and login, so turns of a chat that need the same account at once ask once.
+ */
+export declare class GitHubAccountAsks {
+  /**
+   * Joins the question in flight for the chat and login, or starts it with `ask`. A turn leaves on its own stop with `false`, and a turn
+   * whose question ended without a decision, its asker stopped or its approval unsaved, asks again with its own `ask`.
+   * @param chatId The chat.
+   * @param login The account.
+   * @param signal The joining turn's stop.
+   * @param ask Asks for the joining turn, when no question for the two is in flight: the answer, or `null` when it ended undecided.
+   * @returns The question's answer, or `false` when the turn stopped or its own question ended undecided.
+   */
+  public joinAsync(chatId: string, login: string, signal: AbortSignal, ask: () => Promise<boolean | null>): Promise<boolean>;
 }
 
 /**
@@ -12581,8 +12712,10 @@ export interface ISharedMcpServersService {
    * @param provider The turn's provider, or `null`.
    * @param teammateId The turn's teammate, or `null` for the chat's default teammate, which follows its provider.
    * @param workingDirectory The turn's folder, which the provider is asked about with each server.
+   * @param consent Asks the person whether the turn's chat may sign in with an account other than the first, or `null` where no one can be asked.
    */
-  selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null): Promise<SharedMcpSelection>;
+  selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null)
+    : Promise<SharedMcpSelection>;
 }
 
 /**
@@ -12613,7 +12746,8 @@ export declare class SharedMcpServersService implements ISharedMcpServersService
   public setSecretAsync(params: SharedMcpSecretSetParams): Promise<SharedMcpServer>;
   public startSignInAsync(params: SharedMcpServerIdParams): Promise<SharedMcpSignInStarted>;
   public signOutOfAsync(params: SharedMcpServerIdParams): Promise<SharedMcpServer>;
-  public selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null): Promise<SharedMcpSelection>;
+  public selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null)
+    : Promise<SharedMcpSelection>;
 }
 
 /**

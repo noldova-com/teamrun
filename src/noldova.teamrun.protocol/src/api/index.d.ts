@@ -1819,6 +1819,12 @@ export declare class Resources {
   public static readonly attachedFolderField: string;
   /** Name of a chat's field for the extra folders its teammates can use beside its main folder: `extraFolders`. */
   public static readonly extraFoldersField: string;
+  /** Name of a chat's field for the GitHub accounts a person allowed though another is the default: `allowedGitHubAccounts`. */
+  public static readonly allowedGitHubAccountsField: string;
+  /** Name of a chat's field for the GitHub accounts a person refused: `refusedGitHubAccounts`. */
+  public static readonly refusedGitHubAccountsField: string;
+  /** Name a blank GitHub account is reported under: `gitHubAccounts`. */
+  public static readonly gitHubAccountsField: string;
   /** Name of a chat's field for the organization and teammate whose Organization chat it is: `organizationChat`. */
   public static readonly organizationChatField: string;
   /** Name of a chat's field for the unit or teammate it is placed under: `place`. */
@@ -4974,6 +4980,13 @@ export declare class Chat {
    * the order added; a folder that went missing stays listed. Written only when there are any.
    */
   public readonly extraFolders: readonly string[];
+  /**
+   * The GitHub accounts, by login, a person let the chat's turns sign in with though another is the default, in the order answered.
+   * Written only when there are any.
+   */
+  public readonly allowedGitHubAccounts: readonly string[];
+  /** The GitHub accounts, by login, a person refused for the chat's turns, which sign in with the default account instead. Written only when there are any. */
+  public readonly refusedGitHubAccounts: readonly string[];
 
   /**
    * Initializes the chat.
@@ -4996,8 +5009,10 @@ export declare class Chat {
    * @param organizationChat The organization and teammate whose Organization chat this is, or `null` (the default).
    * @param place The unit or teammate the chat is placed under, or `null` (the default).
    * @param extraFolders The folders a person added beside the main folder; none by default.
+   * @param allowedGitHubAccounts The GitHub accounts a person let the chat sign in with; none by default.
+   * @param refusedGitHubAccounts The GitHub accounts a person refused for the chat; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, an extra
-   * folder or an approved teammate is blank.
+   * folder, an approved teammate or a GitHub account is blank.
    */
   public constructor(
     id: string,
@@ -5017,7 +5032,9 @@ export declare class Chat {
     attachedFolder?: string | null,
     organizationChat?: OrganizationChat | null,
     place?: ChatPlace | null,
-    extraFolders?: readonly string[]);
+    extraFolders?: readonly string[],
+    allowedGitHubAccounts?: readonly string[],
+    refusedGitHubAccounts?: readonly string[]);
 
   /**
    * Reads a chat from untrusted JSON.
@@ -5065,6 +5082,22 @@ export declare class Chat {
    * @returns Whether its replies start in its provider's plan mode.
    */
   public plansFirst(teammateId: string | null): boolean;
+
+  /**
+   * What a person answered when asked whether the chat may sign in with a GitHub account other than the default.
+   * @param login The account's login.
+   * @returns `true` when allowed, `false` when refused, or `null` when never asked.
+   */
+  public gitHubAccountAnswerOf(login: string): boolean | null;
+
+  /**
+   * Returns a copy that remembers a person's answer for a GitHub account, replacing an earlier one for it.
+   * @param login The account's login.
+   * @param isAllowed Whether the chat may sign in with it.
+   * @param updatedAt ISO 8601 timestamp of the change.
+   * @returns The copy.
+   */
+  public withGitHubAccountAnswer(login: string, isAllowed: boolean, updatedAt: string): Chat;
 
   /**
    * Returns a copy that plans first or not, for every member again, keeping the update time, so the choice doesn't move the chat in the

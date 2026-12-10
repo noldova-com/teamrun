@@ -1048,6 +1048,25 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
+  public async remembersAChatsLatestGitHubAccountAnswerKeepingItsUpdatedAt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+
+    const allowed = await host.chats.setGitHubAccountAnswerAsync(chat.id, "octo", true);
+    const refused = await host.chats.setGitHubAccountAnswerAsync(chat.id, "octo", false);
+    const saved = await host.chats.findAsync(chat.id);
+
+    Assert.areEqual(true, allowed.gitHubAccountAnswerOf("octo"));
+    Assert.areEqual(false, refused.gitHubAccountAnswerOf("octo"));
+    Assert.isNotNull(saved);
+    Assert.areEqual(false, saved.gitHubAccountAnswerOf("octo"));
+    Assert.isNull(saved.gitHubAccountAnswerOf("hubot"));
+    Assert.areEqual(chat.updatedAt, saved.updatedAt);
+    const missing = await Assert.throwsAsync(() => host.chats.setGitHubAccountAnswerAsync("nope", "octo", true), ServiceException);
+    Assert.areEqual(ErrorCode.NotFound, missing.info.name);
+  }
+
+  @TestMethod
   public async keepsARunsOutputPerBlockUntilARewindRemovesItsMessageOrItsChatIsDeleted(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [chat, kept] = [await host.createChatAsync(), await host.createChatAsync()];

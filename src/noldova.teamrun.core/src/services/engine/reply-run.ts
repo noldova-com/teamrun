@@ -51,6 +51,7 @@ import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
+import type { IPermissionDecider } from "../../interfaces/i-permission-decider.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
@@ -85,7 +86,7 @@ import { ParticipantContext } from "./participant-context.js";
 import type { ReplyCheckpoints } from "./reply-checkpoints.js";
 import { ToolWindows } from "./tool-windows.js";
 
-export class ReplyRun implements ITurnListener {
+export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly detailsByItem: Map<string, MessageDetail> = new Map();
   private readonly reportedByItem: Map<string, TurnDetail> = new Map();
   private readonly recordsByItem: Map<string, JsonObject> = new Map();
@@ -345,16 +346,21 @@ export class ReplyRun implements ITurnListener {
   }
 
   public async onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
+    const answer = await this.decideAsync(ask, signal);
+    return Object.isNull(answer) ? PermissionAnswer.Denied : answer;
+  }
+
+  public async decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null> {
     if (signal.aborted)
-      return PermissionAnswer.Denied;
+      return null;
     this.askedIds.add(ask.id);
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ApprovalKind.Permission, ask.action, ask.title, ask.payload,
       ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null);
     try {
-      return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? PermissionAnswer.Denied;
+      return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? null;
     }
     catch {
-      return PermissionAnswer.Denied;
+      return null;
     }
   }
 
