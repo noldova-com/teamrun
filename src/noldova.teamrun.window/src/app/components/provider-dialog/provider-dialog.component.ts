@@ -24,7 +24,7 @@ import {
 } from "@angular/core";
 
 import "@noldova/context.core";
-import { ProfileFolderName, type Provider, type ProviderProfile } from "@noldova/teamrun.protocol";
+import { ProfileFolderName, Provider, type ProviderProfile } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -66,6 +66,7 @@ export class ProviderDialogComponent {
   protected readonly hintId: string = "nol-teamrun-profile-hint";
   protected readonly nameMessageId: string = "nol-teamrun-name-message";
   protected readonly binaryHintId: string = "nol-teamrun-binary-path-hint";
+  protected readonly serverHintId: string = "nol-teamrun-server-address-hint";
 
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
   public readonly chooseFolder: InputSignal<() => Promise<string | null>> = input.required<() => Promise<string | null>>();
@@ -101,6 +102,23 @@ export class ProviderDialogComponent {
   protected readonly kindOptions: Signal<readonly SelectOption[]> = computed(() => [...this.store().kinds().map(t => new SelectOption(t.id, t.displayName, null,
     this.takenKinds().has(t.id))),
     ...Object.isNull(this.provider()) ? [new SelectOption(Resources.acpRowKind, Resources.acpKindOption)] : []]);
+  protected readonly serverAddress: WritableSignal<string> = linkedSignal(() => {
+    const provider = this.provider();
+    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? String.empty : provider.serverAddress;
+  });
+  protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
+  protected readonly addressRefusal: Signal<string | null> = computed(() => {
+    const text = this.serverAddress().trim();
+    return !this.takesServerAddress() || text.length === 0 || !Object.isNull(Provider.serverAddressOf(text)) ? null : Resources.serverAddressRefusal;
+  });
+  protected readonly addressWarning: Signal<string | null> = computed(() => {
+    const address = Provider.serverAddressOf(this.serverAddress());
+    return !this.takesServerAddress() || Object.isNull(address) || !Provider.isUnencryptedAddress(address) ? null : Resources.unencryptedServerWarning;
+  });
+  protected readonly addressMessage: Signal<string | null> = computed(() => {
+    const refusal = this.addressRefusal();
+    return Object.isNull(refusal) ? this.addressWarning() : refusal;
+  });
   protected readonly choosesServerPath: Signal<boolean> = computed(() =>
     !Object.isNull(this.provider()) && this.store().kinds().some(t => t.id === this.kind() && t.choosesServerPath));
   protected readonly makesFolder: Signal<boolean> = computed(() => Object.isNull(this.provider()) && this.folderChoice() === this.newFolderChoice);
@@ -145,6 +163,7 @@ export class ProviderDialogComponent {
   });
   protected readonly kindRefusal: Signal<string | null> = computed(() => [...this.takenKinds().values()].join(" ") || null);
   protected readonly canSave: Signal<boolean> = computed(() => !this.saving() && this.typeKind().length > 0 && !String.isNullOrWhitespace(this.label())
+    && Object.isNull(this.addressRefusal())
     && (this.makesFolder() ? !Object.isNull(this.folderName()) : !String.isNullOrWhitespace(this.profileDir())));
 
   public constructor() {
@@ -210,6 +229,11 @@ export class ProviderDialogComponent {
       this.binaryPath.set(event.target.value);
   }
 
+  protected editServerAddress(event: globalThis.Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.serverAddress.set(event.target.value);
+  }
+
   protected async pickProfile(): Promise<void> {
     const folder = await this.chooseFolder()();
     if (!Object.isNull(folder))
@@ -232,9 +256,12 @@ export class ProviderDialogComponent {
     const provider = this.provider();
     const report = (message: string): void => this.error.set(message);
     const binaryPath = this.binaryPath().trim();
+    const address = this.serverAddress().trim();
     const saved = await (Object.isNull(provider)
-      ? store.addProvider(this.kind(), this.label().trim(), this.makesFolder() ? null : this.profileDir().trim(), report)
-      : store.updateProvider(provider.id, this.label().trim(), this.profileDir().trim(), this.choosesServerPath() ? binaryPath : null, report));
+      ? store.addProvider(this.kind(), this.label().trim(), this.makesFolder() ? null : this.profileDir().trim(), report, true,
+        this.takesServerAddress() && address.length > 0 ? address : null)
+      : store.updateProvider(provider.id, this.label().trim(), this.profileDir().trim(), this.choosesServerPath() ? binaryPath : null, report,
+        this.takesServerAddress() ? address : null));
     this.saving.set(false);
     if (saved)
       this.closed.emit();

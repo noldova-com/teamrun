@@ -126,6 +126,7 @@ import {
   ProjectIdParams,
   Provenance,
   type Provider,
+  Provider,
   ProviderCreateParams,
   ProviderKind,
   ProviderMode,
@@ -1685,6 +1686,35 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  @TestData(ShellClients.commandLine)
+  @TestData("module/teamrun")
+  @TestData("teamrun.tools")
+  public async takesAProvidersServerAddressOnlyFromTheAppsMainProcess(client: string): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    registry.register(new ServerPathAdapter());
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const created = { kind: MentioningAdapter.id, label: "Ollama", profileDir: null, serverAddress: "http://127.0.0.1:11434" };
+    const refusedCreate = await RuntimePartTests.failureCodeAsync(context, "teamrun.providerCreate", created, client);
+    const provider = Provider.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate", created, ShellClients.mainProcess));
+    const update = { providerId: provider.id, label: "Ollama", profileDir: provider.profileDir };
+
+    const codes = await Promise.all(["http://192.168.1.20:11434", ""].map(t =>
+      RuntimePartTests.failureCodeAsync(context, "teamrun.providerUpdate", { ...update, serverAddress: t }, client)));
+    const moved = Provider.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerUpdate", { ...update, serverAddress: "http://127.0.0.1:1234" },
+      ShellClients.mainProcess));
+    await part.deactivateAsync();
+
+    Assert.areEqual(FailureCode.Unauthorized, refusedCreate);
+    Assert.areEqual(JSON.stringify([FailureCode.Unauthorized, FailureCode.Unauthorized]), JSON.stringify(codes));
+    Assert.areEqual("http://127.0.0.1:1234", moved.serverAddress);
+  }
+
+  @TestMethod
   public async refusesAReloadOfATeamRunWindowWhoseDesktopWindowClosedOrWhosePageWasReplaced(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -3052,7 +3082,7 @@ class MentioningAdapter implements IProviderAdapter {
 
 class ServerPathAdapter extends MentioningAdapter {
   public override readonly descriptor: ProviderKind = new ProviderKind(MentioningAdapter.id, "Server path provider", true, false, null, null, false, null,
-    false, null, false, null, null, false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true);
+    false, null, false, null, null, false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true, false, true, false, true);
 }
 
 class ChangingAdapter implements IProviderAdapter {

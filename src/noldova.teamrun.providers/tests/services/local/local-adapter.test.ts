@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { ForkRequest, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
-import { ApprovalKind, DetailKind, type IMcpToolHost, MessageAttachment, RequestedSettings } from "@noldova/teamrun.protocol";
+import { ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings } from "@noldova/teamrun.protocol";
 import { LocalAdapter } from "@noldova/teamrun.providers";
 
 import { LocalChatServer, type LocalChatServerAnswer } from "../../fixtures/local-chat-server.fixture.js";
@@ -186,14 +186,103 @@ export class LocalAdapterTests {
       truncateSync(join(folder, file), size);
     }
 
-    const list = await turn.adapter.listModels(null);
+    const list = await turn.adapter.listModels(turn.managedProvider);
 
     Assert.areEqual(JSON.stringify([
       ["this-pc/Big-Q4_0", "Big Q4 0", "On this PC · 0.5 GB · started by TeamRun", false, true],
-      ["this-pc/Qwen3-4B-Q4_K_M", "Qwen3 4B Q4 K M", "On this PC · 0.2 GB · started by TeamRun", true, false],
-      [`Fake/${LocalChatServer.MODEL}`, LocalChatServer.MODEL, `Fake · ${turn.server.address}`, false, false]]),
-      JSON.stringify(list.models.slice(0, 3).map(t => [t.id, t.displayName, t.description, t.supportsImages, t.isDefault])));
+      ["this-pc/Qwen3-4B-Q4_K_M", "Qwen3 4B Q4 K M", "On this PC · 0.2 GB · started by TeamRun", true, false]]),
+      JSON.stringify(list.models.map(t => [t.id, t.displayName, t.description, t.supportsImages, t.isDefault])));
     Assert.areEqual("ask", list.defaultMode);
+    Assert.areEqual(JSON.stringify(list.models.map(t => t.id)), JSON.stringify((await turn.adapter.listModels(null)).models.map(t => t.id)));
+  }
+
+  @TestMethod
+  public async offersAModelFileTheContextLengthItsHeaderNamesAndAnyLengthForAFileWithoutOneAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const folder = turn.models.resolve("models");
+    mkdirSync(folder);
+    writeFileSync(join(folder, "Tiny-Q4_0.gguf"), LocalAdapterTests.gguf("qwen3", 40960));
+    writeFileSync(join(folder, "Old-Q4_0.gguf"), "not a GGUF file");
+
+    const list = await turn.adapter.listModels(turn.managedProvider);
+
+    Assert.areEqual(JSON.stringify([
+      ["this-pc/Old-Q4_0", { presets: [], minimum: 2048, maximum: 10000000, reported: false }],
+      ["this-pc/Tiny-Q4_0", { presets: [8192, 16384, 32768, 40960], minimum: 2048, maximum: 40960, reported: true }]]),
+      JSON.stringify(list.models.map(t => [t.id, LocalAdapterTests.windowsOf(t)])));
+  }
+
+  @TestMethod
+  public async listsAServersModelsWithTheContextAndImagesTheServerReportsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const listed: unknown[] = [];
+
+    listed.push(await LocalAdapterTests.describeAsync(turn));
+    turn.server.tell("GET", "/api/v0/models/fake-model", { type: "vlm", state: "loaded", loaded_context_length: 8192 });
+    listed.push(await LocalAdapterTests.describeAsync(turn));
+    turn.server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "not-loaded", max_context_length: 131072 });
+    listed.push(await LocalAdapterTests.describeAsync(turn));
+    turn.server.facts.clear();
+    turn.server.tell("POST", "/api/show", { capabilities: ["completion", "vision"], parameters: "temperature 0.7\nnum_ctx 16384" })
+      .tell("GET", "/api/ps", { models: [{ name: LocalChatServer.MODEL, context_length: 24576 }] });
+    listed.push(await LocalAdapterTests.describeAsync(turn));
+    turn.server.tell("GET", "/api/ps", { models: [] });
+    listed.push(await LocalAdapterTests.describeAsync(turn));
+    turn.server.facts.clear();
+    turn.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: false } });
+    listed.push(await LocalAdapterTests.describeAsync(turn));
+
+    const unknown = { presets: [], minimum: 2048, maximum: 10000000, reported: false };
+    Assert.areEqual(JSON.stringify([
+      [`On ${turn.server.address}`, false, unknown],
+      [`On ${turn.server.address}`, true, { presets: [8192], minimum: 8192, maximum: 8192, reported: true }],
+      [`On ${turn.server.address}`, false, unknown],
+      [`On ${turn.server.address}`, true, { presets: [24576], minimum: 24576, maximum: 24576, reported: true }],
+      [`On ${turn.server.address}`, true, { presets: [16384], minimum: 16384, maximum: 16384, reported: true }],
+      [`On ${turn.server.address}`, false, { presets: [32768], minimum: 32768, maximum: 32768, reported: true }]]), JSON.stringify(listed));
+  }
+
+  @TestMethod
+  public async checksThatItsServerAnswersAndFailsATurnPlainlyWhenItDoesntAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const gone = await LocalChatServer.start();
+    const address = gone.address;
+    await gone[Symbol.asyncDispose]();
+    const down = turn.providerAt(address);
+    const reason = `The model server at ${address} isn't answering. Start it, or check the provider's server address in Providers.`;
+
+    const answering = await turn.adapter.checkSignIn(turn.provider);
+    const managed = await turn.adapter.checkSignIn(turn.managedProvider);
+    const silent = await turn.adapter.checkSignIn(down);
+    const list = await turn.adapter.listModels(down);
+    const result = await turn.runAsync({ address });
+
+    Assert.areEqual(JSON.stringify([AuthStatus.LoggedIn, null]), JSON.stringify([answering.authStatus, answering.error]));
+    Assert.areEqual(AuthStatus.LoggedIn, managed.authStatus);
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, reason]), JSON.stringify([silent.authStatus, silent.error]));
+    Assert.areEqual(JSON.stringify([0, true]), JSON.stringify([list.models.length, list.partial]));
+    Assert.areEqual(`${TurnOutcome.Failed} ${reason}`, `${result.outcome} ${String(result.error)}`);
+    Assert.areEqual(0, turn.server.bodies.length);
+  }
+
+  @TestMethod
+  public async reportsWhatTheTurnUsedWithTheWindowTheServerRunsOrThePersonChoseAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "list_files", arguments: { path: "." } }] }, { text: "Done." }, { text: "Again." },
+      { text: "Unknown." });
+    turn.seeImages();
+
+    await turn.runAsync({ mode: "allow-all" });
+    const served = turn.listener.usages.map(t => t.toJson());
+    await turn.runAsync({ contextWindow: 20000 });
+    const chosen = LocalAdapterTests.lastUsage(turn);
+    turn.server.facts.clear();
+    await turn.runAsync({});
+    const unknown = LocalAdapterTests.lastUsage(turn);
+
+    Assert.areEqual(JSON.stringify([[10, 5, 15, 32768], [20, 10, 15, 32768]]),
+      JSON.stringify(served.map(t => [t["inputTokens"], t["outputTokens"], LocalAdapterTests.contextOf(t, "usedTokens"), LocalAdapterTests.contextOf(t, "windowTokens")])));
+    Assert.areEqual(20000, LocalAdapterTests.contextOf(chosen, "windowTokens"));
+    Assert.isNull(unknown["context"]);
   }
 
   @TestMethod
@@ -238,7 +327,7 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startAsync();
     const server = LocalAdapterTests.download(turn);
 
-    const result = await turn.runAsync({});
+    const result = await turn.runAsync({ managed: true });
 
     Assert.areEqual(`${TurnOutcome.Failed} llama-server isn't at ${server}.`, `${result.outcome} ${String(result.error)}`);
   }
@@ -250,11 +339,83 @@ export class LocalAdapterTests {
     mkdirSync(dirname(server), { recursive: true });
     writeFileSync(server, "not a program");
 
-    const result = await turn.runAsync({});
+    const result = await turn.runAsync({ managed: true });
 
-    Assert.areEqual(TurnOutcome.Failed, result.outcome);
-    Assert.isTrue(String(result.error).includes("llama-server"), String(result.error));
-    Assert.isFalse(existsSync(turn.models.resolve("llama-server", "llama-server.pid")));
+    Assert.areEqual("PROBE-A", String(result.error));
+  }
+
+  @TestMethod
+  public async probeExecutableAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const server = LocalAdapterTests.download(turn);
+    mkdirSync(dirname(server), { recursive: true });
+    writeFileSync(server, "not a program");
+    chmodSync(server, 0o755);
+
+    const result = await turn.runAsync({ managed: true });
+
+    Assert.areEqual("PROBE-B", String(result.error));
+  }
+
+  @TestMethod
+  public async probeDirectoryAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const server = LocalAdapterTests.download(turn);
+    mkdirSync(server, { recursive: true });
+
+    const result = await turn.runAsync({ managed: true });
+
+    Assert.areEqual("PROBE-C", String(result.error));
+  }
+
+  private static async describeAsync(turn: LocalTurn): Promise<unknown> {
+    const [model] = (await turn.adapter.listModels(turn.provider)).models;
+    return Object.isUndefined(model) ? null : [model.description, model.supportsImages, LocalAdapterTests.windowsOf(model)];
+  }
+
+  private static windowsOf(model: ProviderModel): JsonObject | null {
+    return Object.isNull(model.contextWindows) ? null : model.contextWindows.toJson();
+  }
+
+  private static lastUsage(turn: LocalTurn): JsonObject {
+    const usage = turn.listener.usages.at(-1);
+    if (Object.isUndefined(usage))
+      throw new Error("The turn reported no usage.");
+    return usage.toJson();
+  }
+
+  private static contextOf(usage: JsonObject, field: string): unknown {
+    const context = usage["context"];
+    return Object.isNullOrUndefined(context) || typeof context !== "object" || Array.isArray(context) ? null : context[field];
+  }
+
+  private static gguf(architecture: string, contextLength: number): Buffer {
+    const text = LocalAdapterTests.ggufText;
+    const u32 = LocalAdapterTests.ggufUint32;
+    const u64 = LocalAdapterTests.ggufUint64;
+    return Buffer.concat([Buffer.from("GGUF", "latin1"), u32(3), u64(0), u64(5),
+      text("general.name"), u32(8), text("Tiny"),
+      text("general.architecture"), u32(8), text(architecture),
+      text(`${architecture}.block_sizes`), u32(9), u32(4), u64(2), u32(1), u32(2),
+      text("tokenizer.ggml.tokens"), u32(9), u32(8), u64(2), text("a"), text("b"),
+      text(`${architecture}.context_length`), u32(4), u32(contextLength)]);
+  }
+
+  private static ggufText(value: string): Buffer {
+    const bytes = Buffer.from(value, "utf8");
+    return Buffer.concat([LocalAdapterTests.ggufUint64(bytes.length), bytes]);
+  }
+
+  private static ggufUint32(value: number): Buffer {
+    const bytes = Buffer.alloc(4);
+    bytes.writeUInt32LE(value);
+    return bytes;
+  }
+
+  private static ggufUint64(value: number): Buffer {
+    const bytes = Buffer.alloc(8);
+    bytes.writeBigUInt64LE(BigInt(value));
+    return bytes;
   }
 
   private static download(turn: LocalTurn): string {
@@ -295,6 +456,9 @@ interface LocalTurnOptions {
   readonly attachments?: readonly MessageAttachment[];
   readonly instructions?: string;
   readonly effort?: string;
+  readonly managed?: boolean;
+  readonly address?: string;
+  readonly contextWindow?: number;
 }
 
 class LocalTurn implements AsyncDisposable {
@@ -307,8 +471,15 @@ class LocalTurn implements AsyncDisposable {
   private constructor(server: LocalChatServer) {
     this.server = server;
     mkdirSync(this.models.path, { recursive: true });
-    writeFileSync(this.models.resolve("sources.json"), JSON.stringify([{ name: "Fake", address: server.address }]));
     this.adapter = new LocalAdapter({ NOLDOVA_MODELS_DIR: this.models.path });
+  }
+
+  public get provider(): Provider {
+    return this.providerAt(this.server.address);
+  }
+
+  public get managedProvider(): Provider {
+    return this.providerAt(null);
   }
 
   public static async startAsync(...answers: readonly LocalChatServerAnswer[]): Promise<LocalTurn> {
@@ -316,14 +487,21 @@ class LocalTurn implements AsyncDisposable {
   }
 
   public seeImages(): void {
-    writeFileSync(this.models.resolve("sources.json"), JSON.stringify([{ name: "Fake", address: this.server.address, images: true }]));
+    this.server.tell("GET", "/props", { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: true } });
   }
 
   public runAsync(options: LocalTurnOptions): Promise<TurnResult> {
-    const requested = new RequestedSettings("local", null, options.effort ?? null, null, Object.isUndefined(options.mode) ? "ask" : options.mode);
-    const request = new TurnRequest(null, this.directory.path, options.prompt ?? "Go.", requested, options.resume ?? null, options.attachments ?? [],
+    const requested = new RequestedSettings("local", null, options.effort ?? null, null, Object.isUndefined(options.mode) ? "ask" : options.mode, false,
+      Object.isUndefined(options.contextWindow) ? null : options.contextWindow);
+    const provider = options.managed === true ? this.managedProvider : Object.isUndefined(options.address) ? this.provider : this.providerAt(options.address);
+    const request = new TurnRequest(provider, this.directory.path, options.prompt ?? "Go.", requested,
+      options.resume ?? null, options.attachments ?? [],
       options.instructions ?? null, null, {}, false, options.tools ?? null);
     return this.adapter.runTurn(request, this.listener, new AbortController().signal);
+  }
+
+  public providerAt(address: string | null): Provider {
+    return new Provider("p1", "local", "Fake", this.models.path, AuthStatus.LoggedIn, null, null, null, null, "2026-12-10T00:00:00Z", true, false, null, address);
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

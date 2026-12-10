@@ -2977,6 +2977,30 @@ export declare class Resources {
    */
   public static readonly binaryPathField: string;
   /**
+   * Name of a provider's model server address: `serverAddress`.
+   */
+  public static readonly serverAddressField: string;
+  /**
+   * The URL protocol of an address that isn't encrypted: `http:`.
+   */
+  public static readonly httpProtocol: string;
+  /**
+   * The URL protocols a model server address may have: `http:` and `https:`.
+   */
+  public static readonly serverProtocols: readonly string[];
+  /**
+   * Matches a URL host name on this computer only: `localhost`, a `127.x.x.x` address or `[::1]`.
+   */
+  public static readonly loopbackHostPattern: RegExp;
+  /**
+   * Matches the `/v1` an OpenAI-style server address may end with.
+   */
+  public static readonly versionSuffixPattern: RegExp;
+  /**
+   * Name of a provider descriptor's flag that a provider of the kind can name a model server by its address: `takesServerAddress`.
+   */
+  public static readonly takesServerAddressField: string;
+  /**
    * Name of a provider descriptor's flag that a provider of the kind can name the server it runs: `choosesServerPath`.
    */
   public static readonly choosesServerPathField: string;
@@ -6433,6 +6457,16 @@ export declare class Provider {
    * only a kind whose `choosesServerPath` is `true` takes one, and a provider stored before the field existed has none.
    */
   public readonly binaryPath: string | null;
+  /**
+   * Address of the model server the provider's chats go to, such as `http://127.0.0.1:11434`, or `null` for none; only a kind whose
+   * `takesServerAddress` is `true` takes one, and a provider stored before the field existed has none.
+   */
+  public readonly serverAddress: string | null;
+
+  /**
+   * Whether the provider's chats go to a model server over the network without encryption: an `http:` address whose host isn't this computer.
+   */
+  public get sendsUnencrypted(): boolean;
 
   /**
    * Initializes the provider.
@@ -6450,8 +6484,9 @@ export declare class Provider {
    * @param enabled `true` while the provider may start replies; `true` by default.
    * @param ownMcpServers Whether the provider's own MCP servers reach its sessions; `false` by default.
    * @param binaryPath Absolute path of the server the person chose, or `null`, the default, for none.
+   * @param serverAddress Address of the model server the person chose, or `null`, the default, for none.
    * @throws ArgumentException when the id, provider, label, profile directory, or creation timestamp
-   * is blank, or a given `binaryPath` is blank.
+   * is blank, or a given `binaryPath` or `serverAddress` is blank.
    */
   public constructor(
     id: string,
@@ -6466,14 +6501,15 @@ export declare class Provider {
     createdAt: string,
     enabled?: boolean,
     ownMcpServers?: boolean,
-    binaryPath?: string | null);
+    binaryPath?: string | null,
+    serverAddress?: string | null);
 
   /**
    * Reads a provider from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `kind`, `label`, `profileDir`,
    * `authStatus`, the nullable `identity`, `harnessVersion`, `lastCheckedAt`, and `lastError`,
    * `createdAt`, and optionally `enabled` (`true` when absent), `ownMcpServers` (`false` when absent) and the nullable `binaryPath`
-   * (`null` when absent).
+   * and `serverAddress` (each `null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The provider.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -6482,9 +6518,24 @@ export declare class Provider {
   public static fromJson(value: unknown, path?: string): Provider;
 
   /**
+   * Reads a model server address the person typed.
+   * @param text The address, such as `http://127.0.0.1:11434/v1/`.
+   * @returns The address with no trailing slashes and no `/v1`, such as `http://127.0.0.1:11434`; or `null` when it isn't an `http:` or `https:`
+   * URL, or it carries a user name, password, query or fragment.
+   */
+  public static serverAddressOf(text: string): string | null;
+
+  /**
+   * Whether chats to a model server address go over the network without encryption.
+   * @param address The address.
+   * @returns `true` for an `http:` address whose host isn't this computer; `false` for any other, and for text that isn't a URL.
+   */
+  public static isUnencryptedAddress(address: string): boolean;
+
+  /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `kind`, `label`, `profileDir`, `authStatus`, the nullable
-   * `identity`, `harnessVersion`, `lastCheckedAt`, and `lastError`, `createdAt`, `enabled`, `ownMcpServers` and `binaryPath`.
+   * `identity`, `harnessVersion`, `lastCheckedAt`, and `lastError`, `createdAt`, `enabled`, `ownMcpServers`, `binaryPath` and `serverAddress`.
    */
   public toJson(): JsonObject;
 
@@ -6502,6 +6553,14 @@ export declare class Provider {
    * @throws ArgumentException when a given `binaryPath` is blank.
    */
   public withBinaryPath(binaryPath: string | null): Provider;
+
+  /**
+   * Returns a copy whose chats go to another model server; a new address clears the last check, which was of the server before.
+   * @param serverAddress Address of the chosen model server, or `null` for none.
+   * @returns This provider when the address is the same; otherwise the copy.
+   * @throws ArgumentException when a given `serverAddress` is blank.
+   */
+  public withServerAddress(serverAddress: string | null): Provider;
 
   /**
    * Returns a copy carrying the outcome of a sign-in check, enabled as this provider is.
@@ -6708,6 +6767,10 @@ export declare class ProviderKind {
    * Whether `carriesSessions` was checked for the kind; when `false`, it is assumed, and the views say "not yet checked".
    */
   public readonly sessionsChecked: boolean;
+  /**
+   * Whether a provider of the kind can name a model server by its address, in `Provider.serverAddress`.
+   */
+  public readonly takesServerAddress: boolean;
 
   /**
    * Initializes a provider descriptor.
@@ -6735,6 +6798,7 @@ export declare class ProviderKind {
    * @param reportsLimits Whether TeamRun reads the kind's usage limits; `false` by default.
    * @param carriesSessions Whether a session of the kind goes on under another of its accounts; `true` by default, until a check says otherwise.
    * @param sessionsChecked Whether `carriesSessions` was checked rather than assumed; `false` by default.
+   * @param takesServerAddress Whether a provider of the kind can name a model server by its address; `false` by default.
    * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank.
    */
   public constructor(
@@ -6755,7 +6819,8 @@ export declare class ProviderKind {
     choosesServerPath?: boolean,
     reportsLimits?: boolean,
     carriesSessions?: boolean,
-    sessionsChecked?: boolean);
+    sessionsChecked?: boolean,
+    takesServerAddress?: boolean);
 
   /**
    * `true` when a reply can continue an earlier native session: from the Resume cell when the kind has `abilities`, where only can't and
@@ -6794,7 +6859,8 @@ export declare class ProviderKind {
    * Reads a provider descriptor from untrusted JSON.
    * @param value The untrusted value, expected to carry `id`, `displayName`, `supportsResume`,
    * `supportsSignInCheck`, and optionally `supportsFork`,
-   * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits` and `sessionsChecked` (each `false` when absent),
+   * `supportsSignIn`, `supportsSignOut`, `signOutEndsWithCommand`, `followsOwnConfig`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `sessionsChecked` and
+   * `takesServerAddress` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
    * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount` and the `abilities` object (each `null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
@@ -6808,7 +6874,8 @@ export declare class ProviderKind {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
-   * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions` and `sessionsChecked`.
+   * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`
+   * and `takesServerAddress`.
    */
   public toJson(): JsonObject;
 }
@@ -11324,6 +11391,11 @@ export declare class ProviderCreateParams {
    * for a new, empty folder the runtime makes under its data folder, named after the label.
    */
   public readonly profileDir: string | null;
+  /**
+   * Address of the model server the provider's chats go to, or `null` for none; the runtime takes one only from the app's main process,
+   * TeamRun's window.
+   */
+  public readonly serverAddress: string | null;
 
   /**
    * Initializes the parameters.
@@ -11331,15 +11403,16 @@ export declare class ProviderCreateParams {
    * @param label The user's label, such as `Work`.
    * @param profileDir Absolute path of the directory the provider tooling will use for this
    * profile, or `null` for a new folder named after the label.
+   * @param serverAddress Address of the chosen model server, or `null`, the default, for none.
    * @throws ArgumentException when `kind` or `label` is blank, or `profileDir` is blank but not
    * `null`.
    */
-  public constructor(kind: string, label: string, profileDir: string | null);
+  public constructor(kind: string, label: string, profileDir: string | null, serverAddress?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
    * @param value The untrusted value, expected to carry `kind`, `label` and the nullable
-   * `profileDir`.
+   * `profileDir`, and optionally the nullable `serverAddress` (`null` when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -11349,7 +11422,7 @@ export declare class ProviderCreateParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `kind`, `label`, `profileDir`.
+   * @returns The object with `kind`, `label`, `profileDir`, and `serverAddress` when it isn't `null`.
    */
   public toJson(): JsonObject;
 }
@@ -11497,6 +11570,11 @@ export declare class ProviderUpdateParams {
    * a path or an empty string only from the app's main process, TeamRun's window.
    */
   public readonly binaryPath: string | null;
+  /**
+   * Address of the chosen model server, an empty string to choose none, or `null` to leave the choice as it is; the runtime takes an
+   * address or an empty string only from the app's main process, TeamRun's window.
+   */
+  public readonly serverAddress: string | null;
 
   /**
    * Initializes the parameters.
@@ -11505,14 +11583,16 @@ export declare class ProviderUpdateParams {
    * @param profileDir Absolute path of the directory the provider tooling uses for this profile.
    * @param ownMcpServers Whether the provider's own MCP servers reach its sessions; `null`, the default, leaves the switch.
    * @param binaryPath Absolute path of the chosen server, an empty string for none; `null`, the default, leaves the choice.
+   * @param serverAddress Address of the chosen model server, an empty string for none; `null`, the default, leaves the choice.
    * @throws ArgumentException when `providerId`, `label`, `profileDir` are blank.
    */
-  public constructor(providerId: string, label: string, profileDir: string, ownMcpServers?: boolean | null, binaryPath?: string | null);
+  public constructor(providerId: string, label: string, profileDir: string, ownMcpServers?: boolean | null, binaryPath?: string | null,
+    serverAddress?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
    * @param value The untrusted value, expected to carry `providerId`, `label`, `profileDir`, and optionally the boolean
-   * `ownMcpServers` and string `binaryPath`, each `null` when absent.
+   * `ownMcpServers` and strings `binaryPath` and `serverAddress`, each `null` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -11522,7 +11602,7 @@ export declare class ProviderUpdateParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `providerId`, `label`, `profileDir`, and `ownMcpServers` and `binaryPath` when they aren't `null`.
+   * @returns The object with `providerId`, `label`, `profileDir`, and `ownMcpServers`, `binaryPath` and `serverAddress` when they aren't `null`.
    */
   public toJson(): JsonObject;
 }

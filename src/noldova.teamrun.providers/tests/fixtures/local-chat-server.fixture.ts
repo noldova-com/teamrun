@@ -29,6 +29,7 @@ export class LocalChatServer implements AsyncDisposable {
   private readonly answers: LocalChatServerAnswer[] = [];
 
   public readonly bodies: Record<string, unknown>[] = [];
+  public readonly facts: Map<string, string> = new Map();
 
   private constructor() {
     this.server = createServer((request, response) => {
@@ -61,6 +62,11 @@ export class LocalChatServer implements AsyncDisposable {
     return Array.isArray(tools) ? tools.map((t: { readonly function: { readonly name: string } }) => t.function.name) : [];
   }
 
+  public tell(method: string, path: string, body: object): this {
+    this.facts.set(`${method} ${path}`, JSON.stringify(body));
+    return this;
+  }
+
   public messages(index: number): readonly Record<string, unknown>[] {
     const messages = this.bodies[index]?.["messages"];
     return Array.isArray(messages) ? messages as Record<string, unknown>[] : [];
@@ -74,6 +80,9 @@ export class LocalChatServer implements AsyncDisposable {
   private async answerAsync(request: IncomingMessage): Promise<[number, string, string]> {
     if (request.url === "/v1/models")
       return [200, "application/json", JSON.stringify({ data: [{ id: LocalChatServer.MODEL }] })];
+    const fact = this.facts.get(`${String(request.method)} ${String(request.url)}`);
+    if (!Object.isUndefined(fact))
+      return [200, "application/json", fact];
     if (request.url !== "/v1/chat/completions")
       return [404, "text/plain", "missing"];
     const chunks: Buffer[] = [];

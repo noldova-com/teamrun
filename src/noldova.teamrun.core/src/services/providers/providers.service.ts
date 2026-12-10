@@ -104,7 +104,9 @@ export class ProvidersService implements IProvidersService {
     const now = new Date().toISOString();
     const id = Guid.createVersion7().toString();
     const ownMcpServers = Object.isNull(this.registry.get(params.kind).descriptor.ownMcpServersUnavailable);
-    const provider = new Provider(id, params.kind, params.label, profileDir, AuthStatus.Unknown, null, null, null, null, now, true, ownMcpServers);
+    const serverAddress = Object.isNull(params.serverAddress) ? null : this.serverAddressOf(params.kind, params.serverAddress);
+    const provider = new Provider(id, params.kind, params.label, profileDir, AuthStatus.Unknown, null, null, null, null, now, true, ownMcpServers, null,
+      serverAddress);
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireFreeFolderAsync(profileDir, null, transaction);
       await this.requireFreeKindAsync(params.kind, transaction);
@@ -136,11 +138,13 @@ export class ProvidersService implements IProvidersService {
         throw new ServiceException(ErrorCode.InvalidParams, unavailable, [current.kind]);
       if (!Object.isNull(chosen) && !this.registry.get(current.kind).descriptor.choosesServerPath)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatBinaryPathUnavailable(current.kind), [current.kind]);
+      const serverAddress = Object.isNull(params.serverAddress) ? null : this.serverAddressOf(current.kind, params.serverAddress);
       const moved = current.withProfile(params.label, resolve(params.profileDir));
       await this.requireFreeFolderAsync(moved.profileDir, moved.id, transaction);
       const kept = moved.profileDir === current.profileDir ? moved : moved.withOwnMcpServers(false);
       const switched = Object.isNull(params.ownMcpServers) ? kept : kept.withOwnMcpServers(params.ownMcpServers);
-      const provider = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
+      const pathed = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
+      const provider = Object.isNull(params.serverAddress) ? pathed : pathed.withServerAddress(serverAddress);
       if (provider.profileDir !== current.profileDir) {
         await this.conversations.resetProviderSessionsAsync(provider.id, transaction);
         this.prepareChosenProfile(provider);
@@ -493,6 +497,17 @@ export class ProvidersService implements IProvidersService {
       throw new ServiceException(ErrorCode.NotFound, Resources.formatProviderNotFound(providerId), [providerId]);
 
     return provider;
+  }
+
+  private serverAddressOf(kind: string, text: string): string | null {
+    if (text.trim() === String.empty)
+      return null;
+    if (!this.registry.get(kind).descriptor.takesServerAddress)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatServerAddressUnavailable(kind), [kind]);
+    const address = Provider.serverAddressOf(text);
+    if (Object.isNull(address))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatServerAddressInvalid(text.trim()), [text.trim()]);
+    return address;
   }
 
   private async requireFreeKindAsync(kind: string, transaction: SqlTransaction): Promise<void> {

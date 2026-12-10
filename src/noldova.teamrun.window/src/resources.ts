@@ -1707,6 +1707,11 @@ export class Resources {
   public static readonly noPlanTag: string = "—";
   public static readonly profileFolderLabel: string = "Profile folder";
   public static readonly binaryPathLabel: string = "Binary path";
+  public static readonly serverAddressLabel: string = "Server address";
+  public static readonly serverAddressPlaceholder: string = "http://127.0.0.1:11434";
+  public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
+  public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
+  public static readonly unencryptedServerWarning: string = "This address isn't on this computer and isn't https://, so chats go over the network unencrypted.";
   public static readonly binaryPathHint: string = "Leave it empty to run TeamRun's own copy, or a compatible server on PATH when TeamRun hasn't installed one.";
   public static readonly checkProviderLabel: string = "Check again";
   public static readonly editProviderMenuLabel: string = "Edit…";
@@ -2979,6 +2984,10 @@ export class Resources {
 
   public static formatProfileFolder(path: string): string {
     return `${Resources.profileFolderLabel}: ${path}`;
+  }
+
+  public static formatServerAddress(address: string): string {
+    return `Server: ${address}`;
   }
 
   public static formatBinaryPath(path: string): string {

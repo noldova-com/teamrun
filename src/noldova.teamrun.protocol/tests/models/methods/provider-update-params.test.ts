@@ -51,6 +51,20 @@ export class ProviderUpdateParamsTests {
   }
 
   @TestMethod
+  public changesTheServerAddressOnlyWhenItSaysSo(): void {
+    const chosen = ProviderUpdateParams.fromJson({ ...ProviderUpdateParamsTests.json, serverAddress: "http://127.0.0.1:11434" });
+    const cleared = ProviderUpdateParams.fromJson({ ...ProviderUpdateParamsTests.json, serverAddress: String.empty });
+
+    Assert.isNull(ProviderUpdateParams.fromJson(ProviderUpdateParamsTests.json).serverAddress);
+    Assert.areEqual("http://127.0.0.1:11434", chosen.serverAddress);
+    Assert.areEqual(JSON.stringify({ ...ProviderUpdateParamsTests.json, serverAddress: "http://127.0.0.1:11434" }), JSON.stringify(chosen.toJson()));
+    Assert.areEqual(String.empty, cleared.serverAddress);
+    Assert.areEqual("http://h", new ProviderUpdateParams("a1", "Work", "/p", null, null, "http://h").serverAddress);
+    Assert.areEqual("$.serverAddress",
+      Assert.throws(() => ProviderUpdateParams.fromJson({ ...ProviderUpdateParamsTests.json, serverAddress: null }), JsonException).path);
+  }
+
+  @TestMethod
   public rejectsInvalidArguments(): void {
     const valid = ProviderUpdateParams.fromJson(ProviderUpdateParamsTests.json);
 

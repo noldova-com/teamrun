@@ -13,8 +13,8 @@ import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { ApprovalAsk, type ForkRequest, type IProviderAdapter, type ITurnListener, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart }
   from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AuthStatus, DetailKind, ForkedSession, ObservedSettings, type Provider, ProviderKind,
-  ProviderMode, ProviderModel, ProviderModelList } from "@noldova/teamrun.protocol";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AuthStatus, DetailKind, ForkedSession, ObservedSettings, type Provider,
+  ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList } from "@noldova/teamrun.protocol";
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { DeltaStream } from "../delta-stream.js";
@@ -22,12 +22,15 @@ import { FailureDescriber } from "../failure-describer.js";
 import { LlamaServerProcess } from "./llama-server-process.js";
 import { type LocalChatAnswer, type LocalChatMessage, LocalChatStream, type LocalChatTool, type LocalContentPart } from "./local-chat-stream.js";
 import { LocalResources } from "./local-resources.js";
-import { type LocalModel, LocalSources } from "./local-sources.js";
+import type { LocalModel } from "./local-model.js";
+import { LocalSources } from "./local-sources.js";
 import { LocalToolText } from "./local-tool-text.js";
 import { LocalTools } from "./local-tools.js";
+import { LocalTurnUsage } from "./local-turn-usage.js";
 
 export class LocalAdapter implements IProviderAdapter {
-  public readonly descriptor: ProviderKind = new ProviderKind(LocalResources.kindId, LocalResources.displayName, true, false);
+  public readonly descriptor: ProviderKind = new ProviderKind(LocalResources.kindId, LocalResources.displayName, true, false, null, null, false, null, false, null,
+    false, null, null, false, false, undefined, null, false, false, true, false, true);
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(LocalResources.askMode, "Ask", "Asks before it changes a file or runs a command."),
     new ProviderMode(LocalResources.readOnlyMode, "Read only", "Reads files only; it can't change them or run commands.", false, true),
@@ -38,7 +41,6 @@ export class LocalAdapter implements IProviderAdapter {
   private readonly sources: LocalSources;
   private server: LlamaServerProcess | null = null;
   private starting: Promise<LlamaServerProcess> | null = null;
-  private models: readonly LocalModel[] = [];
   private using: number = 0;
   private drained: (() => void)[] = [];
 
@@ -47,18 +49,33 @@ export class LocalAdapter implements IProviderAdapter {
     process.once("exit", () => this.server?.stop());
   }
 
-  public checkSignIn(_provider: Provider): Promise<SignInCheck> {
-    return Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+  public async checkSignIn(provider: Provider): Promise<SignInCheck> {
+    if (Object.isNull(provider.serverAddress))
+      return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
+    try {
+      await LocalSources.listIdsAsync(provider.serverAddress, AbortSignal.timeout(LocalResources.checkTimeout));
+      return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
+    }
+    catch (error) {
+      return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
+    }
   }
 
   public signIn(_provider: Provider, _signal: AbortSignal): Promise<void> {
     return Promise.resolve();
   }
 
-  public async listModels(_provider: Provider | null): Promise<ProviderModelList> {
-    this.models = await this.sources.listAsync();
-    const models = this.models.map((t, index) => new ProviderModel(t.id, t.name, t.description, LocalResources.thinkingLevels, index === 0, null, t.images,
-      LocalResources.thinkingOff, LocalResources.thinkingNames));
+  public async listModels(provider: Provider | null): Promise<ProviderModelList> {
+    const address = Object.isNull(provider) ? null : provider.serverAddress;
+    let listed: readonly LocalModel[];
+    try {
+      listed = await this.sources.listAsync(address, AbortSignal.timeout(LocalResources.checkTimeout));
+    }
+    catch {
+      return new ProviderModelList([], null, false, null, false, this.modes, this.defaultMode, false, null, true);
+    }
+    const models = listed.map((t, index) => new ProviderModel(t.id, t.name, t.description, LocalResources.thinkingLevels, index === 0, null, t.facts.images,
+      LocalResources.thinkingOff, LocalResources.thinkingNames, [], null, LocalAdapter.windowsOf(t)));
     return new ProviderModelList(models, true, models.length === 0, null, false, this.modes, this.defaultMode);
   }
 
@@ -70,7 +87,8 @@ export class LocalAdapter implements IProviderAdapter {
     let observed = new ObservedSettings(LocalResources.kindId, request.requested.model, effort, null);
     let leased = false;
     try {
-      const model = await this.modelOf(request.requested.model);
+      const model = await this.sources.findAsync(Object.isNull(request.provider) ? null : request.provider.serverAddress, request.requested.model, signal);
+      const window = LocalAdapter.windowOf(model, request.requested.contextWindow);
       observed = new ObservedSettings(LocalResources.kindId, model.id, effort, null);
       await listener.onStartedAsync(new TurnStart(sessionId, resumed));
       await listener.onObservedAsync(observed);
@@ -93,19 +111,19 @@ export class LocalAdapter implements IProviderAdapter {
         type: "function",
         function: { name: String(t["name"]), description: String(t["description"] ?? ""), parameters: t["inputSchema"] ?? { type: "object", properties: {} } }
       } satisfies LocalChatTool))];
-      const address = await this.addressOf(model, signal);
+      const address = await this.addressOf(model, window, signal);
       leased = Object.isNull(model.address);
-      const sees = Object.isNull(model.address) ? this.server?.vision === true : model.images;
+      const sees = Object.isNull(model.address) ? this.server?.vision === true : model.facts.images;
       const images = sees ? request.attachments.filter(t => t.isImage) : [];
       if (request.attachments.length > images.length)
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatAttachmentsDropped(request.attachments.length - images.length), null, null));
       const asked = history[history.length - 1]?.content;
       if (images.length > 0)
         history[history.length - 1] = { role: "user", content: [{ type: "text", text: Object.isString(asked) ? asked : prompt }, ...images.map(t => LocalAdapter.imagePartOf(t.mediaType, readFileSync(t.path).toString("base64")))] };
-      const key = this.sources.keyOf(model);
       let toolsAsText = false;
       const stream = new DeltaStream(listener, LocalResources.streamInterval);
       const turnId = randomUUID();
+      const usage = new LocalTurnUsage(window);
       for (let step = 0; ; step++) {
         if (step >= LocalResources.maxSteps) {
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, LocalResources.formatTooManySteps(step), null, null));
@@ -117,7 +135,7 @@ export class LocalAdapter implements IProviderAdapter {
           let shown = "";
           let hidden = false;
           const messages = asText ? LocalAdapter.withToolText(history, tools) : history;
-          return LocalChatStream.sendAsync(address, key, model.remoteId, messages, asText ? [] : tools, {
+          return LocalChatStream.sendAsync(address, null, model.remoteId, messages, asText ? [] : tools, {
             onText: delta => {
               if (hidden)
                 return;
@@ -157,6 +175,9 @@ export class LocalAdapter implements IProviderAdapter {
         await stream.flushAsync();
         this.sources.noteTimings({ at: new Date().toISOString(), model: model.id, tools: tools.length, promptTokens: answer.promptTokens,
           completionTokens: answer.completionTokens, timings: answer.timings });
+        const used = usage.add(answer.promptTokens, answer.completionTokens);
+        if (!Object.isNull(used))
+          await listener.onUsageAsync(used);
         history.push({
           role: "assistant",
           content: answer.content,
@@ -265,24 +286,34 @@ export class LocalAdapter implements IProviderAdapter {
     return Promise.resolve();
   }
 
-  private async modelOf(requested: string | null): Promise<LocalModel> {
-    if (this.models.length === 0)
-      this.models = await this.sources.listAsync();
-    const model = Object.isNull(requested) ? this.models[0] : this.models.find(t => t.id === requested);
-    if (Object.isUndefined(model))
-      throw new Error(Object.isNull(requested) ? LocalResources.noModels : LocalResources.formatModelMissing(requested));
-    return model;
+  private static windowsOf(model: LocalModel): ProviderContextWindows {
+    const length = model.facts.contextLength;
+    if (Object.isNull(length))
+      return new ProviderContextWindows([], LocalResources.smallestWindow, LocalResources.largestWindow, false);
+    if (!Object.isNull(model.address) || length <= LocalResources.smallestWindow)
+      return new ProviderContextWindows([length], length, length, true);
+    return new ProviderContextWindows(LocalResources.windowPresets.filter(t => t < length).concat([length]), LocalResources.smallestWindow, length, true);
   }
 
-  private async addressOf(model: LocalModel, signal: AbortSignal): Promise<string> {
+  private static windowOf(model: LocalModel, chosen: number | null): number | null {
+    if (!Object.isNull(chosen))
+      return chosen;
+    const length = model.facts.contextLength;
+    if (!Object.isNull(model.address))
+      return length;
+    return Object.isNull(length) ? LocalResources.contextSize : Math.min(length, LocalResources.contextSize);
+  }
+
+  private async addressOf(model: LocalModel, window: number | null, signal: AbortSignal): Promise<string> {
     if (!Object.isNull(model.address))
       return model.address;
-    const file = model.file ?? "";
+    const file = Object.isNull(model.file) ? String.empty : model.file;
+    const size = Object.isNull(window) ? LocalResources.contextSize : window;
     for (;;) {
       if (!Object.isNull(this.starting))
         await this.starting.catch(() => null);
       const server = this.server;
-      if (!Object.isNull(server) && server.isRunning && server.file === file) {
+      if (!Object.isNull(server) && server.isRunning && server.file === file && server.contextSize === size) {
         this.using += 1;
         return server.address;
       }
@@ -295,7 +326,7 @@ export class LocalAdapter implements IProviderAdapter {
     }
     this.server?.stop();
     this.server = null;
-    const starting = LlamaServerProcess.startAsync(this.sources.serverFile, this.sources.pidFile, file, model.projector, signal);
+    const starting = LlamaServerProcess.startAsync(this.sources.serverFile, this.sources.pidFile, file, model.projector, size, signal);
     this.starting = starting;
     try {
       this.server = await starting;

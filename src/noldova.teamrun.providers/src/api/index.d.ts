@@ -12269,8 +12269,9 @@ export declare class MuseAgent extends GeneralAcpAgent {
  * Runs Muse Code's chats through `MuseAgent` and the shared ACP client.
  */
 /**
- * The local models kind: chats over the OpenAI-style API with a model on this computer, either one TeamRun starts with `llama-server` from the
- * models folder or one a server the person runs offers, such as Ollama or LM Studio.
+ * The local models kind: chats over the OpenAI-style API with a model on a model server. A provider with a `serverAddress` uses the server at that
+ * address, such as Ollama or LM Studio, and its sign-in check is whether that server answers; one without uses the GGUF files in the models folder,
+ * which TeamRun runs with `llama-server`. Each model offers the context window its server reports, or any window when the server doesn't say.
  */
 export declare class LocalAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind;
@@ -12279,7 +12280,7 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly explorerMode: string;
   public readonly takesTeamRunTools: boolean;
   /**
-   * @param environment The environment that names the models folder and the keys' variables.
+   * @param environment The environment that names the models folder and the `llama-server` folder.
    */
   public constructor(environment: NodeJS.ProcessEnv);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;

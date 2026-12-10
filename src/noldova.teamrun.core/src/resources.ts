@@ -1548,6 +1548,14 @@ export class Resources {
     return `A provider of "${kind}" runs only the server TeamRun finds, so it takes no server path.`;
   }
 
+  public static formatServerAddressUnavailable(kind: string): string {
+    return `A provider of "${kind}" takes no server address.`;
+  }
+
+  public static formatServerAddressInvalid(address: string): string {
+    return `"${address}" isn't a server address; give one such as http://127.0.0.1:11434.`;
+  }
+
   public static formatMessageNotInConversation(messageId: string, conversationId: string): string {
     return `The message "${messageId}" does not belong to the chat "${conversationId}".`;
   }

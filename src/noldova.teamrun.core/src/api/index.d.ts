@@ -5997,6 +5997,16 @@ export declare class Resources {
   public static formatBinaryPathUnavailable(kind: string): string;
 
   /**
+   * Composes the invalid-parameters message for a server address given to a provider whose kind doesn't take one.
+   */
+  public static formatServerAddressUnavailable(kind: string): string;
+
+  /**
+   * Composes the invalid-parameters message for a server address that isn't an `http:` or `https:` address.
+   */
+  public static formatServerAddressInvalid(address: string): string;
+
+  /**
    * Composes the conflict message for a new profile folder that already exists.
    */
   public static formatProfileFolderExists(label: string, folder: string): string;

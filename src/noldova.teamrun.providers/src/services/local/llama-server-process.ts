@@ -16,14 +16,16 @@ import { LocalResources } from "./local-resources.js";
 export class LlamaServerProcess {
   public readonly address: string;
   public readonly file: string;
+  public readonly contextSize: number;
   public vision: boolean = false;
   private readonly child: ChildProcess;
   private readonly pidFile: string;
 
-  private constructor(child: ChildProcess, address: string, file: string, pidFile: string) {
+  private constructor(child: ChildProcess, address: string, file: string, contextSize: number, pidFile: string) {
     this.child = child;
     this.address = address;
     this.file = file;
+    this.contextSize = contextSize;
     this.pidFile = pidFile;
   }
 
@@ -50,18 +52,19 @@ export class LlamaServerProcess {
     }
   }
 
-  public static async startAsync(serverFile: string, pidFile: string, modelFile: string, projectorFile: string | null, signal: AbortSignal): Promise<LlamaServerProcess> {
+  public static async startAsync(serverFile: string, pidFile: string, modelFile: string, projectorFile: string | null, contextSize: number,
+    signal: AbortSignal): Promise<LlamaServerProcess> {
     if (!existsSync(serverFile))
       throw new Error(LocalResources.formatServerMissing(serverFile));
     LlamaServerProcess.endLeftover(pidFile);
     const port = await LlamaServerProcess.freePortAsync();
-    const args = ["--model", modelFile, "--host", LocalResources.loopback, "--port", String(port), "--ctx-size", String(LocalResources.contextSize),
+    const args = ["--model", modelFile, "--host", LocalResources.loopback, "--port", String(port), "--ctx-size", String(contextSize),
       "--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on", "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--checkpoint-min-step", String(LocalResources.checkpointStep), "--threads", String(LocalResources.serverThreads), "--jinja", "--no-webui",
       ...Object.isNull(projectorFile) ? [] : ["--mmproj", projectorFile]];
     const child = LlamaServerProcess.spawnServer(serverFile, args);
     if (!Object.isUndefined(child.pid))
       writeFileSync(pidFile, String(child.pid));
-    const server = new LlamaServerProcess(child, `http://${LocalResources.loopback}:${String(port)}`, modelFile, pidFile);
+    const server = new LlamaServerProcess(child, `http://${LocalResources.loopback}:${String(port)}`, modelFile, contextSize, pidFile);
     let log = "";
     child.stderr?.setEncoding("utf8");
     child.stderr?.on("data", (text: string) => {

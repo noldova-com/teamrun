@@ -107,6 +107,9 @@ export class ProviderRows {
       return this.row(provider, status, dot, account ?? "", false, false, false, null, null, null, status);
     if (Resources.signInAgainStatuses.includes(provider.authStatus))
       return this.erred(provider, status, dot, status);
+    if (!Object.isNull(provider.serverAddress))
+      return this.row(provider, status, dot, Resources.formatServerAddress(provider.serverAddress), false, false, false, null, null, null,
+        provider.sendsUnencrypted ? Resources.unencryptedServerWarning : null);
     if (Object.isNull(account))
       return this.noted(provider, status, dot, dot !== Resources.quietStatusDot, null);
     const usedUp = this.usage.usedUpNote(this.store.planUsageOf(provider.kind, provider.id));

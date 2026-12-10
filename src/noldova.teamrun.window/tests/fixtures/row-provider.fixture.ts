@@ -14,4 +14,9 @@ export class RowProvider {
   public static of(id: string, kind: string, label: string, authStatus: AuthStatus, identity: ProviderIdentity | null = null, lastError: string | null = null): Provider {
     return new Provider(id, kind, label, `D:\\profiles\\${id}`, authStatus, identity, "1.0", SampleData.timestamp, lastError, SampleData.timestamp);
   }
+
+  public static served(id: string, kind: string, label: string, authStatus: AuthStatus, serverAddress: string, lastError: string | null = null): Provider {
+    return new Provider(id, kind, label, `D:\\profiles\\${id}`, authStatus, null, null, SampleData.timestamp, lastError, SampleData.timestamp, true, false, null,
+      serverAddress);
+  }
 }

@@ -660,6 +660,80 @@ describe("ProviderDialogComponent", () => {
     expect(store.providers().map(t => [t.label, t.profileDir, t.authStatus])).toEqual([["Office", "D:\\profiles\\office", AuthStatus.Unknown]]);
   });
 
+  it("adds a provider of a type that takes a server address with the address, checks it, and refuses one that isn't an address", async () => {
+    const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
+      false, false, true, false, true);
+    await create(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), served.toJson()])
+      .answer(MethodName.ProviderCreate, u => {
+        const params = ProviderCreateParams.fromJson(u);
+        return new Provider("a2", params.kind, params.label, "D:\\data\\profiles\\local\\Ollama", AuthStatus.Unknown, null, null, null, null,
+          SampleData.timestamp, true, false, null, params.serverAddress).toJson();
+      })
+      .answer(MethodName.ProviderCheck, () => new Provider("a2", "local", "Ollama", "D:\\data\\profiles\\local\\Ollama", AuthStatus.LoggedIn, null, null,
+        null, null, SampleData.timestamp, true, false, null, "http://127.0.0.1:11434").toJson()));
+
+    expect(element().querySelector(".nol-teamrun-server-address")).toBeNull();
+    kind().valueChange.emit("local");
+    await settle();
+    const address = field<HTMLInputElement>(".nol-teamrun-server-address");
+    expect(address.getAttribute("aria-label")).toBe(Resources.serverAddressLabel);
+    expect(address.placeholder).toBe(Resources.serverAddressPlaceholder);
+    expect(address.getAttribute("aria-describedby")).toBe("nol-teamrun-server-address-hint");
+    expect(field("#nol-teamrun-server-address-hint").textContent?.trim()).toBe(Resources.serverAddressHint);
+
+    await type(".nol-teamrun-provider-name", "Ollama");
+    await type(".nol-teamrun-server-address", "127.0.0.1:11434");
+    expect(field(".nol-teamrun-server-address-message").textContent?.trim()).toBe(Resources.serverAddressRefusal);
+    expect(address.getAttribute("aria-invalid")).toBe("true");
+    expect(save().disabled).toBe(true);
+
+    await type(".nol-teamrun-server-address", "http://192.168.1.20:11434");
+    expect(field(".nol-teamrun-server-address-message").textContent?.trim()).toBe(Resources.unencryptedServerWarning);
+    expect(address.getAttribute("aria-invalid")).toBeNull();
+
+    await type(".nol-teamrun-server-address", " http://127.0.0.1:11434/v1 ");
+    expect(element().querySelector(".nol-teamrun-server-address-message")).toBeNull();
+    await submit();
+
+    const params = ProviderCreateParams.fromJson(context.parametersOf(MethodName.ProviderCreate));
+    expect([params.kind, params.label, params.serverAddress]).toEqual(["local", "Ollama", "http://127.0.0.1:11434/v1"]);
+    await Wait.until(() => expect(context.parametersOf(MethodName.ProviderCheck)).toEqual({ providerId: "a2" }));
+    expect(closes).toBe(1);
+  });
+
+  it("adds a provider of a type that takes a server address without one when the field is left empty, and changes an address it has", async () => {
+    const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
+      false, false, true, false, true);
+    const provider = new Provider("a3", "local", "Ollama", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, true, false,
+      null, "http://127.0.0.1:11434");
+    await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()])
+      .answer(MethodName.ProviderUpdate, u => provider.withServerAddress(ProviderUpdateParams.fromJson(u).serverAddress).toJson())
+      .answer(MethodName.ProviderCheck, () => provider.toJson()), provider);
+
+    expect(field<HTMLInputElement>(".nol-teamrun-server-address").value).toBe("http://127.0.0.1:11434");
+    await type(".nol-teamrun-server-address", "https://models.example.com ");
+    await submit();
+
+    expect(ProviderUpdateParams.fromJson(context.parametersOf(MethodName.ProviderUpdate)).serverAddress).toBe("https://models.example.com");
+    expect(store.providers().find(t => t.id === "a3")?.serverAddress).toBe("https://models.example.com");
+    await Wait.until(() => expect(context.count(MethodName.ProviderCheck)).toBe(1));
+  });
+
+  it("takes the server address only from its own field, and sends an empty one to clear it", async () => {
+    const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
+      false, false, true, false, true);
+    const provider = new Provider("a3", "local", "Folder", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+    await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()]).answer(MethodName.ProviderUpdate, () => provider.toJson()), provider);
+
+    expect(field<HTMLInputElement>(".nol-teamrun-server-address").value).toBe("");
+    fixture.debugElement.query(By.css(".nol-teamrun-server-address")).triggerEventHandler("input", { target: document.createElement("div") });
+    await settle();
+    await submit();
+
+    expect(context.parametersOf(MethodName.ProviderUpdate)).toEqual({ providerId: "a3", label: "Folder", profileDir: "D:\\profiles\\local", serverAddress: "" });
+    expect(context.count(MethodName.ProviderCheck)).toBe(0);
+  });
+
   it("edits the binary path of a provider whose type runs a chosen server, lined up with the folder, and sends it trimmed or empty", async () => {
     const chooser = new ProviderKind("antigravity", "Antigravity", true, true, null, null, false, null, false, null, false, null, null, false, false,
       { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true);
