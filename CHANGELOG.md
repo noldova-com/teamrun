@@ -23,6 +23,7 @@ The pull request that then names the version here on `main` also adds the releas
 ### Changed
 
 - **Organization:** a chat placed under a teammate or a department shows under it in the Organizations tree, newest first, and no longer in Chats, its project or Pinned; it opens from its row there, and its menu has no Pin (#298).
+- **Hidden characters on permission cards:** a permission card shows a tab, a bidirectional control such as U+202E and any other control or invisible formatting character in a detail's value escaped, as `\t` or `\u{202E}`, so a command or commit message reads as it runs (#388).
 - **Reading a long output to its end:** each part of a long output is read from the value TeamRun took once, rather than from the whole stored message again, so a 100 MB output reads to its end in a few seconds (#635).
 - **Failed steps stay folded:** a reply's failed step no longer opens by itself; it folds like any other step, with its Failed status on its line, since a step often fails without a problem, such as a search that finds nothing.
   The new Open failed steps setting, under Settings › TeamRun › Chat details and off by default, opens them as before, in the replies already shown too, and a step you opened or folded keeps that state (#746).

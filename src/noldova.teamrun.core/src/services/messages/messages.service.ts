@@ -91,7 +91,7 @@ export class MessagesService implements IMessagesService {
     const [record] = await connection.queryAsync(new SqlQuery(Resources.selectMessageContent, [1, Number.MAX_SAFE_INTEGER,
       Resources.formatDetailContentPath(params.sequence, isEscaped ? ProtocolResources.contentPathRoot : params.path), Resources.formatDetailSequencePath(params.sequence),
       params.messageId, params.sequence]));
-    const value = Object.isUndefined(record) ? null : isEscaped ? MessagesService.valueAt(JSON.parse(record.readString(Resources.textColumn)),
+    const value = Object.isUndefined(record) ? null : isEscaped ? MessagesService.valueAt(JsonReader.parseValue(record.readString(Resources.textColumn)),
       new ContentClip(params.path, 0).segments()) : record.readString(Resources.textColumn);
     if (!Object.isString(value))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatContentNotFound(params.messageId, params.sequence, params.path), [params.messageId]);

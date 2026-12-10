@@ -719,6 +719,10 @@ export class Resources {
     return `${Resources.toolOriginPrefix}${tool}`;
   }
 
+  public static formatNoChangeView(method: string): string {
+    return `TeamRun's tools asked about the method ${method}, which shows no change to ask about.`;
+  }
+
   public static formatNoMethodForTools(method: string): string {
     return `TeamRun's tools reached for the method ${method}, which the runtime part doesn't register.`;
   }
