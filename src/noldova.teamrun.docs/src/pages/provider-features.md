@@ -13,6 +13,8 @@ Each answer is one of four:
 - **Not built yet:** the provider could, but TeamRun doesn't support it for that provider yet.
 - **Not checked yet:** TeamRun offers it, but no one has seen it work or fail with that provider yet.
 
+Where an answer differs on one platform, the cell adds that platform's answer, such as "Works; macOS: Can't", and Settings shows it as a line of its own with the reason.
+
 The **Added ACP agent** column is any agent you add from the ACP Registry or as your own command; see [ACP agents](acp-agents.md).
 For OpenCode, fx and Pi, **Install** works by running the tool's own installer in a terminal, and you update the tool yourself, as [Providers and sign-in](providers.md) says for each.
 
@@ -68,7 +70,7 @@ The tables below have every ability: read down your provider's column.
 | List the person's own servers | Works | Works | Works | Works | Can't | Works | Works | Can't | Works | Works | Can't |
 | Sign in from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Sign out from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
-| Several accounts | Works | Works | Works | Works | Works | Works | Can't | Works | Works | Not checked yet | Can't |
+| Several accounts | Works | Works | Works | Works | Works | Works; macOS: Can't | Can't | Works | Works | Not checked yet; macOS: Can't | Can't |
 | Show the signed-in account | Works | Works | Works | Works | Not built yet | Works | Can't | Can't | Can't | Can't | Can't |
 | Install and update from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 
@@ -117,6 +119,7 @@ Commands you type in the composer starting with `/`.
 - Each Cursor model comes with one fixed effort, speed and context size, and Cursor refuses any other, so you choose only the model.
 - It can't compact its context, rewind, report plan usage or plan limits, or ask you questions: its connection offers none of them.
 - It always starts the MCP servers in your own Cursor settings, so TeamRun can't switch them.
+- One account on macOS: it keeps its sign-in in the Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac.
 - Extra folders aren't checked yet: Cursor starts with `--add-dir`, but no turn has shown the folder reaching it, so TeamRun gives it none yet.
 
 **fx**
@@ -159,6 +162,7 @@ Commands you type in the composer starting with `/`.
 - Most answers are **Not checked yet**: TeamRun reaches Muse Code, but hasn't seen it answer a turn yet.
 - No plan or read-only mode: Muse Code's own guide lists them as missing.
 - No sub-agents and no background commands: it offers neither.
+- One account on macOS: it keeps its sign-in in the Mac's keychain, which every Muse Code profile shares, so TeamRun takes one Muse Code provider per Mac.
 - No extra folders: its sandbox writes only in the working folder and its temporary folder.
 
 **Added ACP agents**
