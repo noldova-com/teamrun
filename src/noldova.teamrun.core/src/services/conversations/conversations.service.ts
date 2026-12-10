@@ -585,8 +585,10 @@ export class ConversationsService implements IConversationsService {
   public async removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.removeTeammateMembersAsync(teammateId, t));
-    for (const member of await this.membersOfTeammateAsync(teammateId, transaction))
+    for (const member of await this.membersOfTeammateAsync(teammateId, transaction)) {
+      await this.requireNoOpenReplyAsync(member.conversationId, transaction);
       await this.removeMemberAsync(new ConversationMemberParams(member.conversationId, teammateId), transaction);
+    }
   }
 
   private async membersOfTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly ConversationMember[]> {

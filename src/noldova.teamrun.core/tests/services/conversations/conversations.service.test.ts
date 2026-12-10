@@ -495,7 +495,7 @@ export class ConversationsServiceTests {
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null, ann.id));
     await host.conversations.addMemberAsync(new ConversationMemberParams(chat.id, bob.id));
     host.adapter.holdUntilAbort = true;
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Work", null, null));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Work", null, null, [], [], ann.id));
     await host.adapter.requested(1);
     const reply = sent.replies[0]?.id ?? String.empty;
     try {
