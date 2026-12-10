@@ -1,0 +1,99 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, describe, it } from "node:test";
+
+import { AngularPartsFolder } from "./fixtures/angular-parts-folder.fixture.ts";
+
+describe("npm test -- angular in parts", () => {
+  const folders = new AngularPartsFolder();
+  const thresholds = { statements: 100, branches: 100 };
+
+  afterEach(() => {
+    folders.remove();
+  });
+
+  it("runs a later part's spec files, chosen by size, with the part configuration and coverage, leaving the Failure screenshots to part 1", async () => {
+    const root = folders.create(thresholds);
+
+    const run = await folders.runAsync(root, ["--shard=2/2"]);
+
+    assert.equal(run.exitCode, 0, run.text);
+    assert.deepEqual(AngularPartsFolder.cliArguments(root), ["test", "--configuration=part", "--output-file", path.join(root, "_build", "angular-tests.json"),
+      "--include", "app/b.spec.ts", "--include", "app/c.spec.ts"]);
+    assert.equal(run.text.includes("\nFailure screenshots\n"), false, run.text);
+    assert.match(run.text, /Running part 2\/2 of the Angular tests: 2 spec files, chosen by size\./u);
+    assert.match(run.text, /Angular tests: 2 discovered, 2 executed, 2 passed, 0 failed, 0 skipped, 0 unselected, 0 unreached; coverage Not measured\./u);
+  });
+
+  it("runs the Failure screenshots check before part 1, which takes the largest spec file", async () => {
+    const root = folders.create(thresholds);
+
+    const run = await folders.runAsync(root, ["--shard=1/2"]);
+
+    const screenshots = run.text.indexOf("\nFailure screenshots\n");
+    assert.equal(screenshots >= 0 && run.text.indexOf("\nAngular tests and coverage\n") > screenshots, true, run.text);
+    assert.deepEqual(AngularPartsFolder.cliArguments(root).slice(-2), ["--include", "app/a.spec.ts"]);
+    assert.match(run.text, /Angular tests and coverage: passed/u);
+  });
+
+  it("merges the parts' blob reports with angular.json's coverage thresholds and reporters, and records the whole run's totals", async () => {
+    const root = folders.create(thresholds);
+
+    const run = await folders.runAsync(root, ["--merge", "parts"]);
+
+    const merged = path.join(root, "_build", "angular-merged-blobs");
+    assert.equal(run.exitCode, 0, run.text);
+    assert.deepEqual(AngularPartsFolder.cliArguments(root), ["run", "--config", "vitest.merge.config.mts", "--reporter=default", "--reporter=json",
+      `--merge-reports=${merged}`, "--outputFile", path.join(root, "_build", "angular-tests.json"), "--coverage.thresholds.statements=100",
+      "--coverage.thresholds.branches=100", "--coverage.reporter=text", "--coverage.reporter=json-summary"]);
+    assert.deepEqual(readdirSync(merged).sort(), ["part-1.json", "part-2.json"]);
+    assert.deepEqual(readdirSync(merged).map(t => readFileSync(path.join(merged, t), "utf8")).sort(), ["[\"one\"]\n", "[\"two\"]\n"]);
+    assert.equal(run.text.includes("\nFailure screenshots\n"), false, run.text);
+    assert.match(run.text, /Merging the blob reports of 2 parts of the Angular tests\./u);
+    assert.match(run.text, /Angular tests: 3 discovered, 3 executed, 3 passed, 0 failed, 0 skipped, 0 unselected, 0 unreached; coverage 100\.0% of 10 /u);
+    assert.equal(existsSync(path.join(root, "_build", "totals", "angular.json")), true);
+  });
+
+  it("fails a merge of a folder that holds no blob report, before it runs Vitest", async () => {
+    const root = folders.create(thresholds);
+
+    const run = await folders.runAsync(root, ["--merge", "empty"]);
+
+    assert.equal(run.exitCode, 1);
+    assert.match(run.text, /empty holds no blob report of the Angular tests' parts\./u);
+    assert.equal(existsSync(path.join(root, "_build", "cli-run.json")), false);
+  });
+
+  it("fails a merge when angular.json gives a coverage threshold that is not a number, true or false", async () => {
+    const root = folders.create({ statements: "100" });
+
+    const run = await folders.runAsync(root, ["--merge", "parts"]);
+
+    assert.equal(run.exitCode, 1);
+    assert.match(run.text, /src\/angular\.json gives the coverage threshold statements "100", not a number, true or false\./u);
+  });
+
+  it("fails a merge when angular.json's coverage reporters are not all names, and passes no reporter when it gives none", async () => {
+    const listed = folders.create(thresholds);
+    const unlisted = folders.create(thresholds);
+    AngularPartsFolder.writeOptions(listed, { include: ["app/**/*.spec.ts"], coverageReporters: ["text", 1] });
+    AngularPartsFolder.writeOptions(unlisted, { include: ["app/**/*.spec.ts"] });
+
+    const failed = await folders.runAsync(listed, ["--merge", "parts"]);
+    const passed = await folders.runAsync(unlisted, ["--merge", "parts"]);
+
+    assert.equal(failed.exitCode, 1);
+    assert.match(failed.text, /src\/angular\.json names its coverage reporters as a list that is not all names\./u);
+    assert.equal(passed.exitCode, 0, passed.text);
+    assert.deepEqual(AngularPartsFolder.cliArguments(unlisted).slice(-2), ["--outputFile", path.join(unlisted, "_build", "angular-tests.json")]);
+  });
+});
