@@ -60,6 +60,7 @@ describe("ApiKeysPageComponent", () => {
     await page.openAsync();
 
     await userEvent.type(page.field(".nol-teamrun-api-key-label"), "Team");
+    page.typeElsewhere(".nol-teamrun-api-key-value");
     await userEvent.keyboard("{Enter}");
 
     expect([page.context.count(MethodName.ApiKeyCreate), page.context.secretStore.values.size]).toEqual([0, 0]);
@@ -75,6 +76,34 @@ describe("ApiKeysPageComponent", () => {
     await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual(["That reference is already a key's."]));
     expect([page.context.secretStore.values.size, page.context.secretStore.removed.length]).toEqual([0, 1]);
     expect(page.field(".nol-teamrun-api-key-label").value).toBe("Team");
+  });
+
+  it("adds a key of the vendor chosen, and an Anthropic one for a choice it doesn't list", async () => {
+    await page.openAsync();
+
+    page.vendors().valueChange.emit(ApiKeyVendor.OpenAI);
+    await page.addAsync("Team", value);
+    await Wait.until(() => expect(page.context.count(MethodName.ApiKeyCreate)).toBe(1));
+    page.vendors().valueChange.emit("elsewhere");
+    await page.addAsync("Spare", value);
+    await Wait.until(() => expect(page.context.count(MethodName.ApiKeyCreate)).toBe(2));
+
+    expect(page.keys.slice(2).map(t => [t.label, t.vendor])).toEqual([["Team", ApiKeyVendor.OpenAI], ["Spare", ApiKeyVendor.Anthropic]]);
+  });
+
+  it("sends no rename for a blank or unchanged name or on Cancel, and keeps the name open when the runtime part refuses it", async () => {
+    await page.openAsync();
+
+    await page.renameAsync("k1", "");
+    expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home"]);
+    await userEvent.click(page.one(".nol-teamrun-api-key-cancel", page.row("k1")));
+    await page.renameAsync("k1", "Work");
+    await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Work"]));
+    page.context.refuse(MethodName.ApiKeyRename, ErrorCode.Conflict, "Another key has that name.");
+    await page.renameAsync("k1", "home");
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual(["Another key has that name."]));
+    expect([page.context.count(MethodName.ApiKeyRename), page.field(".nol-teamrun-api-key-new-name", page.row("k1")).value]).toEqual([1, "home"]);
   });
 
   it("renames a key in place and removes one through the runtime part", async () => {

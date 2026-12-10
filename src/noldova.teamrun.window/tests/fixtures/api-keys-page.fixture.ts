@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
@@ -14,6 +15,7 @@ import { type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { ApiKey, ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, MethodName, type Provider } from "@noldova/teamrun.protocol";
+import { SelectComponent } from "@noldova/ui.components.angular";
 
 import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -65,6 +67,22 @@ export class ApiKeysPage {
 
   public texts(selector: string): string[] {
     return [...this.element().querySelectorAll(selector)].map(t => Required.of(t.textContent).trim().replace(/\s+/gu, " "));
+  }
+
+  public vendors(): SelectComponent {
+    return Required.of(this.host).debugElement.query(By.css("nol-select.nol-teamrun-api-key-vendor")).injector.get(SelectComponent);
+  }
+
+  public typeElsewhere(selector: string): void {
+    Required.of(this.host).debugElement.query(By.css(selector)).triggerEventHandler("input", { target: document.createElement("div") });
+  }
+
+  public async renameAsync(id: string, label: string): Promise<void> {
+    await userEvent.click(this.one(".nol-teamrun-api-key-rename-start", this.row(id)));
+    await userEvent.clear(this.field(".nol-teamrun-api-key-new-name", this.row(id)));
+    if (label.length > 0)
+      await userEvent.type(this.field(".nol-teamrun-api-key-new-name", this.row(id)), label);
+    await userEvent.click(this.one(".nol-teamrun-api-key-save", this.row(id)));
   }
 
   public row(id: string): HTMLElement {

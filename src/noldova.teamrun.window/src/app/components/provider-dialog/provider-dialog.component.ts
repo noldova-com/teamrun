@@ -47,6 +47,7 @@ import { ProviderWizardRow } from "../../models/provider-wizard-row";
 import { TakenKind } from "../../models/taken-kind";
 import { AcpAgentsBrowser } from "../../services/acp-agents-browser";
 import type { ChatStoreService } from "../../services/chat-store.service";
+import { OrganizationStoreService } from "../../services/organization-store.service";
 
 @Component({
   selector: "nol-teamrun-provider-dialog",
@@ -113,7 +114,7 @@ export class ProviderDialogComponent {
   });
   protected readonly keyHint: Signal<string> = computed(() => {
     const vendor = this.keyVendor();
-    return Object.isNull(vendor) ? String.empty : Resources.formatProviderApiKeyHint(Resources.apiKeyVendorNames.get(vendor) ?? vendor);
+    return Object.isNull(vendor) ? String.empty : Resources.formatProviderApiKeyHint(Resources.apiKeyVendorNames[vendor]);
   });
   protected readonly makesFolder: Signal<boolean> = computed(() => Object.isNull(this.provider()) && this.folderChoice() === this.newFolderChoice);
   protected readonly folderName: Signal<string | null> = computed(() => ProfileFolderName.of(this.label().trim()));
@@ -168,7 +169,7 @@ export class ProviderDialogComponent {
     effect(() => {
       const store = this.store();
       if (!Object.isNull(this.keyVendor()))
-        untracked(() => void store.listApiKeys().catch((error: unknown) => this.error.set(error instanceof Error ? error.message : String(error))));
+        untracked(() => void store.listApiKeys().catch((error: unknown) => this.error.set(OrganizationStoreService.messageOf(error))));
     });
   }
 

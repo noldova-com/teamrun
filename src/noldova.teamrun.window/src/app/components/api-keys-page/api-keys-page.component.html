@@ -73,7 +73,8 @@ LICENSE file in the root directory of this source tree.
       </div>
       <div class="nol-setting-row-description nol-teamrun-muted" id="nol-teamrun-api-key-label-hint">{{ resources.apiKeyNameHint }}</div>
       <div class="nol-setting-row-control">
-        <input nol-text-field id="nol-teamrun-api-key-label" class="nol-teamrun-api-key-label" name="label" aria-describedby="nol-teamrun-api-key-label-hint"
+        <input nol-text-field id="nol-teamrun-api-key-label" class="nol-teamrun-api-key-label" name="label"
+          aria-describedby="nol-teamrun-api-key-label-hint"
           [value]="label()" [disabled]="store.isBusy()" (input)="edit(label, $event)">
       </div>
     </div>

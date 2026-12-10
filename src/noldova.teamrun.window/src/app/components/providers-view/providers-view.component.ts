@@ -178,8 +178,7 @@ export class ProvidersViewComponent {
       if (!this.store.providers().some(t => !Object.isNull(t.apiKeyId)))
         return;
       keyed.destroy();
-      if (Object.isNull(untracked(() => this.store.apiKeys())))
-        untracked(() => void this.store.listApiKeys().catch(() => undefined));
+      untracked(() => void this.store.listApiKeys().catch(() => undefined));
     });
     effect(() => {
       for (const provider of this.store.providers())

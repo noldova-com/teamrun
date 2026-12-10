@@ -22,6 +22,7 @@ import {
 
 import { Resources } from "../../../resources";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { OrganizationStoreService } from "../../services/organization-store.service";
 
 @Component({
   selector: "nol-teamrun-api-keys-page",
@@ -36,7 +37,7 @@ export class ApiKeysPageComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   protected readonly vendorOptions: readonly SelectOption[] = Object.values(ApiKeyVendor)
-    .map(t => new SelectOption(t, Resources.apiKeyVendorNames.get(t) ?? t));
+    .map(t => new SelectOption(t, Resources.apiKeyVendorNames[t]));
   protected readonly vendor: WritableSignal<ApiKeyVendor> = signal(ApiKeyVendor.Anthropic);
   protected readonly label: WritableSignal<string> = signal(String.empty);
   protected readonly value: WritableSignal<string> = signal(String.empty);
@@ -51,7 +52,6 @@ export class ApiKeysPageComponent {
     const keys = this.store.apiKeys();
     return !Object.isNull(keys) && keys.length > 0;
   });
-  private reads: number = 0;
 
   public constructor() {
     void this.list();
@@ -59,7 +59,7 @@ export class ApiKeysPageComponent {
 
   protected describe(key: ApiKey): string {
     const names = this.store.providers().filter(t => t.apiKeyId === key.id).map(t => t.label);
-    return Resources.formatApiKeyDescription(Resources.apiKeyVendorNames.get(key.vendor) ?? key.vendor,
+    return Resources.formatApiKeyDescription(Resources.apiKeyVendorNames[key.vendor],
       names.length === 0 ? Resources.apiKeyUnused : Resources.formatApiKeyUsedBy(names));
   }
 
@@ -111,15 +111,8 @@ export class ApiKeysPageComponent {
   }
 
   private async list(): Promise<void> {
-    this.reads++;
-    const read = this.reads;
     this.reading.set(true);
-    const answer = await this.store.listApiKeys().then(
-      () => (): void => this.readError.set(null),
-      (error: unknown) => (): void => this.readError.set(error instanceof Error ? error.message : String(error)));
-    if (read !== this.reads)
-      return;
+    this.readError.set(await this.store.listApiKeys().then(() => null, (error: unknown) => OrganizationStoreService.messageOf(error)));
     this.reading.set(false);
-    answer();
   }
 }

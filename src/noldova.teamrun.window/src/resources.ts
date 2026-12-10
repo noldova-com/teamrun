@@ -987,9 +987,9 @@ export class Resources {
   public static readonly abilitiesPageName: string = "teamrun.abilities";
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
-  public static readonly apiKeyVendorNames: ReadonlyMap<ApiKeyVendor, string> = new Map([
-    [ApiKeyVendor.Anthropic, "Anthropic"], [ApiKeyVendor.OpenAI, "OpenAI"], [ApiKeyVendor.Google, "Google"]
-  ]);
+  public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+  };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
   public static readonly apiKeyVendorLabel: string = "Vendor";
