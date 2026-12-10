@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { constants } from "node:os";
 import path from "node:path";
 
 import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
@@ -50,15 +49,7 @@ export class RuntimeProcessStarter implements IProcessStarter {
     started.attach(owned.processId, owned.input, owned.output, owned.errors, async () => {
       await owned.stopAsync();
     });
-    void owned.exited.then(exit => started.end(exit.code, RuntimeProcessStarter.signalOf(exit.signal)));
-  }
-
-  private static signalOf(name: string | null): NodeJS.Signals | null {
-    return Object.isNull(name) || !RuntimeProcessStarter.isSignal(name) ? null : name;
-  }
-
-  private static isSignal(name: string): name is NodeJS.Signals {
-    return Object.hasOwn(constants.signals, name);
+    void owned.exited.then(exit => started.end(exit.code, exit.signal));
   }
 
   private static refuse(started: StartedProcess, error: Error): void {
