@@ -9,6 +9,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Added
 
+- **Messages sent to other chats:** a message a teammate sends to another chat, or hands to a report, now shows in its reply after the step that sent it, as a line such as *To Bob* *in Release* ›, with the chat's name opening that chat.
+  Messages from other chats folds or opens it like a received message, and one you opened or folded keeps that state while its chat is open; the send step stays among the reply's steps (#776).
 - **Claude memory:** Settings › TeamRun › Teammates and providers chooses where Claude Code keeps a teammate's memory, which Claude Code otherwise keeps in each Claude provider's folder, so a teammate moved to another provider didn't find it (#736).
   Follow the teammate, the default, keeps each teammate's memory in its own folder in TeamRun's data folder whichever provider runs it; The usual folder keeps it in `~/.claude`, shared with your own Claude Code.
   The first time a teammate's memory for a project goes to a place, the memory the providers' folders and the other place hold for it is copied in, and nothing is moved or deleted.
