@@ -1647,6 +1647,32 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsANewThreadForATurnThatResumesNothingAfterAResetWhileTheOldThreadIsIdleOrStillRunning(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const held = new RecordingTurnListener();
+    const controller = new AbortController();
+    const resumedOf = (listener: RecordingTurnListener): string => String((JSON.parse(String(listener.texts[0])) as { resume?: unknown }).resume ?? "none");
+
+    try {
+      const old = await adapter.runTurn(host.createRequest("echo"), new RecordingTurnListener(), new AbortController().signal);
+      const afterIdle = new RecordingTurnListener();
+      const fresh = await adapter.runTurn(host.createRequest("echo"), afterIdle, new AbortController().signal);
+      const running = adapter.runTurn(host.createRequest("hold"), held, controller.signal);
+      await Wait.untilOrSettled(() => held.details.length === 1, running);
+      const duringTurn = new RecordingTurnListener();
+      const reset = await adapter.runTurn(host.createRequest("echo"), duringTurn, new AbortController().signal);
+      controller.abort();
+      const stopped = await running;
+
+      Assert.areEqual(4, new Set([old.nativeSessionId, fresh.nativeSessionId, stopped.nativeSessionId, reset.nativeSessionId]).size);
+      Assert.areEqual("none none", `${resumedOf(afterIdle)} ${resumedOf(duringTurn)}`);
+      Assert.areEqual(TurnOutcome.Completed, reset.outcome);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async resumesAThreadWithANewlyChosenContextWindowAsItsModelContextWindow(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter();

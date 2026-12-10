@@ -591,6 +591,26 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldSessionIsKeptOrStillRunning(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpAdapterTests.adapter(host, [model], resumable);
+    const held = new RecordingTurnListener();
+    const controller = new AbortController();
+
+    const old = await AcpAdapterTests.run(adapter, host.request("complete"));
+    const fresh = await AcpAdapterTests.run(adapter, host.request("complete"));
+    const running = adapter.runTurn(host.request("cancel"), held, controller.signal);
+    await Wait.untilOrSettled(() => held.texts.some(t => t.includes("working")), running);
+    const reset = await AcpAdapterTests.run(adapter, host.request("complete"));
+    controller.abort();
+    await running;
+    const calls = readFileSync(join(host.directory.path, "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" ")[0]);
+
+    Assert.areEqual("Completed Completed Completed", [old, fresh, reset].map(t => t.outcome).join(" "));
+    Assert.areEqual("session/new,session/new,session/new,session/new", calls.join(","));
+  }
+
+  @TestMethod
   public async failsBeforeThePromptWhenTheSessionOffersNeitherTheModelNorTheEffort(): Promise<void> {
     await using host = new GrokTestHost();
     const full = AcpAdapterTests.adapter(host, [model, effort], resumable);

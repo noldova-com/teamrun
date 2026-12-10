@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { DetailKind, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePageParams, ReplyPlan, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
+import { DetailKind, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePageParams, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
 
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -49,6 +49,10 @@ export class ParticipantContext {
       const page = await this.messages.pageAsync(new MessagePageParams(reply.conversationId, before, null, Resources.contextPageSize));
       await this.addTitlesAsync(titles, page.messages);
       for (const message of [...page.messages].reverse()) {
+        if (ParticipantContext.isResetOf(message, reply.teammateId)) {
+          done = true;
+          break;
+        }
         if (!Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)) {
           for (const sequence of steered.get(message.id) ?? [])
             lines.delete(sequence);
@@ -251,6 +255,16 @@ export class ParticipantContext {
     return Object.isString(prompt) ? prompt : null;
   }
 
+  public static async isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean> {
+    return (await messages.listAsync(new MessageListParams(reply.conversationId, reply.sequence, [DetailKind.Note]))).some(t => ParticipantContext.isResetOf(t, reply.teammateId));
+  }
+
+  public static isResetOf(message: Message, teammateId: string | null): boolean {
+    return message.author === MessageAuthor.TeamRun && message.details.some(t => t.kind === DetailKind.Note
+      && ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === ProtocolResources.sessionResetSource
+      && ParticipantContext.fieldOf(t.payload, ProtocolResources.teammateIdField) === teammateId);
+  }
+
   private static steeredIntoOf(message: Message): string | null {
     const into = message.details.filter(t => t.kind === DetailKind.Text).map(t => ParticipantContext.fieldOf(t.payload, Resources.steeredIntoField)).find(t => Object.isString(t));
     return Object.isString(into) ? into : null;
@@ -262,7 +276,9 @@ export class ParticipantContext {
 
   private async chatBeforeAsync(reply: Message, continued: Message | null): Promise<readonly Message[]> {
     const end = continued ?? reply;
-    return (await this.messages.listAsync(new MessageListParams(reply.conversationId, null))).filter(t => t.sequence < end.sequence);
+    const chat = (await this.messages.listAsync(new MessageListParams(reply.conversationId, null))).filter(t => t.sequence < end.sequence);
+    const reset = chat.findLastIndex(t => ParticipantContext.isResetOf(t, reply.teammateId));
+    return chat.slice(reset + 1);
   }
 
   private async teammatesAsync(): Promise<ReadonlyMap<string, Teammate>> {

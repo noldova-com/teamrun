@@ -166,6 +166,9 @@ export class Resources {
   public static readonly usageHandOffSource: string = "usageHandOff";
   public static readonly chatWakeSource: string = "chatWake";
   public static readonly wakeReceivedSource: string = "wakeReceived";
+  public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly byTeammateIdField: string = "byTeammateId";
+  public static readonly byNameField: string = "byName";
   public static readonly wakeChatField: string = "wakeChatId";
   public static readonly wakeRepliesField: string = "wakeReplies";
   public static readonly wakeReplyField: string = "wakeReplyId";

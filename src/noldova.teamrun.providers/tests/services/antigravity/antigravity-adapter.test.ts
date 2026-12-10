@@ -23,6 +23,7 @@ import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { AntigravitySessionModesRecording } from "../../fixtures/antigravity-session-modes.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
@@ -48,6 +49,20 @@ class ServerOnPath {
 
 @TestClass
 export class AntigravityAdapterTests {
+  @TestMethod
+  public startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldOneIsKept(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+      const first = new RecordingTurnListener();
+      const second = new RecordingTurnListener();
+      const old = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods"), first, new AbortController().signal);
+      const reset = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods"), second, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${old.outcome} ${reset.outcome}`);
+      Assert.areEqual("session/new session/new", `${OpenedSession.of(first)} ${OpenedSession.of(second)}`);
+      Assert.isFalse(second.starts[0]?.resumedNativeSession ?? true);
+    });
+  }
+
   @TestMethod
   public async checksAFoundFolderFromItsTokenFileAndAnAgentThatCantTellWithoutStartingAsNotChecked(): Promise<void> {
     await using host = new GrokTestHost();

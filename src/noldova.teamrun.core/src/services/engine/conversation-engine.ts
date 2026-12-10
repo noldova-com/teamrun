@@ -47,6 +47,7 @@ import {
   MessageStatus,
   type ChatPlace,
   type ChatPlaceParams,
+  type ChatSessionResetParams,
   ChatResponder,
   type Organization,
   OrganizationChat,
@@ -530,6 +531,40 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
         await this.peopleOfAsync(params.place, transaction);
       return await this.conversations.setPlaceAsync(params.chatId, params.place, transaction);
     });
+  }
+
+  public async resetSessionAsync(params: ChatSessionResetParams): Promise<Message> {
+    const by = Object.isNull(params.senderToken) ? null : this.requireTurn(params.senderToken);
+    if (!Object.isNull(by) && by.message.conversationId !== params.chatId)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSessionResetOutsideChat(params.chatId), [params.chatId]);
+    const sender = Object.isNull(by) ? null : await this.sendPlanner.senderOfAsync(by);
+    const teammate = Object.isNull(params.teammateId) ? null : await this.requireTeammateAsync(params.teammateId);
+    const divider = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const chat = await this.requireConversationAsync(params.chatId, transaction);
+      if (Object.isNull(teammate))
+        await this.conversations.setSessionResetAsync(chat.id, true, transaction);
+      else {
+        const member = new ConversationMemberParams(chat.id, teammate.id);
+        if (Object.isNull(await this.conversations.findMemberAsync(member, transaction)))
+          throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, teammate.id), [chat.id, teammate.id]);
+        await this.conversations.setMemberSessionAsync(member, null, false, null, transaction);
+      }
+      const now = new Date().toISOString();
+      const payload = {
+        [ProtocolResources.sourceField]: ProtocolResources.sessionResetSource,
+        [ProtocolResources.teammateIdField]: teammate?.id ?? null,
+        [ProtocolResources.teammateNameField]: teammate?.name ?? null,
+        [ProtocolResources.byTeammateIdField]: sender?.teammateId ?? null,
+        [ProtocolResources.byNameField]: sender?.name ?? null
+      };
+      const message = new Message(Guid.createVersion7().toString(), chat.id, await this.messages.nextSequenceAsync(chat.id, transaction), MessageAuthor.TeamRun, null,
+        MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, Resources.formatSessionReset(teammate?.name ?? null, sender?.name ?? null), payload, now)],
+        null, now, null, now);
+      await this.messages.insertAsync(message, transaction);
+      return message;
+    });
+    this.events.publish(new Event(EventName.MessageCreated, divider.toJson()));
+    return divider;
   }
 
   public async readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]> {

@@ -629,6 +629,24 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async startsANewSessionInANewPiForATurnThatResumesNothingAfterAResetWhileTheOldSessionsPiIsKept(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+    const turn = (resume: string | null): Promise<TurnResult> => adapter.runTurn(host.createRequest("Hi", provider, resume), new RecordingTurnListener(),
+      new AbortController().signal);
+
+    const old = await turn(null);
+    const reset = await turn(null);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([old.outcome, reset.outcome]));
+    Assert.areNotEqual(old.nativeSessionId, reset.nativeSessionId);
+    Assert.areEqual(JSON.stringify([2, 0]), JSON.stringify([host.programs.started.length, host.programs.ended.length]));
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify(host.records.filter(t => Array.isArray(t["argv"])).map(t => (t["argv"] as string[])
+      .includes("--session"))));
+  }
+
+  @TestMethod
   @TestData(true, 1)
   @TestData(false, 2)
   public async keepsPiForATurnWithANewSenderTokenWhenTheTurnAdoptsTheKeptPisToken(adopts: boolean, started: number): Promise<void> {
