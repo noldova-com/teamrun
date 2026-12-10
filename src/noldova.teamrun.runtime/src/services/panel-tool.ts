@@ -37,11 +37,11 @@ export class PanelTool implements IToolHandler {
 
   public async handleAsync(call: ToolCall): Promise<ToolResult> {
     const panel = JsonReader.fromValue(call.arguments).readOneOf(Resources.panelArgument, Object.values(PanelName));
-    const chatId = call.arguments[Resources.chatIdArgument];
-    const conversationId = typeof chatId === "string" ? chatId : null;
+    const askedChatId = call.arguments[Resources.chatIdArgument];
+    const chatId = typeof askedChatId === "string" ? askedChatId : null;
     try {
-      await this.windows.requestAsync(panel, conversationId, this.open, call.scope.split(CoreResources.toolScopeSeparator, 1).join(String.empty), call.signal);
-      return new ToolResult([ToolContent.fromText(Resources.formatPanelAnswer(panel, conversationId, this.open), null)]);
+      await this.windows.requestAsync(panel, chatId, this.open, call.scope.split(CoreResources.toolScopeSeparator, 1).join(String.empty), call.signal);
+      return new ToolResult([ToolContent.fromText(Resources.formatPanelAnswer(panel, chatId, this.open), null)]);
     }
     catch (error) {
       const info = RequestDispatcher.describe(error);

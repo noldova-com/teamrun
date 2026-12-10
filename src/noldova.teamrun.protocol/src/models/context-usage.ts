@@ -30,7 +30,10 @@ export class ContextUsage {
   }
 
   public static fromJson(value: unknown, path?: string): ContextUsage {
-    const reader = JsonReader.fromValue(value, path);
+    return ContextUsage.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ContextUsage {
     return new ContextUsage(reader.readInteger(Resources.usedTokensField), reader.readInteger(Resources.windowTokensField),
       reader.readNullableInteger(Resources.compactAtTokensField));
   }

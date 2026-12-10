@@ -32,7 +32,10 @@ export class ProviderIdentity {
   }
 
   public static fromJson(value: unknown, path?: string): ProviderIdentity {
-    const reader = JsonReader.fromValue(value, path);
+    return ProviderIdentity.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ProviderIdentity {
     return new ProviderIdentity(
       reader.readOptionalString(Resources.emailField),
       reader.readOptionalString(Resources.planField),

@@ -24,6 +24,7 @@ import { Resources } from "../../resources.js";
 import { Deadline } from "../deadline.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { TerminalSecrets } from "../terminal-secrets.js";
 import { ClaudeInput } from "./claude-input.js";
 import { ClaudeModes } from "./claude-modes.js";
 import { ClaudePendingRun } from "./claude-pending-run.js";
@@ -38,6 +39,7 @@ export class ClaudeChat {
   public readonly input: ClaudeInput = new ClaudeInput();
   public readonly abort: AbortController = new AbortController();
   public readonly stderr: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
+  public readonly terminalSecrets: TerminalSecrets = new TerminalSecrets();
   public readonly tasks: ClaudeTasks;
   public readonly plan: ClaudePlan;
   public readonly subAgents: ClaudeSubAgents;
@@ -887,7 +889,7 @@ export class ClaudeChat {
 
   private beginWake(wake: WakeTurn, leave: (() => Promise<void>) | null): ClaudeTurn {
     const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval), null, this.tasks, this.requestTimeout, this.plan,
-      this.subAgents, leave);
+      this.subAgents, leave, null, Resources.claudeDisplayName, this.terminalSecrets);
     this.waker = { turn, wake };
     this.listener = wake;
     this.applied = turn;

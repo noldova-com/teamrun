@@ -77,10 +77,13 @@ export class ReplySummary {
   }
 
   public static fromJson(value: unknown, path?: string): ReplySummary {
-    const reader = JsonReader.fromValue(value, path);
+    return ReplySummary.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ReplySummary {
     const preview = reader.readObject(Resources.previewField);
-    return new ReplySummary(Message.fromJson(preview.toJson(), preview.path),
-      reader.readObjectArray(Resources.filesField).map(t => FileChangeSummary.fromJson(t.toJson(), t.path)),
+    return new ReplySummary(Message.fromReader(preview),
+      reader.readObjectArray(Resources.filesField).map(t => FileChangeSummary.fromReader(t)),
       reader.hasField(Resources.planClearedField) && reader.readBoolean(Resources.planClearedField),
       reader.hasField(Resources.planSupersededField) && reader.readBoolean(Resources.planSupersededField));
   }

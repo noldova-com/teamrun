@@ -31,7 +31,10 @@ export class CanvasGuide {
   }
 
   public static fromJson(value: unknown, path?: string): CanvasGuide {
-    const reader = JsonReader.fromValue(value, path);
+    return CanvasGuide.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): CanvasGuide {
     return new CanvasGuide(
       reader.readNonBlankString(CanvasResources.canvasPageField),
       reader.readOneOf(CanvasResources.axisField, Object.values(CanvasAxis)),

@@ -75,7 +75,7 @@ export class OpencodeAgent implements IAcpAgent {
   public readonly turnModels: IAcpModelStore | null = null;
   public readonly levels: IAcpLevelReader;
   public readonly modes: readonly ProviderMode[] = [
-    new ProviderMode(Resources.opencodeBuildMode, Resources.opencodeBuildModeName, Resources.opencodeBuildModeDescription),
+    new ProviderMode(Resources.opencodeBuildMode, Resources.opencodeBuildModeName, Resources.opencodeBuildModeDescription, false, false, false, true),
     new ProviderMode(Resources.opencodePlanMode, Resources.opencodePlanModeName, Resources.opencodePlanModeDescription, false, true),
     new ProviderMode(Resources.opencodeAllowAllMode, Resources.opencodeAllowAllModeName, Resources.opencodeAllowAllModeDescription, true)];
   public readonly defaultMode: string | null = Resources.opencodeBuildMode;

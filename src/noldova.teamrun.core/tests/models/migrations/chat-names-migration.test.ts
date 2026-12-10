@@ -11,7 +11,7 @@ import { MigrationBuilder, type SqlConnection, SqlQuery } from "@noldova/context
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatNamesMigration, ConversationsService, MigrationCatalog, ReadingPositionsService, Resources } from "@noldova/teamrun.core";
+import { ChatNamesMigration, ChatsService, MigrationCatalog, ReadingPositionsService, Resources } from "@noldova/teamrun.core";
 import {
   Chat,
   ChatMember,
@@ -128,8 +128,11 @@ export class ChatNamesMigrationTests {
     Assert.areEqual("chatTeammates,chatWakes,chats", await ChatNamesMigrationTests.namesAsync(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
     Assert.areEqual("chatId,chatId,chatId,chatId", (await Promise.all(["messages", "drafts", "readingPositions", "chatTeammates"]
       .map(t => ChatNamesMigrationTests.namesAsync(connection, `SELECT name FROM pragma_table_info('${t}') WHERE name IN ('chatId', 'conversationId')`)))).join(","));
-    Assert.areEqual("IX_backgroundTasks_chatId,IX_chatTeammates_teammateId,IX_chatWakes_state,IX_chats_projectId,IX_clearedPlans_chatId,IX_messages_chatId_status,IX_runOutputs_chatId,IX_sustainAttempts_chatId,IX_waitingMessages_chatId",
-      await ChatNamesMigrationTests.namesAsync(connection, "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'IX_%' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
+    Assert.areEqual(["IX_backgroundTasks_chatId", "IX_chatTeammates_teammateId", "IX_chatWakes_state", "IX_chats_projectId", "IX_clearedPlans_chatId",
+      "IX_messages_chatId_sequence_subAgents", "IX_messages_chatId_sequence_written", "IX_messages_chatId_status", "IX_runOutputs_chatId",
+      "IX_sustainAttempts_chatId", "IX_waitingMessages_chatId"].join(","),
+      await ChatNamesMigrationTests.namesAsync(connection,
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'IX_%' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
     Assert.areEqual("CREATE UNIQUE INDEX \"UX_messages_chatId_sequence\" ON \"messages\" (\"chatId\", \"sequence\")",
       (await connection.queryAsync(new SqlQuery("SELECT sql FROM sqlite_master WHERE name = 'UX_messages_chatId_sequence'")))[0]?.readString("sql"));
     Assert.areEqual(0, (await connection.queryAsync(new SqlQuery("PRAGMA foreign_key_check"))).length);
@@ -142,7 +145,7 @@ export class ChatNamesMigrationTests {
     Assert.areEqual(JSON.stringify(member.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM chatTeammates"), ChatMember));
     Assert.areEqual(JSON.stringify(draft.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM drafts"), Draft));
     Assert.areEqual(JSON.stringify(position.toJson()), ChatNamesMigrationTests.read(await ChatNamesMigrationTests.jsonAsync(connection, "SELECT json FROM readingPositions"), ChatPosition));
-    Assert.areEqual("Plans", (await new ConversationsService(current).findAsync(chat.id))?.title);
+    Assert.areEqual("Plans", (await new ChatsService(current).findAsync(chat.id))?.title);
     Assert.areEqual(JSON.stringify([position.toJson()]), JSON.stringify((await new ReadingPositionsService(current).listAsync()).map(t => t.toJson())));
     const changes = await current.database.changeFeed.readAfterAsync(0);
     Assert.areEqual("Chat,ChatMember,Message,Approval", changes.map(t => t.entity).join(","));

@@ -76,7 +76,10 @@ export class Department {
   }
 
   public static fromJson(value: unknown, path?: string): Department {
-    const reader = JsonReader.fromValue(value, path);
+    return Department.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): Department {
     return new Department(
       reader.readNonBlankString(Resources.idField),
       Department.readName(reader),
@@ -103,7 +106,7 @@ export class Department {
 
   private static readParent(reader: JsonReader): OrganizationParent {
     const parent = reader.readObject(Resources.parentField);
-    return OrganizationParent.fromJson(parent.toJson(), parent.path);
+    return OrganizationParent.fromReader(parent);
   }
 
   private static allowsName(name: string): boolean {

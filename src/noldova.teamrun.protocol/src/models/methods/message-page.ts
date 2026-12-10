@@ -30,7 +30,7 @@ export class MessagePage {
 
   public static fromJson(value: unknown, path?: string): MessagePage {
     const reader = JsonReader.fromValue(value, path);
-    return new MessagePage(reader.readObjectArray(Resources.messagesField).map(t => Message.fromJson(t.toJson(), t.path)),
+    return new MessagePage(reader.readObjectArray(Resources.messagesField).map(t => Message.fromReader(t)),
       reader.readBoolean(Resources.hasEarlierField), reader.readBoolean(Resources.hasLaterField), reader.readInteger(Resources.countField));
   }
 

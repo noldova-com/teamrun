@@ -184,8 +184,8 @@ export class MessageTests {
 
   @TestMethod
   public rejectsBlankRequiredText(): void {
-    const create = (id: string, conversationId: string, inReplyTo: string | null, createdAt: string): Message =>
-      new Message(id, conversationId, 0, MessageAuthor.User, inReplyTo, MessageStatus.Completed, [], null, createdAt, null, createdAt);
+    const create = (id: string, chatId: string, inReplyTo: string | null, createdAt: string): Message =>
+      new Message(id, chatId, 0, MessageAuthor.User, inReplyTo, MessageStatus.Completed, [], null, createdAt, null, createdAt);
 
     Assert.throws(() => create(String.empty, "conv", null, "t"), ArgumentException);
     Assert.throws(() => create("msg", String.empty, null, "t"), ArgumentException);

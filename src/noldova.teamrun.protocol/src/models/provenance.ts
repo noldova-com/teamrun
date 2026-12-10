@@ -49,20 +49,23 @@ export class Provenance {
   }
 
   public static fromJson(value: unknown, path?: string): Provenance {
-    const reader = JsonReader.fromValue(value, path);
+    return Provenance.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): Provenance {
     const requested = reader.readObject(Resources.requestedField);
     const observed = reader.readObject(Resources.observedField);
     const usage = reader.hasField(Resources.usageField) ? reader.readObject(Resources.usageField) : null;
     return new Provenance(
       reader.readNullableString(Resources.providerIdField),
-      RequestedSettings.fromJson(requested.toJson(), requested.path),
-      ObservedSettings.fromJson(observed.toJson(), observed.path),
+      RequestedSettings.fromReader(requested),
+      ObservedSettings.fromReader(observed),
       reader.readNullableString(Resources.nativeSessionIdField),
       reader.readBoolean(Resources.resumedNativeSessionField),
       reader.hasField(Resources.nativeTurnIdField) ? reader.readNullableString(Resources.nativeTurnIdField) : null,
       reader.hasField(Resources.roleAppliedField) && !Object.isNull(reader.readNullableString(Resources.roleAppliedField))
         ? reader.readOneOf(Resources.roleAppliedField, Object.values(RoleApplication)) : null,
-      Object.isNull(usage) ? null : ReplyUsage.fromJson(usage.toJson(), usage.path));
+      Object.isNull(usage) ? null : ReplyUsage.fromReader(usage));
   }
 
   public toJson(): JsonObject {

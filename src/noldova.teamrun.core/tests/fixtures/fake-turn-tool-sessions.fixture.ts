@@ -15,18 +15,18 @@ export class FakeTurnToolSessions implements ITurnToolSessions {
   public readonly approvedTools: readonly string[] = ["teamrun_delete_chat"];
   public readonly endpoint: string | null;
   public readonly opened: FakeTurnToolSession[] = [];
-  public readonly openings: { conversationId: string; workFolder: string; projectId: string | null; agentName: string }[] = [];
+  public readonly openings: { chatId: string; workFolder: string; projectId: string | null; agentName: string }[] = [];
   public readonly records: ((call: ToolCallRecord) => void)[] = [];
 
   public constructor(endpoint: string | null = null) {
     this.endpoint = endpoint;
   }
 
-  public open(scope: string, conversationId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): FakeTurnToolSession {
     const session = new FakeTurnToolSession(`session-${this.opened.length + 1}`, scope);
     this.opened.push(session);
-    this.openings.push({ conversationId, workFolder, projectId, agentName });
+    this.openings.push({ chatId, workFolder, projectId, agentName });
     this.records.push(record);
     ChangeSignal.notify();
     return session;

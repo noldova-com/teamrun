@@ -31,7 +31,7 @@ export class ApprovalDecideParams {
     const reader = JsonReader.fromValue(value, path);
     return new ApprovalDecideParams(reader.readNonBlankString(Resources.approvalIdField), reader.readNonBlankString(Resources.optionIdField),
       reader.hasField(Resources.answersField)
-        ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromJson(t.toJson(), t.path)) : null);
+        ? reader.readObjectArray(Resources.answersField).map(t => QuestionAnswer.fromReader(t)) : null);
   }
 
   public toJson(): JsonObject {

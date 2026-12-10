@@ -17,7 +17,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
@@ -28,13 +28,13 @@ import type { DatabaseContext } from "../database-context.js";
 export class TeammatesService implements ITeammatesService {
   private readonly context: DatabaseContext;
   private readonly providers: IProvidersService;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly organization: IOrganizationService;
 
-  public constructor(context: DatabaseContext, providers: IProvidersService, conversations: IConversationsService, organization: IOrganizationService) {
+  public constructor(context: DatabaseContext, providers: IProvidersService, chats: IChatsService, organization: IOrganizationService) {
     this.context = context;
     this.providers = providers;
-    this.conversations = conversations;
+    this.chats = chats;
     this.organization = organization;
   }
 
@@ -78,7 +78,7 @@ export class TeammatesService implements ITeammatesService {
       await this.requireTeammatesAsync(params.usageHandOffs ?? [], transaction);
       if (providerId !== current.providerId) {
         await this.requireProviderAsync(providerId, transaction);
-        await this.conversations.resetTeammateSessionsAsync(current.id, transaction);
+        await this.chats.resetTeammateSessionsAsync(current.id, transaction);
       }
       return await this.saveAsync(params.applyTo(current, new Date().toISOString()), transaction);
     });
@@ -117,7 +117,7 @@ export class TeammatesService implements ITeammatesService {
   public async deleteAsync(params: TeammateIdParams): Promise<readonly string[]> {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const teammate = await this.requireAsync(params.teammateId, transaction);
-      await this.conversations.removeTeammateMembersAsync(teammate.id, transaction);
+      await this.chats.removeTeammateMembersAsync(teammate.id, transaction);
       const departed = await this.organization.removeTeammateAsync(teammate.id, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteTeammate, [teammate.id]));
       await this.context.recordDeletionAsync(ChangeEntity.Teammate, teammate.id, transaction);

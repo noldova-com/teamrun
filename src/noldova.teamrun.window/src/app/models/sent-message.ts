@@ -19,13 +19,16 @@ export class SentMessage {
   public readonly chatId: string | null;
   public readonly teammateId: string | null;
   public readonly names: readonly string[];
+  public readonly teammateIds: readonly string[];
   public readonly text: string;
 
-  public constructor(sequence: number, chatId: string | null, teammateId: string | null, names: readonly string[], text: string) {
+  public constructor(sequence: number, chatId: string | null, teammateId: string | null, names: readonly string[], teammateIds: readonly string[],
+    text: string) {
     this.sequence = sequence;
     this.chatId = chatId;
     this.teammateId = teammateId;
     this.names = names;
+    this.teammateIds = teammateIds;
     this.text = text;
   }
 
@@ -44,12 +47,18 @@ export class SentMessage {
     const chatId = SentMessage.fieldOf(input, Resources.sentChatIdField);
     const teammateId = SentMessage.fieldOf(input, Resources.sentTeammateIdField);
     return new SentMessage(entry.detail.sequence, result?.sent.chatId ?? (Object.isString(chatId) ? chatId : null),
-      Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result), text);
+      Object.isString(teammateId) ? teammateId : null, Object.isNull(result) ? [] : SentMessage.namesOf(result),
+      Object.isNull(result) ? [] : SentMessage.teammateIdsOf(result), text);
   }
 
   private static namesOf(result: MessageSendResult): readonly string[] {
     const replied = result.replies.flatMap(t => Object.isNull(t.teammateName) ? [] : [t.teammateName]);
     return [...new Set([...result.sent.mentions.map(t => t.name), ...replied])];
+  }
+
+  private static teammateIdsOf(result: MessageSendResult): readonly string[] {
+    const replied = result.replies.flatMap(t => Object.isNull(t.teammateId) ? [] : [t.teammateId]);
+    return [...new Set([...result.sent.mentions.map(t => t.teammateId), ...replied])];
   }
 
   private static resultTextOf(entry: ActivityEntry): string {

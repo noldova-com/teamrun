@@ -1,0 +1,751 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { isAbsolute, resolve } from "node:path";
+import "@noldova/context.core";
+import { ChangeOperation, type DataRecord } from "@noldova/context.data";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { JsonReader } from "@noldova/context.json";
+import { ServiceException } from "@noldova/teamrun.services";
+import {
+  Approval,
+  ChatFindHit,
+  type ChatFindParams,
+  ChatFindResult,
+  type ChatFolderAttachParams,
+  type ChatMemberModeParams,
+  type ChatMemberSettingsParams,
+  ChatMissingFolders,
+  type ChatPlanFirstParams,
+  Chat,
+  ChatMember,
+  ChatMemberParams,
+  type ChatCreateParams,
+  ChatIdParams,
+  type ChatListParams,
+  type ChatMoveParams,
+  type ChatRenameParams,
+  ChatResponder,
+  type ChatResponderParams,
+  ChatSearchHit,
+  ChatSearchParams,
+  ChatSearchResult,
+  DetailKind,
+  ErrorCode,
+  ForkedSession,
+  Message,
+  type OrganizationChat,
+  type ChatPlace,
+  MessageSearchHit,
+  MessageSearchResult,
+  ProfileFolderPath,
+  Project,
+  Provider,
+  RequestedSettings,
+  RunOutput
+} from "@noldova/teamrun.protocol";
+
+import { ChangeEntity } from "../../enums/change-entity.js";
+import { FolderState } from "../../enums/folder-state.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
+import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
+import type { ILog } from "../../interfaces/i-log.js";
+import { Guid } from "../../models/guid.js";
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+import { ChatFolders } from "./chat-folders.js";
+
+export class ChatsService implements IChatsService {
+  private readonly context: DatabaseContext;
+  private readonly drafts: IDraftsService | null;
+  private readonly log: ILog | null;
+
+  public constructor(context: DatabaseContext, drafts: IDraftsService | null = null, log: ILog | null = null) {
+    this.context = context;
+    this.drafts = drafts;
+    this.log = log;
+  }
+
+  public async listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]> {
+    const records = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectChatsByProject, [params.projectId]));
+    return records.map(t => this.read(t));
+  }
+
+  public async listRecentAsync(limit: number): Promise<readonly Chat[]> {
+    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectRecentChats, [limit]))).map(t => this.read(t));
+  }
+
+  public listEmptyAsync(params: ChatListParams): Promise<readonly Chat[]> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const records = await transaction.queryAsync(new SqlQuery(Resources.selectChatsWithoutMessagesByProject, [params.projectId]));
+      const empty: Chat[] = [];
+      for (const chat of records.map(t => this.read(t))) {
+        if (chat.edited)
+          continue;
+        const draft = (await this.drafts?.readAsync(new ChatIdParams(chat.id), transaction)) ?? null;
+        if (Object.isNull(draft) || (String.isNullOrWhitespace(draft.text) && draft.attachments.length === 0 && draft.missing.length === 0))
+          empty.push(chat);
+      }
+      return empty;
+    });
+  }
+
+  public async findAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat | null> {
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectChatById, [chatId]));
+    if (Object.isUndefined(record))
+      return null;
+
+    return this.read(record);
+  }
+
+  public async findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null> {
+    const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectOrganizationChat,
+      [chat.organizationId, chat.teammateId]));
+    return Object.isUndefined(record) ? null : this.read(record);
+  }
+
+  public async createAsync(params: ChatCreateParams, transaction?: SqlTransaction, organizationChat: OrganizationChat | null = null,
+    members: readonly string[] = []): Promise<Chat> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.createAsync(params, t, organizationChat, members));
+    if (!Object.isNull(params.projectId))
+      await this.requireProjectAsync(params.projectId, transaction);
+    const now = new Date().toISOString();
+    const title = Object.isNull(params.title) ? Resources.defaultChatTitle : params.title;
+    const id = Guid.createVersion7().toString();
+    const folder = Object.isNull(params.projectId) ? this.context.chatFolders.prepare(id) : null;
+    const chat = new Chat(id, params.projectId, title, now, now, false, null, null, false, folder, false, [], false, false, null,
+      organizationChat, params.place);
+    const json = JSON.stringify(chat.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.insertChat, [chat.id, chat.projectId, json, now, now]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Insert, json, transaction);
+    for (const teammateId of new Set([...Object.isNull(params.teammateId) ? [] : [params.teammateId], ...members]))
+      await this.insertMemberAsync(new ChatMemberParams(chat.id, teammateId), transaction);
+    return chat;
+  }
+
+  public async listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Chat[]> {
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectPlacedChats, [organizationId]))).map(t => this.read(t));
+  }
+
+  public async setPlaceAsync(chatId: string, place: ChatPlace | null, transaction: SqlTransaction): Promise<Chat> {
+    const placed = (await this.requireAsync(chatId, transaction)).withPlace(place, new Date().toISOString());
+    const json = JSON.stringify(placed.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, placed.updatedAt, placed.id]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, placed.id, ChangeOperation.Update, json, transaction);
+    return placed;
+  }
+
+  public async renameAsync(params: ChatRenameParams, transaction?: SqlTransaction): Promise<Chat> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.renameAsync(params, t));
+    const now = new Date().toISOString();
+    const renamed = (await this.requireAsync(params.chatId, transaction)).withChosenTitle(params.title, now);
+    const json = JSON.stringify(renamed.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, now, renamed.id]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, renamed.id, ChangeOperation.Update, json, transaction);
+    return renamed;
+  }
+
+  public async giveTitleAsync(chatId: string, title: string, transaction?: SqlTransaction): Promise<Chat | null> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.giveTitleAsync(chatId, title, t));
+    const chat = await this.findAsync(chatId, transaction);
+    if (Object.isNull(chat) || chat.titleChosen)
+      return null;
+    const titled = chat.withTitle(title, chat.updatedAt);
+    const json = JSON.stringify(titled.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, titled.updatedAt, titled.id]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, titled.id, ChangeOperation.Update, json, transaction);
+    return titled;
+  }
+
+  public async touchAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Chat> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.touchAsync(params, t));
+    const now = new Date().toISOString();
+    const chat = await this.requireAsync(params.chatId, transaction);
+    const touched = chat.withTitle(chat.title, now);
+    const json = JSON.stringify(touched.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, now, touched.id]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, touched.id, ChangeOperation.Update, json, transaction);
+    return touched;
+  }
+
+  public async setResponderAsync(params: ChatResponderParams, transaction?: SqlTransaction): Promise<Chat> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.setResponderAsync(params, t));
+    const chat = await this.requireAsync(params.chatId, transaction);
+    if (params.start && !Object.isNull(chat.responder))
+      return chat;
+    const held = chat.responder?.teammateId ?? null;
+    if (!params.chosen && Object.isNull(params.responder?.teammateId ?? null) && !Object.isNull(held) &&
+      (await transaction.queryAsync(new SqlQuery(Resources.selectMember, [chat.id, held]))).length > 0)
+      return chat;
+    const teammateId = params.responder?.teammateId ?? null;
+    const providerId = params.responder?.providerId ?? null;
+    const requested = params.responder?.requested ?? null;
+    if (!Object.isNull(teammateId)) {
+      const [teammate] = await transaction.queryAsync(new SqlQuery(Resources.selectTeammateById, [teammateId]));
+      if (Object.isUndefined(teammate))
+        throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(teammateId), [teammateId]);
+    }
+    if (!Object.isNull(providerId) && !Object.isNull(requested)) {
+      const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectProviderById, [providerId]));
+      if (Object.isUndefined(record))
+        throw new ServiceException(ErrorCode.NotFound, Resources.formatProviderNotFound(providerId), [providerId]);
+      const kind = requested.kind;
+      if (Provider.fromJson(ChatsService.parse(record)).kind !== kind)
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatProviderMismatch(providerId, kind), [providerId, kind]);
+    }
+    const chosen = params.chosen ? chat.withResponder(params.responder).asEdited() : chat.withResponder(params.responder);
+    const json = JSON.stringify(chosen.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chosen.updatedAt, chosen.id]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chosen.id, ChangeOperation.Update, json, transaction);
+    return chosen;
+  }
+
+  public async moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Chat[]> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.moveProviderlessAsync(providerOf, t));
+    const moved: Chat[] = [];
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectProviderlessChats, []))) {
+      const chat = this.read(record);
+      const requested = RequestedSettings.fromJson(JsonReader.parse(record.readString(Resources.requestedColumn)).toJson());
+      const providerId = providerOf(requested.kind);
+      if (Object.isNull(providerId))
+        continue;
+      const chosen = chat.withResponder(new ChatResponder(null, requested, providerId));
+      const json = JSON.stringify(chosen.toJson());
+      await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chosen.updatedAt, chosen.id]));
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, chosen.id, ChangeOperation.Update, json, transaction);
+      moved.push(chosen);
+    }
+    return moved;
+  }
+
+  public async moveAsync(params: ChatMoveParams): Promise<Chat> {
+    const project = await this.requireProjectAsync(params.projectId);
+    const activity = this.context.projectActivity;
+    activity.requireIdle(project.rootPath);
+    const chat = await this.requireAsync(params.chatId);
+    await this.requireIdleAsync(chat);
+    if (!Object.isNull(chat.projectId))
+      return this.moveRecordAsync(params);
+    const holds = activity.enterAll([project.rootPath, this.context.chatFolders.pathOf(chat.id)]);
+    const copies: string[] = [];
+    try {
+      await this.requireFilesAsync(chat.id, params.expectedFiles);
+      await this.context.chatFolders.copyToAsync(chat.id, project.rootPath, copies);
+      return await this.moveRecordAsync(params);
+    }
+    catch (error) {
+      const kept = await ChatFolders.removeCopiesAsync(copies);
+      if (kept.length > 0)
+        this.log?.write(Resources.formatMoveCopiesKept(chat.id, kept));
+      throw error;
+    }
+    finally {
+      for (const hold of holds)
+        activity.leave(hold);
+    }
+  }
+
+  public async attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat> {
+    if (!isAbsolute(params.folder))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAbsolute(params.folder), [params.folder]);
+    const folder = resolve(params.folder);
+    const chat = await this.requireAsync(params.chatId);
+    if (!Object.isNull(chat.projectId))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatChatInProject(chat.id), [chat.id]);
+    await this.requireIdleAsync(chat);
+    const activity = this.context.projectActivity;
+    const hold = activity.enter(folder);
+    try {
+      if (await check(folder) !== FolderState.Present)
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAttached(folder), [folder]);
+      return (await this.changeFolderAsync(chat.id, t => ChatsService.requireProjectless(t).withAttachedFolder(folder, new Date().toISOString())))
+        .withFolder(folder);
+    }
+    finally {
+      activity.leave(hold);
+    }
+  }
+
+  public async addFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat> {
+    if (!isAbsolute(params.folder))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAbsolute(params.folder), [params.folder]);
+    const folder = resolve(params.folder);
+    await this.requireAsync(params.chatId);
+    if (await check(folder) !== FolderState.Present)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAdded(folder), [folder]);
+    return this.updateSessionAsync(params.chatId, t => t.extraFolders.some(u => ProfileFolderPath.isSame(u, folder)) ? t
+      : t.withExtraFolders([...t.extraFolders, folder], new Date().toISOString()).asEdited());
+  }
+
+  public removeFolderAsync(params: ChatFolderAttachParams): Promise<Chat> {
+    return this.updateSessionAsync(params.chatId, t => !t.extraFolders.some(u => ProfileFolderPath.isSame(u, params.folder)) ? t
+      : t.withExtraFolders(t.extraFolders.filter(u => !ProfileFolderPath.isSame(u, params.folder)), new Date().toISOString()).asEdited());
+  }
+
+  public async checkFoldersAsync(params: ChatIdParams, check: (path: string) => Promise<FolderState>): Promise<ChatMissingFolders> {
+    const folders = (await this.requireAsync(params.chatId)).extraFolders;
+    const states = await Promise.all(folders.map(t => check(t)));
+    return new ChatMissingFolders(params.chatId, folders.filter((_, index) => states[index] !== FolderState.Present));
+  }
+
+  public async detachFolderAsync(params: ChatIdParams): Promise<Chat> {
+    const chat = await this.requireAsync(params.chatId);
+    if (Object.isNull(chat.attachedFolder))
+      return chat;
+    await this.requireIdleAsync(chat);
+    return (await this.changeFolderAsync(chat.id, t => t.withAttachedFolder(null, new Date().toISOString())))
+      .withFolder(this.context.chatFolders.pathOf(chat.id));
+  }
+
+  private changeFolderAsync(chatId: string, change: (chat: Chat) => Chat): Promise<Chat> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.requireNoOpenReplyAsync(chatId, transaction);
+      return this.updateSessionAsync(chatId, t => change(t).asEdited(), transaction);
+    });
+  }
+
+  private static requireProjectless(chat: Chat): Chat {
+    if (!Object.isNull(chat.projectId))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatChatInProject(chat.id), [chat.id]);
+    return chat;
+  }
+
+  private async moveRecordAsync(params: ChatMoveParams): Promise<Chat> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.requireProjectAsync(params.projectId, transaction);
+      const chat = await this.requireAsync(params.chatId, transaction);
+      await this.requireNoOpenReplyAsync(chat.id, transaction);
+      const now = new Date().toISOString();
+      const moved = chat.withProjectId(params.projectId, now).asEdited();
+      const json = JSON.stringify(moved.toJson());
+      await transaction.executeAsync(new SqlQuery(Resources.updateChatProject, [moved.projectId, json, now, moved.id]));
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, moved.id, ChangeOperation.Update, json, transaction);
+      return moved;
+    });
+  }
+
+  public async deleteAsync(params: ChatIdParams, transaction?: SqlTransaction, expectedFiles: number | null = null): Promise<void> {
+    if (!Object.isUndefined(transaction)) {
+      await this.deleteInAsync(params, transaction, false);
+      return;
+    }
+    const chat = await this.requireAsync(params.chatId);
+    const counts = !Object.isNull(expectedFiles) && Object.isNull(chat.projectId);
+    const activity = this.context.projectActivity;
+    const folder = this.context.chatFolders.pathOf(chat.id);
+    const holds = counts ? activity.enterAll([chat.attachedFolder ?? folder, folder]) : [];
+    let sent: readonly string[];
+    try {
+      await this.requireFilesAsync(chat.id, counts ? expectedFiles : null);
+      sent = await this.context.database.connection.runInTransactionAsync(async t => {
+        const paths = await ChatsService.sentPathsAsync(params.chatId, t);
+        await this.deleteInAsync(params, t, counts);
+        return paths;
+      });
+    }
+    finally {
+      for (const hold of holds)
+        activity.leave(hold);
+    }
+    this.drafts?.removeChatFiles(params.chatId);
+    this.drafts?.removeSentFiles(params.chatId, sent);
+    this.context.reclaimSpace();
+  }
+
+  private async deleteInAsync(params: ChatIdParams, transaction: SqlTransaction, held: boolean): Promise<void> {
+    const chat = await this.requireAsync(params.chatId, transaction);
+    if (held)
+      await this.requireNoOpenReplyAsync(chat.id, transaction);
+    else
+      await this.requireIdleAsync(chat, transaction);
+    for (const member of await this.listMembersAsync(params, transaction))
+      await this.removeMemberAsync(new ChatMemberParams(chat.id, member.teammateId), transaction);
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectApprovalsByChat, [chat.id])))
+      await this.context.recordDeletionAsync(ChangeEntity.Approval, Approval.fromJson(ChatsService.parse(record)).id, transaction);
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMessagesByChat, [chat.id, -1])))
+      await this.context.recordDeletionAsync(ChangeEntity.Message, Message.fromJson(ChatsService.parse(record)).id, transaction);
+    await transaction.executeAsync(new SqlQuery(Resources.deleteApprovalsByChat, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesByChat, [chat.id]));
+    await this.drafts?.forgetAsync(chat.id, transaction);
+    await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPosition, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteChatWakes, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteWaitingMessages, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteSustainAttempts, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummaries, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteRunOutputs, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteBackgroundTasks, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteClearedPlans, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteChat, [chat.id]));
+    await this.context.recordDeletionAsync(ChangeEntity.Chat, chat.id, transaction);
+  }
+
+  private async requireFilesAsync(chatId: string, expectedFiles: number | null): Promise<void> {
+    if (Object.isNull(expectedFiles))
+      return;
+    const files = await this.context.chatFolders.countFilesAsync(chatId);
+    if (files !== expectedFiles)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatChatFilesChanged(expectedFiles, files), [chatId]);
+  }
+
+  private static async sentPathsAsync(chatId: string, transaction: SqlTransaction): Promise<readonly string[]> {
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectChatAttachmentPaths, [chatId]))).map(t => t.readString(Resources.pathColumn));
+  }
+
+  public async removeFromAsync(chatId: string, fromSequence: number, transaction?: SqlTransaction): Promise<readonly Message[]> {
+    if (Object.isUndefined(transaction)) {
+      const removed = await this.context.database.connection.runInTransactionAsync(t => this.removeFromAsync(chatId, fromSequence, t));
+      this.context.reclaimSpace();
+      return removed;
+    }
+    const chat = await this.requireAsync(chatId, transaction);
+    const removed: Message[] = [];
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectApprovalsFromSequence, [chat.id, fromSequence])))
+      await this.context.recordDeletionAsync(ChangeEntity.Approval, Approval.fromJson(ChatsService.parse(record)).id, transaction);
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMessagesByChat, [chat.id, fromSequence - 1]))) {
+      const message = Message.fromJson(ChatsService.parse(record));
+      await this.context.recordDeletionAsync(ChangeEntity.Message, message.id, transaction);
+      removed.push(message);
+    }
+    for (const message of removed)
+      await transaction.executeAsync(new SqlQuery(Resources.deleteMessageRunOutputs, [message.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteApprovalsFromSequence, [chat.id, fromSequence]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesFromSequence, [chat.id, fromSequence]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPositionFromSequence, [chat.id, fromSequence]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummariesFromSequence, [chat.id, fromSequence]));
+    return removed;
+  }
+
+  public async listRunOutputsAsync(params: ChatIdParams): Promise<readonly RunOutput[]> {
+    await this.requireAsync(params.chatId);
+    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectRunOutputs, [params.chatId])))
+      .map(t => RunOutput.fromJson(ChatsService.parse(t)));
+  }
+
+  public async saveRunOutputAsync(output: RunOutput, transaction?: SqlTransaction): Promise<void> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.saveRunOutputAsync(output, t));
+    await this.requireAsync(output.chatId, transaction);
+    const [found] = await transaction.queryAsync(new SqlQuery(Resources.selectMessageInChat, [output.messageId, output.chatId]));
+    if (Object.isUndefined(found))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(output.messageId), [output.messageId]);
+    const json = JSON.stringify(output.toJson());
+    if (json.length > Resources.runOutputsKeptCharacters) {
+      await transaction.executeAsync(new SqlQuery(Resources.deleteRunOutput, [output.messageId, output.site, output.block]));
+      return;
+    }
+    await transaction.executeAsync(new SqlQuery(Resources.upsertRunOutput, [output.chatId, output.messageId, output.site, output.block, json, new Date().toISOString()]));
+    await transaction.executeAsync(new SqlQuery(Resources.trimRunOutputs, [output.chatId, Resources.runOutputsKeptCharacters]));
+  }
+
+  public async listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]> {
+    await this.requireAsync(params.chatId, transaction);
+    return (await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMembersByChat, [params.chatId])))
+      .map(t => ChatMember.fromJson(ChatsService.parse(t)));
+  }
+
+  public async addMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.addMemberAsync(params, t));
+    const existing = await this.findMemberAsync(params, transaction);
+    const member = await this.insertMemberAsync(params, transaction);
+    if (Object.isNull(existing))
+      await this.markEditedAsync(params.chatId, transaction);
+    return member;
+  }
+
+  public async removeMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<void> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.removeMemberAsync(params, t));
+    await this.requireAsync(params.chatId, transaction);
+    const member = await this.findMemberAsync(params, transaction);
+    if (Object.isNull(member))
+      return;
+    const [open] = await transaction.queryAsync(new SqlQuery(Resources.selectOpenReplyByMember, [params.chatId, params.teammateId]));
+    if (!Object.isUndefined(open)) {
+      const reply = Message.fromJson(ChatsService.parse(open)).id;
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatMemberReplyInProgress(params.chatId, params.teammateId, reply),
+        [params.chatId, params.teammateId, reply]);
+    }
+    await transaction.executeAsync(new SqlQuery(Resources.deleteMember, [params.chatId, params.teammateId]));
+    await this.context.recordDeletionAsync(ChangeEntity.ChatMember, Resources.memberEntityId(member.chatId, member.teammateId), transaction);
+    await this.markEditedAsync(params.chatId, transaction);
+  }
+
+  private async insertMemberAsync(params: ChatMemberParams, transaction: SqlTransaction): Promise<ChatMember> {
+    await this.requireAsync(params.chatId, transaction);
+    const [teammate] = await transaction.queryAsync(new SqlQuery(Resources.selectTeammateById, [params.teammateId]));
+    if (Object.isUndefined(teammate))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(params.teammateId), [params.teammateId]);
+    const existing = await this.findMemberAsync(params, transaction);
+    if (!Object.isNull(existing))
+      return existing;
+    const member = new ChatMember(params.chatId, params.teammateId, new Date().toISOString(), null, false);
+    const json = JSON.stringify(member.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.insertMember, [member.chatId, member.teammateId, json, member.joinedAt]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.ChatMember,
+      Resources.memberEntityId(member.chatId, member.teammateId), ChangeOperation.Insert, json, transaction);
+    return member;
+  }
+
+  public async findMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember | null> {
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMember, [params.chatId, params.teammateId]));
+    return Object.isUndefined(record) ? null : ChatMember.fromJson(ChatsService.parse(record));
+  }
+
+  public async setMemberSessionAsync(params: ChatMemberParams, nativeSessionId: string | null, resumedNativeSession: boolean,
+    sessionProviderId: string | null = null, transaction?: SqlTransaction): Promise<ChatMember> {
+    return this.updateMemberAsync(params, t => t.withSession(nativeSessionId, resumedNativeSession, sessionProviderId), transaction);
+  }
+
+  public async setPlanFirstAsync(params: ChatPlanFirstParams, transaction?: SqlTransaction): Promise<Chat> {
+    return this.changePlanFirstAsync(params.chatId, t => t.withPlanFirst(params.planFirst), transaction);
+  }
+
+  public async approvePlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat> {
+    return this.changePlanFirstAsync(chatId, t => t.withPlanApproved(teammateId), transaction);
+  }
+
+  public async reopenPlanAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<Chat> {
+    return this.changePlanFirstAsync(chatId, t => t.withPlanReopened(teammateId), transaction);
+  }
+
+  public async setMemberModeAsync(params: ChatMemberModeParams, transaction?: SqlTransaction): Promise<ChatMember> {
+    return this.updateMemberAsync(new ChatMemberParams(params.chatId, params.teammateId), t => t.withMode(params.mode), transaction);
+  }
+
+  public async setMemberSettingsAsync(params: ChatMemberSettingsParams, transaction?: SqlTransaction): Promise<ChatMember> {
+    return this.updateMemberAsync(new ChatMemberParams(params.chatId, params.teammateId), t => t.withSettings(params.settings), transaction);
+  }
+
+  private async changePlanFirstAsync(chatId: string, change: (chat: Chat) => Chat, transaction?: SqlTransaction): Promise<Chat> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.changePlanFirstAsync(chatId, change, t));
+    const chat = await this.requireAsync(chatId, transaction);
+    const changed = change(chat);
+    const json = JSON.stringify(changed.toJson());
+    if (json === JSON.stringify(chat.toJson()))
+      return chat;
+    await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, changed.updatedAt, changed.id]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, changed.id, ChangeOperation.Update, json, transaction);
+    return changed;
+  }
+
+  private async updateMemberAsync(params: ChatMemberParams, change: (member: ChatMember) => ChatMember,
+    transaction?: SqlTransaction): Promise<ChatMember> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.updateMemberAsync(params, change, t));
+    const member = await this.findMemberAsync(params, transaction);
+    if (Object.isNull(member))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMemberNotFound(params.chatId, params.teammateId),
+        [params.chatId, params.teammateId]);
+    const updated = change(member);
+    const json = JSON.stringify(updated.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.updateMember, [json, updated.chatId, updated.teammateId]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.ChatMember,
+      Resources.memberEntityId(updated.chatId, updated.teammateId), ChangeOperation.Update, json, transaction);
+    return updated;
+  }
+
+  public async resetTeammateSessionsAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.resetTeammateSessionsAsync(teammateId, t));
+    for (const member of await this.membersOfTeammateAsync(teammateId, transaction)) {
+      await this.requireNoOpenReplyAsync(member.chatId, transaction);
+      await this.updateMemberAsync(new ChatMemberParams(member.chatId, teammateId), t => t.withSession(null, false).withMode(null).withSettings(null),
+        transaction);
+    }
+  }
+
+  public async resetProviderSessionsAsync(providerId: string, transaction?: SqlTransaction): Promise<void> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.resetProviderSessionsAsync(providerId, t));
+    const [open] = await transaction.queryAsync(new SqlQuery(Resources.selectOpenReplyByProvider, [providerId]));
+    if (!Object.isUndefined(open))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatProviderReplyInProgress(providerId), [providerId]);
+    await transaction.executeAsync(new SqlQuery(Resources.forgetProviderSessions, [providerId, providerId]));
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsWithForkByProvider, [providerId])))
+      await this.setForkedSessionAsync(record.readString(Resources.chatIdColumn), null, transaction);
+    const members = (await transaction.queryAsync(new SqlQuery(Resources.selectMembersWithSessionsByProvider, [providerId])))
+      .map(t => ChatMember.fromJson(ChatsService.parse(t)));
+    for (const member of members)
+      await this.setMemberSessionAsync(new ChatMemberParams(member.chatId, member.teammateId), null, false, null, transaction);
+  }
+
+  public async removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.removeTeammateMembersAsync(teammateId, t));
+    for (const member of await this.membersOfTeammateAsync(teammateId, transaction)) {
+      await this.requireNoOpenReplyAsync(member.chatId, transaction);
+      await this.removeMemberAsync(new ChatMemberParams(member.chatId, teammateId), transaction);
+    }
+  }
+
+  private async membersOfTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]> {
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectMembersByTeammate, [teammateId])))
+      .map(t => ChatMember.fromJson(ChatsService.parse(t)));
+  }
+
+  public async setSessionResetAsync(chatId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Chat> {
+    return this.updateSessionAsync(chatId, chat => chat.withSessionReset(sessionReset, new Date().toISOString()), transaction);
+  }
+
+  public async setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat> {
+    return this.updateSessionAsync(chatId, chat => chat.withGitHubAccountAnswer(login, isAllowed, chat.updatedAt), transaction);
+  }
+
+  public async setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat> {
+    return this.updateSessionAsync(chatId, chat => chat.withForkedSession(forkedSession, new Date().toISOString()), transaction);
+  }
+
+  public async searchAsync(params: ChatSearchParams): Promise<ChatSearchResult> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const pattern = Resources.formatLikePattern(params.query);
+      const hits = new Map<string, ChatSearchHit>();
+      for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectChatsByTitle, [pattern]))) {
+        const chat = Chat.fromJson(ChatsService.parse(record));
+        const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, null, chat.title, chat.updatedAt);
+        hits.set(chat.id, hit);
+      }
+      for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectMessagesByText, [pattern]))) {
+        const message = Message.fromJson(ChatsService.parse(record));
+        if (hits.has(message.chatId))
+          continue;
+        const chat = await this.requireAsync(message.chatId, transaction);
+        const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.space);
+        const snippet = Resources.formatSnippet(text, params.query);
+        const hit = new ChatSearchHit(chat.id, chat.projectId, chat.title, message.id, snippet, chat.updatedAt,
+          message.sequence);
+        hits.set(chat.id, hit);
+      }
+      const ordered = [...hits.values()].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, params.limit);
+
+      return new ChatSearchResult(ordered);
+    });
+  }
+
+  public async findChatsAsync(params: ChatFindParams): Promise<ChatFindResult> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const pattern = Resources.formatLikePattern(params.query);
+      const blank = params.query.length === 0;
+      const records = await transaction.queryAsync(blank ? new SqlQuery(Resources.selectLatestChats, [params.limit])
+        : new SqlQuery(Resources.selectChatsByTitleLimited, [pattern, params.limit]));
+      const counted = await this.countOfAsync(blank ? new SqlQuery(Resources.countChats, []) : new SqlQuery(Resources.countChatsByTitle, [pattern]), transaction);
+      const hits: ChatFindHit[] = [];
+      for (const chat of records.map(t => this.read(t)))
+        hits.push(new ChatFindHit(chat.id, chat.projectId, chat.title, await this.teammateNamesOfAsync(chat.id, transaction), chat.updatedAt));
+      return new ChatFindResult(hits, Math.max(hits.length, counted));
+    });
+  }
+
+  public async searchMessagesAsync(params: ChatSearchParams): Promise<MessageSearchResult> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const query = params.query.trim();
+      const short = [...query].length < Resources.trigramLength;
+      const pattern = short ? Resources.formatGlobPattern(query) : Resources.formatMatchPhrase(query);
+      const window = short ? [Resources.shortSearchRows] : [];
+      const selected = new SqlQuery(short ? Resources.selectMessagesContaining : Resources.selectMessagesMatching, [...window, pattern, params.limit]);
+      const hits = (await transaction.queryAsync(selected)).map(t => {
+        const message = Message.fromJson(ChatsService.parse(t));
+        const chat = Chat.fromJson(JsonReader.parse(t.readString(Resources.chatColumn)).toJson());
+        const text = message.details.filter(u => u.kind === DetailKind.Text).map(u => u.text).join(Resources.space);
+        const provenance = message.provenance;
+        return new MessageSearchHit(chat.id, chat.projectId, chat.title, message.id, message.sequence, message.author, message.sender?.name ?? null, message.teammateName,
+          provenance?.providerId ?? null, Object.isNull(provenance) ? null : provenance.observed.kind ?? provenance.requested.kind, Resources.formatSnippet(text, query),
+          message.createdAt);
+      });
+      const counted = hits.length < params.limit ? hits.length
+        : await this.countOfAsync(new SqlQuery(short ? Resources.countMessagesContaining : Resources.countMessagesMatching,
+          [...window, pattern, Resources.messageSearchCountCap + 1]), transaction);
+      const unread = short
+        && await this.countOfAsync(new SqlQuery(Resources.countLatestIndexed, [Resources.shortSearchRows + 1]), transaction) > Resources.shortSearchRows;
+      const capped = unread || counted > Resources.messageSearchCountCap;
+      return new MessageSearchResult(hits, capped ? Resources.messageSearchCountCap : Math.max(hits.length, counted), capped);
+    });
+  }
+
+  private async countOfAsync(query: SqlQuery, transaction: SqlTransaction): Promise<number> {
+    return (await transaction.queryAsync(query)).reduce((total, t) => total + t.readInteger(Resources.countColumn), 0);
+  }
+
+  private async teammateNamesOfAsync(chatId: string, transaction: SqlTransaction): Promise<readonly string[]> {
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectTeammateNamesByChat, [chatId]))).map(t => t.readString(Resources.nameColumn));
+  }
+
+  private async markEditedAsync(chatId: string, transaction: SqlTransaction): Promise<void> {
+    const chat = await this.requireAsync(chatId, transaction);
+    if (!chat.edited)
+      await this.updateSessionAsync(chatId, t => t.asEdited(), transaction);
+  }
+
+  private async updateSessionAsync(chatId: string, change: (chat: Chat) => Chat, transaction?: SqlTransaction): Promise<Chat> {
+    if (Object.isUndefined(transaction))
+      return this.context.database.connection.runInTransactionAsync(t => this.updateSessionAsync(chatId, change, t));
+    const marked = change(await this.requireAsync(chatId, transaction));
+    const now = marked.updatedAt;
+    const json = JSON.stringify(marked.toJson());
+    await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, now, marked.id]));
+    await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, marked.id, ChangeOperation.Update, json, transaction);
+    return marked;
+  }
+
+  public async countFolderFilesAsync(params: ChatIdParams): Promise<number> {
+    const chat = await this.requireAsync(params.chatId);
+    return Object.isNull(chat.projectId) ? await this.context.chatFolders.countFilesAsync(chat.id) : 0;
+  }
+
+  private async requireProjectAsync(projectId: string, transaction?: SqlTransaction): Promise<Project> {
+    const project = await this.findProjectAsync(projectId, transaction);
+    if (Object.isNull(project))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatProjectNotFound(projectId), [projectId]);
+    return project;
+  }
+
+  private async findProjectAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null> {
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectProjectById, [projectId]));
+    return Object.isUndefined(record) ? null : Project.fromJson(ChatsService.parse(record));
+  }
+
+  private async requireAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat> {
+    const chat = await this.findAsync(chatId, transaction);
+    if (Object.isNull(chat))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+
+    return chat;
+  }
+
+  private async requireIdleAsync(chat: Chat, transaction?: SqlTransaction): Promise<void> {
+    const roots = Object.isNull(chat.projectId) ? [chat.attachedFolder, this.context.chatFolders.pathOf(chat.id)]
+      : [(await this.requireProjectAsync(chat.projectId, transaction)).rootPath];
+    for (const root of roots)
+      if (!Object.isNull(root))
+        this.context.projectActivity.requireIdle(root);
+    await this.requireNoOpenReplyAsync(chat.id, transaction);
+  }
+
+  private async requireNoOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<void> {
+    const [open] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectOpenReplyByChat, [chatId]));
+    if (!Object.isUndefined(open))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chatId), [chatId]);
+  }
+
+  private static parse(record: DataRecord): unknown {
+    return JsonReader.parse(record.readString(Resources.jsonColumn)).toJson();
+  }
+
+  private read(record: DataRecord): Chat {
+    const chat = Chat.fromJson(ChatsService.parse(record));
+    return Object.isNull(chat.projectId)
+      ? chat.withFolder(chat.attachedFolder ?? this.context.chatFolders.pathOf(chat.id)) : chat;
+  }
+}

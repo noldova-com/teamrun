@@ -11,7 +11,7 @@ import { computed, type FactoryProvider, inject, type Signal, signal, type Writa
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { Conversation, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, MethodName,
+import { Chat, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, MethodName,
   NodeType, NodeTypeCreateParams, NodeTypeIdParams, NodeTypeUpdateParams, Organization, OrganizationChat, OrganizationParent, TeammatePlaceParams } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -118,7 +118,7 @@ export class OrganizationStoreService {
     return this.act(MethodName.DepartmentMemberSet, new DepartmentMemberSetParams(this.id(), teammateId, departmentId).toJson());
   }
 
-  public async openOrganizationChat(teammateId: string): Promise<Conversation | null> {
+  public async openOrganizationChat(teammateId: string): Promise<Chat | null> {
     this.actionErrorSignal.set(null);
     try {
       return await this.requestOrganizationChat(teammateId);
@@ -129,8 +129,8 @@ export class OrganizationStoreService {
     }
   }
 
-  public async requestOrganizationChat(teammateId: string): Promise<Conversation> {
-    return Conversation.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.OrganizationChatOpen),
+  public async requestOrganizationChat(teammateId: string): Promise<Chat> {
+    return Chat.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.OrganizationChatOpen),
       new OrganizationChat(this.id(), teammateId).toJson()));
   }
 

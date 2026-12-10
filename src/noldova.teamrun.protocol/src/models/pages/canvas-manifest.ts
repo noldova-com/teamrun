@@ -45,11 +45,11 @@ export class CanvasManifest {
   public static fromJson(value: unknown, path?: string): CanvasManifest {
     const reader = JsonReader.fromValue(value, path);
     return new CanvasManifest(
-      reader.readObjectArray(CanvasResources.pagesField).map(t => CanvasPage.fromJson(t.toJson(), t.path)),
-      reader.readObjectArray(CanvasResources.artboardsField).map(t => CanvasArtboard.fromJson(t.toJson(), t.path)),
-      reader.readObjectArray(CanvasResources.notesField).map(t => CanvasNote.fromJson(t.toJson(), t.path)),
-      reader.readObjectArray(CanvasResources.marksField).map(t => CanvasMark.fromJson(t.toJson(), t.path)),
-      reader.readObjectArray(CanvasResources.guidesField).map(t => CanvasGuide.fromJson(t.toJson(), t.path)));
+      reader.readObjectArray(CanvasResources.pagesField).map(t => CanvasPage.fromReader(t)),
+      reader.readObjectArray(CanvasResources.artboardsField).map(t => CanvasArtboard.fromReader(t)),
+      reader.readObjectArray(CanvasResources.notesField).map(t => CanvasNote.fromReader(t)),
+      reader.readObjectArray(CanvasResources.marksField).map(t => CanvasMark.fromReader(t)),
+      reader.readObjectArray(CanvasResources.guidesField).map(t => CanvasGuide.fromReader(t)));
   }
 
   public toJson(): JsonObject {

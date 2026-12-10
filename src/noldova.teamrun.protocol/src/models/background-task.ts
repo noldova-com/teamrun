@@ -65,16 +65,15 @@ export class BackgroundTask {
     this.commandCut = commandCut;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public get isRunning(): boolean {
     return this.status === BackgroundTaskStatus.Running;
   }
 
   public static fromJson(value: unknown, path?: string): BackgroundTask {
-    const reader = JsonReader.fromValue(value, path);
+    return BackgroundTask.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): BackgroundTask {
     return new BackgroundTask(
       reader.readNonBlankString(Resources.idField),
       reader.readNonBlankString(Resources.chatIdField),

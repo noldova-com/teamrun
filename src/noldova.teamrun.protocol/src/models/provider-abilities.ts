@@ -91,11 +91,14 @@ export class ProviderAbilities {
   }
 
   public static fromJson(value: unknown, path?: string): ProviderAbilities {
-    const reader = JsonReader.fromValue(value, path);
+    return ProviderAbilities.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ProviderAbilities {
     const cells = reader.readObject(Resources.cellsField);
     return new ProviderAbilities(Object.fromEntries(Object.keys(cells.toJson()).map(t => {
       const cell = cells.readObject(t);
-      return [t, AbilityCell.fromJson(cell.toJson(), cell.path)];
+      return [t, AbilityCell.fromReader(cell)];
     })) as Record<ProviderAbility, AbilityCell>,
     reader.hasField(Resources.abilityPlatformField) && !Object.isNull(reader.readNullableString(Resources.abilityPlatformField))
       ? reader.readOneOf(Resources.abilityPlatformField, Object.values(AbilityPlatform)) : null);

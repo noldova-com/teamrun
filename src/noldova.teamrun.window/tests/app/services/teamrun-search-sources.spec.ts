@@ -12,9 +12,9 @@ import { type SearchSourceContribution, TextRange } from "@noldova/desktop.windo
 import {
   ChatFindHit,
   ChatFindResult,
-  Conversation,
-  ConversationIdParams,
-  ConversationListParams,
+  Chat,
+  ChatIdParams,
+  ChatListParams,
   EventName,
   MessageAuthor,
   MessageSearchHit,
@@ -32,7 +32,7 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("TeamRunSearchSources", () => {
-  const older = new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
+  const older = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
   const chats = [new ChatFindHit("c2", "p1", "Terminal tab freezes on Windows", ["Builder", "Reviewer"], SampleData.timestamp),
     new ChatFindHit("c3", null, "", [], SampleData.timestamp)];
   const messages = [
@@ -47,7 +47,7 @@ describe("TeamRunSearchSources", () => {
   let store: ChatStoreService;
   const load = async (): Promise<void> => {
     context = SampleData.createContext();
-    context.answer(MethodName.ChatList, u => ConversationListParams.fromJson(u).projectId === "p1" ? [SampleData.conversation.toJson(), older.toJson()] : [])
+    context.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === "p1" ? [SampleData.conversation.toJson(), older.toJson()] : [])
       .answer(MethodName.ChatFind, () => new ChatFindResult(chats, 7).toJson())
       .answer(MethodName.MessageSearch, () => new MessageSearchResult(messages, 14, false).toJson());
     store = ChatStoreService.of(context);
@@ -88,7 +88,7 @@ describe("TeamRunSearchSources", () => {
     await answer.results[0]?.openAsync();
     expect(context.openedDocuments)
       .toEqual([{ name: "teamrun.conversation", instance: "c2", title: "Terminal tab freezes on Windows", options: { breadcrumb: ["repo"] } }]);
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c2").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
     const later = await sources().chats.searchAsync("term", signal);
     await answer.results[0]?.openAsync();
 
@@ -136,7 +136,7 @@ describe("TeamRunSearchSources", () => {
 
     expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c2", title: "Second", options: { breadcrumb: ["repo"] } }]);
     await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c2", "m1", 0, false, null, "terminal")));
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c3").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c3").toJson());
     await other?.openAsync();
     expect(context.openedDocuments.length).toBe(1);
   });

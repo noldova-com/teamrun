@@ -27,14 +27,14 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@bb6244017aada4b26a454a3555f4350f32a7a904 # v2.63.5
+    uses: noldova-com/.github/.github/workflows/versions.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
     permissions: {}
     with:
       targets: linux-x64 linux-arm64 windows-x64 windows-arm64 macos-x64 macos-arm64
 
   build-and-test:
     name: Build and test
-    uses: noldova-com/.github/.github/workflows/build-and-test.yml@bb6244017aada4b26a454a3555f4350f32a7a904 # v2.63.5
+    uses: noldova-com/.github/.github/workflows/build-and-test.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
     permissions:
       contents: read
       packages: read
@@ -68,7 +68,7 @@ jobs:
     steps:
       - name: Move the checkout, npm's temporary files and its cache off the system disk on Windows arm64
         if: matrix.target == 'Windows arm64'
-        uses: noldova-com/.github/.github/actions/dev-drive@bb6244017aada4b26a454a3555f4350f32a7a904 # v2.63.5
+        uses: noldova-com/.github/.github/actions/dev-drive@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
         with:
           path: ${{ env.CHECKOUT }}
 

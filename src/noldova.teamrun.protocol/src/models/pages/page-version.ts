@@ -29,9 +29,12 @@ export class PageVersion {
   }
 
   public static fromJson(value: unknown, path?: string): PageVersion {
-    const reader = JsonReader.fromValue(value, path);
+    return PageVersion.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): PageVersion {
     const editedBy = reader.readObject(PageResources.editedByField);
-    return new PageVersion(reader.readInteger(PageResources.versionField), PageAuthor.fromJson(editedBy.toJson(), editedBy.path),
+    return new PageVersion(reader.readInteger(PageResources.versionField), PageAuthor.fromReader(editedBy),
       reader.readNonBlankString(PageResources.createdAtField));
   }
 

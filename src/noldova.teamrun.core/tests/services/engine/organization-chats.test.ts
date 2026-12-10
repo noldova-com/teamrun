@@ -9,9 +9,9 @@
 import "@noldova/context.core";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationsService, Resources } from "@noldova/teamrun.core";
+import { ChatsService, Resources } from "@noldova/teamrun.core";
 import {
-  ChatPlace, ChatPlaceParams, Conversation, ConversationCreateParams, ConversationIdParams, type Department, DepartmentCreateParams, DepartmentIdParams,
+  ChatPlace, ChatPlaceParams, Chat, ChatCreateParams, ChatIdParams, type Department, DepartmentCreateParams, DepartmentIdParams,
   DepartmentMemberSetParams, ErrorCode, EventName, Harness, MessageSendParams, MethodName, OrganizationChat, OrganizationCreateParams, OrganizationIdParams,
   OrganizationParent, OrganizationReportParams, Request, type Response, type Teammate, TeammateCreateParams, TeammateIdParams, TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
@@ -30,7 +30,7 @@ export class OrganizationChatsTests {
     const before = host.listener.count(EventName.StateInvalidated);
 
     const chat = await OrganizationChatsTests.createAsync(host, OrganizationParent.department(tree.devs.id));
-    const reopened = await new ConversationsService(host.context, host.drafts, host.log).findAsync(chat.id);
+    const reopened = await new ChatsService(host.context, host.drafts, host.log).findAsync(chat.id);
 
     Assert.areEqual([tree.copilot.id, tree.grok.id].sort().join(","), await OrganizationChatsTests.membersAsync(host, chat.id));
     Assert.areEqual(tree.copilot.id, chat.responder?.teammateId);
@@ -63,7 +63,7 @@ export class OrganizationChatsTests {
     await using host = await CoreHost.createAsync();
     const tree = await OrganizationChatsTests.treeAsync(host);
     const ada = await OrganizationChatsTests.teammateAsync(host, "Ada");
-    const chats = (await host.conversations.listRecentAsync(100)).length;
+    const chats = (await host.chats.listRecentAsync(100)).length;
 
     const refused = [
       await OrganizationChatsTests.createInAsync(host, "nowhere", OrganizationParent.department(tree.devs.id)),
@@ -72,28 +72,28 @@ export class OrganizationChatsTests {
     ];
 
     Assert.areEqual([ErrorCode.NotFound, ErrorCode.NotFound, ErrorCode.NotFound].join(","), refused.map(t => t.info?.name).join(","));
-    Assert.areEqual(chats, (await host.conversations.listRecentAsync(100)).length);
+    Assert.areEqual(chats, (await host.chats.listRecentAsync(100)).length);
   }
 
   @TestMethod
   public async movesAChatUnderAnotherPlaceAndBackToChatsAndRefusesAMissingPlaceWithoutMovingIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const tree = await OrganizationChatsTests.treeAsync(host);
-    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, "Notes"));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "Notes"));
 
-    const placed = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
+    const placed = Chat.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
       new ChatPlaceParams(chat.id, OrganizationChatsTests.placeIn(OrganizationParent.teammate(tree.bo.id))).toJson())).payload);
     const refused = await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
       new ChatPlaceParams(chat.id, OrganizationChatsTests.placeIn(OrganizationParent.department("gone"))).toJson());
-    const kept = await host.conversations.findAsync(chat.id);
-    const cleared = Conversation.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
+    const kept = await host.chats.findAsync(chat.id);
+    const cleared = Chat.fromJson((await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatPlace,
       new ChatPlaceParams(chat.id, null).toJson())).payload);
 
     Assert.areEqual(tree.bo.id, placed.place?.parent.id);
     Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
     Assert.areEqual(tree.bo.id, kept?.place?.parent.id);
     Assert.isNull(cleared.place);
-    Assert.isNull((await host.conversations.findAsync(chat.id))?.place);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.place);
   }
 
   @TestMethod
@@ -105,7 +105,7 @@ export class OrganizationChatsTests {
     const grok = await OrganizationChatsTests.createAsync(host, OrganizationParent.teammate(tree.grok.id));
     const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", null));
     await host.organization.placeAsync(new TeammatePlaceParams(studio.id, tree.eve.id, OrganizationParent.person, 0));
-    const elsewhere = await host.engine.createChatAsync(new ConversationCreateParams(null, "Plan", null,
+    const elsewhere = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan", null,
       new ChatPlace(studio.id, OrganizationParent.teammate(tree.eve.id))));
 
     await host.organization.deleteAsync(new DepartmentIdParams(OrganizationChatsTests.mine, tree.qa.id));
@@ -186,7 +186,7 @@ export class OrganizationChatsTests {
     const deeper = await OrganizationChatsTests.openReportAsync(host, tree.copilot, tree.nova, null);
     const upward = await OrganizationChatsTests.openReportAsync(host, tree.grok, tree.copilot, null);
     const outside = await OrganizationChatsTests.openReportAsync(host, tree.copilot, tree.grok, "nowhere");
-    const opened = await host.conversations.findAsync(String(made["chatId"]));
+    const opened = await host.chats.findAsync(String(made["chatId"]));
 
     Assert.areEqual(JSON.stringify({ organizationId: OrganizationChatsTests.mine, chatId: made["chatId"], made: true }), JSON.stringify(made));
     Assert.areEqual(JSON.stringify({ organizationId: OrganizationChatsTests.mine, chatId: made["chatId"], made: false }), JSON.stringify(again));
@@ -237,8 +237,8 @@ export class OrganizationChatsTests {
     await host.organization.placeAsync(new TeammatePlaceParams(noldova.id, grok.id, OrganizationParent.person, 0));
 
     const after = await OrganizationChatsTests.sendAsync(host, new OrganizationChat(noldova.id, grok.id), "Status?");
-    const left = await host.conversations.findAsync(before);
-    const opened = await host.conversations.findAsync(after);
+    const left = await host.chats.findAsync(before);
+    const opened = await host.chats.findAsync(after);
     const [first, asked] = host.adapter.requests;
     Assert.isNotNull(left);
     Assert.isNotNull(opened);
@@ -300,24 +300,24 @@ export class OrganizationChatsTests {
     return opened.id;
   }
 
-  private static async createAsync(host: CoreHost, parent: OrganizationParent): Promise<Conversation> {
+  private static async createAsync(host: CoreHost, parent: OrganizationParent): Promise<Chat> {
     const response = await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatCreate,
-      new ConversationCreateParams(null, "Plan", null, new ChatPlace(OrganizationChatsTests.mine, parent)).toJson());
+      new ChatCreateParams(null, "Plan", null, new ChatPlace(OrganizationChatsTests.mine, parent)).toJson());
     Assert.isFalse(response.hasErrors, response.info?.message);
-    return Conversation.fromJson(response.payload);
+    return Chat.fromJson(response.payload);
   }
 
   private static async createInAsync(host: CoreHost, organizationId: string, parent: OrganizationParent): Promise<Response> {
     return await OrganizationChatsTests.dispatchAsync(host, MethodName.ChatCreate,
-      new ConversationCreateParams(null, "Plan", null, new ChatPlace(organizationId, parent)).toJson());
+      new ChatCreateParams(null, "Plan", null, new ChatPlace(organizationId, parent)).toJson());
   }
 
   private static placeIn(parent: OrganizationParent): ChatPlace {
     return new ChatPlace(OrganizationChatsTests.mine, parent);
   }
 
-  private static async placeOfAsync(host: CoreHost, chat: Conversation): Promise<string> {
-    const found = await host.conversations.findAsync(chat.id);
+  private static async placeOfAsync(host: CoreHost, chat: Chat): Promise<string> {
+    const found = await host.chats.findAsync(chat.id);
     Assert.isNotNull(found);
     return Object.isNull(found.place) ? "chats" : `${found.place.organizationId} ${found.place.parent.kind} ${found.place.parent.id}`;
   }
@@ -347,7 +347,7 @@ export class OrganizationChatsTests {
   }
 
   private static async membersAsync(host: CoreHost, chatId: string): Promise<string> {
-    return (await host.conversations.listMembersAsync(new ConversationIdParams(chatId))).map(t => t.teammateId).sort().join(",");
+    return (await host.chats.listMembersAsync(new ChatIdParams(chatId))).map(t => t.teammateId).sort().join(",");
   }
 
   private static async dispatchAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<Response> {

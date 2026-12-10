@@ -113,6 +113,7 @@ export class Resources {
   public static readonly dataSourceName: string = "teamrun";
   public static readonly databaseFileExtension: string = ".sqlite";
   public static readonly foreignKeysStatement: string = "PRAGMA foreign_keys = ON";
+  public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
   public static readonly requestId: string = "runtime";
   public static readonly nameSeparator: string = ".";
   public static readonly migrationIdSeparator: string = "_";
@@ -168,6 +169,9 @@ export class Resources {
   public static readonly computerUseChatActions: readonly string[] = [Resources.computerUseScreenAction, Resources.computerUseAppAction];
   public static readonly computerUseAppsService: string = "computer-use.apps";
   public static readonly gitHubAccessService: string = "git-github.access";
+  public static readonly gitRepositoriesService: string = "git.repositories";
+  public static readonly originRemote: string = "origin";
+  public static readonly gitHubHost: string = "github.com";
   public static readonly appIconEncoding: BufferEncoding = "base64";
   public static readonly mainProcessOnly: string = "Only the person answers this, from TeamRun's window.";
   public static readonly partStopping: string = "TeamRun is stopping, so it starts no rewind or move now.";
@@ -561,7 +565,7 @@ export class Resources {
     "The context window in tokens, within the bounds the model offers, or null for the provider's own; it applies from the teammate's next message.";
   public static readonly rootPathField: string = "rootPath";
   public static readonly projectIdField: string = "projectId";
-  public static readonly conversationIdField: string = "chatId";
+  public static readonly chatIdField: string = "chatId";
   public static readonly expectedFilesField: string = "expectedFiles";
   public static readonly teammateIdField: string = "teammateId";
   public static readonly organizationIdField: string = "organizationId";
@@ -712,6 +716,14 @@ export class Resources {
     return `The ${account} module isn't on, so TeamRun can't use its sign-in.`;
   }
 
+  public static formatGitHubOrigin(host: string, path: string): string {
+    return `${host}/${path}`;
+  }
+
+  public static formatSharedMcpRemoteUnreadable(kind: string): string {
+    return `TeamRun couldn't read the working folder's origin remote (${kind}), so it asks for the first GitHub account.`;
+  }
+
   public static formatWindowsShellCommand(command: string): string {
     return `"${command}"`;
   }
@@ -740,9 +752,9 @@ export class Resources {
     return `http://${Resources.formatLoopbackHost(port)}${Resources.mcpEndpointPath}`;
   }
 
-  public static formatPanelAnswer(panel: string, conversationId: string | null, open: boolean): string {
-    const chat = `the chat ${String(conversationId)}`;
-    const named = Object.isNull(conversationId) ? `the panel ${panel}` : panel === Resources.pagePanel ? `the Browser page of ${chat}` : chat;
+  public static formatPanelAnswer(panel: string, chatId: string | null, open: boolean): string {
+    const chat = `the chat ${String(chatId)}`;
+    const named = Object.isNull(chatId) ? `the panel ${panel}` : panel === Resources.pagePanel ? `the Browser page of ${chat}` : chat;
     return `${open ? "Opened" : "Closed"} ${named} in a TeamRun window.`;
   }
 
@@ -920,12 +932,12 @@ export class Resources {
     return `${productSlug} ${moduleId}`;
   }
 
-  public static formatChatTerminalsNotClosed(conversationId: string, kind: string): string {
-    return `The terminals of deleted chat ${conversationId} could not be closed (${kind}).`;
+  public static formatChatTerminalsNotClosed(chatId: string, kind: string): string {
+    return `The terminals of deleted chat ${chatId} could not be closed (${kind}).`;
   }
 
-  public static formatChatPagesNotRemoved(conversationId: string, kind: string): string {
-    return `The pages of deleted chat ${conversationId} could not be removed (${kind}).`;
+  public static formatChatPagesNotRemoved(chatId: string, kind: string): string {
+    return `The pages of deleted chat ${chatId} could not be removed (${kind}).`;
   }
 
   public static formatReplyFailed(name: string | null): string {

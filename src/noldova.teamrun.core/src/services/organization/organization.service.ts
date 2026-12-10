@@ -103,7 +103,7 @@ export class OrganizationService implements IOrganizationService {
       for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectOrganizationChats, [organization.id]))) {
         const chat = Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson()).withoutOrganizationChat();
         const json = JSON.stringify(chat.toJson());
-        await transaction.executeAsync(new SqlQuery(Resources.updateConversation, [json, chat.updatedAt, chat.id]));
+        await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, chat.updatedAt, chat.id]));
         await feed.appendAsync(ChangeEntity.Chat, chat.id, ChangeOperation.Update, json, transaction);
       }
       await this.replaceChatPlacesAsync(organization.id, () => true, null, transaction);
@@ -316,7 +316,7 @@ export class OrganizationService implements IOrganizationService {
         continue;
       const placed = chat.withPlace(Object.isNull(parent) ? null : new ChatPlace(organizationId, parent), chat.updatedAt);
       const json = JSON.stringify(placed.toJson());
-      await transaction.executeAsync(new SqlQuery(Resources.updateConversation, [json, placed.updatedAt, placed.id]));
+      await transaction.executeAsync(new SqlQuery(Resources.updateChat, [json, placed.updatedAt, placed.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Chat, placed.id, ChangeOperation.Update, json, transaction);
     }
   }

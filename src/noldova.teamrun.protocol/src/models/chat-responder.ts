@@ -32,13 +32,16 @@ export class ChatResponder {
   }
 
   public static fromJson(value: unknown, path?: string): ChatResponder {
-    const reader = JsonReader.fromValue(value, path);
+    return ChatResponder.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ChatResponder {
     const teammateId = reader.readNullableString(Resources.teammateIdField);
     const requested = reader.readNullableObject(Resources.requestedField);
     const providerId = reader.readNullableString(Resources.providerIdField);
     if (Object.isNull(teammateId) === Object.isNull(requested) || (!Object.isNull(teammateId) && !Object.isNull(providerId)))
       throw new JsonException(Resources.invalidChatResponder, reader.path);
-    return new ChatResponder(teammateId, Object.isNull(requested) ? null : RequestedSettings.fromJson(requested.toJson(), requested.path),
+    return new ChatResponder(teammateId, Object.isNull(requested) ? null : RequestedSettings.fromReader(requested),
       providerId);
   }
 

@@ -17,12 +17,12 @@ export class WaitingMessagesTests {
   @TestMethod
   public async deletesAChatsWaitingMessagesWithTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const gone = new WaitingMessage("waiting-1", MessageDelivery.Queue, await WaitingMessagesTests.paramsAsync(host, chat.id, "Gone"), "t");
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO waitingMessages (id, chatId, json, updatedAt) VALUES (?, ?, ?, 't')",
       [gone.id, chat.id, JSON.stringify(gone.toJson())]));
 
-    await host.conversations.deleteAsync(new ChatIdParams(chat.id));
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
 
     Assert.areEqual(0, (await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM waitingMessages"))).length);
   }

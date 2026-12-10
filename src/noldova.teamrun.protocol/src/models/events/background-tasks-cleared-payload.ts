@@ -27,10 +27,6 @@ export class BackgroundTasksClearedPayload {
     this.count = count;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): BackgroundTasksClearedPayload {
     const reader = JsonReader.fromValue(value, path);
     return new BackgroundTasksClearedPayload(reader.readNonBlankString(Resources.chatIdField), reader.readNonBlankString(Resources.clearedAtField),

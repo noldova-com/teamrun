@@ -34,7 +34,7 @@ export class Hello extends WireMessage {
     const reader = JsonReader.fromValue(value, path);
     const version = reader.readObject(Resources.versionField);
     return new Hello(
-      ProtocolVersion.fromJson(version.toJson(), version.path),
+      ProtocolVersion.fromReader(version),
       reader.readNonBlankString(Resources.tokenField),
       reader.readNonBlankString(Resources.clientField));
   }
