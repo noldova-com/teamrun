@@ -70,6 +70,7 @@ export class RunningCommand {
     const beat = RunningCommand.beatFileOf(app);
     const page = await ChatDocks.sendCommandAsync(app, RunningCommand.commandOf(shellFile, programFile, beat));
     await expect.poll(() => TeamRunApp.readPid(programFile), TeamRunApp.pollOf(30_000)).not.toBeNull();
+    await RunningCommand.beatOfAsync(beat);
     const tab = ChatDocks.terminalTabsOf(page).first();
     await expect(tab).toBeVisible({ timeout: 30_000 });
     const name = await tab.getAttribute("aria-label");
@@ -100,14 +101,14 @@ export class RunningCommand {
 
   public async stopProgramAsync(): Promise<void> {
     await this.page.keyboard.press("Control+C");
-    const pressed = await RunningCommand.beatOfAsync(this.beat);
+    const pressed = TeamRunApp.readPid(this.beat);
     try {
       await expect.poll(() => TeamRunApp.isRunning(this.program), TeamRunApp.pollOf(30_000)).toBe(false);
     }
     catch (error: unknown) {
       throw StopFailure.of(error, () => {
         const ended = TeamRunApp.readPid(this.beat);
-        const loop = !Object.isNull(ended) && ended > pressed ? "kept beating" : "stopped beating";
+        const loop = Object.isNull(ended) || Object.isNull(pressed) ? "had a beat that couldn't be read" : ended > pressed ? "kept beating" : "stopped beating";
         const groups = StopFailure.groupsOf([this.shell, this.program]);
         return `The program ${loop}: its beat was ${pressed} after Control+C and ${ended} when the wait ended.\n${groups}`;
       });
