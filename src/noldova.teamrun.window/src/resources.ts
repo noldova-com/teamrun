@@ -179,6 +179,8 @@ export class Resources {
   public static readonly openFailedStepsSetting: string = "teamrun.openFailedSteps";
   public static readonly defaultShowLiveStep: boolean = true;
   public static readonly defaultShowWakeReason: boolean = false;
+  public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
+  public static readonly otherChatMessagesOpen: string = "Open";
   public static readonly defaultShowTokenCounts: boolean = false;
   public static readonly defaultShowLastTextOnly: boolean = false;
   public static readonly defaultOpenFailedSteps: boolean = false;
@@ -585,6 +587,11 @@ export class Resources {
   };
   public static readonly permissionWaitMilliseconds: number = 300_000;
   public static readonly secretDetailValue: string = "hidden";
+  public static readonly windowsLineBreak: RegExp = /\r\n/gu;
+  public static readonly lineBreak: string = "\n";
+  public static readonly unseenCharacters: RegExp =
+    /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+  public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
   public static readonly approvalIdAttribute: string = "data-nol-teamrun-approval";
@@ -620,6 +627,7 @@ export class Resources {
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
+  public static readonly foldedSlot: string = "folded";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
@@ -728,14 +736,15 @@ export class Resources {
   public static readonly organizationRemovedTeammate: string = "Removed teammate";
   public static readonly organizationGroupIcon: IconName = "forum";
   public static readonly senderChatGone: string = "from a deleted chat";
-  public static readonly wakeReceivedLabel: string = "Received a message from";
-  public static readonly wakeEndedLabel: string = "No reply came back from";
+  public static readonly wakeNamesSeparator: string = ", ";
+  public static readonly wakeNoReplyName: string = "No reply";
+  public static readonly wakeTeammateName: string = "A teammate";
+  public static readonly wakeMessageWord: string = "Message";
   public static readonly wakeLostText: string = "TeamRun restarted before the work sent there ended.";
   public static readonly wakeChatDeletedText: string = "The chat was deleted before the work sent there ended.";
   public static readonly wakeTaskLostText: string = "TeamRun restarted before it ended.";
   public static readonly wakeCommandLostText: string = "TeamRun restarted before it ended, so it was stopped.";
   public static readonly wakeOldTaskLabel: string = "A sub-agent or background command of this chat ended";
-  public static readonly wakeChatGone: string = "a deleted chat";
   public static readonly wakeRepliesLabel: string = "The message received";
   public static readonly wakeNoReplyLabel: string = "Why no reply came back";
   public static readonly wakeCommandOutputLabel: string = "The command's last lines";
@@ -1891,6 +1900,12 @@ export class Resources {
     return `${count} ${count === 1 ? one : many}`;
   }
 
+  public static formatUnconfirmedImages(count: number): string {
+    const one = count === 1;
+    return `This reply names ${one ? "an image" : `${count} images`} in its folder that it may not have written: `
+      + `TeamRun couldn't fully compare the folder after this reply, so it doesn't show ${one ? "it" : "them"}.`;
+  }
+
   public static formatTeammateChanges(count: number): string {
     return Resources.formatCount(count, "changed file", "changed files");
   }
@@ -2115,6 +2130,10 @@ export class Resources {
     return `${Resources.stopSubAgentLabel} ${description}`;
   }
 
+  public static formatUnseenCharacter(codePoint: number): string {
+    return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
+  }
+
   public static formatPermissionDetail(label: string, value: string | null): string {
     return `${label}: ${value ?? Resources.secretDetailValue}`;
   }
@@ -2157,6 +2176,10 @@ export class Resources {
     if (status === MessageStatus.Interrupted)
       return `${name}'s reply was interrupted.`;
     return Object.isNull(text) ? `${name} replied without text.` : `${name} replied:`;
+  }
+
+  public static formatSenderToggleLabel(title: string | null): string {
+    return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.senderChatGone : Resources.formatSenderChat(title)}`;
   }
 
   public static formatSenderChat(title: string): string {

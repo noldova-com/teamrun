@@ -2999,6 +2999,10 @@ export declare class Resources {
    */
   public static readonly replyEndedWhileSent: string;
   /**
+   * The text a lead's wake keeps when the report's later reply it followed sent its own message to the lead's chat, so the wake starts no turn.
+   */
+  public static readonly wakeSentByItself: string;
+  /**
    * The refusal of a teammate's send that asks for one of its kind's unrestricted modes, which only the person chooses.
    */
   public static readonly unrestrictedModeRefused: string;
@@ -3776,6 +3780,14 @@ export declare class Resources {
    * The data directory's folder that holds the chats' scratch folders: `scratch`.
    */
   public static readonly scratchDirectoryName: string;
+  /**
+   * The data directory's folder that holds each teammate's own memory folder: `memory`.
+   */
+  public static readonly memoryDirectoryName: string;
+  /**
+   * The memory folder's name for a chat's default teammate, which has no teammate id: `default`.
+   */
+  public static readonly defaultTeammateMemoryName: string;
   public static readonly gitHeadFileName: string;
   public static readonly gitConfigFileName: string;
   public static readonly gitObjectsDirectoryName: string;
@@ -3909,6 +3921,14 @@ export declare class Resources {
    */
   public static readonly scratchDirectoryParameterName: string;
   public static readonly extraDirectoriesParameterName: string;
+  /**
+   * Parameter name of a turn's own memory folder.
+   */
+  public static readonly ownFolderParameterName: string;
+  /**
+   * Parameter name of the profile folders a turn's memory merges from.
+   */
+  public static readonly profileFoldersParameterName: string;
   /**
    * Parameter name of a background task's status.
    */
@@ -6411,6 +6431,11 @@ export declare class Resources {
   public static formatCommandsOutsideFolder(folder: string): string;
 
   /**
+   * Composes the text of a reply's step that lists the images its steps name in the chat's folder that changed after its turn began, when the folder
+   * wasn't compared after it.
+   */
+  public static formatDatedImages(names: string): string;
+  /**
    * Composes the text of a reply's step that lists the files its commands named and changed outside the chat's folder.
    */
   public static formatCommandWrites(names: string): string;
@@ -6725,6 +6750,10 @@ export declare class QuestionAsk {
    * The questions; a copy.
    */
   public readonly questions: readonly ApprovalQuestion[];
+  /**
+   * The first question's text, which the question's approval shows as its summary.
+   */
+  public readonly summary: string;
   /**
    * The description of the sub-agent that asks, or `null` when the reply's own agent asks.
    */
@@ -7123,6 +7152,37 @@ export declare class TurnDetail {
 }
 
 /**
+ * Where a teammate's memory is kept for one turn, for a provider whose memory lives in its profile folder, such as Claude Code's auto memory,
+ * so that it stays with the teammate whichever of the person's accounts runs the turn.
+ */
+export declare class TurnMemory {
+  /**
+   * The teammate's own memory folder in TeamRun's data folder, `memory/<teammate id>`, or `memory/default` for a chat's default teammate.
+   * The provider keeps the memory under it while `followsTeammate` holds, and its records of where the memory went last either way.
+   */
+  public readonly ownFolder: string;
+  /**
+   * Whether the memory follows the teammate into `ownFolder`, the default setting; `false` keeps it in the provider's usual folder, shared
+   * with the person's own sessions.
+   */
+  public readonly followsTeammate: boolean;
+  /**
+   * The profile folders of every provider of the turn's kind, whose memory is merged into the new place the first time a teammate's memory
+   * goes there; copied.
+   */
+  public readonly profileFolders: readonly string[];
+
+  /**
+   * Initializes the memory's place.
+   * @param ownFolder The teammate's own memory folder; must not be blank.
+   * @param followsTeammate Whether the memory follows the teammate.
+   * @param profileFolders The profile folders of every provider of the turn's kind; none may be blank.
+   * @throws ArgumentException when a folder is blank.
+   */
+  public constructor(ownFolder: string, followsTeammate: boolean, profileFolders: readonly string[]);
+}
+
+/**
  * What an adapter needs to run one turn.
  */
 export declare class TurnRequest {
@@ -7216,6 +7276,11 @@ export declare class TurnRequest {
    * the working folder; none for a turn without them.
    */
   public readonly extraDirectories: readonly string[];
+  /**
+   * Where the teammate's memory is kept, for a provider whose memory lives in its profile folder, or `null`, the default, for a turn that
+   * leaves memory where the provider keeps it, such as a title's or a handover summary's. An adapter whose memory doesn't follow its profile ignores it.
+   */
+  public readonly memory: TurnMemory | null;
 
   /**
    * Initializes the request.
@@ -7239,6 +7304,8 @@ export declare class TurnRequest {
    * @param command The message as a `/` command, or `null`, the default; a non-null command must not be blank.
    * @param compactsWhenIdle Whether the provider may compact the chat's live session while it is idle; `false` by default.
    * @param scratchDirectory The chat's scratch folder, or `null`, the default; a non-null path must not be blank.
+   * @param extraDirectories The chat's extra folders that are present; none by default, and none may be blank.
+   * @param memory Where the teammate's memory is kept, or `null`, the default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -7262,7 +7329,8 @@ export declare class TurnRequest {
     command?: string | null,
     compactsWhenIdle?: boolean,
     scratchDirectory?: string | null,
-    extraDirectories?: readonly string[]);
+    extraDirectories?: readonly string[],
+    memory?: TurnMemory | null);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -9268,6 +9336,22 @@ export declare class HandoverHistory {
 }
 
 /**
+ * The prompt of TeamRun's own summary of the chat a compaction covers.
+ */
+export declare class SummaryPrompt {
+  /**
+   * The last sequence number the summary covers.
+   */
+  public readonly through: number;
+  /**
+   * The prompt.
+   */
+  public readonly text: string;
+
+  public constructor(through: number, text: string);
+}
+
+/**
  * A handover prompt and what it carried.
  */
 export declare class HandoverPrompt {
@@ -10788,6 +10872,8 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
    * @param readTurnLimit Reads, as a teammate's mention, send or wake would start a turn, how many turns a chain may take along its path from the
    * person's message: a mention's or a send's reply is one past its sender, and a wake's turn one past the latest work it waited for;
    * `Resources.defaultTurnLimit` by default.
+   * @param readMemoryFollowsTeammate Reads, as each chat or sub-agent turn starts, whether a teammate's memory follows it into its own folder in the
+   * data folder, `memory/<teammate id>`, whichever account runs it, rather than staying in the provider's usual folder; `true` by default.
    */
   public constructor(
     context: DatabaseContext,
@@ -10813,7 +10899,8 @@ export declare class ConversationEngine implements IConversationEngine, ILasting
     readTitleModel?: () => string,
     readIdleCompaction?: () => boolean,
     timer?: ITimer,
-    readTurnLimit?: () => number);
+    readTurnLimit?: () => number,
+    readMemoryFollowsTeammate?: () => boolean);
 
   /**
    * The number of active sends, including their queued replies and finalization.
@@ -13283,10 +13370,10 @@ export declare class ParticipantContext {
    * @param sent The message it answers, left out of the summary.
    * @param continued The reply that stopped at a usage limit, or null.
    * @param windowTokens The window of the entry the request runs on, or null.
-   * @returns The last sequence number the summary covers, before the point `compactedAsync` finds, and the prompt, whose chat is chosen as a handover's
-   * history is, to the window's budget; or null without a point, or when not even the left-out line fits.
+   * @returns The prompt and the last sequence number the summary covers, before the point `compactedAsync` finds, with the prompt's chat chosen as a
+   * handover's history is, to the window's budget; or null without a point, or when not even the left-out line fits.
    */
-  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<readonly [number, string] | null>;
+  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<SummaryPrompt | null>;
 
   /**
    * Whether a reply of the teammate's before the reply, or the continued reply itself, holds a compaction note of its own, not a sub-agent's,

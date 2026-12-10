@@ -34,9 +34,11 @@ export class TeamRunChange {
 
   public payloadOf(input: JsonObject, current: Readonly<Record<string, JsonValue>> = {}): Record<string, JsonValue> {
     const payload: Record<string, JsonValue> = { ...this.defaults, ...current };
-    for (const [argument, field] of this.fields)
-      if (Object.hasOwn(input, argument))
-        payload[field] = input[argument]!;
+    for (const [argument, field] of this.fields) {
+      const value = input[argument];
+      if (!Object.isUndefined(value))
+        payload[field] = value;
+    }
     return payload;
   }
 }

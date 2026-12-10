@@ -76,7 +76,7 @@ export class MessagesService implements IMessagesService {
       isEscaped ? Number.MAX_SAFE_INTEGER : ProtocolResources.contentRangeLength,
       Resources.formatDetailContentPath(params.sequence, isEscaped ? ProtocolResources.contentPathRoot : params.path), Resources.formatDetailSequencePath(params.sequence),
       params.messageId, params.sequence]));
-    const value = Object.isUndefined(record) || !isEscaped ? null : MessagesService.valueAt(JSON.parse(record.readString(Resources.textColumn)),
+    const value = Object.isUndefined(record) || !isEscaped ? null : MessagesService.valueAt(JsonReader.parseValue(record.readString(Resources.textColumn)),
       new ContentClip(params.path, 0).segments());
     if (Object.isUndefined(record) || (isEscaped && !Object.isString(value)))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatContentNotFound(params.messageId, params.sequence, params.path), [params.messageId]);

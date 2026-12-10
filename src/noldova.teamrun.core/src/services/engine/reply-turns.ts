@@ -38,6 +38,7 @@ import { ParticipantContext } from "./participant-context.js";
 import type { ReplySustain } from "./reply-sustain.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import type { TeammateHandOffs } from "./teammate-hand-offs.js";
+import type { TurnMemories } from "./turn-memories.js";
 import type { TurnState } from "./turn-state.js";
 
 export class ReplyTurns {
@@ -45,6 +46,7 @@ export class ReplyTurns {
   private readonly conversations: IConversationsService;
   private readonly messages: IMessagesService;
   private readonly providers: IProvidersService;
+  private readonly memories: TurnMemories;
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
   private readonly tools: ITurnToolSessions | null;
@@ -73,6 +75,7 @@ export class ReplyTurns {
     this.conversations = services.conversations;
     this.messages = services.messages;
     this.providers = services.providers;
+    this.memories = services.memories;
     this.registry = services.registry;
     this.events = services.events;
     this.tools = services.tools;
@@ -149,7 +152,7 @@ export class ReplyTurns {
         await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-          this.readIdleCompaction(), scratch, extras), shared.notes, moved, Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null,
+          this.readIdleCompaction(), scratch, extras, await this.memories.ofAsync(reply.teammateId, requested.kind)), shared.notes, moved, Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null,
           early);
         if ((await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed)
           this.stoppedCommands.told(reply.conversationId, reply.teammateId, stopped);

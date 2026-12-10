@@ -18,6 +18,7 @@ import type { IProvidersService } from "../../interfaces/i-providers.service.js"
 import { ConversationTitle } from "../../models/conversation-title.js";
 import { SharedMcpValues } from "../../models/shared-mcp-values.js";
 import { TitleLanguage } from "../../models/title-language.js";
+import { TitleAsker } from "../../models/title-asker.js";
 import { TitleModel } from "../../models/title-model.js";
 import { TurnRequest } from "../../models/turn-request.js";
 import { Resources } from "../../resources.js";
@@ -104,8 +105,7 @@ export class ChatTitles {
     await Promise.all(this.running);
   }
 
-  private async modelsOfAsync(chatModel: TitleModel | null)
-    : Promise<readonly (readonly [TitleModel, (request: TurnRequest, signal: AbortSignal) => Promise<string | null>])[]> {
+  private async modelsOfAsync(chatModel: TitleModel | null): Promise<readonly TitleAsker[]> {
     const chosen = await this.chosenOrNoneAsync();
     const models = Object.isNull(chosen) ? [] : [chosen];
     if (!Object.isNull(chatModel) && !models.some(t => t.isSameAs(chatModel)))
@@ -114,7 +114,7 @@ export class ChatTitles {
       const adapter = this.registry.has(t.kind) ? this.registry.get(t.kind) : null;
       if (Object.isNull(adapter) || Object.isUndefined(adapter.askIsolated))
         return [];
-      return [[t, (request: TurnRequest, signal: AbortSignal): Promise<string | null> => TitleTurn.ask(adapter, request, signal)] as const];
+      return [new TitleAsker(t, (request: TurnRequest, signal: AbortSignal): Promise<string | null> => TitleTurn.ask(adapter, request, signal))];
     });
   }
 
@@ -138,10 +138,9 @@ export class ChatTitles {
       : new TitleModel(provider, provider.kind, choice.slice(separator + 1));
   }
 
-  private async askAsync(chatId: string, opening: string, models: readonly (readonly [TitleModel, (request: TurnRequest, signal: AbortSignal) => Promise<string | null>])[],
-    signal: AbortSignal): Promise<void> {
-    for (const [model, ask] of models) {
-      const title = await this.askModel(model, ask, opening, signal);
+  private async askAsync(chatId: string, opening: string, models: readonly TitleAsker[], signal: AbortSignal): Promise<void> {
+    for (const asker of models) {
+      const title = await this.askModel(asker.model, asker.ask, opening, signal);
       if (signal.aborted)
         return;
       if (!Object.isNull(title)) {

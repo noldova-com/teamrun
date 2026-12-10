@@ -355,20 +355,28 @@ describe("TeamRun's window part", () => {
     const context = SampleData.createContext();
     context.changeSetting(Resources.showLiveStepSetting, false);
     const part = createPart();
-    const before = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps()];
+    const before = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
+      ChatDetails.otherChatsOpen()];
 
     await part.activateAsync(context);
-    const active = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps()];
+    const active = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
+      ChatDetails.otherChatsOpen()];
     context.changeSetting(Resources.showWakeReasonSetting, true);
     context.changeSetting(Resources.showTokenCountsSetting, true);
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     context.changeSetting(Resources.openFailedStepsSetting, true);
-    const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps()];
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
+      ChatDetails.otherChatsOpen()];
     await part.deactivateAsync();
 
-    expect([before, active, changed, [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps()],
-      context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting)])
-      .toEqual([[true, false, false, false, false], [false, false, false, false, false], [false, true, true, true, true], [true, false, false, false, false], []]);
+    const after = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
+      ChatDetails.otherChatsOpen()];
+
+    expect([before, active, changed, after,
+      context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting)])
+      .toEqual([[true, false, false, false, false, false], [false, false, false, false, false, false], [false, true, true, true, true, true],
+        [true, false, false, false, false, false], []]);
   });
 
   it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {
@@ -464,13 +472,23 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.titleModel");
   });
 
-  it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {
+  it("declares Messages from other chats on the TeamRun page's Chat details, Folded or Open, Folded by default, for sent messages and wakes' quotes alike", () => {
+    const shown = settings.settings.find(t => t.name === "teamrun.otherChatMessages");
+
+    expect([shown?.title, shown?.type, shown?.default, shown?.locality, shown?.page, shown?.group]).toEqual(["Messages from other chats",
+      { kind: "Choice", options: [{ value: "Folded", title: "Folded" }, { value: "Open", title: "Open" }] }, "Folded", "Shared", "TeamRun", "Chat details"]);
+    expect(shown?.description).toContain("a message another chat's teammate sends, and the replies quoted when work this chat passed on ends");
+    expect(declaration.contributes.settings).toContain("teamrun.otherChatMessages");
+  });
+
+  it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100 or Unlimited, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {
     const limit = settings.settings.find(t => t.name === "teamrun.chainHopLimit");
 
     expect([limit?.title, limit?.type, limit?.default, limit?.locality, limit?.page, limit?.group])
-      .toEqual(["Teammate hand-offs", { kind: "Number", minimum: 0, maximum: 100, step: 1 }, 4, "Shared", "TeamRun", "Replies"]);
+      .toEqual(["Teammate hand-offs", { kind: "Number", minimum: 0, maximum: 100, step: 1, unlimited: true }, 4, "Shared", "TeamRun", "Replies"]);
     expect(limit?.description).toContain("How deep work may pass from your message");
     expect(limit?.description).toContain("stays at its own depth");
+    expect(limit?.description).toContain("Unlimited stops no hand-off for depth, and Teammate turns still ends a chain that runs too long.");
   });
 
   it("declares the teammate turn limit right after the hand-off limit, a whole number from 1 to 500, 50 by default, counting the turns that follow one another from the person's message", () => {

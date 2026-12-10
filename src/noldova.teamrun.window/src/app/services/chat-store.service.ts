@@ -32,6 +32,7 @@ import {
   ChatMemberSettings,
   ChatMemberSettingsParams,
   ChatMissingFolders,
+  type ChatPlace,
   ChatPlanFirstParams,
   ComputerUseGrant,
   ComputerUseGrantIdParams,
@@ -226,6 +227,7 @@ export class ChatStoreService {
   private readonly installationsSignal: WritableSignal<ReadonlyMap<string, ProviderKindInstallation>> = signal(new Map());
   private readonly toolsSignal: WritableSignal<ReadonlyMap<string, ProviderTool>> = signal(new Map());
   private readonly toolInstallsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly installChecksSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly teammatesSignal: WritableSignal<readonly Teammate[]> = signal([]);
   private readonly teammateMovesSignal: WritableSignal<ReadonlyMap<string, ProviderChoice>> = signal(new Map());
   private readonly teammateEdits: Map<string, Promise<boolean>> = new Map();
@@ -338,6 +340,7 @@ export class ChatStoreService {
   public readonly installations: Signal<ReadonlyMap<string, ProviderKindInstallation>> = this.installationsSignal.asReadonly();
   public readonly tools: Signal<ReadonlyMap<string, ProviderTool>> = this.toolsSignal.asReadonly();
   public readonly toolInstalls: Signal<ReadonlySet<string>> = this.toolInstallsSignal.asReadonly();
+  public readonly installChecks: Signal<ReadonlySet<string>> = this.installChecksSignal.asReadonly();
   public readonly signInLinks: Signal<ReadonlyMap<string, string>> = this.signInLinksSignal.asReadonly();
   public readonly terminalSessions: Signal<ReadonlyMap<string, string>> = this.terminalSessionsSignal.asReadonly();
   public readonly terminalSignIns: Signal<ReadonlySet<string>> = this.terminalSignInsSignal.asReadonly();
@@ -658,6 +661,11 @@ export class ChatStoreService {
 
   public organizationChatOf(organizationId: string, teammateId: string): Conversation | null {
     return this.organizationChatsByTeammate(organizationId).get(teammateId) ?? null;
+  }
+
+  public placedChats(organizationId: string): readonly (Conversation & { readonly place: ChatPlace })[] {
+    return ChatStoreService.newestFirst([...this.conversationsByProjectSignal().values()]
+      .flatMap(t => t.filter((u): u is Conversation & { readonly place: ChatPlace } => u.place?.organizationId === organizationId)));
   }
 
   public organizationChats(organizationId: string): readonly Conversation[] {
@@ -2389,7 +2397,24 @@ export class ChatStoreService {
   }
 
   private applyInstallation(installation: ProviderKindInstallation): void {
+    const before = this.installationsSignal().get(installation.kind);
     this.installationsSignal.update(t => new Map(t).set(installation.kind, installation));
+    if (installation.state === ProviderKindInstallState.Installed && ChatStoreService.wasMissing(before))
+      void this.checkInstalled(installation.kind);
+  }
+
+  private async checkInstalled(kind: string): Promise<void> {
+    const ids = this.providersSignal().filter(t => t.kind === kind && t.enabled && Object.isNull(t.binaryPath)).map(t => t.id);
+    this.installChecksSignal.update(t => new Set([...t, ...ids]));
+    await Promise.all(ids.map(async t => {
+      await this.checkProvider(t);
+      this.installChecksSignal.update(u => new Set([...u].filter(v => v !== t)));
+    }));
+  }
+
+  private static wasMissing(installation: ProviderKindInstallation | undefined): boolean {
+    return installation?.state === ProviderKindInstallState.NotInstalled
+      || installation?.state === ProviderKindInstallState.Installing && Object.isNull(installation.version);
   }
 
   private chainTeammateSave(id: string, change: (teammate: Teammate | null) => TeammateUpdateParams | null,
@@ -3648,7 +3673,7 @@ export class ChatStoreService {
     return grouped;
   }
 
-  private static newestFirst(conversations: readonly Conversation[]): readonly Conversation[] {
+  private static newestFirst<T extends Conversation>(conversations: readonly T[]): readonly T[] {
     return conversations.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 

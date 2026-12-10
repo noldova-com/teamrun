@@ -298,6 +298,11 @@ export class HistoryMessageComponent implements OnInit {
     return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? []
       : new WrittenImageReader().pathsOf(message, rootPath).map(t => ViewedImage.written(message.conversationId, message.id, t));
   });
+  protected readonly unconfirmedImageCount: Signal<number> = computed(() => {
+    const message = this.message();
+    const rootPath = this.rootPath();
+    return this.isPerson() || this.isActive() || Object.isNull(rootPath) ? 0 : new WrittenImageReader().unconfirmedPathsOf(message, rootPath).length;
+  });
   protected readonly markdownImageSources: Signal<readonly MarkdownImageSource[]> = computed(() => {
     const message = this.message();
     const rootPath = this.rootPath();
@@ -441,7 +446,17 @@ export class HistoryMessageComponent implements OnInit {
     const sender = this.message().sender;
     return Object.isNull(sender) || sender.outside ? null : this.store.conversation(sender.conversationId);
   });
-  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => this.isPerson() ? this.ownBlocks() : this.replyBlocks());
+  protected readonly isSenderOpen: Signal<boolean> = computed(() => this.state().wakeChoice() ?? ChatDetails.otherChatsOpen());
+  protected readonly senderToggleLabel: Signal<string | null> = computed(() => {
+    const sender = this.message().sender;
+    return Object.isNull(sender) || sender.outside ? null : Resources.formatSenderToggleLabel(this.senderChat()?.title ?? null);
+  });
+  protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
+  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
+    if (this.isFolded())
+      return [new MessageSlot(Resources.foldedSlot)];
+    return this.isPerson() ? this.ownBlocks() : this.replyBlocks();
+  });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null : this.copyTextOf(this.message()));
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
@@ -695,6 +710,10 @@ export class HistoryMessageComponent implements OnInit {
     });
   }
 
+  protected toggleSender(): void {
+    this.state().wakeChoice.set(!this.isSenderOpen());
+  }
+
   protected openSenderChat(chat: Conversation): void {
     ConversationActions.open(this.context, this.store, chat);
   }
@@ -789,7 +808,7 @@ export class HistoryMessageComponent implements OnInit {
       blocks.push(new MessageSlot(Resources.filesSlot));
     if (this.edits().length > 0 && this.clippedChanges().length > 0)
       blocks.push(new MessageSlot(Resources.clippedFilesSlot));
-    if (this.writtenImages().length > 0)
+    if (this.writtenImages().length > 0 || this.unconfirmedImageCount() > 0)
       blocks.push(new MessageSlot(Resources.writtenImagesSlot));
     if (unplaced.has(latest))
       blocks.push(new MessageSlot(this.approvalsSlotOf(latest)));

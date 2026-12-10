@@ -18,6 +18,10 @@ LICENSE file in the root directory of this source tree.
   } @else if (senderLine(); as line) {
     <span nolMessageHeader class="sender-chat-gone" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
+  @if (senderToggleLabel(); as label) {
+    <button type="button" nolMessageHeader class="sender-toggle material-symbols-rounded" data-nol-resizes-row [attr.aria-expanded]="isSenderOpen()"
+      [attr.aria-label]="label" (click)="toggleSender()">{{ isSenderOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
+  }
   @if (isOutside()) {
     <nol-chip nolMessageHeader class="sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
   }
@@ -54,6 +58,7 @@ LICENSE file in the root directory of this source tree.
       {{ alt }}
     }
   </ng-template>
+  <ng-template [nolMessageSlot]="resources.foldedSlot" />
   <ng-template [nolMessageSlot]="resources.wakeReceivedSlot">
     @if (wakeReceived(); as received) {
       <nol-teamrun-wake-line [message]="message()" [received]="received" [state]="state()" />
@@ -256,11 +261,18 @@ LICENSE file in the root directory of this source tree.
   }
   <ng-template [nolMessageSlot]="resources.writtenImagesSlot">
     @if (areSlotsShown()) {
-      <div class="written-images">
-        @for (image of writtenImages(); track image.key) {
-          <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
-        }
-      </div>
+      @if (writtenImages().length > 0) {
+        <div class="written-images">
+          @for (image of writtenImages(); track image.key) {
+            <nol-teamrun-image-preview [image]="image" [images]="writtenImages()" />
+          }
+        </div>
+      }
+      @if (unconfirmedImageCount() > 0) {
+        <p class="unconfirmed-images-note nol-teamrun-note-line" role="status">
+          <span class="nol-teamrun-note-line-text">{{ resources.formatUnconfirmedImages(unconfirmedImageCount()) }}</span>
+        </p>
+      }
     }
   </ng-template>
   @for (group of approvalGroups(); track group.key) {

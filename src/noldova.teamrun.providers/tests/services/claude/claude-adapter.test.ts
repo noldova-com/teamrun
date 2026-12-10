@@ -15,11 +15,11 @@ import type { AccountInfo, ApiKeySource, EffortLevel, ModelInfo, SDKAssistantMes
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   Resources as CoreResources, ForkRequest, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
-  TurnOutcome, TurnRequest, TurnTools, WakeTurn
+  TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn
 } from "@noldova/teamrun.core";
 import { AuthStatus, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { AgentSdkQueryFactory, ClaudeAdapter, InvalidOperationException, ProcessCommand, ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch,
+import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand, ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -712,6 +712,95 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([null, profile, "user", "mcp__*"]), JSON.stringify(chat));
     Assert.areEqual("[]", JSON.stringify(title?.tools));
     Assert.areEqual("1", title?.env?.["CLAUDE_CODE_DISABLE_AUTO_MEMORY"]);
+  }
+
+  @TestMethod
+  public async keepsAChatTurnsMemoryInTheTeammatesOwnFolderWithTheProfilesMemoryMergedInAndATitleSessionsNowhere(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
+    const provider = host.createProvider("acc-1", "work");
+    const name = ClaudeMemoryFolder.nameOf(realpathSync(host.directory.path));
+    mkdirSync(join(provider.profileDir, "projects", name, "memory"), { recursive: true });
+    writeFileSync(join(provider.profileDir, "projects", name, "memory", "MEMORY.md"), "- [Tabs](tabs.md)\n");
+    const own = host.directory.resolve("data", "memory", "t1");
+    const memory = new TurnMemory(own, true, [provider.profileDir]);
+    const request = host.createRequest("Remember tabs", provider);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+
+    await adapter.runTurn(new TurnRequest(provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [], null,
+      () => false, SharedMcpValues.none, null, false, null, false, null, [], memory), new RecordingTurnListener(), new AbortController().signal);
+    const chat = host.factory.lastOptions?.settings;
+    await adapter.shutdown();
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-title", "none", null, []), SdkMessages.success("s-title", "The title")]);
+    await TitleTurn.ask(adapter, new TurnRequest(null, request.workingDirectory, "Name this chat", request.requested, null, [], null, null, {}, false, null, [], null,
+      () => false, SharedMcpValues.none, null, true, null, false, null, [], memory), new AbortController().signal);
+    const title = host.factory.lastOptions?.settings;
+    await adapter.shutdown();
+
+    const folder = join(own, "projects", name, "memory");
+    Assert.areEqual(JSON.stringify({ fastMode: false, autoMemoryDirectory: folder }), JSON.stringify(chat));
+    Assert.areEqual("- [Tabs](tabs.md)\n", readFileSync(join(folder, "MEMORY.md"), "utf8"));
+    Assert.areEqual(JSON.stringify({ fastMode: false }), JSON.stringify(title));
+  }
+
+  @TestMethod
+  public async keepsAChatTurnsMemoryInTheUsualFolderAndLeavesItToTheProfileWithANoteWhenThePersonsSettingsCantBeRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const usual = host.directory.resolve("usual");
+    const log = new RecordingLog();
+    const adapter = host.createAdapter({ ...host.environment, CLAUDE_CONFIG_DIR: usual }, undefined, undefined, host.directory.resolve("home"), log);
+    const name = ClaudeMemoryFolder.nameOf(realpathSync(host.directory.path));
+    const listener = new RecordingTurnListener();
+    const run = async (): Promise<unknown> => {
+      const request = host.createRequest("Remember tabs", host.createProvider());
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+      await adapter.runTurn(new TurnRequest(request.provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [],
+        null, () => false, SharedMcpValues.none, null, false, null, false, null, [], new TurnMemory(host.directory.resolve("own"), false, [])),
+      listener, new AbortController().signal);
+      await adapter.shutdown();
+      return host.factory.lastOptions?.settings;
+    };
+
+    const shared = await run();
+    mkdirSync(usual, { recursive: true });
+    writeFileSync(join(usual, "settings.json"), "{");
+    const unread = await run();
+
+    Assert.areEqual(JSON.stringify({ fastMode: false, autoMemoryDirectory: join(usual, "projects", name, "memory") }), JSON.stringify(shared));
+    Assert.areEqual(JSON.stringify({ fastMode: false }), JSON.stringify(unread));
+    const note = Resources.formatClaudeMemoryUnplaced(Resources.formatClaudeSettingsUnreadable(join(usual, "settings.json")));
+    Assert.areEqual(1, log.lines.filter(t => t === note).length, JSON.stringify(log.lines));
+    Assert.areEqual(1, listener.texts.filter(t => t === note).length, JSON.stringify(listener.texts));
+  }
+
+  @TestMethod
+  public async startsTheChatsNextTurnInANewChatThatCopiesTheMemoryInAgainWhenTheOpenChatsCopyInFailed(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const usual = host.directory.resolve("usual");
+    mkdirSync(usual, { recursive: true });
+    writeFileSync(join(usual, "settings.json"), "{");
+    const adapter = host.createAdapter({ ...host.environment, CLAUDE_CONFIG_DIR: usual }, undefined, undefined, host.directory.resolve("home"));
+    const provider = host.createProvider();
+    const name = ClaudeMemoryFolder.nameOf(realpathSync(host.directory.path));
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-m", "none", null, []), new StampedStep(SdkMessages.success("s-m", "First")),
+      new WaitForCloseStep()]);
+    host.factory.queued.push(new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-m", "none", null, []), new StampedStep(SdkMessages.success("s-m", "Second")),
+      new WaitForCloseStep()]));
+    const request = (prompt: string, resume: string | null): TurnRequest => new TurnRequest(provider, host.directory.path, prompt,
+      new RequestedSettings("claude", null, null), resume, [], null, null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, false, null, false, null, [],
+      new TurnMemory(host.directory.resolve("own"), false, []));
+
+    try {
+      await adapter.runTurn(request("First", null), new RecordingTurnListener(), new AbortController().signal);
+      writeFileSync(join(usual, "settings.json"), "{}");
+      const second = await adapter.runTurn(request("Second", "s-m"), new RecordingTurnListener(), new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, second.outcome);
+      Assert.areEqual(2, host.factory.queries.length);
+      Assert.areEqual(JSON.stringify([{ fastMode: false }, { fastMode: false, autoMemoryDirectory: join(usual, "projects", name, "memory") }]),
+        JSON.stringify(host.factory.optionsList.map(t => t.settings)));
+    }
+    finally { await adapter.shutdown(); }
   }
 
   @TestMethod
@@ -3425,6 +3514,33 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(Resources.formatStoppedForShutdown("Claude Code"), (await listing).message);
     Assert.areEqual(Resources.formatStoppedForShutdown("Claude Code"), (await running).message);
+    Assert.areEqual(0, host.factory.queries.length);
+    Assert.areEqual(0, adapter.activeRunCount);
+  }
+
+  @TestMethod
+  public async startsNoQueryForATurnStillTellingItsMemoryWasNotPlacedWhenItShutsDown(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, undefined, host.directory.resolve("home"));
+    const provider = host.createProvider("acc-1", "work");
+    const blocked = host.directory.resolve("data", "file");
+    mkdirSync(host.directory.resolve("data"), { recursive: true });
+    writeFileSync(blocked, "not a folder");
+    const request = host.createRequest("Hi", provider);
+    const listener = new RecordingTurnListener();
+    const told = Promise.withResolvers<void>();
+    listener.heldDetail = told.promise;
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    const running = Assert.throwsAsync(() => adapter.runTurn(new TurnRequest(provider, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false,
+      null, [], null, () => false, SharedMcpValues.none, null, false, null, false, null, [], new TurnMemory(join(blocked, "t1"), true, [])), listener,
+      new AbortController().signal), ProviderStoppedException);
+    await Wait.until(() => listener.details.length === 1, "The turn did not tell that its memory was not placed.");
+
+    await adapter.shutdown();
+    told.resolve();
+
+    Assert.areEqual(Resources.formatStoppedForShutdown("Claude Code"), (await running).message);
+    Assert.isTrue(listener.texts[0]?.startsWith(Resources.formatClaudeMemoryUnplaced("").trimEnd()) ?? false, listener.texts.join("\n"));
     Assert.areEqual(0, host.factory.queries.length);
     Assert.areEqual(0, adapter.activeRunCount);
   }
