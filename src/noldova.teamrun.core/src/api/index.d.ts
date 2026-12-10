@@ -5879,11 +5879,11 @@ export declare class Resources {
   /** Formats the refusal of a model the teammate's provider doesn't offer, naming the ones it does. */
   public static formatModelNotOffered(provider: string, model: string, offered: readonly string[]): string;
 
-  /** Formats the refusal of an effort the model doesn't offer, naming the ones it does. */
-  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[]): string;
+  /** Formats the refusal of an effort the model doesn't offer, naming the ones it does, and saying so when the effort is the teammate's own. */
+  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[], own?: boolean): string;
 
-  /** Formats the refusal of a speed the model doesn't offer, naming the ones it does. */
-  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[]): string;
+  /** Formats the refusal of a speed the model doesn't offer, naming the ones it does, and saying so when the speed is the teammate's own. */
+  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[], own?: boolean): string;
 
   /**
    * The refusal of a teammate's session reset in a chat other than its turn's.
@@ -13415,14 +13415,16 @@ export declare class OfferedSettings {
   /**
    * Gives the reason a provider doesn't take the settings, or `null` when it does or its list can't tell: a model the list doesn't name, an effort
    * that model's levels don't name, or a speed it doesn't offer, where the model is the one set, else the teammate's own, else the list's default.
-   * A partial or empty list, and a teammate's own model the list doesn't name, check nothing.
+   * An effort or speed the settings leave out is the teammate's own, and the reason says so. A partial or empty list, and a teammate's own model
+   * the list doesn't name, check nothing.
    * @param provider The provider's label, for the reason.
    * @param list The provider's model list.
    * @param ownModel The teammate's own model, or `null` for the provider's default.
    * @param settings The settings to check.
+   * @param own The teammate's own settings, whose effort and speed fill in those the settings leave out; none by default.
    * @returns The reason, which names what the provider offers, or `null`.
    */
-  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings): string | null;
+  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, own?: ChatMemberSettings): string | null;
 }
 
 /**
