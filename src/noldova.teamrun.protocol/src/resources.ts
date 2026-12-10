@@ -243,6 +243,7 @@ export class Resources {
   public static readonly diffField: string = "diff";
   public static readonly pathField: string = "path";
   public static readonly pathsField: string = "paths";
+  public static readonly clickedField: string = "clicked";
   public static readonly databaseFileField: string = "databaseFile";
   public static readonly widthField: string = "width";
   public static readonly heightField: string = "height";

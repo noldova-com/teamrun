@@ -83,7 +83,7 @@ import {
   DetailKind,
   Event,
   EventName,
-  LinkedPaths,
+  LinkedFolderListParams,
   MessageContentReadParams,
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
@@ -378,7 +378,7 @@ export class RequestDispatcher {
       case MethodName.AttachmentExists:
         return await this.engine.hasAttachmentAsync(AttachmentReadParams.fromJson(payload));
       case MethodName.LinkedFolderList:
-        return (await this.engine.listLinkedFolders(LinkedPaths.fromJson(payload))).toJson();
+        return (await this.engine.listLinkedFolders(LinkedFolderListParams.fromJson(payload))).toJson();
       case MethodName.WrittenImageRead:
         return (await this.engine.readWrittenImageAsync(WrittenImageReadParams.fromJson(payload))).toJson();
       case MethodName.WrittenImageShare:

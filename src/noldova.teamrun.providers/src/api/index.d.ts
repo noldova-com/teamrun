@@ -11512,11 +11512,13 @@ export declare class CommandRunner {
    * @param environment The process environment.
    * @param timeoutMilliseconds How long the command may take before it is stopped, or `null` to let it run to its end.
    * @param cancel Stops the command when it is aborted, even before it starts; the command then ends as a stopped one. `null` by default.
+   * @param directory The folder the command starts in, or `null`, the default, for this process's own folder.
    * @returns How the command ended.
    * @throws ArgumentOutOfRangeException when the timeout is not `null` or a positive integer.
    * @throws Error when the process cannot be spawned.
    */
-  public run(command: ProcessCommand, environment: NodeJS.ProcessEnv, timeoutMilliseconds: number | null, cancel?: AbortSignal | null): Promise<CommandResult>;
+  public run(command: ProcessCommand, environment: NodeJS.ProcessEnv, timeoutMilliseconds: number | null, cancel?: AbortSignal | null,
+    directory?: string | null): Promise<CommandResult>;
 }
 
 /**

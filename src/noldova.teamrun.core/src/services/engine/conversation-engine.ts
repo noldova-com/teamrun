@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
@@ -16,6 +16,7 @@ import {
   AttachmentContent,
   AttachmentInput,
   type AttachmentReadParams,
+  type LinkedFolderListParams,
   LinkedPaths,
   Approval,
   type ApprovalDecideParams,
@@ -412,10 +413,13 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     return this.attachments.exists(attachment);
   }
 
-  public async listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths> {
-    const candidates = [...new Set(params.paths.filter(t => isAbsolute(t) && !Resources.linkedNetworkPathPattern.test(t) && !Resources.linkedControlCharacterPattern.test(t)))]
+  public async listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths> {
+    const chat = params.clicked ? null : await this.requireConversationAsync(params.chatId);
+    const root = Object.isNull(chat) ? null : (await this.workFolders.findWorkFolderAsync(chat, false))?.path ?? null;
+    const candidates = [...new Set(params.paths.filter(t => isAbsolute(t) && !Resources.linkedNetworkPathPattern.test(t)
+      && !Resources.linkedControlCharacterPattern.test(t) && (params.clicked || !Object.isNull(root) && ConversationEngine.isInside(root, t))))]
       .slice(0, Resources.maximumLinkedFolderPaths);
-    const states = await Promise.all(candidates.map(t => this.projects.checkLinkedFolderAsync(t)));
+    const states = await Promise.all(candidates.map(t => this.projects.checkLinkedFolderAsync(t, root)));
     return new LinkedPaths(candidates.filter((_, i) => states[i] === FolderState.Present));
   }
 
@@ -1516,4 +1520,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     return String.isNullOrWhitespace(text) ? null : text;
   }
 
+  private static isInside(folder: string, path: string): boolean {
+    const away = relative(folder, path);
+    return !isAbsolute(away) && !Resources.parentPathPattern.test(away);
+  }
 }

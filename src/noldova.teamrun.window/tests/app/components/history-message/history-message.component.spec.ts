@@ -42,6 +42,7 @@ import {
   EventName,
   Harness,
   Message,
+  LinkedFolderListParams,
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
@@ -4215,8 +4216,8 @@ describe("HistoryMessageComponent", () => {
 
     await Wait.until(() => expect(context.shownInFolder).toEqual([outside]));
     expect(askedOnShow).toEqual([[inside]]);
-    expect(context.requests.filter(t => t.method === "teamrun.linkedFolderList").map(t => LinkedPaths.fromJson(t.parameters).paths))
-      .toEqual([[inside], [outside]]);
+    expect(context.requests.filter(t => t.method === "teamrun.linkedFolderList").map(t => LinkedFolderListParams.fromJson(t.parameters).toJson()))
+      .toEqual([{ chatId: "c1", paths: [inside], clicked: false }, { chatId: "c1", paths: [outside], clicked: true }]);
     expect(context.openedFiles).toEqual([]);
   });
 

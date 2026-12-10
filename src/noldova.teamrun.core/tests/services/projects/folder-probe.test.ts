@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -137,6 +137,26 @@ export class FolderProbeTests {
     Assert.areEqual([first, second].join(), read);
     Assert.areEqual(FolderState.Present, await probe.checkLinkedAsync(folder));
     Assert.areEqual([first, second, folder].join(), stat.paths.join());
+  }
+
+  @TestMethod
+  public async readsALinkedPathInItsFolderEntryByEntryWithoutFollowingALinkAndStatsOnlyTheFolderItself(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const root = join(directory.path, "chat");
+    const outside = join(directory.path, "outside");
+    mkdirSync(join(root, "a", "b"), { recursive: true });
+    mkdirSync(join(outside, "c"), { recursive: true });
+    writeFileSync(join(root, "file"), "file");
+    symlinkSync(outside, join(root, "link"), "junction");
+    const stat = new HeldFolderStat();
+    const probe = FolderProbeTests.create(stat, new ManualTimer());
+    const paths = [join(root, "a", "b"), join(root, "file"), join(root, "file", "inside"), join(root, "gone"), join(root, "link"), join(root, "link", "c"),
+      root];
+
+    const found = await Promise.all(paths.map(t => probe.checkLinkedAsync(t, root)));
+
+    Assert.areEqual([FolderState.Present, ...Array.from({ length: 5 }, () => FolderState.Missing), FolderState.Present].join(), found.join());
+    Assert.areEqual(root, stat.paths.join());
   }
 
   @TestMethod
