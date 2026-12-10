@@ -142,6 +142,11 @@ export class Organization {
     return null;
   }
 
+  public reportsOf(managerId: string | null, teammateIds: readonly string[]): readonly string[] {
+    const placed = new Set(this.placements.map(t => t.teammateId));
+    return teammateIds.filter(t => placed.has(t) && this.managerOf(t) === managerId);
+  }
+
   public moveError(node: OrganizationParent, parent: OrganizationParent): string | null {
     if (node.kind === OrganizationNodeKind.Person)
       return Resources.personCannotMove;
@@ -157,14 +162,20 @@ export class Organization {
       case OrganizationTargetKind.Teammate:
         return members.filter(t => t === target.id);
       case OrganizationTargetKind.Department: {
-        const leaderId = this.departments.find(t => t.id === target.id)?.leaderId ?? null;
-        const inside = members.filter(t => this.departmentOf(t) === target.id);
+        const found = this.departments.find(t => t.id === target.id);
+        if (Object.isUndefined(found))
+          return [];
+        const department = OrganizationParent.department(found.id);
+        const leaderId = found.leaderId;
+        const within = (teammateId: string | null): boolean => !Object.isNull(teammateId)
+          && this.pathOf(OrganizationParent.teammate(teammateId)).some(t => t.equals(department));
+        const inside = members.filter(t => this.departmentOf(t) === found.id || (Object.isNull(leaderId) && within(t) && !within(this.managerOf(t))));
         return [...inside.filter(t => t === leaderId), ...inside.filter(t => t !== leaderId)];
       }
       case OrganizationTargetKind.Leaders: {
         const leaders = this.leaders.filter(t => members.includes(t));
-        const reports = this.placementsUnder(OrganizationParent.person).map(t => t.teammateId);
-        return [...leaders, ...members.filter(t => reports.includes(t) && !leaders.includes(t))];
+        const reports = this.reportsOf(null, members);
+        return [...leaders, ...reports.filter(t => !leaders.includes(t))];
       }
       default:
         return members;

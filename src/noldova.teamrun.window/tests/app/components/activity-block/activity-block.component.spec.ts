@@ -30,6 +30,7 @@ import { ActivityBlockComponent } from "../../../../src/app/components/activity-
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
 import { ActivityEntry } from "../../../../src/app/models/activity-entry";
 import { ReplyExpansion } from "../../../../src/app/models/reply-expansion";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
@@ -437,7 +438,10 @@ describe("ActivityBlockComponent", () => {
     expect(element.querySelector(".nol-tool-call-more")).toBeNull();
   });
 
-  it("keeps a failed call the person closes closed, also when drawn again from the reply's expansion, opens it again, and opens a failed call no one has touched", async () => {
+  it("keeps a failed call the person closes closed, also when drawn again from the reply's expansion, opens it again, and opens a failed call no one has touched, with Open failed steps on", async () => {
+    const context = SampleData.createContext();
+    context.changeSetting(Resources.openFailedStepsSetting, true);
+    ChatDetails.register(context);
     const expansion = new ReplyExpansion();
     const fixture = render(expansion, steps);
     const failedToggle = (shown: ComponentFixture<ActivityBlockComponent>): HTMLButtonElement | undefined =>
@@ -455,6 +459,7 @@ describe("ActivityBlockComponent", () => {
     again.detectChanges();
     const drawnAgain = failedToggle(again)?.getAttribute("aria-expanded");
     await click(again, failedToggle(again));
+    ChatDetails.release(context);
 
     expect(failedToggle(fixture)?.textContent).toContain("make");
     expect([untouched, closed, isKept, drawnAgain, failedToggle(again)?.getAttribute("aria-expanded")]).toEqual(["true", "false", true, "false", "true"]);

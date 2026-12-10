@@ -355,19 +355,20 @@ describe("TeamRun's window part", () => {
     const context = SampleData.createContext();
     context.changeSetting(Resources.showLiveStepSetting, false);
     const part = createPart();
-    const before = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()];
+    const before = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps()];
 
     await part.activateAsync(context);
-    const active = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()];
+    const active = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps()];
     context.changeSetting(Resources.showWakeReasonSetting, true);
     context.changeSetting(Resources.showTokenCountsSetting, true);
     context.changeSetting(Resources.showLastTextOnlySetting, true);
-    const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()];
+    context.changeSetting(Resources.openFailedStepsSetting, true);
+    const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps()];
     await part.deactivateAsync();
 
-    expect([before, active, changed, [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly()],
-      context.watchedSettings.filter(t => t.startsWith("teamrun.show"))])
-      .toEqual([[true, false, false, false], [false, false, false, false], [false, true, true, true], [true, false, false, false], []]);
+    expect([before, active, changed, [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps()],
+      context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting)])
+      .toEqual([[true, false, false, false, false], [false, false, false, false, false], [false, true, true, true, true], [true, false, false, false, false], []]);
   });
 
   it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {

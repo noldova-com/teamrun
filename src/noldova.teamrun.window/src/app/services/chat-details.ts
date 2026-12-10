@@ -19,19 +19,22 @@ export class ChatDetails {
   private static readonly wakeReasonShown: WritableSignal<boolean> = signal(Resources.defaultShowWakeReason);
   private static readonly tokenCountsShown: WritableSignal<boolean> = signal(Resources.defaultShowTokenCounts);
   private static readonly lastTextOnlyShown: WritableSignal<boolean> = signal(Resources.defaultShowLastTextOnly);
+  private static readonly failedStepsOpened: WritableSignal<boolean> = signal(Resources.defaultOpenFailedSteps);
   private static readonly watches: WeakMap<IWindowPartContext, readonly (() => void)[]> = new WeakMap();
 
   public static readonly liveStep: Signal<boolean> = ChatDetails.liveStepShown.asReadonly();
   public static readonly wakeReason: Signal<boolean> = ChatDetails.wakeReasonShown.asReadonly();
   public static readonly tokenCounts: Signal<boolean> = ChatDetails.tokenCountsShown.asReadonly();
   public static readonly lastTextOnly: Signal<boolean> = ChatDetails.lastTextOnlyShown.asReadonly();
+  public static readonly openFailedSteps: Signal<boolean> = ChatDetails.failedStepsOpened.asReadonly();
 
   public static register(context: IWindowPartContext): void {
     ChatDetails.watches.set(context, [
       ChatDetails.follow(context, Resources.showLiveStepSetting, ChatDetails.liveStepShown, Resources.defaultShowLiveStep),
       ChatDetails.follow(context, Resources.showWakeReasonSetting, ChatDetails.wakeReasonShown, Resources.defaultShowWakeReason),
       ChatDetails.follow(context, Resources.showTokenCountsSetting, ChatDetails.tokenCountsShown, Resources.defaultShowTokenCounts),
-      ChatDetails.follow(context, Resources.showLastTextOnlySetting, ChatDetails.lastTextOnlyShown, Resources.defaultShowLastTextOnly)
+      ChatDetails.follow(context, Resources.showLastTextOnlySetting, ChatDetails.lastTextOnlyShown, Resources.defaultShowLastTextOnly),
+      ChatDetails.follow(context, Resources.openFailedStepsSetting, ChatDetails.failedStepsOpened, Resources.defaultOpenFailedSteps)
     ]);
   }
 
@@ -43,6 +46,7 @@ export class ChatDetails {
     ChatDetails.wakeReasonShown.set(Resources.defaultShowWakeReason);
     ChatDetails.tokenCountsShown.set(Resources.defaultShowTokenCounts);
     ChatDetails.lastTextOnlyShown.set(Resources.defaultShowLastTextOnly);
+    ChatDetails.failedStepsOpened.set(Resources.defaultOpenFailedSteps);
   }
 
   private static follow(context: IWindowPartContext, name: string, shown: WritableSignal<boolean>, fallback: boolean): () => void {

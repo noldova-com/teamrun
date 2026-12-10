@@ -27,6 +27,10 @@ export class TeamRunChanges {
     [Resources.contextWindowArgument, Resources.contextWindowField]
   ]);
   private static readonly ORGANIZATION: ReadonlyMap<string, string> = new Map([[Resources.organizationIdArgument, Resources.organizationIdField]]);
+  private static readonly FOLDER: ReadonlyMap<string, string> = new Map([
+    [Resources.chatIdArgument, Resources.conversationIdField], [Resources.teammateIdArgument, Resources.reportIdField],
+    [Resources.organizationIdArgument, Resources.organizationIdField], [Resources.folderArgument, Resources.folderField]
+  ]);
   private static readonly UNIT: ReadonlyMap<string, string> = new Map([...TeamRunChanges.ORGANIZATION, [Resources.unitIdArgument, Resources.departmentIdField]]);
   private static readonly UNIT_TYPE: ReadonlyMap<string, string> = new Map([...TeamRunChanges.ORGANIZATION,
     [Resources.typeIdArgument, Resources.typeIdField]]);
@@ -78,6 +82,9 @@ export class TeamRunChanges {
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.removeTeammateFromChatTool, Resources.removeTeammateFromChatTitle,
       Resources.removeTeammateFromChatDescription, TeamRunChanges.member(), [Resources.chatIdArgument, Resources.teammateIdArgument], ToolRisk.Medium),
     MethodName.ConversationRemoveMember, TeamRunChanges.MEMBER, true, ChangeGuard.OwnMembership),
+    TeamRunChanges.folder(Resources.attachChatFolderTool, Resources.attachChatFolderTitle, Resources.attachChatFolderDescription, MethodName.ChatFolderAttach),
+    TeamRunChanges.folder(Resources.addChatFolderTool, Resources.addChatFolderTitle, Resources.addChatFolderDescription, MethodName.ChatFolderAdd),
+    TeamRunChanges.folder(Resources.removeChatFolderTool, Resources.removeChatFolderTitle, Resources.removeChatFolderDescription, MethodName.ChatFolderRemove),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.cancelRepliesTool,
       Resources.cancelRepliesTitle, Resources.cancelRepliesDescription,
       { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument], ToolRisk.Medium),
@@ -182,6 +189,15 @@ export class TeamRunChanges {
       deadline: { default: TeamRunChanges.DEADLINE, maximum: TeamRunChanges.MAXIMUM_DEADLINE },
       nextTool
     };
+  }
+
+  private static folder(name: string, title: string, description: string, method: MethodName): TeamRunChange {
+    return new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, name, title, description, {
+      [Resources.chatIdArgument]: TeamRunChanges.text(Resources.folderChatIdDescription),
+      [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.folderReportIdDescription),
+      [Resources.organizationIdArgument]: TeamRunChanges.text(Resources.reportOrganizationIdDescription),
+      [Resources.folderArgument]: TeamRunChanges.text(Resources.chatFolderDescription)
+    }, [Resources.folderArgument], ToolRisk.Medium), method, TeamRunChanges.FOLDER, true, ChangeGuard.ChatFolder);
   }
 
   private static organizing(name: string, title: string, description: string, properties: JsonObject, required: readonly string[],

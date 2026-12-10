@@ -15,9 +15,9 @@ The next two say how to [build your organization](organization-build.md) and how
 - **Type:** what kind of unit it is, which you name yourself, such as Team, Department or Branch.
   Each type can have an icon and a colour, and a unit's buttons use its type's name, such as **Delete Team**.
 - **Leader:** the teammate who leads a unit.
-  A unit can also have no leader.
+  A unit can also have no leader: it only groups people, and its members, and the leaders of units inside it, report to the nearest leader above it, or to you.
 - **Reports to:** whom a teammate or a unit answers to: a unit's leader, another teammate, or you.
-- **Your direct reports:** the teammates and units right under you.
+- **Your direct reports:** the teammates and units right under you, and everyone with no leader above them: the members of a unit with no leader under no leader, and the leaders of the units inside such a unit.
 
 You can keep several organizations, each with its own name, units, types and layout: for example one per project or per client.
 A teammate can be in several organizations, and a new teammate joins none until you add it.
