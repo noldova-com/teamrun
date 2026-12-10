@@ -532,6 +532,19 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async refusesHandOffsSetAloneByAnUpdateForATeammateWhoseOwnProviderLimitsArentRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const unread = await host.createProviderAsync("fake", "Unread");
+    const bo = await host.teammates.createAsync(new TeammateCreateParams("Bo", null, unread.id, Harness.Provider, "fake-small", "high", null, null, null, [], false, []));
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, unread.id, Harness.Provider, "fake-small", "high", null, null, null, [], false, []));
+    const response = await host.dispatcher.dispatch(new Request("r", MethodName.TeammateUpdate,
+      JsonReader.toJsonValue(TeammateUpdateParams.of(ada.id, { usageHandOffs: [bo.id] }, unread.id).toJson())));
+
+    Assert.areEqual(`${ErrorCode.InvalidParams} usageHandOffs ${Resources.formatSustainLimitsUnread("Fake provider")}`, RequestDispatcherTests.outcome(response));
+    Assert.areEqual("Ada 0,Bo 0", (await host.teammates.listAsync()).map(t => `${t.name} ${t.usageHandOffs.length}`).sort().join(","));
+  }
+
+  @TestMethod
   public async checksAnUpdatedTeammatesSustainEntriesAgainstItsOwnChoiceAndRefusesAMoveToAnAccountWhoseLimitsArentReadWhileSustainIsOn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true));
