@@ -51,7 +51,16 @@ import {
   Teammate
 } from "@noldova/teamrun.protocol";
 import { EmbeddedTerminal, TerminalEnd } from "@noldova/terminal.window";
-import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, LinkGesture, SelectComponent, SelectOption, ThemeMode } from "@noldova/ui.components.angular";
+import {
+  AnnouncementPoliteness,
+  Announcer,
+  ClipboardWriter,
+  DefaultTheme,
+  LinkGesture,
+  SelectComponent,
+  SelectOption,
+  ThemeMode
+} from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { type Locator, page, userEvent } from "vitest/browser";
 
@@ -66,13 +75,16 @@ import { TimeFormatService } from "../../../../src/app/services/time-format.serv
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { AccountNoteCase } from "../../../fixtures/account-note-case.fixture";
+import { BarColours } from "../../../fixtures/bar-colours.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeEmbeddedTerminals } from "../../../fixtures/fake-embedded-terminals.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
+import { Listed } from "../../../fixtures/listed.fixture";
 import { LongNameCase } from "../../../fixtures/long-name-case.fixture";
 import { MeterLevelCase } from "../../../fixtures/meter-level-case.fixture";
+import { MeterLevels } from "../../../fixtures/meter-levels.fixture";
 import { PaneWidthCase } from "../../../fixtures/pane-width-case.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -143,18 +155,6 @@ describe("ProvidersViewComponent", () => {
   const withPlan = (percent: number): Promise<void> => create(t => t.answer(MethodName.PlanUsageRead, () => plan(percent).toJson()));
 
   const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
-  const nth = <T>(list: readonly T[], index: number): T => {
-    const found = list[index];
-    if (Object.isUndefined(found))
-      throw new Error(`The providers view shows no item ${index} where it should.`);
-    return found;
-  };
-  const providerOf = (id: string): Provider => {
-    const found = providers.find(t => t.id === id);
-    if (Object.isUndefined(found))
-      throw new Error(`No provider has the id ${id}.`);
-    return found;
-  };
   const texts = (selector: string, root: ParentNode = element()): string[] => [...root.querySelectorAll(selector)].map(t => t.textContent?.trim() ?? "");
   const row = (label: string): HTMLElement => {
     const found = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-item")].find(t => t.querySelector(".nol-teamrun-item-name")?.textContent === label);
@@ -250,7 +250,9 @@ describe("ProvidersViewComponent", () => {
     button(".nol-teamrun-step-cancel", root).click();
     await settle();
   };
-  const offersSignIn = async (root: HTMLElement): Promise<boolean> => !Object.isNull(root.querySelector(".nol-teamrun-step-sign-in")) || await offers(".nol-teamrun-sign-in", root);
+  const offersSignIn = async (root: HTMLElement): Promise<boolean> =>
+    !Object.isNull(root.querySelector(".nol-teamrun-step-sign-in")) ||
+    await offers(".nol-teamrun-sign-in", root);
   const signInOff = (root: HTMLElement): boolean => button(".nol-teamrun-step-sign-in", root).disabled;
   const createWithInstall = (state: ProviderKindInstallation, configure: (context: FakeWindowPartContext) => void = () => undefined): Promise<void> => {
     providers.push(spaceProvider);
@@ -464,8 +466,8 @@ describe("ProvidersViewComponent", () => {
       return shown;
     };
 
-    expect(await tooltipOf(nth([...row("Work").querySelectorAll(".nol-teamrun-limit")], 0))).toBe("5-hour: 42% used, no reset time reported");
-    expect(await tooltipOf(nth([...row("Work").querySelectorAll(".nol-teamrun-limit")], 1))).toBe("Weekly Opus: 5% used, no reset time reported");
+    expect(await tooltipOf(Listed.at([...row("Work").querySelectorAll(".nol-teamrun-limit")], 0))).toBe("5-hour: 42% used, no reset time reported");
+    expect(await tooltipOf(Listed.at([...row("Work").querySelectorAll(".nol-teamrun-limit")], 1))).toBe("Weekly Opus: 5% used, no reset time reported");
     expect([texts(".nol-teamrun-limit-label", row("Work")), texts(".nol-teamrun-meter-text", row("Work"))]).toEqual([["5h", "Opus week"], ["58% left", "95% left"]]);
     expect(await tooltipOf(button(".nol-teamrun-account", row("Work"))))
       .toBe(["Account not reported", "Credits: 12.5 left", `Profile folder: ${SampleData.provider.profileDir}`].join(Resources.titleSeparator));
@@ -475,15 +477,17 @@ describe("ProvidersViewComponent", () => {
     await withPlan(74);
     const levelsOf = (selector: string): string[] => [...row("Work").querySelectorAll(selector)]
       .map(t => t.classList.contains("nol-teamrun-meter-critical") ? "critical" : t.classList.contains("nol-teamrun-meter-warning") ? "warning" : "normal");
-    const shown: string[][][] = [];
-    for (const { percent, hour } of [new MeterLevelCase(74, 10), new MeterLevelCase(75, 11), new MeterLevelCase(89, 12), new MeterLevelCase(90, 13), new MeterLevelCase(74, 14)]) {
+    const shown: MeterLevels[] = [];
+    const levels = [new MeterLevelCase(74, 10), new MeterLevelCase(75, 11), new MeterLevelCase(89, 12), new MeterLevelCase(90, 13), new MeterLevelCase(74, 14)];
+    for (const { percent, hour } of levels) {
       context.emit(EventName.PlanUsageUpdated, plan(percent, `2026-10-22T${hour}:00:00.000Z`).toJson());
       await settle();
-      shown.push([levelsOf(".nol-teamrun-meter"), levelsOf(".nol-teamrun-meter-text")]);
+      shown.push(new MeterLevels(levelsOf(".nol-teamrun-meter"), levelsOf(".nol-teamrun-meter-text")));
     }
 
-    expect(shown).toEqual([[["normal", "normal"], ["normal", "normal"]], [["warning", "normal"], ["warning", "normal"]], [["warning", "normal"], ["warning", "normal"]],
-      [["critical", "normal"], ["critical", "normal"]], [["normal", "normal"], ["normal", "normal"]]]);
+    expect(shown).toEqual([new MeterLevels(["normal", "normal"], ["normal", "normal"]), new MeterLevels(["warning", "normal"], ["warning", "normal"]),
+      new MeterLevels(["warning", "normal"], ["warning", "normal"]), new MeterLevels(["critical", "normal"], ["critical", "normal"]),
+      new MeterLevels(["normal", "normal"], ["normal", "normal"])]);
     expect(element().textContent).not.toContain(Resources.nearPlanLimitLabel);
   });
 
@@ -543,8 +547,8 @@ describe("ProvidersViewComponent", () => {
       .filter(t => t.querySelector(".nol-teamrun-item-name")?.textContent === "Home");
 
     expect(homes()).toHaveLength(2);
-    await startSignIn(nth(homes(), 0));
-    await startSignIn(nth(homes(), 1));
+    await startSignIn(Listed.at(homes(), 0));
+    await startSignIn(Listed.at(homes(), 1));
     await settle();
 
     expect(homes().map(t => t.querySelector(".nol-teamrun-account")?.textContent?.trim())).toEqual([Resources.signingInBrowserNote, Resources.signingInBrowserNote]);
@@ -1496,7 +1500,8 @@ describe("ProvidersViewComponent", () => {
     expect(row("Home").querySelector(".nol-teamrun-account, .nol-teamrun-row-menu")).toBeNull();
     expect(texts(".nol-teamrun-plan-cell, .nol-teamrun-limits-cell", row("Home"))).toEqual(["", ""]);
     expect(texts(".nol-teamrun-menu-cell button", row("Home"))).toEqual(["Keep", "Remove"]);
-    expect([row("Home").querySelector("nol-teamrun-provider-step"), !Object.isNull(row("Work").querySelector("nol-teamrun-provider-step"))]).toEqual([null, true]);
+    expect([row("Home").querySelector("nol-teamrun-provider-step"), !Object.isNull(row("Work").querySelector("nol-teamrun-provider-step"))])
+      .toEqual([null, true]);
     expect([button(".nol-teamrun-keep", row("Home")).getAttribute("aria-label"), button(".nol-teamrun-confirm-remove", row("Home")).getAttribute("aria-label")])
       .toEqual(["Keep Home", "Remove Home"]);
     expect(document.getElementById(button(".nol-teamrun-confirm-remove", row("Home")).getAttribute("aria-describedby") ?? "")?.textContent?.trim())
@@ -1736,7 +1741,7 @@ describe("ProvidersViewComponent", () => {
       let status = AuthStatus.LoggedOut;
       await withTerminalKinds(t => t.answer(MethodName.ProviderCheck, () => {
         providers = providers.map(u => u.id === "a6" ? u.withCheck(status, null, "1.0", SampleData.timestamp, status === AuthStatus.LoggedIn ? null : "Not logged in.") : u);
-        return providerOf("a6").toJson();
+        return Listed.withId(providers, "a6").toJson();
       }));
       await startSignIn(row("Desk"));
       await Wait.until(() => expect(terminals.launches).toHaveLength(1));
@@ -2412,7 +2417,7 @@ describe("ProvidersViewComponent", () => {
     expect(await offOf([".nol-teamrun-sign-out", ".nol-teamrun-edit", ".nol-teamrun-check", ".nol-teamrun-disable", ".nol-teamrun-remove"],
       row("Lounge"))).toEqual([true, true, true, true, true]);
 
-    signedOut.resolve(providerOf("a8").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson());
+    signedOut.resolve(Listed.withId(providers, "a8").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null).toJson());
     await settle();
 
     expect(statusOf("Lounge")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedOut]);
@@ -2439,7 +2444,7 @@ describe("ProvidersViewComponent", () => {
       await withSignOut(t => t.answer(MethodName.ProviderCheck, u => {
         const id = ProviderIdParams.fromJson(u).providerId;
         providers = providers.map(v => v.id === id ? v.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null) : v);
-        return providerOf(id).toJson();
+        return Listed.withId(providers, id).toJson();
       }));
 
       await choose(".nol-teamrun-sign-out", row("Wing"));
@@ -2477,7 +2482,7 @@ describe("ProvidersViewComponent", () => {
     providers.push(signedIn("a9", "copilot", "Wing"));
     const byCommand = new ProviderKind("copilot", "GitHub Copilot", true, false, null, copilot.profile, false, "copilot logout", true);
     await create(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), byCommand.toJson()])
-      .answer(MethodName.ProviderCheck, u => providerOf(ProviderIdParams.fromJson(u).providerId).toJson()));
+      .answer(MethodName.ProviderCheck, u => Listed.withId(providers, ProviderIdParams.fromJson(u).providerId).toJson()));
 
     await choose(".nol-teamrun-sign-out", row("Wing"));
 
@@ -2643,7 +2648,7 @@ describe("ProvidersViewComponent", () => {
     expect([store.signingIn().has("a8"), store.terminalSignIns().has("a9")]).toEqual([true, true]);
     expect([await offers(".nol-teamrun-sign-out", row("Lounge")), await offers(".nol-teamrun-sign-out", row("Wing"))]).toEqual([false, false]);
 
-    signedIn.resolve(providerOf("a8").toJson());
+    signedIn.resolve(Listed.withId(providers, "a8").toJson());
     await store.stopTerminalSignIn("a9");
     await Promise.all([signingIn, terminalSignIn]);
     await settle();
@@ -3291,7 +3296,8 @@ describe("ProvidersViewComponent", () => {
         await create();
       }),
       new UnderNameCase("why its kind isn't installed", "Space", "Installing Antigravity needs unzip, which this computer does not have.", false, [],
-        (): Promise<void> => createWithInstall(installation(ProviderKindInstallState.Unavailable, "Installing Antigravity needs unzip, which this computer does not have."))),
+        (): Promise<void> =>
+          createWithInstall(installation(ProviderKindInstallState.Unavailable, "Installing Antigravity needs unzip, which this computer does not have."))),
       new UnderNameCase("its sign-in", "Home", Resources.signingInBrowserNote, true, [], async (): Promise<void> => {
         await create(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), grok.toJson()]).answer(MethodName.ProviderSignIn, () => new DeferredResponse().promise));
         await startSignIn(row("Home"));
@@ -3368,10 +3374,10 @@ describe("ProvidersViewComponent", () => {
         await withPlan(80);
         const meters = [...row("Work").querySelectorAll<HTMLElement>(".nol-teamrun-meter")];
         const figures = [...row("Work").querySelectorAll<HTMLElement>(".nol-teamrun-meter-text")];
-        const five = nth(meters, 0);
-        const weekly = nth(meters, 1);
-        const fiveText = nth(figures, 0);
-        const weeklyText = nth(figures, 1);
+        const five = Listed.at(meters, 0);
+        const weekly = Listed.at(meters, 1);
+        const fiveText = Listed.at(figures, 0);
+        const weeklyText = Listed.at(figures, 1);
         const bar = (meter: HTMLElement): HTMLElement => part(meter, ".nol-teamrun-meter-bar");
         const progress = lookOf("border-top: 1px solid currentColor; color: var(--nol-status-ok)", "borderTopColor");
         const amber = lookOf("color: var(--nol-avatar-amber-text)", "color");
@@ -3391,20 +3397,19 @@ describe("ProvidersViewComponent", () => {
         expect(style(bar(weekly)).borderTopColor).toBe(progress);
         const plain = style(part(row("Work"), ".nol-teamrun-plan-cell")).color;
         expect(style(weeklyText).color).toBe(plain);
-        const coloursOf = async (percent: number, hour: number): Promise<string[]> => {
+        const coloursOf = async (percent: number, hour: number): Promise<BarColours> => {
           context.emit(EventName.PlanUsageUpdated, plan(percent, `2026-10-22T${hour}:00:00.000Z`).toJson());
           await settle();
-          const [shownBar, shownText] = [part(row("Work"), ".nol-teamrun-meter-bar"), part(row("Work"), ".nol-teamrun-meter-text")];
-          return [style(shownBar).borderTopColor, style(shownText).color];
+          return new BarColours(style(part(row("Work"), ".nol-teamrun-meter-bar")).borderTopColor, style(part(row("Work"), ".nol-teamrun-meter-text")).color);
         };
         const colours = [await coloursOf(74, 10), await coloursOf(75, 11), await coloursOf(89, 12), await coloursOf(90, 13)];
         if (forcedColors === "none") {
           const red = lookOf("color: var(--nol-error)", "color");
-          expect(colours).toEqual([[progress, plain], [amber, amber], [amber, amber], [red, red]]);
+          expect(colours).toEqual([new BarColours(progress, plain), new BarColours(amber, amber), new BarColours(amber, amber), new BarColours(red, red)]);
           expect(new Set([progress, amber, red]).size).toBe(3);
           expect(new Set([plain, amber, red]).size).toBe(3);
         } else {
-          expect(colours).toEqual(colours.map(() => [progress, plain]));
+          expect(colours).toEqual(colours.map(() => new BarColours(progress, plain)));
           expect(style(five).borderTopStyle).toBe("solid");
         }
       });
@@ -3695,7 +3700,9 @@ describe("ProvidersViewComponent", () => {
       return found;
     };
     const nameField = (): HTMLInputElement => part<HTMLInputElement>(".nol-teamrun-teammate-name");
-    const answeredBy = (): SelectComponent => fixture.debugElement.query(By.css("nol-teamrun-first-teammate nol-select.nol-teamrun-provider")).injector.get(SelectComponent);
+    const answeredBy = (): SelectComponent => fixture.debugElement
+      .query(By.css("nol-teamrun-first-teammate nol-select.nol-teamrun-provider"))
+      .injector.get(SelectComponent);
     const welcomed = async (configure: (context: FakeWindowPartContext) => void = () => undefined): Promise<void> => {
       await create(t => {
         t.answer(MethodName.FirstLaunchFinish, () => new FirstLaunch(SampleData.timestamp).toJson())
@@ -3776,7 +3783,8 @@ describe("ProvidersViewComponent", () => {
       expect([!Object.isNull(welcome()), step(), button(".nol-teamrun-continue").disabled]).toEqual([true, null, false]);
     });
 
-    it.each(ThemeCase.every)("in $look, titles the first teammate step and labels its fields in small, strong text in the text colour", async ({ mode, forcedColors }) => {
+    it.each(ThemeCase.every)("in $look, titles the first teammate step and labels its fields in small, strong text in the text colour",
+      async ({ mode, forcedColors }) => {
       AppearanceFixture.apply(FixtureTheme.theme, mode);
       await EmulatedMediaFixture.emulateAsync("forced-colors", forcedColors);
       onTestFinished(async () => {
@@ -3858,7 +3866,8 @@ describe("ProvidersViewComponent", () => {
       expect(getComputedStyle(part(".nol-teamrun-first-teammate-mention")).color).toBe(getComputedStyle(part(".nol-teamrun-first-teammate-defaults")).color);
     });
 
-    it.each([new LongNameCase("in a narrow tab", false), new LongNameCase("at 200% zoom", true)])("keeps a long name off its @mention, cut with an ellipsis, $where",
+    it.each([new LongNameCase("in a narrow tab", false), new LongNameCase("at 200% zoom", true)])(
+      "keeps a long name off its @mention, cut with an ellipsis, $where",
       async ({ zoomed }) => {
       await continued();
       part(".nol-teamrun-first-teammate").style.width = zoomed ? "" : "20rem";
@@ -3955,8 +3964,12 @@ describe("ProvidersViewComponent", () => {
       button(".nol-teamrun-start-chatting").click();
       await Wait.until(() => expect(texts("nol-teamrun-first-teammate .nol-teamrun-dialog-error")).toEqual([expect.stringContaining("Name taken")]));
 
-      expect([!Object.isNull(step()), context.count(MethodName.ConversationCreate), nameField().getAttribute("aria-describedby"), nameField().getAttribute("aria-invalid")])
-        .toEqual([true, 0, "nol-teamrun-first-teammate-message", null]);
+      expect([
+        !Object.isNull(step()),
+        context.count(MethodName.ConversationCreate),
+        nameField().getAttribute("aria-describedby"),
+        nameField().getAttribute("aria-invalid")
+      ]).toEqual([true, 0, "nol-teamrun-first-teammate-message", null]);
     });
 
     it("makes nothing from Not now and goes back to the form without the welcome", async () => {
