@@ -80,8 +80,7 @@ export class WakeLineComponent {
   protected readonly toggleLabel: Signal<string | null> = computed(() => {
     if (!this.isFromChat())
       return null;
-    const chat = this.chat();
-    return Object.isNull(chat) ? `${Resources.wakeMessageWord} ${Resources.senderChatGone}` : Resources.formatSenderToggleLabel(chat.title);
+    return Resources.formatSenderToggleLabel(this.chat()?.title ?? null);
   });
   protected readonly regionLabel: Signal<string> = computed(() => {
     const { end, task } = this.received();
@@ -99,7 +98,7 @@ export class WakeLineComponent {
     const message = this.message();
     return message.author === MessageAuthor.User ? message.details.filter(t => t.kind === DetailKind.Note).map(t => t.text) : [];
   });
-  protected readonly isOpen: Signal<boolean> = computed(() => this.controls().wakeChoice() ?? ChatDetails.otherChatsOpen());
+  protected readonly isOpen: Signal<boolean> = computed(() => this.controls().wakeChoice() ?? (this.isFromChat() && ChatDetails.otherChatsOpen()));
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
 

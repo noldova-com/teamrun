@@ -87,6 +87,24 @@ describe("WakeLineComponent", () => {
     expect([PartReads.one(part.root, ".wake-toggle").getAttribute("aria-label"), part.root.querySelector(".wake-line-sender")]).toEqual([null, null]);
   });
 
+  it.each([
+    { what: "background command", task: new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exit 0", "All passed") },
+    { what: "sub-agent", task: new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null, "Found three files.") }
+  ])("keeps a $what's end folded with Messages from other chats set to Open, since it comes from no other chat", async ({ task }) => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, task));
+    ChatDetails.register(part.context);
+    try {
+      part.context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+
+      part = await part.createdAgainAsync();
+
+      expect([PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded"), part.root.querySelector(".wake-replies")]).toEqual(["false", null]);
+    }
+    finally {
+      ChatDetails.release(part.context);
+    }
+  });
+
   it("names a lost command by its task and says it was stopped", async () => {
     part = await WakeLinePart.createAsync(new WakeReceived(null, [], ProtocolResources.wakeLostEnd, new WakeTask(ProtocolResources.wakeCommandTask, "npm test", null, null)));
     await part.toggleAsync();
@@ -241,8 +259,7 @@ describe("WakeLineComponent", () => {
     ChatDetails.register(part.context);
     try {
       await part.holdHistoryAsync();
-      const expanded = (): string | null => PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded");
-      const folded = expanded();
+      const folded = PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded");
       part.context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       await Wait.until(() => expect(part.texts(".wake-reply-text")).toEqual(["Done with the review."]));
       await part.toggleAsync();
@@ -251,7 +268,8 @@ describe("WakeLineComponent", () => {
 
       part = await part.createdAgainAsync();
 
-      expect([folded, expanded(), part.root.querySelector(".wake-replies")]).toEqual(["false", "false", null]);
+      expect([folded, PartReads.one(part.root, ".wake-toggle").getAttribute("aria-expanded"), part.root.querySelector(".wake-replies")])
+        .toEqual(["false", "false", null]);
     }
     finally {
       ChatDetails.release(part.context);

@@ -274,13 +274,15 @@
   min-height: var(--nol-pointer-target);
   padding: 0;
   border: 0;
+  border-radius: var(--nol-radius-hover);
   background: none;
   color: var(--nol-text-muted);
   font-size: var(--nol-icon);
   cursor: pointer;
 }
 
-.sender-toggle:hover {
+.sender-toggle:is(:hover, [data-nol-state="Hover"]) {
+  background-color: var(--nol-hover);
   color: var(--nol-text);
 }
 

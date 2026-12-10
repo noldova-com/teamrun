@@ -118,6 +118,7 @@ import { Required } from "../../../fixtures/required.fixture";
 import { RewindCase } from "../../../fixtures/rewind-case.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampledFrame } from "../../../fixtures/sampled-frame.fixture";
+import { SenderFold } from "../../../fixtures/sender-fold.fixture";
 import { ShownNotice } from "../../../fixtures/shown-notice.fixture";
 import { ReplyTexts } from "../../../fixtures/reply-texts.fixture";
 import { ShownText } from "../../../fixtures/shown-text.fixture";
@@ -2435,7 +2436,7 @@ describe("HistoryMessageComponent", () => {
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
     await show(sentFrom("c-gone"));
-    expect(header()).toEqual(["CR", "Code Reviewer", "from a deleted chat"]);
+    expect(header()).toEqual(["CR", "Code Reviewer", "from a deleted chat", Resources.collapsedIcon]);
     expect(element().querySelector(".sender-chat")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
   });
@@ -2444,20 +2445,34 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c1"));
     const toggle = one(".sender-toggle");
-    const shown = (): (string | boolean | Element | null)[] => [toggle.getAttribute("aria-expanded"), toggle.textContent?.trim() ?? null,
-      (element().textContent ?? String.empty).includes("What changed?"), element().querySelector(".nol-message-empty")];
-    const folded = shown();
+    const folded = SenderFold.of(toggle, element(), "What changed?");
 
     toggle.click();
     fixture.detectChanges();
     await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
-    const opened = shown();
+    const opened = SenderFold.of(toggle, element(), "What changed?");
     toggle.focus();
     await userEvent.keyboard("{Enter}");
     fixture.detectChanges();
 
-    expect([folded, opened, shown(), toggle.getAttribute("aria-label")]).toEqual([["false", Resources.collapsedIcon, false, null], ["true", Resources.expandedIcon, true, null],
-      ["false", Resources.collapsedIcon, false, null], "Message from First"]);
+    expect([folded, opened, SenderFold.of(toggle, element(), "What changed?"), toggle.getAttribute("aria-label")]).toEqual([
+      new SenderFold("false", Resources.collapsedIcon, false, false), new SenderFold("true", Resources.expandedIcon, true, false),
+      new SenderFold("false", Resources.collapsedIcon, false, false), "Message from First"]);
+  });
+
+  it("folds a message sent from a deleted chat as one from a chat still there, and opens it with Messages from other chats set to Open", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c-gone"));
+    const folded = SenderFold.of(one(".sender-toggle"), element(), "What changed?");
+    const label = one(".sender-toggle").getAttribute("aria-label");
+
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    fixture.detectChanges();
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+
+    expect([folded, label, SenderFold.of(one(".sender-toggle"), element(), "What changed?")])
+      .toEqual([new SenderFold("false", Resources.collapsedIcon, false, false), "Message from a deleted chat",
+        new SenderFold("true", Resources.expandedIcon, true, false)]);
   });
 
   it("shows a sent message open with Messages from other chats set to Open, follows the setting while its chat is open, and keeps a choice made by hand", async () => {
@@ -2465,18 +2480,17 @@ describe("HistoryMessageComponent", () => {
     context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     render(sentFrom("c1"));
     await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
-    const expanded = (): string | null => one(".sender-toggle").getAttribute("aria-expanded");
-    const open = expanded();
+    const open = one(".sender-toggle").getAttribute("aria-expanded");
 
     context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
     fixture.detectChanges();
-    const followed = expanded();
+    const followed = one(".sender-toggle").getAttribute("aria-expanded");
     one(".sender-toggle").click();
     context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     context.changeSetting(Resources.otherChatMessagesSetting, "Folded");
     fixture.detectChanges();
 
-    expect([open, followed, expanded()]).toEqual(["true", "false", "true"]);
+    expect([open, followed, one(".sender-toggle").getAttribute("aria-expanded")]).toEqual(["true", "false", "true"]);
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {
@@ -5176,18 +5190,23 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("puts a sent message's chevron one header gap after the sending chat's link, centred on its line, in the muted text colour", async () => {
+    it("puts a sent message's chevron one header gap after the chat's link, centred on its line, in the muted colour, with the hover fill", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const link = one(".sender-chat").getBoundingClientRect();
       const toggle = one(".sender-toggle");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = forcedColors === "active" ? "ButtonText" : "var(--nol-text-muted)";
+      probe.style.backgroundColor = "var(--nol-hover)";
+      const resting = getComputedStyle(toggle).backgroundColor;
 
       try {
         AppearanceFixture.expectPixels(toggle.getBoundingClientRect().left - link.right, AppearanceFixture.measureLook("space-3"));
         expect(Math.abs(middleOf(toggle.getBoundingClientRect()) - middleOf(link))).toBeLessThanOrEqual(1);
         expect([getComputedStyle(toggle).cursor, getComputedStyle(toggle).color]).toEqual(["pointer", getComputedStyle(probe).color]);
+        await userEvent.hover(toggle);
+        expect(getComputedStyle(toggle).backgroundColor).toBe(forcedColors === "active" ? resting : getComputedStyle(probe).backgroundColor);
+        AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(toggle).borderTopLeftRadius), AppearanceFixture.measureLook("radius-hover"));
       }
       finally {
         probe.remove();

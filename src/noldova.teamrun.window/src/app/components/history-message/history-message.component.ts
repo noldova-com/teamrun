@@ -443,8 +443,8 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly isSenderOpen: Signal<boolean> = computed(() => this.state().wakeChoice() ?? ChatDetails.otherChatsOpen());
   protected readonly senderToggleLabel: Signal<string | null> = computed(() => {
-    const chat = this.senderChat();
-    return Object.isNull(chat) ? null : Resources.formatSenderToggleLabel(chat.title);
+    const sender = this.message().sender;
+    return Object.isNull(sender) || sender.outside ? null : Resources.formatSenderToggleLabel(this.senderChat()?.title ?? null);
   });
   protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => this.isFolded() ? [new MessageSlot(Resources.foldedSlot)] : this.isPerson() ? this.ownBlocks() : this.replyBlocks());

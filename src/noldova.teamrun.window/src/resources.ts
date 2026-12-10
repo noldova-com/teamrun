@@ -2161,8 +2161,8 @@ export class Resources {
     return Object.isNull(text) ? `${name} replied without text.` : `${name} replied:`;
   }
 
-  public static formatSenderToggleLabel(title: string): string {
-    return `${Resources.wakeMessageWord} ${Resources.formatSenderChat(title)}`;
+  public static formatSenderToggleLabel(title: string | null): string {
+    return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.senderChatGone : Resources.formatSenderChat(title)}`;
   }
 
   public static formatSenderChat(title: string): string {
