@@ -29,6 +29,7 @@ import {
 
 import { Resources } from "../../resources";
 import type { ApprovalAnswer } from "./approval-answer";
+import { UnseenCharacters } from "./unseen-characters";
 
 export class ApprovalPermission {
   private static readonly SCOPES: Readonly<Record<ApprovalScope, PermissionScope | null>> = {
@@ -63,7 +64,7 @@ export class ApprovalPermission {
   private static permissionOf(approval: Approval, requester: PermissionRequester, options: readonly PermissionOption[],
     answer: ApprovalAnswer | null, chatTitle: string | null): PermissionRequest {
     const payload = PermissionPayload.fromJson(approval.payload);
-    const details = payload.details.map(t => Resources.formatPermissionDetail(t.label, t.value));
+    const details = payload.details.map(t => Resources.formatPermissionDetail(t.label, Object.isNull(t.value) ? null : UnseenCharacters.escape(t.value)));
     return new PermissionRequest(approval.id, requester, approval.summary, ApprovalPermission.RISKS[payload.risk], {
       ...Object.isNull(payload.served) ? {} : { kind: Resources.formatServedRequester(payload.module, payload.served.tool, requester.name, chatTitle) },
       ...details.length > 0 ? { details: details.join("\n") } : {},
