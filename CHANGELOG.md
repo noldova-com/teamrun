@@ -39,6 +39,8 @@ The pull request that then names the version here on `main` also adds the releas
 - **ACP terminals:** a command an ACP agent runs in TeamRun's terminal no longer copies all its kept output on every chunk it prints, so a noisy build no longer slows TeamRun; the output kept and its cut are as before (#58).
 - **Claude at shutdown:** a Claude chat that was still starting when TeamRun shut down could go on to start Claude Code, which then ran with nothing to stop it; such a chat now ends with the shutdown and starts nothing (#56).
 - **Pi:** a Pi kept running between a chat's turns no longer holds on to each earlier turn until it exits, so a long chat with Pi no longer grows TeamRun's memory turn by turn (#59).
+- **ACP agents:** a permission card an ACP agent cancels while it waits, such as at its own timeout, goes away, as a cancelled question or plan does (#53).
+  A terminal request with a field of the wrong kind is answered as invalid parameters, not as unsupported (#54), and a terminal whose folder is a link inside the chat's folder to a folder outside it is refused (#55).
 
 ## 0.0.19
 
