@@ -408,6 +408,31 @@ export class FxAdapterTests {
   }
 
   @TestMethod
+  public async takesAChangedModelEffortAndSpeedOnAKeptSessionByResumingItInANewProcessThatSetsAllThree(): Promise<void> {
+    await using host = new FxTestHost();
+    const adapter = host.createAdapter();
+    const opened = new RecordingTurnListener();
+    const changed = new RecordingTurnListener();
+
+    const first = await adapter.runTurn(host.request("methods", "ask", null, [], "anthropic/claude-sonnet-4.5", "low", "standard"), opened, new AbortController().signal);
+    const same = await adapter.runTurn(host.request("methods", "ask", first.nativeSessionId, [], "anthropic/claude-sonnet-4.5", "low", "standard"),
+      new RecordingTurnListener(), new AbortController().signal);
+    const kept = [host.programs.started.length, host.programs.ended.length];
+    const second = await adapter.runTurn(host.request("methods", "ask", first.nativeSessionId, [], "openai/gpt-5", "high", "fast"), changed, new AbortController().signal);
+    await host.programs.endedAt(1);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed, first.nativeSessionId, first.nativeSessionId]),
+      JSON.stringify([first.outcome, same.outcome, second.outcome, same.nativeSessionId, second.nativeSessionId]), second.error ?? "");
+    Assert.areEqual(JSON.stringify([[1, 0], 2, [host.programs.started[0]?.processId]]), JSON.stringify([kept, host.programs.started.length, host.programs.ended]));
+    Assert.areEqual("effort=low,mode=ask|model=openai/gpt-5,effort=high,fast=true,mode=ask", `${FxAdapterTests.setsOf(opened)}|${FxAdapterTests.setsOf(changed)}`);
+    const sessions = ["session/new", "session/load", "session/resume"];
+    Assert.areEqual("session/new|session/resume", [opened, changed].map(t => (JSON.parse(t.texts.find(u => u.startsWith("{\"methods\""))!) as
+      { readonly methods: readonly string[] }).methods.filter(u => sessions.includes(u)).join(",")).join("|"));
+    Assert.isTrue(changed.starts[0]?.resumedNativeSession ?? false);
+    Assert.areEqual("openai/gpt-5|high|fast", `${changed.lastObserved?.model}|${changed.lastObserved?.effort}|${changed.lastObserved?.speed}`);
+  }
+
+  @TestMethod
   public async takesNoSharedServerUntilASignedInCaptureShowsWhatFxKeeps(): Promise<void> {
     await using host = new FxTestHost();
     const adapter = host.createAdapter();

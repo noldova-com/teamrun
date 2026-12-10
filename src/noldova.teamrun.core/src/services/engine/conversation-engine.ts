@@ -48,6 +48,9 @@ import {
   type ChatPlace,
   type ChatPlaceParams,
   type ChatSessionResetParams,
+  type ChatMemberSettings,
+  ChatMemberSettingsParams,
+  type ConversationMember,
   ChatResponder,
   type Organization,
   OrganizationChat,
@@ -567,6 +570,41 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     return divider;
   }
 
+  public async setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ConversationMember> {
+    const by = Object.isNull(params.senderToken) ? null : this.requireTurn(params.senderToken);
+    if (!Object.isNull(by) && by.message.conversationId !== params.chatId)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberSettingsOutsideChat(params.chatId), [params.chatId]);
+    const sender = Object.isNull(by) ? null : await this.sendPlanner.senderOfAsync(by);
+    const teammate = await this.requireTeammateAsync(params.teammateId);
+    const settings = Object.isNull(params.settings) || (Object.isNull(params.settings.model) && Object.isNull(params.settings.effort)
+      && Object.isNull(params.settings.speed)) ? null : params.settings;
+    if (!Object.isNull(settings))
+      await this.refuseUnofferedAsync(teammate, settings);
+    const [member, line] = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const chat = await this.requireConversationAsync(params.chatId, transaction);
+      if (Object.isNull(await this.conversations.findMemberAsync(new ConversationMemberParams(chat.id, teammate.id), transaction)))
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.id, teammate.id), [chat.id, teammate.id]);
+      const updated = await this.conversations.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, settings), transaction);
+      const now = new Date().toISOString();
+      const payload = {
+        [ProtocolResources.sourceField]: ProtocolResources.memberSettingsSource,
+        [ProtocolResources.teammateIdField]: teammate.id,
+        [ProtocolResources.teammateNameField]: teammate.name,
+        [ProtocolResources.byTeammateIdField]: sender?.teammateId ?? null,
+        [ProtocolResources.byNameField]: sender?.name ?? null,
+        [ProtocolResources.settingsField]: settings?.toJson() ?? null
+      };
+      const text = Resources.formatMemberSettings(teammate.name, sender?.name ?? null, settings?.model ?? null, settings?.effort ?? null, settings?.speed ?? null,
+        Object.isNull(settings));
+      const message = new Message(Guid.createVersion7().toString(), chat.id, await this.messages.nextSequenceAsync(chat.id, transaction), MessageAuthor.TeamRun, null,
+        MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now);
+      await this.messages.insertAsync(message, transaction);
+      return [updated, message] as const;
+    });
+    this.events.publish(new Event(EventName.MessageCreated, line.toJson()));
+    return member;
+  }
+
   public async readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]> {
     await this.requireTeammateAsync(teammateId);
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
@@ -958,6 +996,29 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     if (Object.isNull(teammate))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatTeammateNotFound(id), [id]);
     return teammate;
+  }
+
+  private async refuseUnofferedAsync(teammate: Teammate, settings: ChatMemberSettings): Promise<void> {
+    const provider = await this.providers.findAsync(teammate.providerId);
+    if (Object.isNull(provider) || !this.registry.has(provider.kind))
+      return;
+    const list = await this.registry.get(provider.kind).listModels(provider).catch(() => null);
+    if (Object.isNull(list) || list.partial || list.models.length === 0)
+      return;
+    const chosen = settings.model ?? teammate.model;
+    const model = Object.isNull(chosen) ? list.models.find(t => t.isDefault) : list.models.find(t => t.id === chosen);
+    if (Object.isUndefined(model)) {
+      if (!Object.isNull(settings.model))
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModelNotOffered(provider.label, settings.model, list.models.map(t => t.id)),
+          [teammate.id, settings.model]);
+      return;
+    }
+    if (!Object.isNull(settings.effort) && !Object.isNull(model.effortLevels) && !model.effortLevels.includes(settings.effort))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatEffortNotOffered(model.displayName, settings.effort, model.effortLevels),
+        [teammate.id, settings.effort]);
+    if (!Object.isNull(settings.speed) && !model.speeds.some(t => t.id === settings.speed))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSpeedNotOffered(model.displayName, settings.speed, model.speeds.map(t => t.id)),
+        [teammate.id, settings.speed]);
   }
 
   private canReply(provider: Provider | null): boolean {

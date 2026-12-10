@@ -84,6 +84,7 @@ export { OrganizationPlaceTool } from "../services/organization-place-tool.js";
 export { OrganizationReadTool } from "../services/organization-read-tool.js";
 export { ReportTool } from "../services/report-tool.js";
 export { SessionResetTool } from "../services/session-reset-tool.js";
+export { ChatSettingsTool } from "../services/chat-settings-tool.js";
 export { SendTool } from "../services/send-tool.js";
 export { ServedCalls } from "../services/served-calls.js";
 export { SharedMcpOauth } from "../services/shared-mcp-oauth.js";

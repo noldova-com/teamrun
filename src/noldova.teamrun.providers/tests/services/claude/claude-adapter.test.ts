@@ -1132,6 +1132,35 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async opensANewQueryWithTheNewModelAndEffortForATurnThatResumesASessionWhileItsTurnStillRunsAndLeavesTheRunningTurnItsOwnQuery(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const running = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-busy", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Working")], "claude-opus-5")), gate,
+      new StampedStep(SdkMessages.success("s-busy", "Done")), new WaitForCloseStep()]);
+    host.factory.next = running;
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-busy", "none", null, []), SdkMessages.success("s-busy", "Changed")]));
+    const listener = new RecordingTurnListener();
+
+    try {
+      const held = adapter.runTurn(host.createRequest("Start", null, null, "sonnet", "low"), listener, new AbortController().signal);
+      await Wait.until(() => listener.texts.join("").includes("Working"), "The running turn did not reply.");
+      const changed = await adapter.runTurn(host.createRequest("Again", null, "s-busy", "opus", "high"), new RecordingTurnListener(), new AbortController().signal);
+      const during = running.closeCount;
+      gate.open();
+      const ended = await held;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "s-busy", TurnOutcome.Completed, "s-busy"]),
+        JSON.stringify([ended.outcome, ended.nativeSessionId, changed.outcome, changed.nativeSessionId]));
+      Assert.areEqual(JSON.stringify([[null, "sonnet", "low"], ["s-busy", "opus", "high"]]),
+        JSON.stringify(host.factory.optionsList.map(t => [t.resume ?? null, t.model, t.effort])));
+      Assert.areEqual(JSON.stringify([0, 1, 0]), JSON.stringify([during, running.inputs.length, running.interruptCount]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async startsANewSessionOnANewQueryForATurnThatResumesNothingAfterAResetWhetherTheOldSessionIsKeptOrStillStarting(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

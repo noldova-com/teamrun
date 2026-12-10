@@ -144,6 +144,26 @@ export class MuseAdapterTests {
   }
 
   @TestMethod
+  public async takesAChangedModelAndEffortOnAKeptSessionBySettingThemOnTheResumedSession(): Promise<void> {
+    await using host = new MuseTestHost();
+    const adapter = host.createAdapter();
+    const before = new RecordingTurnListener();
+    const after = new RecordingTurnListener();
+    const sets = (listener: RecordingTurnListener): string =>
+      JsonReader.parse(MuseAdapterTests.textOf(listener, "{\"methods\"")).readStringArray("sets").filter(t => !t.startsWith("mode=")).sort().join(",");
+
+    const first = await adapter.runTurn(host.request("methods", null, [], null, "muse-1", "high"), before, new AbortController().signal);
+    const second = await adapter.runTurn(host.request("methods", first.nativeSessionId, [], null, "muse-2", "low"), after, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${first.outcome} ${second.outcome}`, second.error ?? first.error ?? "");
+    Assert.areEqual("", sets(before));
+    Assert.areEqual("session/new session/resume", `${OpenedSession.of(before)} ${OpenedSession.of(after)}`);
+    Assert.areEqual("effort=low,model=muse-2", sets(after));
+    Assert.areEqual("grok-session grok-session", `${first.nativeSessionId} ${second.nativeSessionId}`);
+    Assert.areEqual("muse-2:low", `${second.observed.model}:${second.observed.effort}`);
+  }
+
+  @TestMethod
   public async takesAModelWhoseSessionDropsTheEffortOptionWithoutAnEffort(): Promise<void> {
     await using host = new MuseTestHost();
     const listener = new RecordingTurnListener();

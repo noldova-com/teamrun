@@ -1247,6 +1247,40 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async opensASecondPiOnTheSessionWithTheNewModelAndThinkingForATurnThatResumesItWhileItsTurnRunsAndLeavesTheRunningTurnItsOwn(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+    const turn = async (prompt: string, resume: string | null, model: string, effort: string)
+      : Promise<{ readonly listener: RecordingTurnListener; readonly finish: () => Promise<TurnResult> }> => {
+      const listener = new RecordingTurnListener();
+      const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+      listener.onSteerable = t => offers.push(t);
+      const running = adapter.runTurn(host.createRequest(prompt, provider, resume, model, effort), listener, new AbortController().signal);
+      await Wait.untilOrSettled(() => offers.length === 1, running);
+      return { listener, finish: async () => {
+        await offers[0]?.(new TurnSteer("Done", []));
+        return running;
+      } };
+    };
+
+    const running = await turn("Hi", null, "openai/gpt-10", "high");
+    const session = String(running.listener.starts[0]?.nativeSessionId);
+    const changed = await turn("Again", session, "openai/gpt-9", "low");
+    const first = await running.finish();
+    const second = await changed.finish();
+
+    const launches = host.records.map(t => t["argv"]).filter((t): t is string[] => Array.isArray(t));
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Completed, session, "openai/gpt-10", "high"], [TurnOutcome.Completed, session, "openai/gpt-9", "low"]]),
+      JSON.stringify([first, second].map(t => [t.outcome, t.nativeSessionId, t.observed.model, t.observed.effort])));
+    Assert.areEqual(JSON.stringify([null, session]), JSON.stringify(launches.map(t => t.includes("--session") ? t[t.indexOf("--session") + 1] : null)));
+    Assert.areEqual(JSON.stringify(["openai/gpt-10", "openai/gpt-9"]),
+      JSON.stringify(host.commands("set_model").map(t => `${String(t["provider"])}/${String(t["modelId"])}`)));
+    Assert.areEqual(JSON.stringify(["high", "low"]), JSON.stringify(host.commands("set_thinking_level").map(t => t["level"])));
+    Assert.areEqual(JSON.stringify([[false], [true]]), JSON.stringify([running, changed].map(t => t.listener.starts.map(u => u.resumedNativeSession))));
+  }
+
+  @TestMethod
   public async stopsTheRunningPiOnShutdown(): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: "hold" });
     const adapter = host.createAdapter();
