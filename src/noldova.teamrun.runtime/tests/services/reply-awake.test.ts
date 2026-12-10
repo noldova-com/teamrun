@@ -14,10 +14,19 @@ import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
 
 class AwakeRuns implements IReplyRuns {
   public activeRunCount: number = 1;
-  public readonly idle: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  public idle: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  public waits: number = 0;
+  private waited: PromiseWithResolvers<void> = Promise.withResolvers<void>();
 
   public waitForIdle(): Promise<void> {
+    this.waits++;
+    this.waited.resolve();
+    this.waited = Promise.withResolvers<void>();
     return this.idle.promise;
+  }
+
+  public whenItWaitsAgain(): Promise<void> {
+    return this.waited.promise;
   }
 }
 
@@ -92,6 +101,31 @@ export class ReplyAwakeTests {
     engine.idle.resolve();
     await ended;
 
+    Assert.areEqual(1, context.reasons.length);
+    Assert.areEqual(0, context.open.size);
+  }
+
+  @TestMethod
+  public async keepsTheAskAndWaitsAgainWhenWaitingForIdleFailsWhileAReplyStillRuns(): Promise<void> {
+    const settings = new DeclaredSettings();
+    const context = new AwakeRecorder();
+    const engine = new AwakeRuns();
+    using awake = new ReplyAwake(context, settings, engine);
+
+    awake.onEvent();
+    const failed = engine.idle;
+    engine.idle = Promise.withResolvers<void>();
+    const waitedAgain = engine.whenItWaitsAgain();
+    failed.reject(new Error("The wait was cut short."));
+    await waitedAgain;
+    const afterTheFailure = context.open.size;
+    const ended = context.whenAnAskEnds();
+    engine.activeRunCount = 0;
+    engine.idle.resolve();
+    await ended;
+
+    Assert.areEqual(2, engine.waits);
+    Assert.areEqual(1, afterTheFailure);
     Assert.areEqual(1, context.reasons.length);
     Assert.areEqual(0, context.open.size);
   }
