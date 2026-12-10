@@ -55,7 +55,10 @@ export class CanvasNote {
   }
 
   public static fromJson(value: unknown, path?: string): CanvasNote {
-    const reader = JsonReader.fromValue(value, path);
+    return CanvasNote.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): CanvasNote {
     const author = reader.readObject(CanvasResources.authorField);
     return new CanvasNote(
       reader.readNonBlankString(CanvasResources.idField),
@@ -66,7 +69,7 @@ export class CanvasNote {
       reader.readOneOf(CanvasResources.kindField, Object.values(CanvasNoteKind)),
       reader.readNonBlankString(CanvasResources.textField),
       reader.readNullableString(CanvasResources.hrefField),
-      PageAuthor.fromJson(author.toJson(), author.path),
+      PageAuthor.fromReader(author),
       reader.readNonBlankString(CanvasResources.atField));
   }
 

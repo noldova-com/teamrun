@@ -155,7 +155,7 @@ export class Resources {
   public static readonly teammatesMigrationId: string = "20260915120000_Teammates";
   public static readonly teammatesTable: string = "teammates";
   public static readonly chatTeammatesTable: string = "chatTeammates";
-  public static readonly legacyChatTeammatesTable: string = "conversationTeammates";
+  public static readonly legacyConversationTeammatesTable: string = "conversationTeammates";
   public static readonly selectTeammates: string = "SELECT json FROM teammates ORDER BY createdAt, rowid";
   public static readonly selectTeammateById: string = "SELECT json FROM teammates WHERE id = ?";
   public static readonly selectTeammateByName: string = "SELECT json FROM teammates WHERE name = ?";
@@ -233,6 +233,11 @@ export class Resources {
   public static readonly updateAcpAgent: string = "UPDATE acpAgents SET json = ?, updatedAt = ? WHERE kind = ?";
   public static readonly deleteAcpAgent: string = "DELETE FROM acpAgents WHERE kind = ?";
   public static readonly apiKeysMigrationId: string = "20261210090000_ApiKeys";
+  public static readonly replyPanelIndexesMigrationId: string = "20261210210000_ReplyPanelIndexes";
+  public static readonly createSubAgentRepliesIndex: string =
+    `CREATE INDEX IX_messages_chatId_sequence_subAgents ON messages (chatId, sequence) WHERE ${Resources.formatHasSubAgent(null)}`;
+  public static readonly createWrittenRepliesIndex: string =
+    `CREATE INDEX IX_messages_chatId_sequence_written ON messages (chatId, sequence) WHERE ${Resources.formatHasWrites(null)}`;
   public static readonly apiKeysTable: string = "apiKeys";
   public static readonly selectApiKeys: string = "SELECT id, json, reference FROM apiKeys ORDER BY createdAt, id";
   public static readonly insertApiKey: string = "INSERT INTO apiKeys (id, json, reference, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
@@ -429,7 +434,7 @@ export class Resources {
 
   public static readonly projectsTable: string = "projects";
   public static readonly chatsTable: string = "chats";
-  public static readonly legacyChatsTable: string = "conversations";
+  public static readonly legacyConversationsTable: string = "conversations";
   public static readonly messagesTable: string = "messages";
   public static readonly approvalsTable: string = "approvals";
   public static readonly selectAllPendingApprovals: string = `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Pending}' AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid`;
@@ -494,10 +499,10 @@ export class Resources {
   public static readonly renamedProviderFields: readonly RenamedJsonField[] = [
     new RenamedJsonField(Resources.providersTable, ChangeEntity.Provider, "$.provider", "$.kind"),
     new RenamedJsonField(Resources.teammatesTable, ChangeEntity.Teammate, "$.providerAccountId", "$.providerId"),
-    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.responder.providerAccountId", "$.responder.providerId"),
-    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.responder.requested.provider", "$.responder.requested.kind"),
-    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.forkedSession.provider", "$.forkedSession.kind"),
-    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.forkedSession.providerAccountId", "$.forkedSession.providerId"),
+    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.responder.providerAccountId", "$.responder.providerId"),
+    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.responder.requested.provider", "$.responder.requested.kind"),
+    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.forkedSession.provider", "$.forkedSession.kind"),
+    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.forkedSession.providerAccountId", "$.forkedSession.providerId"),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.provenance.providerAccountId", "$.provenance.providerId"),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.provenance.requested.provider", "$.provenance.requested.kind"),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.provenance.observed.provider", "$.provenance.observed.kind"),
@@ -870,7 +875,7 @@ export class Resources {
   public static readonly selectChatWrittenReplies: string =
     "SELECT m.chatId, m.json, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
     + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId "
-    + "WHERE m.chatId = ? AND (instr(m.json, '\"changes\"') > 0 OR instr(m.json, '\"file_path\"') > 0 OR instr(m.json, '\"notebook_path\"') > 0) "
+    + `WHERE m.chatId = ? AND ${Resources.formatHasWrites("m")} `
     + "ORDER BY m.sequence";
   public static readonly selectChatWrittenReply: string =
     "SELECT m.chatId, m.json, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
@@ -1168,7 +1173,8 @@ export class Resources {
     + `OR (json_extract(d.value, '$.kind') = '${DetailKind.Note}' AND json_extract(d.value, '$.payload.changesNote') = 1 `
     + `AND coalesce(json_extract(d.value, '$.payload.${ProtocolResources.repeatedNoteField}'), 0) <> 1))`;
   private static readonly subAgentsReplyPredicate: string =
-    `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
+    `${Resources.formatHasSubAgent("m")} AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d `
+    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
   private static readonly planReplyPredicate: string = `(CASE WHEN ${Resources.formatHasPlan("m")}`
@@ -1665,6 +1671,16 @@ export class Resources {
   public static formatFinishedReply(row: string | null): string {
     const prefix = Object.isNull(row) ? "" : `${row}.`;
     return `${prefix}status = '${MessageStatus.Completed}' AND json_valid(${prefix}json) AND json_extract(${prefix}json, '$.author') = '${MessageAuthor.Provider}'`;
+  }
+
+  public static formatHasSubAgent(row: string | null): string {
+    const prefix = Object.isNull(row) ? "" : `${row}.`;
+    return `instr(${prefix}json, '"kind":"${DetailKind.SubAgent}"') > 0`;
+  }
+
+  public static formatHasWrites(row: string | null): string {
+    const prefix = Object.isNull(row) ? "" : `${row}.`;
+    return `(instr(${prefix}json, '"changes"') > 0 OR instr(${prefix}json, '"file_path"') > 0 OR instr(${prefix}json, '"notebook_path"') > 0)`;
   }
 
   public static formatMessageText(row: string): string {
@@ -2664,12 +2680,14 @@ export class Resources {
     return `${provider} doesn't offer the model ${model}; it offers ${offered.join(", ")}.`;
   }
 
-  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[]): string {
-    return offered.length === 0 ? `${model} takes no effort, so not ${effort}.` : `${model} doesn't offer the effort ${effort}; it offers ${offered.join(", ")}.`;
+  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[], own: boolean = false): string {
+    const named = own ? `the teammate's own effort ${effort}` : `the effort ${effort}`;
+    return offered.length === 0 ? `${model} takes no effort, so not ${own ? named : effort}.` : `${model} doesn't offer ${named}; it offers ${offered.join(", ")}.`;
   }
 
-  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[]): string {
-    return offered.length === 0 ? `${model} has no speeds, so not ${speed}.` : `${model} doesn't offer the speed ${speed}; it offers ${offered.join(", ")}.`;
+  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[], own: boolean = false): string {
+    const named = own ? `the teammate's own speed ${speed}` : `the speed ${speed}`;
+    return offered.length === 0 ? `${model} has no speeds, so not ${own ? named : speed}.` : `${model} doesn't offer ${named}; it offers ${offered.join(", ")}.`;
   }
 
   public static formatSessionResetOutsideChat(chatId: string): string {

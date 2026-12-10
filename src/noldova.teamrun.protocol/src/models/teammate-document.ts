@@ -28,7 +28,10 @@ export class TeammateDocument {
   }
 
   public static fromJson(value: unknown, path?: string): TeammateDocument {
-    const reader = JsonReader.fromValue(value, path);
+    return TeammateDocument.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): TeammateDocument {
     return new TeammateDocument(reader.readNonBlankString(Resources.pathField), reader.readNonBlankString(Resources.chatIdField),
       reader.readNonBlankString(Resources.changedAtField));
   }

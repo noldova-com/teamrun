@@ -36,9 +36,9 @@ export class SharedMcpServerListing {
   public static fromJson(value: unknown, path?: string): SharedMcpServerListing {
     const reader = JsonReader.fromValue(value, path);
     const server = reader.readObject(Resources.serverField);
-    return new SharedMcpServerListing(SharedMcpServer.fromJson(server.toJson(), server.path),
-      reader.readObjectArray(Resources.unavailableField).map(t => SharedMcpUnavailability.fromJson(t.toJson(), t.path)),
-      reader.hasField(Resources.variablesField) ? reader.readObjectArray(Resources.variablesField).map(t => SharedMcpVariable.fromJson(t.toJson(), t.path)) : [],
+    return new SharedMcpServerListing(SharedMcpServer.fromReader(server),
+      reader.readObjectArray(Resources.unavailableField).map(t => SharedMcpUnavailability.fromReader(t)),
+      reader.hasField(Resources.variablesField) ? reader.readObjectArray(Resources.variablesField).map(t => SharedMcpVariable.fromReader(t)) : [],
       reader.hasField(Resources.signingInField) && reader.readBoolean(Resources.signingInField));
   }
 

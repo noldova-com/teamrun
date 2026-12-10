@@ -30,7 +30,10 @@ export class ProviderSpeed {
   }
 
   public static fromJson(value: unknown, path?: string): ProviderSpeed {
-    const reader = JsonReader.fromValue(value, path);
+    return ProviderSpeed.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ProviderSpeed {
     return new ProviderSpeed(reader.readNonBlankString(Resources.idField), reader.readNullableString(Resources.nameField),
       reader.readNullableString(Resources.descriptionField));
   }

@@ -25,7 +25,10 @@ export class OrganizationChat {
   }
 
   public static fromJson(value: unknown, path?: string): OrganizationChat {
-    const reader = JsonReader.fromValue(value, path);
+    return OrganizationChat.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): OrganizationChat {
     return new OrganizationChat(reader.readNonBlankString(Resources.organizationIdField), reader.readNonBlankString(Resources.teammateIdField));
   }
 

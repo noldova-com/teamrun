@@ -42,7 +42,10 @@ export class MessageAttachment {
   }
 
   public static fromJson(value: unknown, path?: string): MessageAttachment {
-    const reader = JsonReader.fromValue(value, path);
+    return MessageAttachment.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): MessageAttachment {
     return new MessageAttachment(reader.readNonBlankString(Resources.nameField), reader.readNonBlankString(Resources.mediaTypeField),
       reader.readInteger(Resources.sizeField), reader.readNonBlankString(Resources.pathField),
       reader.hasField(Resources.widthField) ? reader.readNullableInteger(Resources.widthField) : null,

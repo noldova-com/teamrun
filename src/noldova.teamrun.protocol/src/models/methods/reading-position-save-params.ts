@@ -33,9 +33,9 @@ export class ReadingPositionSaveParams {
   public static fromJson(value: unknown, path?: string): ReadingPositionSaveParams {
     const reader = JsonReader.fromValue(value, path);
     return new ReadingPositionSaveParams(
-      reader.readObjectArray(Resources.positionsField).map(t => ChatPosition.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.positionsField).map(t => ChatPosition.fromReader(t)),
       reader.readStringArray(Resources.clearedField),
-      reader.readObjectArray(Resources.droppedField).map(t => ChatPosition.fromJson(t.toJson(), t.path)));
+      reader.readObjectArray(Resources.droppedField).map(t => ChatPosition.fromReader(t)));
   }
 
   public toJson(): JsonObject {

@@ -67,6 +67,7 @@ import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeTurn } from "./claude-turn.js";
 import { ClaudePrompt } from "./claude-prompt.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
+import { ClaudeUserEnvironment } from "./claude-user-environment.js";
 
 export class ClaudeAdapter implements IProviderAdapter {
   private static readonly launch: SharedMcpLaunch = new SharedMcpLaunch();
@@ -434,10 +435,11 @@ export class ClaudeAdapter implements IProviderAdapter {
     return { family, version: Object.isUndefined(minor) ? major : `${major}.${minor}` };
   }
 
-  private static serverEnvironmentOf(request: TurnRequest, grant: ClaudeKeyGrant | null): Readonly<Record<string, string>> {
+  private static serverEnvironmentOf(request: TurnRequest, person: Readonly<Record<string, string | undefined>>,
+    grant: ClaudeKeyGrant | null): Readonly<Record<string, string>> {
     const provider = request.provider;
     return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? {} : ClaudeEnvironment.serverOf(provider.serverAddress, request.requested.model,
-      request.requested.contextWindow, !Object.isNull(grant));
+      request.requested.contextWindow, person, !Object.isNull(grant));
   }
 
   private async checkServerAsync(provider: Provider, address: string): Promise<SignInCheck> {
@@ -460,6 +462,11 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   private async serverKeyAsync(provider: Provider | null): Promise<string | null> {
     return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? null : await this.keys.readAsync(provider, ApiKeyVendor.ModelServer);
+  }
+
+  private static async userEnvironmentOfAsync(request: TurnRequest): Promise<Readonly<Record<string, string>>> {
+    const provider = request.provider;
+    return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? {} : await ClaudeUserEnvironment.readAsync(provider.profileDir);
   }
 
   private static keyVendorOf(provider: Provider | null): ApiKeyVendor {
@@ -689,9 +696,11 @@ export class ClaudeAdapter implements IProviderAdapter {
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
       if (shutdowns !== this.shutdowns)
         throw this.stoppedForShutdown();
+      const person = { ...base, ...await ClaudeAdapter.userEnvironmentOfAsync(request) };
       grant = await this.keys.issueAsync(request.provider, ClaudeAdapter.keyVendorOf(request.provider));
-      Object.assign(environment, ClaudeAdapter.serverEnvironmentOf(request, grant));
-      query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted, memory, grant),
+      const server = ClaudeAdapter.serverEnvironmentOf(request, person, grant);
+      Object.assign(environment, server);
+      query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted, memory, grant, server),
         this.originOf(request.provider));
     }
     catch (error) {
@@ -927,7 +936,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     environment: Record<string, string | undefined>,
     trusted: boolean,
     memory: string | null,
-    grant: ClaudeKeyGrant | null): Options {
+    grant: ClaudeKeyGrant | null,
+    server: Readonly<Record<string, string>>): Options {
     const mode = ClaudeModes.of(request.requested.mode);
     const ownServers = ClaudeAdapter.startsOwnServers(request);
     const options: Options = {
@@ -976,7 +986,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null
       : Math.min(chosen, Resources.claudeAutoCompactWindowMaximum);
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
-      ...ClaudeAdapter.serverEnvironmentOf(request, grant) };
+      ...server };
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
       ...Object.keys(settingsEnvironment).length === 0 ? {} : { env: settingsEnvironment },
       ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...this.keySettingsOf(grant) };

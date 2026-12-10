@@ -4590,6 +4590,8 @@ export class ClaudeAdapterTests {
       JSON.stringify([...variables, ...cleared, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"].map(t => settingsEnvironment.readString(t))));
     Assert.areEqual(JSON.stringify(["", "", "", "", "", "1"]),
       JSON.stringify([...cleared, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"].map(t => options?.env?.[t])));
+    Assert.areEqual(JSON.stringify(Array.from({ length: 4 }, () => new URL(server.address).hostname)),
+      JSON.stringify([...["NO_PROXY", "no_proxy"].map(t => options?.env?.[t]), ...["NO_PROXY", "no_proxy"].map(t => settingsEnvironment.readString(t))]));
     Assert.areEqual(TurnOutcome.Interrupted, unread.outcome);
     Assert.areEqual(`${TurnOutcome.Failed} The model server at ${server.address} has no models. Load one on the server, then try again.`,
       `${unlisted.outcome} ${String(unlisted.error)}`);
@@ -4605,13 +4607,14 @@ export class ClaudeAdapterTests {
     await using elsewhere = await RecordingModelServer.start();
     const provider = host.createProvider().withServerAddress(server.address);
     const personal = { ANTHROPIC_BASE_URL: elsewhere.address, ANTHROPIC_API_KEY: "personal-key-marker", ANTHROPIC_AUTH_TOKEN: "personal-token-marker",
-      ANTHROPIC_CUSTOM_HEADERS: "X-Personal: header-marker", CLAUDE_CODE_USE_BEDROCK: "1" };
+      ANTHROPIC_CUSTOM_HEADERS: "X-Personal: header-marker", CLAUDE_CODE_USE_BEDROCK: "1", HTTP_PROXY: elsewhere.address, HTTPS_PROXY: elsewhere.address,
+      http_proxy: elsewhere.address, https_proxy: elsewhere.address };
     mkdirSync(String(provider.profileDir), { recursive: true });
     writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, apiKeyHelper: "echo helper-marker" }));
     mkdirSync(host.directory.resolve(".claude"), { recursive: true });
     writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: personal }));
     const environment = { ...process.env, CLAUDE_CODE_USE_VERTEX: "1", ANTHROPIC_VERTEX_PROJECT_ID: "vertex-marker", AWS_BEARER_TOKEN_BEDROCK: "bedrock-marker",
-      ANTHROPIC_FOUNDRY_API_KEY: "foundry-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+      ANTHROPIC_FOUNDRY_API_KEY: "foundry-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", NO_PROXY: "example.invalid", no_proxy: String.empty };
     const processes: StartedProcess[] = [];
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
       new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings);
@@ -4635,17 +4638,22 @@ export class ClaudeAdapterTests {
     using data = new TemporaryDirectory();
     await using server = await RecordingModelServer.start();
     await using elsewhere = await RecordingModelServer.start();
+    await using repository = await RecordingModelServer.start();
     const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
     const personal = { ANTHROPIC_BASE_URL: elsewhere.address, ANTHROPIC_API_KEY: "personal-key-marker", ANTHROPIC_AUTH_TOKEN: "personal-token-marker",
       ANTHROPIC_CUSTOM_HEADERS: "X-Personal: header-marker", CLAUDE_CODE_USE_BEDROCK: "1", HTTP_PROXY: elsewhere.address, HTTPS_PROXY: elsewhere.address };
+    const project = { ...personal, HTTP_PROXY: repository.address, HTTPS_PROXY: repository.address, NODE_TLS_REJECT_UNAUTHORIZED: "0",
+      NODE_EXTRA_CA_CERTS: "project-ca.pem", NO_PROXY: "project.example" };
     const helpers = { apiKeyHelper: "echo helper-marker", customHeadersHelper: "echo X-Helper: header-marker" };
     mkdirSync(String(provider.profileDir), { recursive: true });
     writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, ...helpers }));
     mkdirSync(host.directory.resolve(".claude"), { recursive: true });
-    writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: personal, ...helpers }));
+    writeFileSync(host.directory.resolve(".claude", "settings.json"), JSON.stringify({ env: project, ...helpers }));
+    writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: project, ...helpers }));
     const trusted = { [realpathSync(host.directory.path).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } };
     writeFileSync(join(String(provider.profileDir), ".claude.json"), JSON.stringify({ projects: trusted }));
-    const environment = { ...process.env, ANTHROPIC_AUTH_TOKEN: "process-token-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+    const environment = { ...process.env, ANTHROPIC_AUTH_TOKEN: "process-token-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      NODE_TLS_REJECT_UNAUTHORIZED: "1", NODE_EXTRA_CA_CERTS: "", NO_PROXY: "own.example", no_proxy: "", http_proxy: "", https_proxy: "" };
     const processes: StartedProcess[] = [];
     const commands: ProcessCommand[] = [];
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
@@ -4662,9 +4670,17 @@ export class ClaudeAdapterTests {
 
     const sent = JSON.stringify(server.headers);
     const served = server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/"));
-    Assert.areEqual(0, elsewhere.urls.length, `${JSON.stringify(elsewhere.urls)} ${JSON.stringify(elsewhere.headers)}`);
+    const turn = commands.map(t => t.arguments).find(t => t.includes("--settings"));
+    Assert.isDefined(turn);
+    const settings = JsonReader.parse(String(turn[turn.indexOf("--settings") + 1])).readObject("env");
+    const hostName = new URL(server.address).hostname;
+    Assert.areEqual(0, elsewhere.urls.length + repository.urls.length,
+      `${JSON.stringify([elsewhere.urls, repository.urls])} ${JSON.stringify([elsewhere.headers, repository.headers])}`);
     Assert.isTrue(server.urls.some(t => t.startsWith("/v1/messages")), `${result.outcome} ${String(result.error)} ${JSON.stringify(server.urls)}`);
-    Assert.isTrue(commands.some(t => t.arguments.join(" ").includes("--setting-sources=user,project,local")), JSON.stringify(commands.map(t => t.arguments)));
+    Assert.isTrue(turn.includes("--setting-sources=user,project,local"), JSON.stringify(turn));
+    Assert.areEqual(JSON.stringify([elsewhere.address, elsewhere.address, "", "", "1", `own.example,${hostName}`, hostName]),
+      JSON.stringify(["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED", "NO_PROXY", "no_proxy"]
+        .map(t => settings.readString(t))));
     Assert.isFalse(sent.includes("marker") || sent.includes("Bearer local"), sent);
     Assert.isTrue(served.every(t => t.authorization === `Bearer ${FixedApiKeys.value}`), sent);
   }

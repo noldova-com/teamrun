@@ -83,21 +83,27 @@ export class MemberSettingsTests {
   }
 
   @TestMethod
-  public async checksAModelOnlyChoiceWithTheTeammatesOwnEffortAndSpeedAndRefusesAModelThatDoesNotOfferThem(): Promise<void> {
+  public async checksAModelOnlyChoiceWithTheTeammatesOwnEffortAndSpeedAndRefusesAModelThatDoesNotOfferThemSayingTheyAreItsOwn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-large": ["fast"] };
     const chat = await host.createChatAsync();
     const provider = await host.providerOfAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", "Alice's role", provider.id, Harness.Provider, "fake-large", "medium", "fast"));
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, "fake-small", "high"));
-    await MemberSettingsTests.askAsync(host, chat.id, "@Alice @Bob write the release notes", alice, bob);
+    const carol = await host.teammates.createAsync(new TeammateCreateParams("Carol", "Carol's role", provider.id, Harness.Provider, "fake-small", "max"));
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice @Bob @Carol write the release notes", alice, bob, carol);
 
     const refused = await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-small", null)));
+    const ownEffort = await MemberSettingsTests.dispatchAsync(host, new ChatMemberSettingsParams(chat.id, carol.id, new ChatMemberSettings("fake-large", null)));
     const kept = await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", null)));
     await MemberSettingsTests.askAsync(host, chat.id, "@Bob shorten them", bob);
 
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
-    Assert.areEqual(Resources.formatSpeedNotOffered("fake-small", "fast", []), refused.info?.message);
+    Assert.areEqual(Resources.formatSpeedNotOffered("fake-small", "fast", [], true), refused.info?.message);
+    Assert.areEqual("fake-small has no speeds, so not the teammate's own speed fast.", refused.info?.message);
+    Assert.areEqual("fake-large doesn't offer the teammate's own effort max; it offers medium, high.", ownEffort.info?.message);
+    Assert.areEqual("fake-small takes no effort, so not the teammate's own effort max.", Resources.formatEffortNotOffered("fake-small", "max", [], true));
+    Assert.areEqual("fake-large doesn't offer the teammate's own speed slow; it offers fast.", Resources.formatSpeedNotOffered("fake-large", "slow", ["fast"], true));
     const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
     Assert.isNotNull(member);
     Assert.isNull(member.settings);

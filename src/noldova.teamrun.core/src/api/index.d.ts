@@ -1380,7 +1380,7 @@ export interface IChatsService {
 
   /**
    * Finds a conversation by id.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param transaction The transaction to read in, or none.
    * @returns The conversation, or `null` when it does not exist.
    */
@@ -1409,7 +1409,7 @@ export interface IChatsService {
 
   /**
    * Places a chat under a unit or teammate, or takes it back to Chats, and records the change.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @param place The place, or `null` for none.
    * @param transaction The transaction to work in.
    * @returns The chat.
@@ -1436,7 +1436,7 @@ export interface IChatsService {
 
   /**
    * Gives a chat a title TeamRun made, keeping its update time and its place in the list, unless a person chose one.
-   * @param conversationId The chat.
+   * @param chatId The chat.
    * @param title The new title.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The chat with its new title, or `null` when the chat is gone or a person chose its title.
@@ -1557,7 +1557,7 @@ export interface IChatsService {
 
   /**
    * Removes a conversation's messages from a sequence on, with their approvals and every handover summary that covers one of them.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The messages removed, in sequence order.
@@ -1583,7 +1583,7 @@ export interface IChatsService {
 
   /**
    * Marks or clears the conversation's need for a fresh provider session (set by a rewind, cleared by the next send).
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param sessionReset The mark.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation as stored.
@@ -1592,7 +1592,7 @@ export interface IChatsService {
 
   /**
    * Records the forked session a rewind made (clearing the reset mark), or forgets it.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param forkedSession The forked session, or `null`.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation as stored.
@@ -1639,7 +1639,7 @@ export interface IMessagesService {
   /**
    * Lists a conversation's messages in sequence order, optionally after a sequence, without their details,
    * which SQLite leaves out before the JSON is read.
-   * @param conversationId The conversation's id.
+   * @param chatId The conversation's id.
    * @param afterSequence The sequence to start after, or `null` for all.
    * @param transaction The transaction to read in, or none.
    * @returns The messages, each with no details.
@@ -1656,7 +1656,7 @@ export interface IMessagesService {
 
   /**
    * Lists a conversation's messages before a sequence that ended after a time or haven't ended, at most a context page of the latest, in sequence order.
-   * @param conversationId The conversation's id.
+   * @param chatId The conversation's id.
    * @param beforeSequence The sequence the messages come before.
    * @param endedAfter The ISO time the messages ended after.
    * @param transaction The transaction to read in, or none.
@@ -1729,7 +1729,7 @@ export interface IMessagesService {
 
   /**
    * Finds the conversation's reply that is pending, running, or awaiting approval.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param transaction The transaction to read in, or none.
    * @returns The open reply, or `null` when there is none.
    */
@@ -1737,7 +1737,7 @@ export interface IMessagesService {
 
   /**
    * Finds the newest recorded native session for the requested kind and provider.
-   * @param conversationId The conversation to search.
+   * @param chatId The conversation to search.
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.
    * @param transaction The transaction to read in, or none.
@@ -1759,7 +1759,7 @@ export interface IMessagesService {
 
   /**
    * Finds an attachment that one of a conversation's messages holds.
-   * @param conversationId The conversation to search.
+   * @param chatId The conversation to search.
    * @param path The attachment's saved path.
    * @param transaction The transaction to read in, or none.
    * @returns The attachment's metadata, or null when no message of the conversation holds that path.
@@ -1823,7 +1823,7 @@ export interface IMessagesService {
 
   /**
    * Returns the sequence the conversation's next message takes: `0` for the first.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param transaction The transaction to read in, or none.
    * @returns The next sequence.
    */
@@ -1866,7 +1866,7 @@ export interface IMessagesService {
 export interface IBackgroundTasksService {
   /**
    * Records a running task for a reply and publishes it; a task the reply already reported stays as it is.
-   * @param conversationId The `Chat` id.
+   * @param chatId The `Chat` id.
    * @param messageId The id of the reply that started the task.
    * @param kind The kind's id.
    * @param start The task's provider id, command line, and how to stop it.
@@ -1948,7 +1948,7 @@ export interface IBackgroundTasksService {
 
   /**
    * Forgets every task of deleted conversations, leaving them to their providers.
-   * @param conversationIds The deleted conversations.
+   * @param chatIds The deleted conversations.
    */
   forget(chatIds: readonly string[]): void;
 
@@ -1956,7 +1956,7 @@ export interface IBackgroundTasksService {
    * Stops, through its provider, each running task a teammate's replies started, in one conversation or in every one, without waiting; each
    * shows `Stopped` once its provider reports the end, and a stop the provider refuses leaves its task running and is logged.
    * @param teammateId The teammate, removed from the conversation or deleted.
-   * @param conversationId The conversation it left; `null` for every conversation, when the teammate is deleted.
+   * @param chatId The conversation it left; `null` for every conversation, when the teammate is deleted.
    */
   stopTeammate(teammateId: string, chatId: string | null): void;
 }
@@ -1996,7 +1996,7 @@ export interface IWindowsService {
 
   /**
    * Tells whether any open window shows the chat in its middle area.
-   * @param conversationId The chat.
+   * @param chatId The chat.
    * @returns True when a window last reported it as its shown chat.
    */
   isShown(chatId: string): boolean;
@@ -2015,9 +2015,9 @@ export interface IWindowsService {
    * the request fails rather than asking another window, which could open the panel twice. A window that closes while asked
    * passes the request to the next.
    * @param panel The panel.
-   * @param conversationId The chat to open or close, for `PanelName.Chat` only; null for every other panel.
+   * @param chatId The chat to open or close, for `PanelName.Chat` only; null for every other panel.
    * @param open Whether to open the panel; false closes it.
-   * @param callerConversationId The chat of the teammate that asked, or null.
+   * @param callerChatId The chat of the teammate that asked, or null.
    * @param signal Withdraws the request.
    * @returns The id of the window that acted.
    * @throws ServiceException with `ErrorCode.NotFound` for an unknown chat; with `ErrorCode.Conflict` and `Resources.panelRefused`
@@ -2586,21 +2586,21 @@ export interface IChatEngine {
   /**
    * Drops the modes, the noted shared MCP server failures and the stopped commands kept for deleted chats, and removes their scratch
    * folders; a scratch folder the system refuses to remove is logged and kept for the next `sweepFoldersAsync`.
-   * @param conversationIds The deleted chats' ids.
+   * @param chatIds The deleted chats' ids.
    */
   forgetAsync(chatIds: readonly string[]): Promise<void>;
 
   /**
    * Drops the stopped commands kept to tell a teammate's next turn, in one chat or in every one.
    * @param teammateId The teammate, removed from the chat or deleted.
-   * @param conversationId The chat it left; `null` for every chat, when the teammate is deleted.
+   * @param chatId The chat it left; `null` for every chat, when the teammate is deleted.
    */
   forgetTeammate(teammateId: string, chatId: string | null): void;
 
   /**
    * Tells each provider whose plan mode the chat now plans first in the native sessions of the chat's replies it still runs, such as one whose
    * background task runs on, so a query the provider keeps open for them is back in its plan mode before a turn it starts on its own.
-   * @param conversationId The chat whose Plan first was turned on.
+   * @param chatId The chat whose Plan first was turned on.
    * @returns When every such provider has been told.
    */
   planFirstAsync(chatId: string): Promise<void>;
@@ -2643,7 +2643,7 @@ export interface IChatEngine {
    * Deletes the own folder of a conversation that is gone or now has a project, after the checkpoints module deletes that folder's
    * checkpoints. A folder whose checkpoints are held up by an interrupted restore, or that the system refuses to delete, is kept and
    * logged, for the next `sweepFoldersAsync`. Never rejects.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    */
   releaseFolderAsync(chatId: string): Promise<void>;
 
@@ -2711,7 +2711,7 @@ export interface IChatEngine {
   /**
    * Refuses a change to a conversation's folder while work the conversation started still runs in it: a background task, a TeamRun helper, or
    * a finished reply whose run stays open for its background work.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param change What the refusal says the chat can't do, such as `Resources.chatMoveChange`.
    * @throws ServiceException `Conflict`, naming what still runs.
    */
@@ -2827,7 +2827,7 @@ export interface ITurnToolSessions {
   /**
    * Opens a session.
    * @param scope What the session acts for: `<chat id>/<teammate id>`, or `<chat id>/default` for the default teammate.
-   * @param conversationId The chat whose turn the session serves.
+   * @param chatId The chat whose turn the session serves.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null for a chat outside projects.
    * @param agentName The name of the teammate the turn runs as, which a module may show while the agent acts.
@@ -3206,7 +3206,7 @@ export declare class Resources {
   /**
    * The chat members table's name before the chat names migration, which the earlier migrations still use.
    */
-  public static readonly legacyChatTeammatesTable: string;
+  public static readonly legacyConversationTeammatesTable: string;
   /**
    * Teammate storage literal.
    */
@@ -3384,6 +3384,12 @@ export declare class Resources {
   public static readonly deleteAcpAgent: string;
   /** The API keys migration's fixed id, and the table it creates: one key per row, keyed by id, with its `ApiKey` JSON and its secret's reference. */
   public static readonly apiKeysMigrationId: string;
+  /** The reply panel indexes migration's fixed id: `20261210210000_ReplyPanelIndexes`. */
+  public static readonly replyPanelIndexesMigrationId: string;
+  /** Indexes a chat's messages with a `SubAgent` detail by sequence, so the SubAgents page reads them without scanning the chat. */
+  public static readonly createSubAgentRepliesIndex: string;
+  /** Indexes a chat's messages that may have written a file by sequence, so `ChatWrittenFolders` reads them without scanning the chat. */
+  public static readonly createWrittenRepliesIndex: string;
   public static readonly apiKeysTable: string;
   public static readonly selectApiKeys: string;
   public static readonly insertApiKey: string;
@@ -4167,7 +4173,7 @@ export declare class Resources {
   /**
    * The chats table's name before the chat names migration, which the earlier migrations still use.
    */
-  public static readonly legacyChatsTable: string;
+  public static readonly legacyConversationsTable: string;
   /**
    * Name of the messages table.
    */
@@ -5192,7 +5198,7 @@ export declare class Resources {
 
   /**
    * The error for an outside message into a chat that names no teammate and has no teammate that answers it.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    */
   public static formatOutsideNoTeammate(chatId: string): string;
   public static formatOutsideCapEndsTasks(chatId: string): string;
@@ -6003,11 +6009,11 @@ export declare class Resources {
   /** Formats the refusal of a model the teammate's provider doesn't offer, naming the ones it does. */
   public static formatModelNotOffered(provider: string, model: string, offered: readonly string[]): string;
 
-  /** Formats the refusal of an effort the model doesn't offer, naming the ones it does. */
-  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[]): string;
+  /** Formats the refusal of an effort the model doesn't offer, naming the ones it does, and saying so when the effort is the teammate's own. */
+  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[], own?: boolean): string;
 
-  /** Formats the refusal of a speed the model doesn't offer, naming the ones it does. */
-  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[]): string;
+  /** Formats the refusal of a speed the model doesn't offer, naming the ones it does, and saying so when the speed is the teammate's own. */
+  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[], own?: boolean): string;
 
   /**
    * The refusal of a teammate's session reset in a chat other than its turn's.
@@ -6459,6 +6465,20 @@ export declare class Resources {
   public static formatFinishedReply(row: string | null): string;
 
   /**
+   * Renders the SQL condition that a message row's JSON holds a `SubAgent` detail, the condition `IX_messages_chatId_sequence_subAgents` indexes.
+   * @param row The message row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatHasSubAgent(row: string | null): string;
+
+  /**
+   * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
+   * @param row The message row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatHasWrites(row: string | null): string;
+
+  /**
    * Renders the SQL expression for a message row's text details joined by spaces, or null when its JSON isn't valid.
    * @param row The message row's name in the statement, such as `new`.
    * @returns The expression.
@@ -6522,7 +6542,7 @@ export declare class Resources {
 
   /**
    * The log line of a move that failed with copies it couldn't remove from the project, which the person removes by hand.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param paths The copies left, in the order the removal tried them.
    * @returns The line.
    */
@@ -6530,7 +6550,7 @@ export declare class Resources {
 
   /**
    * The log line of an answer to a posted question that couldn't be sent.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param reason The failure's name.
    * @returns The line.
    */
@@ -6538,7 +6558,7 @@ export declare class Resources {
 
   /**
    * The log line of a chat folder that was kept.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param reason Why, in plain words or by the failure's name.
    * @returns The line.
    */
@@ -6546,7 +6566,7 @@ export declare class Resources {
 
   /**
    * The log line of a chat's scratch folder that couldn't be removed.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param reason The failure's name.
    * @returns The line.
    */
@@ -6554,7 +6574,7 @@ export declare class Resources {
 
   /**
    * The log line for a rewind's restore that outlived its deadline, once it ends.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param outcome How it ended: the checkpoints module's outcome or the failure's kind.
    * @returns The line.
    */
@@ -7795,7 +7815,7 @@ export declare class OrganizationChatOpening {
 
   /**
    * Initializes the opening.
-   * @param conversation The chat.
+   * @param chat The chat.
    * @param made Whether the engine made it.
    */
   public constructor(chat: Chat, made: boolean);
@@ -8398,13 +8418,13 @@ export declare class ChatFolders {
   public constructor(dataDirectory: string);
 
   /**
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @returns The folder's path, whether or not it exists.
    */
   public pathOf(chatId: string): string;
 
   /**
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @returns Whether the folder exists.
    */
   public exists(chatId: string): boolean;
@@ -8413,7 +8433,7 @@ export declare class ChatFolders {
    * Makes the folder and its Git root when either is missing, keeping what the folder holds; the Git root's `HEAD`, which tells
    * whether the root is made, is written beside it as `Resources.chatGitHeadDraftFileName` and renamed, so a write cut short is
    * made again by the next call.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @returns The folder's path.
    * @throws {Error} When the system refuses to make it.
    */
@@ -8426,7 +8446,7 @@ export declare class ChatFolders {
 
   /**
    * Counts the folder's files, at any depth, its `.git` left out, reading the folder asynchronously.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @returns The count; 0 when the folder is missing.
    */
   public countFilesAsync(chatId: string): Promise<number>;
@@ -8435,7 +8455,7 @@ export declare class ChatFolders {
    * Copies everything in the folder but its `.git` into a target folder, keeping each path and copying links as they are, reading
    * and writing asynchronously. Refused whole, before anything is copied, when the target already holds one of the paths, unless
    * both are folders, or when a link would point elsewhere once moved.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param target The target folder, a project's root.
    * @param copies Receives each file and folder it makes in the target, in the order it makes them, also when it fails partway,
    * for `removeCopiesAsync`.
@@ -8453,7 +8473,7 @@ export declare class ChatFolders {
 
   /**
    * Deletes the folder with what it holds; nothing when it is missing.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @throws {Error} When the system refuses, after retrying a few times.
    */
   public remove(chatId: string): void;
@@ -8471,14 +8491,14 @@ export declare class ChatScratchFolders {
   public constructor(dataDirectory: string);
 
   /**
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @returns The folder's path, whether or not it exists.
    */
   public pathOf(chatId: string): string;
 
   /**
    * Makes the folder when it is missing, keeping what it holds.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @returns The folder's path.
    * @throws {Error} When the system refuses to make it.
    */
@@ -8491,7 +8511,7 @@ export declare class ChatScratchFolders {
 
   /**
    * Removes the folder and what it holds, if it exists.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @throws {Error} When the system refuses to remove it.
    */
   public remove(chatId: string): void;
@@ -8660,7 +8680,7 @@ export declare class ProjectsService implements IProjectsService {
   /**
    * Initializes the service over the context.
    * @param context The context of the data directory.
-   * @param conversations The conversations, deleted with their project.
+   * @param chats The conversations, deleted with their project.
    * @param drafts The drafts whose files go once the project is forgotten, or null.
    * @param events Where a change in a project folder's state is published, or null.
    * @param folders The probe that checks each folder within its deadline, and bounds a listing's wait for its checks.
@@ -8972,7 +8992,7 @@ export declare class ChatsService implements IChatsService {
 
   /**
    * Removes a conversation's messages from a sequence on, with their approvals and every handover summary that covers one of them, logging every deletion.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param fromSequence The sequence of the first message to remove.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The messages removed, in sequence order.
@@ -8992,7 +9012,7 @@ export declare class ChatsService implements IChatsService {
 
   /**
    * Marks or clears the conversation's need for a fresh provider session, logging the update.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param sessionReset The mark.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation as stored.
@@ -9002,7 +9022,7 @@ export declare class ChatsService implements IChatsService {
 
   /**
    * Records the forked session a rewind made (clearing the reset mark), or forgets it, logging the update.
-   * @param conversationId The conversation id.
+   * @param chatId The conversation id.
    * @param forkedSession The forked session, or `null`.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The conversation as stored.
@@ -9116,7 +9136,7 @@ export declare class MessagesService implements IMessagesService {
 
   /**
    * Finds the newest recorded native session for the requested kind and provider.
-   * @param conversationId The conversation to search.
+   * @param chatId The conversation to search.
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.
    * @returns The native session identifier, or null when no compatible session is recorded that the
@@ -9132,7 +9152,7 @@ export declare class MessagesService implements IMessagesService {
 
   /**
    * Finds an attachment that one of a conversation's messages holds.
-   * @param conversationId The conversation to search.
+   * @param chatId The conversation to search.
    * @param path The attachment's saved path.
    * @returns The attachment's metadata, or null when no message of the conversation holds that path.
    * @remarks Queries the database directly without loading transcripts.
@@ -9351,7 +9371,7 @@ export declare class WindowsService implements IWindowsService {
   /**
    * Initializes the service.
    * @param events Where `PanelRequested` and `WindowReloadRequested` are published.
-   * @param conversations Where a chat panel's chat is looked up.
+   * @param chats Where a chat panel's chat is looked up.
    * @param answerWait Milliseconds a request waits for its window's answer; `Resources.panelAnswerWait` by default.
    */
   public constructor(events: IEventSink, chats: IChatsService, answerWait?: number);
@@ -9878,7 +9898,7 @@ export declare class ProvidersService implements IProvidersService {
    * Initializes the service.
    * @param context The context of the data directory.
    * @param registry The registered adapters, for `createAsync` and `checkAsync`.
-   * @param conversations The conversations whose provider sessions a moved profile directory forgets.
+   * @param chats The conversations whose provider sessions a moved profile directory forgets.
    * @param events Where `ProviderUpdated` and `ProviderSignInsChanged` are published.
    * @param signInTimeout How long a sign-in may take, in milliseconds; five minutes by default.
    * @param log Where a sign-in check that throws or reports `Error` is logged, by its kind, provider and failure kind;
@@ -10333,7 +10353,7 @@ export declare class MemberToken {
   public readonly joinedAt: string | null;
 
   /**
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @param teammateId The teammate's id, or `null`.
    * @param joinedAt When the teammate joined, or `null`.
    */
@@ -10345,14 +10365,14 @@ export declare class MemberToken {
  */
 export declare class MemberTokens {
   /**
-   * @param conversations The chats, read for each member's membership.
+   * @param chats The chats, read for each member's membership.
    */
   public constructor(chats: IChatsService);
 
   /**
    * Issues a member's token, or gives the one it already holds, dropping tokens that no longer hold; calls for the same member that
    * run at once get the same token.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @param teammateId The teammate's id, or `null`.
    * @returns The token: `Resources.mcpTokenBytes` random bytes as base64url.
    */
@@ -10824,7 +10844,7 @@ export declare class TitleModel {
 export declare class ChatTitles {
   /**
    * Initializes the titles.
-   * @param conversations The chats.
+   * @param chats The chats.
    * @param providers The providers, to find the chosen one.
    * @param registry The provider kinds, whose adapters answer.
    * @param events Told when a chat's title changes.
@@ -10889,7 +10909,7 @@ export declare class ReplyRun implements ITurnListener {
    * @param approvals Where approvals are persisted.
    * @param events Where events are published.
    * @param dataDirectory The data directory, where generated images are stored as files.
-   * @param conversations The conversations, where a teammate's provider session is saved; none by default.
+   * @param chats The conversations, where a teammate's provider session is saved; none by default.
    * @param log Where the reply is logged if it ends in an error, by its kind, provider and failure kind; nowhere by
    *   default.
    * @param tasks Where the reply's background tasks are kept; nowhere by default.
@@ -11139,7 +11159,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * Initializes the engine.
    * @param context The context of the data directory, for the transaction that records a send.
    * @param projects The projects, for the working directory.
-   * @param conversations The conversations.
+   * @param chats The conversations.
    * @param messages The messages.
    * @param approvals The approvals.
    * @param providers The providers.
@@ -11553,7 +11573,7 @@ export declare class RequestDispatcher {
    * @param providers The provider methods.
    * @param providers The provider methods.
    * @param projects The project methods.
-   * @param conversations The conversation methods.
+   * @param chats The conversation methods.
    * @param messages The message listing.
    * @param approvals The approval listing.
    * @param engine The message methods that involve a provider.
@@ -11817,7 +11837,7 @@ export declare class AttachmentStore {
   /**
    * Saves a draft's files in the conversation's draft folder: a file already there is kept, any other input is copied in.
    * An image's record holds its pixel size, read again from a kept file's header.
-   * @param conversationId An existing conversation's id.
+   * @param chatId An existing conversation's id.
    * @param inputs New base64 uploads or saved references from this store; at most 10.
    * @returns The draft's files, in input order; the files written are removed again when one input fails.
    * @throws ServiceException `NotFound` for a reference whose file is gone, or as `save` does for the rest.
@@ -11828,7 +11848,7 @@ export declare class AttachmentStore {
   /**
    * Removes the files in a conversation's draft folder that are not kept, and the folder when none is.
    * A folder reached through a link the store refuses is left alone.
-   * @param conversationId An existing conversation's id.
+   * @param chatId An existing conversation's id.
    * @param keep The draft files to keep, matched by file name within the folder, so a moved data folder keeps them.
    * @throws Error on filesystem failure.
    */
@@ -12415,7 +12435,7 @@ export declare class SharedMcpFailure {
 export declare class ReportedSharedMcpFailures {
   /**
    * Records the failure for the chat.
-   * @param conversationId The chat.
+   * @param chatId The chat.
    * @param failure The failure.
    * @returns `true` the first time the chat has the failure, `false` after.
    */
@@ -12423,7 +12443,7 @@ export declare class ReportedSharedMcpFailures {
 
   /**
    * Drops what the chats have noted.
-   * @param conversationIds The chats, deleted.
+   * @param chatIds The chats, deleted.
    */
   public forget(chatIds: readonly string[]): void;
 }
@@ -12923,7 +12943,7 @@ export declare class ChatTitlesMigration extends SqlMigration {
 }
 
 /**
- * Lets a chat have no project: rebuilds the `chats` table with a nullable `projectId`, still a foreign key to `projects`. It copies the
+ * Lets a chat have no project: rebuilds the `conversations` table with a nullable `projectId`, still a foreign key to `projects`. It copies the
  * rows aside, drops the table, creates it again and copies them back, with foreign keys deferred so the messages, members, drafts and reading
  * positions that point at the chats stay valid at the commit.
  */
@@ -12957,9 +12977,9 @@ export declare class ProviderNamesMigration extends SqlMigration {
 }
 
 /**
- * Renames the `chats` and `conversationTeammates` tables to `chats` and `chatTeammates`, each `chatId` column to `chatId` with its
- * indexes created again under the new names, and the change feed's `Chat` and `ChatMember` entities to `Chat` and `ChatMember`,
- * and moves each stored `chatId` field to `chatId` at its known paths, in the rows and in the change feed's payloads.
+ * Renames the `conversations` and `conversationTeammates` tables to `chats` and `chatTeammates`, each `conversationId` column to `chatId` with its
+ * indexes created again under the new names, and the change feed's `Conversation` and `ConversationMember` entities to `Chat` and `ChatMember`,
+ * and moves each stored `conversationId` field to `chatId` at its known paths, in the rows and in the change feed's payloads.
  */
 export declare class ChatNamesMigration extends SqlMigration {
   /**
@@ -13031,6 +13051,21 @@ export declare class ApiKeysMigration extends SqlMigration {
 
   /**
    * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Adds the partial indexes the SubAgents page and `ChatWrittenFolders` read a chat's matching messages through, so neither scans a long chat.
+ */
+export declare class ReplyPanelIndexesMigration extends SqlMigration {
+  /**
+   * Uses the fixed reply panel indexes migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates both indexes.
    */
   public override apply(builder: MigrationBuilder): void;
 }
@@ -13716,14 +13751,18 @@ export declare class OfferedSettings {
   /**
    * Gives the reason a provider doesn't take the settings, or `null` when it does or its list can't tell: a model the list doesn't name, an effort
    * that model's levels don't name, or a speed it doesn't offer, where the model is the one set, else the teammate's own, else the list's default.
-   * A partial or empty list, and a teammate's own model the list doesn't name, check nothing.
+   * An effort or speed the settings leave out is the teammate's own, and the reason says so. A partial or empty list, and a teammate's own model
+   * the list doesn't name, check nothing.
    * @param provider The provider's label, for the reason.
    * @param list The provider's model list.
    * @param ownModel The teammate's own model, or `null` for the provider's default.
    * @param settings The settings to check.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
    * @returns The reason, which names what the provider offers, or `null`.
    */
-  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings): string | null;
+  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
+    ownSpeed?: string | null): string | null;
 }
 
 /**

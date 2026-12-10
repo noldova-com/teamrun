@@ -426,6 +426,36 @@ export declare class WriteTargets {
 }
 
 /**
+ * The unified diff of a Claude Code edit, from the `structuredPatch` its Edit, MultiEdit or Write result carries, with each hunk's real line numbers.
+ */
+export declare class EditPatch {
+  /**
+   * The diff: each hunk's `@@ -oldStart,oldLines +newStart,newLines @@` header, then its lines, each starting with its sign or a space.
+   */
+  public readonly text: string;
+
+  /**
+   * Creates the patch.
+   * @param text The diff.
+   */
+  public constructor(text: string);
+
+  /**
+   * Returns the payload fields of a tool result's step that carry its patch.
+   * @param result The result message's `tool_use_result`, of any tool.
+   * @returns The `patch` field, or no field when the result has no `structuredPatch`, has no hunks, or one of its hunks lacks a whole-number
+   * range or its lines.
+   */
+  public static fieldsOf(result: unknown): JsonObject;
+
+  /**
+   * Returns the payload fields that carry the patch.
+   * @returns The `patch` field.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * How a JSON-RPC client's messages are delimited on the process's standard streams.
  */
 export declare enum MessageFraming {
@@ -3454,9 +3484,22 @@ export declare class Resources {
   public static readonly claudeKeylessServerToken: string;
   /**
    * The variable that tells Claude Code its host chooses the model provider, so the provider, endpoint and credential variables in the person's
-   * settings files can't send a model server's turn elsewhere; a model server's turn sets it.
+   * settings files can't send a model server's turn elsewhere; a model server's turn without a key sets it, as it also turns off every apiKeyHelper.
    */
   public static readonly claudeHostManagedVariable: string;
+  /**
+   * The variables that list the hosts reached without a proxy. A model server's turn adds the server's host name to each, after the hosts the
+   * person's environment already lists, so a proxy in the person's environment or settings files never carries the turn, while their own tools
+   * keep the hosts they bypass.
+   */
+  public static readonly claudeNoProxyVariables: readonly string[];
+  /** The separator between the hosts of `claudeNoProxyVariables`. */
+  public static readonly claudeNoProxySeparator: string;
+  /**
+   * The proxy and TLS variables a keyed model server's turn pins in its `settings.env` to the person's own value, from TeamRun's environment and the
+   * person's user settings, or empty, so a project's or local settings can't send its key through another proxy or trust another certificate.
+   */
+  public static readonly claudeKeyedNetworkVariables: readonly string[];
   /**
    * The variables a model server's turn sets empty, as unset: the switches and endpoints of Bedrock, Vertex, Foundry and Anthropic's cloud
    * offerings, their keys and tokens, custom headers, a sign-in token and a client certificate, so nothing inherited sends the turn to another
@@ -4768,6 +4811,8 @@ export declare class Resources {
   public static readonly maximumCommandOutputLength: number;
   public static readonly maximumToolResultLength: number;
   public static readonly maximumInputKeys: number;
+  /** How long one input value may be in a tool's summary before it is cut with `ellipsis`: 200 characters. */
+  public static readonly maximumInputValueLength: number;
   public static readonly claudeMaximumTurns: number;
   /**
    * The Claude Code argument that chooses how thinking is shown: `thinking-display`.
@@ -4895,6 +4940,13 @@ export declare class Resources {
   public static readonly signInStatusPath: string;
   public static readonly toolInputPath: string;
   public static readonly claudeStructuredContentPath: string;
+  public static readonly claudeToolResultPath: string;
+  public static readonly structuredPatchField: string;
+  public static readonly oldStartField: string;
+  public static readonly oldLinesField: string;
+  public static readonly newStartField: string;
+  public static readonly newLinesField: string;
+  public static readonly patchLinesField: string;
   public static readonly systemMessageType: "system";
   public static readonly assistantMessageType: "assistant";
   public static readonly userMessageType: "user";
@@ -6087,6 +6139,15 @@ export declare class Resources {
    * The Terminal tools a reply shows as command steps: `terminal_run` and `terminal_write`.
    */
   public static readonly terminalStepTools: readonly string[];
+  /**
+   * Browser's agent tool that types text into a page's field: `browser_type`.
+   */
+  public static readonly browserTypeTool: string;
+  /**
+   * TeamRun's tools whose input can carry a secret, such as a password typed into a field or a terminal, so a summary shows their input's keys
+   * without values: `browser_type` and `terminal_write`.
+   */
+  public static readonly secretInputTools: readonly string[];
   public static readonly terminalIdKey: string;
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
@@ -6556,6 +6617,8 @@ export declare class Resources {
   public static formatPiDialogTimedOut(header: string, question: string): string;
 
   public static formatPiTurnNotFound(entryId: string): string;
+
+  public static formatPatchHunkHeader(oldStart: number, oldLines: number, newStart: number, newLines: number): string;
 
   public static formatRolePrompt(instructions: string | null, prompt: string): string;
 
@@ -7346,7 +7409,7 @@ export declare class Resources {
    */
   public static formatCompactionUnreported(kind: string): string;
   /**
-   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Antigravity can't compact its context.".
+   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Cursor can't compact its context.".
    * @param kind The kind's display name.
    * @returns The note.
    */
@@ -8210,10 +8273,18 @@ export declare class Resources {
   /**
    * Formats `<tool> (<keys>)`.
    * @param tool The tool.
-   * @param keys The input keys.
+   * @param keys The input keys, or the keys with their values.
    * @returns The text.
    */
   public static formatToolWithKeys(tool: string, keys: string): string;
+
+  /**
+   * Formats `<key>: <value>` for one input value in a tool's summary.
+   * @param key The input key.
+   * @param value The value's text, already cut.
+   * @returns The text.
+   */
+  public static formatInputValue(key: string, value: string): string;
   /** What each ability is called, and each provider's detail on an ability, read from the providers' ability table. */
   public static readonly copilotResumeAbility: string;
   public static readonly cursorResumeAbility: string;
@@ -11609,6 +11680,35 @@ export declare class TerminalToolReader {
 }
 
 /**
+ * Shortens the text of a provider's tool summary, marking every cut with `Resources.ellipsis`.
+ */
+export declare class SummaryText {
+  /**
+   * Cuts text to a length, ending a cut text with `Resources.ellipsis`.
+   * @param text The text.
+   * @param length The longest text kept whole; `Resources.maximumSummaryLength` by default.
+   * @returns The text, whole or cut with the mark.
+   */
+  public static cut(text: string, length?: number): string;
+
+  /**
+   * Lists a tool input's first `Resources.maximumInputKeys` keys with their values, each value cut to `Resources.maximumInputValueLength`
+   * with the mark, and the mark after them when the input has more keys.
+   * @param input The tool input.
+   * @param isSecret Whether the input can carry a secret, so the list shows its keys alone, such as `element, text`; `false` by default.
+   * @returns The list, such as `url: https://example.com, prompt: Summarize it`; empty for an input with no keys.
+   */
+  public static ofValues(input: JsonReader, isSecret?: boolean): string;
+
+  /**
+   * Tells whether a tool is one of `Resources.secretInputTools`, by its own name or the name Claude gives it, such as `mcp__teamrun__browser_type`.
+   * @param tool The tool's name.
+   * @returns Whether its input can carry a secret.
+   */
+  public static isSecretTool(tool: string): boolean;
+}
+
+/**
  * Titles a command a step ran in plain words, from the command alone, for a provider that gives no title of its own.
  */
 export declare class CommandTitleReader {
@@ -13787,6 +13887,12 @@ export interface IAcpAgent {
   readonly compactsIfListed?: boolean;
 
   /**
+   * Whether the agent reports a compaction `/compact` asked for in its own reply rather than in ACP's `compaction_update`, so a reply without one
+   * doesn't say the context may not be compacted.
+   */
+  readonly reportsCompactionInReply?: boolean;
+
+  /**
    * Whether TeamRun offers the agent ACP's client terminals: it runs each command the agent asks for in the chat's folder, and a terminal still
    * running when its tool call or turn ends becomes a background command the person can follow and stop.
    */
@@ -15428,6 +15534,8 @@ export declare class FxAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean;
   public readonly fallbackModels: readonly string[];
   public readonly compacts: boolean;
+  public readonly compactsIfListed: boolean;
+  public readonly reportsCompactionInReply: boolean;
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
@@ -15555,6 +15663,7 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean;
   public readonly fallbackModels: readonly string[];
   public readonly compacts: boolean;
+  public readonly compactsIfListed: boolean;
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;

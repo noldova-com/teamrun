@@ -74,16 +74,19 @@ export class SharedMcpServer {
   }
 
   public static fromJson(value: unknown, path?: string): SharedMcpServer {
-    const reader = JsonReader.fromValue(value, path);
+    return SharedMcpServer.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SharedMcpServer {
     const definition = reader.readObject(Resources.definitionField);
     return new SharedMcpServer(
       reader.readNonBlankString(Resources.idField),
-      SharedMcpServerDefinition.fromJson(definition.toJson(), definition.path),
+      SharedMcpServerDefinition.fromReader(definition),
       reader.readStringArray(Resources.providerIdsField),
-      reader.readObjectArray(Resources.teammatesField).map(t => SharedMcpTeammateSetting.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.teammatesField).map(t => SharedMcpTeammateSetting.fromReader(t)),
       reader.readNonBlankString(Resources.createdAtField),
       reader.readNonBlankString(Resources.updatedAtField),
-      reader.hasField(Resources.secretsField) ? reader.readObjectArray(Resources.secretsField).map(t => SharedMcpSecret.fromJson(t.toJson(), t.path)) : [],
+      reader.hasField(Resources.secretsField) ? reader.readObjectArray(Resources.secretsField).map(t => SharedMcpSecret.fromReader(t)) : [],
       SharedMcpServer.signInOf(reader));
   }
 
@@ -102,6 +105,6 @@ export class SharedMcpServer {
 
   private static signInOf(reader: JsonReader): SharedMcpSignIn | null {
     const signIn = reader.hasField(Resources.signInField) ? reader.readNullableObject(Resources.signInField) : null;
-    return Object.isNull(signIn) ? null : SharedMcpSignIn.fromJson(signIn.toJson(), signIn.path);
+    return Object.isNull(signIn) ? null : SharedMcpSignIn.fromReader(signIn);
   }
 }

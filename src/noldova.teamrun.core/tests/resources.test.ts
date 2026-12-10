@@ -66,7 +66,7 @@ export class ResourcesTests {
   }
 
   @TestMethod
-  public saysChatNeverChatInEveryTextItHolds(): void {
+  public saysChatNeverConversationInEveryTextItHolds(): void {
     const values = Object.values(Resources).flatMap((t: unknown) => t instanceof Map ? [...t.values()] : [t]);
     const statements = /^(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|PRAGMA|WITH)\b/;
     const texts = [

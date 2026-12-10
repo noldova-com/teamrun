@@ -31,7 +31,10 @@ export class SharedMcpSignIn {
   }
 
   public static fromJson(value: unknown, path?: string): SharedMcpSignIn {
-    const reader = JsonReader.fromValue(value, path);
+    return SharedMcpSignIn.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SharedMcpSignIn {
     return new SharedMcpSignIn(reader.readNonBlankString(Resources.referenceField), reader.readNullableString(Resources.expiresAtField),
       reader.readNullableString(Resources.needsSignInField), reader.readNonBlankString(Resources.updatedAtField));
   }

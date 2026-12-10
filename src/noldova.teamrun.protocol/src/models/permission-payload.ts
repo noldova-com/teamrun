@@ -40,7 +40,7 @@ export class PermissionPayload {
       reader.readNonBlankString(Resources.moduleField),
       reader.readNullableString(Resources.subjectField),
       reader.readOneOf(Resources.riskField, Object.values(PermissionRisk)),
-      reader.readObjectArray(Resources.detailsField).map(t => PermissionDetail.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.detailsField).map(t => PermissionDetail.fromReader(t)),
       reader.hasField(Resources.servedToolField)
         ? { tool: reader.readNonBlankString(Resources.servedToolField), input: reader.readObject(Resources.servedInputField).toJson() } : null);
   }
