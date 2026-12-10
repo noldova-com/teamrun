@@ -2649,6 +2649,7 @@ export class Resources {
   public static readonly timeoutParameterName: string = "timeoutMilliseconds";
   public static readonly delayParameterName: string = "delayMilliseconds";
   public static readonly maximumLengthParameterName: string = "maximumLength";
+  public static readonly byteLimitParameterName: string = "byteLimit";
   public static readonly maximumCountParameterName: string = "maximumCount";
   public static readonly turnIdParameterName: string = "turnId";
   public static readonly versionTimeoutParameterName: string = "versionTimeout";
