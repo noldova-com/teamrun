@@ -1093,7 +1093,7 @@ export class CopilotAdapterTests {
     const adapter = host.createAdapter({}, host.command, null, host.timings, host.terminator, host.timer, host.idleTimer);
     const before = new RecordingTurnListener();
     const after = new RecordingTurnListener();
-    const argsOf = (listener: RecordingTurnListener): string => (JSON.parse(listener.texts.find(t => t.startsWith("{"))!) as { args: string[] }).args.join(" ");
+    const argsOf = (listener: RecordingTurnListener): string => JsonReader.parse(listener.texts.find(t => t.startsWith("{")) ?? "").readStringArray("args").join(" ");
     const calls = (): string[][] => readFileSync(host.directory.resolve("work", "session-processes.txt"), "utf8").trim().split("\n").map(t => t.split(" "));
 
     const first = await adapter.runTurn(host.request("launch", null, "gpt-5", "low"), before, new AbortController().signal);

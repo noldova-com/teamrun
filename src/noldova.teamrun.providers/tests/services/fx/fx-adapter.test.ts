@@ -448,8 +448,8 @@ export class FxAdapterTests {
     Assert.areEqual(JSON.stringify([[1, 0], 2, [host.programs.started[0]?.processId]]), JSON.stringify([kept, host.programs.started.length, host.programs.ended]));
     Assert.areEqual("effort=low,mode=ask|model=openai/gpt-5,effort=high,fast=true,mode=ask", `${FxAdapterTests.setsOf(opened)}|${FxAdapterTests.setsOf(changed)}`);
     const sessions = ["session/new", "session/load", "session/resume"];
-    Assert.areEqual("session/new|session/resume", [opened, changed].map(t => (JSON.parse(t.texts.find(u => u.startsWith("{\"methods\""))!) as
-      { readonly methods: readonly string[] }).methods.filter(u => sessions.includes(u)).join(",")).join("|"));
+    Assert.areEqual("session/new|session/resume", [opened, changed].map(t => JsonReader.parse(t.texts.find(u => u.startsWith("{\"methods\"")) ?? "")
+      .readStringArray("methods").filter(u => sessions.includes(u)).join(",")).join("|"));
     Assert.isTrue(changed.starts[0]?.resumedNativeSession ?? false);
     Assert.areEqual("openai/gpt-5|high|fast", `${changed.lastObserved?.model}|${changed.lastObserved?.effort}|${changed.lastObserved?.speed}`);
   }
