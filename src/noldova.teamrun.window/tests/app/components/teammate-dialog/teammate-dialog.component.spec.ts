@@ -959,7 +959,7 @@ describe("TeammateDialogComponent", () => {
 
     expect(confirmTitle()).toBe(Resources.formatUnrestrictedModeTitle("Full Access"));
     expect(document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim())
-      .toBe(Resources.formatUnrestrictedModeText("Codex", modes.at(2)?.description));
+      .toBe(Resources.formatUnrestrictedModeText("Codex", modes.at(2)?.description ?? null));
     expect(document.querySelector("nol-teamrun-confirm-dialog .nol-teamrun-confirm")?.textContent?.trim()).toBe(Resources.formatUseMode("Full Access"));
     expect(select("mode").value()).toBe("auto");
     document.querySelector<HTMLButtonElement>(`nol-teamrun-confirm-dialog ${button}`)?.click();
