@@ -903,6 +903,38 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async keepsNoValueItReadWhileTheMessageWasWrittenInTheSameMillisecond(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+    const output = "0123456789".repeat(ProtocolResources.contentRangeLength / 5);
+    const changed = "abcdefghij".repeat(ProtocolResources.contentRangeLength / 5);
+    const reply = MessagesServiceTests.reply(conversation.id, 1, MessageStatus.Running).withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output }, "t")]);
+    await host.messages.insertAsync(reply);
+    mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-10T03:00:00.000Z") });
+    await host.messages.updateAsync(reply);
+    const connection = host.context.database.connection;
+    const original = connection.queryAsync.bind(connection);
+    let isWritten = false;
+    const query = mock.method(connection, "queryAsync", async (sql: SqlQuery) => {
+      const rows = await original(sql);
+      if (sql.text === Resources.selectMessageContent && !isWritten) {
+        isWritten = true;
+        await host.messages.updateAsync(reply.withDetails([new MessageDetail(0, DetailKind.Command, "$ run", { output: changed }, "t")]));
+      }
+      return rows;
+    });
+    const read = (offset: number): Promise<ContentRange> => host.messages.readContentAsync(new MessageContentReadParams("reply-1", 0, "$.\"payload\".\"output\"", offset));
+
+    const first = await read(0);
+    const second = await read(first.next);
+    query.mock.restore();
+    mock.timers.reset();
+
+    Assert.isTrue(first.text === output.slice(0, ProtocolResources.contentRangeLength));
+    Assert.isTrue(second.text === changed.slice(ProtocolResources.contentRangeLength, 2 * ProtocolResources.contentRangeLength));
+  }
+
+  @TestMethod
   public async readsAValueUnderAKeyWithAQuoteOrABackslashInRanges(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();

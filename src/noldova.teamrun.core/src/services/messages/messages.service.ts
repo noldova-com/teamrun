@@ -29,6 +29,7 @@ export class MessagesService implements IMessagesService {
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
   private readonly context: DatabaseContext;
   private held: HeldContent | null = null;
+  private writes: number = 0;
 
   public constructor(context: DatabaseContext) {
     this.context = context;
@@ -75,9 +76,11 @@ export class MessagesService implements IMessagesService {
   public async readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange> {
     const connection = transaction ?? this.context.database.connection;
     const [stamp] = await connection.queryAsync(new SqlQuery(Resources.selectMessageUpdatedAt, [params.messageId]));
-    const key = Object.isUndefined(stamp) ? null : JSON.stringify([params.messageId, params.sequence, params.path, stamp.readString(Resources.updatedAtColumn)]);
+    const writes = this.writes;
+    const key = Object.isUndefined(stamp) ? null
+      : JSON.stringify([params.messageId, params.sequence, params.path, stamp.readString(Resources.updatedAtColumn), writes]);
     const text = !Object.isNull(key) && this.held?.key === key ? this.held.text : await MessagesService.contentOfAsync(params, connection);
-    if (!Object.isNull(key) && text.length > ProtocolResources.contentRangeLength)
+    if (!Object.isNull(key) && writes === this.writes && text.length > ProtocolResources.contentRangeLength)
       this.held = new HeldContent(key, text);
     const next = Math.min(text.length, params.offset + ProtocolResources.contentRangeLength);
     return new ContentRange(text.slice(params.offset, next), next, next >= text.length);
@@ -295,6 +298,7 @@ export class MessagesService implements IMessagesService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.insertAsync(message, t));
     this.held = null;
+    this.writes++;
     const json = JSON.stringify(message.toJson());
     const parameters = [message.id, message.conversationId, message.sequence, message.status, json, message.createdAt, message.createdAt];
     await transaction.executeAsync(new SqlQuery(Resources.insertMessage, parameters));
@@ -305,6 +309,7 @@ export class MessagesService implements IMessagesService {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.updateAsync(message, t));
     this.held = null;
+    this.writes++;
     const json = JSON.stringify(message.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, json, new Date().toISOString(), message.id]));
     if (!MessagesService.openStatuses.includes(message.status))

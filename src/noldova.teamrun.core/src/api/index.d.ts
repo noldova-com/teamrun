@@ -1657,7 +1657,8 @@ export interface IMessagesService {
   /**
    * Reads one range of a detail's value, at most `Resources.contentRangeLength` characters from the offset, straight from the stored
    * row, so a clipped value is read whole in ranges without loading the message; the last value longer than a range is kept until its message, or any
-   * message, is written again, so reading it to its end takes the stored row once rather than once per range.
+   * message, is written again, so reading it to its end takes the stored row once rather than once per range; a value read while a message
+   * was written isn't kept, since that write's time can match the time the read began with.
    * @param params The message id, the detail's sequence, the value's path in the detail and the offset.
    * @param transaction The transaction to read in, or the connection.
    * @returns The range, where the next one starts, and whether it reaches the end.
