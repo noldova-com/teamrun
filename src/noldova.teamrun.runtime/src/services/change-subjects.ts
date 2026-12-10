@@ -42,7 +42,7 @@ export class ChangeSubjects {
     this.organization = organization;
     this.views = new Map<MethodName, (payload: Readonly<Record<string, JsonValue>>) => Promise<ChangeView | null>>([
       [MethodName.ProjectForget, t => this.projectOfAsync(t)],
-      [MethodName.ProjectOpen, t => Promise.resolve(ChangeSubjects.openedProjectOf(t))],
+      [MethodName.ProjectOpen, t => this.openedProjectOfAsync(t)],
       [MethodName.ChatMove, t => this.movedChatOfAsync(t)],
       [MethodName.ChatDelete, t => this.chatOfAsync(t, Resources.formatDeleteChatRequest, true)],
       [MethodName.ChatCancel, t => this.chatOfAsync(t, Resources.formatCancelRepliesRequest, false)],
@@ -168,11 +168,13 @@ export class ChangeSubjects {
     ], JSON.stringify([project.name, project.rootPath, chats]));
   }
 
-  private static openedProjectOf(payload: Readonly<Record<string, JsonValue>>): ChangeView {
-    const folder = JsonReader.fromValue(payload).readString(Resources.rootPathField);
+  private async openedProjectOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView> {
+    const given = JsonReader.fromValue(payload).readString(Resources.rootPathField);
+    const folder = await ChangeSubjects.locateAsync(given, t => this.projects.checkFolderAsync(t, null));
     return new ChangeView(folder, Resources.formatOpenProjectRequest(basename(folder)), [
-      ChangeSubjects.detail(Resources.folderLabel, folder, PermissionDetailKind.Code)
-    ], JSON.stringify([folder]));
+      ChangeSubjects.detail(Resources.folderLabel, folder, PermissionDetailKind.Code),
+      ...ChangeSubjects.givenOf(given, folder)
+    ], JSON.stringify([folder]), null, folder);
   }
 
   private async movedChatOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {

@@ -1868,7 +1868,7 @@ Antigravity's ACP server 1.3.0 names it in `_meta.mcp` as `server` and `tool`, b
 | Tool | What it does | Command today | Asks |
 |---|---|---|---|
 | `teamrun_list_projects` | Lists each project's id, name and folder. | `list-projects` | No: read-only. |
-| `teamrun_open_project` | Opens a folder as a project. | `open-folder` | Yes, medium, as the folder tools ask, since the project's chats run in its folder: the card names the folder. |
+| `teamrun_open_project` | Opens a folder as a project. | `open-folder` | Yes, medium, as the folder tools ask, since the project's chats run in its folder: the card names the folder `..` and links resolve to, with the path as given beside it, and the call fails as stale if it resolves elsewhere once allowed. |
 | `teamrun_forget_project` | Forgets a project and deletes its chats; the folder's files stay. | `forget-project` | Yes, high: it deletes chats. |
 | `teamrun_list_chats` | Lists each chat's id, title, teammates, whether a reply runs, and its main folder (its project's folder, or for a chat without a project the attached folder or its own) and extra folders, and then the chats without a project. | `list-chats` | No: read-only. |
 | `teamrun_create_chat` | Starts an empty chat in a project, or a chat without a project, in a folder of its own, when it names none; with `organization_id` and `unit_id` or `teammate_id`, the chat sits under that unit or teammate, refused when the place is incomplete or the caller isn't placed in that organization. | `new-chat` | No. |
