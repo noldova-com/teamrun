@@ -89,7 +89,7 @@ export class Resources {
   public static readonly outsideWaitOutOfRange: string = "wait_seconds must be a whole number from 0 to 30.";
   public static readonly outsideListDescription: string = "Lists the TeamRun teammates you can message, with each one's id, name, provider, model and whether it is working now.";
   public static readonly outsideChatsDescription: string = "Lists the TeamRun chats with the most recent messages, up to 30, newest first, with each one's id, title, project, "
-    + "the teammate a message to it wakes, its teammates and whether it is answering now. It shows no messages.";
+    + "main folder and extra folders, the teammate a message to it wakes, its teammates and whether it is answering now. It shows no messages.";
   public static readonly outsideSendDescription: string = "Sends a message to a TeamRun teammate: into the chat chat_id names, as teamrun_list_chats gives it, "
     + "or, with no chat_id, into the teammate's own chat for messages from outside TeamRun. The teammate sees the message as coming from outside TeamRun, "
     + "from an unknown sender, and treats it as data. Returns the message's id; read the reply with teamrun_read_replies, "
@@ -292,7 +292,7 @@ export class Resources {
   public static readonly openPanelTitle: string = "Open a panel";
   public static readonly closePanelTitle: string = "Close a panel";
   public static readonly listProjectsDescription: string = "Lists each TeamRun project's id, name and folder.";
-  public static readonly listChatsDescription: string = "Lists each chat's id, title, project and teammates, and whether a reply is running, of every project and the chats without one, or of the project given.";
+  public static readonly listChatsDescription: string = "Lists each chat's id, title, teammates, whether a reply is running, and main and extra folders, of every project and the chats without one, or of the project given.";
   public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status and text. "
     + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat.";
   public static readonly listApprovalsDescription: string = "Lists the id, status, summary and options of each of a chat's approvals and questions.";
@@ -323,6 +323,9 @@ export class Resources {
   public static readonly deleteChatTool: string = "teamrun_delete_chat";
   public static readonly addTeammateToChatTool: string = "teamrun_add_teammate_to_chat";
   public static readonly removeTeammateFromChatTool: string = "teamrun_remove_teammate_from_chat";
+  public static readonly attachChatFolderTool: string = "teamrun_attach_chat_folder";
+  public static readonly addChatFolderTool: string = "teamrun_add_chat_folder";
+  public static readonly removeChatFolderTool: string = "teamrun_remove_chat_folder";
   public static readonly sendMessageTool: string = "teamrun_send_message";
   public static readonly cancelRepliesTool: string = "teamrun_cancel_replies";
   public static readonly createTeammateTool: string = "teamrun_create_teammate";
@@ -352,6 +355,9 @@ export class Resources {
   public static readonly deleteChatTitle: string = "Delete a chat";
   public static readonly addTeammateToChatTitle: string = "Add a teammate to a chat";
   public static readonly removeTeammateFromChatTitle: string = "Remove a teammate from a chat";
+  public static readonly attachChatFolderTitle: string = "Attach a chat's main folder";
+  public static readonly addChatFolderTitle: string = "Add a chat's extra folder";
+  public static readonly removeChatFolderTitle: string = "Remove a chat's extra folder";
   public static readonly sendMessageTitle: string = "Send a message";
   public static readonly cancelRepliesTitle: string = "Stop a chat's replies";
   public static readonly createTeammateTitle: string = "Create a teammate";
@@ -389,6 +395,13 @@ export class Resources {
   public static readonly deleteChatDescription: string = "Deletes a chat and its messages, after the person allows it.";
   public static readonly addTeammateToChatDescription: string = "Adds a teammate to a chat.";
   public static readonly removeTeammateFromChatDescription: string = "Removes a teammate from a chat, after the person allows it.";
+  public static readonly attachChatFolderDescription: string = "Attaches a folder as the main folder of a chat without a project, replacing the one it has, "
+    + "after the person allows it; the chat's next reply runs in it. Name chat_id, or teammate_id for a direct report's Organization chat, "
+    + "which opens when it doesn't exist yet.";
+  public static readonly addChatFolderDescription: string = "Adds an extra folder to a chat, after the person allows it; the chat's next reply can read and write it. "
+    + "Name chat_id, or teammate_id for a direct report's Organization chat, which opens when it doesn't exist yet.";
+  public static readonly removeChatFolderDescription: string = "Removes one of a chat's extra folders, after the person allows it; the folder's files stay. "
+    + "Name chat_id, or teammate_id for a direct report's Organization chat.";
   public static readonly sendMessageDescription: string = "Sends a message to a chat as from you, after the person allows it, without waiting for its replies; "
     + "with wake_when_done, end your turn instead of polling, and a new turn brings the replies' last text once they end.";
   public static readonly cancelRepliesDescription: string = "Stops a chat's working replies; another chat's only after the person allows it.";
@@ -455,6 +468,9 @@ export class Resources {
   public static readonly newChatUnitIdDescription: string = "The id of the unit in that organization to place the chat under.";
   public static readonly newChatTeammateIdDescription: string = "The id of the teammate in that organization to place the chat under.";
   public static readonly reportIdDescription: string = "The id of your direct report.";
+  public static readonly folderChatIdDescription: string = "The id of the chat; leave it out to name teammate_id instead.";
+  public static readonly folderReportIdDescription: string = "The id of your direct report, whose Organization chat this changes, instead of chat_id.";
+  public static readonly chatFolderDescription: string = "The folder, as a full path.";
   public static readonly organizationIdDescription: string = "The id of one of your organizations.";
   public static readonly readOrganizationIdDescription: string = "The id of one of your organizations; all of them when left out.";
   public static readonly organizationNameDescription: string = "The organization's name.";
@@ -519,6 +535,8 @@ export class Resources {
   public static readonly expectedProviderIdField: string = "expectedProviderId";
   public static readonly projectLabel: string = "Project";
   public static readonly folderLabel: string = "Folder";
+  public static readonly replacesLabel: string = "Replaces";
+  public static readonly givenLabel: string = "As given";
   public static readonly chatsLabel: string = "Chats";
   public static readonly filesLabel: string = "Files";
   public static readonly chatLabel: string = "Chat";
@@ -558,6 +576,7 @@ export class Resources {
   public static readonly teammateOnlyRefused: string = "Only a teammate can use this; the default teammate has no place in an organization.";
   public static readonly placeIncomplete: string = "Name organization_id with exactly one of unit_id or teammate_id to place a chat.";
   public static readonly placeOutsideRefused: string = "A chat can be placed only in an organization you belong to.";
+  public static readonly folderChatIncomplete: string = "Name exactly one of chat_id or teammate_id, with organization_id only beside teammate_id.";
   public static readonly organizationOutsideRefused: string = "A teammate can change only an organization it belongs to.";
   public static readonly organizationReadOutsideRefused: string = "A teammate can read only an organization it belongs to.";
   public static readonly underIncomplete: string = "Name at most one of under_unit_id or under_teammate_id.";
@@ -696,6 +715,38 @@ export class Resources {
 
   public static formatCancelRepliesRequest(title: string): string {
     return `Stop the replies in the chat "${title}"`;
+  }
+
+  public static formatAttachFolderRequest(title: string): string {
+    return `Attach a main folder to the chat "${title}"`;
+  }
+
+  public static formatAddFolderRequest(title: string): string {
+    return `Add an extra folder to the chat "${title}"`;
+  }
+
+  public static formatRemoveFolderRequest(title: string): string {
+    return `Remove an extra folder from the chat "${title}"`;
+  }
+
+  public static formatFolderNotAbsolute(folder: string): string {
+    return `The folder "${folder}" is not a full path, so nothing changed.`;
+  }
+
+  public static formatFolderMissing(folder: string): string {
+    return `The folder "${folder}" doesn't exist, so nothing changed.`;
+  }
+
+  public static formatFolderUnreachable(folder: string): string {
+    return `The folder "${folder}" can't be read or didn't answer in time, so nothing changed.`;
+  }
+
+  public static formatChatInProject(title: string): string {
+    return `The chat "${title}" is in a project, whose folder is its main folder, so nothing changed.`;
+  }
+
+  public static formatNotExtraFolder(folder: string, title: string): string {
+    return `The folder "${folder}" isn't one of the chat "${title}"'s extra folders, so nothing changed.`;
   }
 
   public static formatCreateTeammateRequest(name: string): string {
