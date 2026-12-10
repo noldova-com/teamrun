@@ -47,12 +47,12 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
-  ConversationEngine,
+  ChatEngine,
   EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
   ICommandStarter,
-  IConversationsService,
+  IChatsService,
   IEventListener,
   ILastingWorkSource,
   ILog,
@@ -86,7 +86,7 @@ import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } from "@noldova/context.data.sql";
 import type {
   AttachmentInput,
-  Conversation,
+  Chat,
   Event,
   IMcpTransport,
   McpToolCallParams,
@@ -298,13 +298,13 @@ export interface IChatPages {
 /**
  * Finds a chat by its id.
  */
-export interface IConversationLookup {
+export interface IChatLookup {
   /**
    * Finds a chat.
    * @param conversationId The chat's id.
    * @returns The chat, or `null` when there is none.
    */
-  findAsync(conversationId: string): Promise<Conversation | null>;
+  findAsync(chatId: string): Promise<Chat | null>;
 }
 
 /**
@@ -421,14 +421,14 @@ export interface IShownChats {
    * @param conversationId The chat's id.
    * @returns Whether a window shows it.
    */
-  isShown(conversationId: string): boolean;
+  isShown(chatId: string): boolean;
 
   /**
    * Listens for a chat that a window starts showing.
    * @param listener Called with the chat's id.
    * @returns Stops the listening.
    */
-  onShown(listener: (conversationId: string) => void): () => void;
+  onShown(listener: (chatId: string) => void): () => void;
 }
 
 /**
@@ -1094,7 +1094,7 @@ export declare class Resources {
   /** A method payload's field that a tool argument fills. */
   public static readonly projectIdField: string;
   /** A method payload's field that a tool argument fills. */
-  public static readonly conversationIdField: string;
+  public static readonly chatIdField: string;
   /** A move's or delete's payload field with the files counted in the chat's own folder when the tool checked or asked. */
   public static readonly expectedFilesField: string;
   /** A method payload's field that a tool argument fills. */
@@ -1499,7 +1499,7 @@ export declare class Resources {
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line.
    */
-  public static formatChatTerminalsNotClosed(conversationId: string, kind: string): string;
+  public static formatChatTerminalsNotClosed(chatId: string, kind: string): string;
 
   /**
    * The log line for a deleted chat whose pages could not be removed.
@@ -1507,7 +1507,7 @@ export declare class Resources {
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line.
    */
-  public static formatChatPagesNotRemoved(conversationId: string, kind: string): string;
+  public static formatChatPagesNotRemoved(chatId: string, kind: string): string;
 
   /**
    * The title of a failed reply's notice.
@@ -1559,7 +1559,7 @@ export declare class Resources {
    * @param open Whether the panel was opened.
    * @returns The answer.
    */
-  public static formatPanelAnswer(panel: string, conversationId: string | null, open: boolean): string;
+  public static formatPanelAnswer(panel: string, chatId: string | null, open: boolean): string;
 
   /**
    * The answer of a Browser call that found the chat's page closed when TeamRun couldn't open it: the Browser's failure, then why, so the
@@ -2138,7 +2138,7 @@ export declare class ChangeSubjects {
    * @param organization The organizations, which tell whether the caller is placed in a new chat's or an organization change's organization,
    * and what an organization change shows the person.
    */
-  public constructor(projects: IProjectsService, conversations: IConversationsService, teammates: ITeammatesService, providers: IProvidersService,
+  public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,
     organization: IOrganizationService);
 
   /**
@@ -2191,7 +2191,7 @@ export declare class ChangeSubjects {
    * @returns How many files it holds.
    * @throws {ToolFailureException} `Refused` when the folder can't be read, so the change does nothing.
    */
-  public countFilesOfAsync(conversationId: string): Promise<number>;
+  public countFilesOfAsync(chatId: string): Promise<number>;
 }
 
 /**
@@ -2239,7 +2239,7 @@ export declare class MethodTool implements IToolHandler {
    * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
    * names by `teammate_id`; `null` by default, for a change that names its chat by `chat_id` only.
    */
-  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, conversations: IConversationsService,
+  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, chats: IChatsService,
     placer?: IMethodHandler | null, opener?: IMethodHandler | null);
 
   /**
@@ -2380,7 +2380,7 @@ export declare class SessionResetTool implements IToolHandler {
    * @param conversations The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
    */
-  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService);
 
   /**
    * Resets the session of `teammate_id`, or the caller's own without it; another teammate's only after the person allows it, in an ask that names the
@@ -2406,7 +2406,7 @@ export declare class ChatSettingsTool implements IToolHandler {
    * @param conversations The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
    */
-  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, conversations: IConversationsService, teammates: ITeammatesService);
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService);
 
   /**
    * Sets the given `model`, `effort` and `speed` of `teammate_id`, or the caller's own without it, replacing what was set for it in the chat
@@ -2862,7 +2862,7 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * @param record Takes each Browser call's record for its step in the reply.
    * @returns The session.
    */
-  public open(scope: string, conversationId: string, workFolder: string, projectId: string | null, agentName: string,
+  public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession;
 }
 
@@ -2940,7 +2940,7 @@ export declare class TeamRunPagesHost implements IPagesHost {
    * Initializes the host.
    * @param conversations The chats.
    */
-  public constructor(conversations: IConversationLookup);
+  public constructor(chats: IChatLookup);
 
   /** @inheritdoc */
   public chatOf(call: ToolCall): string;
@@ -3612,7 +3612,7 @@ export declare class ReplyFailureNotices implements IEventListener, Disposable {
 }
 
 /**
- * Reports to Noldova Desktop, one work item each, the work that runs apart from a running reply, as `ConversationEngine.readLastingWorkAsync`
+ * Reports to Noldova Desktop, one work item each, the work that runs apart from a running reply, as `ChatEngine.readLastingWorkAsync`
  * reads it, so a restart to update or a quit asks first. Desktop's Stop aborts each item's signal, which stops a task or sub-agent;
  * a wake's item has nothing of its own to stop, so the restart goes ahead and delivers the wake as lost.
  */

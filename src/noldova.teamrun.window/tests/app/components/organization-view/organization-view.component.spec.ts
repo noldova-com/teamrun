@@ -14,7 +14,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Conversation, ConversationListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessagePageParams, MessageSender,
+  Chat, ChatListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessagePageParams, MessageSender,
   MessageSendingPayload, MessageStatus, MethodName, NodeType, Organization, OrganizationChat, OrganizationLayoutSaveParams, OrganizationParent, PlanUsage,
   PlanWindow, PlanWindowName, Teammate, TeammateIdParams, TeammateLastReply, TeammatePlacement, TeammateWork
 } from "@noldova/teamrun.protocol";
@@ -147,7 +147,7 @@ describe("OrganizationViewComponent", () => {
       .answer(MethodName.OrganizationList, () => [organization.toJson()])
       .answer(MethodName.OrganizationChatOpen, t => {
         const teammateId = OrganizationChat.fromJson(t).teammateId;
-        return new Conversation(`org-${teammateId}`, null, teammateId, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
+        return new Chat(`org-${teammateId}`, null, teammateId, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
           null, new OrganizationChat("my-organization", teammateId)).toJson();
       })
       .answer(MethodName.OrganizationLayoutSave, t => {
@@ -651,10 +651,10 @@ describe("OrganizationViewComponent", () => {
 
   it("draws a teammate's send from its start to the teammate of the Organization chat it goes to, from its card up to the middle of its head's edge above it, and none to a chat with no Organization teammate or one the window doesn't know", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    const organizationChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
+    const organizationChat = new Chat("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
       null, new OrganizationChat("my-organization", "alice"));
-    const plain = new Conversation("plain", null, "Plain", SampleData.timestamp, SampleData.timestamp);
-    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [organizationChat.toJson(), plain.toJson()] : []));
+    const plain = new Chat("plain", null, "Plain", SampleData.timestamp, SampleData.timestamp);
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [organizationChat.toJson(), plain.toJson()] : []));
     await Wait.until(() => expect(ChatStoreService.of(context).conversation("plain")).not.toBeNull());
     const sending = async (sendId: string, toChatId: string): Promise<void> => {
       context.emit(EventName.MessageSending, new MessageSendingPayload(sendId, "c7", "bob", toChatId).toJson());
@@ -685,9 +685,9 @@ describe("OrganizationViewComponent", () => {
 
   it("draws a send from a card that renders after it starts, and draws it again from where the card moves while the tree keeps its size", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    const organizationChat = new Conversation("org-reviewer", null, "reviewer", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+    const organizationChat = new Chat("org-reviewer", null, "reviewer", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
       false, null, new OrganizationChat("my-organization", "reviewer"));
-    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [organizationChat.toJson()] : []));
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [organizationChat.toJson()] : []));
     await Wait.until(() => expect(ChatStoreService.of(context).conversation("org-reviewer")).not.toBeNull());
     const placed = (bob: boolean, designIndex: number): Organization => SampleData.organizationOf([
       new Department("design", "Design", "department", OrganizationParent.person, "alice", designIndex, "c", "u"),
@@ -729,9 +729,9 @@ describe("OrganizationViewComponent", () => {
   it.each([false, true])("draws a lead's message to each of its several reports from the lead's card down to that report, and a report's message to another " +
     "from its sender, with a unit under the lead: %s", async withUnit => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    const chats = ["bob", "offline", "reviewer"].map(t => new Conversation(`org-${t}`, null, t, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null,
+    const chats = ["bob", "offline", "reviewer"].map(t => new Chat(`org-${t}`, null, t, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null,
       false, [], false, false, null, new OrganizationChat("my-organization", t)));
-    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? chats.map(v => v.toJson()) : []));
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? chats.map(v => v.toJson()) : []));
     await Wait.until(() => expect(ChatStoreService.of(context).conversation("org-reviewer")).not.toBeNull());
     const units = withUnit ? [new Department("ops", "Ops", "department", OrganizationParent.teammate("alice"), null, 0, "c", "u")] : [];
     context.emit(EventName.OrganizationChanged, SampleData.organizationOf(units, [new TeammatePlacement("alice", OrganizationParent.person, 0),
@@ -2089,12 +2089,12 @@ describe("OrganizationViewComponent", () => {
 
     it.each([ThemeMode.Light, ThemeMode.Dark])("hides the chat from the header's Chat toggle, the chart taking the freed width at the same zoom and place, and shows it again with its recipient, draft and scroll, keeping the choice on the server, in %s", async mode => {
       AppearanceFixture.apply(FixtureTheme.theme, mode);
-      const aliceChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+      const aliceChat = new Chat("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
         false, null, new OrganizationChat("my-organization", "alice"));
       const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
         MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
       await create(context => context
-        .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
         .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
       const toggle = (): HTMLElement => one(".top .chat-shown");
@@ -2251,12 +2251,12 @@ describe("OrganizationViewComponent", () => {
     });
 
     it("keeps a narrow view's whole composer inside the chat panel and the view with a teammate's chat open, its long history giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
-      const aliceChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+      const aliceChat = new Chat("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
         false, null, new OrganizationChat("my-organization", "alice"));
       const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
         MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
       await create(context => context
-        .answer(MethodName.ChatList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
         .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
       const viewport = (): HTMLElement => one("aside.messages .nol-virtual-list-viewport");
       one(".name", card("Alice")).click();

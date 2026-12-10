@@ -21,7 +21,7 @@ export class HandoverSummariesMigrationTests {
     migration.apply(builder);
     const statements = builder.toOperations().map(t => t.render(new SQLiteDialect()));
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const connection = host.context.database.connection;
 
     await connection.executeAsync(new SqlQuery(Resources.upsertHandoverSummary, [chat.id, "bob", 4, "Older", "fake"]));

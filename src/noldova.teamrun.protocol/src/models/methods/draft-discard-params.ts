@@ -25,10 +25,6 @@ export class DraftDiscardParams {
     this.revision = revision;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): DraftDiscardParams {
     const reader = JsonReader.fromValue(value, path);
     return new DraftDiscardParams(reader.readNonBlankString(Resources.chatIdField), reader.readNullableInteger(Resources.revisionField));

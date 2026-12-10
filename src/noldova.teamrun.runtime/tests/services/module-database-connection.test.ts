@@ -14,8 +14,8 @@ import { DataException, DataSource, DbContextOptionsBuilder } from "@noldova/con
 import { SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
-import { ConversationsService, DatabaseContext } from "@noldova/teamrun.core";
-import { ConversationIdParams } from "@noldova/teamrun.protocol";
+import { ChatsService, DatabaseContext } from "@noldova/teamrun.core";
+import { ChatIdParams } from "@noldova/teamrun.protocol";
 import { HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
 import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 
@@ -83,7 +83,7 @@ export class ModuleDatabaseConnectionTests {
     using folder = new TemporaryDirectory();
     const directory = new DataDirectory(folder.path);
     await new StressChatSeeder(directory, new RecordingOutput()).seedAsync(200);
-    const [chat] = (await SeededChat.readAsync(directory)).conversations;
+    const [chat] = (await SeededChat.readAsync(directory)).chats;
     Assert.isDefined(chat);
     const moduleFolder = directory.locateModuleFolder("teamrun");
     const file = join(moduleFolder, Resources.formatDatabaseFileName("teamrun"));
@@ -95,7 +95,7 @@ export class ModuleDatabaseConnectionTests {
     const before = statSync(file).size;
     Assert.isTrue(readFileSync(file).includes("TURN-00001"));
 
-    await new ConversationsService(context).deleteAsync(new ConversationIdParams(chat.id));
+    await new ChatsService(context).deleteAsync(new ChatIdParams(chat.id));
     await context.whenReclaimedAsync();
 
     const wal = `${file}-wal`;

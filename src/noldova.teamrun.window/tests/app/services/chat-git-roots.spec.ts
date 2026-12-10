@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
-import { ChatFolderAttachParams, ChatWrittenFolders, ChatWrittenFoldersParams, Conversation, ConversationListParams, ConversationRewoundPayload, DetailEventPayload, DetailKind, EventName,
+import { ChatFolderAttachParams, ChatWrittenFolders, ChatWrittenFoldersParams, Chat, ChatListParams, ChatRewoundPayload, DetailEventPayload, DetailKind, EventName,
   MessageDetail, MethodName } from "@noldova/teamrun.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,8 +23,8 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("ChatGitRoots", () => {
-  const second: Conversation = new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
-  const loose: Conversation = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
+  const second: Chat = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
+  const loose: Chat = new Chat("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
   const written: MessageDetail = new MessageDetail(0, DetailKind.Command, "Write",
     { tool: "Write", input: { file_path: "D:\\api\\index.ts", content: "x" } }, SampleData.timestamp);
   const said: MessageDetail = SampleData.detail(1, DetailKind.Text, "Done.");
@@ -45,7 +45,7 @@ describe("ChatGitRoots", () => {
   const kept = (): string | null => localStorage.getItem(Resources.chatGitRepositoriesStorageKey);
   const create = async (shown: string | null = "c1"): Promise<void> => {
     context = SampleData.createContext()
-      .answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()]
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()]
         : [loose.toJson()])
       .answer(MethodName.ChatWrittenFolders, async t => {
         const answer: Promise<JsonValue> | undefined = held?.promise;
@@ -249,9 +249,9 @@ describe("ChatGitRoots", () => {
     provide();
     await Wait.until(() => expect(asks()).toBe(1));
 
-    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c2", 0).toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
     const other = asks();
-    context.emit(EventName.ChatRewound, new ConversationRewoundPayload("c1", 0).toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 0).toJson());
     await Wait.until(() => expect(asks()).toBe(2));
     context.emit(EventName.StateResyncRequested, null);
 

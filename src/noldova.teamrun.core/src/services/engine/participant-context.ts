@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePageParams, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
 
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import { MentionLine } from "../../models/mention-line.js";
@@ -28,12 +28,12 @@ import { AttachmentStore } from "./attachment-store.js";
 export class ParticipantContext {
   private readonly messages: IMessagesService;
   private readonly teammates: ITeammatesService;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
 
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, conversations: IConversationsService) {
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService) {
     this.messages = messages;
     this.teammates = teammates;
-    this.conversations = conversations;
+    this.chats = chats;
   }
 
   public async createAsync(reply: Message, sent: Message, nativeSessionId: string | null, forked: boolean = false, handOffs: readonly Message[] = []): Promise<string> {
@@ -48,7 +48,7 @@ export class ParticipantContext {
     let omitted = false;
     let done = false;
     while (!done) {
-      const page = await this.messages.pageAsync(new MessagePageParams(reply.conversationId, before, null, Resources.contextPageSize));
+      const page = await this.messages.pageAsync(new MessagePageParams(reply.chatId, before, null, Resources.contextPageSize));
       await this.addTitlesAsync(titles, page.messages);
       for (const message of [...page.messages].reverse()) {
         if (ParticipantContext.isResetOf(message, reply.teammateId)) {
@@ -128,7 +128,7 @@ export class ParticipantContext {
     const after = [...closes, ...written].map(t => Resources.transcriptSeparator + t);
     const budget = Handover.budgetOf(windowTokens, [instructions, opening, ...after].filter(t => Object.isString(t)), sent.attachments);
     const compacted = Object.isNull(summary) ? null : ParticipantContext.summaryOf([...chat, continued ?? reply], reply.teammateId, summary);
-    const history = Handover.choose(reply.conversationId, turns, budget, compacted);
+    const history = Handover.choose(reply.chatId, turns, budget, compacted);
     if (Object.isNull(history))
       return null;
     const transcript = [...history.text.length === 0 ? [] : [history.text], ...lines.has(sent.sequence) ? [asked] : []].join(Resources.transcriptSeparator);
@@ -149,7 +149,7 @@ export class ParticipantContext {
     const earlier = chat.filter(t => t.sequence < point.sequence);
     const turns = this.turnsOf(reply, sent, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
     const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty)], [], Number.MAX_SAFE_INTEGER);
-    const history = Handover.choose(reply.conversationId, turns, budget);
+    const history = Handover.choose(reply.chatId, turns, budget);
     return Object.isNull(history) ? null : new SummaryPrompt(point.sequence - 1, Resources.formatOwnSummaryPrompt(history.text));
   }
 
@@ -259,7 +259,7 @@ export class ParticipantContext {
   }
 
   public static async isResetSinceAsync(messages: IMessagesService, reply: Message): Promise<boolean> {
-    return (await messages.listAsync(new MessageListParams(reply.conversationId, reply.sequence, [DetailKind.Note]))).some(t => ParticipantContext.isResetOf(t, reply.teammateId));
+    return (await messages.listAsync(new MessageListParams(reply.chatId, reply.sequence, [DetailKind.Note]))).some(t => ParticipantContext.isResetOf(t, reply.teammateId));
   }
 
   public static isResetOf(message: Message, teammateId: string | null): boolean {
@@ -279,7 +279,7 @@ export class ParticipantContext {
 
   private async chatBeforeAsync(reply: Message, continued: Message | null): Promise<readonly Message[]> {
     const end = continued ?? reply;
-    const chat = (await this.messages.listAsync(new MessageListParams(reply.conversationId, null))).filter(t => t.sequence < end.sequence);
+    const chat = (await this.messages.listAsync(new MessageListParams(reply.chatId, null))).filter(t => t.sequence < end.sequence);
     const reset = chat.findLastIndex(t => ParticipantContext.isResetOf(t, reply.teammateId));
     return chat.slice(reset + 1);
   }
@@ -296,9 +296,9 @@ export class ParticipantContext {
 
   private async addTitlesAsync(titles: Map<string, string | null>, messages: readonly Message[]): Promise<void> {
     for (const message of messages) {
-      const chatId = message.author === MessageAuthor.User ? message.sender?.conversationId : undefined;
+      const chatId = message.author === MessageAuthor.User ? message.sender?.chatId : undefined;
       if (!Object.isUndefined(chatId) && !titles.has(chatId))
-        titles.set(chatId, (await this.conversations.findAsync(chatId))?.title ?? null);
+        titles.set(chatId, (await this.chats.findAsync(chatId))?.title ?? null);
     }
   }
 
@@ -350,9 +350,9 @@ export class ParticipantContext {
       if (Object.isNull(sender.teammateId) && sender.name === Resources.wakeSenderName
         && message.details.some(t => !Object.isUndefined(ParticipantContext.fieldOf(t.payload, Resources.wakeIdField))))
         return Resources.wakeSenderPrefix;
-      const title = titles.get(sender.conversationId) ?? null;
-      return Object.isNull(sender.teammateId) ? Resources.formatDefaultSenderPrefix(sender.name, title, sender.conversationId, to, you)
-        : Resources.formatSenderPrefix(sender.name, title, sender.conversationId, to, you);
+      const title = titles.get(sender.chatId) ?? null;
+      return Object.isNull(sender.teammateId) ? Resources.formatDefaultSenderPrefix(sender.name, title, sender.chatId, to, you)
+        : Resources.formatSenderPrefix(sender.name, title, sender.chatId, to, you);
     }
     return Object.isNull(message.teammateName) ? Resources.transcriptAssistantPrefix : Resources.formatParticipantLabel(message.teammateName);
   }

@@ -16,8 +16,8 @@ import {
   AcpAgentEntry,
   AcpAgentListing,
   AuthStatus,
-  Conversation,
-  ConversationCreateParams,
+  Chat,
+  ChatCreateParams,
   DiscoveredProfile,
   EventName,
   FirstLaunch,
@@ -3746,7 +3746,7 @@ describe("ProvidersViewComponent", () => {
         t.answer(MethodName.FirstLaunchFinish, () => new FirstLaunch(SampleData.timestamp).toJson())
           .answer(MethodName.TeammateCreate, u => new Teammate("t1", (u as { readonly name: string }).name, null, (u as { readonly providerId: string }).providerId,
             Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson());
-        SampleData.keepCreatedEmpty(t, () => new Conversation("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp));
+        SampleData.keepCreatedEmpty(t, () => new Chat("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp));
         configure(t);
       });
       store.welcome();
@@ -3941,7 +3941,7 @@ describe("ProvidersViewComponent", () => {
 
       expect(context.parametersOf(MethodName.TeammateCreate))
         .toMatchObject({ name: "Coder", role: null, providerId: SampleData.provider.id, model: null, effort: null, mode: null });
-      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ConversationCreateParams(null, null, "t1"));
+      expect(ChatCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ChatCreateParams(null, null, "t1"));
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
       await Wait.until(() => expect(TestBed.inject(ComposerChoicesService).choiceOf("c7"))
         .toEqual(new ComposerSettings(SampleData.provider.kind, null, null, SampleData.provider.id, "t1")));

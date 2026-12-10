@@ -51,7 +51,7 @@ import {
   AcpStoredAgent,
   ApprovalAsk,
   ChatScratchFolders,
-  ConversationEngine,
+  ChatEngine,
   DatabaseContext,
   DraftsService,
   type ForkRequest,
@@ -89,11 +89,11 @@ import {
   BackgroundTaskPage,
   BackgroundTaskStatus,
   ComputerUseGrant,
-  Conversation,
-  ConversationResponder,
-  ConversationResponderParams,
-  ConversationRewindParams,
-  ConversationRewindResult,
+  Chat,
+  ChatResponder,
+  ChatResponderParams,
+  ChatRewindParams,
+  ChatRewindResult,
   DataFolder,
   DefaultTeammate,
   DefaultTeammateSetParams,
@@ -353,18 +353,18 @@ export class RuntimePartTests {
     const first = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await part.activateAsync(first);
     const project = await RuntimePartTests.callAsync(first, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const conversation = await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const chat = await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
     await RuntimePartTests.callAsync(first, "teamrun.draftSave",
-      { chatId: conversation.id, text: "Look", attachments: [{ name: "a.txt", mediaType: "text/plain", data: "YQ==", path: null }] });
+      { chatId: chat.id, text: "Look", attachments: [{ name: "a.txt", mediaType: "text/plain", data: "YQ==", path: null }] });
     await part.deactivateAsync();
-    database.run("UPDATE drafts SET json = 'not json' WHERE chatId = ?", conversation.id);
+    database.run("UPDATE drafts SET json = 'not json' WHERE chatId = ?", chat.id);
     const second = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
 
     await part.activateAsync(second);
     await part.deactivateAsync();
 
     Assert.areEqual(0, first.lines.length);
-    Assert.areEqual(`The draft of the chat ending in "${conversation.id.slice(-12)}" was not read, so its files were kept: JsonException.`, second.lines.join("\n"));
+    Assert.areEqual(`The draft of the chat ending in "${chat.id.slice(-12)}" was not read, so its files were kept: JsonException.`, second.lines.join("\n"));
   }
 
   @TestMethod
@@ -438,12 +438,12 @@ export class RuntimePartTests {
     const first = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await part.activateAsync(first);
     const project = await RuntimePartTests.callAsync(first, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const conversation = await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const chat = await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
     const other = await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
     await RuntimePartTests.callAsync(first, "teamrun.chatResponderSet",
-      new ConversationResponderParams(conversation.id, new ConversationResponder(null, requested), true).toJson(), ShellClients.mainProcess);
+      new ChatResponderParams(chat.id, new ChatResponder(null, requested), true).toJson(), ShellClients.mainProcess);
     await RuntimePartTests.callAsync(first, "teamrun.chatResponderSet",
-      new ConversationResponderParams(other.id, new ConversationResponder(null, new RequestedSettings("gone", null, null)), true).toJson(), ShellClients.mainProcess);
+      new ChatResponderParams(other.id, new ChatResponder(null, new RequestedSettings("gone", null, null)), true).toJson(), ShellClients.mainProcess);
     await RuntimePartTests.callAsync(first, "teamrun.defaultTeammateSet", new DefaultTeammateSetParams(new DefaultTeammate(requested)).toJson(),
       ShellClients.mainProcess);
     const provider = await RuntimePartTests.callAsync(first, "teamrun.providerCreate", new ProviderCreateParams(MentioningAdapter.id, "Home", usual).toJson(), ShellClients.mainProcess) as
@@ -456,8 +456,8 @@ export class RuntimePartTests {
     const kept = DefaultTeammate.fromJson(await RuntimePartTests.callAsync(second, "teamrun.defaultTeammateRead", null));
     await part.deactivateAsync();
 
-    const chosen = (id: string): string | null | undefined => chats.map(t => Conversation.fromJson(t)).find(t => t.id === id)?.responder?.providerId;
-    Assert.areEqual(`${provider.id} null`, `${chosen(conversation.id)} ${chosen(other.id)}`);
+    const chosen = (id: string): string | null | undefined => chats.map(t => Chat.fromJson(t)).find(t => t.id === id)?.responder?.providerId;
+    Assert.areEqual(`${provider.id} null`, `${chosen(chat.id)} ${chosen(other.id)}`);
     Assert.areEqual(provider.id, kept.providerId);
   }
 
@@ -470,12 +470,12 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const steps: string[] = [];
     const sweep = DraftsService.prototype.sweepAsync;
-    const reconcile = ConversationEngine.prototype.reconcileAsync;
+    const reconcile = ChatEngine.prototype.reconcileAsync;
     DraftsService.prototype.sweepAsync = async function (this: DraftsService): Promise<void> {
       await sweep.call(this);
       steps.push("swept");
     };
-    ConversationEngine.prototype.reconcileAsync = function (this: ConversationEngine): Promise<readonly Message[]> {
+    ChatEngine.prototype.reconcileAsync = function (this: ChatEngine): Promise<readonly Message[]> {
       steps.push("resuming");
       return reconcile.call(this);
     };
@@ -486,7 +486,7 @@ export class RuntimePartTests {
     }
     finally {
       DraftsService.prototype.sweepAsync = sweep;
-      ConversationEngine.prototype.reconcileAsync = reconcile;
+      ChatEngine.prototype.reconcileAsync = reconcile;
     }
 
     Assert.areEqual("swept,resuming", steps.join(","));
@@ -661,15 +661,15 @@ export class RuntimePartTests {
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const steps: string[] = [];
-    const sweep = ConversationEngine.prototype.sweepFoldersAsync;
-    const shutdown = ConversationEngine.prototype.shutdown;
+    const sweep = ChatEngine.prototype.sweepFoldersAsync;
+    const shutdown = ChatEngine.prototype.shutdown;
     const close = McpHttpEndpoint.prototype.closeAsync;
     const dispose = DatabaseContext.prototype[Symbol.asyncDispose];
     let engineDown = (): void => undefined;
     const shutDown = new Promise<void>(resolve => {
       engineDown = resolve;
     });
-    ConversationEngine.prototype.sweepFoldersAsync = (signal: AbortSignal): Promise<void> => new Promise(resolve => {
+    ChatEngine.prototype.sweepFoldersAsync = (signal: AbortSignal): Promise<void> => new Promise(resolve => {
       signal.addEventListener("abort", () => {
         steps.push("sweep stopped");
         void (closeFails ? Promise.resolve() : shutDown).then(() => setImmediate(() => {
@@ -678,7 +678,7 @@ export class RuntimePartTests {
         }));
       }, { once: true });
     });
-    ConversationEngine.prototype.shutdown = function (this: ConversationEngine): Promise<void> {
+    ChatEngine.prototype.shutdown = function (this: ChatEngine): Promise<void> {
       steps.push("engine shut down");
       engineDown();
       return shutdown.call(this);
@@ -699,8 +699,8 @@ export class RuntimePartTests {
       failure = await part.deactivateAsync().then(() => null, (error: unknown) => error);
     }
     finally {
-      ConversationEngine.prototype.sweepFoldersAsync = sweep;
-      ConversationEngine.prototype.shutdown = shutdown;
+      ChatEngine.prototype.sweepFoldersAsync = sweep;
+      ChatEngine.prototype.shutdown = shutdown;
       McpHttpEndpoint.prototype.closeAsync = close;
       DatabaseContext.prototype[Symbol.asyncDispose] = dispose;
     }
@@ -730,11 +730,11 @@ export class RuntimePartTests {
     const held = Promise.withResolvers<void>();
     const quit = Promise.withResolvers<void>();
     const waiting = Promise.withResolvers<void>();
-    const rewind = ConversationEngine.prototype.rewindAsync;
+    const rewind = ChatEngine.prototype.rewindAsync;
     const whenIdle = WorkingMethod.prototype.whenIdle;
     const dispose = DatabaseContext.prototype[Symbol.asyncDispose];
     let rewinds = 0;
-    ConversationEngine.prototype.rewindAsync = async function (this: ConversationEngine, params: ConversationRewindParams): Promise<ConversationRewindResult> {
+    ChatEngine.prototype.rewindAsync = async function (this: ChatEngine, params: ChatRewindParams): Promise<ChatRewindResult> {
       const index = ++rewinds;
       await (index === 1 ? held.promise : quit.promise);
       try {
@@ -774,7 +774,7 @@ export class RuntimePartTests {
       Assert.areEqual(0, context.openWork.size);
     }
     finally {
-      ConversationEngine.prototype.rewindAsync = rewind;
+      ChatEngine.prototype.rewindAsync = rewind;
       WorkingMethod.prototype.whenIdle = whenIdle;
       DatabaseContext.prototype[Symbol.asyncDispose] = dispose;
     }
@@ -1353,7 +1353,7 @@ export class RuntimePartTests {
 
     await part.activateAsync(context);
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
-    const chat = Conversation.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release notes" }));
+    const chat = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release notes" }));
     const scope = Resources.formatToolScope(chat.id, null);
     store.remember("computer-use", "computer-use.controlApp", "com.example.notes", scope, PermissionDecision.AllowedAlways);
     store.remember("computer-use", "computer-use.controlScreen", "screen", scope, PermissionDecision.AllowedAlways);
@@ -1389,7 +1389,7 @@ export class RuntimePartTests {
 
     await part.activateAsync(context);
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
-    const chat = Conversation.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release notes" }));
+    const chat = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release notes" }));
     const scope = Resources.formatToolScope(chat.id, null);
     store.remember("computer-use", "computer-use.controlApp", "com.example.notes", scope, PermissionDecision.AllowedAlways);
     store.remember("computer-use", "computer-use.controlScreen", "screen", scope, PermissionDecision.AllowedAlways);
@@ -1416,7 +1416,7 @@ export class RuntimePartTests {
 
     await part.activateAsync(context);
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
-    const chat = Conversation.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release notes" }));
+    const chat = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release notes" }));
     store.remember("computer-use", "computer-use.controlApp", "com.example.notes", Resources.formatToolScope(chat.id, null), PermissionDecision.AllowedAlways);
     const listed = RuntimePartTests.grantsOf(await RuntimePartTests.callAsync(context, "teamrun.computerUseGrantList", null));
     await part.deactivateAsync();
@@ -2310,7 +2310,7 @@ export class RuntimePartTests {
 
     const mode = adapter.modes[index];
     Assert.isDefined(mode);
-    const chat = Conversation.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: mode.id }));
+    const chat = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: mode.id }));
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       new MessageSendParams(chat.id, "Build it", new RequestedSettings(kind, null, null, null, mode.id), providerId).toJson(), ShellClients.mainProcess);
     await adapter.recordedAsync(() => adapter.answers.length > 0 && (mode.readOnly || adapter.wakes().length > 0));
@@ -3421,8 +3421,8 @@ class TeamRunChat implements AsyncDisposable {
     return reply;
   }
 
-  public async rewindAsync(messageId: string | null, restoreFiles: boolean): Promise<ConversationRewindResult> {
-    return ConversationRewindResult.fromJson(await TeamRunChat.callAsync(this.context, "teamrun.chatRewind",
+  public async rewindAsync(messageId: string | null, restoreFiles: boolean): Promise<ChatRewindResult> {
+    return ChatRewindResult.fromJson(await TeamRunChat.callAsync(this.context, "teamrun.chatRewind",
       { chatId: this.chatId, messageId, restoreFiles }));
   }
 

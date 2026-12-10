@@ -10,7 +10,7 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { LinkGesture, WindowPartTokens } from "@noldova/desktop.window";
-import { ConversationIdParams, DetailKind, EventName, LinkedPaths, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
+import { ChatIdParams, DetailKind, EventName, LinkedPaths, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { ImageOpenMode } from "../../../src/app/enums/image-open-mode";
 import { ViewedImage } from "../../../src/app/models/viewed-image";
@@ -140,7 +140,7 @@ describe("ReplyLinksService", () => {
     context.showInFolderFailure = "Not shown";
     const user = SampleData.userMessage;
     const other = new Message("m9", "c9", 0, user.author, null, MessageStatus.Completed, user.details, null, SampleData.timestamp, null, SampleData.timestamp);
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     await Wait.until(() => expect(store.isDeleted("c1")).toBe(true));
 
     links.openFile("/elsewhere/plan.md", linked, null);

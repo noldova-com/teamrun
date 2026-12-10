@@ -252,40 +252,4 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WireMessage);
     Assert.isDefined(api.WireMessageKind);
   }
-
-  @TestMethod
-  public keepsEachEarlierChatNameAsTheSameExport(): void {
-    const same = (earlier: unknown, current: unknown): boolean => earlier === current && !Object.isUndefined(current);
-    const kept = [
-      same(api.Conversation, api.Chat), same(api.ConversationResponder, api.ChatResponder), same(api.ConversationCreateParams, api.ChatCreateParams),
-      same(api.ConversationIdParams, api.ChatIdParams), same(api.ConversationListParams, api.ChatListParams),
-      same(api.ConversationMoveParams, api.ChatMoveParams), same(api.ConversationRenameParams, api.ChatRenameParams),
-      same(api.ConversationResponderParams, api.ChatResponderParams), same(api.ConversationRewindParams, api.ChatRewindParams),
-      same(api.ConversationRewindResult, api.ChatRewindResult), same(api.ConversationSearchHit, api.ChatSearchHit),
-      same(api.ConversationSearchParams, api.ChatSearchParams), same(api.ConversationSearchResult, api.ChatSearchResult),
-      same(api.ConversationRewoundPayload, api.ChatRewoundPayload), same(api.ConversationPosition, api.ChatPosition),
-      same(api.ConversationMemberParams, api.ChatMemberParams), same(api.ConversationMember, api.ChatMember)
-    ];
-
-    Assert.areEqual(kept.length, kept.filter(t => t).length);
-    Assert.areEqual(api.Resources.invalidChatResponder, api.Resources.invalidConversationResponder);
-    Assert.areEqual(api.Resources.panelChatMismatch, api.Resources.panelConversationMismatch);
-    Assert.areEqual("chatId,shownChatId,chat", [api.Resources.conversationIdField, api.Resources.shownConversationIdField, api.Resources.conversationField].join(","));
-  }
-
-  @TestMethod
-  public readsEachEarlierChatFieldFromItsNewName(): void {
-    const earlier = (prototype: object, name: string, field: string): unknown =>
-      Object.getOwnPropertyDescriptor(prototype, name)?.get?.call({ [field]: "c1" });
-    const models = [
-      api.AttachmentReadParams, api.BackgroundTask, api.BackgroundTaskOutputPayload, api.BackgroundTasksClearedPayload, api.ChatIdParams, api.ChatMember,
-      api.ChatMemberParams, api.ChatMoveParams, api.ChatPosition, api.ChatRenameParams, api.ChatResponderParams, api.ChatRewindParams, api.ChatRewoundPayload,
-      api.ChatSearchHit, api.Draft, api.DraftDiscardParams, api.DraftSaveParams, api.Message, api.MessageListParams, api.MessagePageParams, api.MessageSender,
-      api.MessageSendParams, api.PanelRequestedPayload, api.TeammateUsage, api.WrittenImageReadParams
-    ];
-
-    Assert.areEqual(models.map(() => "c1").join(","), models.map(t => String(earlier(t.prototype, "conversationId", "chatId"))).join(","));
-    Assert.areEqual("c1", earlier(api.WindowFocusedParams.prototype, "shownConversationId", "shownChatId"));
-    Assert.areEqual("c1", earlier(api.ChatRewindResult.prototype, "conversation", "chat"));
-  }
 }

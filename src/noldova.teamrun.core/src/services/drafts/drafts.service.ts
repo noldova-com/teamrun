@@ -14,7 +14,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
-  type ConversationIdParams, Draft, type DraftDiscardParams, type DraftSaveParams, ErrorCode, type MessageAttachment
+  type ChatIdParams, Draft, type DraftDiscardParams, type DraftSaveParams, ErrorCode, type MessageAttachment
 } from "@noldova/teamrun.protocol";
 
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
@@ -39,87 +39,87 @@ export class DraftsService implements IDraftsService {
     let draft: Draft;
     try {
       draft = await this.context.database.connection.runInTransactionAsync(async transaction => {
-        await this.requireConversationAsync(params.conversationId, transaction);
-        const current = await this.findAsync(params.conversationId, transaction);
+        await this.requireChatAsync(params.chatId, transaction);
+        const current = await this.findAsync(params.chatId, transaction);
         if (!Object.isNull(params.revision) && params.revision !== (current?.revision ?? 0))
-          throw new ServiceException(ErrorCode.Conflict, Resources.formatDraftStale(params.conversationId), [params.conversationId]);
-        const revision = await this.revisionOfAsync(params.conversationId, transaction) + 1;
-        const files = this.attachments.saveDraft(params.conversationId, params.attachments);
+          throw new ServiceException(ErrorCode.Conflict, Resources.formatDraftStale(params.chatId), [params.chatId]);
+        const revision = await this.revisionOfAsync(params.chatId, transaction) + 1;
+        const files = this.attachments.saveDraft(params.chatId, params.attachments);
         restore = current?.attachments ?? [];
-        const saved = new Draft(params.conversationId, params.text, files, [], revision, new Date().toISOString());
+        const saved = new Draft(params.chatId, params.text, files, [], revision, new Date().toISOString());
         await transaction.executeAsync(new SqlQuery(Resources.upsertDraft,
-          [saved.conversationId, JSON.stringify(saved.toJson()), saved.revision, saved.updatedAt]));
+          [saved.chatId, JSON.stringify(saved.toJson()), saved.revision, saved.updatedAt]));
         return saved;
       });
     }
     catch (error) {
       if (!Object.isNull(restore))
-        this.removeFilesExcept(params.conversationId, restore);
+        this.removeFilesExcept(params.chatId, restore);
       throw error;
     }
-    this.removeFilesExcept(params.conversationId, draft.attachments);
+    this.removeFilesExcept(params.chatId, draft.attachments);
     return draft;
   }
 
-  public async readAsync(params: ConversationIdParams, transaction?: SqlTransaction): Promise<Draft | null> {
-    await this.requireConversationAsync(params.conversationId, transaction);
-    const draft = await this.findAsync(params.conversationId, transaction);
+  public async readAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Draft | null> {
+    await this.requireChatAsync(params.chatId, transaction);
+    const draft = await this.findAsync(params.chatId, transaction);
     if (Object.isNull(draft))
       return null;
 
     const present = draft.attachments.filter(t => this.attachments.exists(t));
     const missing = draft.attachments.filter(t => !present.includes(t)).map(t => t.name);
-    return new Draft(draft.conversationId, draft.text, present, missing, draft.revision, draft.updatedAt);
+    return new Draft(draft.chatId, draft.text, present, missing, draft.revision, draft.updatedAt);
   }
 
   public async discardAsync(params: DraftDiscardParams): Promise<void> {
     const discarded = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      await this.requireConversationAsync(params.conversationId, transaction);
-      const draft = await this.findAsync(params.conversationId, transaction);
+      await this.requireChatAsync(params.chatId, transaction);
+      const draft = await this.findAsync(params.chatId, transaction);
       if (Object.isNull(draft) || (!Object.isNull(params.revision) && params.revision !== draft.revision))
         return false;
-      await transaction.executeAsync(new SqlQuery(Resources.discardDraft, [new Date().toISOString(), params.conversationId]));
+      await transaction.executeAsync(new SqlQuery(Resources.discardDraft, [new Date().toISOString(), params.chatId]));
       return true;
     });
     if (discarded)
-      this.removeFiles(params.conversationId);
+      this.removeFiles(params.chatId);
   }
 
-  public async forgetAsync(conversationId: string, transaction?: SqlTransaction): Promise<void> {
-    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.deleteDraft, [conversationId]));
+  public async forgetAsync(chatId: string, transaction?: SqlTransaction): Promise<void> {
+    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.deleteDraft, [chatId]));
   }
 
-  public removeFiles(conversationId: string): void {
-    this.removeFilesExcept(conversationId, []);
+  public removeFiles(chatId: string): void {
+    this.removeFilesExcept(chatId, []);
   }
 
-  public removeChatFiles(conversationId: string): void {
-    this.removeFiles(conversationId);
+  public removeChatFiles(chatId: string): void {
+    this.removeFiles(chatId);
     try {
-      this.attachments.removeWaitingFiles(conversationId);
+      this.attachments.removeWaitingFiles(chatId);
     }
     catch (error) {
-      this.log.write(Resources.formatChatWaitingFilesNotRemoved(conversationId, Resources.formatFailureReason(error)));
+      this.log.write(Resources.formatChatWaitingFilesNotRemoved(chatId, Resources.formatFailureReason(error)));
     }
   }
 
-  public removeSentFiles(conversationId: string, paths: readonly string[]): void {
+  public removeSentFiles(chatId: string, paths: readonly string[]): void {
     try {
       this.attachments.removeSent(paths);
     }
     catch (error) {
-      this.log.write(Resources.formatSentFilesNotRemoved(conversationId, Resources.formatFailureReason(error)));
+      this.log.write(Resources.formatSentFilesNotRemoved(chatId, Resources.formatFailureReason(error)));
     }
   }
 
   public async sweepAsync(): Promise<void> {
-    for (const conversationId of this.attachments.listDraftFolders())
+    for (const chatId of this.attachments.listDraftFolders())
       try {
         await this.context.database.connection.runInTransactionAsync(async transaction =>
-          this.removeFilesExcept(conversationId, (await this.findAsync(conversationId, transaction))?.attachments ?? []));
+          this.removeFilesExcept(chatId, (await this.findAsync(chatId, transaction))?.attachments ?? []));
       }
       catch (error) {
-        this.log.write(Resources.formatDraftNotRead(conversationId, Resources.formatFailureReason(error)));
+        this.log.write(Resources.formatDraftNotRead(chatId, Resources.formatFailureReason(error)));
       }
     try {
       const files = this.attachments.listSent();
@@ -132,34 +132,34 @@ export class DraftsService implements IDraftsService {
     }
   }
 
-  private removeFilesExcept(conversationId: string, keep: readonly MessageAttachment[]): boolean {
+  private removeFilesExcept(chatId: string, keep: readonly MessageAttachment[]): boolean {
     try {
-      this.attachments.removeDraftFiles(conversationId, keep);
+      this.attachments.removeDraftFiles(chatId, keep);
       return true;
     }
     catch (error) {
-      this.log.write(Resources.formatDraftFilesNotRemoved(conversationId, Resources.formatFailureReason(error)));
+      this.log.write(Resources.formatDraftFilesNotRemoved(chatId, Resources.formatFailureReason(error)));
       return false;
     }
   }
 
-  private async findAsync(conversationId: string, transaction?: SqlTransaction): Promise<Draft | null> {
-    const json = (await this.selectAsync(conversationId, transaction))?.readNullableString(Resources.jsonColumn) ?? null;
+  private async findAsync(chatId: string, transaction?: SqlTransaction): Promise<Draft | null> {
+    const json = (await this.selectAsync(chatId, transaction))?.readNullableString(Resources.jsonColumn) ?? null;
     return Object.isNull(json) ? null : Draft.fromJson(JsonReader.parse(json).toJson());
   }
 
-  private async revisionOfAsync(conversationId: string, transaction: SqlTransaction): Promise<number> {
-    return (await this.selectAsync(conversationId, transaction))?.readInteger(Resources.revisionColumn) ?? 0;
+  private async revisionOfAsync(chatId: string, transaction: SqlTransaction): Promise<number> {
+    return (await this.selectAsync(chatId, transaction))?.readInteger(Resources.revisionColumn) ?? 0;
   }
 
-  private async selectAsync(conversationId: string, transaction?: SqlTransaction): Promise<DataRecord | undefined> {
-    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectDraft, [conversationId]));
+  private async selectAsync(chatId: string, transaction?: SqlTransaction): Promise<DataRecord | undefined> {
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectDraft, [chatId]));
     return record;
   }
 
-  private async requireConversationAsync(conversationId: string, transaction?: SqlTransaction): Promise<void> {
-    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectConversationById, [conversationId]));
+  private async requireChatAsync(chatId: string, transaction?: SqlTransaction): Promise<void> {
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectChatById, [chatId]));
     if (Object.isUndefined(record))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatConversationNotFound(conversationId), [conversationId]);
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
   }
 }

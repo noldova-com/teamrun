@@ -12,7 +12,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Conversation, ConversationListParams, Department, EventName, Message, MessageAuthor, MessageStatus, MethodName, OrganizationChat, OrganizationParent, PlanUsage,
+  Chat, ChatListParams, Department, EventName, Message, MessageAuthor, MessageStatus, MethodName, OrganizationChat, OrganizationParent, PlanUsage,
   PlanWindow, PlanWindowName, TeammateLastReply, TeammatePlacement
 } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
@@ -208,9 +208,9 @@ describe("OrganizationDetailsComponent", () => {
   });
 
   it("says where each teammate's Organization chat works: an attached folder, its project, or its own folder", async () => {
-    const chatOf = (teammateId: string): Conversation => new Conversation(`org-${teammateId}`, null, `Organization · ${teammateId}`, SampleData.timestamp,
+    const chatOf = (teammateId: string): Chat => new Chat(`org-${teammateId}`, null, `Organization · ${teammateId}`, SampleData.timestamp,
       SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, new OrganizationChat("my-organization", teammateId));
-    await create(context => context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
+    await create(context => context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id
       ? [SampleData.conversation.toJson(), chatOf("bob").withProjectId(SampleData.project.id, SampleData.timestamp).toJson()]
       : [chatOf("alice").withAttachedFolder("D:/work/site", SampleData.timestamp).toJson()]));
     const worksIn = async (name: string): Promise<string | undefined> => {
@@ -367,8 +367,8 @@ describe("OrganizationDetailsComponent", () => {
 
     it("keeps a running reply's word whole beside a long time, moving the time to its own line under the word, and breaks a word longer than the line at its edge", async () => {
       const word = "Electroencephalographically";
-      await create(context => context.answer(MethodName.ChatList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id
-        ? [new Conversation("c1", SampleData.project.id, word, SampleData.timestamp, SampleData.timestamp).toJson()] : []));
+      await create(context => context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id
+        ? [new Chat("c1", SampleData.project.id, word, SampleData.timestamp, SampleData.timestamp).toJson()] : []));
       context
         .emit(EventName.MessageCreated, reply("r1", "c1", new Date(clock.now() - (1750 * 3600 + 20 * 60) * 1000).toISOString(), MessageStatus.Running).toJson());
       await settle();

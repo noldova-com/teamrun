@@ -9,7 +9,7 @@
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { ConversationIdParams, Message, MessageStatus } from "@noldova/teamrun.protocol";
+import { ChatIdParams, Message, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -25,7 +25,7 @@ export class CancelCommandTests {
 
     Assert.areEqual("Stopped m2, m3, m4.", result.text);
     Assert.areEqual("m2,m3,m4", (result.value as unknown[]).map(t => Message.fromJson(t).id).join(","));
-    Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
+    Assert.areEqual(JSON.stringify([new ChatIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.chatCancel")));
     Assert.areEqual(0, context.payloadsOf("teamrun.messageListOpen").length);
     Assert.areEqual(0, context.payloadsOf("teamrun.messageCancel").length);
   }

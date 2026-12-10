@@ -22,12 +22,12 @@ import {
   AttachedFolderState,
   ChatFolderAttachParams,
   ChatPlace,
-  Conversation,
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationListParams,
-  ConversationMoveParams,
-  ConversationRenameParams,
+  Chat,
+  ChatCreateParams,
+  ChatIdParams,
+  ChatListParams,
+  ChatMoveParams,
+  ChatRenameParams,
   Department,
   DepartmentMoveParams,
   ErrorCode,
@@ -97,9 +97,9 @@ import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ProjectsViewComponent", () => {
-  const second = new Conversation("c2", "p1", "Second", "2026-09-11T08:00:00.000Z", "2026-09-11T08:00:00.000Z");
-  const other = new Conversation("c3", "p2", "Other talk", "2026-09-12T08:00:00.000Z", "2026-09-12T08:00:00.000Z");
-  const scratchOf = (id: string, title: string, at: string): Conversation => new Conversation(id, null, title, at, at, false, null, null, false, `/data/chats/${id}`);
+  const second = new Chat("c2", "p1", "Second", "2026-09-11T08:00:00.000Z", "2026-09-11T08:00:00.000Z");
+  const other = new Chat("c3", "p2", "Other talk", "2026-09-12T08:00:00.000Z", "2026-09-12T08:00:00.000Z");
+  const scratchOf = (id: string, title: string, at: string): Chat => new Chat(id, null, title, at, at, false, null, null, false, `/data/chats/${id}`);
   const scratch = scratchOf("c5", "Scratch", "2026-09-13T08:00:00.000Z");
   const at = "2026-09-14T08:00:00.000Z";
   const teammateOf = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
@@ -123,12 +123,12 @@ describe("ProjectsViewComponent", () => {
     placementOf("mia", "infra", 0)]);
   const labs = new Organization("labs", "Labs", null, 1, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType], [departmentOf("research", "Research", null, null, 0)],
     [placementOf("nova", "research", 0)]);
-  const organizationChatOf = (id: string, teammate: Teammate, organizationId: string = ProtocolResources.defaultOrganizationId): Conversation =>
-    new Conversation(id, null, teammate.name, at, at, false, null, null, false, `/data/chats/${id}`, false, [], false, false, null, new OrganizationChat(organizationId, teammate.id));
+  const organizationChatOf = (id: string, teammate: Teammate, organizationId: string = ProtocolResources.defaultOrganizationId): Chat =>
+    new Chat(id, null, teammate.name, at, at, false, null, null, false, `/data/chats/${id}`, false, [], false, false, null, new OrganizationChat(organizationId, teammate.id));
   const myOrganizationKey = Resources.formatOrganizationExplorerKey(ProtocolResources.defaultOrganizationId);
   const grokChat = organizationChatOf("o1", grok);
-  const placedChatOf = (id: string, projectId: string | null, title: string, updatedAt: string, parent: OrganizationParent): Conversation =>
-    new Conversation(id, projectId, title, updatedAt, updatedAt, false, null, null, false, `/data/chats/${id}`, false, [], false, false, null, null,
+  const placedChatOf = (id: string, projectId: string | null, title: string, updatedAt: string, parent: OrganizationParent): Chat =>
+    new Chat(id, projectId, title, updatedAt, updatedAt, false, null, null, false, `/data/chats/${id}`, false, [], false, false, null, null,
       new ChatPlace(ProtocolResources.defaultOrganizationId, parent));
   const infra = `DevOps${Resources.departmentPathSeparator}Infra`;
   const createOrganization = async (configure: (context: FakeWindowPartContext) => void = () => undefined): Promise<void> => {
@@ -189,7 +189,7 @@ describe("ProjectsViewComponent", () => {
   let fixture: ComponentFixture<ProjectsViewComponent>;
   let store: ChatStoreService;
   let layout: ProjectsLayoutService;
-  let conversations: Conversation[];
+  let conversations: Chat[];
   let shown: WritableSignal<boolean>;
 
   const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
@@ -279,7 +279,7 @@ describe("ProjectsViewComponent", () => {
   const create = async (configure: (context: FakeWindowPartContext) => void = () => undefined): Promise<void> => {
     context = SampleData.createContext()
       .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
-      .answer(MethodName.ChatList, t => conversations.filter(u => u.projectId === ConversationListParams.fromJson(t).projectId).map(u => u.toJson()));
+      .answer(MethodName.ChatList, t => conversations.filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()));
     configure(context);
     TestBed.configureTestingModule({
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() }]
@@ -342,7 +342,7 @@ describe("ProjectsViewComponent", () => {
     await settle();
 
     expect(context.folderChoices).toBe(0);
-    expect(ConversationCreateParams.fromJson(requestOf(MethodName.ChatCreate))).toEqual(new ConversationCreateParams(null, null));
+    expect(ChatCreateParams.fromJson(requestOf(MethodName.ChatCreate))).toEqual(new ChatCreateParams(null, null));
     expect(context.openedDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c7", title: created.title,
       options: { preview: true, breadcrumb: [Resources.chatsTitle] } }]);
     expect(headers()).toEqual([Resources.organizationsTitle, Resources.projectsViewTitle, Resources.chatsTitle]);
@@ -392,10 +392,10 @@ describe("ProjectsViewComponent", () => {
 
   it("follows conversations and projects that another window changes", async () => {
     await create();
-    conversations = [SampleData.conversation, other, new Conversation("c9", "p1", "From elsewhere", "2026-09-13T08:00:00.000Z", "2026-09-13T08:00:00.000Z")];
+    conversations = [SampleData.conversation, other, new Chat("c9", "p1", "From elsewhere", "2026-09-13T08:00:00.000Z", "2026-09-13T08:00:00.000Z")];
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)]);
     context.answer(MethodName.ChatListMembers, t => {
-      if (ConversationIdParams.fromJson(t).conversationId === second.id)
+      if (ChatIdParams.fromJson(t).chatId === second.id)
         throw new RefusedError(`Conversation ${second.id} was not found.`, ErrorCode.NotFound, second.id);
       return [];
     });
@@ -479,7 +479,7 @@ describe("ProjectsViewComponent", () => {
   it("marks only the chat clicked, and selects it, while it opens in a new tab beside the chat selected before and its messages load", async () => {
     conversations = [SampleData.conversation, second, scratch];
     const delayed = new DeferredResponse();
-    await create(t => t.answer(MethodName.MessagePage, u => MessagePageParams.fromJson(u).conversationId === scratch.id
+    await create(t => t.answer(MethodName.MessagePage, u => MessagePageParams.fromJson(u).chatId === scratch.id
       ? delayed.promise : SampleData.page([], false, false).toJson()));
     const tabOf = (id: string): ComponentFixture<ConversationComponent> => {
       const tab = TestBed.createComponent(ConversationComponent);
@@ -507,7 +507,7 @@ describe("ProjectsViewComponent", () => {
 
   it("marks a project opened while a chat without one shows, starts New chat there whatever focus or click lands in that chat, and marks the chat once its row is chosen", async () => {
     conversations = [SampleData.conversation, second, scratch];
-    const started = new Conversation("c6", "p2", "New chat", "2026-09-14T08:00:00.000Z", "2026-09-14T08:00:00.000Z");
+    const started = new Chat("c6", "p2", "New chat", "2026-09-14T08:00:00.000Z", "2026-09-14T08:00:00.000Z");
     await create(t => t.answer(MethodName.ProjectOpen, () => SampleData.otherProject.toJson()).answer(MethodName.ChatCreate, () => started.toJson()));
     const tab = TestBed.createComponent(ConversationComponent);
     tab.componentRef.setInput("instance", scratch.id);
@@ -526,7 +526,7 @@ describe("ProjectsViewComponent", () => {
     expect(conversationRow(scratch.title).getAttribute("aria-selected")).toBe("false");
     action(Resources.newConversationLabel).click();
     await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));
-    expect(ConversationCreateParams.fromJson(requestOf(MethodName.ChatCreate)).projectId).toBe(SampleData.otherProject.id);
+    expect(ChatCreateParams.fromJson(requestOf(MethodName.ChatCreate)).projectId).toBe(SampleData.otherProject.id);
 
     part(conversationRow(scratch.title), ".nol-teamrun-conversation-title").click();
     await Wait.until(() => expect(store.selectedConversationId()).toBe(scratch.id));
@@ -684,26 +684,26 @@ describe("ProjectsViewComponent", () => {
   });
 
   it("starts a conversation in the selected project from the top, and in a chosen project from its menu, keeping each open", async () => {
-    const created = new Conversation("c5", "p1", "New chat", "2026-09-14T08:00:00.000Z", "2026-09-14T08:00:00.000Z");
-    const elsewhere = new Conversation("c6", "p2", "New chat", "2026-09-14T09:00:00.000Z", "2026-09-14T09:00:00.000Z");
-    await create(t => t.answer(MethodName.ChatCreate, u => ConversationCreateParams.fromJson(u).projectId === "p1" ? created.toJson() : elsewhere.toJson()));
+    const created = new Chat("c5", "p1", "New chat", "2026-09-14T08:00:00.000Z", "2026-09-14T08:00:00.000Z");
+    const elsewhere = new Chat("c6", "p2", "New chat", "2026-09-14T09:00:00.000Z", "2026-09-14T09:00:00.000Z");
+    await create(t => t.answer(MethodName.ChatCreate, u => ChatCreateParams.fromJson(u).projectId === "p1" ? created.toJson() : elsewhere.toJson()));
 
     action(Resources.newConversationLabel).click();
     await settle();
     await choose(projectRow(SampleData.otherProject.name), Resources.newConversationLabel);
 
-    expect(context.requests.filter(t => t.method === "teamrun.chatCreate").map(t => ConversationCreateParams.fromJson(t.parameters).projectId))
+    expect(context.requests.filter(t => t.method === "teamrun.chatCreate").map(t => ChatCreateParams.fromJson(t.parameters).projectId))
       .toEqual(["p1", "p2"]);
-    expect(ConversationCreateParams.fromJson(requestOf(MethodName.ChatCreate)).title).toBeNull();
+    expect(ChatCreateParams.fromJson(requestOf(MethodName.ChatCreate)).title).toBeNull();
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c5", "c6"]);
     expect(context.keptDocuments.map(t => t.instance)).toEqual(["c5", "c6"]);
     expect(nested()).toContain(created.title);
   });
 
   it("brings forward each project's own empty new chat from the top and from the project's menu, instead of starting another", async () => {
-    const created = new Conversation("c5", "p1", "New chat", "2026-09-14T08:00:00.000Z", "2026-09-14T08:00:00.000Z");
-    const elsewhere = new Conversation("c6", "p2", "New chat", "2026-09-14T09:00:00.000Z", "2026-09-14T09:00:00.000Z");
-    await create(t => SampleData.keepCreatedEmpty(t, u => ConversationCreateParams.fromJson(u).projectId === "p1" ? created : elsewhere));
+    const created = new Chat("c5", "p1", "New chat", "2026-09-14T08:00:00.000Z", "2026-09-14T08:00:00.000Z");
+    const elsewhere = new Chat("c6", "p2", "New chat", "2026-09-14T09:00:00.000Z", "2026-09-14T09:00:00.000Z");
+    await create(t => SampleData.keepCreatedEmpty(t, u => ChatCreateParams.fromJson(u).projectId === "p1" ? created : elsewhere));
 
     action(Resources.newConversationLabel).click();
     await settle();
@@ -712,13 +712,13 @@ describe("ProjectsViewComponent", () => {
     await settle();
     await choose(projectRow(SampleData.project.name), Resources.newConversationLabel);
 
-    expect(context.requests.filter(t => t.method === "teamrun.chatCreate").map(t => ConversationCreateParams.fromJson(t.parameters).projectId))
+    expect(context.requests.filter(t => t.method === "teamrun.chatCreate").map(t => ChatCreateParams.fromJson(t.parameters).projectId))
       .toEqual(["p1", "p2"]);
     expect(context.openedDocuments.map(t => t.instance)).toEqual(["c5", "c6", "c6", "c5"]);
   });
 
   it("renames a conversation with the title the person saves, and leaves it when they close the dialog", async () => {
-    await create(t => t.answer(MethodName.ChatRename, u => new Conversation("c2", "p1", ConversationRenameParams.fromJson(u).title, second.createdAt, second.updatedAt).toJson()));
+    await create(t => t.answer(MethodName.ChatRename, u => new Chat("c2", "p1", ChatRenameParams.fromJson(u).title, second.createdAt, second.updatedAt).toJson()));
 
     await choose(conversationRow(second.title), Resources.renameConversationLabel);
     expect(document.querySelector<HTMLInputElement>("nol-teamrun-rename-dialog .nol-teamrun-rename-title")?.value).toBe(second.title);
@@ -735,7 +735,7 @@ describe("ProjectsViewComponent", () => {
     await settle();
     await answerDialog("nol-teamrun-rename-dialog .nol-teamrun-save");
 
-    expect(ConversationRenameParams.fromJson(requestOf(MethodName.ChatRename))).toEqual(new ConversationRenameParams("c2", "Renamed"));
+    expect(ChatRenameParams.fromJson(requestOf(MethodName.ChatRename))).toEqual(new ChatRenameParams("c2", "Renamed"));
     await Wait.until(() => expect(nested()).toContain("Renamed"));
     expect(document.querySelector("nol-teamrun-rename-dialog")).toBeNull();
   });
@@ -752,7 +752,7 @@ describe("ProjectsViewComponent", () => {
     await choose(conversationRow(second.title), Resources.deleteConversationLabel);
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-confirm");
 
-    expect(ConversationIdParams.fromJson(requestOf(MethodName.ChatDelete)).conversationId).toBe("c2");
+    expect(ChatIdParams.fromJson(requestOf(MethodName.ChatDelete)).chatId).toBe("c2");
     await Wait.until(() => expect(nested()).not.toContain(second.title));
     expect(document.querySelector("nol-teamrun-confirm-dialog")).toBeNull();
   });
@@ -804,7 +804,7 @@ describe("ProjectsViewComponent", () => {
   });
 
   it("attaches the folder the person chooses to a chat without a project, then offers to replace it after a confirm or detach it, and offers neither in a project", async () => {
-    const attachedTo = (folder: string): Conversation => scratch.withAttachedFolder(folder, SampleData.timestamp).withFolder(folder);
+    const attachedTo = (folder: string): Chat => scratch.withAttachedFolder(folder, SampleData.timestamp).withFolder(folder);
     conversations = [SampleData.conversation, scratch];
     await create(t => t.answer(MethodName.ChatFolderAttach, u => attachedTo(ChatFolderAttachParams.fromJson(u).folder).toJson())
       .answer(MethodName.ChatFolderDetach, () => scratch.toJson()));
@@ -856,7 +856,7 @@ describe("ProjectsViewComponent", () => {
     expect(tooltip).toMatch(new RegExp(`^${Resources.chatsTitle}${Resources.titleSeparator}D:/site${Resources.titleSeparator}\\S`, "u"));
     expect([asked, afterCancel]).toEqual([Resources.formatReplaceFolderText("D:/site", "E:/other"), 1]);
     expect(attached()).toEqual(["D:/site", "E:/other"]);
-    expect(ConversationIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).conversationId).toBe("c5");
+    expect(ChatIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).chatId).toBe("c5");
     expect(await rowMenu(scratch.title)).toEqual(own);
   });
 
@@ -910,7 +910,7 @@ describe("ProjectsViewComponent", () => {
     await choose(conversationRow(scratch.title), Resources.deleteConversationLabel);
     expect(dialogText()).toBe(`"${scratch.title}", its messages and the 2 files it holds are removed. This cannot be undone. `
       + "To keep the chat and its files, move it to a folder instead.");
-    expect(ConversationIdParams.fromJson(requestOf(MethodName.ChatFolderCount)).conversationId).toBe("c5");
+    expect(ChatIdParams.fromJson(requestOf(MethodName.ChatFolderCount)).chatId).toBe("c5");
     expect(document.querySelector("nol-teamrun-confirm-dialog .nol-teamrun-other")?.textContent?.trim()).toBe("Move to a folder…");
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-other");
     expect([document.querySelector("nol-teamrun-confirm-dialog"), context.folderChoices, context.count(MethodName.ChatDelete)]).toEqual([null, 1, 0]);
@@ -920,7 +920,7 @@ describe("ProjectsViewComponent", () => {
     expect(dialogText()).toBe(Resources.formatDeleteText(scratch.title));
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-confirm");
 
-    expect(ConversationIdParams.fromJson(requestOf(MethodName.ChatDelete)).conversationId).toBe("c5");
+    expect(ChatIdParams.fromJson(requestOf(MethodName.ChatDelete)).chatId).toBe("c5");
     await Wait.until(() => expect(chats()).toEqual([]));
   });
 
@@ -941,7 +941,7 @@ describe("ProjectsViewComponent", () => {
     let files = 3;
     conversations = [SampleData.conversation, scratch];
     await create(t => t.answer(MethodName.ProjectOpen, () => site.toJson()).answer(MethodName.ChatFolderCount, () => files)
-      .answer(MethodName.ChatMove, u => scratch.withProjectId(ConversationMoveParams.fromJson(u).projectId, SampleData.timestamp).toJson()));
+      .answer(MethodName.ChatMove, u => scratch.withProjectId(ChatMoveParams.fromJson(u).projectId, SampleData.timestamp).toJson()));
     await choose(conversationRow(scratch.title), Resources.moveToProjectLabel);
     await pick(Resources.moveToFolderLabel);
     expect([context.folderChoices, context.count(MethodName.ProjectOpen), context.count(MethodName.ChatFolderCount)]).toEqual([1, 0, 0]);
@@ -965,7 +965,7 @@ describe("ProjectsViewComponent", () => {
     await pick(Resources.moveToFolderLabel);
 
     expect(document.querySelector("nol-teamrun-confirm-dialog")).toBeNull();
-    expect(ConversationMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ConversationMoveParams("c5", "p3"));
+    expect(ChatMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ChatMoveParams("c5", "p3"));
     await Wait.until(() => expect(chats()).toEqual([]));
     expect(store.conversationsOf("p3").map(t => t.id)).toEqual(["c5"]);
   });
@@ -974,7 +974,7 @@ describe("ProjectsViewComponent", () => {
     const site = new Project("p3", "site", "D:/site", SampleData.timestamp);
     conversations = [scratch];
     await create(t => t.answer(MethodName.ProjectOpen, () => site.toJson()).answer(MethodName.ChatFolderCount, () => 1)
-      .answer(MethodName.ChatMove, u => scratch.withProjectId(ConversationMoveParams.fromJson(u).projectId, SampleData.timestamp).toJson()));
+      .answer(MethodName.ChatMove, u => scratch.withProjectId(ChatMoveParams.fromJson(u).projectId, SampleData.timestamp).toJson()));
     context.chosenFolder = "D:/site";
 
     await choose(conversationRow(scratch.title), Resources.moveToProjectLabel);
@@ -982,7 +982,7 @@ describe("ProjectsViewComponent", () => {
     expect(dialogText()).toBe(Resources.formatMoveText(1, site.name));
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-confirm");
     await Wait.until(() => expect(chats()).toEqual([]));
-    expect(ConversationMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ConversationMoveParams("c5", "p3"));
+    expect(ChatMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ChatMoveParams("c5", "p3"));
 
     context.fail(MethodName.ProjectOpen, "The folder is gone.");
     conversations = [scratch];
@@ -1007,7 +1007,7 @@ describe("ProjectsViewComponent", () => {
   it("offers a chat without a project the open projects in the Projects order, then Move to a folder…, and moves it to the one picked once the person confirms its files", async () => {
     conversations = [SampleData.conversation, scratch];
     await create(t => t.answer(MethodName.ChatFolderCount, () => 2)
-      .answer(MethodName.ChatMove, u => scratch.withProjectId(ConversationMoveParams.fromJson(u).projectId, SampleData.timestamp).toJson()));
+      .answer(MethodName.ChatMove, u => scratch.withProjectId(ChatMoveParams.fromJson(u).projectId, SampleData.timestamp).toJson()));
     layout.orderProjects(["p2", "p1"]);
     await settle();
 
@@ -1019,7 +1019,7 @@ describe("ProjectsViewComponent", () => {
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-confirm");
 
     await Wait.until(() => expect(chats()).toEqual([]));
-    expect(ConversationMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ConversationMoveParams("c5", "p1"));
+    expect(ChatMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ChatMoveParams("c5", "p1"));
     expect([context.count(MethodName.ProjectOpen), context.folderChoices]).toEqual([0, 0]);
   });
 
@@ -1027,22 +1027,22 @@ describe("ProjectsViewComponent", () => {
     const site = new Project("p3", "site", "D:/site", SampleData.timestamp);
     conversations = [SampleData.conversation, second];
     await create(t => t.answer(MethodName.ProjectOpen, () => site.toJson()).answer(MethodName.ChatMove, u => {
-      const params = ConversationMoveParams.fromJson(u);
-      return Listed.at(conversations.filter(v => v.id === params.conversationId), 0).withProjectId(params.projectId, SampleData.timestamp).toJson();
+      const params = ChatMoveParams.fromJson(u);
+      return Listed.at(conversations.filter(v => v.id === params.chatId), 0).withProjectId(params.projectId, SampleData.timestamp).toJson();
     }));
 
     await choose(conversationRow(SampleData.conversation.title), Resources.moveToAnotherProjectLabel);
     expect(menuLabels()).toEqual([SampleData.otherProject.name, Resources.moveToFolderLabel]);
     await pick(SampleData.otherProject.name);
     await Wait.until(() => expect(context.count(MethodName.ChatMove)).toBe(1));
-    expect(ConversationMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ConversationMoveParams("c1", "p2"));
+    expect(ChatMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ChatMoveParams("c1", "p2"));
 
     context.chosenFolder = "D:/site";
     await choose(conversationRow(second.title), Resources.moveToAnotherProjectLabel);
     await pick(Resources.moveToFolderLabel);
 
-    await Wait.until(() => expect(context.requests.filter(t => t.method === "teamrun.chatMove").map(t => ConversationMoveParams.fromJson(t.parameters)))
-      .toEqual([new ConversationMoveParams("c1", "p2"), new ConversationMoveParams("c2", "p3")]));
+    await Wait.until(() => expect(context.requests.filter(t => t.method === "teamrun.chatMove").map(t => ChatMoveParams.fromJson(t.parameters)))
+      .toEqual([new ChatMoveParams("c1", "p2"), new ChatMoveParams("c2", "p3")]));
     expect([context.count(MethodName.ChatFolderCount), context.count(MethodName.ProjectOpen), document.querySelector("nol-teamrun-confirm-dialog")])
       .toEqual([0, 1, null]);
   });
@@ -1361,7 +1361,7 @@ describe("ProjectsViewComponent", () => {
   it("shows a project's first conversations and the rest on Show more, counting only unpinned ones", async () => {
     conversations = Array.from({ length: 12 }, (_, i) => {
       const at = `2026-09-11T${String(i).padStart(2, "0")}:00:00.000Z`;
-      return new Conversation(`n${i}`, "p1", `Talk ${i}`, at, at);
+      return new Chat(`n${i}`, "p1", `Talk ${i}`, at, at);
     });
     await create();
     const showMore = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-teamrun-show-more");
@@ -1519,7 +1519,7 @@ describe("ProjectsViewComponent", () => {
     const pins = element().querySelectorAll<HTMLElement>(".nol-teamrun-pins .nol-teamrun-drag-item");
     const release = await holdDragAsync(Listed.at(pins, 2), Listed.at(pins, 0));
 
-    context.emit(EventName.ChatDeleted, new ConversationIdParams(idOf(Listed.at(titles, 0))).toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams(idOf(Listed.at(titles, 0))).toJson());
     await settle();
     await release();
     await dropFinished();
@@ -1552,7 +1552,7 @@ describe("ProjectsViewComponent", () => {
       const third = Listed.at(titles, 2);
       const release = await holdDragAsync(dragItemOf(conversationRow(third)), dragItemOf(conversationRow(Listed.at(titles, 0))));
 
-      context.emit(EventName.ChatDeleted, new ConversationIdParams(idOf(Listed.at(titles, 0))).toJson());
+      context.emit(EventName.ChatDeleted, new ChatIdParams(idOf(Listed.at(titles, 0))).toJson());
       await settle();
       await release();
       await dropFinished();
@@ -1572,7 +1572,7 @@ describe("ProjectsViewComponent", () => {
     it("moves the held conversation in a project, not the one now at its old place", async () => {
       conversations = Array.from({ length: 4 }, (_, i) => {
         const at = new Date(Date.UTC(2026, 8, 1 + i)).toISOString();
-        return new Conversation(`n${String(i)}`, "p1", `Nested ${String(i)}`, at, at);
+        return new Chat(`n${String(i)}`, "p1", `Nested ${String(i)}`, at, at);
       });
       await create();
 
@@ -1583,10 +1583,10 @@ describe("ProjectsViewComponent", () => {
   describe("a row above the held one leaving the list during a drag", () => {
     const noteIdOf = (title: string): string => Required.of(conversations.find(t => t.title === title)).id;
     const deleteNoteAsync = async (title: string): Promise<void> => {
-      context.emit(EventName.ChatDeleted, new ConversationIdParams(noteIdOf(title)).toJson());
+      context.emit(EventName.ChatDeleted, new ChatIdParams(noteIdOf(title)).toJson());
       await settle();
     };
-    const notes = (): Conversation[] => Array.from({ length: 4 }, (_, i) => scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
+    const notes = (): Chat[] => Array.from({ length: 4 }, (_, i) => scratchOf(`s${String(i)}`, `Note ${String(i)}`, new Date(Date.UTC(2026, 8, 1 + i)).toISOString()));
     const startWithChatsAsync = async (): Promise<void> => {
       conversations = notes();
       await create();
@@ -1637,7 +1637,7 @@ describe("ProjectsViewComponent", () => {
         startAsync: async (): Promise<void> => {
           conversations = Array.from({ length: 4 }, (_, i) => {
             const at = new Date(Date.UTC(2026, 8, 1 + i)).toISOString();
-            return new Conversation(`n${String(i)}`, "p1", `Nested ${String(i)}`, at, at);
+            return new Chat(`n${String(i)}`, "p1", `Nested ${String(i)}`, at, at);
           });
           await create();
         },
@@ -1688,12 +1688,12 @@ describe("ProjectsViewComponent", () => {
   });
 
   it("moves a conversation into the project it is dropped on, at the place it is dropped", async () => {
-    await create(t => t.answer(MethodName.ChatMove, u => new Conversation("c2", ConversationMoveParams.fromJson(u).projectId, second.title, second.createdAt, second.updatedAt).toJson()));
+    await create(t => t.answer(MethodName.ChatMove, u => new Chat("c2", ChatMoveParams.fromJson(u).projectId, second.title, second.createdAt, second.updatedAt).toJson()));
 
     await dragAsync(dragItemOf(conversationRow(second.title)), dragItemOf(conversationRow(other.title)), 0.75);
 
     await Wait.until(() => expect(context.count(MethodName.ChatMove)).toBe(1));
-    expect(ConversationMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ConversationMoveParams("c2", "p2"));
+    expect(ChatMoveParams.fromJson(requestOf(MethodName.ChatMove))).toEqual(new ChatMoveParams("c2", "p2"));
     expect(layout.layout().conversationOrderOf("p2")).toEqual(["c3", "c2"]);
     expect(layout.layout().conversationOrderOf("p1")).toEqual(["c1"]);
     await Wait.until(() => expect(nested()).toEqual([SampleData.conversation.title, other.title, second.title]));
@@ -1746,10 +1746,10 @@ describe("ProjectsViewComponent", () => {
   });
 
   describe("as a tree", () => {
-    const fourth = new Conversation("c4", "p2", "Fourth", "2026-09-10T08:00:00.000Z", "2026-09-10T08:00:00.000Z");
-    const talks = (count: number): Conversation[] => Array.from({ length: count }, (_, i) => {
+    const fourth = new Chat("c4", "p2", "Fourth", "2026-09-10T08:00:00.000Z", "2026-09-10T08:00:00.000Z");
+    const talks = (count: number): Chat[] => Array.from({ length: count }, (_, i) => {
       const at = `2026-09-11T${String(i).padStart(2, "0")}:00:00.000Z`;
-      return new Conversation(`n${String(i)}`, "p1", `Talk ${String.fromCharCode(65 + i)}`, at, at);
+      return new Chat(`n${String(i)}`, "p1", `Talk ${String.fromCharCode(65 + i)}`, at, at);
     });
     const treeOf = (label: string): HTMLElement => part(element(), `[role='tree'][aria-label='${label}']`);
     const items = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>("[role='treeitem']")];
@@ -1917,7 +1917,7 @@ describe("ProjectsViewComponent", () => {
     it("keeps the focus on an older chat it renames with F2 as the rename takes it to the top of Chats", async () => {
       const older = scratchOf("c6", "Older note", "2026-09-01T08:00:00.000Z");
       conversations = [scratch, older];
-      await create(t => t.answer(MethodName.ChatRename, u => scratchOf("c6", ConversationRenameParams.fromJson(u).title, "2026-09-14T08:00:00.000Z").toJson()));
+      await create(t => t.answer(MethodName.ChatRename, u => scratchOf("c6", ChatRenameParams.fromJson(u).title, "2026-09-14T08:00:00.000Z").toJson()));
       await focusOn(conversationRow(older.title));
 
       await press("F2");
@@ -1936,7 +1936,7 @@ describe("ProjectsViewComponent", () => {
     it("gives the focus back to an older chat it renames from the row's menu as the rename takes it to the top of Chats", async () => {
       const older = scratchOf("c6", "Older note", "2026-09-01T08:00:00.000Z");
       conversations = [scratch, older];
-      await create(t => t.answer(MethodName.ChatRename, u => scratchOf("c6", ConversationRenameParams.fromJson(u).title, "2026-09-14T08:00:00.000Z").toJson()));
+      await create(t => t.answer(MethodName.ChatRename, u => scratchOf("c6", ChatRenameParams.fromJson(u).title, "2026-09-14T08:00:00.000Z").toJson()));
       await focusOn(conversationRow(older.title));
 
       await press("F10", { shiftKey: true });
@@ -1961,7 +1961,7 @@ describe("ProjectsViewComponent", () => {
       let release: () => void = () => undefined;
       conversations = [scratch, older];
       await create(t => t.answer(MethodName.ChatRename, u => new Promise<JsonValue>(resolve => {
-        release = () => resolve(scratchOf("c6", ConversationRenameParams.fromJson(u).title, "2026-09-14T08:00:00.000Z").toJson());
+        release = () => resolve(scratchOf("c6", ChatRenameParams.fromJson(u).title, "2026-09-14T08:00:00.000Z").toJson());
       })));
       await focusOn(conversationRow(older.title));
       await press("F2");
@@ -1986,7 +1986,7 @@ describe("ProjectsViewComponent", () => {
       let release: () => void = () => undefined;
       conversations = [scratch, older];
       await create(t => t.answer(MethodName.ChatRename, u => new Promise<JsonValue>(resolve => {
-        release = () => resolve(scratchOf("c6", ConversationRenameParams.fromJson(u).title, "2026-09-14T08:00:00.000Z").toJson());
+        release = () => resolve(scratchOf("c6", ChatRenameParams.fromJson(u).title, "2026-09-14T08:00:00.000Z").toJson());
       })));
       await focusOn(conversationRow(older.title));
       await press("F2");
@@ -2388,7 +2388,7 @@ describe("ProjectsViewComponent", () => {
     it("stands a project's Show more the tabs' gap below its last shown chat", async () => {
       conversations = Array.from({ length: 12 }, (_, i) => {
         const at = `2026-09-11T${String(i).padStart(2, "0")}:00:00.000Z`;
-        return new Conversation(`n${i}`, "p1", `Talk ${i}`, at, at);
+        return new Chat(`n${i}`, "p1", `Talk ${i}`, at, at);
       });
       await create();
       const lastShown = Required.of([...element().querySelectorAll<HTMLElement>(".nol-teamrun-project-list .nol-teamrun-conversation-row")].at(-1));
@@ -3253,7 +3253,7 @@ describe("ProjectsViewComponent", () => {
     });
 
     it("keeps an Organization chat out of Pinned and out of a project it was moved into, and still marks it on its teammate's row", async () => {
-      const moved = new Conversation("o5", SampleData.project.id, opus.name, at, at, false, null, null, false, "/data/chats/o5", false, [], false, false, null,
+      const moved = new Chat("o5", SampleData.project.id, opus.name, at, at, false, null, null, false, "/data/chats/o5", false, [], false, false, null,
         new OrganizationChat(organization.id, opus.id));
       conversations = [SampleData.conversation, grokChat, moved];
       await createOrganization();
@@ -3528,7 +3528,7 @@ describe("ProjectsViewComponent", () => {
       await createOrganization(t => t.answer(MethodName.OrganizationChatOpen, () => organizationChatOf("o7", agy).toJson())
         .answer(MethodName.ChatFolderAttach, u => organizationChatOf("o7", agy).withAttachedFolder(ChatFolderAttachParams.fromJson(u).folder, at).toJson())
         .answer(MethodName.ChatFolderDetach, () => grokChat.toJson())
-        .answer(MethodName.ChatMove, u => opusInProject.withProjectId(ConversationMoveParams.fromJson(u).projectId, at).toJson()));
+        .answer(MethodName.ChatMove, u => opusInProject.withProjectId(ChatMoveParams.fromJson(u).projectId, at).toJson()));
       const menus = [await teammateMenu("Agy"), await teammateMenu("Grok"), await teammateMenu("Opus 1")];
       const moves = [await teammateMoveMenu("Agy"), await teammateMoveMenu("Grok")];
       await choose(teammateRow("Opus 1"), Resources.moveToAnotherProjectLabel);
@@ -3550,8 +3550,8 @@ describe("ProjectsViewComponent", () => {
       expect(moves).toEqual([[SampleData.project.name, SampleData.otherProject.name, Resources.moveToFolderLabel],
         [SampleData.project.name, SampleData.otherProject.name, Resources.moveToFolderLabel]]);
       expect(opusMoves).toEqual([SampleData.otherProject.name, Resources.moveToFolderLabel]);
-      expect([ConversationMoveParams.fromJson(requestOf(MethodName.ChatMove)).projectId, unchosen]).toEqual([SampleData.otherProject.id, 1]);
-      expect([ConversationIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).conversationId, context.count(MethodName.OrganizationChatOpen)])
+      expect([ChatMoveParams.fromJson(requestOf(MethodName.ChatMove)).projectId, unchosen]).toEqual([SampleData.otherProject.id, 1]);
+      expect([ChatIdParams.fromJson(requestOf(MethodName.ChatFolderDetach)).chatId, context.count(MethodName.OrganizationChatOpen)])
         .toEqual([grokChat.id, 1]);
       expect([attached.chatId, attached.folder]).toEqual(["o7", "D:/agy"]);
     });

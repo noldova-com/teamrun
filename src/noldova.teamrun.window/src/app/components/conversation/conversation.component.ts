@@ -11,7 +11,7 @@ import { Component, computed, createEnvironmentInjector, DestroyRef, effect, Env
   viewChild } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import type { Conversation } from "@noldova/teamrun.protocol";
+import type { Chat } from "@noldova/teamrun.protocol";
 import { Announcer } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -138,7 +138,7 @@ export class ConversationComponent {
       this.context.updateDocument(Resources.conversationDocumentName, id, { title });
   }
 
-  private followPlace(id: string, conversation: Conversation | null, breadcrumb: readonly string[]): void {
+  private followPlace(id: string, conversation: Chat | null, breadcrumb: readonly string[]): void {
     if (Object.isNull(conversation) || breadcrumb.length === 0) {
       if (this.store.loaded())
         this.placeMissed = true;

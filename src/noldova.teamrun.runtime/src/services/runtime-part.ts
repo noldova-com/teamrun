@@ -27,8 +27,8 @@ import {
   ApprovalsService,
   BackgroundTasksService,
   AttachmentStore,
-  ConversationEngine,
-  ConversationsService,
+  ChatEngine,
+  ChatsService,
   DatabaseContext,
   DraftsService,
   EventHub,
@@ -140,7 +140,7 @@ export class RuntimePart implements IRuntimePart {
   private readonly productVersion: string | null;
   private readonly commands: TeammateCommandFolder;
   private database: DatabaseContext | null = null;
-  private engine: ConversationEngine | null = null;
+  private engine: ChatEngine | null = null;
   private tasks: BackgroundTasksService | null = null;
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
   private endpoint: McpHttpEndpoint | null = null;
@@ -248,15 +248,15 @@ export class RuntimePart implements IRuntimePart {
     const events = new EventHub(context.log);
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
-    const conversations = new ConversationsService(database, drafts, context.log);
-    const projects = new ProjectsService(database, conversations, drafts, events, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), context.log);
+    const chats = new ChatsService(database, drafts, context.log);
+    const projects = new ProjectsService(database, chats, drafts, events, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), context.log);
     const messages = new MessagesService(database);
     const approvals = new ApprovalsService(database);
     const tasks = new BackgroundTasksService(events, undefined, undefined, context.log, database);
     this.tasks = tasks;
-    const providers = new ProvidersService(database, registry, conversations, events, undefined, context.log);
+    const providers = new ProvidersService(database, registry, chats, events, undefined, context.log);
     const organization = new OrganizationService(database);
-    const teammates = new TeammatesService(database, providers, conversations, organization);
+    const teammates = new TeammatesService(database, providers, chats, organization);
     const planUsage = new PlanUsageService(events);
     this.planUsage = planUsage;
     const kinds = new ProviderKindsService(registry, providers, events, new ToolUpdateChecks(context.settings), planUsage, teammates, context.log);
@@ -273,9 +273,9 @@ export class RuntimePart implements IRuntimePart {
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
       TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.setChatSettings, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
-    const windows = new WindowsService(events, conversations);
+    const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
-    const engine = new ConversationEngine(database, projects, conversations, messages, approvals, providers, teammates, registry, events, attachments,
+    const engine = new ChatEngine(database, projects, chats, messages, approvals, providers, teammates, registry, events, attachments,
       HopLimitSetting.readerOf(context.settings), context.log, () => this.readCommandAsync(context, command), tasks, planUsage, new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls),
       context.getService(Resources.checkpointsServiceName, CheckpointsService), sharedServers, null, new RuntimeCommandStarter(starter),
       TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings),
@@ -294,10 +294,10 @@ export class RuntimePart implements IRuntimePart {
       for (const provider of await providers.listAsync(transaction))
         if (!usual.has(provider.kind))
           usual.set(provider.kind, (await providers.findUsualAsync(provider.kind, transaction))?.id ?? null);
-      await conversations.moveProviderlessAsync(kind => usual.get(kind) ?? null, transaction);
+      await chats.moveProviderlessAsync(kind => usual.get(kind) ?? null, transaction);
     });
     await teammates.moveProviderlessDefaultAsync(async (kind, transaction) => (await providers.findUsualAsync(kind, transaction))?.id ?? null);
-    const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(conversations), context.log);
+    const pages = new Pages(database.database.connection, context.moduleFolder, new TeamRunPagesHost(chats), context.log);
     await pages.sweepAsync();
     this.pages = pages;
     await pages.serveAsync(context, new NodeTimer());
@@ -307,9 +307,9 @@ export class RuntimePart implements IRuntimePart {
     const folder = new DataFolder(context.moduleFolder, join(context.moduleFolder, Resources.formatDatabaseFileName(context.moduleId)));
     const apps = new RuntimeAppDescriptions(() => context.findService(Resources.computerUseAppsService, RuntimeAppDescriptions.isApps));
     const grants = Object.isNull(this.answerer) ? null
-      : new ComputerUseGrantsService(new RuntimeRememberedAppGrants(context.permissions), conversations, teammates, apps,
+      : new ComputerUseGrantsService(new RuntimeRememberedAppGrants(context.permissions), chats, teammates, apps,
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
-    const dispatcher = new RequestDispatcher(kinds, providers, projects, conversations, messages, approvals, engine, teammates, events, drafts, folder,
+    const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log);
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher), windows);
@@ -329,7 +329,7 @@ export class RuntimePart implements IRuntimePart {
     }
     await this.registerToolsAsync(context, methods, windows);
     pages.register(context.moduleId, context.tools);
-    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, conversations, teammates, providers, organization), conversations, engine, teammates,
+    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, chats, teammates, providers, organization), chats, engine, teammates,
       organization);
     const work = new ReplyWork(context, engine);
     this.work = work;
@@ -353,19 +353,19 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static registerChanges(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, subjects: ChangeSubjects,
-    conversations: ConversationsService, engine: ConversationEngine, teammates: TeammatesService, organization: OrganizationService): void {
+    chats: ChatsService, engine: ChatEngine, teammates: TeammatesService, organization: OrganizationService): void {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
     for (const change of TeamRunChanges.all)
-      context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, conversations,
+      context.tools.register(change.descriptor, new MethodTool(context.moduleId, change, handlerOf(change.method), subjects, chats,
         change.method === MethodName.OrganizationCreate ? handlerOf(MethodName.TeammatePlace) : null,
         change.guard === ChangeGuard.ChatFolder ? handlerOf(MethodName.OrganizationReportChatOpen) : null));
     const send = new SendTool(context.moduleId, engine, engine, teammates);
     context.tools.register(TeamRunChanges.send, send);
     context.tools.register(TeamRunChanges.messageReport, new ReportTool(context.moduleId, handlerOf(MethodName.OrganizationReportChatOpen), send));
-    context.tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, conversations,
+    context.tools.register(TeamRunChanges.resetSession, new SessionResetTool(context.moduleId, handlerOf(MethodName.ChatSessionReset), engine, chats,
       teammates));
     context.tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
-      conversations, teammates));
+      chats, teammates));
     context.tools.register(TeamRunTools.organizationPlace, new OrganizationPlaceTool(context.moduleId, handlerOf(MethodName.OrganizationPlaceRead)));
     context.tools.register(TeamRunTools.readOrganization, new OrganizationReadTool(organization, teammates));
     for (const tool of SubAgentTools.methods)
@@ -381,7 +381,7 @@ export class RuntimePart implements IRuntimePart {
     return handler;
   }
 
-  private static registerAnswerer(context: IRuntimePartContext, engine: ConversationEngine, calls: ServedCalls): Registration | null {
+  private static registerAnswerer(context: IRuntimePartContext, engine: ChatEngine, calls: ServedCalls): Registration | null {
     try {
       return context.permissions.registerAnswerer(new PermissionAnswerer(engine, calls));
     }
@@ -418,7 +418,7 @@ export class RuntimePart implements IRuntimePart {
     }
   }
 
-  private handlerOf(context: IRuntimePartContext, engine: ConversationEngine, providers: ProvidersService, database: DatabaseContext,
+  private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
       : method === MethodName.ProviderKindInstallationList ? new AfterFirstAnswerMethod(dispatched, () => database.reclaimOwedSpace())
