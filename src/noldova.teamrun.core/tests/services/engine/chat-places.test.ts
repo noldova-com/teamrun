@@ -175,6 +175,32 @@ export class ChatPlacesTests {
       [deeper, upward, outside].map(t => t.info?.message).join(","));
   }
 
+  @TestMethod
+  public async letsAUnitWithNoLeaderReportToThePersonAndTheLeaderOfAUnitInsideItManageItsOwnMembers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const eve = await ChatPlacesTests.teammateAsync(host, "Eve");
+    const bo = await ChatPlacesTests.teammateAsync(host, "Bo");
+    const nova = await ChatPlacesTests.teammateAsync(host, "Nova");
+    const type = await host.typeAsync();
+    const studio = await host.organization.createAsync(new DepartmentCreateParams(ChatPlacesTests.mine, "Studio", type, OrganizationParent.person, null));
+    await host.organization.setMemberAsync(new DepartmentMemberSetParams(ChatPlacesTests.mine, eve.id, studio.id));
+    const lab = await host.organization.createAsync(new DepartmentCreateParams(ChatPlacesTests.mine, "Lab", type, OrganizationParent.department(studio.id), bo.id));
+    await host.organization.setMemberAsync(new DepartmentMemberSetParams(ChatPlacesTests.mine, nova.id, lab.id));
+    const read = async (teammate: Teammate): Promise<JsonObject | undefined> =>
+      ((await ChatPlacesTests.dispatchAsync(host, MethodName.OrganizationPlaceRead, new TeammateIdParams(teammate.id).toJson())).payload as JsonObject[])[0];
+    const open = (teammate: Teammate, report: Teammate): Promise<Response> =>
+      ChatPlacesTests.dispatchAsync(host, MethodName.OrganizationReportChatOpen, new OrganizationReportParams(teammate.id, report.id).toJson());
+
+    const places = [await read(eve), await read(bo), await read(nova)];
+    const fromLeader = await open(bo, nova);
+    const fromPeer = await open(eve, nova);
+
+    Assert.areEqual(JSON.stringify([null, null, { teammateId: bo.id, name: "Bo", chatId: null }]), JSON.stringify(places.map(t => t?.["manager"])));
+    Assert.areEqual(JSON.stringify([[], [{ teammateId: nova.id, name: "Nova", chatId: null }], []]), JSON.stringify(places.map(t => t?.["reports"])));
+    Assert.isFalse(fromLeader.hasErrors, fromLeader.info?.message);
+    Assert.areEqual(Resources.formatNotYourReport("Nova"), fromPeer.info?.message);
+  }
+
   private static async treeAsync(host: CoreHost): Promise<PlaceTree> {
     const copilot = await ChatPlacesTests.teammateAsync(host, "Copilot");
     const grok = await ChatPlacesTests.teammateAsync(host, "Grok");

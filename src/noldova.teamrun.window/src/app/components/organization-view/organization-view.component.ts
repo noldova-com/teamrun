@@ -100,8 +100,8 @@ export class OrganizationViewComponent {
     return Object.isNull(target) ? String.empty : OrganizationTargetKey.of(target);
   });
 
-  protected readonly ownerRole: Signal<string> = computed(() => Resources.formatOrganizationOwnerRole(this.root().departments.filter(t => !Object.isNull(t.leader)).length
-    + this.root().reports.length));
+  protected readonly ownerRole: Signal<string> = computed(() => Resources.formatOrganizationOwnerRole(
+    this.organization.organization().reportsOf(null, this.store.teammates().map(t => t.id)).length));
 
   public constructor() {
     inject(OrganizationScope).follow(this.instance);

@@ -24,9 +24,9 @@ export class ChatsCommand extends TeamRunCommand {
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const project = values.readOptionalText(Resources.projectValue);
-    const projectIds: readonly (string | null)[] = Object.isNull(project)
-      ? [...(await this.client.listAsync(MethodName.ProjectList, null, signal, t => ProjectListing.fromJson(t).project)).map(t => t.id), null]
-      : [project];
+    const projects = await this.client.listAsync(MethodName.ProjectList, null, signal, t => ProjectListing.fromJson(t).project);
+    const roots = new Map(projects.map(t => [t.id, t.rootPath]));
+    const projectIds: readonly (string | null)[] = Object.isNull(project) ? [...projects.map(t => t.id), null] : [project];
     const chats: Conversation[] = [];
     for (const projectId of projectIds)
       chats.push(...await this.client.listAsync(MethodName.ConversationList, new ConversationListParams(projectId).toJson(), signal, t => Conversation.fromJson(t)));
@@ -39,8 +39,9 @@ export class ChatsCommand extends TeamRunCommand {
         t => ConversationMember.fromJson(t));
       const names = NameOrder.sort(members.map(t => teammates.find(u => u.id === t.teammateId)?.name ?? t.teammateId), t => t);
       const replying = open.some(t => t.conversationId === chat.id);
-      rows.push({ ...chat.toJson(), [Resources.teammatesField]: names, [Resources.replyingField]: replying });
-      lines.push(Resources.formatChat(chat, names, replying));
+      const main = roots.get(chat.projectId ?? String.empty) ?? chat.folder;
+      rows.push({ ...chat.toJson(), [Resources.mainFolderField]: main, [Resources.teammatesField]: names, [Resources.replyingField]: replying });
+      lines.push(Resources.formatChat(chat, main, names, replying));
     }
     return new CliCommandResult(rows, Resources.formatList(lines));
   }

@@ -6,16 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { join } from "node:path";
+
 import { JsonReader } from "@noldova/context.json";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationEngine, OutsideReplyState, Resources, TaskEnd, TaskStart, TurnOutcome, type TurnRequest } from "@noldova/teamrun.core";
+import { ConversationEngine, FolderState, OutsideReplyState, Resources, TaskEnd, TaskStart, TurnOutcome, type TurnRequest } from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
   ApprovalStatus,
   BackgroundTaskStatus,
+  ChatFolderAttachParams,
   ChatMemberModeParams,
   CommandStartParams,
   type Conversation,
@@ -344,13 +347,17 @@ export class OutsideMessagesTests {
     await host.engine.waitForIdle();
     const last = OutsideMessagesTests.at(chats, chats.length - 1);
     await host.conversations.addMemberAsync(new ConversationMemberParams(last.id, bob.id));
+    const extra = join(host.directory.path, "extra");
+    await host.conversations.addFolderAsync(new ChatFolderAttachParams(last.id, extra), async () => FolderState.Present);
 
     const listed = await host.engine.listOutsideChatsAsync();
 
     const named = (teammate: Teammate): object => ({ id: teammate.id, name: teammate.name });
     Assert.areEqual(JSON.stringify([
-      { id: loose.id, title: (await host.conversations.findAsync(loose.id))?.title, project: null, teammate: named(alice), teammates: [named(alice)], state: "idle" },
-      { id: last.id, title: (await host.conversations.findAsync(last.id))?.title, project: project.name, teammate: null, teammates: [named(alice), named(bob)], state: "idle" }
+      { id: loose.id, title: (await host.conversations.findAsync(loose.id))?.title, project: null, mainFolder: (await host.conversations.findAsync(loose.id))?.folder,
+        extraFolders: [], teammate: named(alice), teammates: [named(alice)], state: "idle" },
+      { id: last.id, title: (await host.conversations.findAsync(last.id))?.title, project: project.name, mainFolder: project.rootPath, extraFolders: [extra],
+        teammate: null, teammates: [named(alice), named(bob)], state: "idle" }
     ]), JSON.stringify(listed.slice(0, 2)));
     Assert.areEqual(`${Resources.outsideChatsListed} ${OutsideMessagesTests.at(chats, 2).id}`, `${listed.length} ${listed.at(-1)?.[Resources.outsideIdField]}`);
     Assert.isFalse(listed.some(t => t[Resources.outsideIdField] === empty.id));

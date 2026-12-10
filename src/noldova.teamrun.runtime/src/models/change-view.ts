@@ -14,12 +14,15 @@ export class ChangeView {
   public readonly details: readonly IPermissionDetail[];
   public readonly state: string;
   public readonly files: number | null;
+  public readonly folder: string | null;
 
-  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files: number | null = null) {
+  public constructor(subject: string, title: string, details: readonly IPermissionDetail[], state: string, files: number | null = null,
+    folder: string | null = null) {
     this.subject = subject;
     this.title = title;
     this.details = details;
     this.state = state;
     this.files = files;
+    this.folder = folder;
   }
 }

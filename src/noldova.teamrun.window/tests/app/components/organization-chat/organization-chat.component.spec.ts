@@ -108,7 +108,7 @@ describe("OrganizationChatComponent", () => {
     element().style.height = "40rem";
     fixture.autoDetectChanges();
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
-    await Wait.until(() => expect(OrganizationCatalog.of(context).organizations()[0]?.departments).toHaveLength(1));
+    await Wait.until(() => expect(OrganizationCatalog.of(context).organizations()[0]?.departments).toHaveLength(organization.departments.length));
     await fixture.whenStable();
   };
   const box = (): HTMLTextAreaElement | null => element().querySelector<HTMLTextAreaElement>("nol-teamrun-composer textarea");
@@ -605,6 +605,20 @@ describe("OrganizationChatComponent", () => {
   ])("says before sending how many teammates a message to $title goes to", async ({ target, expected }) => {
     organization = SampleData.organizationOf([design], [new TeammatePlacement("alice", OrganizationParent.department("d1"), 0),
       new TeammatePlacement("bob", OrganizationParent.teammate("alice"), 0)]);
+    await create(target);
+
+    await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual([expected]));
+    expect(sent()).toEqual([]);
+  });
+
+  it.each([
+    { title: "the leaders and your direct reports", target: OrganizationTarget.leaders, expected: "Goes to 3 teammates" },
+    { title: "the unit with no leader", target: OrganizationTarget.department("d0"), expected: "Goes to 3 teammates" }
+  ])("reaches the members of a unit with no leader under you and the leader of a unit inside it in a message to $title", async ({ target, expected }) => {
+    organization = SampleData.organizationOf([new Department("d0", "Studio", "department", OrganizationParent.person, null, 0, "c", "u"),
+      new Department("d1", "Design", "department", OrganizationParent.department("d0"), "alice", 0, "c", "u")],
+    [new TeammatePlacement("bob", OrganizationParent.department("d0"), 0), new TeammatePlacement("reviewer", OrganizationParent.department("d0"), 1),
+      new TeammatePlacement("alice", OrganizationParent.department("d1"), 0), new TeammatePlacement("offline", OrganizationParent.department("d1"), 1)]);
     await create(target);
 
     await Wait.until(() => expect(texts(".nol-teamrun-composer-reach")).toEqual([expected]));

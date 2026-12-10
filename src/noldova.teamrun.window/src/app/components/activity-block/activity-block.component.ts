@@ -29,6 +29,7 @@ import { ReplyExpansion } from "../../models/reply-expansion";
 import { ScrollReveal } from "../../models/scroll-reveal";
 import { TitleReveal } from "../../models/title-reveal";
 import type { ViewedImage } from "../../models/viewed-image";
+import { ChatDetails } from "../../services/chat-details";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { FormatterService } from "../../services/formatter.service";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
@@ -192,10 +193,12 @@ export class ActivityBlockComponent implements OnInit {
 
   protected viewsOf(call: ToolCall): ToolCallViews {
     const expansion = this.expansion();
+    const opensFailed = ChatDetails.openFailedSteps();
     return ActivityBlockComponent.treeOf(call).reduce((views, t) => {
       const sequence = Number(t.id);
       const isOpen = expansion.activity().has(sequence);
-      const expanded = isOpen || expansion.activityClosed().has(sequence) ? views.withExpanded(t, isOpen) : views;
+      const isFolded = expansion.activityClosed().has(sequence) || (t.status === ToolCallStatus.Failed && !opensFailed);
+      const expanded = isOpen || isFolded ? views.withExpanded(t, isOpen) : views;
       const shown = expansion.activityChildren().get(sequence);
       const more = Object.isUndefined(shown) ? expanded : expanded.withShownChildren(t, shown);
       return expansion.activityBodies().has(sequence) ? more.withAllLines(t) : more;
@@ -208,8 +211,10 @@ export class ActivityBlockComponent implements OnInit {
 
   protected remember(call: ToolCall, views: ToolCallViews): void {
     const tree = ActivityBlockComponent.treeOf(call);
-    this.expansion().activity.update(t => tree.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.isExpanded(v)), t));
-    this.expansion().activityClosed.update(t => tree.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), v.status === ToolCallStatus.Failed && !views.isExpanded(v)), t));
+    const before = this.viewsOf(call);
+    const toggled = tree.filter(t => before.isExpanded(t) !== views.isExpanded(t));
+    this.expansion().activity.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.isExpanded(v)), t));
+    this.expansion().activityClosed.update(t => toggled.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), v.status === ToolCallStatus.Failed && !views.isExpanded(v)), t));
     this.expansion().activityBodies.update(t => tree.reduce((u, v) => ActivityBlockComponent.with(u, Number(v.id), views.showsAllLines(v)), t));
     const shown = tree.filter(t => views.shownChildrenOf(t, Resources.activityChildrenStep) > Resources.activityChildrenStep);
     if (shown.length > 0)
