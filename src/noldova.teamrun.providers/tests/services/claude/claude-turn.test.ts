@@ -389,12 +389,13 @@ export class ClaudeTurnTests {
     const signedIn = new ClaudeTurn(signedInListener, null, new DeltaStream(signedInListener, 1));
     const signedInQuery = new FakeClaudeQuery([SdkMessages.retry("s-2", 1, null, "authentication_failed"),
       SdkMessages.failure("s-2", "error_during_execution", [])]);
+    signedInQuery.interruptFailure = new Error("Claude Code already ended.");
 
     await TurnFeed.consume(keyed, keyedQuery);
     await TurnFeed.consume(signedIn, signedInQuery);
 
     Assert.areEqual(JSON.stringify([[TurnOutcome.Failed, "Anthropic refused the API key Work key. Check the key in Settings, API keys.", 1],
-      [TurnOutcome.Failed, Resources.claudeSignInRefused, 1]]),
+      [TurnOutcome.Failed, Resources.claudeSignInRefused, 0]]),
       JSON.stringify([[keyed.outcome, keyed.toResult().error, keyedQuery.interruptCount],
         [signedIn.outcome, signedIn.toResult().error, signedInQuery.interruptCount]]));
     Assert.areEqual(0, keyedListener.retries.length + signedInListener.retries.length);
@@ -421,7 +422,7 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
-  public async reportsEachOtherRetryWithItsAttemptAndReasonAndEndsItOnceTheTurnGoesOnOrEnds(): Promise<void> {
+  public async reportsEachOtherRetryWithAValidAttemptAndItsReasonAndEndsItOnceTheTurnGoesOnOrEnds(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
     const query = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.retry("s-1", 1, 429, "rate_limit"),
@@ -431,8 +432,8 @@ export class ClaudeTurnTests {
     const ended = new ClaudeTurn(endedListener, null, new DeltaStream(endedListener, 1));
 
     await TurnFeed.consume(turn, query);
-    await TurnFeed.consume(ended, new FakeClaudeQuery([SdkMessages.retry("s-2", 1, 529, "overloaded"),
-      SdkMessages.failure("s-2", "error_during_execution", [])]));
+    await TurnFeed.consume(ended, new FakeClaudeQuery([SdkMessages.retry("s-2", 0, 500, "unknown"), SdkMessages.retry("s-2", 11, 500, "unknown"),
+      SdkMessages.retry("s-2", 1, 529, "overloaded"), SdkMessages.failure("s-2", "error_during_execution", [])]));
 
     Assert.areEqual(JSON.stringify([["1 of 10 HTTP 429: rate limit", "2 of 10 No response", "ended"], ["1 of 10 HTTP 529: overloaded", "ended"]]),
       JSON.stringify([listener.retries, endedListener.retries].map(t => t.map(u => Object.isNull(u) ? "ended" : `${u.attempt} of ${u.maximum} ${u.reason}`))));
