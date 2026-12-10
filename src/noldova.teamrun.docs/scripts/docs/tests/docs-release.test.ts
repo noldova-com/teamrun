@@ -13,11 +13,13 @@ import { afterEach, describe, it } from "node:test";
 
 import "@noldova/context.core";
 
+import { ChangeEntry } from "../../../../../scripts/packages/change-entry.ts";
 import { VersionSetter } from "../../../../../scripts/packages/version-setter.ts";
 import { DocsPageGenerator } from "../docs-page-generator.ts";
 
 const REPOSITORY: string = path.resolve(import.meta.dirname, "../../../../..");
-const CHANGELOG: string = "# Changelog\n\n## Unreleased\n\n### Fixed\n\n- **A fix:** it works.\n\n## 0.0.10\n\n- **An older fix:** it worked.\n";
+const CHANGELOG: string = "# Changelog\n\n## Unreleased\n\n## 0.0.10\n\n- **An older fix:** it worked.\n";
+const ENTRY: string = "### Fixed\n\n- **A fix:** it works (#335).\n";
 
 class DocsReleaseFixture {
   private static readonly RELEASE_FILE: string = path.join(DocsPageGenerator.GENERATED_FOLDER, "release.ts");
@@ -71,9 +73,9 @@ describe("The docs a release deploys", () => {
       await fixture.removeAsync();
   });
 
-  it("show the version before the release while its entries are unreleased, and the release's once set-version names them", async () => {
+  it("show the version before the release while its entries wait under changes/, and the release's once set-version moves them in", async () => {
     const unreleased = await DocsReleaseFixture.createAsync(CHANGELOG);
-    const released = await DocsReleaseFixture.createAsync(VersionSetter.release(CHANGELOG, "0.0.11", null));
+    const released = await DocsReleaseFixture.createAsync(VersionSetter.release(CHANGELOG, "0.0.11", [ChangeEntry.parse("changes/335.md", ENTRY)]));
     fixtures.push(unreleased, released);
 
     assert.deepEqual([await unreleased.releasedVersionAsync(), await released.releasedVersionAsync()], ["0.0.10", "0.0.11"]);
