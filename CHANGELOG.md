@@ -9,6 +9,8 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Added
 
+- **Messages sent to other chats:** a message a teammate sends to another chat, or hands to a report, now shows in its reply after the step that sent it, as a line such as *To Bob* *in Release* ›, with the chat's name opening that chat.
+  Messages from other chats folds or opens it like a received message, and one you opened or folded keeps that state while its chat is open; the send step stays among the reply's steps (#776).
 - **Long outputs for teammates and the command line:** `teamrun_read_content` and `teamrun.readContent` read a string cut short in a message, such as a long command output, in parts from any offset, and `teamrun_read_cut` reads a list cut from a detail as `teamrun.readCut` does.
   `teamrun_list_messages`, `teamrun.listMessages` and `teamrun.readCut` name the command that reads each part they show cut short (#634).
 - **Claude memory:** Settings › TeamRun › Teammates and providers chooses where Claude Code keeps a teammate's memory, which Claude Code otherwise keeps in each Claude provider's folder, so a teammate moved to another provider didn't find it (#736).
@@ -42,6 +44,8 @@ The pull request that then names the version here on `main` also adds the releas
 - **ACP terminals:** a command an ACP agent runs in TeamRun's terminal no longer copies all its kept output on every chunk it prints, so a noisy build no longer slows TeamRun; the output kept and its cut are as before (#58).
 - **Claude at shutdown:** a Claude chat that was still starting when TeamRun shut down could go on to start Claude Code, which then ran with nothing to stop it; such a chat now ends with the shutdown and starts nothing (#56).
 - **Pi:** a Pi kept running between a chat's turns no longer holds on to each earlier turn until it exits, so a long chat with Pi no longer grows TeamRun's memory turn by turn (#59).
+- **ACP agents:** a permission card an ACP agent cancels while it waits, such as at its own timeout, goes away, as a cancelled question or plan does (#53).
+  A terminal request with a field of the wrong kind is answered as invalid parameters, not as unsupported (#54), and a terminal whose folder is a link inside the chat's folder to a folder outside it is refused (#55).
 
 ## 0.0.19
 
