@@ -2635,12 +2635,14 @@ export class Resources {
     return `${provider} doesn't offer the model ${model}; it offers ${offered.join(", ")}.`;
   }
 
-  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[]): string {
-    return offered.length === 0 ? `${model} takes no effort, so not ${effort}.` : `${model} doesn't offer the effort ${effort}; it offers ${offered.join(", ")}.`;
+  public static formatEffortNotOffered(model: string, effort: string, offered: readonly string[], own: boolean = false): string {
+    const named = own ? `the teammate's own effort ${effort}` : `the effort ${effort}`;
+    return offered.length === 0 ? `${model} takes no effort, so not ${own ? named : effort}.` : `${model} doesn't offer ${named}; it offers ${offered.join(", ")}.`;
   }
 
-  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[]): string {
-    return offered.length === 0 ? `${model} has no speeds, so not ${speed}.` : `${model} doesn't offer the speed ${speed}; it offers ${offered.join(", ")}.`;
+  public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[], own: boolean = false): string {
+    const named = own ? `the teammate's own speed ${speed}` : `the speed ${speed}`;
+    return offered.length === 0 ? `${model} has no speeds, so not ${own ? named : speed}.` : `${model} doesn't offer ${named}; it offers ${offered.join(", ")}.`;
   }
 
   public static formatSessionResetOutsideChat(chatId: string): string {
