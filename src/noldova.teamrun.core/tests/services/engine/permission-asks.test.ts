@@ -1012,7 +1012,7 @@ export class PermissionAsksTests {
   }
 
   private static async chooseAsync(host: CoreHost, conversationId: string, responder: ConversationResponder): Promise<void> {
-    const response = await host.dispatcher.dispatch(new Request("choose", MethodName.ConversationResponderSet,
+    const response = await host.dispatcher.dispatch(new Request("choose", MethodName.ChatResponderSet,
       new ConversationResponderParams(conversationId, responder, true).toJson()));
     Assert.isFalse(response.hasErrors);
   }

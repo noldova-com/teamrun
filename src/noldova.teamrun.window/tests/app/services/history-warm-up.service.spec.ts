@@ -49,7 +49,7 @@ describe("HistoryWarmUpService", () => {
     });
     AppearanceFixture.apply();
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, () => [SampleData.conversation.toJson(), second.toJson()])
+      .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
       .answer(MethodName.MessagePage, () => new MessagePage([], false, false, 0).toJson());
     TestBed.configureTestingModule({
       imports: [HistoryComponent],

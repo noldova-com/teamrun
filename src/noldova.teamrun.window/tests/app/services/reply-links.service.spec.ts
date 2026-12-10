@@ -139,7 +139,7 @@ describe("ReplyLinksService", () => {
     context.showInFolderFailure = "Not shown";
     const user = SampleData.userMessage;
     const other = new Message("m9", "c9", 0, user.author, null, MessageStatus.Completed, user.details, null, SampleData.timestamp, null, SampleData.timestamp);
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
     await Wait.until(() => expect(store.isDeleted("c1")).toBe(true));
 
     links.openFile("/elsewhere/plan.md", linked, null);

@@ -574,14 +574,14 @@ describe("TeammatesViewComponent", () => {
     const choice = (): ComposerSettings | null => TestBed.inject(ComposerChoicesService).choiceOf("c7");
 
     it("starts a chat in the selected project with the teammate in it, answering with the teammate's settings", async () => {
-      await create(t => t.answer(MethodName.ConversationCreate, u => data.start(u, created).toJson()));
+      await create(t => t.answer(MethodName.ChatCreate, u => data.start(u, created).toJson()));
 
       expect(button(".nol-teamrun-new-chat", row("Alice")).getAttribute("aria-label")).toBe(Resources.formatNewChatWith("Alice"));
       button(".nol-teamrun-new-chat", row("Alice")).click();
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
 
-      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate))).toEqual(new ConversationCreateParams("p1", null, "alice"));
-      expect(context.count(MethodName.ConversationAddMember)).toBe(0);
+      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ConversationCreateParams("p1", null, "alice"));
+      expect(context.count(MethodName.ChatAddMember)).toBe(0);
       expect(store.membersOf("c7").map(t => t.teammateId)).toEqual(["alice"]);
       expect(context.openedDocuments.map(t => t.instance)).toEqual(["c7"]);
       expect(choice()).toEqual(new ComposerSettings("codex", "gpt-5", "high", "a1", "alice"));
@@ -589,11 +589,11 @@ describe("TeammatesViewComponent", () => {
 
     it("brings forward the project's empty chat it started with the teammate, or with no one and adds the teammate, and starts another for a different teammate", async () => {
       const ids = ["c7", "c8", "c9"];
-      await create(t => SampleData.keepCreatedEmpty(t, u => data.start(u, new Conversation(Required.of(ids[context.count(MethodName.ConversationCreate) - 1]), "p1", "New chat",
+      await create(t => SampleData.keepCreatedEmpty(t, u => data.start(u, new Conversation(Required.of(ids[context.count(MethodName.ChatCreate) - 1]), "p1", "New chat",
         SampleData.timestamp, SampleData.timestamp))));
-      const added = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationAddMember)).map(t => ConversationMemberParams.fromJson(t.parameters))
+      const added = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatAddMember)).map(t => ConversationMemberParams.fromJson(t.parameters))
         .map(t => `${t.conversationId} ${t.teammateId}`);
-      const startedWith = (): (string | null)[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationCreate))
+      const startedWith = (): (string | null)[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatCreate))
         .map(t => ConversationCreateParams.fromJson(t.parameters).teammateId);
       const startAsync = async (name: string, kept: number): Promise<void> => {
         button(".nol-teamrun-new-chat", row(name)).click();
@@ -616,31 +616,31 @@ describe("TeammatesViewComponent", () => {
     });
 
     it("shows why the chat can't start with the teammate, and opens nothing and remembers nothing", async () => {
-      await create(t => t.fail(MethodName.ConversationCreate, "Teammate is gone"));
+      await create(t => t.fail(MethodName.ChatCreate, "Teammate is gone"));
 
       button(".nol-teamrun-new-chat", row("Alice")).click();
       await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["Teammate is gone"]));
       expect(context.shownNotices()).toEqual([]);
-      expect([context.count(MethodName.ConversationCreate), context.count(MethodName.ConversationAddMember)]).toEqual([1, 0]);
+      expect([context.count(MethodName.ChatCreate), context.count(MethodName.ChatAddMember)]).toEqual([1, 0]);
       expect(context.openedDocuments).toEqual([]);
       expect(context.keptDocuments).toEqual([]);
       expect(choice()).toBeNull();
     });
 
     it("shows why an empty chat it brings forward can't take the teammate, and opens nothing more", async () => {
-      await create(t => SampleData.keepCreatedEmpty(t, u => data.start(u, created)).fail(MethodName.ConversationAddMember, "Teammate is gone"));
+      await create(t => SampleData.keepCreatedEmpty(t, u => data.start(u, created)).fail(MethodName.ChatAddMember, "Teammate is gone"));
       await ConversationActions.start(context, store, "p1");
       expect(context.openedDocuments.map(t => t.instance)).toEqual(["c7"]);
 
       button(".nol-teamrun-new-chat", row("Alice")).click();
       await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["Teammate is gone"]));
       expect(context.shownNotices()).toEqual([]);
-      expect([context.count(MethodName.ConversationCreate), context.count(MethodName.ConversationAddMember)]).toEqual([1, 1]);
-      expect(ConversationMemberParams.fromJson(context.parametersOf(MethodName.ConversationAddMember))).toEqual(new ConversationMemberParams("c7", "alice"));
+      expect([context.count(MethodName.ChatCreate), context.count(MethodName.ChatAddMember)]).toEqual([1, 1]);
+      expect(ConversationMemberParams.fromJson(context.parametersOf(MethodName.ChatAddMember))).toEqual(new ConversationMemberParams("c7", "alice"));
       expect(context.openedDocuments.map(t => t.instance)).toEqual(["c7"]);
     });
 
-    it.each([MethodName.ConversationListEmpty, MethodName.ConversationListMembers, MethodName.ConversationTouch])(
+    it.each([MethodName.ChatListEmpty, MethodName.ChatListMembers, MethodName.ChatTouch])(
       "shows on the page why %s failed while New chat brings forward the teammate's empty chat, and posts no notice", async method => {
         await create(t => SampleData.keepCreatedEmpty(t, u => data.start(u, created)));
         button(".nol-teamrun-new-chat", row("Alice")).click();
@@ -654,11 +654,11 @@ describe("TeammatesViewComponent", () => {
       });
 
     it("answers with a teammate whose provider is gone on the default settings, in the default mode, so the composer shows it unavailable", async () => {
-      await create(t => t.answer(MethodName.ConversationCreate, u => data.start(u, created).toJson()));
+      await create(t => t.answer(MethodName.ChatCreate, u => data.start(u, created).toJson()));
 
       button(".nol-teamrun-new-chat", row("Offline")).click();
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
-      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate))).toEqual(new ConversationCreateParams("p1", null, "offline"));
+      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ConversationCreateParams("p1", null, "offline"));
       expect(choice()).toEqual(new ComposerSettings("codex", null, null, null, "offline"));
 
       ComposerDefaultService.of(context).remember(new ComposerSettings("claude", "opus", "max", "a2", null, null, "plan"));
@@ -667,7 +667,7 @@ describe("TeammatesViewComponent", () => {
     });
 
     it("answers with a teammate whose provider is gone on the default teammate's settings rather than the last message sent", async () => {
-      await create(t => t.answer(MethodName.ConversationCreate, u => data.start(u, created).toJson())
+      await create(t => t.answer(MethodName.ChatCreate, u => data.start(u, created).toJson())
         .answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("claude", "opus", "max"), "a2").toJson()));
       ComposerDefaultService.of(context).remember(new ComposerSettings("codex", "gpt-5", "high", "a1"));
 
@@ -676,19 +676,19 @@ describe("TeammatesViewComponent", () => {
     });
 
     it("opens the chat with a teammate whose provider is gone and remembers nothing while no provider is listed", async () => {
-      await create(t => t.answer(MethodName.ConversationCreate, u => data.start(u, created).toJson()).answer(MethodName.ProviderKindList, () => []));
+      await create(t => t.answer(MethodName.ChatCreate, u => data.start(u, created).toJson()).answer(MethodName.ProviderKindList, () => []));
 
       button(".nol-teamrun-new-chat", row("Offline")).click();
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
       await settle();
-      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate))).toEqual(new ConversationCreateParams("p1", null, "offline"));
+      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ConversationCreateParams("p1", null, "offline"));
       expect(choice()).toBeNull();
     });
 
     it("starts a chat without a project with the teammate while a chat without a project is shown, asking for no folder", async () => {
       const scratch = new Conversation("c3", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c3");
-      await create(t => t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [scratch.toJson()] : [])
-        .answer(MethodName.ConversationCreate, u => data.start(u, new Conversation("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp, false, null, null, false,
+      await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [scratch.toJson()] : [])
+        .answer(MethodName.ChatCreate, u => data.start(u, new Conversation("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp, false, null, null, false,
           "/data/chats/c7")).toJson()));
       await store.selectConversation("c3");
       expect([store.projects().length, store.selectedProjectId()]).toEqual([1, null]);
@@ -697,8 +697,8 @@ describe("TeammatesViewComponent", () => {
       await Wait.until(() => expect(context.keptDocuments.map(t => t.instance)).toEqual(["c7"]));
 
       expect(context.folderChoices).toBe(0);
-      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate))).toEqual(new ConversationCreateParams(null, null, "alice"));
-      expect(context.count(MethodName.ConversationAddMember)).toBe(0);
+      expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate))).toEqual(new ConversationCreateParams(null, null, "alice"));
+      expect(context.count(MethodName.ChatAddMember)).toBe(0);
       expect(choice()).toEqual(new ComposerSettings("codex", "gpt-5", "high", "a1", "alice"));
     });
   });

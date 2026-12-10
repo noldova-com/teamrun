@@ -550,7 +550,7 @@ describe("BackgroundTasksViewComponent", () => {
     next = () => late.promise;
     more().click();
     await settle();
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
     late.resolve(SampleData.tasks([task("o0", "old 0", BackgroundTaskStatus.Completed, 0, -200, -150)]));
     await settle();
     expect([store.tasksOf(SampleData.conversation.id), store.unlistedOf(SampleData.conversation.id), store.loadErrorOf(SampleData.conversation.id)]).toEqual([[], 0, null]);
@@ -867,7 +867,7 @@ describe("BackgroundTasksViewComponent", () => {
     cancel("npm run dev").click();
     cancel("npm test -- --watch").click();
     await settle();
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
     answer.resolve(tasks[0]!.toJson());
     refused.resolve(null);
     await settle();
@@ -937,7 +937,7 @@ describe("BackgroundTasksViewComponent", () => {
 
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(pending.answer).not.toBeNull());
-    context.emit(EventName.ConversationDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
+    context.emit(EventName.ChatDeleted, new ConversationIdParams(SampleData.conversation.id).toJson());
     expect(store.tasksOf(SampleData.conversation.id)).toEqual([]);
     pending.answer?.();
     await settle();

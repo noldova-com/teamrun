@@ -522,7 +522,7 @@ describe("ConversationMembersComponent", () => {
     const chat = SampleData.conversation.withExtraFolders(chosen, SampleData.timestamp);
     const later = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
-      .answer(MethodName.ConversationRename, () => chat.withTitle("Renamed", SampleData.touchedAt).toJson())
+      .answer(MethodName.ChatRename, () => chat.withTitle("Renamed", SampleData.touchedAt).toJson())
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1
         ? new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson() : later.promise));
 
@@ -542,7 +542,7 @@ describe("ConversationMembersComponent", () => {
     const chat = SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp);
     const first = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
-      .answer(MethodName.ConversationList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
+      .answer(MethodName.ChatList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? first.promise
         : new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
 

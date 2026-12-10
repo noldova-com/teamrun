@@ -45,7 +45,7 @@ export class SubAgentsBadge {
     this.subscriptions = [
       store.onShownConversationChanged(t => this.select(t)),
       this.on(EventName.StateResyncRequested, () => this.reload()),
-      this.on(EventName.ConversationRewound, t => {
+      this.on(EventName.ChatRewound, t => {
         if (ConversationRewoundPayload.fromJson(t).conversationId === this.conversationId)
           this.reload();
       }),

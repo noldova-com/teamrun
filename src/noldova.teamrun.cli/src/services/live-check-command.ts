@@ -32,7 +32,7 @@ export class LiveCheckCommand extends TeamRunCommand {
     const prompt = values.readText(Resources.promptValue);
     const startedAt = Date.now();
     const created = new ConversationCreateParams(null, Resources.liveCheckTitle);
-    const chat = Conversation.fromJson(await this.client.requestAsync(MethodName.ConversationCreate, created.toJson(), signal));
+    const chat = Conversation.fromJson(await this.client.requestAsync(MethodName.ChatCreate, created.toJson(), signal));
     let result: CliCommandResult;
     try {
       result = await this.checkAsync(provider, prompt, chat.id, startedAt, signal);
@@ -56,13 +56,13 @@ export class LiveCheckCommand extends TeamRunCommand {
       throw new CliCommandException(Resources.liveCheckFailedCode, Resources.liveCheckNoReply);
     const reply = await this.settledAsync(chatId, started, signal);
     if (reply.status === MessageStatus.AwaitingApproval)
-      await this.client.requestAsync(MethodName.ConversationCancel, new ConversationIdParams(chatId).toJson(), signal);
+      await this.client.requestAsync(MethodName.ChatCancel, new ConversationIdParams(chatId).toJson(), signal);
     return LiveCheckCommand.resultOf(provider, prompt, reply, Date.now() - startedAt);
   }
 
   private async deletedAsync(chatId: string, signal: AbortSignal): Promise<boolean> {
     try {
-      await this.client.requestAsync(MethodName.ConversationDelete, new ConversationIdParams(chatId).toJson(), signal);
+      await this.client.requestAsync(MethodName.ChatDelete, new ConversationIdParams(chatId).toJson(), signal);
       return true;
     }
     catch {

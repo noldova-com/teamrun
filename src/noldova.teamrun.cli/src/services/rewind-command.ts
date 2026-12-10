@@ -24,7 +24,7 @@ export class RewindCommand extends TeamRunCommand {
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const params = new ConversationRewindParams(values.readText(Resources.chatIdValue), values.readText(Resources.messageIdValue),
       values.isSet(Resources.restoreFilesValue));
-    const result = ConversationRewindResult.fromJson(await this.client.requestAsync(MethodName.ConversationRewind, params.toJson(), signal));
+    const result = ConversationRewindResult.fromJson(await this.client.requestAsync(MethodName.ChatRewind, params.toJson(), signal));
     return new CliCommandResult(result.toJson(), Resources.formatRewound(result));
   }
 }
