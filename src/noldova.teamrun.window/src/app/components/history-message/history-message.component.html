@@ -59,6 +59,11 @@ LICENSE file in the root directory of this source tree.
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.foldedSlot" />
+  @for (sent of sentMessages(); track sent.sequence) {
+    <ng-template [nolMessageSlot]="resources.formatSentSlot(sent.sequence)">
+      <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" />
+    </ng-template>
+  }
   <ng-template [nolMessageSlot]="resources.wakeReceivedSlot">
     @if (wakeReceived(); as received) {
       <nol-teamrun-wake-line [message]="message()" [received]="received" [state]="state()" />

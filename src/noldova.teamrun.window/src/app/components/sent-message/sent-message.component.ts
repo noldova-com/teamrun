@@ -1,0 +1,80 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Component, computed, inject, input, type InputSignal, type Signal } from "@angular/core";
+import "@noldova/context.core";
+import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import type { Conversation, Message } from "@noldova/teamrun.protocol";
+import { type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
+import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
+
+import { Resources } from "../../../resources";
+import { ChatLinks } from "../../models/chat-links";
+import type { MessageControlState } from "../../models/message-control-state";
+import type { SentMessage } from "../../models/sent-message";
+import { ChatDetails } from "../../services/chat-details";
+import { ChatStoreService } from "../../services/chat-store.service";
+import { ConversationActions } from "../../services/conversation-actions";
+import { ImageViewerService } from "../../services/image-viewer.service";
+import { ReplyLinksService } from "../../services/reply-links.service";
+import { TeammateCandidates } from "../../services/teammate-candidates";
+
+@Component({
+  selector: "nol-teamrun-sent-message",
+  imports: [MarkdownViewComponent],
+  providers: [ImageViewerService.provider, ReplyLinksService],
+  templateUrl: "./sent-message.component.html",
+  styleUrls: ["./sent-message.component.css"]
+})
+export class SentMessageComponent {
+  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly store: ChatStoreService = inject(ChatStoreService);
+  private readonly links: ReplyLinksService = inject(ReplyLinksService);
+
+  public readonly message: InputSignal<Message> = input.required<Message>();
+  public readonly sent: InputSignal<SentMessage> = input.required<SentMessage>();
+  public readonly state: InputSignal<MessageControlState> = input.required<MessageControlState>();
+
+  protected readonly resources: typeof Resources = Resources;
+  protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
+  protected readonly chat: Signal<Conversation | null> = computed(() => {
+    const chatId = this.sent().chatId;
+    return Object.isNull(chatId) ? null : this.store.conversation(chatId);
+  });
+  protected readonly label: Signal<string> = computed(() => {
+    const { names, teammateId } = this.sent();
+    const reported = this.store.teammates().find(t => t.id === teammateId)?.name;
+    return Resources.formatSentNames(names.length > 0 || Object.isUndefined(reported) ? names : [reported]);
+  });
+  protected readonly toggleLabel: Signal<string> = computed(() => Resources.formatSentToggleLabel(this.chat()?.title ?? null));
+  protected readonly isOpen: Signal<boolean> = computed(() => this.state().sentChoices().get(this.sent().sequence) ?? ChatDetails.otherChatsOpen());
+  protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
+    new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
+
+  protected toggle(): void {
+    const open = !this.isOpen();
+    this.state().sentChoices.update(t => new Map(t).set(this.sent().sequence, open));
+  }
+
+  protected open(chat: Conversation): void {
+    ConversationActions.open(this.context, this.store, chat);
+  }
+
+  protected linked(text: string): string {
+    return ChatLinks.linkedWhole(text, t => this.store.conversation(t)?.title ?? null);
+  }
+
+  protected openLink(opened: LinkOpenEvent): void {
+    this.links.openLink(opened.url, opened.gesture);
+  }
+
+  protected openFile(target: string): void {
+    const message = this.message();
+    this.links.openFile(target, message, this.store.folderOf(message.conversationId));
+  }
+}
