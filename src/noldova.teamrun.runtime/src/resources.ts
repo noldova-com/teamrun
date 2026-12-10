@@ -30,6 +30,7 @@ export class Resources {
   public static readonly antigravitySignTimeout: number = 60_000;
   public static readonly codesignPath: string = "/usr/bin/codesign";
   public static readonly claudeInstallSegments: readonly string[] = ["providers", "claude"];
+  public static readonly claudeKeySegments: readonly string[] = ["keys", "claude"];
   public static readonly copilotInstallSegments: readonly string[] = ["providers", "copilot"];
   public static readonly releaseChannelTimeout: number = 10_000;
   public static readonly codexUnpackTimeout: number = 600_000;

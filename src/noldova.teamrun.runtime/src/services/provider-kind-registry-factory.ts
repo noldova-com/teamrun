@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { type ILog, type IProviderKindInstallation, type ISharedMcpSecrets, ProviderKindRegistry } from "@noldova/teamrun.core";
+import { type ILog, type IProviderApiKeys, type IProviderKindInstallation, type ISharedMcpSecrets, ProviderKindRegistry } from "@noldova/teamrun.core";
 import {
   AcpAgentCatalog,
   AcpInstallTools,
@@ -74,7 +74,8 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
     return new ProviderKindRegistryFactory(process.env, ExecutableLocator.fromProcess());
   }
 
-  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log: ILog | null = null): ProviderKindRegistry {
+  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log: ILog | null = null,
+    apiKeys: IProviderApiKeys | null = null): ProviderKindRegistry {
     const registry = new ProviderKindRegistry();
     const timings = ProviderTimings.createDefault();
     const runner = new CommandRunner(starter);
@@ -118,7 +119,8 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       timings,
       undefined,
       () => ProviderKindRegistryFactory.toCommand(this.locator.locateClaude(null)),
-      fromNpm(claudeInstaller, ProviderResources.claudeDisplayName, ProviderResources.claudeNpmPackage), undefined, log),
+      fromNpm(claudeInstaller, ProviderResources.claudeDisplayName, ProviderResources.claudeNpmPackage), undefined, log, undefined, apiKeys,
+      join(dataDirectory, ...Resources.claudeKeySegments)),
       tool(ProviderResources.claudeKindId, () => this.locator.locateClaude(null), ProviderResources.claudePosixInstallCommand, ProviderResources.claudeWindowsInstallCommand,
         ProviderResources.claudeSubscribeUrl, UpdateHints.unlessOwn(claudeInstaller, null, hints(ProviderResources.claudeNpmPackage, null,
           ProviderResources.formatUpdateWith(ProviderResources.claudeSelfUpdateCommand)))));

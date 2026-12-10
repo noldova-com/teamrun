@@ -14,6 +14,11 @@ import { CommandRun, NotificationAction, NotificationSeverity, QualifiedName } f
 import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type LaunchedTerminal, TerminalLaunch, TerminalLauncher, type TerminalShellKind } from "@noldova/terminal.window";
 import {
+  ApiKey,
+  ApiKeyCreateParams,
+  ApiKeyIdParams,
+  ApiKeyRenameParams,
+  type ApiKeyVendor,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -100,6 +105,7 @@ import {
   ProviderIdParams,
   ProviderSignIns,
   ProviderMcpServerList,
+  ProviderApiKeySetParams,
   ProviderUpdateParams,
   ProviderKind,
   ProviderKindParams,
@@ -211,6 +217,7 @@ export class ChatStoreService {
   private readonly welcomingSignal: WritableSignal<boolean> = signal(false);
   private readonly firstTeammateStepSignal: WritableSignal<boolean> = signal(false);
   private readonly providersSignal: WritableSignal<readonly Provider[]> = signal([]);
+  private readonly apiKeysSignal: WritableSignal<readonly ApiKey[] | null> = signal(null);
   private readonly signingInSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly signInLinksSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly terminalSessionsSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
@@ -338,6 +345,10 @@ export class ChatStoreService {
   public readonly loadingKinds: Signal<boolean> = computed(() => this.kindLoadsSignal() > 0);
   public readonly providers: Signal<readonly Provider[]> = computed(() => NameOrder.sort(this.providersSignal(), t => t.label));
   public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providers().filter(t => t.enabled));
+  public readonly apiKeys: Signal<readonly ApiKey[] | null> = computed(() => {
+    const keys = this.apiKeysSignal();
+    return Object.isNull(keys) ? null : NameOrder.sort(keys, t => t.label);
+  });
   public readonly signingIn: Signal<ReadonlySet<string>> = computed(() => new Set([...this.signingInSignal(), ...this.runningSignInsSignal()]));
   public readonly installations: Signal<ReadonlyMap<string, ProviderKindInstallation>> = this.installationsSignal.asReadonly();
   public readonly tools: Signal<ReadonlyMap<string, ProviderTool>> = this.toolsSignal.asReadonly();
@@ -1804,6 +1815,49 @@ export class ChatStoreService {
     }, report);
   }
 
+  public async listApiKeys(): Promise<readonly ApiKey[]> {
+    const keys = ChatStoreService.readArray(await this.request(MethodName.ApiKeyList, null), ApiKey.fromJson);
+    this.apiKeysSignal.set(keys);
+    return keys;
+  }
+
+  public async createApiKey(vendor: ApiKeyVendor, label: string, value: string, report: (message: string) => void): Promise<boolean> {
+    const reference = `${Resources.apiKeyReferencePrefix}${crypto.randomUUID().replaceAll("-", String.empty)}`;
+    return this.perform(async () => {
+      await this.context.secrets.saveAsync(reference, value);
+      let created: ApiKey;
+      try {
+        created = ApiKey.fromJson(await this.request(MethodName.ApiKeyCreate, new ApiKeyCreateParams(vendor, label, reference).toJson()));
+      }
+      catch (error) {
+        await this.context.secrets.removeAsync(reference).catch((cleanup: unknown) => ChatStoreService.rethrowUnlessRequest(cleanup));
+        throw error;
+      }
+      this.apiKeysSignal.update(t => ChatStoreService.upsert(t ?? [], created));
+    }, report);
+  }
+
+  public async renameApiKey(apiKeyId: string, label: string, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => {
+      const renamed = ApiKey.fromJson(await this.request(MethodName.ApiKeyRename, new ApiKeyRenameParams(apiKeyId, label).toJson()));
+      this.apiKeysSignal.update(t => ChatStoreService.upsert(t ?? [], renamed));
+    }, report);
+  }
+
+  public async removeApiKey(apiKeyId: string, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => {
+      await this.request(MethodName.ApiKeyRemove, new ApiKeyIdParams(apiKeyId).toJson());
+      this.apiKeysSignal.update(t => Object.isNull(t) ? t : t.filter(u => u.id !== apiKeyId));
+    }, report);
+  }
+
+  public async setProviderApiKey(providerId: string, apiKeyId: string | null, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => {
+      const provider = Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, new ProviderApiKeySetParams(providerId, apiKeyId).toJson()));
+      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+    }, report);
+  }
+
   public async listComputerUseGrants(): Promise<readonly ComputerUseGrant[]> {
     return ChatStoreService.readArray(await this.request(MethodName.ComputerUseGrantList, null), ComputerUseGrant.fromJson);
   }
@@ -2322,6 +2376,11 @@ export class ChatStoreService {
         if (provider.authStatus === AuthStatus.LoggedIn && this.providersSignal().find(t => t.id === provider.id)?.authStatus !== AuthStatus.LoggedIn)
           this.planReads.delete(ChatStoreService.planReadKey(provider.kind, provider.id));
         this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+        break;
+      }
+      case EventName.ApiKeysChanged: {
+        if (!Object.isNull(this.apiKeysSignal()))
+          void this.listApiKeys().catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
         break;
       }
       case EventName.ProviderSignInsChanged: {

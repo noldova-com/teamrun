@@ -164,15 +164,14 @@ export class ProvidersService implements IProvidersService {
     return new ProviderMcpServerList(provider.id, servers);
   }
 
+  public async setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider> {
+    const updated = await this.changeAsync(providerId, t => t.withApiKey(apiKeyId));
+    this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
+    return updated;
+  }
+
   public async setEnabledAsync(params: ProviderEnabledParams): Promise<Provider> {
-    const updated = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const provider = (await this.requireAsync(params.providerId, transaction)).withEnabled(params.enabled);
-      const now = new Date().toISOString();
-      const json = JSON.stringify(provider.toJson());
-      await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
-      return provider;
-    });
+    const updated = await this.changeAsync(params.providerId, t => t.withEnabled(params.enabled));
     if (!updated.enabled)
       this.signIns.get(updated.id)?.abort();
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
@@ -487,6 +486,17 @@ export class ProvidersService implements IProvidersService {
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id]);
 
     return provider;
+  }
+
+  private changeAsync(providerId: string, change: (provider: Provider) => Provider): Promise<Provider> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const provider = change(await this.requireAsync(providerId, transaction));
+      const now = new Date().toISOString();
+      const json = JSON.stringify(provider.toJson());
+      await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
+      return provider;
+    });
   }
 
   private async requireAsync(providerId: string, transaction?: SqlTransaction): Promise<Provider> {

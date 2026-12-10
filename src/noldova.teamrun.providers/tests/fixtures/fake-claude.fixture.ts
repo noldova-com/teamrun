@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { execSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -82,7 +83,7 @@ export class FakeClaude {
       const status = {
         loggedIn: true,
         email: process.env["CLAUDE_CONFIG_DIR"] ?? "unset",
-        orgName: process.env["ANTHROPIC_API_KEY"] ?? "no-key",
+        orgName: FakeClaude.keyOf(),
         subscriptionType: process.env["CLAUDE_AGENT_SDK_CLIENT_APP"] ?? "no-app",
         authMethod: process.env["CLAUDE_CODE_USE_BEDROCK"] ?? "no-routing"
       };
@@ -91,6 +92,18 @@ export class FakeClaude {
     }
 
     process.stdout.write(`${output ?? "{\"loggedIn\":false}"}\n`);
+  }
+
+  private static keyOf(): string {
+    const at = process.argv.indexOf("--settings");
+    if (at < 0)
+      return process.env["ANTHROPIC_API_KEY"] ?? "no-key";
+    try {
+      return execSync(JsonReader.parse(process.argv[at + 1]!).readString("apiKeyHelper"), { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    }
+    catch {
+      return "helper-failed";
+    }
   }
 }
 

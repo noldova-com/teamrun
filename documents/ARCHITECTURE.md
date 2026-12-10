@@ -517,6 +517,24 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The part's connection turns foreign keys on, whatever the host does.
 - TeamRun doesn't open a provider's credentials file or ask for its token, and stores no provider's sign-in: the provider's tool keeps its sign-in, and a sign-in check asks that tool.
   The one exception is the values a person types into a local ACP command's variables, which are kept in the system's secret store and passed only to that command.
+- API keys: Settings, API keys lists, adds, renames and removes keys by vendor (Anthropic, OpenAI, Google), and a provider whose tool takes one can be set to sign in with a key of its vendor instead of its own sign-in.
+  A kind names that vendor as `ProviderKind.apiKeyVendor`; Claude Code's is Anthropic, and the other kinds take none yet.
+  The window saves a key's value in Noldova Desktop's module secrets under a new name, `teamrun.apiKey` and 32 hex digits, and sends `ApiKeyCreate` only the vendor, the name and that reference; a refused create removes the value again (`ChatStoreService.createApiKey`).
+  The window never reads a value back and shows each key masked, with the providers that use it.
+  The `apiKeys` table keeps each key's id, vendor, name, times and secret reference, never its value (`ApiKeysMigration`); a provider's row keeps only `apiKeyId`, and `ProviderApiKeySet` refuses a key of another vendor or a kind that takes none.
+  `ApiKeyCreate`, `ApiKeyRename`, `ApiKeyRemove` and `ProviderApiKeySet` come only from the app's main process, as `SharedMcpSecretSet` does, so an agent's tool or the command line can't point a provider at a key, rename one or remove one.
+  Removing a key clears it from every provider that used it, then deletes its row and its secret; a secret that can't be removed is logged by the key's name.
+  `ApiKeyStore` reads a provider's key from the secret store, and Claude's adapter never puts it in Claude Code's environment or on a command line, since everything Claude Code starts inherits its environment: Bash commands, hooks and the person's own MCP servers.
+  Instead, each of that provider's own Claude Code processes (its sign-in check, model listing, plan usage and turns; sign-out takes no key) gets Claude Code's `apiKeyHelper` setting through `--settings`, from `ClaudeKeyCommand`.
+  The helper is TeamRun's own script, `print-claude-key.js` in the app's folder, run by TeamRun's runtime as Node with the port of `ClaudeKeyServer` and the path of an owner-only file that holds a token for that one process.
+  The token files sit in `keys/claude` under TeamRun's data folder, which only the person's account can read on every system wherever the temporary folder points; the key server makes that folder owner-only and clears the token folders a crashed run left there when it starts.
+  `ClaudeKeyServer` listens on 127.0.0.1 only, answers only a granted token (with the loopback host and no origin), reads that grant's provider's key from the secret store at that moment, and drops the token and its file when the process ends, so the token reads nothing afterwards; the token is never logged, and no other provider's process gets a grant.
+  Claude Code runs the helper through sh, and on Windows through cmd.exe, so the command sets `ELECTRON_RUN_AS_NODE` the way that shell does.
+  What this doesn't stop: a command Claude Code runs in the same turn can run the helper itself and print the key, since it runs as the same user while the process lives.
+  Claude Code's `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, which reads the key once from a pipe, would close that gap on Linux and macOS (#837), once Noldova Desktop can pass a process an extra pipe.
+  A provider's chat is reused only with the same `apiKeyId`, so a change of key starts a new process.
+  A key that is missing from the secret store or can't be read makes the sign-in check an error that says so, and a turn fails with the same message before anything starts.
+  With a key, `claude auth status --json` reports Claude Code signed in by API key, so Providers shows the provider running on that key; the check doesn't call the vendor's API, so a key the vendor refuses shows only when a turn fails.
   The provider's row in `teamrun.sqlite` keeps the answer, as `authStatus` and `identity`:
 
   | Kind | How the check asks | `identity` holds |

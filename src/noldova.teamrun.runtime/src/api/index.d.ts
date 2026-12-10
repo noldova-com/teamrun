@@ -61,6 +61,7 @@ import type {
   IOutsideMessages,
   IPermissionAsker,
   IProjectsService,
+  IProviderApiKeys,
   IProvidersService,
   IRunningCommand,
   IRememberedAppGrants,
@@ -263,9 +264,10 @@ export interface IProviderKindRegistryFactory {
    * @param dataDirectory The module's folder, where the providers keep their profiles.
    * @param starter Starts the providers' programs.
    * @param log Where a provider writes what the person can't see otherwise, such as a model listing that failed; none by default.
+   * @param apiKeys Reads the API key a provider runs on, for the providers whose tool takes one; none by default.
    * @returns The registry.
    */
-  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry;
+  create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
   /**
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
@@ -1362,6 +1364,11 @@ export declare class Resources {
    * Where Claude Code's downloads are staged, under the data folder; Claude Code's own setup puts it in its own place.
    */
   public static readonly claudeInstallSegments: readonly string[];
+  /**
+   * Where Claude Code's key token folders go, under the data folder, which only the person's account can read; leftovers are cleared when the
+   * key server starts.
+   */
+  public static readonly claudeKeySegments: readonly string[];
   /**
    * Where Copilot's versions are installed on Windows, under the data folder; elsewhere it goes in `~/.local/bin`.
    */
@@ -3583,9 +3590,11 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
    * @param dataDirectory The folder Grok's and Antigravity's default profiles live under, with Copilot's work folder and the Antigravity server TeamRun installs.
    * @param starter Starts the providers' programs.
    * @param log Where GitHub Copilot writes a model listing that failed; none by default.
+   * @param apiKeys Reads the API key a provider runs on, which Claude passes to its program; none by default.
    * @returns The registry.
    */
-  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null): ProviderKindRegistry;
+  public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
+    apiKeys?: IProviderApiKeys | null): ProviderKindRegistry;
 
   /**
    * The ACP agents' catalog: the registry's list and icons kept under the app's folder, and each agent installed there per version.
