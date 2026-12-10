@@ -2508,6 +2508,8 @@ export class Resources {
   public static readonly claudeApiKeyVariable: string = "ANTHROPIC_API_KEY";
   public static readonly claudeKeylessServerToken: string = "local";
   public static readonly claudeHostManagedVariable: string = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
+  public static readonly claudeNoProxyVariables: readonly string[] = ["NO_PROXY", "no_proxy"];
+  public static readonly claudeNoProxySeparator: string = ",";
   public static readonly claudeServerClearedVariables: readonly string[] = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
     "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "ANTHROPIC_BEDROCK_BASE_URL",
     "ANTHROPIC_BEDROCK_MANTLE_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_AWS_BASE_URL",

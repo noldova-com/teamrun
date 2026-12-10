@@ -32,13 +32,14 @@ export class ClaudeEnvironment {
     return environment;
   }
 
-  public static serverOf(address: string, model: string | null, window: number | null): Readonly<Record<string, string>> {
+  public static serverOf(address: string, model: string | null, window: number | null, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
     const models = Object.isNull(model) ? [] : Resources.claudeServerModelVariables.map(t => [t, model]);
     const windows = Object.isNull(window) ? [] : [[Resources.claudeMaxContextTokensVariable, String(window)]];
     const cleared = [...Resources.claudeServerClearedVariables.map(t => [t, String.empty]), [Resources.claudeHostManagedVariable, Resources.enabledValue]];
-    return Object.fromEntries([...cleared, [Resources.claudeBaseUrlVariable, address], [Resources.claudeAuthTokenVariable, Resources.claudeKeylessServerToken],
-      [Resources.claudeApiKeyVariable, String.empty], ...models,
-      ...windows]);
+    const host = new URL(address).hostname;
+    const bypassed = Resources.claudeNoProxyVariables.map(t => [t, ClaudeEnvironment.bypassing(environment[t], host)]);
+    return Object.fromEntries([...cleared, ...bypassed, [Resources.claudeBaseUrlVariable, address],
+      [Resources.claudeAuthTokenVariable, Resources.claudeKeylessServerToken], [Resources.claudeApiKeyVariable, String.empty], ...models, ...windows]);
   }
 
   public static withholds(name: string): boolean {
@@ -51,5 +52,11 @@ export class ClaudeEnvironment {
 
   private static isOwnSetting(name: string): boolean {
     return Resources.claudeSettingVariables.has(name);
+  }
+
+  private static bypassing(listed: string | undefined, host: string): string {
+    if (Object.isUndefined(listed) || listed.length === 0)
+      return host;
+    return listed.split(Resources.claudeNoProxySeparator).includes(host) ? listed : `${listed}${Resources.claudeNoProxySeparator}${host}`;
   }
 }

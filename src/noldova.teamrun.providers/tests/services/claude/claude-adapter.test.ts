@@ -4550,6 +4550,8 @@ export class ClaudeAdapterTests {
       JSON.stringify([...variables, ...cleared, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"].map(t => settingsEnvironment.readString(t))));
     Assert.areEqual(JSON.stringify(["", "", "", "", "", "1"]),
       JSON.stringify([...cleared, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"].map(t => options?.env?.[t])));
+    Assert.areEqual(JSON.stringify(Array.from({ length: 4 }, () => new URL(server.address).hostname)),
+      JSON.stringify([...["NO_PROXY", "no_proxy"].map(t => options?.env?.[t]), ...["NO_PROXY", "no_proxy"].map(t => settingsEnvironment.readString(t))]));
     Assert.areEqual(TurnOutcome.Interrupted, unread.outcome);
     Assert.areEqual(`${TurnOutcome.Failed} The model server at ${server.address} has no models. Load one on the server, then try again.`,
       `${unlisted.outcome} ${String(unlisted.error)}`);
@@ -4565,13 +4567,14 @@ export class ClaudeAdapterTests {
     await using elsewhere = await RecordingModelServer.start();
     const provider = host.createProvider().withServerAddress(server.address);
     const personal = { ANTHROPIC_BASE_URL: elsewhere.address, ANTHROPIC_API_KEY: "personal-key-marker", ANTHROPIC_AUTH_TOKEN: "personal-token-marker",
-      ANTHROPIC_CUSTOM_HEADERS: "X-Personal: header-marker", CLAUDE_CODE_USE_BEDROCK: "1" };
+      ANTHROPIC_CUSTOM_HEADERS: "X-Personal: header-marker", CLAUDE_CODE_USE_BEDROCK: "1", HTTP_PROXY: elsewhere.address, HTTPS_PROXY: elsewhere.address,
+      http_proxy: elsewhere.address, https_proxy: elsewhere.address };
     mkdirSync(String(provider.profileDir), { recursive: true });
     writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, apiKeyHelper: "echo helper-marker" }));
     mkdirSync(host.directory.resolve(".claude"), { recursive: true });
     writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: personal }));
     const environment = { ...process.env, CLAUDE_CODE_USE_VERTEX: "1", ANTHROPIC_VERTEX_PROJECT_ID: "vertex-marker", AWS_BEARER_TOKEN_BEDROCK: "bedrock-marker",
-      ANTHROPIC_FOUNDRY_API_KEY: "foundry-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+      ANTHROPIC_FOUNDRY_API_KEY: "foundry-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", NO_PROXY: "example.invalid", no_proxy: String.empty };
     const processes: StartedProcess[] = [];
     const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
       new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings);

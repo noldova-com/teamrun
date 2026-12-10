@@ -3488,6 +3488,14 @@ export declare class Resources {
    */
   public static readonly claudeHostManagedVariable: string;
   /**
+   * The variables that list the hosts reached without a proxy. A model server's turn adds the server's host name to each, after the hosts the
+   * person's environment already lists, so a proxy in the person's environment or settings files never carries the turn, while their own tools
+   * keep the hosts they bypass.
+   */
+  public static readonly claudeNoProxyVariables: readonly string[];
+  /** The separator between the hosts of `claudeNoProxyVariables`. */
+  public static readonly claudeNoProxySeparator: string;
+  /**
    * The variables a model server's turn sets empty, as unset: the switches and endpoints of Bedrock, Vertex, Foundry and Anthropic's cloud
    * offerings, their keys and tokens, custom headers, a sign-in token and a client certificate, so nothing inherited sends the turn to another
    * backend or hands the server a credential of the person's.

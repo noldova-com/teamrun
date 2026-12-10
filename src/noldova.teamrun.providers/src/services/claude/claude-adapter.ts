@@ -438,10 +438,10 @@ export class ClaudeAdapter implements IProviderAdapter {
     return { family, version: Object.isUndefined(minor) ? major : `${major}.${minor}` };
   }
 
-  private static serverEnvironmentOf(request: TurnRequest): Readonly<Record<string, string>> {
+  private static serverEnvironmentOf(request: TurnRequest, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
     const provider = request.provider;
     return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? {} : ClaudeEnvironment.serverOf(provider.serverAddress, request.requested.model,
-      request.requested.contextWindow);
+      request.requested.contextWindow, environment);
   }
 
   private static windowsOf(reported: number | null): ProviderContextWindows | null {
@@ -661,7 +661,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),
-      ...ClaudeAdapter.serverEnvironmentOf(request) };
+      ...ClaudeAdapter.serverEnvironmentOf(request, base) };
     let query: IClaudeQuery;
     try {
       const trusted = !request.isolated && await this.trustsAsync(request);
@@ -954,7 +954,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null
       : Math.min(chosen, Resources.claudeAutoCompactWindowMaximum);
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
-      ...ClaudeAdapter.serverEnvironmentOf(request) };
+      ...ClaudeAdapter.serverEnvironmentOf(request, environment) };
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
       ...Object.keys(settingsEnvironment).length === 0 ? {} : { env: settingsEnvironment },
       ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...this.keySettingsOf(grant) };
