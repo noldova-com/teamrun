@@ -165,17 +165,15 @@ export class ProviderKindTests {
 
   @TestMethod
   public readsWhetherThisComputerTakesOnlyOneProviderFromItsTablesSeveralAccountsAnswerForItsPlatform(): void {
-    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Outside)])) as Record<ProviderAbility, AbilityCell>;
-    const table = new ProviderAbilities({ ...cells,
-      [ProviderAbility.SeveralAccounts]: AbilityCell.works(AbilitySource.Outside).except({ [AbilityPlatform.Mac]: AbilityCell.cannot("it keeps one sign-in per Mac") }) });
-    const kindOn = (platform: string, note: string | null): ProviderKind =>
-      new ProviderKind("cursor", "Cursor", true, false, null, null, true, null, false, note, false, null, table.forPlatform(platform));
-    const mac = kindOn("darwin", "One sign-in per Mac.");
+    const note = "One sign-in per Mac.";
+    const mac = ProviderKindTests.cursorOn("darwin", note);
+    const read = [mac.singleAccount, ProviderKindTests.cursorOn("linux", note).singleAccount, ProviderKindTests.cursorOn("darwin", null).singleAccount,
+      ProviderKind.fromJson(mac.toJson()).singleAccount, ProviderKind.fromJson(ProviderKindTests.cursorOn("win32", note).toJson()).singleAccount];
 
-    Assert.areEqual(JSON.stringify(["One sign-in per Mac.", null, "Cursor can't take more than one provider here: it keeps one sign-in per Mac.", "One sign-in per Mac.", null]),
-      JSON.stringify([mac.singleAccount, kindOn("linux", "One sign-in per Mac.").singleAccount, kindOn("darwin", null).singleAccount,
-        ProviderKind.fromJson(mac.toJson()).singleAccount, ProviderKind.fromJson(kindOn("win32", "One sign-in per Mac.").toJson()).singleAccount]));
-    Assert.areEqual("One sign-in per Mac.", mac.withNamesChats(true).singleAccount);
+    const refusal = "Cursor can't take more than one provider here: it keeps one sign-in per Mac.";
+
+    Assert.areEqual(JSON.stringify([note, null, refusal, note, null]), JSON.stringify(read));
+    Assert.areEqual(note, mac.withNamesChats(true).singleAccount);
   }
 
   @TestMethod
@@ -241,5 +239,13 @@ export class ProviderKindTests {
     const profile = Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, profile: { variable: 1, signInCommand: null } }), JsonException);
     Assert.areEqual("$.profile.variable", profile.path);
     Assert.areEqual("$.supportsSignOut", Assert.throws(() => ProviderKind.fromJson({ ...ProviderKindTests.json, supportsSignOut: "yes" }), JsonException).path);
+  }
+
+  private static cursorOn(platform: string, note: string | null): ProviderKind {
+    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, AbilityCell.works(AbilitySource.Outside).toJson()]));
+    const working = ProviderAbilities.fromJson({ cells });
+    const oneOnMac = AbilityCell.works(AbilitySource.Outside).except({ [AbilityPlatform.Mac]: AbilityCell.cannot("it keeps one sign-in per Mac") });
+    const table = new ProviderAbilities({ ...working.cells, [ProviderAbility.SeveralAccounts]: oneOnMac });
+    return new ProviderKind("cursor", "Cursor", true, false, null, null, true, null, false, note, false, null, table.forPlatform(platform));
   }
 }

@@ -62,7 +62,8 @@ export class AbilitiesPageComponent {
       AbilitiesPageComponent.noteOf(cell, displayName), Object.values(AbilityPlatform).flatMap(t => {
         const platformCell = cell.platforms[t];
         return Object.isUndefined(platformCell) ? []
-          : [Resources.formatAbilityOnPlatform(AbilityCell.platformNames[t], platformCell.answerLabel, AbilitiesPageComponent.noteOf(platformCell, displayName))];
+          : [Resources.formatAbilityOnPlatform(AbilityCell.platformNames[t], platformCell.answerLabel,
+            AbilitiesPageComponent.noteOf(platformCell, displayName))];
       }));
   }
 

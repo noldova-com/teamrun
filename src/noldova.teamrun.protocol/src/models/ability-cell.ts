@@ -16,7 +16,9 @@ import { Resources } from "../resources.js";
 
 export class AbilityCell {
   public static readonly platformNames: Readonly<Record<AbilityPlatform, string>> = {
-    [AbilityPlatform.Mac]: Resources.abilityMacName, [AbilityPlatform.Linux]: Resources.abilityLinuxName, [AbilityPlatform.Windows]: Resources.abilityWindowsName
+    [AbilityPlatform.Mac]: Resources.abilityMacName,
+    [AbilityPlatform.Linux]: Resources.abilityLinuxName,
+    [AbilityPlatform.Windows]: Resources.abilityWindowsName
   };
   private static readonly sources: Readonly<Record<AbilitySource, string>> = {
     [AbilitySource.Acp]: Resources.abilityAcpSource, [AbilitySource.AcpAddition]: Resources.abilityAcpAdditionSource,
@@ -122,8 +124,9 @@ export class AbilityCell {
   public static fromJson(value: unknown, path?: string): AbilityCell {
     const reader = JsonReader.fromValue(value, path);
     const platforms = reader.hasField(Resources.platformsField) ? reader.readObject(Resources.platformsField) : null;
-    return new AbilityCell(reader.readOneOf(Resources.answerField, Object.values(AbilityAnswer)),
-      reader.readNullableString(Resources.sourceField) as AbilitySource | null, reader.readNullableString(Resources.detailField),
+    const source = reader.hasField(Resources.sourceField) && !Object.isNull(reader.readNullableString(Resources.sourceField))
+      ? reader.readOneOf(Resources.sourceField, Object.values(AbilitySource)) : null;
+    return new AbilityCell(reader.readOneOf(Resources.answerField, Object.values(AbilityAnswer)), source, reader.readNullableString(Resources.detailField),
       Object.isNull(platforms) ? {} : Object.fromEntries(Object.keys(platforms.toJson()).map(t => {
         const cell = platforms.readObject(t);
         return [t, AbilityCell.fromJson(cell.toJson(), cell.path)];

@@ -26,8 +26,10 @@ export class ProviderAbilityTableTests {
       return [cell.answer, cell.reasonAgainst()].map(String).join("|");
     }));
 
-    Assert.areEqual(JSON.stringify([`${AbilityAnswer.Cannot}|${Resources.cursorMacSeveralAccountsAbility}`, `${AbilityAnswer.Works}|null`, `${AbilityAnswer.Works}|null`,
-      `${AbilityAnswer.Cannot}|${Resources.museMacSeveralAccountsAbility}`, `${AbilityAnswer.NotChecked}|null`, `${AbilityAnswer.NotChecked}|null`]), JSON.stringify(answers));
+    Assert.areEqual(JSON.stringify([
+      `${AbilityAnswer.Cannot}|${Resources.cursorMacSeveralAccountsAbility}`, `${AbilityAnswer.Works}|null`, `${AbilityAnswer.Works}|null`,
+      `${AbilityAnswer.Cannot}|${Resources.museMacSeveralAccountsAbility}`, `${AbilityAnswer.NotChecked}|null`, `${AbilityAnswer.NotChecked}|null`
+    ]), JSON.stringify(answers));
     Assert.areEqual(Resources.cursorSeveralAccountsAbility, ProviderAbilityTable.cursor.cellOf(ProviderAbility.SeveralAccounts).detail);
   }
 

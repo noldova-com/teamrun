@@ -78,12 +78,15 @@ export class AbilityCellTests {
     Assert.throws(() => new AbilityCell("Maybe" as AbilityAnswer, null, "Unknown."), ArgumentException);
     Assert.throws(() => new AbilityCell(AbilityAnswer.Works, "Elsewhere" as AbilitySource), ArgumentException);
     Assert.areEqual("$.answer", Assert.throws(() => AbilityCell.fromJson({ answer: "Maybe", source: null, detail: null }), JsonException).path);
+    Assert.areEqual("$.source", Assert.throws(() => AbilityCell.fromJson({ answer: "Works", source: "Elsewhere", detail: null }), JsonException).path);
+    Assert.isNull(AbilityCell.fromJson({ answer: "Cannot", detail: "No." }).source);
   }
 
   @TestMethod
   public answersOnEachPlatformWithItsOwnAnswerOrTheSharedOneAndLabelsThemAll(): void {
     const mac = AbilityCell.cannot("it keeps one sign-in per Mac");
-    const cell = AbilityCell.works(AbilitySource.Outside, "a profile each").except({ [AbilityPlatform.Windows]: AbilityCell.notChecked("not seen yet"), [AbilityPlatform.Mac]: mac });
+    const cell = AbilityCell.works(AbilitySource.Outside, "a profile each")
+      .except({ [AbilityPlatform.Windows]: AbilityCell.notChecked("not seen yet"), [AbilityPlatform.Mac]: mac });
     const read = AbilityCell.fromJson(cell.toJson());
 
     Assert.areEqual(JSON.stringify([mac.toJson(), cell.toJson(), cell.toJson()]),

@@ -29,7 +29,10 @@ describe("AbilitiesPageComponent", () => {
       [ProviderAbility.Resume]: AbilityCell.works(AbilitySource.Outside),
       [ProviderAbility.Fork]: AbilityCell.cannot("its fork answers that it has no such method"),
       [ProviderAbility.Compact]: AbilityCell.cannot("it has no compact command. Ask it to summarize?")
-        .except({ [AbilityPlatform.Mac]: AbilityCell.works(AbilitySource.Outside), [AbilityPlatform.Windows]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet") }),
+        .except({
+          [AbilityPlatform.Mac]: AbilityCell.works(AbilitySource.Outside),
+          [AbilityPlatform.Windows]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet")
+        }),
       [ProviderAbility.ChooseSpeed]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet; Cursor offers fast and normal"),
       [ProviderAbility.PlanMode]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet"),
       [ProviderAbility.Images]: AbilityCell.notChecked("Image blocks are read; never seen one")
@@ -84,7 +87,7 @@ describe("AbilitiesPageComponent", () => {
     expect(texts("nol-select.nol-teamrun-abilities-kind .nol-select-button")[0]).toContain("Cursor");
   });
 
-  it("ends each row with its answer, gives where a working one comes from, a reason for one that can't, isn't built or isn't checked, and each platform's own answer under it", async () => {
+  it("ends each row with its answer, where a working one comes from, why one doesn't work, and each platform's own answer under it", async () => {
     await create([cursor, pi]);
     await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-ability").length).toBeGreaterThan(0));
 
