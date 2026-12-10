@@ -22,7 +22,7 @@ LICENSE file in the root directory of this source tree.
         </button>
         @if (isOpen(step) && step.body !== null) {
           @if (step.isThought) {
-            <nol-markdown-view class="step-thought" [text]="linked(step.body)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes"
+            <nol-markdown-view class="step-thought" [text]="linked(step.body)" [mentions]="mentions()" [fileLinks]="true" [linkSchemes]="chatLinkSchemes" [references]="references()"
               (linkOpen)="linkOpen.emit($event)"
               (fileActivate)="fileActivate.emit($event)" />
           } @else {
@@ -48,7 +48,7 @@ LICENSE file in the root directory of this source tree.
               }
               @if (shown.output; as output) {
                 <nol-markdown-view class="sub-agent-output" [text]="linked(shownBody(sequenceOf(shown.id), output))" [mentions]="mentions()" [fileLinks]="true"
-                  [linkSchemes]="chatLinkSchemes" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
+                  [linkSchemes]="chatLinkSchemes" [references]="references()" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)" />
                 @if (hasMore(output)) {
                   <button type="button" nol-button class="step-more" data-nol-resizes-row [variant]="text" [attr.aria-expanded]="showsAll(sequenceOf(shown.id))"
                     (click)="toggleAll(sequenceOf(shown.id))">{{ showsAll(sequenceOf(shown.id)) ? resources.showLessLabel : resources.showMoreLabel }}</button>

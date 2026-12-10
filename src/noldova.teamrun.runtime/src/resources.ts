@@ -335,6 +335,7 @@ export class Resources {
   public static readonly deleteTeammateTool: string = "teamrun_delete_teammate";
   public static readonly organizationPlaceTool: string = "teamrun_organization_place";
   public static readonly messageReportTool: string = "teamrun_message_report";
+  public static readonly resetSessionTool: string = "teamrun_reset_session";
   public static readonly readOrganizationTool: string = "teamrun_read_organization";
   public static readonly createOrganizationTool: string = "teamrun_create_organization";
   public static readonly renameOrganizationTool: string = "teamrun_rename_organization";
@@ -367,6 +368,7 @@ export class Resources {
   public static readonly deleteTeammateTitle: string = "Delete a teammate";
   public static readonly organizationPlaceTitle: string = "See your place in your organizations";
   public static readonly messageReportTitle: string = "Message a report";
+  public static readonly resetSessionTitle: string = "Reset a session";
   public static readonly readOrganizationTitle: string = "Read your organizations";
   public static readonly createOrganizationTitle: string = "Create an organization";
   public static readonly renameOrganizationTitle: string = "Rename an organization";
@@ -470,6 +472,13 @@ export class Resources {
   public static readonly newChatUnitIdDescription: string = "The id of the unit in that organization to place the chat under.";
   public static readonly newChatTeammateIdDescription: string = "The id of the teammate in that organization to place the chat under.";
   public static readonly reportIdDescription: string = "The id of your direct report.";
+  public static readonly resetTeammateIdDescription: string = "The id of the teammate in this chat whose session to reset; leave it out to reset your own.";
+  public static readonly resetSessionDescription: string = "Resets a teammate's session in this chat, or yours: its next turn starts a new session that carries "
+    + "nothing from before, neither the chat's messages nor a summary, and the chat shows a divider there. Use it between unrelated tasks; resetting "
+    + "another teammate asks the person first. The chat's default teammate's session is reset only by the person, from the window.";
+  public static readonly resetNoRunningTurn: string = "This call's turn has ended, so it can't reset a session.";
+  public static readonly resetDefaultTeammate: string = "The chat's default teammate's session is reset by the person, from the window; "
+    + "name a teammate_id of a teammate in this chat.";
   public static readonly folderChatIdDescription: string = "The id of the chat; leave it out to name teammate_id instead.";
   public static readonly folderReportIdDescription: string = "The id of your direct report, whose Organization chat this changes, instead of chat_id.";
   public static readonly chatFolderDescription: string = "The folder, as a full path.";
@@ -713,6 +722,14 @@ export class Resources {
 
   public static formatDeleteChatRequest(title: string, files: number): string {
     return files === 0 ? `Delete the chat "${title}"` : `Delete the chat "${title}" and the ${files === 1 ? "file" : `${files} files`} it holds`;
+  }
+
+  public static formatResetSessionRequest(teammate: string, title: string): string {
+    return `Reset ${teammate}'s session in the chat "${title}"`;
+  }
+
+  public static formatResetTeammateNotInChat(teammateId: string): string {
+    return `Teammate ${teammateId} isn't in this chat.`;
   }
 
   public static formatRemoveTeammateRequest(teammate: string, title: string): string {
