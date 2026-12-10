@@ -93,6 +93,38 @@ describe("SubAgentsBadge", () => {
     ChatStoreService.release(context);
   });
 
+  it("asks for its first page only once the shown chat's own first page is read", async () => {
+    const read = new DeferredResponse();
+    context = SampleData.createContext().answer(MethodName.MessageSubAgentsPage, page).answer(MethodName.MessagePage, () => read.promise);
+    store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    SubAgentsBadge.register(context, store);
+
+    const shown = store.conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(context.requests.some(t => t.method === Resources.formatQualifiedName(MethodName.MessagePage))).toBe(true));
+    expect(pages()).toBe(0);
+    read.resolve(SampleData.page([], false, false).toJson());
+    await shown;
+
+    await Wait.until(() => expect(pages()).toBe(1));
+  });
+
+  it("still asks for its first page when the shown chat's own first page fails to read", async () => {
+    const read = new DeferredResponse();
+    context = SampleData.createContext().answer(MethodName.MessageSubAgentsPage, page).answer(MethodName.MessagePage, () => read.promise);
+    store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    SubAgentsBadge.register(context, store);
+
+    const shown = store.conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(context.requests.some(t => t.method === Resources.formatQualifiedName(MethodName.MessagePage))).toBe(true));
+    read.reject(new Error("The runtime stopped."));
+    await shown;
+
+    await Wait.until(() => expect(pages()).toBe(1));
+    expect(badge()).toBe(running(2));
+  });
+
   it("counts a sub-agent that starts while the Sub-agents view was never opened", async () => {
     replies = [replies[0] as Message];
     await create();

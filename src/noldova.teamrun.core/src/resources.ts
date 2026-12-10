@@ -222,6 +222,11 @@ export class Resources {
   public static readonly updateAcpAgent: string = "UPDATE acpAgents SET json = ?, updatedAt = ? WHERE kind = ?";
   public static readonly deleteAcpAgent: string = "DELETE FROM acpAgents WHERE kind = ?";
   public static readonly apiKeysMigrationId: string = "20261210090000_ApiKeys";
+  public static readonly replyPanelIndexesMigrationId: string = "20261210210000_ReplyPanelIndexes";
+  public static readonly createSubAgentRepliesIndex: string =
+    `CREATE INDEX IX_messages_chatId_sequence_subAgents ON messages (chatId, sequence) WHERE ${Resources.formatHasSubAgent(null)}`;
+  public static readonly createWrittenRepliesIndex: string =
+    `CREATE INDEX IX_messages_chatId_sequence_written ON messages (chatId, sequence) WHERE ${Resources.formatHasWrites(null)}`;
   public static readonly apiKeysTable: string = "apiKeys";
   public static readonly selectApiKeys: string = "SELECT id, json, reference FROM apiKeys ORDER BY createdAt, id";
   public static readonly insertApiKey: string = "INSERT INTO apiKeys (id, json, reference, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
@@ -859,7 +864,7 @@ export class Resources {
   public static readonly selectChatWrittenReplies: string =
     "SELECT m.chatId, m.json, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
     + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId "
-    + "WHERE m.chatId = ? AND (instr(m.json, '\"changes\"') > 0 OR instr(m.json, '\"file_path\"') > 0 OR instr(m.json, '\"notebook_path\"') > 0) "
+    + `WHERE m.chatId = ? AND ${Resources.formatHasWrites("m")} `
     + "ORDER BY m.sequence";
   public static readonly selectChatWrittenReply: string =
     "SELECT m.chatId, m.json, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
@@ -1156,7 +1161,8 @@ export class Resources {
     + `OR (json_extract(d.value, '$.kind') = '${DetailKind.Note}' AND json_extract(d.value, '$.payload.changesNote') = 1 `
     + `AND coalesce(json_extract(d.value, '$.payload.${ProtocolResources.repeatedNoteField}'), 0) <> 1))`;
   private static readonly subAgentsReplyPredicate: string =
-    `EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
+    `${Resources.formatHasSubAgent("m")} AND EXISTS (SELECT 1 FROM json_each(m.json, '$.details') d `
+    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
   private static readonly planReplyPredicate: string = `(CASE WHEN ${Resources.formatHasPlan("m")}`
@@ -1640,6 +1646,16 @@ export class Resources {
   public static formatFinishedReply(row: string | null): string {
     const prefix = Object.isNull(row) ? "" : `${row}.`;
     return `${prefix}status = '${MessageStatus.Completed}' AND json_valid(${prefix}json) AND json_extract(${prefix}json, '$.author') = '${MessageAuthor.Provider}'`;
+  }
+
+  public static formatHasSubAgent(row: string | null): string {
+    const prefix = Object.isNull(row) ? "" : `${row}.`;
+    return `instr(${prefix}json, '"kind":"${DetailKind.SubAgent}"') > 0`;
+  }
+
+  public static formatHasWrites(row: string | null): string {
+    const prefix = Object.isNull(row) ? "" : `${row}.`;
+    return `(instr(${prefix}json, '"changes"') > 0 OR instr(${prefix}json, '"file_path"') > 0 OR instr(${prefix}json, '"notebook_path"') > 0)`;
   }
 
   public static formatMessageText(row: string): string {
