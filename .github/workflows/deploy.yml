@@ -119,12 +119,17 @@ jobs:
           REGISTRY_TOKEN: ${{ github.token }}
           DOCS_IMAGE: teamrun-angular-docs
           TAG: ${{ inputs.tag }}
+          ENVIRONMENT: ${{ inputs.environment }}
         run: |
           set -euo pipefail
           image="ghcr.io/${OWNER,,}/$DOCS_IMAGE"
           echo "$REGISTRY_TOKEN" | crane auth login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           tags=$(crane ls "$image")
           if ! grep -qxF "$TAG" <<< "$tags"; then
+            if [ "$ENVIRONMENT" != staging ]; then
+              echo "::error::$image has no image tagged $TAG; deploy $TAG to staging first, which builds the image production then serves."
+              exit 1
+            fi
             echo "$image has no image tagged $TAG yet, so the next job builds the release's docs."
             exit 0
           fi
@@ -138,7 +143,7 @@ jobs:
   docs:
     name: Build the release's docs
     needs: find
-    if: needs.find.outputs.digest == ''
+    if: needs.find.outputs.digest == '' && inputs.environment == 'staging'
     uses: noldova-com/.github/.github/workflows/docs-image.yml@533bc386e1bff6ef088cfa1d52473f1973a6e4eb # v2.63.4
     permissions:
       contents: read

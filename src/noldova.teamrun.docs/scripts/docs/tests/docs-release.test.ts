@@ -39,7 +39,9 @@ class DocsReleaseFixture {
     const module = await readFile(path.join(this.root, DocsReleaseFixture.RELEASE_FILE), "utf8");
     const found = /export const releasedVersion = "(.+)";/u.exec(module);
     assert.ok(!Object.isNull(found), `release.ts names no version:\n${module}`);
-    return String(found[1]);
+    const version = found[1];
+    assert.ok(Object.isString(version), `release.ts names no version:\n${module}`);
+    return version;
   }
 
   public async removeAsync(): Promise<void> {
@@ -77,7 +79,7 @@ describe("The docs a release deploys", () => {
     assert.deepEqual([await unreleased.releasedVersionAsync(), await released.releasedVersionAsync()], ["0.0.10", "0.0.11"]);
   });
 
-  it("are built at the release's commit with the release tag's version set, and tagged with the release", async () => {
+  it("are built once, by the release's staging deploy, at its commit with the tag's version set, and production takes that image", async () => {
     const find = await DeployWorkflow.jobAsync("find");
     const docs = await DeployWorkflow.jobAsync("docs");
 
@@ -85,5 +87,7 @@ describe("The docs a release deploys", () => {
     assert.match(docs, /build: npm ci --no-audit --no-fund && npm run set-version -- \$\{\{ needs\.find\.outputs\.version \}\} && npm run build:docs\n/u);
     assert.match(docs, /ref: \$\{\{ needs\.find\.outputs\.commit \}\}\n/u);
     assert.match(docs, /tag: \$\{\{ inputs\.tag \}\}\n/u);
+    assert.match(docs, /if: needs\.find\.outputs\.digest == '' && inputs\.environment == 'staging'\n/u);
+    assert.match(find, /if \[ "\$ENVIRONMENT" != staging \]; then\n\s+echo "::error::.+"\n\s+exit 1\n/u);
   });
 });

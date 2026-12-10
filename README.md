@@ -325,7 +325,8 @@ The "Docs" workflow, `.github/workflows/docs.yml`, runs on each push to `main`, 
 The header shows the latest version [CHANGELOG.md](CHANGELOG.md) names as released at that commit.
 
 The "Deploy" workflow, `.github/workflows/deploy.yml`, run on `main` with `staging` or `production` and a TeamRun release tag, such as `teamrun-0.0.10`, reads that release in noldova-com/downloads, takes the one teamrun commit its "Built from" line names, checks that `main` holds it, and takes the image tagged with the release tag.
-The first deploy of a release builds that image with the shared `docs-image.yml` at the release's commit, running `npm run set-version` with the tag's version before `npm run build:docs`, so the header shows the release's version where the commit's own image still shows the one before it; a later deploy of the release, such as production's after staging's, takes the same image.
+The release's first staging deploy builds that image with the shared `docs-image.yml` at the release's commit, running `npm run set-version` with the tag's version before `npm run build:docs`, so the header shows the release's version where the commit's own image still shows the one before it.
+Staging's deploys run one at a time, so only one builds; production never builds, takes the image staging was approved with, and refuses a release staging hasn't deployed.
 It then waits on the `deploy-staging` or `deploy-production` environment, and moves that label to it, which staging or production follows; it refuses to run while the environment doesn't exist, since a run would create it unprotected:
 
 ```sh
