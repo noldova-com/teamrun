@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
@@ -19,6 +19,7 @@ import {
   AttachmentContent,
   AttachmentInput,
   type AttachmentReadParams,
+  type LinkedFolderListParams,
   LinkedPaths,
   Approval,
   type ApprovalDecideParams,
@@ -51,7 +52,7 @@ import {
   ChatMemberSettings,
   ChatMemberSettingsParams,
   type ChatMember,
-  type OrganizationChat,
+  OrganizationChat,
   type OrganizationReportParams,
   Provenance,
   type ProviderMode,
@@ -152,6 +153,7 @@ import { StoppedReply } from "../../models/stopped-reply.js";
 import { StoppedSubAgents } from "../../models/stopped-sub-agents.js";
 import { WakeStart } from "../../models/wake-start.js";
 import { WrittenImageFolder } from "../../models/written-image-folder.js";
+import { TurnDetail } from "../../models/turn-detail.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
@@ -414,10 +416,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.attachments.exists(attachment);
   }
 
-  public async listLinkedFolders(params: LinkedPaths): Promise<LinkedPaths> {
-    const candidates = [...new Set(params.paths.filter(t => isAbsolute(t) && !Resources.linkedNetworkPathPattern.test(t) && !Resources.linkedControlCharacterPattern.test(t)))]
+  public async listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths> {
+    const root = params.clicked ? null : (await this.workFolders.requireWorkFolderAsync(await this.requireChatAsync(params.chatId), false)).path;
+    const candidates = [...new Set(params.paths.filter(t => isAbsolute(t) && !Resources.linkedNetworkPathPattern.test(t)
+      && !Resources.linkedControlCharacterPattern.test(t) && (params.clicked || !Object.isNull(root) && ChatEngine.isInside(root, t))))]
       .slice(0, Resources.maximumLinkedFolderPaths);
-    const states = await Promise.all(candidates.map(t => this.projects.checkLinkedFolderAsync(t)));
+    const states = await Promise.all(candidates.map(t => this.projects.checkLinkedFolderAsync(t, root)));
     return new LinkedPaths(candidates.filter((_, i) => states[i] === FolderState.Present));
   }
 
@@ -1022,60 +1026,32 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async executeRepliesAsync(work: ReplyWork[], folder: WorkFolder): Promise<void> {
     const context = new ParticipantContext(this.messages, this.teammates, this.chats);
-    let checked: Promise<FolderState> | null = null;
+    const checks: Map<string, Promise<FolderState>> = new Map();
     const failures: unknown[] = [];
+    const started: Set<ReplyWork> = new Set();
+    const asking: Map<ReplyWork, Promise<void>> = new Map();
+    const told: Set<ReplyWork> = new Set();
     try {
-      for (const [index, item] of work.entries()) {
-        const reply = item.message;
-        try {
-          if (!item.run.isCancelled && !item.isEnded && Object.isNull(item.wake)) {
-            const chat = await this.chats.findAsync(reply.chatId);
-            checked ??= Object.isNullOrUndefined(chat?.attachedFolder) ? this.projects.checkFolderAsync(folder.path, chat?.projectId ?? null)
-              : this.projects.checkAttachedFolderAsync(folder.path);
-            await this.replyTurns.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(chat?.attachedFolder));
-          }
-          if (item.run.isCancelled)
-            await this.replyStops.stopAsync(item);
-          if (item.isEnded) {
-            this.releaseWake(item);
-            continue;
-          }
-          this.replyHops.set(reply.chatId, (this.replyHops.get(reply.chatId) ?? new Map<string, ReplyStep>())
-            .set(reply.id, new ReplyStep(item.hop, item.turns)));
-          item.start();
-          if (!Object.isNull(item.wake)) {
-            await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
-            this.followed.delete(item);
-            this.releaseWake(item);
-            await this.teammateHandOffs.handOffAsync(item, work);
-            item.end();
-            continue;
-          }
-          if (await this.usageHandOffs.handOffUsageAsync(item, work, index))
-            continue;
-          await this.replyTurns.runTurnAsync(item, work, index, folder, context);
+      for (;;) {
+        const item = work.find(t => !started.has(t) && ![...asking.keys()].some(u => u.message.teammateId === t.message.teammateId));
+        if (Object.isUndefined(item)) {
+          if (asking.size === 0)
+            break;
+          const joined = Promise.withResolvers<void>();
+          this.state.groupJoins.set(work, joined.resolve);
+          await Promise.race([...asking.values(), joined.promise]);
+          this.state.groupJoins.delete(work);
+          continue;
         }
-        catch (error) {
-          const wasContinuing = this.state.continuing.delete(reply.id);
-          this.followed.delete(item);
-          this.releaseWake(item);
-          failures.push(error);
-          try {
-            if (wasContinuing)
-              await this.replyTurns.republishFailedAsync(reply.id);
-          }
-          catch (unpublished) {
-            failures.push(unpublished);
-          }
-          try {
-            await this.failPendingRepliesAsync([item], error);
-          }
-          catch (unwritten) {
-            failures.push(unwritten);
-          }
-          finally {
-            item.end();
-          }
+        for (const waiting of [...asking.keys()].filter(t => !told.has(t))) {
+          told.add(waiting);
+          await this.noteWentAheadAsync(waiting);
+        }
+        started.add(item);
+        const running = this.runReplyAsync(item, work, folder, context, checks, failures);
+        if (await Promise.race([running.then(() => false), item.run.asked.then(() => true)])) {
+          asking.set(item, running.finally(() => asking.delete(item)));
+          await this.tellManagerAsync(item);
         }
       }
       if (failures.length > 0)
@@ -1083,6 +1059,105 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
     finally {
       this.closeGroup(work);
+    }
+  }
+
+  private async noteWentAheadAsync(item: ReplyWork): Promise<void> {
+    const run = this.state.replyRuns.get(item);
+    try {
+      if (!Object.isUndefined(run))
+        await run.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.wentAheadNote, { source: Resources.wentAheadSource }, null));
+    }
+    catch (error) {
+      this.log?.write(Resources.formatWaitingNotTold(item.message.chatId, Resources.formatFailureKind(error)));
+    }
+  }
+
+  private async tellManagerAsync(item: ReplyWork): Promise<void> {
+    try {
+      const teammateId = item.message.teammateId;
+      const name = item.message.teammateName;
+      const chat = await this.requireChatAsync(item.message.chatId);
+      const organizationChat = chat.organizationChat;
+      if (Object.isNull(teammateId) || Object.isNull(name) || Object.isNull(organizationChat))
+        return;
+      const [managerId] = (await this.organization.listAsync()).filter(t => t.id === organizationChat.organizationId).map(t => t.managerOf(teammateId));
+      if (Object.isNullOrUndefined(managerId) || managerId === organizationChat.teammateId)
+        return;
+      const now = new Date().toISOString();
+      const text = Resources.formatWaitingOnPerson(name, chat.title, chat.id);
+      const note = await this.context.database.connection.runInTransactionAsync(async transaction => {
+        const managerChat = await this.chats.findOrganizationChatAsync(new OrganizationChat(organizationChat.organizationId, managerId), transaction);
+        if (Object.isNull(managerChat))
+          return null;
+        const message = new Message(Guid.createVersion7().toString(), managerChat.id, await this.messages.nextSequenceAsync(managerChat.id, transaction),
+          MessageAuthor.TeamRun, null, MessageStatus.Completed,
+          [new MessageDetail(0, DetailKind.Note, text, { source: Resources.wentAheadSource, [Resources.chatIdField]: chat.id }, now)],
+          null, now, null, now);
+        await this.messages.insertAsync(message, transaction);
+        return message;
+      });
+      if (!Object.isNull(note))
+        this.events.publish(new Event(EventName.MessageCreated, note.toJson()));
+    }
+    catch (error) {
+      this.log?.write(Resources.formatWaitingNotTold(item.message.chatId, Resources.formatFailureKind(error)));
+    }
+  }
+
+  private async runReplyAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext, checks: Map<string, Promise<FolderState>>,
+    failures: unknown[]): Promise<void> {
+    const reply = item.message;
+    try {
+      if (!item.run.isCancelled && !item.isEnded && Object.isNull(item.wake)) {
+        const chat = await this.chats.findAsync(reply.chatId);
+        const checked = checks.get(folder.path) ?? (Object.isNullOrUndefined(chat?.attachedFolder)
+          ? this.projects.checkFolderAsync(folder.path, chat?.projectId ?? null) : this.projects.checkAttachedFolderAsync(folder.path));
+        checks.set(folder.path, checked);
+        await this.replyTurns.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(chat?.attachedFolder));
+      }
+      if (item.run.isCancelled)
+        await this.replyStops.stopAsync(item);
+      if (item.isEnded) {
+        this.releaseWake(item);
+        return;
+      }
+      this.replyHops.set(reply.chatId, (this.replyHops.get(reply.chatId) ?? new Map<string, ReplyStep>())
+        .set(reply.id, new ReplyStep(item.hop, item.turns)));
+      item.start();
+      if (!Object.isNull(item.wake)) {
+        await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
+        this.followed.delete(item);
+        this.releaseWake(item);
+        await this.teammateHandOffs.handOffAsync(item, work);
+        item.end();
+        return;
+      }
+      if (await this.usageHandOffs.handOffUsageAsync(item, work, work.indexOf(item)))
+        return;
+      await this.replyTurns.runTurnAsync(item, work, folder, context);
+    }
+    catch (error) {
+      const wasContinuing = this.state.continuing.delete(reply.id);
+      this.followed.delete(item);
+      this.releaseWake(item);
+      failures.push(error);
+      try {
+        if (wasContinuing)
+          await this.replyTurns.republishFailedAsync(reply.id);
+      }
+      catch (unpublished) {
+        failures.push(unpublished);
+      }
+      try {
+        await this.failPendingRepliesAsync([item], error);
+      }
+      catch (unwritten) {
+        failures.push(unwritten);
+      }
+      finally {
+        item.end();
+      }
     }
   }
 
@@ -1518,4 +1593,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return String.isNullOrWhitespace(text) ? null : text;
   }
 
+  private static isInside(folder: string, path: string): boolean {
+    const away = relative(folder, path);
+    return !isAbsolute(away) && !Resources.parentPathPattern.test(away);
+  }
 }

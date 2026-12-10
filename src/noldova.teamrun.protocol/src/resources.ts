@@ -242,6 +242,7 @@ export class Resources {
   public static readonly diffField: string = "diff";
   public static readonly pathField: string = "path";
   public static readonly pathsField: string = "paths";
+  public static readonly clickedField: string = "clicked";
   public static readonly databaseFileField: string = "databaseFile";
   public static readonly widthField: string = "width";
   public static readonly heightField: string = "height";
@@ -343,6 +344,7 @@ export class Resources {
   public static readonly foundPathField: string = "foundPath";
   public static readonly updateHintField: string = "updateHint";
   public static readonly noticeField: string = "notice";
+  public static readonly isBareField: string = "isBare";
   public static readonly labelField: string = "label";
   public static readonly valueField: string = "value";
   public static readonly moduleField: string = "module";

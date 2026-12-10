@@ -1206,10 +1206,10 @@ describe("OrganizationViewComponent", () => {
       await answerAsync(".nol-teamrun-confirm");
 
       await Wait.until(() => expect(asked).toHaveLength(1));
-      expect([label, nested, cancelled, underTeammate, top, asked]).toEqual(["deleteDelete Department",
-        ["Delete Department", "Delete UI? Its units and members move to Design.", "Delete"], 0,
-        ["Delete Department", "Delete Lab? Its units and members move to Offline.", "Delete"],
-        ["Delete Department", "Delete Build? Its units move up to report to you, and its members leave every unit.", "Delete"],
+      expect([label, nested, cancelled, underTeammate, top, asked]).toEqual(["deleteDelete Build",
+        ["Delete UI", "Delete UI? Its units and members move to Design.", "Delete"], 0,
+        ["Delete Lab", "Delete Lab? Its units and members move to Offline.", "Delete"],
+        ["Delete Build", "Delete Build? Its units move up to report to you, and its members leave every unit.", "Delete"],
         [new RecordedRequest(MethodName.DepartmentDelete, { organizationId: "my-organization", departmentId: "build" })]]);
     });
 

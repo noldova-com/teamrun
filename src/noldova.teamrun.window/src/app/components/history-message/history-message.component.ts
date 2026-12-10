@@ -708,8 +708,9 @@ export class HistoryMessageComponent implements OnInit {
   protected markFolders(targets: readonly string[]): void {
     this.filePaths = targets;
     const rootPath = this.rootPath();
-    const located = targets.flatMap(t => {
-      const path = ReplyLinksService.pathOf(t, rootPath);
+    const reader = new WrittenImageReader();
+    const located = Object.isNull(rootPath) ? [] : targets.flatMap(t => {
+      const path = reader.linkedPathOf(t, rootPath);
       return Object.isNull(path) ? [] : [{ target: t, path }];
     });
     void this.store.linkedFoldersAsync(this.message(), located.map(t => t.path)).then(folders => {

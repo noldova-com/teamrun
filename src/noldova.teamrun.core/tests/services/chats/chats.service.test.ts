@@ -487,6 +487,32 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
+  public async removesAnIdleTeammateWhileAnotherOnesReplyRunsAndRefusesOneWhoseOwnReplyRunsNamingIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const ann = await host.teammates.createAsync(new TeammateCreateParams("Ann", null, provider.id, Harness.Provider, null, null));
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null, ann.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    host.adapter.holdUntilAbort = true;
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Work", null, null, [], [], ann.id));
+    await host.adapter.requested(1);
+    const reply = sent.replies[0]?.id ?? String.empty;
+    try {
+      await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, bob.id));
+      const refused = await Assert.throwsAsync(() => host.chats.removeMemberAsync(new ChatMemberParams(chat.id, ann.id)), ServiceException);
+
+      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatMemberReplyInProgress(chat.id, ann.id, reply)}`, `${refused.info.name} ${refused.message}`);
+      Assert.areEqual(ann.id, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).map(t => t.teammateId).join(","));
+      Assert.areEqual(ann.id, sent.replies[0]?.teammateId);
+    }
+    finally {
+      await host.engine.cancelAsync(new MessageIdParams(reply));
+      await host.engine.waitForIdle();
+    }
+  }
+
+  @TestMethod
   public async setsAMembersModeForItsChatKeepingItsSessionAndRecordsTheChange(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const teammate = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, (await host.createProviderAsync()).id, Harness.Provider, null, null));

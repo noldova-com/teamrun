@@ -471,7 +471,12 @@ export class ChatsService implements IChatsService {
     const member = await this.findMemberAsync(params, transaction);
     if (Object.isNull(member))
       return;
-    await this.requireNoOpenReplyAsync(params.chatId, transaction);
+    const [open] = await transaction.queryAsync(new SqlQuery(Resources.selectOpenReplyByMember, [params.chatId, params.teammateId]));
+    if (!Object.isUndefined(open)) {
+      const reply = Message.fromJson(ChatsService.parse(open)).id;
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatMemberReplyInProgress(params.chatId, params.teammateId, reply),
+        [params.chatId, params.teammateId, reply]);
+    }
     await transaction.executeAsync(new SqlQuery(Resources.deleteMember, [params.chatId, params.teammateId]));
     await this.context.recordDeletionAsync(ChangeEntity.ChatMember, Resources.memberEntityId(member.chatId, member.teammateId), transaction);
     await this.markEditedAsync(params.chatId, transaction);
@@ -580,8 +585,10 @@ export class ChatsService implements IChatsService {
   public async removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.removeTeammateMembersAsync(teammateId, t));
-    for (const member of await this.membersOfTeammateAsync(teammateId, transaction))
+    for (const member of await this.membersOfTeammateAsync(teammateId, transaction)) {
+      await this.requireNoOpenReplyAsync(member.chatId, transaction);
       await this.removeMemberAsync(new ChatMemberParams(member.chatId, teammateId), transaction);
+    }
   }
 
   private async membersOfTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly ChatMember[]> {

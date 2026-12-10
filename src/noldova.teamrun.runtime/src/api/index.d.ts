@@ -1356,6 +1356,7 @@ export declare class Resources {
   public static readonly opencodeProfileSegments: readonly string[];
   public static readonly cursorProfileSegments: readonly string[];
   public static readonly copilotWorkSegments: readonly string[];
+  public static readonly providerLaunchSegments: readonly string[];
   public static readonly antigravityProfileSegments: readonly string[];
   public static readonly antigravityInstallSegments: readonly string[];
   public static readonly antigravityUnpackTimeout: number;
@@ -1412,6 +1413,7 @@ export declare class Resources {
   public static readonly dataSourceName: string;
   public static readonly databaseFileExtension: string;
   public static readonly foreignKeysStatement: string;
+  public static readonly secureDeleteStatement: string;
   public static readonly requestId: string;
   public static readonly nameSeparator: string;
   public static readonly migrationIdSeparator: string;
@@ -3309,7 +3311,8 @@ export declare class ProviderUpdateMethod implements IMethodHandler {
 
 /**
  * The chat engine's SQL connection over the module's database.
- * It turns on foreign keys, which the chat engine's schema relies on, and runs its work through a `ModuleDatabaseSession`.
+ * It turns on foreign keys, which the chat engine's schema relies on, and secure delete, so SQLite overwrites deleted and replaced content with
+ * zeros rather than leaving it in free pages; it runs its work through a `ModuleDatabaseSession`.
  */
 export declare class ModuleDatabaseConnection extends SqlConnection {
   /**
@@ -3511,7 +3514,8 @@ export declare class PermissionAnswerer implements IPermissionAnswerer {
   /**
    * Answers one request: `Denied` at once when it doesn't offer Allow once and isn't computer use's grant of the screen or of one
    * app offering Allow always; otherwise a `Permission` approval on the reply, whose payload holds the module, the subject, the risk
-   * and the details, a secret's value left out, and the served call that asked, by its tool and input, when the request's `callId`
+   * and the details, a secret's value left out, and the served call that asked, by its tool and its input with each place a secret detail's
+   * value appears in a string replaced through `SecretMask`, so the approval keeps no secret, when the request's `callId`
    * names a call still in flight in `calls` (a request without one, from a Desktop that doesn't name a question's call, names none),
    * and the decision of the person's answer: `AllowedAlways` for such a grant's allowing
    * or the module's allow-always label, `TakenOver` for its take-over label, `AllowedOnce` for Allow once, and `Denied` otherwise.

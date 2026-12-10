@@ -104,7 +104,7 @@ export class TeammateHandOffs {
     const pending: ReplyWork[] = [];
     const waiting: ReplyWork[] = [];
     for (const teammate of stopped ? [] : others) {
-      const open = work.find(t => t.message.teammateId === teammate.id && !t.isEnded && Object.isNull(t.wake));
+      const open = work.find(t => t.message.teammateId === teammate.id && !t.isStarted && !t.isEnded && Object.isNull(t.wake));
       if (!Object.isUndefined(open)) {
         waiting.push(open);
         continue;

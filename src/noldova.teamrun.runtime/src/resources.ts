@@ -24,6 +24,7 @@ export class Resources {
   public static readonly opencodeProfileSegments: readonly string[] = ["profiles", "opencode", "default"];
   public static readonly cursorProfileSegments: readonly string[] = ["profiles", "cursor", "default"];
   public static readonly copilotWorkSegments: readonly string[] = ["providers", "copilot", "work"];
+  public static readonly providerLaunchSegments: readonly string[] = ["providers", "launch"];
   public static readonly antigravityProfileSegments: readonly string[] = ["profiles", "antigravity", "default"];
   public static readonly antigravityInstallSegments: readonly string[] = ["providers", "antigravity"];
   public static readonly antigravityUnpackTimeout: number = 600_000;
@@ -111,6 +112,7 @@ export class Resources {
   public static readonly dataSourceName: string = "teamrun";
   public static readonly databaseFileExtension: string = ".sqlite";
   public static readonly foreignKeysStatement: string = "PRAGMA foreign_keys = ON";
+  public static readonly secureDeleteStatement: string = "PRAGMA secure_delete = ON";
   public static readonly requestId: string = "runtime";
   public static readonly nameSeparator: string = ".";
   public static readonly migrationIdSeparator: string = "_";
@@ -422,8 +424,9 @@ export class Resources {
     + "with organization_id and unit_id or teammate_id, the chat sits under that unit or teammate of one of your organizations, "
     + "a unit's chat starting with its lead and members and its lead answering by default.";
   public static readonly organizationPlaceDescription: string = "Gives your place in each organization you belong to: your manager, "
-    + "the units you are in or lead, your direct reports, and their and your manager's Organization chats (null when none exists yet), "
-    + "and the chats placed under you.";
+    + "the units you are in, lead or have under you, each with its type and its leader (null when it has none), "
+    + "your direct reports, each with the unit without a leader it reports to you through (null when it reports to you directly), "
+    + "and their and your manager's Organization chats (null when none exists yet), and the chats placed under you.";
   public static readonly messageReportDescription: string = "Sends a message as from you to one of your direct reports in its Organization chat, "
     + "opening that chat when it doesn't exist yet and asking the person as teamrun_send_message does; pass work down one report at a time "
     + "and end your turn, since a new turn always brings the replies' last text once they end.";
@@ -765,6 +768,14 @@ export class Resources {
   public static formatPermissionAction(moduleId: string, tool: string): string {
     const words = tool.split("_").slice(1);
     return `${moduleId}${Resources.nameSeparator}${words[0]}${words.slice(1).map(t => t.charAt(0).toUpperCase() + t.slice(1)).join("")}`;
+  }
+
+  public static formatOpenProjectRequest(name: string): string {
+    return `Open the folder "${name}" as a project`;
+  }
+
+  public static formatMoveChatRequest(title: string, project: string): string {
+    return `Move the chat "${title}" to the project "${project}"`;
   }
 
   public static formatForgetProjectRequest(name: string, chats: number): string {

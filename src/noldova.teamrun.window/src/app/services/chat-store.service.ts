@@ -73,6 +73,7 @@ import {
   ErrorCode,
   EventName,
   FirstLaunch,
+  LinkedFolderListParams,
   LinkedPaths,
   Message,
   MessageAttachment,
@@ -566,15 +567,16 @@ export class ChatStoreService {
   }
 
   public async isLinkedFolderAsync(message: Message, path: string): Promise<boolean> {
-    return (await this.linkedFoldersAsync(message, [path])).has(path);
+    return (await this.linkedFoldersAsync(message, [path], true)).has(path);
   }
 
-  public async linkedFoldersAsync(message: Message, paths: readonly string[]): Promise<ReadonlySet<string>> {
+  public async linkedFoldersAsync(message: Message, paths: readonly string[], clicked: boolean = false): Promise<ReadonlySet<string>> {
     const known = this.linkedFolders.get(message.chatId) ?? new Map<string, Promise<boolean>>();
     this.linkedFolders.set(message.chatId, known);
     const unknown = [...new Set(paths.filter(t => !known.has(t)))];
     if (unknown.length > 0) {
-      const asked = this.request(MethodName.LinkedFolderList, new LinkedPaths(unknown).toJson()).then(t => LinkedPaths.fromJson(t).paths, (): readonly string[] => []);
+      const asked = this.request(MethodName.LinkedFolderList, new LinkedFolderListParams(message.chatId, unknown, clicked).toJson())
+        .then(t => LinkedPaths.fromJson(t).paths, (): readonly string[] => []);
       for (const path of unknown)
         known.set(path, asked.then(t => {
           const isFolder = t.includes(path);

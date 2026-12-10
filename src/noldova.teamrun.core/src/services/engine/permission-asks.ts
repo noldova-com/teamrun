@@ -137,6 +137,7 @@ export class PermissionAsks {
     const payload = new PermissionPayload(Resources.sendMessageModule, ask.chatId, PermissionRisk.Medium, [
       new PermissionDetail(Resources.sendChatLabel, PermissionDetailKind.Text, ask.chatTitle),
       new PermissionDetail(Resources.sendStartsLabel, PermissionDetailKind.Text, ask.starts),
+      new PermissionDetail(Resources.sendFolderLabel, PermissionDetailKind.Code, ask.folder),
       new PermissionDetail(Resources.sendMessageLabel, PermissionDetailKind.AgentText, text)
     ]);
     if (await run.onPermissionRequested(new PermissionAsk(Resources.sendMessageAction, ask.title, payload.toJson(), false), ended) !== PermissionAnswer.AllowedOnce)

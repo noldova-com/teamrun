@@ -169,7 +169,7 @@ export class WakeTurns {
     this.events.publish(new Event(EventName.MessageCreated, reply.toJson()));
     const group = this.findGroup(source.chatId);
     if (!Object.isNull(group)) {
-      group.push(item);
+      this.state.join(group, [item]);
       activity.leave(lease);
       if (ahead)
         this.followAhead(item, turn, folder);

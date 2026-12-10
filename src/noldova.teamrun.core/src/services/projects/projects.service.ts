@@ -88,8 +88,8 @@ export class ProjectsService implements IProjectsService {
     return state;
   }
 
-  public checkLinkedFolderAsync(path: string): Promise<FolderState> {
-    return this.folders.checkLinkedAsync(path);
+  public checkLinkedFolderAsync(path: string, within: string | null = null): Promise<FolderState> {
+    return this.folders.checkLinkedAsync(path, within);
   }
 
   public async findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null> {

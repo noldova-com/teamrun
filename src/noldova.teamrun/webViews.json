@@ -7,6 +7,8 @@
     { "name": "zoomIn", "keys": ["Mod+Equal", "Mod+Shift+Equal"] },
     { "name": "zoomOut", "keys": ["Mod+Minus"] },
     { "name": "actualSize", "keys": ["Mod+0"] },
-    { "name": "print", "keys": ["Mod+P"] }
+    { "name": "print", "keys": ["Mod+P"] },
+    { "name": "fitCanvas", "keys": ["Mod+Shift+1"] },
+    { "name": "focusNextArtboard", "keys": ["Mod+Shift+2"] }
   ]
 }
