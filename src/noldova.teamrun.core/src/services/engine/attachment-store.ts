@@ -19,6 +19,7 @@ import { type AttachmentInput, ErrorCode, MessageAttachment, Resources as Protoc
 
 import type { IOpenedFile } from "../../interfaces/i-opened-file.js";
 import { Guid } from "../../models/guid.js";
+import { LocatedAttachment } from "../../models/located-attachment.js";
 import { WaitingFolder } from "../../models/waiting-folder.js";
 import { Resources } from "../../resources.js";
 import { ImageSizeReader } from "./image-size.reader.js";
@@ -42,8 +43,7 @@ export class AttachmentStore {
   }
 
   public async prepareOpenedAsync(input: AttachmentInput, source: IOpenedFile): Promise<MessageAttachment> {
-    const maximum = ProtocolResources.attachmentImageMediaTypes.includes(input.mediaType)
-      ? ProtocolResources.maximumAttachmentImageBytes : ProtocolResources.maximumAttachmentBytes;
+    const maximum = AttachmentStore.maximumOf(input.mediaType);
     const before = await AttachmentStore.attemptAsync(() => source.stat());
     if (!before.isFile())
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentUnreadable, [input.name]);
@@ -193,7 +193,7 @@ export class AttachmentStore {
           if (!existsSync(input.path))
             throw new ServiceException(ErrorCode.NotFound, Resources.formatDraftFileNotFound(input.name), [input.name]);
           if (dirname(resolve(input.path)) === directory) {
-            const kept = this.locate(input);
+            const kept = this.locate(input.path, input.mediaType, input.name);
             const size = ProtocolResources.attachmentImageMediaTypes.includes(input.mediaType) ? ImageSizeReader.readFile(kept.path) : null;
             saved.push(new MessageAttachment(input.name, input.mediaType, kept.size, resolve(input.path), size?.width ?? null, size?.height ?? null));
             continue;
@@ -225,38 +225,32 @@ export class AttachmentStore {
   }
 
   private read(input: AttachmentInput): Buffer {
-    if (!Object.isNull(input.grant))
+    if (!Object.isNull(input.path))
+      return readFileSync(this.locate(input.path, input.mediaType, input.name).path);
+    if (Object.isNull(input.data))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentGrantRefused, [input.name]);
-    const maximum = ProtocolResources.attachmentImageMediaTypes.includes(input.mediaType)
-      ? ProtocolResources.maximumAttachmentImageBytes : ProtocolResources.maximumAttachmentBytes;
-    if (!Object.isNull(input.data)) {
-      if (input.data.length > Resources.maximumAttachmentEncodedLength)
-        throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLimitExceeded, []);
-      const data = Buffer.from(input.data, Resources.base64Encoding);
-      if (data.toString(Resources.base64Encoding) !== input.data)
-        throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentInvalidBase64, []);
-      if (data.length > maximum)
-        throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLimitExceeded, []);
-      return data;
-    }
-
-    return readFileSync(this.locate(input).path);
+    if (input.data.length > Resources.maximumAttachmentEncodedLength)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLimitExceeded, []);
+    const data = Buffer.from(input.data, Resources.base64Encoding);
+    if (data.toString(Resources.base64Encoding) !== input.data)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentInvalidBase64, []);
+    if (data.length > AttachmentStore.maximumOf(input.mediaType))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLimitExceeded, []);
+    return data;
   }
 
-  private locate(input: AttachmentInput): { path: string; size: number } {
-    const maximum = ProtocolResources.attachmentImageMediaTypes.includes(input.mediaType)
-      ? ProtocolResources.maximumAttachmentImageBytes : ProtocolResources.maximumAttachmentBytes;
-    if (!isAbsolute(input.path as string) || AttachmentStore.isOutside(resolve(this.directory), resolve(input.path as string)))
+  private locate(given: string, mediaType: string, name: string): LocatedAttachment {
+    if (!isAbsolute(given) || AttachmentStore.isOutside(resolve(this.directory), resolve(given)))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentOutsideStore, []);
-    if (this.leadsAway(input.path as string))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLinkRefused, [input.name, ProtocolResources.attachmentLinkRefusal]);
-    const path = realpathSync(input.path as string);
+    if (this.leadsAway(given))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLinkRefused, [name, ProtocolResources.attachmentLinkRefusal]);
+    const path = realpathSync(given);
     if (AttachmentStore.isOutside(realpathSync(this.directory), path))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentOutsideStore, []);
     const stat = statSync(path);
-    if (!stat.isFile() || stat.size > maximum)
+    if (!stat.isFile() || stat.size > AttachmentStore.maximumOf(mediaType))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.attachmentLimitExceeded, []);
-    return { path, size: stat.size };
+    return new LocatedAttachment(path, stat.size);
   }
 
   private leadsAway(path: string): boolean {
@@ -392,6 +386,10 @@ export class AttachmentStore {
     catch {
       throw new ServiceException(ErrorCode.NotFound, Resources.attachmentChanged, [attachmentPath]);
     }
+  }
+
+  private static maximumOf(mediaType: string): number {
+    return ProtocolResources.attachmentImageMediaTypes.includes(mediaType) ? ProtocolResources.maximumAttachmentImageBytes : ProtocolResources.maximumAttachmentBytes;
   }
 
   private static isOutside(directory: string, path: string): boolean {

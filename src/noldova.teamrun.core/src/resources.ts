@@ -669,6 +669,7 @@ export class Resources {
   public static readonly shortSearchRows: number = 2000;
   public static readonly messageSearchCountCap: number = 1000;
   public static readonly chatColumn: string = "chat";
+  public static readonly requestedColumn: string = "requested";
   public static readonly quote: string = "\"";
   public static readonly selectMessageInChat: string = "SELECT 1 AS found FROM messages WHERE id = ? AND chatId = ?";
   public static readonly upsertRunOutput: string =
@@ -738,7 +739,8 @@ export class Resources {
   public static readonly selectRecentConversations: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
   public static readonly selectProviderlessConversations: string =
-    "SELECT json FROM chats WHERE json_extract(json, '$.responder.requested') IS NOT NULL AND json_extract(json, '$.responder.providerId') IS NULL "
+    "SELECT json, json_extract(json, '$.responder.requested') AS requested FROM chats WHERE json_extract(json, '$.responder.requested') IS NOT NULL "
+    + "AND json_extract(json, '$.responder.providerId') IS NULL "
     + "ORDER BY createdAt, rowid";
   public static readonly selectConversationsWithoutMessagesByProject: string =
     "SELECT json FROM chats c WHERE projectId IS ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chatId = c.id) ORDER BY createdAt, rowid";
@@ -924,6 +926,7 @@ export class Resources {
   public static readonly watchedIdsParameterName: string = "watchedIds";
   public static readonly permissionAskAllowsNothing: string = "A permission ask offers Allow once, Allow in this chat or a labelled Allow always.";
   public static readonly wakeWatchesNothing: string = "A wake watches at least one reply or sub-agent.";
+  public static readonly questionAskEmpty: string = "A question ask holds at least one question.";
   public static readonly wakeQuoteLength: number = 2_000;
   public static readonly wakeReadWhole: string = "Read a message whole with `teamrun_list_messages`.";
   public static readonly wakeChatDeletedSince: string = "That chat has since been deleted, so its messages can't be read.";

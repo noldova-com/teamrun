@@ -15,6 +15,7 @@ import { DetailKind, MentionResolver, type MentionToken, type Message, MessageAu
 import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import { MentionLine } from "../../models/mention-line.js";
 import { Resources } from "../../resources.js";
 import type { ChatSummary } from "../sustain/chat-summary.js";
 import { Handover } from "../sustain/handover.js";
@@ -85,10 +86,11 @@ export class ParticipantContext {
           break;
         }
       }
-      if (page.messages.length === 0 || !page.hasEarlier)
+      const [earliest] = page.messages;
+      if (Object.isUndefined(earliest) || !page.hasEarlier)
         done = true;
       else
-        before = page.messages[0]!.sequence;
+        before = earliest.sequence;
     }
     const text = this.askedTextOf(sent, reply, teammates);
     const asked = Object.isNull(sent.sender) ? text : this.prefixOf(sent, titles, [], false, true) + text;
@@ -191,9 +193,9 @@ export class ParticipantContext {
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.lineSeparator);
     const available = [...teammates.values()].map(t => new TeammateMention(t.id, t.name));
     const spans = MentionResolver.findAddressed(text, available)
-      .map(t => ({ id: t.mention.teammateId, line: text.lastIndexOf(Resources.lineSeparator, t.start - 1) + 1 }));
-    const starts = [...new Set(spans.map(t => t.line))];
-    const parts = starts.filter(start => spans.some(t => t.line === start && t.id === teammateId))
+      .map(t => new MentionLine(t.mention.teammateId, text.lastIndexOf(Resources.lineSeparator, t.start - 1) + 1));
+    const starts = [...new Set(spans.map(t => t.start))];
+    const parts = starts.filter(start => spans.some(t => t.start === start && t.teammateId === teammateId))
       .map(start => text.slice(start, starts.find(t => t > start) ?? text.length).trim());
     if (parts.length === 0)
       return this.textOf(message, teammates);

@@ -13,6 +13,7 @@ import "@noldova/context.core";
 import { ErrorCode, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 import type { ILog } from "../../interfaces/i-log.js";
+import { SharedImageCopy } from "../../models/shared-image-copy.js";
 import { Resources } from "../../resources.js";
 import { FileSystemErrors } from "./file-system-errors.js";
 
@@ -71,16 +72,16 @@ export class SharedImages {
       throw new ServiceException(ErrorCode.TooLarge, Resources.formatSharedImagesFull(this.limit), []);
   }
 
-  private copies(): { readonly name: string; readonly size: number; readonly writtenAt: number }[] {
+  private copies(): SharedImageCopy[] {
     if (!existsSync(this.directory))
       return [];
     return readdirSync(this.directory, { withFileTypes: true }).filter(t => t.isFile()).map(t => {
       const stat = statSync(join(this.directory, t.name));
-      return { name: t.name, size: stat.size, writtenAt: stat.mtimeMs };
+      return new SharedImageCopy(t.name, stat.size, stat.mtimeMs);
     }).sort((t, u) => this.freeAt(t) - this.freeAt(u));
   }
 
-  private freeAt(copy: { readonly name: string; readonly writtenAt: number }): number {
+  private freeAt(copy: SharedImageCopy): number {
     return Math.max(this.sharedUntil.get(copy.name) ?? 0, copy.writtenAt + this.lifetime);
   }
 

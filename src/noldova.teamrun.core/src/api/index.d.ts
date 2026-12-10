@@ -6719,6 +6719,10 @@ export declare class QuestionAsk {
    */
   public readonly questions: readonly ApprovalQuestion[];
   /**
+   * The first question's text, which the question's approval shows as its summary.
+   */
+  public readonly summary: string;
+  /**
    * The description of the sub-agent that asks, or `null` when the reply's own agent asks.
    */
   public readonly subAgent: string | null;
