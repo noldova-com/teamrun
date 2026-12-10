@@ -76,8 +76,11 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 ### Messages to other chats
 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
-When it does, the asking chat shows a row such as **Received a message from** *the other chat's title* **›**: open it to see the replies, or choose the chat's name to go there.
-If the work never came back, the row reads **No reply came back from** *the chat* **›**, and says why.
+When it does, the asking chat shows a row such as *Bob* **from** *the other chat's title* **›**: open it to see the replies, or choose **from** *the chat* to go there.
+If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
+
+A message a teammate sends from another chat shows the same line, *the teammate* **from** *its chat* **›**.
+**Settings › TeamRun › Messages from other chats** decides whether both show folded to that line, the default, or open with their whole text; open or fold one with its **›**, by click or Enter, and it stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 

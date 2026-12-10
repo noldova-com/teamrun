@@ -44,6 +44,11 @@
   cursor: pointer;
 }
 
+.wake-line-sender {
+  gap: var(--nol-space-1) var(--nol-space-3);
+  font-size: var(--nol-text-panel);
+}
+
 .wake-label,
 .wake-toggle,
 .wake-chat {
@@ -86,6 +91,7 @@
 
 .wake-reply-heading {
   margin: 0;
+  margin-block-start: calc(var(--nol-space-2) - var(--nol-space-1));
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
@@ -115,4 +121,18 @@
   line-height: var(--nol-line-message);
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+@media (forced-colors: active) {
+  .wake-chat {
+    color: LinkText;
+  }
+
+  .wake-line-sender .wake-toggle {
+    color: CanvasText;
+  }
+
+  .wake-line-sender .wake-chevron {
+    color: ButtonText;
+  }
 }
