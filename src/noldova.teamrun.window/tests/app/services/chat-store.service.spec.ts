@@ -781,6 +781,41 @@ describe("ChatStoreService", () => {
       .map(t => MessageDetailsPageParams.fromJson(t.parameters).beforeSequence)).toEqual([3, 1]);
   });
 
+  it("keeps every step when an update for an earlier unread step beats the page, and reads back before the first step in a row from the end", async () => {
+    const details = [0, 1, 2, 3, 4].map(t => SampleData.detail(t, DetailKind.Text, `part ${String(t)}`));
+    const earlier = SampleData.detail(1, DetailKind.Text, "part 1, from its event");
+    const firsts = new Map<string, DeferredResponse>();
+    context.answer(MethodName.MessagePage, () => new MessagePage([CutContent.finished("m2", 2, details, true), CutContent.finished("m3", 3, details, true)],
+      false, false, 2).toJson())
+      .answer(MethodName.MessageDetailsPage, t => {
+        const params = MessageDetailsPageParams.fromJson(t);
+        const first = new DeferredResponse();
+        if (params.beforeSequence === 4 && !firsts.has(params.messageId))
+          firsts.set(params.messageId, first);
+        const rest = params.beforeSequence === 4 ? details.slice(2, 4) : details.slice(0, 2);
+        return firsts.get(params.messageId) === first ? first.promise
+          : CutContent.finished(params.messageId, 0, details, false).withDetails(rest, params.beforeSequence === 4).toJson();
+      });
+    await store.initialize();
+    await store.selectConversation("c1");
+    await Wait.until(() => expect(firsts.size).toBe(2));
+
+    context.emit(EventName.DetailUpdated, new DetailEventPayload("m2", earlier).toJson());
+    context.emit(EventName.DetailUpdated, new DetailEventPayload("m3", earlier).toJson());
+    const waiting = messages().map(t => CutContent.sequencesOf(t));
+    Required.of(firsts.get("m2")).resolve(CutContent.finished("m2", 2, details, false).withDetails(details.slice(2, 4), true).toJson());
+    Required.of(firsts.get("m3")).reject(new RuntimeRequestException(FailureCode.Unavailable, "The runtime is restarting."));
+    await Wait.until(() => expect(store.hasUnreadRest("m3")).toBe(true));
+    store.retryRest(Required.of(messages().at(-1)));
+    await Wait.until(() => expect(messages().map(t => CutContent.sequencesOf(t))).toEqual(["false [0,1,2,3,4]", "false [0,1,2,3,4]"]));
+
+    expect(waiting).toEqual(["true [1,4]", "true [1,4]"]);
+    expect(messages().map(t => t.details.map(u => u.text))).toEqual([0, 1].map(() => ["part 0", "part 1, from its event", "part 2", "part 3", "part 4"]));
+    expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageDetailsPage))
+      .map(t => MessageDetailsPageParams.fromJson(t.parameters)).map(t => `${t.messageId} ${String(t.beforeSequence)}`).toSorted())
+      .toEqual(["m2 2", "m2 4", "m3 2", "m3 4", "m3 4"]);
+  });
+
   it("reads the rest of a waiting list the runtime cut, after the last message it holds, keeps a newer list over the read, and shows what it holds when a read fails", async () => {
     const waiting = ["w1", "w2", "w3"].map(t => WaitingMessagesFixture.waiting(t, t));
     const later = new DeferredResponse();
