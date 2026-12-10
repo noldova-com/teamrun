@@ -35,8 +35,9 @@ import type {
 } from "@noldova/teamrun.protocol";
 
 import type { FolderState } from "../enums/folder-state.js";
+import type { IGitHubAccountAnswers } from "./i-github-account-answers.js";
 
-export interface IChatsService {
+export interface IChatsService extends IGitHubAccountAnswers {
   listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
   addMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<ChatMember>;
   removeMemberAsync(params: ChatMemberParams, transaction?: SqlTransaction): Promise<void>;
@@ -77,6 +78,7 @@ export interface IChatsService {
   listRunOutputsAsync(params: ChatIdParams): Promise<readonly RunOutput[]>;
   saveRunOutputAsync(output: RunOutput, transaction?: SqlTransaction): Promise<void>;
   setSessionResetAsync(chatId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Chat>;
+  setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
   setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat>;
   searchAsync(params: ChatSearchParams): Promise<ChatSearchResult>;
   findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;

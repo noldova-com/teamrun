@@ -15,10 +15,9 @@ import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ActiveRun, ApprovalAsk, ChatEngine, HandoverNote, type ITurnListener, PermissionAsk, QuestionAsk, ReplyCheckpoints, ReplyRun, Resources,
-  SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail, TurnOutcome, TurnRequest, TurnRetry,
-  TurnStart, TurnSteer,
-  TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
+import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, type ITurnListener, PermissionAnswer, PermissionAsk, QuestionAsk,
+  ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
+  TurnOutcome, TurnRequest, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
@@ -29,6 +28,7 @@ import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalO
 import { AfterStatusMessages } from "../../fixtures/after-status-messages.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FailingApprovals } from "../../fixtures/failing-approvals.fixture.js";
 import { FailingMessages } from "../../fixtures/failing-messages.fixture.js";
 import { HeldMessages } from "../../fixtures/held-messages.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
@@ -76,6 +76,28 @@ export class ReplyRunTests {
     Assert.areEqual("Alice", saved?.teammateName);
     Assert.isTrue(saved?.details.some(t => t.text === "complete") ?? false);
     Assert.isFalse(saved?.details.some(t => t.text === "part") ?? true);
+  }
+
+  @TestMethod
+  public async answersNoDecisionWhenItsPermissionAskCantBeSavedAndDeniedToTheCallerWhoWantsAnAnswer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("asking-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, [], ReplyRunTests.provenance, "t", "t",
+      null, []);
+    await host.messages.insertAsync(reply);
+    const approvals = new FailingApprovals(host.context, new RangeError("The disk is full."));
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, approvals, host.events, host.directory.path);
+    const ask = new PermissionAsk("notes.deleteItem", "Delete the note", null, false);
+
+    const decided = await run.decideAsync(ask, new AbortController().signal);
+    const answered = await run.onPermissionRequested(ask, new AbortController().signal);
+    const stopped = new AbortController();
+    stopped.abort();
+    const aborted = await run.decideAsync(ask, stopped.signal);
+
+    Assert.isNull(decided);
+    Assert.areEqual(PermissionAnswer.Denied, answered);
+    Assert.isNull(aborted);
   }
 
   @TestMethod
@@ -1789,6 +1811,25 @@ export class ReplyRunTests {
       new SharedMcpFailure(provider.id, provider.label, "teamrun", SharedMcpFailureKind.Unlisted, "Check its settings.")));
     Assert.areEqual(JSON.stringify([note, "", ""]), JSON.stringify(await notesOfAsync(first.id)));
     Assert.areEqual(JSON.stringify([note]), JSON.stringify(await notesOfAsync(second.id)));
+  }
+
+  @TestMethod
+  public async letsATurnsAccountLookupAskItsChatBeforeSigningInWithAnotherGitHubAccount(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.sharedServerUnavailable = () => null;
+    host.adapter.savedSecretsUnavailable = () => null;
+    const provider = await host.createProviderAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
+    const chat = await host.createChatAsync();
+    const server = await host.sharedServers.createAsync(SharedMcpServerDefinition.gitHub);
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice look", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([host.adapter.requests[0]?.workingDirectory]), JSON.stringify(host.accounts.directories));
+    Assert.areEqual(1, host.accounts.consents.length);
+    Assert.isTrue(host.accounts.consents[0] instanceof ChatAccountConsent);
   }
 
   @TestMethod

@@ -39,7 +39,8 @@ export interface IEngineCallbacks {
   endSending(chatId: string): void;
   track(chatId: string, work: Promise<void>): void;
   settleSafelyAsync(chatId: string, settleAsync: () => Promise<void>): Promise<void>;
-  sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string): Promise<SharedMcpSelection>;
+  sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
+    : Promise<SharedMcpSelection>;
   extraFoldersOfAsync(chat: Chat, main: string): Promise<readonly string[]>;
   sendWakesAsync(chatId: string): Promise<void>;
   changeWork(): void;

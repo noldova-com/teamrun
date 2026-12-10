@@ -20,6 +20,7 @@ import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { ScratchFolder } from "../scratch-folder.js";
+import { SummaryText } from "../summary-text.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
@@ -410,7 +411,7 @@ export class PiTurn {
 
   private static summarize(tool: string, input: JsonValue): string {
     const target = [Resources.piCommandField, Resources.pathField].map(t => UsageValues.fieldOf(input, t)).find(t => Object.isString(t));
-    return Object.isUndefined(target) ? tool : Resources.formatToolWithCommand(tool, String(target).slice(0, Resources.maximumSummaryLength));
+    return Object.isUndefined(target) ? tool : SummaryText.cut(Resources.formatToolWithCommand(tool, String(target)));
   }
 
   private static field(reader: JsonReader, name: string): JsonValue {

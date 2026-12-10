@@ -11,7 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ApprovalAsk, type ITurnListener, QuestionAsk, TurnDetail, TurnOutcome, TurnResult, UsageLimit } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, DetailKind, ObservedSettings, PlanStepStatus,
-  type QuestionAnswer } from "@noldova/teamrun.protocol";
+  type QuestionAnswer, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { UnsupportedServerRequestException } from "../../exceptions/unsupported-server-request.exception.js";
@@ -21,6 +21,7 @@ import { Resources } from "../../resources.js";
 import type { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { PlanDetails } from "../plan-details.js";
+import { SummaryText } from "../summary-text.js";
 import { UsageValues } from "../usage-values.js";
 import type { CodexItemReader } from "./codex-item.reader.js";
 
@@ -29,6 +30,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private readonly listener: ITurnListener;
   private readonly declined: Set<string> = new Set();
   private readonly toolCalls: Map<string, string> = new Map();
+  private readonly toolNames: Map<string, string> = new Map();
   private readonly itemReader: CodexItemReader;
   private readonly stream: DeltaStream;
   private readonly completion: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -201,8 +203,10 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   private async handleStartedAsync(item: JsonReader): Promise<void> {
     const type = item.readNonBlankString(Resources.typeField);
-    if (type === Resources.mcpToolCallItemType)
+    if (type === Resources.mcpToolCallItemType) {
       this.toolCalls.set(item.readNonBlankString(Resources.idField), item.readString(Resources.serverField));
+      this.toolNames.set(item.readNonBlankString(Resources.idField), item.readString(Resources.toolField));
+    }
     if (type === Resources.reasoningItemType)
       this.listener.onThinking();
     else if (type === Resources.contextCompactionItemType)
@@ -213,6 +217,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   private async handleCompletedItemAsync(item: JsonReader): Promise<void> {
     this.toolCalls.delete(item.readNonBlankString(Resources.idField));
+    this.toolNames.delete(item.readNonBlankString(Resources.idField));
     await this.reportAsync(this.itemReader.readCompleted(item, this.declined.has(item.readNonBlankString(Resources.idField))));
     const posted = await this.readPostedQuestionsAsync(item);
     if (posted.length > 0)
@@ -334,11 +339,15 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const forSession = persist === Resources.codexPersistSession || (Array.isArray(persist) && persist.includes(Resources.codexPersistSession));
     const call = Object.isNull(subAgent) ? this.runningCall(server) : null;
     const message = params.readString(Resources.messageField);
+    const toolParams = UsageValues.objectOf(approval[Resources.codexToolParamsField]);
+    const tool = Object.isNull(call) ? undefined : this.toolNames.get(call);
+    const isSecret = server === ProtocolResources.mcpServerName && (Object.isUndefined(tool) || SummaryText.isSecretTool(tool));
+    const values = Object.isNull(toolParams) ? String.empty : SummaryText.ofValues(JsonReader.fromValue(toolParams), isSecret);
     const decision = await this.listener.onApprovalRequested(new ApprovalAsk(
       this.nextRequestId(call ?? server),
       ApprovalKind.Tool,
       Resources.codexElicitationKind,
-      message.slice(0, Resources.maximumSummaryLength),
+      SummaryText.cut(values.length === 0 ? message : Resources.formatToolWithKeys(message, values)),
       { server, message, tool: approval[Resources.codexToolTitleField] ?? null, arguments: approval[Resources.codexToolParamsField] ?? null,
         ...CodexTurn.askerOf(subAgent) },
       CodexTurn.decisions().filter(t => forSession || t.scope === ApprovalScope.Once)), signal);
@@ -367,7 +376,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     const command = params.hasField(Resources.commandField) ? params.readNullableString(Resources.commandField) : null;
     const cwd = params.hasField(Resources.cwdField) ? params.readValue(Resources.cwdField) : null;
     const reason = params.hasField(Resources.reasonField) ? params.readNullableString(Resources.reasonField) : null;
-    const summary = `${Resources.runCommandPrefix}${command ?? Resources.unknownCommand}`.slice(0, Resources.maximumSummaryLength);
+    const summary = SummaryText.cut(`${Resources.runCommandPrefix}${command ?? Resources.unknownCommand}`);
 
     return new ApprovalAsk(
       this.nextRequestId(params.readString(Resources.itemIdField)),
@@ -381,7 +390,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private createFileChangeAsk(params: JsonReader, subAgent: string | null): ApprovalAsk {
     const reason = params.hasField(Resources.reasonField) ? params.readNullableString(Resources.reasonField) : null;
     const grantRoot = params.hasField(Resources.grantRootField) ? params.readNullableString(Resources.grantRootField) : null;
-    const summary = Resources.formatFileChangeApproval(reason, grantRoot).slice(0, Resources.maximumSummaryLength);
+    const summary = SummaryText.cut(Resources.formatFileChangeApproval(reason, grantRoot));
 
     return new ApprovalAsk(
       this.nextRequestId(params.readString(Resources.itemIdField)),
