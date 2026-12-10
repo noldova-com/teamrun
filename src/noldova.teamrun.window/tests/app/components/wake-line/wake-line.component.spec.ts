@@ -190,8 +190,9 @@ describe("WakeLineComponent", () => {
       const [first, second] = [...part.root.querySelectorAll(".wake-reply-heading")].map(t => t.getBoundingClientRect());
       const text = PartReads.one(part.root, ".wake-reply-text").getBoundingClientRect();
       const region = PartReads.one(part.root, ".wake-replies").getBoundingClientRect();
+      const below = AppearanceFixture.measureLook("space-2") - AppearanceFixture.measureLook("space-1");
 
-      AppearanceFixture.expectPixels((first?.top ?? Number.NaN) - region.top, AppearanceFixture.measureLook("space-2") - AppearanceFixture.measureLook("space-1"));
+      AppearanceFixture.expectPixels((first?.top ?? Number.NaN) - region.top, below);
       AppearanceFixture.expectPixels((second?.top ?? Number.NaN) - text.bottom, AppearanceFixture.measureLook("space-2"));
     });
 

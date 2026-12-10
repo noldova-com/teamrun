@@ -19,6 +19,7 @@ export class ChatDetails {
   private static readonly wakeReasonShown: WritableSignal<boolean> = signal(Resources.defaultShowWakeReason);
   private static readonly tokenCountsShown: WritableSignal<boolean> = signal(Resources.defaultShowTokenCounts);
   private static readonly lastTextOnlyShown: WritableSignal<boolean> = signal(Resources.defaultShowLastTextOnly);
+  private static readonly failedStepsOpened: WritableSignal<boolean> = signal(Resources.defaultOpenFailedSteps);
   private static readonly otherChatsShownOpen: WritableSignal<boolean> = signal(false);
   private static readonly watches: WeakMap<IWindowPartContext, readonly (() => void)[]> = new WeakMap();
 
@@ -26,6 +27,7 @@ export class ChatDetails {
   public static readonly wakeReason: Signal<boolean> = ChatDetails.wakeReasonShown.asReadonly();
   public static readonly tokenCounts: Signal<boolean> = ChatDetails.tokenCountsShown.asReadonly();
   public static readonly lastTextOnly: Signal<boolean> = ChatDetails.lastTextOnlyShown.asReadonly();
+  public static readonly openFailedSteps: Signal<boolean> = ChatDetails.failedStepsOpened.asReadonly();
   public static readonly otherChatsOpen: Signal<boolean> = ChatDetails.otherChatsShownOpen.asReadonly();
 
   public static register(context: IWindowPartContext): void {
@@ -34,6 +36,7 @@ export class ChatDetails {
       ChatDetails.follow(context, Resources.showWakeReasonSetting, ChatDetails.wakeReasonShown, Resources.defaultShowWakeReason),
       ChatDetails.follow(context, Resources.showTokenCountsSetting, ChatDetails.tokenCountsShown, Resources.defaultShowTokenCounts),
       ChatDetails.follow(context, Resources.showLastTextOnlySetting, ChatDetails.lastTextOnlyShown, Resources.defaultShowLastTextOnly),
+      ChatDetails.follow(context, Resources.openFailedStepsSetting, ChatDetails.failedStepsOpened, Resources.defaultOpenFailedSteps),
       ChatDetails.followOpen(context)
     ]);
   }
@@ -46,6 +49,7 @@ export class ChatDetails {
     ChatDetails.wakeReasonShown.set(Resources.defaultShowWakeReason);
     ChatDetails.tokenCountsShown.set(Resources.defaultShowTokenCounts);
     ChatDetails.lastTextOnlyShown.set(Resources.defaultShowLastTextOnly);
+    ChatDetails.failedStepsOpened.set(Resources.defaultOpenFailedSteps);
     ChatDetails.otherChatsShownOpen.set(false);
   }
 

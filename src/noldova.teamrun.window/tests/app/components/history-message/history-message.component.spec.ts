@@ -1461,6 +1461,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("keeps a command in one row from its start to its end, and marks a non-zero exit failed with its code inside the open row", async () => {
+    context.changeSetting(Resources.openFailedStepsSetting, true);
     const command = (text: string, exitCode: number | null, status: string): MessageDetail =>
       detail(0, DetailKind.Command, text, { command: "npm test", cwd: "D:\\repo", exitCode, status });
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [command("$ npm test\n", null, "inProgress")]));
@@ -1480,6 +1481,32 @@ describe("HistoryMessageComponent", () => {
     expect(error.left).toBeGreaterThan(card.left);
     expect(error.right).toBeLessThan(card.right);
     expect(error.bottom).toBeLessThanOrEqual(card.bottom);
+  });
+
+  it("folds a failed step with its Failed status on its line while Open failed steps is off, opens it in the reply already shown once the setting is on, and keeps a step opened or folded by hand", async () => {
+    const failed = (sequence: number): MessageDetail => detail(sequence, DetailKind.Command, `$ npm test ${sequence}\n(exit 1)`, { command: `npm test ${sequence}`, cwd: "D:\\repo", exitCode: 1, status: "failed" });
+    const toggles = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".nol-tool-call-toggle")];
+    const opened = (): boolean[] => toggles().map(t => t.getAttribute("aria-expanded") === "true");
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [failed(0), failed(1), failed(2)]));
+    await click(element().querySelector(".run-toggle"));
+    await Wait.until(() => expect(element().querySelectorAll(".nol-tool-call")).toHaveLength(3));
+    const header = box(".nol-tool-call-header");
+    const status = box(".nol-tool-call-status");
+    const folded = [opened(), [...element().querySelectorAll(".nol-tool-call-status")].map(t => t.textContent?.trim()), element().querySelectorAll(".nol-tool-call-error").length];
+
+    await click(Required.of(toggles()[1]));
+    await Wait.until(() => expect(opened()).toEqual([false, true, false]));
+    context.changeSetting(Resources.openFailedStepsSetting, true);
+    await Wait.until(() => expect(opened()).toEqual([true, true, true]));
+    const errors = element().querySelectorAll(".nol-tool-call-error").length;
+    await click(Required.of(toggles()[2]));
+    await Wait.until(() => expect(opened()).toEqual([true, true, false]));
+    context.changeSetting(Resources.openFailedStepsSetting, false);
+    await Wait.until(() => expect(opened()).toEqual([false, true, false]));
+
+    expect(folded).toEqual([[false, false, false], ["Failed", "Failed", "Failed"], 0]);
+    expect(errors).toBe(3);
+    expect([status.left >= header.left, status.right <= header.right, Math.abs(status.top + status.height / 2 - (header.top + header.height / 2)) <= 1]).toEqual([true, true, true]);
   });
 
   it("shows a command its reply's stop cut off as cancelled, not succeeded, with the status inside the step's header", async () => {

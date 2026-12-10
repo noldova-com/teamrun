@@ -26,7 +26,7 @@ export class HeaderLook {
   public static of(name: HTMLElement, link: HTMLElement, chevron: HTMLElement): HeaderLook {
     const named = getComputedStyle(name);
     const linked = getComputedStyle(link);
-    return new HeaderLook(Math.round(link.getBoundingClientRect().left - name.getBoundingClientRect().right), named.fontSize, named.color, linked.fontSize, linked.color,
-      getComputedStyle(chevron).color);
+    const gap = Math.round(link.getBoundingClientRect().left - name.getBoundingClientRect().right);
+    return new HeaderLook(gap, named.fontSize, named.color, linked.fontSize, linked.color, getComputedStyle(chevron).color);
   }
 }

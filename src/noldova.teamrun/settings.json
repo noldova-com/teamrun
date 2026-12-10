@@ -78,6 +78,17 @@
       "group": "Chat details"
     },
     {
+      "name": "teamrun.openFailedSteps",
+      "title": "Open failed steps",
+      "description": "Opens a reply's failed step by itself, with its input and output. Off, a failed step stays folded like any other, its Failed status still on its line, and opens when you open it.",
+      "type": { "kind": "Boolean" },
+      "default": false,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.otherChatMessages",
       "title": "Messages from other chats",
       "description": "How a chat shows text from another chat: a message another chat's teammate sends, and the replies quoted when work this chat passed on ends. Folded shows only their header line, which opens them; Open shows their whole text. A message you open or fold yourself stays that way while its chat is open.",

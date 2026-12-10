@@ -447,7 +447,11 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(sender) || sender.outside ? null : Resources.formatSenderToggleLabel(this.senderChat()?.title ?? null);
   });
   protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
-  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => this.isFolded() ? [new MessageSlot(Resources.foldedSlot)] : this.isPerson() ? this.ownBlocks() : this.replyBlocks());
+  protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
+    if (this.isFolded())
+      return [new MessageSlot(Resources.foldedSlot)];
+    return this.isPerson() ? this.ownBlocks() : this.replyBlocks();
+  });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => this.isPerson() ? null : this.copyTextOf(this.message()));
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
