@@ -16,12 +16,12 @@ import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 import { Resources } from "../../../resources";
 import { ChatLinks } from "../../models/chat-links";
 import { ChatDetails } from "../../services/chat-details";
+import { ChatLinkReferences } from "../../services/chat-link-references";
 import { MessageControlState } from "../../models/message-control-state";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
-import { GitHubReferenceSource } from "../../services/github-reference-source";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
 import { TeammateCandidates } from "../../services/teammate-candidates";
@@ -38,6 +38,7 @@ export class WakeLineComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
+  private readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
 
   private readonly fallback: MessageControlState = new MessageControlState();
 
@@ -49,8 +50,7 @@ export class WakeLineComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
-  protected readonly references: Signal<ILinkReferenceSource | null> =
-    GitHubReferenceSource.readerOf(this.context, () => this.store.folderOf(this.message().chatId));
+  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.folder);
   protected readonly commandTask: string = ProtocolResources.wakeCommandTask;
   protected readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.received().chatId;

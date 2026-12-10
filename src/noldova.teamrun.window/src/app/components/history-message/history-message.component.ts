@@ -102,6 +102,7 @@ import type { WakeReceived } from "../../models/wake-received";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
+import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
 import { CommandTargetsService } from "../../services/command-targets.service";
@@ -110,7 +111,6 @@ import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
 import { FormatterService } from "../../services/formatter.service";
 import { GroupActivityService } from "../../services/group-activity.service";
-import { GitHubReferenceSource } from "../../services/github-reference-source";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { PaintPacerService } from "../../services/paint-pacer.service";
@@ -203,8 +203,6 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly column: MessageLayout = MessageLayout.Column;
   protected readonly footerEnd: MessageFooterPlacement = MessageFooterPlacement.End;
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
-  protected readonly references: Signal<ILinkReferenceSource | null> =
-    GitHubReferenceSource.readerOf(this.context, () => this.store.folderOf(this.message().chatId));
   protected readonly state: Signal<MessageControlState> = computed(() => this.store.messageControlsOf(this.message().chatId, this.message().id) ?? this.local);
   protected readonly isPerson: Signal<boolean> = computed(() => this.message().author === MessageAuthor.User);
   protected readonly runsShell: Signal<boolean> = computed(() => !this.isPerson() && !Object.isNull(this.terminals));
@@ -281,6 +279,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly clippedChanges: Signal<readonly number[]> = computed(() =>
     this.message().details.filter(t => t.kind === DetailKind.FileChange && t.isPartial).map(t => t.sequence));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
+  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath);
   protected readonly pageCards: Signal<readonly { readonly pageId: string; readonly page: Page | null }[]> = computed(() => {
     const message = this.message();
     const cards = new Map<string, { readonly pageId: string; readonly page: Page | null }>();

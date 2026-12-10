@@ -20,7 +20,6 @@ import { Resources } from "../../../resources";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { FormatterService } from "../../services/formatter.service";
-import { GitHubReferenceSource } from "../../services/github-reference-source";
 import { ReplyAnnouncements } from "../../services/reply-announcements";
 import { ComposerComponent } from "../composer/composer.component";
 import { ConversationMembersComponent } from "../conversation-members/conversation-members.component";
@@ -48,8 +47,6 @@ export class ConversationComponent {
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly announcements: ReplyAnnouncements = new ReplyAnnouncements(inject(Announcer),
     t => this.formatter.authorLabel(t, this.store.kinds(), this.store.providers()));
-  private readonly referenceSource: GitHubReferenceSource | null = GitHubReferenceSource.of(this.context);
-  private readonly folder: Signal<string | null> = computed(() => this.store.folderOf(this.instance()));
   private shownTitle: string | null = null;
   private shownPlace: string | null = null;
   private placeMissed: boolean = false;
@@ -88,10 +85,6 @@ export class ConversationComponent {
       const onScreen = this.isShown() && this.store.screenConversationId() === instance;
       const [replies, approvals] = [this.store.workingReplies(), this.store.pendingApprovals()];
       untracked(() => this.announcements.update(instance, onScreen, replies, approvals, t => this.store.historyOf(instance)?.find(t) ?? null));
-    });
-    effect(() => {
-      const folder = this.folder();
-      untracked(() => this.referenceSource?.readHomeAgain(folder));
     });
     effect(() => {
       const id = this.instance();
