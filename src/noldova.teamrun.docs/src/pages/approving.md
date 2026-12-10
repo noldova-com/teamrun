@@ -55,7 +55,7 @@ A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* as
 
 The **Activity** panel, in the bottom dock, lists the chat's replies, the newest last, each with who wrote it and when.
 A finished reply also shows its tokens in and out, how long it worked and its cost, where its provider reports them.
-Under each reply are its steps, folded as in the reply; open a line to see its steps.
+Under each reply, a line sums up its steps, such as `Ran 2 commands, edited 1 file`, and every step is listed below it; open one to see the exact command and its output.
 Choosing a reply shows it in the chat.
 A chat with no replies yet shows "No activity in this chat."
 
