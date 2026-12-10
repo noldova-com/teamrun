@@ -51,7 +51,7 @@ export class ChatSettingsTool implements IToolHandler {
     const scope = ToolScope.of(call);
     const input = JsonReader.fromValue(call.arguments);
     const target = input.hasField(Resources.teammateIdArgument) ? ToolArguments.readNonBlank(input, Resources.teammateIdArgument) : scope.teammateId;
-    const settings = ChatSettingsTool.settingsOf(input, call.arguments[Resources.clearArgument] === true);
+    const settings = ChatSettingsTool.settingsOf(input, input.hasField(Resources.clearArgument) && input.readBoolean(Resources.clearArgument));
     const token = this.senders.senderTokenOf(call.session);
     if (Object.isNull(token))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.settingsNoRunningTurn));

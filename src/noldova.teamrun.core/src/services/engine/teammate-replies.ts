@@ -70,6 +70,8 @@ export class TeammateReplies {
     const mode = await this.chatModeOfAsync(teammate, kind, conversationId, outside, transaction);
     if (Object.isNull(own))
       return new RequestedSettings(kind, teammate.model, teammate.effort, teammate.speed, mode, false, teammate.contextWindow);
-    return new RequestedSettings(kind, own.model, own.effort, own.speed, mode, false, own.model === teammate.model ? teammate.contextWindow : null);
+    const model = own.model ?? teammate.model;
+    const contextWindow = model === teammate.model ? teammate.contextWindow : null;
+    return new RequestedSettings(kind, model, own.effort ?? teammate.effort, own.speed ?? teammate.speed, mode, false, contextWindow);
   }
 }

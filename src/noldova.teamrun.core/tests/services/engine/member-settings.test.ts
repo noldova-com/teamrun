@@ -64,6 +64,25 @@ export class MemberSettingsTests {
   }
 
   @TestMethod
+  public async checksAnEffortOnlyChoiceAgainstTheTeammatesOwnModelAndRunsItsNextTurnWithItsOwnModelAndSpeed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.speeds = { "fake-large": ["fast"] };
+    const chat = await host.createConversationAsync();
+    const provider = await host.providerOfAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", "Alice's role", provider.id, Harness.Provider, "fake-large", "medium", "fast"));
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+
+    const member = await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, "high")));
+    await MemberSettingsTests.askAsync(host, chat.id, "@Alice shorten them", alice);
+    const line = (await MemberSettingsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
+
+    Assert.areEqual("null high null", [member.settings?.model, member.settings?.effort, member.settings?.speed].map(String).join(" "));
+    Assert.areEqual("You set Alice's effort high for this chat.", line?.details[0]?.text);
+    const request = host.adapter.requests.at(-1);
+    Assert.areEqual("fake-large high fast", [request?.requested.model, request?.requested.effort, request?.requested.speed].join(" "));
+  }
+
+  @TestMethod
   public async refusesAModelEffortOrSpeedTheProviderDoesNotOfferWithAReasonAndChangesNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-small": ["fast"] };
