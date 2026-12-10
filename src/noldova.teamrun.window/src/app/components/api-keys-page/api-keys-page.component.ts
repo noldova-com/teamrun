@@ -106,8 +106,7 @@ export class ApiKeysPageComponent {
   }
 
   protected async retry(): Promise<void> {
-    if (!this.reading())
-      await this.list();
+    await this.list();
   }
 
   private async list(): Promise<void> {

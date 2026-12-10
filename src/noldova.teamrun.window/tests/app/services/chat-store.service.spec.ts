@@ -5216,11 +5216,13 @@ describe("ChatStoreService", () => {
 
     expect(await store.removeApiKey("k0", t => reported.push(t))).toBe(true);
     expect(store.apiKeys()).toBeNull();
-    expect(await store.createApiKey(ApiKeyVendor.Anthropic, "Work", "placeholder-value-not-a-key", t => reported.push(t))).toBe(true);
-    expect(Required.of(store.apiKeys()).map(t => t.label)).toEqual(["Work"]);
     expect(await store.renameApiKey("k1", "Office", t => reported.push(t))).toBe(true);
+    expect(Required.of(store.apiKeys()).map(t => t.label)).toEqual(["Office"]);
+    store.dispose();
+    store = new ChatStoreService(context);
+    expect(await store.createApiKey(ApiKeyVendor.Anthropic, "Work", "placeholder-value-not-a-key", t => reported.push(t))).toBe(true);
 
-    expect([Required.of(store.apiKeys()).map(t => t.label), reported]).toEqual([["Office"], []]);
+    expect([Required.of(store.apiKeys()).map(t => t.label), reported]).toEqual([["Work"], []]);
   });
 
   it("lists the API keys again when they change only once it has read them, and keeps them when that read fails", async () => {

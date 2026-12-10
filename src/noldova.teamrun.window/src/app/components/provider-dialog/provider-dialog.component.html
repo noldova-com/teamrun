@@ -82,13 +82,13 @@ LICENSE file in the root directory of this source tree.
       </label>
       <span class="nol-teamrun-muted nol-teamrun-binary-path-hint" [id]="binaryHintId">{{ resources.binaryPathHint }}</span>
     }
-    @if (keyOptions(); as options) {
+    @if (keyChoice(); as choice) {
       <div class="nol-teamrun-field">
         <span class="nol-teamrun-field-label">{{ resources.providerApiKeyLabel }}</span>
-        <nol-select class="nol-teamrun-provider-api-key" [label]="resources.providerApiKeyLabel" [options]="options" [value]="apiKeyId()"
+        <nol-select class="nol-teamrun-provider-api-key" [label]="resources.providerApiKeyLabel" [options]="choice.options" [value]="apiKeyId()"
           [disabled]="saving()" (valueChange)="apiKeyId.set($event)" />
       </div>
-      <span class="nol-teamrun-muted nol-teamrun-provider-api-key-hint">{{ keyHint() }}</span>
+      <span class="nol-teamrun-muted nol-teamrun-provider-api-key-hint">{{ choice.hint }}</span>
     }
     @if (error(); as message) {
       <nol-field-message class="nol-teamrun-dialog-error">{{ message }}</nol-field-message>

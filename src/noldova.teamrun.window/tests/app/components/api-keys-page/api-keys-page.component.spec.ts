@@ -106,6 +106,16 @@ describe("ApiKeysPageComponent", () => {
     expect([page.context.count(MethodName.ApiKeyRename), page.field(".nol-teamrun-api-key-new-name", page.row("k1")).value]).toEqual([1, "home"]);
   });
 
+  it("says why a key can't be removed and keeps it listed", async () => {
+    await page.openAsync();
+    page.context.refuse(MethodName.ApiKeyRemove, ErrorCode.NotFound, "That key is gone.");
+
+    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual(["That key is gone."]));
+    expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["home", "Work"]);
+  });
+
   it("renames a key in place and removes one through the runtime part", async () => {
     await page.openAsync();
 

@@ -43,6 +43,7 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { ProviderKeyChoice } from "../../models/provider-key-choice";
 import { ProviderWizardRow } from "../../models/provider-wizard-row";
 import { TakenKind } from "../../models/taken-kind";
 import { AcpAgentsBrowser } from "../../services/acp-agents-browser";
@@ -107,14 +108,11 @@ export class ProviderDialogComponent {
     !Object.isNull(this.provider()) && this.store().kinds().some(t => t.id === this.kind() && t.choosesServerPath));
   protected readonly keyVendor: Signal<ApiKeyVendor | null> = computed(() => Object.isNull(this.provider()) ? null
     : this.store().kinds().find(t => t.id === this.kind())?.apiKeyVendor ?? null);
-  protected readonly keyOptions: Signal<readonly SelectOption[] | null> = computed(() => {
+  protected readonly keyChoice: Signal<ProviderKeyChoice | null> = computed(() => {
     const vendor = this.keyVendor();
-    return Object.isNull(vendor) ? null : [new SelectOption(String.empty, Resources.providerOwnSignInOption),
-      ...(this.store().apiKeys() ?? []).filter(t => t.vendor === vendor).map(t => new SelectOption(t.id, Resources.formatProviderApiKeyOption(t.label)))];
-  });
-  protected readonly keyHint: Signal<string> = computed(() => {
-    const vendor = this.keyVendor();
-    return Object.isNull(vendor) ? String.empty : Resources.formatProviderApiKeyHint(Resources.apiKeyVendorNames[vendor]);
+    return Object.isNull(vendor) ? null : new ProviderKeyChoice([new SelectOption(String.empty, Resources.providerOwnSignInOption),
+      ...(this.store().apiKeys() ?? []).filter(t => t.vendor === vendor).map(t => new SelectOption(t.id, Resources.formatProviderApiKeyOption(t.label)))],
+      Resources.formatProviderApiKeyHint(Resources.apiKeyVendorNames[vendor]));
   });
   protected readonly makesFolder: Signal<boolean> = computed(() => Object.isNull(this.provider()) && this.folderChoice() === this.newFolderChoice);
   protected readonly folderName: Signal<string | null> = computed(() => ProfileFolderName.of(this.label().trim()));
