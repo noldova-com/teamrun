@@ -22,6 +22,15 @@
 .nol-teamrun-default {
   display: inline-flex;
   flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.nol-teamrun-default:hover {
+  background-color: var(--nol-hover);
 }
 
 .nol-teamrun-members {

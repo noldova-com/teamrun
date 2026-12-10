@@ -34,6 +34,7 @@ import {
   ChatMissingFolders,
   type ChatPlace,
   ChatPlanFirstParams,
+  ChatSessionResetParams,
   ComputerUseGrant,
   ComputerUseGrantIdParams,
   Conversation,
@@ -1246,6 +1247,13 @@ export class ChatStoreService {
       const params = new ChatPlanFirstParams(conversationId, planFirst);
       this.storeConversation(Conversation.fromJson(await this.request(MethodName.ConversationSetPlanFirst, params.toJson())));
     }, this.actionFailed(ChatAction.SetPlanFirst, conversationId, conversationId));
+  }
+
+  public async resetSession(conversationId: string, teammateId: string | null): Promise<boolean> {
+    return this.perform(async () => {
+      await this.request(MethodName.ChatSessionReset, new ChatSessionResetParams(conversationId, teammateId).toJson());
+    }, this.actionFailed(ChatAction.ResetSession,
+      Object.isNull(teammateId) ? conversationId : Resources.formatNoticeKey(conversationId, teammateId), conversationId));
   }
 
   public async removeMember(conversationId: string, teammateId: string): Promise<boolean> {
