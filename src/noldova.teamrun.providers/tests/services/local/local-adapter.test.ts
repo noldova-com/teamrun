@@ -9,7 +9,6 @@
 import { spawn } from "node:child_process";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
@@ -22,6 +21,7 @@ import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 import type { ILocalChatServerAnswer } from "../../interfaces/i-local-chat-server-answer.js";
 import type { ILocalTurnOptions } from "../../interfaces/i-local-turn-options.js";
 
@@ -995,7 +995,7 @@ export class LocalAdapterTests {
     const abandoned = await turn.runAsync({ managed: true, signal: AbortSignal.timeout(100) });
     const holding = turn.runAsync({ managed: true, mode: "allow-all" });
     const impatient = await turn.runAsync({ managed: true, signal: AbortSignal.timeout(100) });
-    await LocalAdapterTests.untilAsync(() => turn.server.bodies.length === 1);
+    await Wait.until(() => turn.server.bodies.length === 1, "The first turn never reached the server.");
     const sharing = await turn.runAsync({ managed: true });
     const resized = turn.runAsync({ managed: true, contextWindow: 4096 });
     const withdrawn = await turn.runAsync({ managed: true, contextWindow: 4096, signal: AbortSignal.timeout(100) });
@@ -1017,11 +1017,6 @@ export class LocalAdapterTests {
     const listed = await turn.adapter.listModels(turn.provider);
 
     Assert.areEqual(200, listed.models.length);
-  }
-
-  private static async untilAsync(check: () => boolean): Promise<void> {
-    while (!check())
-      await delay(20);
   }
 
   private static async describeAsync(turn: LocalTurn): Promise<unknown> {
