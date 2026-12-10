@@ -44,7 +44,7 @@ export class AngularProject {
   private static readonly OUTPUT_FILE_OPTION: string = "--output-file";
   private static readonly VITEST_CLI: string = "node_modules/vitest/vitest.mjs";
   private static readonly MERGE_CONFIG: string = "vitest.merge.config.mts";
-  private static readonly MERGE_ARGUMENTS: readonly string[] = ["run", "--config", AngularProject.MERGE_CONFIG, "--reporter=default", "--reporter=json"];
+  private static readonly MERGE_ARGUMENTS: readonly string[] = ["run", "--config", AngularProject.MERGE_CONFIG];
   private static readonly MERGE_OUTPUT_FILE_OPTION: string = "--outputFile";
   private static readonly MERGE_REPORTS_OPTION: string = "--merge-reports";
   private static readonly BLOB_SEGMENTS: readonly string[] = ["_build", "angular-blob.json"];

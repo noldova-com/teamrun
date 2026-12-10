@@ -10,8 +10,11 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
 
+import { LoadedPartCoverage } from "../scripts/angular/loaded-part-coverage.ts";
+
 export default defineConfig({
   test: {
+    reporters: ["default", "json", new LoadedPartCoverage()],
     coverage: {
       enabled: true,
       provider: "v8",

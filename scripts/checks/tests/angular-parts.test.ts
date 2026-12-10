@@ -52,9 +52,9 @@ describe("npm test -- angular in parts", () => {
 
     const merged = path.join(root, "_build", "angular-merged-blobs");
     assert.equal(run.exitCode, 0, run.text);
-    assert.deepEqual(AngularPartsFolder.cliArguments(root), ["run", "--config", "vitest.merge.config.mts", "--reporter=default", "--reporter=json",
-      `--merge-reports=${merged}`, "--outputFile", path.join(root, "_build", "angular-tests.json"), "--coverage.thresholds.statements=100",
-      "--coverage.thresholds.branches=100", "--coverage.reporter=text", "--coverage.reporter=json-summary"]);
+    assert.deepEqual(AngularPartsFolder.cliArguments(root), ["run", "--config", "vitest.merge.config.mts", `--merge-reports=${merged}`,
+      "--outputFile", path.join(root, "_build", "angular-tests.json"), "--coverage.thresholds.statements=100", "--coverage.thresholds.branches=100",
+      "--coverage.reporter=text", "--coverage.reporter=json-summary"]);
     assert.deepEqual(readdirSync(merged).sort(), ["part-1.json", "part-2.json"]);
     assert.deepEqual(readdirSync(merged).map(t => readFileSync(path.join(merged, t), "utf8")).sort(), ["[\"one\"]\n", "[\"two\"]\n"]);
     assert.equal(run.text.includes("\nFailure screenshots\n"), false, run.text);
