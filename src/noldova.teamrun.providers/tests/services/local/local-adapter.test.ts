@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import { TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
@@ -174,6 +175,27 @@ export class LocalAdapterTests {
     Assert.areEqual("Stopped after 24 tool steps in one reply.", turn.listener.details.at(-1)?.text);
   }
 
+  @TestMethod
+  public async listsTheDownloadedModelsWithTheirPartsAndProjectorsAndThenTheServersModelsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    const folder = turn.models.resolve("models");
+    mkdirSync(folder);
+    for (const [file, size] of [["Qwen3-4B-Q4_K_M.gguf", 2e8], ["mmproj-Qwen3-4B-F16.gguf", 1], ["Big-Q4_0-00001-of-00002.gguf", 3e8],
+      ["Big-Q4_0-00002-of-00002.gguf", 2e8], ["notes.txt", 1]] as const) {
+      writeFileSync(join(folder, file), Buffer.alloc(0));
+      truncateSync(join(folder, file), size);
+    }
+
+    const list = await turn.adapter.listModels(null);
+
+    Assert.areEqual(JSON.stringify([
+      ["this-pc/Big-Q4_0", "Big Q4 0", "On this PC · 0.5 GB · started by TeamRun", false, true],
+      ["this-pc/Qwen3-4B-Q4_K_M", "Qwen3 4B Q4 K M", "On this PC · 0.2 GB · started by TeamRun", true, false],
+      [`Fake/${LocalChatServer.MODEL}`, LocalChatServer.MODEL, `Fake · ${turn.server.address}`, false, false]]),
+      JSON.stringify(list.models.slice(0, 3).map(t => [t.id, t.displayName, t.description, t.supportsImages, t.isDefault])));
+    Assert.areEqual("ask", list.defaultMode);
+  }
+
   private static attach(turn: LocalTurn): readonly MessageAttachment[] {
     writeFileSync(turn.directory.resolve("dot.png"), Buffer.from("iVBORw==", "base64"));
     writeFileSync(turn.directory.resolve("notes.txt"), "notes");
@@ -203,7 +225,7 @@ class LocalTurn implements AsyncDisposable {
   public readonly models: TemporaryDirectory = new TemporaryDirectory();
   public readonly listener: RecordingTurnListener = new RecordingTurnListener();
   public readonly server: LocalChatServer;
-  private readonly adapter: LocalAdapter;
+  public readonly adapter: LocalAdapter;
 
   private constructor(server: LocalChatServer) {
     this.server = server;
