@@ -56,6 +56,9 @@ Each provider's row shows:
 - up to two meters of the plan's usage, such as "58% left", amber from 75% used and red from 90%;
 - **Same sign-in as** another provider, when two are signed in to one account.
 
+A **Not installed** provider offers **Install** beside its menu, the same install as Add provider's, with its progress on the kind's heading.
+Once it's installed, TeamRun checks the provider again, and a signed-out one offers **Sign in** in its place.
+
 **Check every provider again** checks them all, and the heading says when they were last checked.
 
 ![A Codex row in Your providers, with its account, plan and two usage meters](/screenshots/providers-rows.png)
