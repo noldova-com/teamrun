@@ -41,7 +41,7 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step by itself, with its input and output.
   Off, a failed step stays folded like any other, with its **Failed** status on its line, until you open it.
   A step you opened or folded yourself keeps that state when you change the switch.
-- **Messages from other chats**, **Folded** by default or **Open**, shows a message a teammate sends from another chat, and the replies that come back from work sent to another chat, folded to their line naming the teammates and the chat, or open.
+- **Messages from other chats**, **Folded** by default or **Open**, shows a message a teammate sends from another chat, a message a teammate's reply sent to another chat, and the replies that come back from work sent to another chat, folded to their line naming the teammates and the chat, or open.
   One you opened or folded yourself keeps that state while its chat is open.
 
 A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.

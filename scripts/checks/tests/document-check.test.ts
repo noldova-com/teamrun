@@ -55,4 +55,26 @@ describe("DocumentCheck", () => {
     ]);
     assert.equal(passed, false);
   });
+  it("passes a changelog entry file and a changelog with nothing under its unreleased section", async () => {
+    const { passed, lines } = await runAsync({ "CHANGELOG.md": "# Changelog\n\n## Unreleased\n\n## 0.0.2\n\n- Older fix.\n", "changes/7.md": "### Fixed\n\n- **A fix:** it works.\n" });
+
+    assert.deepEqual(lines, ["Checked 3 files and the links of 2 Markdown documents."]);
+    assert.equal(passed, true);
+  });
+
+  it("refuses a changelog entry file with an unknown section or no entry, and a line under the changelog's unreleased section", async () => {
+    const { passed, lines } = await runAsync({
+      "CHANGELOG.md": "# Changelog\n\n## Unreleased\n\n- **Direct:** edited.\n\n## 0.0.2\n\n- Older fix.\n",
+      "changes/7.md": "### Odd\n\n- **A fix:** it works.\n",
+      "changes/8.md": "### Fixed\n"
+    });
+
+    assert.deepEqual(lines, [
+      "CHANGELOG.md:5: sits under \"## Unreleased\"",
+      "changes/7.md:1: names no known section",
+      "changes/8.md:3: holds no entry",
+      "Checked 4 files and the links of 3 Markdown documents."
+    ]);
+    assert.equal(passed, false);
+  });
 });

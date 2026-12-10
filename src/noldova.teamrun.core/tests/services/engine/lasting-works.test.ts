@@ -29,12 +29,12 @@ import {
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
-export class LastingWorkTests {
+export class LastingWorksTests {
   @TestMethod
   public async reportsACommandThatOutlivesItsTurnAndItsWakeNamingTheTeammateAndStopsItThroughItsWork(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
-    const ada = await LastingWorkTests.teammateAsync(host, "Ada");
+    const ada = await LastingWorksTests.teammateAsync(host, "Ada");
     host.adapter.turnTexts = [["Started."]];
     host.adapter.holdTurn = async request => {
       const token = SenderEnvironment.read(request.environment);
@@ -57,13 +57,13 @@ export class LastingWorkTests {
   public async reportsASubAgentThatOutlivesItsTurnAndItsWakeUntilItsWorkStopsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const conversation = await host.createConversationAsync();
-    const ada = await LastingWorkTests.teammateAsync(host, "Ada");
+    const ada = await LastingWorksTests.teammateAsync(host, "Ada");
     host.adapter.turnTexts = [["Started."], ["Stopped."]];
     let started = false;
     host.adapter.holdTurn = async (request, signal) => {
       const token = SenderEnvironment.read(request.environment);
       if (Object.isNull(token))
-        return request.prompt === "Slow." ? LastingWorkTests.abortOf(signal) : undefined;
+        return request.prompt === "Slow." ? LastingWorksTests.abortOf(signal) : undefined;
       if (!started) {
         started = true;
         await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Slow", "Slow."));
@@ -95,8 +95,8 @@ export class LastingWorkTests {
     const project = await host.openProjectAsync();
     const chat = await host.createConversationAsync(project, "Release plan");
     const other = await host.createConversationAsync(project, "Fixes");
-    const asked = await LastingWorkTests.askDefaultAsync(host, chat.id);
-    await LastingWorkTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Waiting");
+    const asked = await LastingWorksTests.askDefaultAsync(host, chat.id);
+    await LastingWorksTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Waiting");
 
     const during = await host.engine.readLastingWorkAsync();
     await host.context.database.connection.executeAsync(new SqlQuery("UPDATE chatWakes SET state = 'Delivered'"));
@@ -115,8 +115,8 @@ export class LastingWorkTests {
     const project = await host.openProjectAsync();
     const chat = await host.createConversationAsync(project);
     const other = await host.createConversationAsync(project);
-    await LastingWorkTests.askDefaultAsync(host, other.id);
-    await LastingWorkTests.askDefaultAsync(host, chat.id);
+    await LastingWorksTests.askDefaultAsync(host, other.id);
+    await LastingWorksTests.askDefaultAsync(host, chat.id);
     const activity = host.context.projectActivity;
     const previewing = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -124,7 +124,7 @@ export class LastingWorkTests {
       previewing.resolve();
       return release.promise;
     };
-    const firstOfOther = (await LastingWorkTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
+    const firstOfOther = (await LastingWorksTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
     const rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true));
     await previewing.promise;
     const waiting = Promise.withResolvers<void>();
@@ -166,18 +166,18 @@ export class LastingWorkTests {
     const project = await host.openProjectAsync();
     const chat = await host.createConversationAsync(project);
     const other = await host.createConversationAsync(project);
-    await LastingWorkTests.askDefaultAsync(host, other.id);
-    const asked = await LastingWorkTests.askDefaultAsync(host, chat.id);
+    await LastingWorksTests.askDefaultAsync(host, other.id);
+    const asked = await LastingWorksTests.askDefaultAsync(host, chat.id);
     const previewing = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     host.checkpoints.previewGate = (): Promise<void> => {
       previewing.resolve();
       return release.promise;
     };
-    const firstOfOther = (await LastingWorkTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
+    const firstOfOther = (await LastingWorksTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
     const rewind = host.engine.rewindAsync(new ConversationRewindParams(other.id, firstOfOther, true));
     await previewing.promise;
-    await LastingWorkTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
+    await LastingWorksTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
     const requests = host.adapter.requests.length;
 
     await host.engine.reconcileAsync();
@@ -201,16 +201,16 @@ export class LastingWorkTests {
     const project = await host.openProjectAsync();
     const chat = await host.createConversationAsync(project);
     const other = await host.createConversationAsync(project);
-    await LastingWorkTests.askDefaultAsync(host, other.id);
-    const asked = await LastingWorkTests.askDefaultAsync(host, chat.id);
-    await LastingWorkTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
+    await LastingWorksTests.askDefaultAsync(host, other.id);
+    const asked = await LastingWorksTests.askDefaultAsync(host, chat.id);
+    await LastingWorksTests.insertWakeAsync(host, chat.id, asked.id, other.id, "Ready", "Bob finished.", 1);
     const previewing = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     host.checkpoints.previewGate = (): Promise<void> => {
       previewing.resolve();
       return release.promise;
     };
-    const firstOfOther = (await LastingWorkTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
+    const firstOfOther = (await LastingWorksTests.chatAsync(host, other.id))[0]?.id ?? String.empty;
     let rewind = Promise.resolve();
     const projects = host.projects;
     const find = projects.findAsync.bind(projects);
@@ -247,7 +247,7 @@ export class LastingWorkTests {
   public async namesAWakeWhoseReplyAndWatchedChatAreGoneAndListsNoTasksWithoutTheTasksService(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createConversationAsync();
-    await LastingWorkTests.insertWakeAsync(host, chat.id, "gone", "gone-chat", "Waiting");
+    await LastingWorksTests.insertWakeAsync(host, chat.id, "gone", "gone-chat", "Waiting");
     const engine = new ConversationEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry, host.events);
 
     const work = await engine.readLastingWorkAsync();

@@ -21,6 +21,7 @@ import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-pr
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
 import { CursorTestHost } from "../../fixtures/cursor-test-host.fixture.js";
 import { PlanToolRule } from "../../fixtures/plan-tool-rule.fixture.js";
+import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -28,6 +29,21 @@ import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.
 
 @TestClass
 export class CursorAdapterTests {
+  @TestMethod
+  public async startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldOneIsKept(): Promise<void> {
+    await using host = new CursorTestHost();
+    const adapter = host.createAdapter();
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+
+    const old = await adapter.runTurn(host.request("methods"), first, new AbortController().signal);
+    const reset = await adapter.runTurn(host.request("methods"), second, new AbortController().signal);
+
+    Assert.areEqual(`${TurnOutcome.Completed} ${TurnOutcome.Completed}`, `${old.outcome} ${reset.outcome}`);
+    Assert.areEqual("session/new session/new", `${OpenedSession.of(first)} ${OpenedSession.of(second)}`);
+    Assert.isFalse(second.starts[0]?.resumedNativeSession ?? true);
+  }
+
   private static readonly firstMessageTitle: string = "on macOS a Cursor chat keeps its first message as its title, since a title session there would run the person's setup";
 
   @TestMethod

@@ -35,6 +35,12 @@ export class SendCommand extends TeamRunCommand {
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     const words = values.readWords(Resources.textValue);
     const text = words === Resources.inputArgument ? await this.readInputAsync() : words;
+    const params = await this.paramsAsync(values, text, signal);
+    const result = MessageSendResult.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
+    return new CliCommandResult(result.toJson(), Resources.formatSent(result));
+  }
+
+  public async paramsAsync(values: CommandValues, text: string, signal: AbortSignal): Promise<MessageSendParams> {
     const token = SenderEnvironment.read(this.environment);
     const teammates = await this.client.listAsync(MethodName.TeammateList, null, signal, t => Teammate.fromJson(t));
     const available = teammates.map(t => new TeammateMention(t.id, t.name));
@@ -57,9 +63,7 @@ export class SendCommand extends TeamRunCommand {
     if (!Object.isNull(requested) && !Object.isNull(values.readOptionalText(Resources.effortValue)))
       await this.refuseEffortAsync(requested.kind, signal);
     const provider = named ? null : given ?? fallback?.providerId ?? null;
-    const params = new MessageSendParams(values.readText(Resources.chatIdValue), text, requested, provider, [], mentioned, responderId, token);
-    const result = MessageSendResult.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
-    return new CliCommandResult(result.toJson(), Resources.formatSent(result));
+    return new MessageSendParams(values.readText(Resources.chatIdValue), text, requested, provider, [], mentioned, responderId, token);
   }
 
   private async refuseEffortAsync(kind: string, signal: AbortSignal): Promise<void> {

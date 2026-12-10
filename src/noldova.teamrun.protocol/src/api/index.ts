@@ -59,6 +59,7 @@ export { ChatIdParams, ChatIdParams as ConversationIdParams } from "../models/me
 export { ChatListParams, ChatListParams as ConversationListParams } from "../models/methods/chat-list-params.js";
 export { ChatMoveParams, ChatMoveParams as ConversationMoveParams } from "../models/methods/chat-move-params.js";
 export { ChatPlaceParams } from "../models/methods/chat-place-params.js";
+export { ChatSessionResetParams } from "../models/methods/chat-session-reset-params.js";
 export { OrganizationReportParams } from "../models/methods/organization-report-params.js";
 export { ChatRenameParams, ChatRenameParams as ConversationRenameParams } from "../models/methods/chat-rename-params.js";
 export { ChatResponderParams, ChatResponderParams as ConversationResponderParams } from "../models/methods/chat-responder-params.js";

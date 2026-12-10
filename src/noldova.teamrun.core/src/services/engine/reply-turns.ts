@@ -175,8 +175,11 @@ export class ReplyTurns {
       }
     }
     if (Object.isNull(reply.teammateId) && !Object.isNullOrUndefined((await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId)) {
-      if (conversation.sessionReset)
+      if (conversation.sessionReset) {
         await this.conversations.setSessionResetAsync(conversation.id, false);
+        if (await ParticipantContext.isResetSinceAsync(this.messages, reply))
+          await this.conversations.setSessionResetAsync(conversation.id, true);
+      }
       if (useFork)
         await this.conversations.setForkedSessionAsync(conversation.id, null);
     }
