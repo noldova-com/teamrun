@@ -2686,6 +2686,10 @@ export declare class Resources {
    */
   public static readonly noticeField: string;
   /**
+   * Name of a permission detail's field that marks it shown without its label: `isBare`.
+   */
+  public static readonly isBareField: string;
+  /**
    * Name of a provider's label field: `label`.
    */
   public static readonly labelField: string;
@@ -4626,19 +4630,24 @@ export declare class PermissionDetail {
    * The value; `null` exactly when the detail is a secret, whose value is never kept.
    */
   public readonly value: string | null;
+  /**
+   * Whether the window shows the value without its label, as the module that asked marked it; a secret still shows its label.
+   */
+  public readonly isBare: boolean;
 
   /**
    * Initializes the detail.
    * @param label The label; must not be blank.
    * @param kind How the window shows it.
    * @param value The value; `null` exactly for a secret.
+   * @param isBare Whether the window shows the value without its label; `false` by default.
    * @throws ArgumentException when the label is blank, a secret has a value, or another detail has none.
    */
-  public constructor(label: string, kind: PermissionDetailKind, value: string | null);
+  public constructor(label: string, kind: PermissionDetailKind, value: string | null, isBare?: boolean);
 
   /**
    * Reads a detail from untrusted JSON.
-   * @param value The untrusted value, expected to carry `label`, `kind`, and `value`.
+   * @param value The untrusted value, expected to carry `label`, `kind`, and `value`, and `isBare` when true; a value without `isBare` isn't bare.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The detail.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -4647,7 +4656,7 @@ export declare class PermissionDetail {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `label`, `kind`, and `value`.
+   * @returns The object with `label`, `kind`, and `value`, and `isBare` only when true.
    */
   public toJson(): JsonObject;
 }

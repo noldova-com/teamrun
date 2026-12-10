@@ -39,15 +39,15 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 @TestClass
 export class PermissionAnswererTests {
   @TestMethod
-  public async asksThePersonWithTheRequestsModuleSubjectRiskAndDetailsLeavingOutASecretsValue(): Promise<void> {
+  public async asksThePersonWithTheRequestsModuleSubjectRiskAndDetailsLeavingOutASecretsValueAndKeepingWhichShowBare(): Promise<void> {
     const asker = new RecordingAsker(PermissionAnswer.AllowedOnce);
     const signal = new AbortController().signal;
 
     const decision = await new PermissionAnswerer(asker).answerAsync(new PermissionQuestion("notes", "session-1", "c1/default", {
       action: "notes.deleteItem", subject: "item-1", title: "Delete the note Groceries", risk: ToolRisk.High, options: [PermissionOption.AllowOnce, PermissionOption.Deny],
       details: [
-        { label: "Note", kind: PermissionDetailKind.Text, value: "Groceries" },
-        { label: "Command", kind: PermissionDetailKind.Code, value: "notes delete item-1" },
+        { label: "Note", kind: PermissionDetailKind.Text, value: "Groceries", isBare: false },
+        { label: "Command", kind: PermissionDetailKind.Code, value: "notes delete item-1", isBare: true },
         { label: "Token", kind: PermissionDetailKind.Secret, value: "not-kept" },
         { label: "Reason", kind: PermissionDetailKind.AgentText, value: "It is done." }
       ]
@@ -66,7 +66,7 @@ export class PermissionAnswererTests {
     Assert.areEqual(JSON.stringify({
       module: "notes", subject: "item-1", risk: "High", details: [
         { label: "Note", kind: "Text", value: "Groceries" },
-        { label: "Command", kind: "Code", value: "notes delete item-1" },
+        { label: "Command", kind: "Code", value: "notes delete item-1", isBare: true },
         { label: "Token", kind: "Secret", value: null },
         { label: "Reason", kind: "AgentText", value: "It is done." }
       ]

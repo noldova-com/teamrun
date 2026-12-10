@@ -86,6 +86,6 @@ export class PermissionAnswerer implements IPermissionAnswerer {
 
   private static detailOf(detail: IPermissionDetail): PermissionDetail {
     const kind = PermissionAnswerer.KINDS[detail.kind];
-    return new PermissionDetail(detail.label, kind, kind === PermissionDetailKind.Secret ? null : detail.value);
+    return new PermissionDetail(detail.label, kind, kind === PermissionDetailKind.Secret ? null : detail.value, detail.isBare === true);
   }
 }
