@@ -9,7 +9,7 @@
 import { Component, computed, inject, input, type InputSignal, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import type { Conversation, Message } from "@noldova/teamrun.protocol";
+import type { Chat, Message } from "@noldova/teamrun.protocol";
 import { type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
@@ -42,7 +42,7 @@ export class SentMessageComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
-  protected readonly chat: Signal<Conversation | null> = computed(() => {
+  protected readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.sent().chatId;
     return Object.isNull(chatId) ? null : this.store.conversation(chatId);
   });
@@ -61,7 +61,7 @@ export class SentMessageComponent {
     this.state().sentChoices.update(t => new Map(t).set(this.sent().sequence, open));
   }
 
-  protected open(chat: Conversation): void {
+  protected open(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat);
   }
 
@@ -75,6 +75,6 @@ export class SentMessageComponent {
 
   protected openFile(target: string): void {
     const message = this.message();
-    this.links.openFile(target, message, this.store.folderOf(message.conversationId));
+    this.links.openFile(target, message, this.store.folderOf(message.chatId));
   }
 }

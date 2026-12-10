@@ -18,7 +18,7 @@ import { ChangeServices } from "../fixtures/change-services.fixture.js";
 export class TeamRunPagesHostTests {
   @TestMethod
   public readsTheChatTheFolderAndTheTeammateFromATeammatesCall(): void {
-    const host = new TeamRunPagesHost(new ChangeServices().conversationsService);
+    const host = new TeamRunPagesHost(new ChangeServices().chatsService);
     const call = TeamRunPagesHostTests.callOf("c1/t1", { "terminal.folder": "/work", agentName: "Opus" });
 
     Assert.areEqual("c1", host.chatOf(call));
@@ -28,7 +28,7 @@ export class TeamRunPagesHostTests {
 
   @TestMethod
   public namesTheChatsOwnTeammateByNoIdAndRefusesACallWithNoFolder(): void {
-    const host = new TeamRunPagesHost(new ChangeServices().conversationsService);
+    const host = new TeamRunPagesHost(new ChangeServices().chatsService);
     const call = TeamRunPagesHostTests.callOf("c1/default", { agentName: "Claude" });
 
     Assert.areEqual(JSON.stringify({ teammateId: null, name: "Claude" }), JSON.stringify(host.authorOf(call).toJson()));
@@ -37,7 +37,7 @@ export class TeamRunPagesHostTests {
 
   @TestMethod
   public async hasAChatOnlyWhileTeamRunFindsIt(): Promise<void> {
-    const host = new TeamRunPagesHost(new ChangeServices().conversationsService);
+    const host = new TeamRunPagesHost(new ChangeServices().chatsService);
 
     Assert.isTrue(await host.hasChatAsync("c1"));
     Assert.isFalse(await host.hasChatAsync("gone"));

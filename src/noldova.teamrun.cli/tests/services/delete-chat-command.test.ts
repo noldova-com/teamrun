@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationIdParams } from "@noldova/teamrun.protocol";
+import { ChatIdParams } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 
@@ -22,6 +22,6 @@ export class DeleteChatCommandTests {
 
     Assert.areEqual("Deleted chat c1.", result.text);
     Assert.isNull(result.value);
-    Assert.areEqual("c1", ConversationIdParams.fromJson(context.payloadsOf("teamrun.chatDelete")[0]).conversationId);
+    Assert.areEqual("c1", ChatIdParams.fromJson(context.payloadsOf("teamrun.chatDelete")[0]).chatId);
   }
 }

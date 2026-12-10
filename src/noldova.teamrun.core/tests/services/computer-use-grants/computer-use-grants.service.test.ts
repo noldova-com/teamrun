@@ -19,7 +19,7 @@ export class ComputerUseGrantsServiceTests {
   @TestMethod
   public async listsEachGrantNewestFirstWithItsChatTeammateAndAppOrTheScreen(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync(await host.openProjectAsync(), "Release notes");
+    const chat = await host.createChatAsync(await host.openProjectAsync(), "Release notes");
     const reviewer = await host.teammates.createAsync(new TeammateCreateParams("Reviewer", null, (await host.createProviderAsync()).id, Harness.Provider, null, null));
     host.rememberedGrants.grants = [
       new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(chat.id, null), new Date("2026-10-29T10:00:00.000Z")),
@@ -263,7 +263,7 @@ export class ComputerUseGrantsServiceTests {
   public async listsTheIdentitiesAloneWithoutAnyDescriptions(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope("c1", null), new Date())];
-    const service = new ComputerUseGrantsService(host.rememberedGrants, host.conversations, host.teammates, null,
+    const service = new ComputerUseGrantsService(host.rememberedGrants, host.chats, host.teammates, null,
       new ComputerUseGrantTimings(1_000, 60_000), host.timer);
 
     const listed = await service.listAsync();
@@ -282,7 +282,7 @@ export class ComputerUseGrantsServiceTests {
   @TestMethod
   public async listsAGrantWhoseScopeIsAChatAloneWithThatChatAndNoTeammate(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync(await host.openProjectAsync(), "Release notes");
+    const chat = await host.createChatAsync(await host.openProjectAsync(), "Release notes");
     host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", chat.id, new Date("2026-10-29T10:00:00.000Z"))];
 
     const listed = await host.computerUseGrants.listAsync();
@@ -294,7 +294,7 @@ export class ComputerUseGrantsServiceTests {
   @TestMethod
   public async revokesAListedGrantThroughTheCenterAndNoOtherId(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     host.rememberedGrants.grants = [
       new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(chat.id, null), new Date("2026-10-29T10:00:00.000Z")),
       new RememberedAppGrant("g2", "com.example.mail", Resources.formatToolScope(chat.id, null), new Date("2026-10-29T11:00:00.000Z"))

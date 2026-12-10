@@ -32,10 +32,6 @@ export class ChatPosition {
     this.distance = distance;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatPosition {
     const reader = JsonReader.fromValue(value, path);
     return new ChatPosition(

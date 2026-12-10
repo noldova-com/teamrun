@@ -148,11 +148,11 @@ export declare class StressChatCommand {
 export declare class StressChatComposer {
   /**
    * Initializes the composer.
-   * @param conversationId The chat.
+   * @param chatId The chat.
    * @param root The project's folder.
    * @param attachments The images that the attached-images scenario's messages attach.
    */
-  public constructor(conversationId: string, root: string, attachments: readonly MessageAttachment[]);
+  public constructor(chatId: string, root: string, attachments: readonly MessageAttachment[]);
 
   /**
    * Composes the chat's messages: for each pair, a person's message and its finished reply, from the scenarios in their order, again and

@@ -22,7 +22,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IWindowsService } from "../../interfaces/i-windows.service.js";
 import { Guid } from "../../models/guid.js";
@@ -30,16 +30,16 @@ import { Resources } from "../../resources.js";
 
 export class WindowsService implements IWindowsService {
   private readonly events: IEventSink;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly answerWait: number;
   private readonly shown: Map<string, string | null> = new Map();
   private readonly silent: Set<string> = new Set();
   private readonly waits: Map<string, { readonly windowId: string; readonly settle: (outcome: PanelOutcome | null) => void }> = new Map();
-  private readonly shownListeners: Set<(conversationId: string) => void> = new Set();
+  private readonly shownListeners: Set<(chatId: string) => void> = new Set();
 
-  public constructor(events: IEventSink, conversations: IConversationsService, answerWait: number = Resources.panelAnswerWait) {
+  public constructor(events: IEventSink, chats: IChatsService, answerWait: number = Resources.panelAnswerWait) {
     this.events = events;
-    this.conversations = conversations;
+    this.chats = chats;
     this.answerWait = answerWait;
   }
 
@@ -48,12 +48,12 @@ export class WindowsService implements IWindowsService {
     if (params.focused)
       this.shown.delete(params.windowId);
     if (params.focused || this.shown.has(params.windowId))
-      this.shown.set(params.windowId, params.shownConversationId);
+      this.shown.set(params.windowId, params.shownChatId);
     else
-      this.putBehind(params.windowId, params.shownConversationId);
-    if (!Object.isNull(params.shownConversationId))
+      this.putBehind(params.windowId, params.shownChatId);
+    if (!Object.isNull(params.shownChatId))
       for (const listener of [...this.shownListeners])
-        listener(params.shownConversationId);
+        listener(params.shownChatId);
   }
 
   public close(params: WindowIdParams): void {
@@ -74,24 +74,24 @@ export class WindowsService implements IWindowsService {
     this.events.publish(new Event(EventName.WindowReloadRequested, params.toJson()));
   }
 
-  public isShown(conversationId: string): boolean {
-    return [...this.shown.values()].includes(conversationId);
+  public isShown(chatId: string): boolean {
+    return [...this.shown.values()].includes(chatId);
   }
 
-  public onShown(listener: (conversationId: string) => void): () => void {
+  public onShown(listener: (chatId: string) => void): () => void {
     this.shownListeners.add(listener);
     return () => void this.shownListeners.delete(listener);
   }
 
-  public async requestAsync(panel: PanelName, conversationId: string | null, open: boolean, callerConversationId: string | null,
+  public async requestAsync(panel: PanelName, chatId: string | null, open: boolean, callerChatId: string | null,
     signal?: AbortSignal): Promise<string> {
     const withdrawn = signal ?? new AbortController().signal;
-    if ([PanelName.Chat, PanelName.Page].includes(panel) === Object.isNull(conversationId))
-      throw new ArgumentException(ProtocolResources.panelConversationMismatch, ProtocolResources.chatIdField);
-    if (!Object.isNull(conversationId) && Object.isNull(await this.conversations.findAsync(conversationId)))
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatConversationNotFound(conversationId), [conversationId]);
-    for (let windowId = this.choose(callerConversationId); !Object.isNull(windowId); windowId = this.choose(callerConversationId)) {
-      const outcome = await this.askAsync(new PanelRequestedPayload(Guid.createVersion7().toString(), windowId, panel, conversationId, open), withdrawn);
+    if ([PanelName.Chat, PanelName.Page].includes(panel) === Object.isNull(chatId))
+      throw new ArgumentException(ProtocolResources.panelChatMismatch, ProtocolResources.chatIdField);
+    if (!Object.isNull(chatId) && Object.isNull(await this.chats.findAsync(chatId)))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
+    for (let windowId = this.choose(callerChatId); !Object.isNull(windowId); windowId = this.choose(callerChatId)) {
+      const outcome = await this.askAsync(new PanelRequestedPayload(Guid.createVersion7().toString(), windowId, panel, chatId, open), withdrawn);
       if (outcome === PanelOutcome.Done)
         return windowId;
       if (outcome === PanelOutcome.Refused)
@@ -102,15 +102,15 @@ export class WindowsService implements IWindowsService {
     throw new ServiceException(ErrorCode.Unavailable, this.silent.size > 0 ? Resources.windowDidNotAnswer : Resources.noWindowOpen);
   }
 
-  private choose(callerConversationId: string | null): string | null {
+  private choose(callerChatId: string | null): string | null {
     const windows = [...this.shown].filter(([windowId]) => !this.silent.has(windowId)).reverse();
-    return windows.find(([, shown]) => !Object.isNull(callerConversationId) && shown === callerConversationId)?.[0] ?? windows[0]?.[0] ?? null;
+    return windows.find(([, shown]) => !Object.isNull(callerChatId) && shown === callerChatId)?.[0] ?? windows[0]?.[0] ?? null;
   }
 
-  private putBehind(windowId: string, shownConversationId: string | null): void {
+  private putBehind(windowId: string, shownChatId: string | null): void {
     const others = [...this.shown];
     this.shown.clear();
-    this.shown.set(windowId, shownConversationId);
+    this.shown.set(windowId, shownChatId);
     for (const [other, shown] of others)
       this.shown.set(other, shown);
   }

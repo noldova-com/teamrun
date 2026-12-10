@@ -13,7 +13,7 @@ import { CommandContribution, ContentPadding, DockSide, DocumentContribution, ty
   ViewContribution, WindowPartTokens } from "@noldova/desktop.window";
 import { GitFolder, GitFolderProvidedException } from "@noldova/git.window";
 import {
-  BackgroundTask, BackgroundTaskStatus, Conversation, ConversationListParams, EventName, MessageDelivery, MessageStatus, MethodName, Organization,
+  BackgroundTask, BackgroundTaskStatus, Chat, ChatListParams, EventName, MessageDelivery, MessageStatus, MethodName, Organization,
   OrganizationLayoutSaveParams
 } from "@noldova/teamrun.protocol";
 import { OwnersProvidedException, TerminalOwners, TerminalStartFolder } from "@noldova/terminal.window";
@@ -572,7 +572,7 @@ describe("TeamRun's window part", () => {
 
   it("opens a new conversation from the Projects view on a fresh profile, with no providers, providers or teammates, into its registered document, with no window error",
     async () => {
-      const created = new Conversation("c9", SampleData.project.id, Resources.newConversationLabel, SampleData.timestamp, SampleData.timestamp);
+      const created = new Chat("c9", SampleData.project.id, Resources.newConversationLabel, SampleData.timestamp, SampleData.timestamp);
       const errors: unknown[] = [];
       const context = SampleData.createContext()
         .answer(MethodName.ProviderKindList, () => [])
@@ -655,7 +655,7 @@ describe("TeamRun's window part", () => {
     await Wait.until(() => expect(context.count(MethodName.MessageListOpen)).toBe(1));
 
     context.emit(EventName.MessageCreated, reply.toJson());
-    expect(context.workingMarks).toEqual([{ name: Resources.conversationDocumentName, instance: reply.conversationId }]);
+    expect(context.workingMarks).toEqual([{ name: Resources.conversationDocumentName, instance: reply.chatId }]);
     context.emit(EventName.MessageUpdated, SampleData.withStatus(reply, MessageStatus.Completed).toJson());
 
     expect(context.workingMarks).toEqual([]);
@@ -815,10 +815,10 @@ describe("TeamRun's window part", () => {
 
   it("starts a terminal in the shown chat's project folder, in another project's folder once that project's chat opens, and in the home folder with no chat tab open",
     async () => {
-      const other = new Conversation("c3", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+      const other = new Chat("c3", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
       const context = SampleData.createContext()
         .answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
-        .answer(MethodName.ChatList, t => [(ConversationListParams.fromJson(t).projectId === SampleData.project.id ? SampleData.conversation : other).toJson()]);
+        .answer(MethodName.ChatList, t => [(ChatListParams.fromJson(t).projectId === SampleData.project.id ? SampleData.conversation : other).toJson()]);
       await createPart().activateAsync(context);
       const store = ChatStoreService.of(context);
       await Wait.until(() => expect(store.loaded()).toBe(true));
@@ -840,9 +840,9 @@ describe("TeamRun's window part", () => {
     });
 
   it("starts a terminal in the folder of its own of a shown chat without a project", async () => {
-    const scratch = new Conversation("c5", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
+    const scratch = new Chat("c5", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c5");
     const context = SampleData.createContext()
-      .answer(MethodName.ChatList, t => [(Object.isNull(ConversationListParams.fromJson(t).projectId) ? scratch : SampleData.conversation).toJson()]);
+      .answer(MethodName.ChatList, t => [(Object.isNull(ChatListParams.fromJson(t).projectId) ? scratch : SampleData.conversation).toJson()]);
     await createPart().activateAsync(context);
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect(store.loaded()).toBe(true));

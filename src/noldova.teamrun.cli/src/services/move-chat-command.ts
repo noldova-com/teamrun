@@ -7,7 +7,7 @@
  */
 
 import { CliCommandResult } from "@noldova/desktop.cli";
-import { Conversation, ConversationMoveParams, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatMoveParams, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
@@ -22,8 +22,8 @@ export class MoveChatCommand extends TeamRunCommand {
   }
 
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
-    const params = new ConversationMoveParams(values.readText(Resources.chatIdValue), values.readText(Resources.projectIdValue));
-    const chat = Conversation.fromJson(await this.client.requestAsync(MethodName.ChatMove, params.toJson(), signal));
+    const params = new ChatMoveParams(values.readText(Resources.chatIdValue), values.readText(Resources.projectIdValue));
+    const chat = Chat.fromJson(await this.client.requestAsync(MethodName.ChatMove, params.toJson(), signal));
     return new CliCommandResult(chat.toJson(), Resources.formatChatMoved(chat, params.projectId));
   }
 }

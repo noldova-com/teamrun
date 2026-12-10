@@ -9,7 +9,7 @@
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Conversation, MessagePage, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, MessagePage, MethodName } from "@noldova/teamrun.protocol";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -23,7 +23,7 @@ import { ClockService } from "../../../src/app/services/clock.service";
 import { Resources } from "../../../src/resources";
 
 describe("HistoryWarmUpService", () => {
-  const second = new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
+  const second = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
   const idle: IdleDeadline = { didTimeout: false, timeRemaining: () => 50 };
   let context: FakeWindowPartContext;
   let idles: IdleRequestCallback[];

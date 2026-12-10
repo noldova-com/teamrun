@@ -13,8 +13,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MigrationCatalog, ProviderNamesMigration, Resources } from "@noldova/teamrun.core";
 import {
   AuthStatus,
-  Conversation,
-  ConversationResponder,
+  Chat,
+  ChatResponder,
   DefaultTeammate,
   DetailKind,
   ForkedSession,
@@ -69,7 +69,7 @@ export class ProviderNamesMigrationTests {
     const provider = new Provider("p1", "claude", "Work", "/profiles/work", AuthStatus.Unknown, null, null, null, null, "t");
     const teammate = new Teammate("t1", "Alice", null, "p1", Harness.Provider, "opus", "high", "t", "t");
     const requested = new RequestedSettings("claude", "opus", null);
-    const conversation = new Conversation("c1", "pr1", "Chat", "t", "t", false, new ForkedSession("claude", "p1", "s1"), new ConversationResponder(null, requested, "p1"));
+    const conversation = new Chat("c1", "pr1", "Chat", "t", "t", false, new ForkedSession("claude", "p1", "s1"), new ChatResponder(null, requested, "p1"));
     const message = new Message("m1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Completed,
       [new MessageDetail(1, DetailKind.Text, "Done", ProviderNamesMigrationTests.toolPayload as never, "t")],
       new Provenance("p1", requested, new ObservedSettings("claude", "opus", null, "2.1"), "s1", false), "t", "t", "t");
@@ -108,7 +108,7 @@ export class ProviderNamesMigrationTests {
       .map(t => t.readString("name")).join(","));
     Assert.areEqual(JSON.stringify(provider.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM providers"), Provider));
     Assert.areEqual(JSON.stringify(teammate.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM teammates"), Teammate));
-    Assert.areEqual(JSON.stringify(conversation.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM chats"), Conversation));
+    Assert.areEqual(JSON.stringify(conversation.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM chats"), Chat));
     Assert.areEqual(JSON.stringify(message.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM messages"), Message));
     Assert.areEqual(JSON.stringify(defaultTeammate.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM preferences"), DefaultTeammate));
     const details = (JSON.parse(await json("SELECT json FROM messages")) as { details: { payload: unknown }[] }).details;
@@ -125,7 +125,7 @@ export class ProviderNamesMigrationTests {
     return JSON.stringify(model.fromJson(JSON.parse(json)).toJson());
   }
 
-  private static oldConversation(conversation: Conversation): JsonRecord {
+  private static oldConversation(conversation: Chat): JsonRecord {
     const json = conversation.toJson() as JsonRecord;
     const responder = json["responder"] as JsonRecord;
     return {

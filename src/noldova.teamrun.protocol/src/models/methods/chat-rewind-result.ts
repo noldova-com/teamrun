@@ -27,10 +27,6 @@ export class ChatRewindResult {
     this.restoreRefusal = restoreRefusal;
   }
 
-  public get conversation(): Chat {
-    return this.chat;
-  }
-
   public static fromJson(value: unknown, path?: string): ChatRewindResult {
     const reader = JsonReader.fromValue(value, path);
     const chat = reader.readObject(Resources.chatField);

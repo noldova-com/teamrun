@@ -560,7 +560,7 @@ export class Resources {
     "The context window in tokens, within the bounds the model offers, or null for the provider's own; it applies from the teammate's next message.";
   public static readonly rootPathField: string = "rootPath";
   public static readonly projectIdField: string = "projectId";
-  public static readonly conversationIdField: string = "chatId";
+  public static readonly chatIdField: string = "chatId";
   public static readonly expectedFilesField: string = "expectedFiles";
   public static readonly teammateIdField: string = "teammateId";
   public static readonly organizationIdField: string = "organizationId";
@@ -739,9 +739,9 @@ export class Resources {
     return `http://${Resources.formatLoopbackHost(port)}${Resources.mcpEndpointPath}`;
   }
 
-  public static formatPanelAnswer(panel: string, conversationId: string | null, open: boolean): string {
-    const chat = `the chat ${String(conversationId)}`;
-    const named = Object.isNull(conversationId) ? `the panel ${panel}` : panel === Resources.pagePanel ? `the Browser page of ${chat}` : chat;
+  public static formatPanelAnswer(panel: string, chatId: string | null, open: boolean): string {
+    const chat = `the chat ${String(chatId)}`;
+    const named = Object.isNull(chatId) ? `the panel ${panel}` : panel === Resources.pagePanel ? `the Browser page of ${chat}` : chat;
     return `${open ? "Opened" : "Closed"} ${named} in a TeamRun window.`;
   }
 
@@ -919,12 +919,12 @@ export class Resources {
     return `${productSlug} ${moduleId}`;
   }
 
-  public static formatChatTerminalsNotClosed(conversationId: string, kind: string): string {
-    return `The terminals of deleted chat ${conversationId} could not be closed (${kind}).`;
+  public static formatChatTerminalsNotClosed(chatId: string, kind: string): string {
+    return `The terminals of deleted chat ${chatId} could not be closed (${kind}).`;
   }
 
-  public static formatChatPagesNotRemoved(conversationId: string, kind: string): string {
-    return `The pages of deleted chat ${conversationId} could not be removed (${kind}).`;
+  public static formatChatPagesNotRemoved(chatId: string, kind: string): string {
+    return `The pages of deleted chat ${chatId} could not be removed (${kind}).`;
   }
 
   public static formatReplyFailed(name: string | null): string {
