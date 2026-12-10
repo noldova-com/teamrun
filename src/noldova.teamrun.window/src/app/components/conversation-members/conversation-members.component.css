@@ -33,6 +33,15 @@
   background-color: var(--nol-hover);
 }
 
+.nol-teamrun-default:focus-visible {
+  outline: calc(var(--nol-border-width) * 2) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -2);
+
+  @media (forced-colors: active) {
+    outline-color: Highlight;
+  }
+}
+
 .nol-teamrun-members {
   display: flex;
   align-self: stretch;

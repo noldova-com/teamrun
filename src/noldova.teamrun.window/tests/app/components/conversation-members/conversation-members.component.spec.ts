@@ -773,6 +773,34 @@ describe("ConversationMembersComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
+    it("rings the default avatar two borders wide inside its edge in the accent, Highlight under forced colours, when it takes focus from the keyboard, and fills it with the hover colour under the pointer", async () => {
+      await create();
+      const avatar = Required.of(element().querySelector<HTMLButtonElement>(".nol-teamrun-default"));
+      const resting = getComputedStyle(avatar).backgroundColor;
+      document.body.tabIndex = -1;
+      document.body.focus();
+      try {
+        await userEvent.tab();
+
+        const unit = FocusRing.borderWidthOf(element());
+        const ring = new FocusRing(avatar);
+        expect([document.activeElement === avatar, ring.style, ring.width, ring.color, ring.offset])
+          .toEqual([true, "solid", 2 * unit, FocusRing.colorOf(element(), forcedColors === "active" ? "Highlight" : "var(--nol-accent)"), -2 * unit]);
+      }
+      finally {
+        document.body.removeAttribute("tabindex");
+      }
+      await userEvent.hover(avatar);
+      try {
+        if (forcedColors === "none")
+          await Wait.until(() => expect(getComputedStyle(avatar).backgroundColor).toBe(TokenColor.read("--nol-hover", avatar)));
+        expect(resting).not.toBe(TokenColor.read("--nol-hover", avatar));
+      }
+      finally {
+        await userEvent.unhover(avatar);
+      }
+    });
+
     it("wraps a long refusal under Add's label inside the menu's end, keeping the menu within 32 rem", async () => {
       const reason = "its command line has no flag that adds a folder to a chat, and its settings file names the working folder only, so a second folder never reaches it";
       const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, (t === ProviderAbility.ExtraFolders ? AbilityCell.cannot(reason)
