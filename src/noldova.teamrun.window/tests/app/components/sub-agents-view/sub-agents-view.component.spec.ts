@@ -173,7 +173,8 @@ describe("SubAgentsViewComponent", () => {
     expect(texts(".sub-agent-description", group(1))).toEqual([finding.description, checking.description]);
     expect([...element().querySelectorAll(".sub-agents-group")].map(t => t.getAttribute("aria-labelledby")))
       .toEqual([...element().querySelectorAll(".sub-agents-heading")].map(t => t.id));
-    expect([...element().querySelectorAll(".sub-agents-heading")].map(t => [t.getAttribute("role"), t.getAttribute("aria-level")])).toEqual([["heading", "3"], ["heading", "3"]]);
+    expect([...element().querySelectorAll(".sub-agents-heading")].map(t => [t.getAttribute("role"), t.getAttribute("aria-level")]))
+      .toEqual([["heading", "3"], ["heading", "3"]]);
     expect(element().querySelector(".sub-agents-empty")).toBeNull();
   });
 
@@ -400,14 +401,16 @@ describe("SubAgentsViewComponent", () => {
     await Wait.until(() => expect(stopOf(finding.description)).not.toBeNull());
     const stop = shownStop(finding.description);
 
-    expect([stop.getAttribute("aria-disabled"), stop.disabled, stop.getAttribute("aria-label")]).toEqual(["true", false, Resources.formatStopSubAgent(finding.description)]);
+    expect([stop.getAttribute("aria-disabled"), stop.disabled, stop.getAttribute("aria-label")])
+      .toEqual(["true", false, Resources.formatStopSubAgent(finding.description)]);
     await userEvent.hover(stop);
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
       .toBe("Codex can't stop one sub-agent: nothing ends what a sub-agent runs in its sandbox; the reply's Stop interrupts it."));
     stop.click();
     await settle();
 
-    expect([context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.BackgroundTaskStop)).length, store.subAgentFocus()]).toEqual([0, null]);
+    expect([context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.BackgroundTaskStop)).length, store.subAgentFocus()])
+      .toEqual([0, null]);
     await userEvent.unhover(stop);
   });
 
@@ -442,7 +445,8 @@ describe("SubAgentsViewComponent", () => {
     await userEvent.click(stopOf(finding.description) as HTMLButtonElement);
     await Wait.until(() => expect(texts(".sub-agent-error", card(finding.description))).toEqual(["The provider refused."]));
 
-    expect([card(finding.description).querySelector(".sub-agent-error")?.getAttribute("role"), stopOf(finding.description)?.disabled]).toEqual(["alert", false]);
+    expect([card(finding.description).querySelector(".sub-agent-error")?.getAttribute("role"), stopOf(finding.description)?.disabled])
+      .toEqual(["alert", false]);
     expect(element().querySelectorAll(".sub-agent-error")).toHaveLength(1);
   });
 

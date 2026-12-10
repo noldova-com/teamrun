@@ -44,6 +44,7 @@ describe("OrganizationScope", () => {
 
     expect([child.get(OrganizationScope) === view.get(OrganizationScope), child.get(OrganizationStoreService) === view.get(OrganizationStoreService),
       child.get(OrganizationLayoutService) === view.get(OrganizationLayoutService)]).toEqual([true, true, true]);
-    expect([alone.get(OrganizationStoreService).id(), alone.get(OrganizationStoreService) === view.get(OrganizationStoreService)]).toEqual(["my-organization", false]);
+    expect([alone.get(OrganizationStoreService).id(), alone.get(OrganizationStoreService) === view.get(OrganizationStoreService)])
+      .toEqual(["my-organization", false]);
   });
 });

@@ -65,7 +65,8 @@ describe("ProviderMenuComponent", () => {
   it("offers edit, check, the profile folder, disable and remove for an enabled provider", async () => {
     part = await ProviderMenuPart.createAsync(ProviderStepPart.provider(AuthStatus.LoggedIn));
 
-    expect(await part.labelsAsync()).toEqual(expect.arrayContaining([Resources.editProviderMenuLabel, Resources.checkProviderLabel, Resources.showProfileFolderLabel,
+    expect(await part.labelsAsync())
+      .toEqual(expect.arrayContaining([Resources.editProviderMenuLabel, Resources.checkProviderLabel, Resources.showProfileFolderLabel,
       Resources.disableProviderLabel, Resources.removeProviderLabel]));
   });
 

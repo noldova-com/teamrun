@@ -14,6 +14,7 @@ import { Writable } from "node:stream";
 import { afterEach, describe, it } from "node:test";
 
 import { ProcessRunner } from "../../processes/process-runner.ts";
+import { ReadingStage } from "../../reading-stage.ts";
 import { Test } from "../../test.ts";
 
 const folders: string[] = [];
@@ -43,5 +44,16 @@ describe("npm test's checks that read", () => {
     assert.match(text, /The \d+ checks ran in a process of their own, which ended with exit code 2, so their results don't count; its output is above and in _build[\\/]reading-checks\.log\./);
     assert.match(text, /\nStopped before the \d+ checks that build, compile or run tests, because a check above failed: Angular cdk copy rules, Packages,/);
     assert.match(text, /\n0 of \d+ checks passed\.\n$/);
+  });
+});
+
+describe("node scripts/reading-stage.ts", () => {
+  it("shows the usage and ends with exit code 2 without a results file", async () => {
+    const written: string[] = [];
+    const output = new Writable({ write: (chunk, _encoding, done): void => { written.push(String(chunk)); done(); } });
+
+    const exitCode = await new ReadingStage(new Test(process.cwd(), new ProcessRunner(), output, {}), output).runAsync([]);
+
+    assert.deepEqual([exitCode, written.join("")], [ReadingStage.USAGE_EXIT_CODE, ReadingStage.USAGE]);
   });
 });

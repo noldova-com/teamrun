@@ -75,9 +75,9 @@ export class MessagesService implements IMessagesService {
   }
 
   public async readDetailsPageAsync(params: MessageDetailsPageParams, transaction?: SqlTransaction): Promise<Message | null> {
-    const after = params.afterSequence ?? -1;
-    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageDetailsAfter,
-      [after, ProtocolResources.messagePageLength, after, params.messageId]));
+    const before = params.beforeSequence ?? Number.MAX_SAFE_INTEGER;
+    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageDetailsBefore,
+      [before, ProtocolResources.messagePageLength, before, params.messageId]));
     if (Object.isUndefined(record))
       return null;
     const message = MessagesService.read(record);

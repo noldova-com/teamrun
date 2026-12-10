@@ -256,7 +256,7 @@ export class ConversationsServiceTests {
     const attaching = Assert.throwsAsync(() => host.conversations.attachFolderAsync(new ChatFolderAttachParams(chat.id, site), t => host.projects.checkFolderAsync(t, null)),
       ServiceException);
     await host.until("the held folder check", () => host.folderStat.paths.length > before);
-    await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson());
+    await ConversationsServiceTests.succeedAsync(host, MethodName.ChatMove, new ConversationMoveParams(chat.id, project.id).toJson());
     host.folderStat.release(site, true);
     const refused = await attaching;
 
@@ -407,8 +407,8 @@ export class ConversationsServiceTests {
     await host.engine.waitForIdle();
     rmSync(deleted.folder ?? String.empty, { recursive: true });
 
-    await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(deleted.id).toJson());
-    const inProject = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove,
+    await ConversationsServiceTests.succeedAsync(host, MethodName.ChatDelete, new ConversationIdParams(deleted.id).toJson());
+    const inProject = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ChatMove,
       new ConversationMoveParams(moved.id, project.id).toJson()));
     await host.engine.sweepFoldersAsync(new AbortController().signal);
 
@@ -1453,7 +1453,7 @@ export class ConversationsServiceTests {
     mkdirSync(join(ConversationsServiceTests.folderOf(chat), "src"));
     writeFileSync(join(ConversationsServiceTests.folderOf(chat), "src", "main.ts"), "code");
 
-    const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove,
+    const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ChatMove,
       new ConversationMoveParams(chat.id, project.id).toJson()));
     await host.engine.sendAsync(await ConversationsServiceTests.paramsAsync(host, chat.id, "Next"));
     await host.engine.waitForIdle();
@@ -1478,7 +1478,7 @@ export class ConversationsServiceTests {
     writeFileSync(join(ConversationsServiceTests.folderOf(chat), "a.txt"), "ours");
     writeFileSync(join(ConversationsServiceTests.folderOf(chat), "b.txt"), "ours");
 
-    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatMove, new ConversationMoveParams(chat.id, project.id).toJson()));
 
     Assert.areEqual(ErrorCode.Conflict, refused.info?.name);
     Assert.areEqual("a.txt", refused.info?.arguments.join(","));
@@ -1500,11 +1500,11 @@ export class ConversationsServiceTests {
     writeFileSync(join(ConversationsServiceTests.folderOf(chat), "a.txt"), "ours");
     using copy = ConversationsServiceTests.holdCopy(join(project.rootPath, "a.txt"));
 
-    const moving = host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+    const moving = host.dispatcher.dispatch(new Request("r1", MethodName.ChatMove, new ConversationMoveParams(chat.id, project.id).toJson()));
     await copy.reached;
-    const listed = await ConversationsServiceTests.listAsync(host, MethodName.ConversationList);
-    const movedElsewhere = await host.dispatcher.dispatch(new Request("r2", MethodName.ConversationMove, new ConversationMoveParams(chat.id, other.id).toJson()));
-    const deleted = await host.dispatcher.dispatch(new Request("r3", MethodName.ConversationDelete, new ConversationIdParams(chat.id).toJson()));
+    const listed = await ConversationsServiceTests.listAsync(host, MethodName.ChatList);
+    const movedElsewhere = await host.dispatcher.dispatch(new Request("r2", MethodName.ChatMove, new ConversationMoveParams(chat.id, other.id).toJson()));
+    const deleted = await host.dispatcher.dispatch(new Request("r3", MethodName.ChatDelete, new ConversationIdParams(chat.id).toJson()));
     copy.release();
     const moved = await moving;
 
@@ -1528,7 +1528,7 @@ export class ConversationsServiceTests {
     writeFileSync(join(ConversationsServiceTests.folderOf(chat), "src", "b.txt"), "ours");
     using copy = ConversationsServiceTests.holdCopy(join(project.rootPath, "src", "b.txt"));
 
-    const moving = host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+    const moving = host.dispatcher.dispatch(new Request("r1", MethodName.ChatMove, new ConversationMoveParams(chat.id, project.id).toJson()));
     await copy.reached;
     const copiedBefore = readdirSync(project.rootPath).sort().join(",");
     await ConversationsServiceTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
@@ -1540,7 +1540,7 @@ export class ConversationsServiceTests {
     mkdirSync(other.rootPath, { recursive: true });
     const counted = await host.conversations.countFolderFilesAsync(new ConversationIdParams(chat.id));
     const deletes = host.checkpoints.deletes.length;
-    const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, other.id).toJson()));
+    const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ChatMove, new ConversationMoveParams(chat.id, other.id).toJson()));
 
     Assert.areEqual("a.txt,kept.txt,src", copiedBefore);
     Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
@@ -1561,11 +1561,11 @@ export class ConversationsServiceTests {
     mkdirSync(join(ConversationsServiceTests.folderOf(chat), "src"));
     writeFileSync(join(ConversationsServiceTests.folderOf(chat), "src", "b.txt"), "ours");
     const refused = await ConversationsServiceTests.withFailingCopy(join(project.rootPath, "src", "b.txt"),
-      () => host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson())));
+      () => host.dispatcher.dispatch(new Request("r1", MethodName.ChatMove, new ConversationMoveParams(chat.id, project.id).toJson())));
     const left = readdirSync(project.rootPath).join(",");
     const unchanged = (await host.conversations.findAsync(chat.id))?.projectId ?? null;
 
-    const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+    const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ChatMove, new ConversationMoveParams(chat.id, project.id).toJson()));
 
     Assert.areEqual(`${ErrorCode.Internal} ENOSPC: no space left on device`, `${refused.info?.name} ${refused.info?.message}`);
     Assert.areEqual("kept.txt", left);
@@ -1588,7 +1588,7 @@ export class ConversationsServiceTests {
     using copy = ConversationsServiceTests.holdCopy(join(project.rootPath, "src", "b.txt"));
     using removal = ConversationsServiceTests.failRemoval(stuck);
 
-    const moving = host.dispatcher.dispatch(new Request("r1", MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson()));
+    const moving = host.dispatcher.dispatch(new Request("r1", MethodName.ChatMove, new ConversationMoveParams(chat.id, project.id).toJson()));
     await copy.reached;
     await host.messages.insertAsync(new Message("m1", chat.id, 0, MessageAuthor.User, null, MessageStatus.Running, [], null, new Date().toISOString(), null, null));
     copy.release();
@@ -1634,9 +1634,9 @@ export class ConversationsServiceTests {
     mkdirSync(join(ConversationsServiceTests.folderOf(chat), "src"));
     writeFileSync(join(ConversationsServiceTests.folderOf(chat), "src", "b.txt"), "b");
 
-    const count = await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationFolderCount, new ConversationIdParams(chat.id).toJson());
-    const none = await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationFolderCount, new ConversationIdParams((await host.createConversationAsync()).id).toJson());
-    const missing = await host.dispatcher.dispatch(new Request("r1", MethodName.ConversationFolderCount, new ConversationIdParams("missing").toJson()));
+    const count = await ConversationsServiceTests.succeedAsync(host, MethodName.ChatFolderCount, new ConversationIdParams(chat.id).toJson());
+    const none = await ConversationsServiceTests.succeedAsync(host, MethodName.ChatFolderCount, new ConversationIdParams((await host.createConversationAsync()).id).toJson());
+    const missing = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatFolderCount, new ConversationIdParams("missing").toJson()));
 
     Assert.areEqual("2 0", `${String(count)} ${String(none)}`);
     Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
@@ -1648,8 +1648,8 @@ export class ConversationsServiceTests {
     const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
     await host.createConversationAsync();
 
-    const listed = await ConversationsServiceTests.listAsync(host, MethodName.ConversationList);
-    const empty = await ConversationsServiceTests.listAsync(host, MethodName.ConversationListEmpty);
+    const listed = await ConversationsServiceTests.listAsync(host, MethodName.ChatList);
+    const empty = await ConversationsServiceTests.listAsync(host, MethodName.ChatListEmpty);
 
     Assert.areEqual(chat.id, listed.map(t => t.id).join(","));
     Assert.areEqual(chat.id, empty.map(t => t.id).join(","));

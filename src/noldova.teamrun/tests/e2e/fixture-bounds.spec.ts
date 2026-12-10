@@ -50,7 +50,8 @@ test.describe("the end-to-end fixture's bounds", () => {
       throw new Error("ps -o pid=,pgid=,tpgid=,stat=,ucomm= -p 1 ran past its 5000 ms and was stopped.");
     });
 
-    expect([thrown.message, thrown.cause]).toEqual(["Expected: false\nReceived: true\nThe details couldn't be read: ps -o pid=,pgid=,tpgid=,stat=,ucomm= -p 1 ran past its 5000 ms and was stopped.", failure]);
+    expect([thrown.message, thrown.cause])
+      .toEqual(["Expected: false\nReceived: true\nThe details couldn't be read: ps -o pid=,pgid=,tpgid=,stat=,ucomm= -p 1 ran past its 5000 ms and was stopped.", failure]);
   });
 
   test("keeps a failure that isn't an Error as text, with what the program did", () => {
@@ -77,7 +78,8 @@ test.describe("the end-to-end fixture's bounds", () => {
       StartedTests.begin("ends.spec.ts › ends, line 3", started);
       StartedTests.end(started);
 
-      expect([...unfinished, LeftoversReporter.linesOf(apps, started)]).toEqual([["The run ended while a test was still running: hangs.spec.ts › waits for ever, line 12"], [], []]);
+      expect([...unfinished, LeftoversReporter.linesOf(apps, started)])
+        .toEqual([["The run ended while a test was still running: hangs.spec.ts › waits for ever, line 12"], [], []]);
     }
     finally {
       rmSync(folder, { recursive: true, force: true });
@@ -102,7 +104,9 @@ test.describe("the end-to-end fixture's bounds", () => {
       const ended = LaunchedApps.endLeftovers(records);
 
       expect(ended).toEqual([pid]);
-      await expect.poll(() => [ProcessControl.isRunning(pid), Object.isNull(child) || ProcessControl.isRunning(child), existsSync(records)]).toEqual([false, false, false]);
+      await expect
+        .poll(() => [ProcessControl.isRunning(pid), Object.isNull(child) || ProcessControl.isRunning(child), existsSync(records)])
+        .toEqual([false, false, false]);
     }
     finally {
       const child = TeamRunApp.readPid(file);

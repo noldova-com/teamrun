@@ -114,7 +114,8 @@ describe("OrganizationAddTeammateDialogComponent", () => {
 
     expect([shown, offered, chosen]).toEqual([["Teammate", "Choose a teammate", true, "Add", "Cancel"],
       ["Choose a teammate", "Alice", "Code Reviewer", "Offline", "New teammate…"], false]);
-    expect(asked).toEqual([new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "offline", parent: { kind: "Teammate", id: "bob" },
+    expect(asked)
+      .toEqual([new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "offline", parent: { kind: "Teammate", id: "bob" },
       order: Resources.organizationLastOrder })]);
   });
 

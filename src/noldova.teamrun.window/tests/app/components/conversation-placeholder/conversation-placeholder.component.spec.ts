@@ -21,6 +21,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -31,12 +32,7 @@ describe("ConversationPlaceholderComponent", () => {
   const smallestWindowHeight = "calc(30rem - var(--nol-window-row-height) - var(--nol-status-bar-height))";
 
   const rem = (): number => Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const host = (): HTMLElement => {
-    const found: unknown = fixture.nativeElement;
-    if (!(found instanceof HTMLElement))
-      throw new Error("The placeholder has no element.");
-    return found;
-  };
+  const host = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const one = <T extends Element>(type: abstract new () => T, selector: string, root: ParentNode = host()): T => {
     const found = root.querySelector(selector);
     if (!(found instanceof type))
@@ -150,7 +146,8 @@ describe("ConversationPlaceholderComponent", () => {
     expect([drawn.width / rem(), drawn.height / rem()].map(t => near(t, 11))).toEqual([true, true]);
     expect([(line.top - drawn.bottom) / rem(), (row.top - line.bottom) / rem(), (keys.top - row.bottom) / rem()].map((t, index) => near(t, at([2, 1.5, 1.5], index))))
       .toEqual([true, true, true]);
-    expect([centre(drawn), centre(line), rowCentre(boxes), rowCentre(hintBoxes)].map(t => Math.abs(t - centre(bounds)) <= 0.5)).toEqual([true, true, true, true]);
+    expect([centre(drawn), centre(line), rowCentre(boxes), rowCentre(hintBoxes)].map(t => Math.abs(t - centre(bounds)) <= 0.5))
+      .toEqual([true, true, true, true]);
     expect(Math.abs((drawn.top - bounds.top) - (bounds.bottom - keys.bottom))).toBeLessThanOrEqual(0.5);
     expect([rows(boxes).length, rows(hintBoxes).length, at(boxes, 1).left - at(boxes, 0).right > 0, shown().scrollHeight <= shown().clientHeight])
       .toEqual([1, 1, true, true]);
@@ -197,7 +194,8 @@ describe("ConversationPlaceholderComponent", () => {
     await ChatStoreService.of(context).reload();
 
     await Wait.until(() => expect(context.openedDocuments.map(t => t.name)).toEqual(["teamrun.providers"]));
-    expect([context.count(MethodName.FirstLaunchRead), context.shownNotices(Resources.loadFailedNotice), ChatStoreService.of(context).welcoming()]).toEqual([2, [], true]);
+    expect([context.count(MethodName.FirstLaunchRead), context.shownNotices(Resources.loadFailedNotice), ChatStoreService.of(context).welcoming()])
+      .toEqual([2, [], true]);
   });
 
   it("opens no Providers tab once the first launch was finished, or while a provider exists, and doesn't ask when there is one", async () => {
@@ -223,7 +221,8 @@ describe("ConversationPlaceholderComponent", () => {
     await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
     await settle();
     expect(labels()).toEqual([Resources.addAProviderLabel, Resources.newConversationLabel, Resources.openFolderLabel]);
-    expect([mark().getBoundingClientRect().top, hintRow().getBoundingClientRect().top].map((t, index) => Math.abs(t - at(before, index)) <= 0.5)).toEqual([true, true]);
+    expect([mark().getBoundingClientRect().top, hintRow().getBoundingClientRect().top].map((t, index) => Math.abs(t - at(before, index)) <= 0.5))
+      .toEqual([true, true]);
   });
 
   it.each([
@@ -240,7 +239,8 @@ describe("ConversationPlaceholderComponent", () => {
       const first = newChat.getBoundingClientRect();
       const second = at(buttons(), 1).getBoundingClientRect();
 
-      expect([labels(), icons()]).toEqual([[Resources.newConversationLabel, Resources.openFolderLabel], [Resources.newConversationIcon, Resources.openProjectIcon]]);
+      expect([labels(), icons()])
+        .toEqual([[Resources.newConversationLabel, Resources.openFolderLabel], [Resources.newConversationIcon, Resources.openProjectIcon]]);
       expect([first.top >= line.bottom, second.left >= first.right, Math.abs(second.top - first.top) <= 0.5, Math.abs(rowCentre([first, second]) - centre(line)) <= 0.5])
         .toEqual([true, true, true, true]);
       expect(first.width > 0 && first.height > 0 && getComputedStyle(newChat).visibility === "visible").toBe(true);
@@ -279,8 +279,8 @@ describe("ConversationPlaceholderComponent", () => {
 
     one(HTMLButtonElement, ".nol-teamrun-placeholder-new-chat").click();
 
-    await Wait.until(() => expect(context.count(MethodName.ConversationCreate)).toBe(1));
-    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ConversationCreate)))
+    await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));
+    expect(ConversationCreateParams.fromJson(context.parametersOf(MethodName.ChatCreate)))
       .toEqual(new ConversationCreateParams(SampleData.otherProject.id, null, null));
   });
 

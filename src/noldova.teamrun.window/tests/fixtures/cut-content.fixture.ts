@@ -23,7 +23,7 @@ import { SampleData } from "./sample-data.fixture";
 
 export class CutContent {
   public static sequencesOf(message: Message | null | undefined): string {
-    return `${String(message?.hasLaterDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
+    return `${String(message?.hasEarlierDetails)} ${JSON.stringify(message?.details.map(t => t.sequence))}`;
   }
 
   public static idsOf(items: readonly (Approval | WaitingMessage)[]): string {
@@ -36,7 +36,7 @@ export class CutContent {
   }
 
   public static finished(id: string, sequence: number, details: readonly MessageDetail[], cut: boolean): Message {
-    return new Message(id, "c1", sequence, MessageAuthor.Provider, null, MessageStatus.Completed, cut ? details.slice(0, 1) : details, SampleData.provenance,
+    return new Message(id, "c1", sequence, MessageAuthor.Provider, null, MessageStatus.Completed, cut ? details.slice(-1) : details, SampleData.provenance,
       SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], null, null, [], null, cut);
   }
 

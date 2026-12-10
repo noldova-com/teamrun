@@ -138,7 +138,8 @@ describe("ProviderDialogComponent", () => {
     expect([...element().querySelectorAll("nol-radio")].map(t => [t.textContent?.trim(), t.querySelector("input")?.checked]))
       .toEqual([["New folder", true], ["Existing folder", false]]);
     expect(shown(".nol-teamrun-profile-folder")).toBe(false);
-    expect(hint()).toBe("TeamRun makes a new folder for the provider in its data folder, named after the provider's name. Sign-in is managed by the provider's own application.");
+    expect(hint())
+      .toBe("TeamRun makes a new folder for the provider in its data folder, named after the provider's name. Sign-in is managed by the provider's own application.");
     expect(field<HTMLInputElement>(".nol-teamrun-provider-name").placeholder).toBe(Resources.providerNameHint);
 
     await pick("existing");
@@ -185,11 +186,13 @@ describe("ProviderDialogComponent", () => {
 
     expect([kind().options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.isDisabled]), kind().value()])
       .toEqual([[["codex", true], ["claude", false], [Resources.acpRowKind, false]], "claude"]);
-    expect([note.textContent?.trim(), note.id, kind().describedBy(), note.parentElement]).toEqual(["Codex keeps one sign-in on this computer, so TeamRun takes one Codex provider.", Resources.kindRefusalId, Resources.kindRefusalId, kindField]);
+    expect([note.textContent?.trim(), note.id, kind().describedBy(), note.parentElement])
+      .toEqual(["Codex keeps one sign-in on this computer, so TeamRun takes one Codex provider.", Resources.kindRefusalId, Resources.kindRefusalId, kindField]);
     expect(Math.round(note.getBoundingClientRect().left - select.getBoundingClientRect().left)).toBe(0);
     const label = field(".nol-teamrun-field:has(> nol-select.nol-teamrun-kind) > .nol-teamrun-field-label");
     const above = note.previousElementSibling ?? select;
-    expect(note.getBoundingClientRect().top - above.getBoundingClientRect().bottom).toBeCloseTo(select.getBoundingClientRect().top - label.getBoundingClientRect().bottom, 0);
+    expect(note.getBoundingClientRect().top - above.getBoundingClientRect().bottom)
+      .toBeCloseTo(select.getBoundingClientRect().top - label.getBoundingClientRect().bottom, 0);
 
     fixture.componentRef.setInput("startingKind", "codex");
     await settle();
@@ -252,7 +255,8 @@ describe("ProviderDialogComponent", () => {
 
     await type(".nol-teamrun-provider-name", "  Second: home ");
 
-    expect(hint()).toBe("TeamRun makes the folder D:\\data\\modules\\teamrun\\profiles\\codex\\Second- home for the provider. Sign-in is managed by the provider's own application.");
+    expect(hint())
+      .toBe("TeamRun makes the folder D:\\data\\modules\\teamrun\\profiles\\codex\\Second- home for the provider. Sign-in is managed by the provider's own application.");
     expect(save().disabled).toBe(false);
 
     await submit();
@@ -276,7 +280,8 @@ describe("ProviderDialogComponent", () => {
     expect(field(".nol-teamrun-name-message").id).toBe("nol-teamrun-name-message");
     expect(name.getAttribute("aria-describedby")).toBe("nol-teamrun-name-message nol-teamrun-profile-hint");
     expect(name.getAttribute("aria-invalid")).toBe("true");
-    expect(hint()).toBe("TeamRun makes a new folder for the provider in its data folder, named after the provider's name. Sign-in is managed by the provider's own application.");
+    expect(hint())
+      .toBe("TeamRun makes a new folder for the provider in its data folder, named after the provider's name. Sign-in is managed by the provider's own application.");
     expect(save().disabled).toBe(true);
     expect(context.count(MethodName.ProviderCreate)).toBe(0);
 
@@ -876,7 +881,8 @@ describe("ProviderDialogComponent", () => {
     subscribe.dispatchEvent(new MouseEvent("auxclick", { button: 2, bubbles: true }));
     await settle();
 
-    expect([context.links, context.linkGestures]).toEqual([Array(3).fill("https://example.com/pricing"), [LinkGesture.Plain, LinkGesture.Modified, LinkGesture.Middle]]);
+    expect([context.links, context.linkGestures])
+      .toEqual([Array(3).fill("https://example.com/pricing"), [LinkGesture.Plain, LinkGesture.Modified, LinkGesture.Middle]]);
   });
 
   it("shows no install line while it edits a provider", async () => {
