@@ -774,7 +774,7 @@ export class MethodToolTests {
       await MethodToolTests.toolOf(item.tool, services, handler).handleAsync(MethodToolTests.callOf("c4/t1", item.input, permissions));
 
     Assert.areEqual(JSON.stringify([
-      { chatId: "c4", folder: plans }, { chatId: "c5", folder: plans }, { chatId: "c2", folder: plans }, { chatId: "c4", folder: "/work/site/" }
+      { chatId: "c4", folder: plans }, { chatId: "c5", folder: plans }, { chatId: "c2", folder: plans }, { chatId: "c4", folder: "/work/site" }
     ]), JSON.stringify(handler.payloads));
     Assert.areEqual(JSON.stringify([
       ["teamrun.attachChatFolder", "c4", "Attach a main folder to the chat \"Notes\"", "Medium", ["AllowOnce", "Deny"],
@@ -784,7 +784,7 @@ export class MethodToolTests {
       ["teamrun.addChatFolder", "c2", "Add an extra folder to the chat \"Bugs\"", "Medium", ["AllowOnce", "Deny"],
         [["Chat", "Text", "Bugs"], ["Folder", "Code", plans]]],
       ["teamrun.removeChatFolder", "c4", "Remove an extra folder from the chat \"Notes\"", "Medium", ["AllowOnce", "Deny"],
-        [["Chat", "Text", "Notes"], ["Folder", "Code", "/work/site/"]]]
+        [["Chat", "Text", "Notes"], ["Folder", "Code", "/work/site"], ["As given", "Code", "/work/site/"]]]
     ]), JSON.stringify(permissions.requests.map(t => [t.action, t.subject, t.title, t.risk, t.options, t.details.map(u => [u.label, u.kind, u.value])])));
     Assert.areEqual(JSON.stringify([...Array<string>(4).fill(`attached ${plans}`), ...Array<string>(2).fill(`folder of null ${plans}`)]),
       JSON.stringify(services.checkedFolders));
@@ -899,6 +899,31 @@ export class MethodToolTests {
     ]), JSON.stringify(permissions.requests.map(t => t.details.map(u => [u.label, u.kind, u.value]))));
     Assert.areEqual(JSON.stringify([`folder of null ${plans}`, `folder of null ${plans}`, `attached ${linked}`, `attached ${linked}`]),
       JSON.stringify(services.checkedFolders));
+  }
+
+  @TestMethod
+  public async removesAnExtraFolderAddedByALinkOrADotDotPathByThatSamePathSendingTheFolderAsTheChatKeepsIt(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const plans = await MethodToolTests.folderIn(directory, "plans");
+    const root = await realpath(directory.path);
+    mkdirSync(join(root, "a"));
+    symlinkSync(plans, join(root, "link"), "junction");
+    const dotted = `${root}${sep}a${sep}..${sep}plans`;
+    const linked = join(root, "link");
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const services = new ChangeServices();
+    services.chats.push(ChangeServices.chatOf("c6", null, "Plans", null, [plans]));
+
+    for (const folder of [linked, dotted, plans])
+      await MethodToolTests.toolOf("teamrun_remove_chat_folder", services, handler).handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c6", folder }, permissions));
+
+    Assert.areEqual(JSON.stringify(Array<object>(3).fill({ chatId: "c6", folder: plans })), JSON.stringify(handler.payloads));
+    Assert.areEqual(JSON.stringify([
+      [["Chat", "Text", "Plans"], ["Folder", "Code", plans], ["As given", "Code", linked]],
+      [["Chat", "Text", "Plans"], ["Folder", "Code", plans], ["As given", "Code", dotted]],
+      [["Chat", "Text", "Plans"], ["Folder", "Code", plans]]
+    ]), JSON.stringify(permissions.requests.map(t => t.details.map(u => [u.label, u.kind, u.value]))));
   }
 
   @TestMethod
