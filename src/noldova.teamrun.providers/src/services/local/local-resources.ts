@@ -21,11 +21,20 @@ export class LocalResources {
   public static readonly keyFileMode: number = 0o600;
   public static readonly keyBytes: number = 32;
   public static readonly keyFileFlag: string = "--api-key-file";
+  public static readonly keyFolderPrefix: string = "key-";
+  public static readonly newFileFlag: string = "wx";
+  public static readonly anyPort: string = "0";
+  public static readonly pidField: string = "pid";
+  public static readonly abortEvent: string = "abort";
+  public static readonly keyFileField: string = "keyFile";
+  public static readonly serverLogLength: number = 4000;
+  public static readonly listeningPattern: RegExp = /listening on http:\/\/127\.0\.0\.1:([1-9]\d*)\r?\n/u;
+  public static readonly serverVariables: readonly string[] = ["PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG",
+    "LC_ALL", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES"];
   public static readonly authorizationHeader: string = "authorization";
   public static readonly sessionsFolderName: string = "local-sessions";
   public static readonly modelExtension: string = ".gguf";
   public static readonly loopback: string = "127.0.0.1";
-  public static readonly portField: string = "port";
   public static readonly windowsPlatform: string = "win32";
   public static readonly contextSize: number = 65536;
   public static readonly smallestWindow: number = 2048;
@@ -73,6 +82,7 @@ export class LocalResources {
   public static readonly dataField: string = "data";
   public static readonly idField: string = "id";
   public static readonly postMethod: string = "POST";
+  public static readonly noRedirects: NonNullable<RequestInit["redirect"]> = "error";
   public static readonly jsonHeaders: Readonly<Record<string, string>> = { "content-type": "application/json" };
   public static readonly studioModelsPath: string = "/api/v0/models";
   public static readonly studioTypeField: string = "type";
@@ -122,6 +132,15 @@ export class LocalResources {
   public static readonly toolRole: string = "tool";
   public static readonly toolCallsField: string = "tool_calls";
   public static readonly toolCallIdField: string = "tool_call_id";
+  public static readonly finishReasonField: string = "finish_reason";
+  public static readonly maxToolCalls: number = 64;
+  public static readonly maxServerModels: number = 200;
+  public static readonly probeBatch: number = 4;
+  public static readonly maxReadBytes: number = 4_000_000;
+  public static readonly maxLineLength: number = 16_000_000;
+  public static readonly lineTooLong: string = "The model server sent a line longer than 16 MB, so TeamRun stopped reading its answer.";
+  public static readonly answerCut: string = "The model server's answer ended before it finished.";
+  public static readonly turnIdField: string = "teamrun_turn_id";
   public static readonly typeField: string = "type";
   public static readonly functionType: string = "function";
   public static readonly functionField: string = "function";
@@ -167,6 +186,30 @@ export class LocalResources {
 
   public static formatToolResult(callId: string, output: string): string {
     return `Result of ${callId}:\n${output}`;
+  }
+
+  public static formatTurnNotFound(turnId: string): string {
+    return `The local session has no turn ${turnId} to fork from.`;
+  }
+
+  public static formatTooManyToolCalls(limit: number): string {
+    return `The model asked for more than ${String(limit)} tool calls in one answer.`;
+  }
+
+  public static formatMoreEntries(count: number): string {
+    return `… and ${String(count)} more`;
+  }
+
+  public static formatTooLargeToEdit(path: string): string {
+    return `${path} is larger than 4 MB, so edit_file won't load it; change it with run_command instead.`;
+  }
+
+  public static formatCommandLineQuery(pid: number): string {
+    return `(Get-CimInstance Win32_Process -Filter 'ProcessId=${String(pid)}').CommandLine`;
+  }
+
+  public static formatOwnerOnly(user: string): string {
+    return `${user}:(OI)(CI)F`;
   }
 
   public static formatSessionUnknown(file: string): string {

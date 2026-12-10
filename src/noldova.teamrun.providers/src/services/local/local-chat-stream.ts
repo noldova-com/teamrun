@@ -23,6 +23,7 @@ export class LocalChatStream {
   private readonly calls: LocalToolCallDraft[] = [];
   private content: string = String.empty;
   private reasoning: string = String.empty;
+  private finished: boolean = false;
   private promptTokens: number | null = null;
   private completionTokens: number | null = null;
 
@@ -42,7 +43,7 @@ export class LocalChatStream {
       ...LocalChatStream.thinkingOf(model, thinking)
     };
     const response = await fetch(`${endpoint.address}${LocalResources.chatPath}`,
-      { method: LocalResources.postMethod, headers: endpoint.headers, body: JSON.stringify(body), signal });
+      { method: LocalResources.postMethod, headers: endpoint.headers, redirect: LocalResources.noRedirects, body: JSON.stringify(body), signal });
     if (!response.ok || Object.isNull(response.body))
       throw new Error(LocalResources.formatAnswered(response.status, (await response.text()).slice(0, LocalResources.answeredLength)));
     const stream = new LocalChatStream(listener, response.status);
@@ -56,7 +57,11 @@ export class LocalChatStream {
         buffer = buffer.slice(end + 1);
         end = buffer.indexOf("\n");
       }
+      if (buffer.length > LocalResources.maxLineLength)
+        throw new Error(LocalResources.lineTooLong);
     }
+    if (!stream.finished)
+      throw new Error(LocalResources.answerCut);
     return stream.answer();
   }
 
@@ -64,8 +69,10 @@ export class LocalChatStream {
     if (!line.startsWith(LocalResources.dataPrefix))
       return;
     const data = line.slice(LocalResources.dataPrefix.length).trim();
-    if (data === LocalResources.doneData)
+    if (data === LocalResources.doneData) {
+      this.finished = true;
       return;
+    }
     const event = JsonReader.parse(data);
     if (event.hasField(LocalResources.errorField)) {
       const error = JSON.stringify(event.readValue(LocalResources.errorField));
@@ -78,6 +85,8 @@ export class LocalChatStream {
     }
     const choices = event.hasField(LocalResources.choicesField) ? event.readObjectArray(LocalResources.choicesField) : [];
     const [choice] = choices;
+    if (!Object.isUndefined(choice) && LocalChatStream.textOf(choice, LocalResources.finishReasonField).length > 0)
+      this.finished = true;
     if (Object.isUndefined(choice) || !choice.hasField(LocalResources.deltaField))
       return;
     const delta = choice.readObject(LocalResources.deltaField);
@@ -99,6 +108,8 @@ export class LocalChatStream {
 
   private readCall(call: JsonReader): void {
     const index = call.hasField(LocalResources.indexField) ? call.readInteger(LocalResources.indexField) : this.calls.length;
+    if (index >= LocalResources.maxToolCalls)
+      throw new Error(LocalResources.formatTooManyToolCalls(LocalResources.maxToolCalls));
     while (this.calls.length <= index)
       this.calls.push(new LocalToolCallDraft());
     const draft = this.calls[index];

@@ -10,6 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
+import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exception.js";
 import { LocalChatMessage } from "../../models/local-chat-message.js";
 import { LocalResources } from "./local-resources.js";
 
@@ -22,7 +23,16 @@ export class LocalSession {
   }
 
   public static save(file: string, history: readonly LocalChatMessage[]): void {
-    writeFileSync(file, JSON.stringify(history.map(t => t.toJson())));
+    writeFileSync(file, JSON.stringify(history.map(t => t.toStoredJson())));
+  }
+
+  public static fork(from: string, to: string, lastTurnId: string): void {
+    const history = LocalSession.load(from);
+    const start = history.findIndex(t => t.turnId === lastTurnId);
+    if (start < 0)
+      throw new ForkUnavailableException(LocalResources.formatTurnNotFound(lastTurnId));
+    const next = history.findIndex((t, index) => index > start && !Object.isNull(t.turnId));
+    LocalSession.save(to, next < 0 ? history : history.slice(0, next));
   }
 
   public static compact(file: string, summary: string, keptTokens: number): void {

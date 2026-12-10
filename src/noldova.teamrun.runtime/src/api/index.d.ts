@@ -1188,6 +1188,8 @@ export declare class Resources {
   public static readonly roleLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly providerLabel: string;
+  /** The label of a change card's model server: the address a teammate's chats go to when its provider names one. */
+  public static readonly serverLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly modelLabel: string;
   /** A permission request detail's label, which the person sees. */

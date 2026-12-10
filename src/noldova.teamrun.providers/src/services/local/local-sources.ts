@@ -22,12 +22,14 @@ export class LocalSources {
   public readonly folder: string;
   public readonly platform: string;
   public readonly environment: NodeJS.ProcessEnv;
+  public readonly startTimeout: number;
   private readonly command: ProcessCommand | null;
 
-  public constructor(environment: NodeJS.ProcessEnv, platform: string, command: ProcessCommand | null) {
+  public constructor(environment: NodeJS.ProcessEnv, platform: string, command: ProcessCommand | null, startTimeout: number) {
     this.environment = environment;
     this.platform = platform;
     this.command = command;
+    this.startTimeout = startTimeout;
     const named = environment[LocalResources.folderVariable];
     this.folder = Object.isUndefined(named) || named.trim().length === 0 ? join(homedir(), ...LocalResources.folderSegments) : named;
   }
@@ -85,13 +87,19 @@ export class LocalSources {
   }
 
   public static async listServerAsync(address: string, signal: AbortSignal): Promise<readonly LocalModel[]> {
-    const ids = await LocalSources.listIdsAsync(address, signal);
-    return await Promise.all(ids.map(t => LocalSources.serverModelAsync(address, t, signal)));
+    const ids = (await LocalSources.listIdsAsync(address, signal)).slice(0, LocalResources.maxServerModels);
+    const models: LocalModel[] = [];
+    for (let start = 0; start < ids.length; start += LocalResources.probeBatch) {
+      const batch = ids.slice(start, start + LocalResources.probeBatch);
+      models.push(...await Promise.all(batch.map(t => LocalSources.serverModelAsync(address, t, signal))));
+    }
+    return models;
   }
 
   public static async listIdsAsync(address: string, signal: AbortSignal): Promise<readonly string[]> {
     const timed = AbortSignal.any([signal, AbortSignal.timeout(LocalResources.probeTimeout)]);
-    const response = await fetch(`${address}${LocalResources.modelsPath}`, { signal: timed }).catch(LocalSources.unanswered);
+    const response = await fetch(`${address}${LocalResources.modelsPath}`, { signal: timed, redirect: LocalResources.noRedirects })
+      .catch(LocalSources.unanswered);
     if (Object.isNull(response) || !response.ok) {
       signal.throwIfAborted();
       throw new Error(LocalResources.formatServerDown(address));

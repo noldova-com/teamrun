@@ -21,6 +21,8 @@ import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { HandoverRange } from "./services/sustain/handover-range.js";
 
 export class Resources {
+  public static readonly serverAddressInvalid: string =
+    "That isn't a server address; give one such as http://127.0.0.1:11434, with no user name, password, query or fragment.";
   public static readonly guidByteCount: number = 16;
   public static readonly guidEmptyText: string = "00000000-0000-0000-0000-000000000000";
   public static readonly guidGroupLengths: readonly number[] = [8, 4, 4, 4, 12];
@@ -1624,10 +1626,6 @@ export class Resources {
 
   public static formatServerAddressUnavailable(kind: string): string {
     return `A provider of "${kind}" takes no server address.`;
-  }
-
-  public static formatServerAddressInvalid(address: string): string {
-    return `"${address}" isn't a server address; give one such as http://127.0.0.1:11434.`;
   }
 
   public static formatMessageNotInConversation(messageId: string, conversationId: string): string {

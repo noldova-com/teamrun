@@ -21,12 +21,15 @@ export class LocalChatServer implements AsyncDisposable {
   public readonly bodies: Record<string, unknown>[] = [];
   public readonly facts: Map<string, string> = new Map();
   public models: readonly string[] = [LocalChatServer.MODEL];
+  public movedTo: string | null = null;
 
   private constructor() {
     this.server = createServer((request, response) => {
       void this.answerAsync(request).then(([status, type, body]) => {
         response.statusCode = status;
         response.setHeader("content-type", type);
+        if (status === 307)
+          response.setHeader("location", `${String(this.movedTo)}${String(request.url)}`);
         response.end(body);
       });
     });
@@ -73,6 +76,8 @@ export class LocalChatServer implements AsyncDisposable {
   }
 
   private async answerAsync(request: IncomingMessage): Promise<[number, string, string]> {
+    if (!Object.isNull(this.movedTo))
+      return [307, "text/plain", "moved"];
     if (request.url === "/v1/models")
       return [200, "application/json", JSON.stringify({ data: this.models.map(t => ({ id: t })) })];
     const fact = this.facts.get(`${String(request.method)} ${String(request.url)}`);
@@ -87,6 +92,8 @@ export class LocalChatServer implements AsyncDisposable {
     const answer = this.answers.shift() ?? { text: "Done." };
     if (!Object.isUndefined(answer.error))
       return [500, "application/json", JSON.stringify({ error: { message: answer.error } })];
+    if (!Object.isUndefined(answer.raw))
+      return [200, "text/event-stream", answer.raw];
     if (!Object.isUndefined(answer.events))
       return [200, "text/event-stream", LocalChatServer.stream(answer.events)];
     const events: unknown[] = [];

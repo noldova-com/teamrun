@@ -7,14 +7,15 @@
  */
 
 import { spawn } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
-import { LocalAdapter, ProcessCommand } from "@noldova/teamrun.providers";
+import { ForkUnavailableException, LocalAdapter, ProcessCommand } from "@noldova/teamrun.providers";
 
 import { AbortingUsageTurnListener } from "../../fixtures/aborting-usage-turn-listener.fixture.js";
 import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
@@ -178,7 +179,7 @@ export class LocalAdapterTests {
 
   @TestMethod
   public async answersAnIsolatedTurnInOneCompletionWithoutToolsOrASavedSessionAsync(): Promise<void> {
-    await using turn = await LocalTurn.startAsync({ text: "A summary." });
+    await using turn = await LocalTurn.startAsync({ text: "A summary.", calls: [{ name: "list_files", arguments: {} }] });
     const host = new LocalToolHost();
 
     const result = await turn.runAsync({ isolated: true, tools: new TurnTools(host, []) });
@@ -373,17 +374,22 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async carriesTheConversationIntoAForkOfItsSessionAsync(): Promise<void> {
-    await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Forked answer." });
+  public async carriesTheConversationUpToTheKeptTurnIntoAForkOfItsSessionAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." }, { text: "Forked answer." });
 
     const first = await turn.runAsync({ prompt: "First question." });
-    const fork = await turn.adapter.forkSession(new ForkRequest(null, turn.directory.path, first.nativeSessionId ?? "", "last",
+    await turn.runAsync({ prompt: "Second question.", resume: first.nativeSessionId });
+    const fork = await turn.adapter.forkSession(new ForkRequest(null, turn.directory.path, first.nativeSessionId ?? "", first.nativeTurnId ?? "",
       new RequestedSettings("local", null, null)));
     await turn.runAsync({ prompt: "Forked question.", resume: fork.nativeSessionId });
+    const unknown = await Assert.throwsAsync(() => turn.adapter.forkSession(new ForkRequest(null, turn.directory.path, first.nativeSessionId ?? "",
+      "no-such-turn", new RequestedSettings("local", null, null))), ForkUnavailableException);
 
     Assert.areNotEqual(first.nativeSessionId, fork.nativeSessionId);
     Assert.areEqual("user First question.,assistant First answer.,user Forked question.",
-      turn.server.messages(1).map(t => `${String(t["role"])} ${String(t["content"])}`).join(","));
+      turn.server.messages(2).map(t => `${String(t["role"])} ${String(t["content"])}`).join(","));
+    Assert.isFalse(JSON.stringify(turn.server.bodies).includes("teamrun_turn_id"));
+    Assert.areEqual("The local session has no turn no-such-turn to fork from.", unknown.message);
   }
 
   @TestMethod
@@ -503,7 +509,7 @@ export class LocalAdapterTests {
     mkdirSync(dirname(turn.serverFile), { recursive: true });
     writeFileSync(turn.serverFile, "not a program");
     mkdirSync(dirname(turn.pidFile), { recursive: true });
-    writeFileSync(turn.pidFile, "100000000000000000000");
+    writeFileSync(turn.pidFile, JSON.stringify({ pid: process.pid, keyFile: turn.models.resolve("elsewhere.key") }));
 
     await turn.runAsync({ mode: "allow-all" });
     const managed = await turn.runAsync({ managed: true });
@@ -511,39 +517,60 @@ export class LocalAdapterTests {
     Assert.isTrue(JSON.stringify(turn.server.bodies[0]?.["tools"]).includes(windows ? "Runs a PowerShell command" : "Runs a shell command"));
     Assert.areEqual(`spawn ${windows ? "powershell.exe" : "/bin/sh"} ENOENT`, turn.server.messages(1).at(-1)?.["content"]);
     Assert.areEqual(TurnOutcome.Failed, managed.outcome);
-    Assert.isTrue(String(managed.error).startsWith("llama-server couldn't start: "), String(managed.error));
+    Assert.isFalse(Object.isNull(managed.error));
+    Assert.isFalse(existsSync(turn.pidFile));
+  }
+
+  @TestMethod
+  public async endsAndFailsTheTurnOfALlamaServerThatIsNotReadyInTimeAsync(): Promise<void> {
+    await using turn = await LocalTurn.startWithFakeServerAsync(null, true);
+    LocalAdapterTests.download(turn);
+
+    const result = await turn.runAsync({ managed: true });
+
+    Assert.areEqual(`${TurnOutcome.Failed} llama-server wasn't ready after 0.6 s.`, `${result.outcome} ${String(result.error)}`);
     Assert.isFalse(existsSync(turn.pidFile));
   }
 
   @TestMethod
   public async endsALeftoverServerWaitsForOneStartingAndFailsTheTurnsOfAServerThatEndsBeforeItIsReadyAsync(): Promise<void> {
-    await using turn = await LocalTurn.startWithFakeServerAsync({ [FakeLlamaServer.EXIT_VARIABLE]: "9" });
+    await using turn = await LocalTurn.startWithFakeServerAsync(9);
     LocalAdapterTests.download(turn);
     writeFileSync(turn.models.resolve("models", "mmproj-Tiny-F16.gguf"), "projector");
     const stopped = new AbortController();
     stopped.abort();
 
     const interrupted = await turn.runAsync({ managed: true, signal: stopped.signal });
+    mkdirSync(dirname(turn.pidFile), { recursive: true });
     writeFileSync(turn.pidFile, "not a process");
     const unread = await turn.runAsync({ managed: true });
-    const leftover = spawn(process.execPath, ["-e", "setInterval(() => undefined, 60000)"], { stdio: "ignore", windowsHide: true });
+    writeFileSync(turn.pidFile, JSON.stringify({ pid: 0, keyFile: turn.models.resolve("none.key") }));
+    const unstarted = await turn.runAsync({ managed: true });
+    const stranger = spawn(process.execPath, ["-e", "setInterval(() => undefined, 60000)"], { stdio: "ignore", windowsHide: true });
+    writeFileSync(turn.pidFile, JSON.stringify({ pid: stranger.pid, keyFile: turn.models.resolve("stranger.key") }));
+    const spared = await turn.runAsync({ managed: true });
+    const strangerRuns = stranger.exitCode === null && stranger.signalCode === null;
+    stranger.kill();
+    const leftoverKey = turn.models.resolve("llama-server", "key-left", "llama-server.key");
+    const leftover = spawn(process.execPath, ["-e", "setInterval(() => undefined, 60000)", leftoverKey], { stdio: "ignore", windowsHide: true });
     const ended = new Promise<void>(resolve => {
       leftover.once("exit", () => resolve());
     });
-    writeFileSync(turn.pidFile, String(leftover.pid));
+    writeFileSync(turn.pidFile, JSON.stringify({ pid: leftover.pid, keyFile: leftoverKey }));
     const together = await Promise.all([turn.runAsync({ managed: true }), turn.runAsync({ managed: true })]);
     await ended;
 
     Assert.areEqual(TurnOutcome.Interrupted, interrupted.outcome);
-    for (const result of [unread, ...together])
+    for (const result of [unread, unstarted, spared, ...together])
       Assert.areEqual("llama-server ended with 9 before it was ready: first line | last words", String(result.error));
+    Assert.isTrue(strangerRuns);
     Assert.isFalse(existsSync(turn.pidFile));
-    Assert.isFalse(existsSync(turn.keyFile));
+    Assert.areEqual(0, readdirSync(turn.serverFolder).filter(name => name.startsWith("key-")).length);
   }
 
   @TestMethod
   public async startsItsOwnLlamaServerWithAKeyOnlyItHoldsKeepsItForTheSameModelAndSeesImagesThroughItAsync(): Promise<void> {
-    await using turn = await LocalTurn.startWithFakeServerAsync({});
+    await using turn = await LocalTurn.startWithFakeServerAsync();
     LocalAdapterTests.download(turn);
     writeFileSync(turn.models.resolve("models", "mmproj-Tiny-F16.gguf"), "projector");
     turn.seeImages();
@@ -552,19 +579,25 @@ export class LocalAdapterTests {
     const pid = readFileSync(turn.pidFile, "utf8");
     const again = await turn.runAsync({ managed: true });
     const kept = readFileSync(turn.pidFile, "utf8");
+    turn.server.tell("GET", "/props", {});
     const resized = await turn.runAsync({ managed: true, contextWindow: 4096 });
 
-    const record = JsonReader.parse(readFileSync(turn.models.resolve("record.json"), "utf8"));
+    const record = JsonReader.parse(readFileSync(turn.record, "utf8"));
     const args = record.readStringArray("args");
+    const keyFile = String(args[args.indexOf("--api-key-file") + 1]);
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
       JSON.stringify([first.outcome, again.outcome, resized.outcome]));
     Assert.areEqual(pid, kept);
     Assert.areNotEqual(pid, readFileSync(turn.pidFile, "utf8"));
     Assert.areEqual("4096", args[args.indexOf("--ctx-size") + 1]);
-    Assert.areEqual(turn.keyFile, args[args.indexOf("--api-key-file") + 1]);
+    Assert.areEqual("0", args[args.indexOf("--port") + 1]);
+    Assert.areEqual(turn.models.resolve("llama-server"), dirname(dirname(keyFile)));
+    Assert.isTrue(basename(dirname(keyFile)).startsWith("key-"));
     Assert.isTrue(args.includes("--no-slots"));
     Assert.areEqual(64, record.readInteger("keyLength"));
-    Assert.isFalse(existsSync(turn.keyFile));
+    Assert.isFalse(existsSync(dirname(keyFile)));
+    Assert.isFalse(record.readStringArray("variables").includes("TEAMRUN_UNSHARED_PROBE"));
+    Assert.isTrue(record.readStringArray("variables").some(name => name.toUpperCase() === "PATH"));
     Assert.isTrue(JSON.stringify(turn.server.messages(0)).includes("data:image/png;base64,iVBORw=="));
     Assert.areEqual(3, turn.server.bodies.length);
   }
@@ -602,13 +635,17 @@ export class LocalAdapterTests {
       : "echo \"$TEAMRUN_BASE $TEAMRUN_TURN $TEAMRUN_OUTSIDE\"";
     await using turn = await LocalTurn.startWithEnvironmentAsync({ ...process.env, TEAMRUN_BASE: "base" },
       { calls: [{ name: "run_command", arguments: { command } }] });
+    const prior = process.env["TEAMRUN_OUTSIDE"];
     process.env["TEAMRUN_OUTSIDE"] = "leaked";
 
     try {
       await turn.runAsync({ mode: "allow-all", environment: { TEAMRUN_TURN: "turn" } });
     }
     finally {
-      delete process.env["TEAMRUN_OUTSIDE"];
+      if (prior === undefined)
+        delete process.env["TEAMRUN_OUTSIDE"];
+      else
+        process.env["TEAMRUN_OUTSIDE"] = prior;
     }
 
     Assert.areEqual("base turn\n[exit code 0]", String(turn.server.messages(1).at(-1)?.["content"]).replace(/ +\n/u, "\n"));
@@ -857,7 +894,7 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startAsync({ text: "First answer." });
     const first = await turn.runAsync({ prompt: "First question." });
 
-    const fork = await turn.adapter.forkSession(new ForkRequest(turn.provider, turn.directory.path, String(first.nativeSessionId), "last",
+    const fork = await turn.adapter.forkSession(new ForkRequest(turn.provider, turn.directory.path, String(first.nativeSessionId), String(first.nativeTurnId),
       new RequestedSettings("local", null, null)));
 
     Assert.areEqual("p1", fork.providerId);
@@ -874,6 +911,117 @@ export class LocalAdapterTests {
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Interrupted]), JSON.stringify([before.outcome, after.outcome]));
     Assert.areEqual(1, turn.server.bodies.length);
+  }
+
+  @TestMethod
+  public async failsATurnWhoseAnswerIsCutOffRunsOnInOneLineOrAsksForTooManyToolCallsAsync(): Promise<void> {
+    const half = `data: ${JSON.stringify({ choices: [{ delta: { content: "Half" } }] })}\n\n`;
+    const stopped = `data: ${JSON.stringify({ choices: [{ delta: { content: "Whole." }, finish_reason: "stop" }] })}\n\n`;
+    const many = { choices: [{ delta: { tool_calls: [{ index: 64, function: { name: "list_files", arguments: "{}" } }] } }] };
+    await using turn = await LocalTurn.startAsync({ raw: half }, { raw: "x".repeat(16_000_001) }, { events: [many] }, { raw: stopped });
+
+    const results = [await turn.runAsync({}), await turn.runAsync({}), await turn.runAsync({}), await turn.runAsync({})];
+
+    Assert.areEqual(JSON.stringify([
+      `${TurnOutcome.Failed} The model server's answer ended before it finished.`,
+      `${TurnOutcome.Failed} The model server sent a line longer than 16 MB, so TeamRun stopped reading its answer.`,
+      `${TurnOutcome.Failed} The model asked for more than 64 tool calls in one answer.`,
+      `${TurnOutcome.Completed} null`]), JSON.stringify(results.map(t => `${t.outcome} ${String(t.error)}`)));
+  }
+
+  @TestMethod
+  public async followsNoRedirectFromAModelServerAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    await using other = await LocalChatServer.start();
+    turn.server.movedTo = other.address;
+
+    const result = await turn.runAsync({});
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(0, other.bodies.length);
+  }
+
+  @TestMethod
+  public async listsReadsAndEditsWithinBoundsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    mkdirSync(turn.directory.resolve("many"));
+    for (let index = 0; index < 1001; index += 1)
+      writeFileSync(turn.directory.resolve("many", `${String(index)}.txt`), "");
+    writeFileSync(turn.directory.resolve("long.txt"), Array.from({ length: 2500 }, (_, index) => `${String(index + 1)} ${"-".repeat(100)}`).join("\n"));
+    writeFileSync(turn.directory.resolve("huge.txt"), "x".repeat(5_000_000));
+    turn.server.answer({
+      calls: [{ name: "list_files", arguments: { path: "many" } }, { name: "read_file", arguments: { path: "long.txt", limit: 5000 } },
+        { name: "read_file", arguments: { path: "huge.txt" } }, { name: "edit_file", arguments: { path: "huge.txt", old_text: "x", new_text: "y" } }]
+    });
+
+    await turn.runAsync({ mode: "allow-all" });
+
+    const [listed = "", read = "", huge = "", edited = ""] = turn.server.messages(1).slice(2).map(t => String(t["content"]));
+    Assert.areEqual(1001, listed.split("\n").length);
+    Assert.areEqual("… and 1 more", listed.split("\n").at(-1));
+    Assert.areEqual(2000, read.split("\n").length);
+    Assert.areEqual(`2000\t2000 ${"-".repeat(100)}`, read.split("\n").at(-1));
+    Assert.isTrue(huge.length < 4_100_000, String(huge.length));
+    Assert.areEqual(`${turn.directory.resolve("huge.txt")} is larger than 4 MB, so edit_file won't load it; change it with run_command instead.`, edited);
+  }
+
+  @TestMethod
+  public async asksBeforeReadingThroughALinkOutOfTheChatsFolderAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    using outside = new TemporaryDirectory();
+    writeFileSync(outside.resolve("secret.txt"), "far");
+    symlinkSync(outside.path, turn.directory.resolve("link"), "junction");
+    turn.server.answer({
+      calls: [{ name: "read_file", arguments: { path: join("link", "secret.txt") } }, { name: "read_file", arguments: { path: "missing.txt" } }]
+    });
+    turn.listener.decisions.push("deny");
+
+    await turn.runAsync({});
+
+    const contents = turn.server.messages(1).filter(m => m["role"] === "tool").map(m => String(m["content"]));
+    Assert.areEqual(JSON.stringify([[ApprovalKind.Tool, "read_file"]]), JSON.stringify(turn.listener.asks.map(t => [t.kind, t.nativeKind])));
+    Assert.areEqual("The person denied this.", contents[0]);
+    Assert.isTrue(String(contents[1]).startsWith("ENOENT"), String(contents[1]));
+  }
+
+  @TestMethod
+  public async sharesItsLlamaServerWaitsForItToDrainAndStopsAnyWaitTheTurnCancelsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startWithFakeServerAsync();
+    LocalAdapterTests.download(turn);
+    writeFileSync(turn.models.resolve("models", "mmproj-Tiny-F16.gguf"), "projector");
+    const pause = process.platform === "win32" ? "Start-Sleep -Seconds 3" : "sleep 3";
+    turn.server.answer({ calls: [{ name: "run_command", arguments: { command: pause } }] });
+
+    const abandoned = await turn.runAsync({ managed: true, signal: AbortSignal.timeout(100) });
+    const holding = turn.runAsync({ managed: true, mode: "allow-all" });
+    const impatient = await turn.runAsync({ managed: true, signal: AbortSignal.timeout(100) });
+    await LocalAdapterTests.untilAsync(() => turn.server.bodies.length === 1);
+    const sharing = await turn.runAsync({ managed: true });
+    const resized = turn.runAsync({ managed: true, contextWindow: 4096 });
+    const withdrawn = await turn.runAsync({ managed: true, contextWindow: 4096, signal: AbortSignal.timeout(100) });
+    const finished = await Promise.all([holding, resized]);
+
+    const args = JsonReader.parse(readFileSync(turn.record, "utf8")).readStringArray("args");
+    Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, TurnOutcome.Interrupted, TurnOutcome.Completed, TurnOutcome.Interrupted]),
+      JSON.stringify([abandoned.outcome, impatient.outcome, sharing.outcome, withdrawn.outcome]));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify(finished.map(t => t.outcome)));
+    Assert.areEqual("4096", args[args.indexOf("--ctx-size") + 1]);
+    Assert.areEqual(4, turn.server.bodies.length);
+  }
+
+  @TestMethod
+  public async listsAtMostTwoHundredOfAServersModelsAsync(): Promise<void> {
+    await using turn = await LocalTurn.startAsync();
+    turn.server.models = Array.from({ length: 201 }, (_, index) => `model-${String(index)}`);
+
+    const listed = await turn.adapter.listModels(turn.provider);
+
+    Assert.areEqual(200, listed.models.length);
+  }
+
+  private static async untilAsync(check: () => boolean): Promise<void> {
+    while (!check())
+      await delay(20);
   }
 
   private static async describeAsync(turn: LocalTurn): Promise<unknown> {
@@ -1032,15 +1180,15 @@ class LocalTurn implements AsyncDisposable {
   public readonly adapter: LocalAdapter;
 
   private constructor(server: LocalChatServer, platform: string, serverFolder: string | null, environment: NodeJS.ProcessEnv = {},
-    command: ProcessCommand | null = null) {
+    fake: boolean = false, exit: number | null = null, sick: boolean = false) {
     this.server = server;
     this.platform = platform;
     mkdirSync(this.models.path, { recursive: true });
     this.serverFolder = this.models.resolve(Object.isNull(serverFolder) ? "llama-server" : serverFolder);
     const folders = Object.isNull(serverFolder) ? { NOLDOVA_MODELS_DIR: this.models.path }
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
-    const record = Object.isNull(command) ? {} : { [FakeLlamaServer.RECORD_VARIABLE]: this.models.resolve("record.json") };
-    this.adapter = new LocalAdapter({ ...folders, ...environment, ...record }, platform, command);
+    const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, sick)) : null;
+    this.adapter = new LocalAdapter({ ...folders, ...environment }, platform, command, sick ? 600 : undefined);
   }
 
   public get provider(): Provider {
@@ -1059,18 +1207,17 @@ class LocalTurn implements AsyncDisposable {
     return this.models.resolve("llama-server", "llama-server.pid");
   }
 
-  public get keyFile(): string {
-    return this.models.resolve("llama-server", "llama-server.key");
+  public get record(): string {
+    return this.models.resolve("record.json");
   }
 
   public static async startAsync(...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers), process.platform, null);
   }
 
-  public static async startWithFakeServerAsync(environment: NodeJS.ProcessEnv): Promise<LocalTurn> {
-    const server = await LocalChatServer.start();
-    return new LocalTurn(server, process.platform, null, { ...process.env, ...environment, [FakeLlamaServer.TARGET_VARIABLE]: server.address },
-      new ProcessCommand(process.execPath, [FakeLlamaServer.file]));
+  public static async startWithFakeServerAsync(exit: number | null = null, sick: boolean = false): Promise<LocalTurn> {
+    return new LocalTurn(await LocalChatServer.start(), process.platform, null, { ...process.env, TEAMRUN_UNSHARED_PROBE: "kept back" }, true, exit,
+      sick);
   }
 
   public static async startWithEnvironmentAsync(environment: NodeJS.ProcessEnv, ...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
