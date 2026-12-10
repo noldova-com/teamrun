@@ -144,7 +144,7 @@ export class Resources {
   public static readonly teammatesMigrationId: string = "20260915120000_Teammates";
   public static readonly teammatesTable: string = "teammates";
   public static readonly chatTeammatesTable: string = "chatTeammates";
-  public static readonly legacyChatTeammatesTable: string = "conversationTeammates";
+  public static readonly legacyConversationTeammatesTable: string = "conversationTeammates";
   public static readonly selectTeammates: string = "SELECT json FROM teammates ORDER BY createdAt, rowid";
   public static readonly selectTeammateById: string = "SELECT json FROM teammates WHERE id = ?";
   public static readonly selectTeammateByName: string = "SELECT json FROM teammates WHERE name = ?";
@@ -418,7 +418,7 @@ export class Resources {
 
   public static readonly projectsTable: string = "projects";
   public static readonly chatsTable: string = "chats";
-  public static readonly legacyChatsTable: string = "conversations";
+  public static readonly legacyConversationsTable: string = "conversations";
   public static readonly messagesTable: string = "messages";
   public static readonly approvalsTable: string = "approvals";
   public static readonly selectAllPendingApprovals: string = `SELECT json FROM approvals WHERE status = '${ApprovalStatus.Pending}' AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid`;
@@ -483,10 +483,10 @@ export class Resources {
   public static readonly renamedProviderFields: readonly RenamedJsonField[] = [
     new RenamedJsonField(Resources.providersTable, ChangeEntity.Provider, "$.provider", "$.kind"),
     new RenamedJsonField(Resources.teammatesTable, ChangeEntity.Teammate, "$.providerAccountId", "$.providerId"),
-    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.responder.providerAccountId", "$.responder.providerId"),
-    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.responder.requested.provider", "$.responder.requested.kind"),
-    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.forkedSession.provider", "$.forkedSession.kind"),
-    new RenamedJsonField(Resources.legacyChatsTable, Resources.legacyChatEntity, "$.forkedSession.providerAccountId", "$.forkedSession.providerId"),
+    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.responder.providerAccountId", "$.responder.providerId"),
+    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.responder.requested.provider", "$.responder.requested.kind"),
+    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.forkedSession.provider", "$.forkedSession.kind"),
+    new RenamedJsonField(Resources.legacyConversationsTable, Resources.legacyChatEntity, "$.forkedSession.providerAccountId", "$.forkedSession.providerId"),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.provenance.providerAccountId", "$.provenance.providerId"),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.provenance.requested.provider", "$.provenance.requested.kind"),
     new RenamedJsonField(Resources.messagesTable, ChangeEntity.Message, "$.provenance.observed.provider", "$.provenance.observed.kind"),

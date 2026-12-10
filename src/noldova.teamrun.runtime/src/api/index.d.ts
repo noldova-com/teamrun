@@ -304,7 +304,7 @@ export interface IChatPages {
 export interface IChatLookup {
   /**
    * Finds a chat.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @returns The chat, or `null` when there is none.
    */
   findAsync(chatId: string): Promise<Chat | null>;
@@ -421,7 +421,7 @@ export interface IReplyRuns {
 export interface IShownChats {
   /**
    * Checks whether a window shows a chat.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @returns Whether a window shows it.
    */
   isShown(chatId: string): boolean;
@@ -1507,7 +1507,7 @@ export declare class Resources {
 
   /**
    * The log line for a deleted chat whose terminals could not be closed.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line.
    */
@@ -1515,7 +1515,7 @@ export declare class Resources {
 
   /**
    * The log line for a deleted chat whose pages could not be removed.
-   * @param conversationId The chat's id.
+   * @param chatId The chat's id.
    * @param kind The failure's kind: the error's name, and its code when it has one.
    * @returns The line.
    */
@@ -1567,7 +1567,7 @@ export declare class Resources {
   /**
    * Composes a panel tool's answer: the panel, or the chat it opened or closed.
    * @param panel The panel's name.
-   * @param conversationId The chat's id for a chat, else null.
+   * @param chatId The chat's id for a chat, else null.
    * @param open Whether the panel was opened.
    * @returns The answer.
    */
@@ -2157,7 +2157,7 @@ export declare class ChangeSubjects {
   /**
    * Initializes the reader.
    * @param projects The projects.
-   * @param conversations The chats.
+   * @param chats The chats.
    * @param teammates The teammates.
    * @param providers The providers.
    * @param organization The organizations, which tell whether the caller is placed in a new chat's or an organization change's organization,
@@ -2212,7 +2212,7 @@ export declare class ChangeSubjects {
 
   /**
    * Counts the files in a chat's own folder, without holding up Core's other requests.
-   * @param conversationId The chat.
+   * @param chatId The chat.
    * @returns How many files it holds.
    * @throws {ToolFailureException} `Refused` when the folder can't be read, so the change does nothing.
    */
@@ -2258,7 +2258,7 @@ export declare class MethodTool implements IToolHandler {
    * @param change The change.
    * @param handler The method's handler.
    * @param subjects What reads the change's subject.
-   * @param conversations The chats, which give the caller's project.
+   * @param chats The chats, which give the caller's project.
    * @param placer The handler of `MethodName.TeammatePlace`, which places the calling teammate at the top of the organization the change creates;
    * `null` by default, for a change that creates none.
    * @param opener The handler of `MethodName.OrganizationReportChatOpen`, which opens the Organization chat of the direct report a chat folder change
@@ -2402,7 +2402,7 @@ export declare class SessionResetTool implements IToolHandler {
    * @param moduleId The module's id.
    * @param handler The handler of `MethodName.ChatSessionReset`.
    * @param senders The source of the calling turn's token.
-   * @param conversations The chats, to name the chat in the ask.
+   * @param chats The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
    */
   public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService);
@@ -2428,7 +2428,7 @@ export declare class ChatSettingsTool implements IToolHandler {
    * @param moduleId The module's id.
    * @param handler The handler of `MethodName.ChatSetMemberSettings`.
    * @param senders The source of the calling turn's token.
-   * @param conversations The chats, to name the chat in the ask.
+   * @param chats The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
    */
   public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService);
@@ -2880,7 +2880,7 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * Opens a session, binding Terminal's tools to the chat's working folder, with no shared terminals and the chat as their owner, the Git modules'
    * tools to the same folder, and the Browser's tools to the chat's own page, in the chat's project's workspace, as the teammate.
    * @param scope The session's scope.
-   * @param conversationId The chat whose turn the session serves.
+   * @param chatId The chat whose turn the session serves.
    * @param workFolder The chat's working folder: its project's root or its own folder.
    * @param projectId The chat's project, or null outside projects.
    * @param agentName The teammate's name.
@@ -2963,7 +2963,7 @@ export declare class ChatPagesRemover implements IEventListener {
 export declare class TeamRunPagesHost implements IPagesHost {
   /**
    * Initializes the host.
-   * @param conversations The chats.
+   * @param chats The chats.
    */
   public constructor(chats: IChatLookup);
 
