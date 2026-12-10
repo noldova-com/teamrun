@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { type CopyOptions, existsSync, mkdirSync, type PathLike, readdirSync, readFileSync, type RmOptions, statSync, writeFileSync } from "node:fs";
+import fs, { type CopyOptions, existsSync, mkdirSync, type PathLike, readdirSync, readFileSync, rmSync, type RmOptions, statSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { mock } from "node:test";
@@ -26,7 +26,9 @@ import {
   ApprovalOutcome,
   ApprovalScope,
   ApprovalStatus,
+  AttachedFolderState,
   AttachmentInput,
+  ChatFolderAttachParams,
   Conversation,
   ConversationCreateParams,
   ConversationIdParams,
@@ -42,6 +44,7 @@ import {
   DraftDiscardParams,
   DraftSaveParams,
   ErrorCode,
+  EventName,
   ForkedSession,
   Message,
   MessageAuthor,
@@ -180,6 +183,240 @@ export class ConversationsServiceTests {
 
     Assert.areEqual(0, statSync(`${file}-wal`).size);
     Assert.areEqual(1, host.log.lines.length);
+  }
+
+  @TestMethod
+  public async refusesAFolderThatIsntAnAbsolutePathToAFolderAChatInAProjectAnUnknownChatAndAnyChangeWhileAReplyRunsInTheChatOrTheFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = ConversationsServiceTests.folder(join(host.directory.path, "site"), { "a.txt": "a" });
+    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const inProject = await host.createConversationAsync();
+    const refusal = async (method: MethodName, payload: unknown): Promise<string> =>
+      (await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)))).info?.name ?? "none";
+
+    const refused = [
+      await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, "site").toJson()),
+      await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, join(host.directory.path, "gone")).toJson()),
+      await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, join(site, "a.txt")).toJson()),
+      await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(inProject.id, site).toJson()),
+      await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams("missing", site).toJson()),
+      await refusal(MethodName.ChatFolderDetach, new ConversationIdParams("missing").toJson())
+    ];
+    await ConversationsServiceTests.attachAsync(host, chat.id, site);
+    host.adapter.holdUntilAbort = true;
+    const sent = await host.engine.sendAsync(await ConversationsServiceTests.paramsAsync(host, chat.id, "Wait"));
+    await host.adapter.requested(1);
+    try {
+      refused.push(await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(chat.id, join(host.directory.path, "chats")).toJson()),
+        await refusal(MethodName.ChatFolderDetach, new ConversationIdParams(chat.id).toJson()),
+        await refusal(MethodName.ChatFolderAttach, new ChatFolderAttachParams(other.id, site).toJson()));
+    }
+    finally {
+      await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]?.id ?? String.empty));
+      await host.engine.waitForIdle();
+    }
+
+    Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.Conflict, ErrorCode.NotFound, ErrorCode.NotFound,
+      ErrorCode.Conflict, ErrorCode.Conflict, ErrorCode.Conflict].join(","), refused.join(","));
+    Assert.areEqual(site, (await host.conversations.findAsync(chat.id))?.attachedFolder);
+    Assert.isNull((await host.conversations.findAsync(other.id))?.attachedFolder ?? null);
+    Assert.isNull((await host.conversations.findAsync(inProject.id))?.attachedFolder ?? null);
+  }
+
+  @TestMethod
+  public async refusesAFolderWhoseCheckDoesntAnswerInTime(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const share = ConversationsServiceTests.folder(join(host.directory.path, "share"), {});
+    host.folderStat.hold(share);
+    const before = host.folderStat.paths.length;
+
+    const attaching = Assert.throwsAsync(() => host.conversations.attachFolderAsync(new ChatFolderAttachParams(chat.id, share), t => host.projects.checkFolderAsync(t, null)),
+      ServiceException);
+    await host.until("the held folder check", () => host.folderStat.paths.length > before);
+    host.timer.advance(1_000);
+    const refused = await attaching;
+    host.folderStat.release(share, true);
+
+    Assert.areEqual(`${ErrorCode.InvalidParams} ${Resources.formatFolderNotAttached(share)}`, `${refused.info.name} ${refused.message}`);
+    Assert.isNull((await host.conversations.findAsync(chat.id))?.attachedFolder ?? null);
+  }
+
+  @TestMethod
+  public async refusesTheAttachWhenTheChatMovesIntoAProjectWhileItsFolderIsChecked(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = ConversationsServiceTests.folder(join(host.directory.path, "site"), {});
+    host.folderStat.hold(site);
+    const before = host.folderStat.paths.length;
+
+    const attaching = Assert.throwsAsync(() => host.conversations.attachFolderAsync(new ChatFolderAttachParams(chat.id, site), t => host.projects.checkFolderAsync(t, null)),
+      ServiceException);
+    await host.until("the held folder check", () => host.folderStat.paths.length > before);
+    await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, project.id).toJson());
+    host.folderStat.release(site, true);
+    const refused = await attaching;
+
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatChatInProject(chat.id)}`, `${refused.info.name} ${refused.message}`);
+    const found = await host.conversations.findAsync(chat.id);
+    Assert.areEqual(`${project.id} null`, `${found?.projectId} ${found?.attachedFolder}`);
+  }
+
+  @TestMethod
+  public async marksTheAttachedFolderMissingWhenATurnFindsItGoneAndClearsItWhenAListingOrAnAttachFindsItBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const other = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = ConversationsServiceTests.folder(join(host.directory.path, "site"), { "a.txt": "a" });
+    await ConversationsServiceTests.attachAsync(host, chat.id, site);
+    await ConversationsServiceTests.attachAsync(host, other.id, site);
+    const listedPresent = await ConversationsServiceTests.listAttachedAsync(host);
+    rmSync(site, { recursive: true });
+
+    await host.engine.sendAsync(await ConversationsServiceTests.paramsAsync(host, chat.id, "Work"));
+    await host.engine.waitForIdle();
+    const listedMissing = await ConversationsServiceTests.listAttachedAsync(host);
+    mkdirSync(site);
+    const listedBack = await ConversationsServiceTests.listAttachedAsync(host);
+    rmSync(site, { recursive: true });
+    await host.engine.sendAsync(await ConversationsServiceTests.paramsAsync(host, other.id, "Work"));
+    await host.engine.waitForIdle();
+    mkdirSync(site);
+    await ConversationsServiceTests.attachAsync(host, other.id, site);
+    await ConversationsServiceTests.succeedAsync(host, MethodName.ChatFolderDetach, new ConversationIdParams(chat.id).toJson());
+
+    Assert.areEqual(`${site} false|${site} true|${site} false`, [listedPresent, listedMissing, listedBack].join("|"));
+    Assert.areEqual(`${site} true,${site} false,${site} true,${site} false`, ConversationsServiceTests.attachedChanges(host).join(","));
+    Assert.areEqual(`${site} false`, await ConversationsServiceTests.listAttachedAsync(host));
+  }
+
+  @TestMethod
+  public async answersTheAttachedFolderListWithTheLastKnownStateOnceItsWaitPassesAndPublishesWhatTheCheckFindsLater(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = ConversationsServiceTests.folder(join(host.directory.path, "site"), {});
+    await ConversationsServiceTests.attachAsync(host, chat.id, site);
+    host.folderStat.hold(site);
+    const asked = host.folderStat.paths.length;
+
+    const listing = ConversationsServiceTests.listAttachedAsync(host);
+    await host.until("the held folder check", () => host.folderStat.paths.length > asked);
+    host.timer.advance(500);
+    const listed = await listing;
+    const changed = host.listener.next(EventName.AttachedFolderChanged);
+    rmSync(site, { recursive: true });
+    host.folderStat.release(site, false);
+    const change = AttachedFolderState.fromJson((await changed).payload);
+
+    Assert.areEqual(`${site} false`, listed);
+    Assert.areEqual(`${site} true`, `${change.folder} ${change.folderMissing}`);
+    Assert.areEqual(`${site} true`, await ConversationsServiceTests.listAttachedAsync(host));
+  }
+
+  @TestMethod
+  public async keepsTheMarkOfANewerCheckWhenAnOlderListingCheckEndsLaterAndFindsTheFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = ConversationsServiceTests.folder(join(host.directory.path, "site"), {});
+    await ConversationsServiceTests.attachAsync(host, chat.id, site);
+    host.folderStat.hold(site);
+    const asked = host.folderStat.paths.length;
+
+    const listing = ConversationsServiceTests.listAttachedAsync(host);
+    await host.until("the held folder check", () => host.folderStat.paths.length > asked);
+    host.timer.advance(500);
+    const listed = await listing;
+    rmSync(site, { recursive: true });
+    await host.engine.sendAsync(await ConversationsServiceTests.paramsAsync(host, chat.id, "Work"));
+    await host.engine.waitForIdle();
+    host.folderStat.release(site, true);
+    const listedAfter = await ConversationsServiceTests.listAttachedAsync(host);
+
+    Assert.areEqual(`${site} false|${site} true`, [listed, listedAfter].join("|"));
+    Assert.areEqual(`${site} true`, ConversationsServiceTests.attachedChanges(host).join(","));
+  }
+
+  @TestMethod
+  public async refusesADeleteOfTheChatWhileItMovesIntoAProject(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = ConversationsServiceTests.folder(join(host.directory.path, "site"), { "a.txt": "a" });
+    await ConversationsServiceTests.attachAsync(host, chat.id, site);
+    const folders = host.context.chatFolders;
+    const original = folders.copyToAsync.bind(folders);
+    const deletes: string[] = [];
+    const copy = mock.method(folders, "copyToAsync", async (conversationId: string, target: string, copies: string[]): Promise<void> => {
+      for (const expectedFiles of [null, 0])
+        deletes.push(await host.conversations.deleteAsync(new ConversationIdParams(conversationId), undefined, expectedFiles)
+          .then(() => "deleted", (error: unknown) => error instanceof ServiceException ? error.info.name : String(error)));
+      await original(conversationId, target, copies);
+    });
+    try {
+      await host.conversations.moveAsync(new ConversationMoveParams(chat.id, project.id));
+    }
+    finally {
+      copy.mock.restore();
+    }
+
+    Assert.areEqual(`${ErrorCode.Conflict},${ErrorCode.Conflict}`, deletes.join(","));
+    Assert.areEqual(project.id, (await host.conversations.findAsync(chat.id))?.projectId);
+    Assert.areEqual("a.txt", readdirSync(site).join(","));
+  }
+
+  @TestMethod
+  public async refusesTheAttachWhenAReplyStartsInTheChatWhileItsFolderIsChecked(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = ConversationsServiceTests.folder(join(host.directory.path, "site"), {});
+    host.folderStat.hold(site);
+    const before = host.folderStat.paths.length;
+    host.adapter.holdUntilAbort = true;
+
+    const attaching = Assert.throwsAsync(() => host.conversations.attachFolderAsync(new ChatFolderAttachParams(chat.id, site), t => host.projects.checkFolderAsync(t, null)),
+      ServiceException);
+    await host.until("the held folder check", () => host.folderStat.paths.length > before);
+    const sent = await host.engine.sendAsync(await ConversationsServiceTests.paramsAsync(host, chat.id, "Meanwhile"));
+    await host.adapter.requested(1);
+    host.folderStat.release(site, true);
+    const refused = await attaching;
+    await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]?.id ?? String.empty));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatReplyInProgress(chat.id)}`, `${refused.info.name} ${refused.message}`);
+    Assert.isNull((await host.conversations.findAsync(chat.id))?.attachedFolder ?? null);
+    Assert.areEqual(chat.folder, host.adapter.requests[0]?.workingDirectory);
+  }
+
+  @TestMethod
+  public async neverTouchesTheAttachedFolderWhenTheChatIsDeletedMovedOrItsOwnFolderSweptEvenWithItsOwnFolderGone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    mkdirSync(project.rootPath, { recursive: true });
+    const deleted = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const moved = await host.conversations.createAsync(new ConversationCreateParams(null, null));
+    const site = ConversationsServiceTests.folder(join(host.directory.path, "site"), { "a.txt": "a" });
+    const other = ConversationsServiceTests.folder(join(host.directory.path, "other"), { "b.txt": "b" });
+    await ConversationsServiceTests.attachAsync(host, deleted.id, site);
+    await ConversationsServiceTests.attachAsync(host, moved.id, other);
+    await host.engine.sendAsync(await ConversationsServiceTests.paramsAsync(host, deleted.id, "Work"));
+    await host.engine.waitForIdle();
+    rmSync(deleted.folder ?? String.empty, { recursive: true });
+
+    await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationDelete, new ConversationIdParams(deleted.id).toJson());
+    const inProject = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove,
+      new ConversationMoveParams(moved.id, project.id).toJson()));
+    await host.engine.sweepFoldersAsync(new AbortController().signal);
+
+    Assert.areEqual("a.txt b.txt", `${readdirSync(site).join(",")} ${readdirSync(other).join(",")}`);
+    Assert.areEqual("null null", `${inProject.attachedFolder} ${inProject.folder}`);
+    Assert.isFalse(existsSync(join(project.rootPath, "b.txt")));
+    Assert.isFalse(existsSync(moved.folder ?? String.empty));
+    Assert.areEqual(moved.id, host.checkpoints.deletes.map(t => t.folder.identity).join(","));
   }
 
   private static async countIndexRowsAsync(host: CoreHost): Promise<number> {
@@ -1479,5 +1716,28 @@ export class ConversationsServiceTests {
     const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
     Assert.isFalse(response.hasErrors);
     return response.payload;
+  }
+
+  private static folder(path: string, files: Readonly<Record<string, string>>): string {
+    mkdirSync(path, { recursive: true });
+    for (const [name, content] of Object.entries(files))
+      writeFileSync(join(path, name), content);
+    return path;
+  }
+
+  private static async attachAsync(host: CoreHost, chatId: string, folder: string): Promise<Conversation> {
+    return Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(chatId, folder).toJson()));
+  }
+
+  private static async listAttachedAsync(host: CoreHost): Promise<string> {
+    const listed = await ConversationsServiceTests.succeedAsync(host, MethodName.AttachedFolderList, null);
+
+    return JsonReader.fromValue({ items: listed }).readObjectArray("items").map(t => AttachedFolderState.fromJson(t.toJson()))
+      .map(t => `${t.folder} ${t.folderMissing}`).join(",");
+  }
+
+  private static attachedChanges(host: CoreHost): string[] {
+    return host.listener.events.filter(t => t.name === EventName.AttachedFolderChanged).map(t => AttachedFolderState.fromJson(t.payload))
+      .map(t => `${t.folder} ${t.folderMissing}`);
   }
 }

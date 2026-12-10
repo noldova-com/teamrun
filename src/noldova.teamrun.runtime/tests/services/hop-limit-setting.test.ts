@@ -14,7 +14,7 @@ import { HopLimitSetting } from "@noldova/teamrun.runtime";
 @TestClass
 export class HopLimitSettingTests {
   @TestMethod
-  public readsTheTeammateHandOffLimitAtEachCallAndStartsNoOneOnAValueThatIsNotANumber(): void {
+  public readsTheTeammateHandOffLimitAtEachCallUnlimitedAsNoLimitAndStartsNoOneOnAValueThatIsNotANumber(): void {
     const reads: string[] = [];
     let value: JsonValue = 4;
     const settings = { read: (name: string) => { reads.push(name); return value; } } as IModuleSettings;
@@ -26,9 +26,11 @@ export class HopLimitSettingTests {
     Assert.areEqual(0, read());
     value = 7;
     Assert.areEqual(7, read());
+    value = null;
+    Assert.areEqual(Number.POSITIVE_INFINITY, read());
     value = "4";
     Assert.areEqual(0, read());
-    Assert.areEqual("teamrun.chainHopLimit,teamrun.chainHopLimit,teamrun.chainHopLimit,teamrun.chainHopLimit", reads.join(","));
+    Assert.areEqual("teamrun.chainHopLimit,teamrun.chainHopLimit,teamrun.chainHopLimit,teamrun.chainHopLimit,teamrun.chainHopLimit", reads.join(","));
   }
 
   @TestMethod
