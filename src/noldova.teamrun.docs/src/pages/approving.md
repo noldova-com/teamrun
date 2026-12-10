@@ -14,9 +14,10 @@ Under the teammate's name, one line says where the reply is, with a timer:
 
 - **Thinking…** and **Working for** *1m 3s* while it works;
 - **Saving a checkpoint…** while TeamRun saves the folder before the reply changes anything;
+- **Compacting context…** while the teammate's provider compacts its context, automatically or after `/compact`, in place of **Thinking…**;
 - **Waiting for its turn**, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
-- **Worked for** *2m 10s* once it's done.
+- **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
 
 A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
 
