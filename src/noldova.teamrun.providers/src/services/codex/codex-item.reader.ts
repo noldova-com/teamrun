@@ -19,14 +19,17 @@ import { ImageDataReader } from "../image-data.reader.js";
 import { CommandTitleReader } from "../command-title.reader.js";
 import { PlanDetails } from "../plan-details.js";
 import { ShellCommandReader } from "../shell-command.reader.js";
+import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
 export class CodexItemReader {
+  private readonly terminalSecrets: TerminalSecrets = new TerminalSecrets();
+
   public readStarted(item: JsonReader): TurnDetail | null {
     const type = item.readNonBlankString(Resources.typeField);
     if (type === Resources.mcpToolCallItemType && CodexItemReader.isTerminalStep(item))
-      return CodexItemReader.readMcpToolCall(item, item.readNonBlankString(Resources.idField), false);
+      return this.readMcpToolCall(item, item.readNonBlankString(Resources.idField), false);
     if (type !== Resources.commandExecutionItemType)
       return null;
 
@@ -47,7 +50,7 @@ export class CodexItemReader {
       case Resources.fileChangeItemType:
         return CodexItemReader.readFileChange(item, id, denied);
       case Resources.mcpToolCallItemType:
-        return CodexItemReader.readMcpToolCall(item, id, denied);
+        return this.readMcpToolCall(item, id, denied);
       case Resources.dynamicToolCallItemType:
         return CodexItemReader.readToolCall(item, id);
       case Resources.webSearchItemType:
@@ -207,7 +210,7 @@ export class CodexItemReader {
     };
   }
 
-  private static readMcpToolCall(item: JsonReader, id: string, denied: boolean): TurnDetail {
+  private readMcpToolCall(item: JsonReader, id: string, denied: boolean): TurnDetail {
     const server = item.readString(Resources.serverField);
     const tool = item.readString(Resources.toolField);
     const status = item.readString(Resources.statusField);
@@ -216,11 +219,14 @@ export class CodexItemReader {
     const error = item.hasField(Resources.errorField) ? CodexItemReader.objectOf(item.readValue(Resources.errorField)) : null;
     const text = CodexItemReader.mcpTextOf(result, error);
     const deniedPayload = denied ? { [Resources.deniedField]: true } : {};
+    const report = CodexItemReader.objectOf(result?.[Resources.structuredContentField]);
     if (CodexItemReader.isTerminalStep(item)) {
-      const ended = status === Resources.inProgressItemStatus ? null
-        : new TerminalToolResult(CodexItemReader.objectOf(result?.[Resources.structuredContentField]), text, status === Resources.failedItemStatus);
-      return TerminalToolReader.read(tool, args, ended, { server, ...deniedPayload }, id);
+      const shownArgs = this.terminalSecrets.inputOf(id, tool, args);
+      this.terminalSecrets.note(report);
+      const ended = status === Resources.inProgressItemStatus ? null : new TerminalToolResult(report, text, status === Resources.failedItemStatus);
+      return TerminalToolReader.read(tool, shownArgs, ended, { server, ...deniedPayload }, id);
     }
+    this.terminalSecrets.note(report);
 
     const shown = text.slice(0, Resources.maximumToolResultLength);
     const isKept = !Object.isNull(args) && JSON.stringify(args).length <= Resources.maximumItemJsonLength;

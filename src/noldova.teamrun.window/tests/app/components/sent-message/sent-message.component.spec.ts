@@ -9,7 +9,7 @@
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { Conversation, ConversationListParams, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
 
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { SentMessage } from "../../../../src/app/models/sent-message";
@@ -99,10 +99,10 @@ describe("SentMessageComponent", () => {
   });
 
   it("links a chat id in the message by the chat's title and opens that chat, and opens a file link from the chat's folder", async () => {
-    const release = new Conversation("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
+    const release = new Chat("0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f", null, "Release plan", SampleData.timestamp, SampleData.timestamp);
     const text = "See chat 0192e4f0-7c1a-7b2e-9d3f-5a6b7c8d9e0f and [the notes](src/notes.md).";
     part = await SentMessagePart.createAsync(new SentMessage(0, "c1", null, ["Bob"], text), t => void t.answer(MethodName.ChatList,
-      u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]));
+      u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [release.toJson()] : [SampleData.conversation.toJson()]));
     await part.toggleAsync();
     await Wait.until(() => expect(part.root.querySelector(".sent-text a.nol-markdown-file-link")).not.toBeNull(), MarkdownWait.coldImport);
     const opened = part.context.openedDocuments.length;

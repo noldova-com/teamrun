@@ -10,7 +10,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { CliCommandException } from "@noldova/desktop.cli";
 import {
-  Conversation, ConversationCreateParams, ConversationIdParams, DetailKind, type Message, MessageListParams, MessageSendParams, MessageSendResult,
+  Chat, ChatCreateParams, ChatIdParams, DetailKind, type Message, MessageListParams, MessageSendParams, MessageSendResult,
   MessageStatus
 } from "@noldova/teamrun.protocol";
 
@@ -33,12 +33,12 @@ export class LiveCheckCommandTests {
     const report = result.value as Readonly<Record<string, unknown>>;
     Assert.areEqual(`a1|codex|${LiveCheckCommandTests.prompt}|Completed|PONG|`, ["provider", "kind", "prompt", "status", "text", "error"].map(t => report[t]).join("|"));
     Assert.isTrue(Number.isSafeInteger(report["durationMilliseconds"]));
-    const created = ConversationCreateParams.fromJson(context.payloadsOf("teamrun.chatCreate")[0]);
+    const created = ChatCreateParams.fromJson(context.payloadsOf("teamrun.chatCreate")[0]);
     Assert.areEqual("null Live check", `${created.projectId} ${created.title}`);
     const sent = MessageSendParams.fromJson(context.payloadsOf("teamrun.messageSend")[0]);
     Assert.areEqual(`c9 ${LiveCheckCommandTests.prompt} codex a1`, `${sent.chatId} ${sent.text} ${sent.requested?.kind} ${sent.providerId}`);
     Assert.areEqual("c9 0,c9 0", context.payloadsOf("teamrun.messageList").map(t => MessageListParams.fromJson(t)).map(t => `${t.chatId} ${t.afterSequence}`).join(","));
-    Assert.areEqual("c9", ConversationIdParams.fromJson(context.payloadsOf("teamrun.chatDelete")[0]).conversationId);
+    Assert.areEqual("c9", ChatIdParams.fromJson(context.payloadsOf("teamrun.chatDelete")[0]).chatId);
   }
 
   @TestMethod
@@ -76,7 +76,7 @@ export class LiveCheckCommandTests {
     const error = await Assert.throwsAsync(() => context.runAsync("teamrun.liveCheck", { provider: "a1", prompt: "Hi" }), CliCommandException);
 
     Assert.areEqual("Work (codex) asked for an approval, which only the window answers, so the live check stopped its reply.", error.message);
-    Assert.areEqual("c9", ConversationIdParams.fromJson(context.payloadsOf("teamrun.chatCancel")[0]).conversationId);
+    Assert.areEqual("c9", ChatIdParams.fromJson(context.payloadsOf("teamrun.chatCancel")[0]).chatId);
     Assert.areEqual("teamrun.chatCancel,teamrun.chatDelete", context.requests.slice(-2).map(t => t[0]).join(","));
   }
 
@@ -151,7 +151,7 @@ export class LiveCheckCommandTests {
   private static async contextAsync(messages: () => JsonValue): Promise<RecordingCliContext> {
     const context = await RecordingCliContext.activateAsync();
     return context.answer("teamrun.providerList", () => [SampleData.provider.toJson()])
-      .answer("teamrun.chatCreate", () => new Conversation("c9", null, "Live check", SampleData.time, SampleData.time, false, null, null, false, "/data/chats/c9").toJson())
+      .answer("teamrun.chatCreate", () => new Chat("c9", null, "Live check", SampleData.time, SampleData.time, false, null, null, false, "/data/chats/c9").toJson())
       .answer("teamrun.messageSend", () => new MessageSendResult(SampleData.user("m1", "c9", 0, "Hi"), [SampleData.reply("m2", "c9", 1, MessageStatus.Pending)]).toJson())
       .answer("teamrun.messageList", messages)
       .answer("teamrun.chatDelete", () => null);

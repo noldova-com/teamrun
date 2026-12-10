@@ -9,7 +9,7 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { Conversation, Harness, MethodName, type Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { Chat, Harness, MethodName, type Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { FirstTeammateComponent } from "../../src/app/components/first-teammate/first-teammate.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
@@ -80,7 +80,7 @@ export class FirstTeammatePart {
         const params = TeammateCreateParams.fromJson(t);
         return new Teammate("t1", params.name, null, params.providerId, Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp).toJson();
       });
-    SampleData.keepCreatedEmpty(context, () => new Conversation("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp));
+    SampleData.keepCreatedEmpty(context, () => new Chat("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp));
     configure(context);
     TestBed.configureTestingModule({});
     const store = ChatStoreService.of(context);

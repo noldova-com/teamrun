@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ConversationCreateParams } from "@noldova/teamrun.protocol";
+import { ChatCreateParams } from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
@@ -24,7 +24,7 @@ export class NewChatCommandTests {
 
     Assert.areEqual("Started chat c1: Release", result.text);
     Assert.areEqual(JSON.stringify(SampleData.release.toJson()), JSON.stringify(result.value));
-    const [titled, untitled] = context.payloadsOf("teamrun.chatCreate").map(t => ConversationCreateParams.fromJson(t));
+    const [titled, untitled] = context.payloadsOf("teamrun.chatCreate").map(t => ChatCreateParams.fromJson(t));
     Assert.areEqual("p1 Release", `${titled!.projectId} ${titled!.title}`);
     Assert.isNull(untitled!.title);
   }
@@ -36,7 +36,7 @@ export class NewChatCommandTests {
 
     await context.runAsync("teamrun.newChat", { title: "Scratch" });
 
-    const [created] = context.payloadsOf("teamrun.chatCreate").map(t => ConversationCreateParams.fromJson(t));
+    const [created] = context.payloadsOf("teamrun.chatCreate").map(t => ChatCreateParams.fromJson(t));
     Assert.areEqual("null Scratch", `${String(created!.projectId)} ${created!.title}`);
   }
 }

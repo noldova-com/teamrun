@@ -20,7 +20,7 @@ import {
 } from "@noldova/desktop.runtime";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
-import type { IConversationsService } from "@noldova/teamrun.core";
+import type { IChatsService } from "@noldova/teamrun.core";
 import { Organization, OrganizationParent, TeammatePlaceParams } from "@noldova/teamrun.protocol";
 
 import { ChangeGuard } from "../enums/change-guard.js";
@@ -38,17 +38,17 @@ export class MethodTool implements IToolHandler {
   private readonly change: TeamRunChange;
   private readonly handler: IMethodHandler;
   private readonly subjects: ChangeSubjects;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly placer: IMethodHandler | null;
   private readonly opener: IMethodHandler | null;
 
-  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, conversations: IConversationsService,
+  public constructor(moduleId: string, change: TeamRunChange, handler: IMethodHandler, subjects: ChangeSubjects, chats: IChatsService,
     placer: IMethodHandler | null = null, opener: IMethodHandler | null = null) {
     this.moduleId = moduleId;
     this.change = change;
     this.handler = handler;
     this.subjects = subjects;
-    this.conversations = conversations;
+    this.chats = chats;
     this.placer = placer;
     this.opener = opener;
   }
@@ -63,7 +63,7 @@ export class MethodTool implements IToolHandler {
     if (!Object.isNull(refusal))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, refusal));
     const placing = Object.isNull(this.placer) ? null : teammateId;
-    const asked = this.change.asks && (this.change.asksInOwnChat || payload[Resources.conversationIdField] !== chatId)
+    const asked = this.change.asks && (this.change.asksInOwnChat || payload[Resources.chatIdField] !== chatId)
       ? await this.askAsync(call, payload, placing) : null;
     const counted = this.change.guard === ChangeGuard.ChatFiles ? 0 : asked?.files ?? null;
     const counts = Object.isNull(counted) ? payload : { ...payload, [Resources.expectedFilesField]: counted };
@@ -89,7 +89,7 @@ export class MethodTool implements IToolHandler {
 
   private async chatNamedAsync(call: ToolCall, input: Readonly<Record<string, JsonValue>>): Promise<Record<string, JsonValue>> {
     const { [Resources.reportIdField]: reportId, [Resources.organizationIdField]: organizationId, ...rest } = input;
-    const named = Object.hasOwn(rest, Resources.conversationIdField);
+    const named = Object.hasOwn(rest, Resources.chatIdField);
     if (named === !Object.isUndefined(reportId) || (named && !Object.isUndefined(organizationId)))
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.folderChatIncomplete));
     if (named)
@@ -100,7 +100,7 @@ export class MethodTool implements IToolHandler {
       [Resources.organizationIdField]: organizationId ?? null };
     try {
       const opened = JsonReader.fromValue(await this.opener.handleAsync(new RequestContext(Resources.toolsClient, payload, call.signal, Resources.toolsConnection)));
-      return { [Resources.conversationIdField]: opened.readNonBlankString(Resources.conversationIdField), ...rest };
+      return { [Resources.chatIdField]: opened.readNonBlankString(Resources.chatIdField), ...rest };
     }
     catch (error) {
       throw new ToolFailureException(MethodFailures.ofRefusable(this.moduleId, error));
@@ -126,17 +126,17 @@ export class MethodTool implements IToolHandler {
         return !Object.isNull(project) && payload[Resources.projectIdField] === project ? Resources.ownProjectRefused : null;
       }
       case ChangeGuard.OwnChat:
-        if (payload[Resources.conversationIdField] === chatId)
+        if (payload[Resources.chatIdField] === chatId)
           return Resources.ownChatRefused;
-        return await this.isInProjectOfAsync(payload[Resources.conversationIdField], chatId) ? Resources.ownProjectChatRefused : null;
+        return await this.isInProjectOfAsync(payload[Resources.chatIdField], chatId) ? Resources.ownProjectChatRefused : null;
       case ChangeGuard.OwnMembership:
-        return payload[Resources.conversationIdField] === chatId && payload[Resources.teammateIdField] === teammateId
+        return payload[Resources.chatIdField] === chatId && payload[Resources.teammateIdField] === teammateId
           ? Resources.ownMembershipRefused : null;
       case ChangeGuard.Caller:
         return payload[Resources.teammateIdField] === teammateId ? Resources.callerRefused : null;
       case ChangeGuard.ChatFiles: {
-        const conversation = await this.conversations.findAsync(String(payload[Resources.conversationIdField]));
-        const count = !Object.isNull(conversation) && Object.isNull(conversation.projectId) ? await this.subjects.countFilesOfAsync(conversation.id) : 0;
+        const chat = await this.chats.findAsync(String(payload[Resources.chatIdField]));
+        const count = !Object.isNull(chat) && Object.isNull(chat.projectId) ? await this.subjects.countFilesOfAsync(chat.id) : 0;
         return count > 0 ? Resources.chatFilesMoveRefused : null;
       }
       default:
@@ -146,11 +146,11 @@ export class MethodTool implements IToolHandler {
 
   private async isInProjectOfAsync(subject: JsonValue | undefined, chatId: string): Promise<boolean> {
     const project = await this.projectOfAsync(chatId);
-    return Object.isString(subject) && !Object.isNull(project) && (await this.conversations.findAsync(subject))?.projectId === project;
+    return Object.isString(subject) && !Object.isNull(project) && (await this.chats.findAsync(subject))?.projectId === project;
   }
 
   private async projectOfAsync(chatId: string): Promise<string | null> {
-    return (await this.conversations.findAsync(chatId))?.projectId ?? null;
+    return (await this.chats.findAsync(chatId))?.projectId ?? null;
   }
 
   private async askAsync(call: ToolCall, payload: Readonly<Record<string, JsonValue>>, placing: string | null): Promise<ChangeView | null> {

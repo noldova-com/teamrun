@@ -21,7 +21,7 @@ export class ListedPages {
     const params = MessagePageParams.fromJson(parameters);
     const before = params.beforeSequence;
     const after = params.afterSequence;
-    const listed = this.messages().filter(t => t.conversationId === params.conversationId);
+    const listed = this.messages().filter(t => t.chatId === params.chatId);
     const slice = !Object.isNull(before) ? listed.filter(t => t.sequence < before).slice(-params.limit)
       : !Object.isNull(after) ? listed.filter(t => t.sequence > after).slice(0, params.limit) : listed.slice(-params.limit);
     const first = slice[0];

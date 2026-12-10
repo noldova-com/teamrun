@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { Approval, type ConversationIdParams } from "@noldova/teamrun.protocol";
+import { Approval, type ChatIdParams } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
@@ -24,8 +24,8 @@ export class ApprovalsService implements IApprovalsService {
     this.context = context;
   }
 
-  public async listAsync(params: ConversationIdParams, afterId: string | null = null): Promise<readonly Approval[]> {
-    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectListedApprovalsByConversation, [params.conversationId, afterId ?? String.empty])))
+  public async listAsync(params: ChatIdParams, afterId: string | null = null): Promise<readonly Approval[]> {
+    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectListedApprovalsByChat, [params.chatId, afterId ?? String.empty])))
       .map(t => ApprovalsService.read(t));
   }
 

@@ -35,10 +35,6 @@ export class MessagePageParams {
     this.limit = limit;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): MessagePageParams {
     const reader = JsonReader.fromValue(value, path);
     return new MessagePageParams(reader.readNonBlankString(Resources.chatIdField), reader.readNullableInteger(Resources.beforeSequenceField),

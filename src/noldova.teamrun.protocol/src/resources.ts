@@ -38,7 +38,6 @@ export class Resources {
   public static readonly choiceField: string = "choice";
   public static readonly onlyIfNoneField: string = "onlyIfNone";
   public static readonly invalidChatResponder: string = "A chat's responder is either a teammate or the default teammate's settings, with a provider only for the default teammate.";
-  public static readonly invalidConversationResponder: string = Resources.invalidChatResponder;
   public static readonly roleAppliedField: string = "roleApplied";
   public static readonly actionField: string = "action";
   public static readonly teammateIdField: string = "teammateId";
@@ -345,6 +344,7 @@ export class Resources {
   public static readonly foundPathField: string = "foundPath";
   public static readonly updateHintField: string = "updateHint";
   public static readonly noticeField: string = "notice";
+  public static readonly isBareField: string = "isBare";
   public static readonly labelField: string = "label";
   public static readonly valueField: string = "value";
   public static readonly moduleField: string = "module";
@@ -376,9 +376,7 @@ export class Resources {
   public static readonly chatIdField: string = "chatId";
   public static readonly toChatIdField: string = "toChatId";
   public static readonly sendIdField: string = "sendId";
-  public static readonly conversationIdField: string = Resources.chatIdField;
   public static readonly shownChatIdField: string = "shownChatId";
-  public static readonly shownConversationIdField: string = Resources.shownChatIdField;
   public static readonly windowIdField: string = "windowId";
   public static readonly requestIdField: string = "requestId";
   public static readonly panelField: string = "panel";
@@ -531,7 +529,6 @@ export class Resources {
   public static readonly restoreRefusalField: string = "restoreRefusal";
   public static readonly wholeFolderReasonField: string = "wholeFolderReason";
   public static readonly chatField: string = "chat";
-  public static readonly conversationField: string = Resources.chatField;
   public static readonly sentField: string = "sent";
   public static readonly approvalIdField: string = "approvalId";
   public static readonly optionIdField: string = "optionId";
@@ -651,7 +648,6 @@ export class Resources {
   public static readonly modeRepeated: string = "Each of a provider's modes has its own id.";
   public static readonly modeNotListed: string = "A provider's default mode is among its modes.";
   public static readonly panelChatMismatch: string = "A chat panel or a chat's page names its chat, and no other panel names one.";
-  public static readonly panelConversationMismatch: string = Resources.panelChatMismatch;
   public static readonly invalidPanelOutcome: string = "A panel's outcome is Done, Refused or Failed.";
   public static readonly invalidAbilityAnswer: string = "An ability's answer is Works, Cannot or NotBuilt.";
   public static readonly invalidAbilitySource: string = "An ability's source is Acp, AcpAddition or Outside.";

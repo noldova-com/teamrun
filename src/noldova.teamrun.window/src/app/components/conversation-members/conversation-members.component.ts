@@ -12,7 +12,7 @@ import {
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { ChatMemberSettings, type Conversation, NameOrder, ProviderAbility, type ProviderModel, type Teammate } from "@noldova/teamrun.protocol";
+import { type Chat, ChatMemberSettings, NameOrder, ProviderAbility, type ProviderModel, type Teammate } from "@noldova/teamrun.protocol";
 import {
   DialogService, IconButtonComponent, type IconName, MenuComponent, MenuGroupActionDirective, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent,
   MenuTriggerDirective, TooltipDirective
@@ -62,7 +62,7 @@ export class ConversationMembersComponent {
 
   protected readonly members: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.store.membersOf(this.conversationId())
     .map(t => this.store.teammate(t.teammateId)).filter((t): t is Teammate => !Object.isNull(t)), t => t.name));
-  protected readonly conversation: Signal<Conversation | null> = computed(() => this.store.conversation(this.conversationId()));
+  protected readonly conversation: Signal<Chat | null> = computed(() => this.store.conversation(this.conversationId()));
   protected readonly attachedFolder: Signal<string | null> = computed(() => this.conversation()?.attachedFolder ?? null);
   protected readonly extraFolders: Signal<readonly string[]> = computed(() => this.store.conversation(this.conversationId())?.extraFolders ?? [],
     { equal: (a, b) => a.length === b.length && a.every((t, i) => t === b[i]) });

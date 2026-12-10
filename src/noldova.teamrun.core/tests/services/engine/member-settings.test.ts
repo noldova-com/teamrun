@@ -11,7 +11,7 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
-  ChatMemberSettings, ChatMemberSettingsParams, ConversationMemberParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
+  ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
   MethodName, ProviderIdParams, Request, Resources as ProtocolResources, type Response, SenderEnvironment, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
@@ -25,7 +25,7 @@ export class MemberSettingsTests {
   public async setsATeammatesModelAndEffortForTheChatPostsALineAndRunsItsNextTurnWithThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-large": ["fast"] };
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
     await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
     const before = host.listener.count(EventName.MessageCreated);
@@ -47,7 +47,7 @@ export class MemberSettingsTests {
   @TestMethod
   public async clearsTheSettingsWhenNoneOrOnlyEmptyOnesAreGivenAndSaysSoInTheLine(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
     await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
     await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, "high")));
@@ -67,7 +67,7 @@ export class MemberSettingsTests {
   public async checksAnEffortOnlyChoiceAgainstTheTeammatesOwnModelAndRunsItsNextTurnWithItsOwnModelAndSpeed(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-large": ["fast"] };
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.providerOfAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", "Alice's role", provider.id, Harness.Provider, "fake-large", "medium", "fast"));
     await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
@@ -86,7 +86,7 @@ export class MemberSettingsTests {
   public async checksAModelOnlyChoiceWithTheTeammatesOwnEffortAndSpeedAndRefusesAModelThatDoesNotOfferThemSayingTheyAreItsOwn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-large": ["fast"] };
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const provider = await host.providerOfAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", "Alice's role", provider.id, Harness.Provider, "fake-large", "medium", "fast"));
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", provider.id, Harness.Provider, "fake-small", "high"));
@@ -104,7 +104,7 @@ export class MemberSettingsTests {
     Assert.areEqual("fake-large doesn't offer the teammate's own effort max; it offers medium, high.", ownEffort.info?.message);
     Assert.areEqual("fake-small takes no effort, so not the teammate's own effort max.", Resources.formatEffortNotOffered("fake-small", "max", [], true));
     Assert.areEqual("fake-large doesn't offer the teammate's own speed slow; it offers fast.", Resources.formatSpeedNotOffered("fake-large", "slow", ["fast"], true));
-    const member = await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, alice.id));
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
     Assert.isNotNull(member);
     Assert.isNull(member.settings);
     Assert.areEqual("fake-large null null", [kept.settings?.model, kept.settings?.effort, kept.settings?.speed].map(String).join(" "));
@@ -116,7 +116,7 @@ export class MemberSettingsTests {
   public async refusesAModelEffortOrSpeedTheProviderDoesNotOfferWithAReasonAndChangesNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.speeds = { "fake-small": ["fast"] };
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
     await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
     const before = (await MemberSettingsTests.chatAsync(host, chat.id)).length;
@@ -134,7 +134,7 @@ export class MemberSettingsTests {
     refusals.map(t => t.info?.message).join("|"));
     Assert.areEqual("fake doesn't offer the model fake-huge; it offers fake-small, fake-large.", Resources.formatModelNotOffered("fake", "fake-huge", ["fake-small", "fake-large"]));
     Assert.areEqual("fake-large has no speeds, so not fast.", Resources.formatSpeedNotOffered("fake-large", "fast", []));
-    const member = await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, alice.id));
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
     Assert.isNotNull(member);
     Assert.isNull(member.settings);
     Assert.areEqual(before, (await MemberSettingsTests.chatAsync(host, chat.id)).length);
@@ -143,7 +143,7 @@ export class MemberSettingsTests {
   @TestMethod
   public async refusesAnEffortForAModelThatTakesNoneButLetsAnyEffortThroughWhenTheModelListsNoLevels(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
     await MemberSettingsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
     host.adapter.effortLevels = [];
@@ -160,7 +160,7 @@ export class MemberSettingsTests {
   @TestMethod
   public async storesTheSettingsUncheckedWhenTheProviderCannotSayWhatItOffers(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
     const odd = await host.teammates.createAsync(new TeammateCreateParams("Odd", "Odd's role", (await host.providerOfAsync()).id, Harness.Provider, "retired-model", null));
     host.registry.register(new FakeProviderAdapter("other"));
@@ -168,7 +168,7 @@ export class MemberSettingsTests {
     const gone = await host.createProviderAsync("fake", "gone");
     const orphan = await host.teammates.createAsync(new TeammateCreateParams("Orphan", "Orphan's role", gone.id, Harness.Provider, null, null));
     for (const teammate of [alice, odd, outside, orphan])
-      await host.conversations.addMemberAsync(new ConversationMemberParams(chat.id, teammate.id));
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, teammate.id));
     await host.providers.deleteAsync(new ProviderIdParams(gone.id));
     host.registry.unregister("other");
     const odds = new ChatMemberSettings(null, "max", "slow");
@@ -192,8 +192,8 @@ export class MemberSettingsTests {
   @TestMethod
   public async letsATeammateSetAnothersFromItsTurnNamingItInTheLineAndRefusesAnotherChatAnEndedTurnAndAnOutsider(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
-    const other = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
     const alice = await MemberSettingsTests.teammateAsync(host, "Alice");
     const bob = await MemberSettingsTests.teammateAsync(host, "Bob");
     const carol = await MemberSettingsTests.teammateAsync(host, "Carol");
@@ -224,7 +224,7 @@ export class MemberSettingsTests {
     Assert.areEqual("Alice set Bob's model fake-large for this chat.", line?.details[0]?.text);
     Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.NotFound].join(","), refusals.join(","));
     Assert.areEqual(ErrorCode.Unauthorized, ended.info?.name);
-    Assert.areEqual("fake-large", (await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, bob.id)))?.settings?.model);
+    Assert.areEqual("fake-large", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.settings?.model);
   }
 
   private static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {

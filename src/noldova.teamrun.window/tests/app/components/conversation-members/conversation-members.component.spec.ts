@@ -13,7 +13,7 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ConversationListParams, ConversationMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
   ObservedSettings, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
@@ -77,7 +77,7 @@ describe("ConversationMembersComponent", () => {
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);
     data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t"),
       new Teammate("dave", "Dave", null, "a2", Harness.Provider, null, null, "t", "t"));
-    data.members.push(new ConversationMember(SampleData.conversation.id, "carol", "t", null, false));
+    data.members.push(new ChatMember(SampleData.conversation.id, "carol", "t", null, false));
   };
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
@@ -114,7 +114,7 @@ describe("ConversationMembersComponent", () => {
   });
 
   it("shows the default teammate's avatar, then each member's, named with its provider, model and effort, then Add and the folders button", async () => {
-    await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false)));
+    await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false)));
 
     expect(element().getAttribute("role")).toBe("group");
     expect(element().getAttribute("aria-label")).toBe(Resources.conversationMembersLabel);
@@ -131,7 +131,7 @@ describe("ConversationMembersComponent", () => {
   it("sorts the members and Add's menu by name, ignoring case with an accented name beside its letter", async () => {
     await create(() => {
       data.teammates = ["zoe", "edgar", "Émile", "bob", "Élise", "Alice", "dora"].map(t => new Teammate(t, t, null, "a1", Harness.Provider, null, null, "t", "t"));
-      data.members = ["zoe", "Émile", "bob", "Alice"].map(t => new ConversationMember(SampleData.conversation.id, t, "t", null, false));
+      data.members = ["zoe", "Émile", "bob", "Alice"].map(t => new ChatMember(SampleData.conversation.id, t, "t", null, false));
     });
 
     expect([...element().querySelectorAll(".nol-teamrun-member")].map(t => t.getAttribute("aria-label"))).toEqual(["Alice", "bob", "Émile", "zoe"]);
@@ -143,7 +143,7 @@ describe("ConversationMembersComponent", () => {
   it("shows the initials of a spaced name's first two words on its member's avatar", async () => {
     await create(() => {
       data.teammates.push(data.reviewer);
-      data.members.push(new ConversationMember(SampleData.conversation.id, "reviewer", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "reviewer", "t", null, false));
     });
 
     expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "CR"]);
@@ -152,7 +152,7 @@ describe("ConversationMembersComponent", () => {
 
   it("shows each avatar's name, provider, model and effort in its tooltip, and says when a member is unavailable", async () => {
     await parkPointerAsync();
-    await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false)));
+    await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false)));
     const tooltipOf = async (target: Element): Promise<string | null> => {
       PointerEventsFixture.enter(target);
       await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
@@ -208,7 +208,7 @@ describe("ConversationMembersComponent", () => {
         new ProviderModel("gpt-5", "gpt-5", "Fixture", ["high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" })]));
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "xhigh"), "a1").toJson());
       data.teammates.push(new Teammate("erin", "Erin", null, "a1", Harness.Provider, "gpt-5", "xhigh", "t", "t"));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "erin", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "erin", "t", null, false));
     });
     PointerEventsFixture.enter(member("Erin"));
 
@@ -261,7 +261,7 @@ describe("ConversationMembersComponent", () => {
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", null, null), "a1").toJson());
       data.teammates.push(new Teammate("carol", "Carol", null, "a1", Harness.Provider, null, null, "t", "t"));
       data.members
-        .push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false), new ConversationMember(SampleData.conversation.id, "carol", "t", null, false));
+        .push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false), new ChatMember(SampleData.conversation.id, "carol", "t", null, false));
     });
     const line = (name: string, model: string, effort: string): string => [name, "Codex", "Work", model, effort].join(Resources.titleSeparator);
     const tooltipOf = async (target: Element): Promise<string | null> => {
@@ -308,8 +308,8 @@ describe("ConversationMembersComponent", () => {
     await parkPointerAsync();
     await create(t => {
       t.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, false, "Auto").toJson()]);
-      data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false));
     });
     const tooltipOf = async (target: Element): Promise<string | null> => {
       PointerEventsFixture.enter(target);
@@ -334,7 +334,7 @@ describe("ConversationMembersComponent", () => {
       t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "high"), "a3").toJson());
       data.teammates.push(new Teammate("pam", "Pam", null, "a3", Harness.Provider, "gpt-5", "high", "t", "t"));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "pam", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "pam", "t", null, false));
     });
     const tooltipOf = async (target: Element): Promise<string | null> => {
       PointerEventsFixture.enter(target);
@@ -464,8 +464,8 @@ describe("ConversationMembersComponent", () => {
     it("checks the chat's own model, effort and speed, filling what it leaves out from the teammate's own, the model's selected effort and the provider's default model while neither sets one, and clears them by Use own", async () => {
       await create(t => {
         ChatSettingsMenu.answerModelsOn(t);
-        data.members = [new ConversationMember(SampleData.conversation.id, "alice", "t", null, false, null, new ChatMemberSettings("gpt-5-mini", "medium", null)),
-          new ConversationMember(SampleData.conversation.id, "bob", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
+        data.members = [new ChatMember(SampleData.conversation.id, "alice", "t", null, false, null, new ChatMemberSettings("gpt-5-mini", "medium", null)),
+          new ChatMember(SampleData.conversation.id, "bob", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
       });
 
       await ChatSettingsMenu.openAsync("Bob", member, settle);
@@ -523,8 +523,8 @@ describe("ConversationMembersComponent", () => {
     it("sends nothing for a checked model, effort or speed chosen again, the teammate's own or the chat's, and then sends the next real change", async () => {
       await create(t => {
         ChatSettingsMenu.answerModelsOn(t);
-        data.members = [new ConversationMember(SampleData.conversation.id, "alice", "t", null, false, null, null),
-          new ConversationMember(SampleData.conversation.id, "bob", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
+        data.members = [new ChatMember(SampleData.conversation.id, "alice", "t", null, false, null, null),
+          new ChatMember(SampleData.conversation.id, "bob", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
       });
 
       for (const label of ["GPT-5", "High", Resources.formatEffort("standard")]) {
@@ -549,7 +549,7 @@ describe("ConversationMembersComponent", () => {
     it("offers only Use own to a teammate whose provider is gone, or whose provider's models aren't read", async () => {
       await create(t => {
         onDisabledProvider(t);
-        data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false, null, new ChatMemberSettings("gpt-5", null, null)));
+        data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false, null, new ChatMemberSettings("gpt-5", null, null)));
       });
 
       await ChatSettingsMenu.openAsync("Offline", member, settle);
@@ -677,7 +677,7 @@ describe("ConversationMembersComponent", () => {
     const chat = SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp);
     const first = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
-      .answer(MethodName.ChatList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
+      .answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? first.promise
         : new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
 
@@ -831,7 +831,7 @@ describe("ConversationMembersComponent", () => {
   });
 
   it("offers no teammate to add when every teammate is a member already", async () => {
-    await create(() => data.members.push(...["bob", "offline"].map(t => new ConversationMember(SampleData.conversation.id, t, "t", null, false))));
+    await create(() => data.members.push(...["bob", "offline"].map(t => new ChatMember(SampleData.conversation.id, t, "t", null, false))));
 
     addButton().click();
     await settle();
@@ -1147,7 +1147,7 @@ describe("ConversationMembersComponent", () => {
     });
 
     it("sets its avatars and Add half a rem apart, a rem inside its start, Add half a rem inside its top and bottom, all centred, with no rule under them", async () => {
-      await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false)));
+      await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false)));
       const [first, second, third] = avatars().map(box);
       const add = box(addButton());
       const row = box(element());
@@ -1172,7 +1172,7 @@ describe("ConversationMembersComponent", () => {
     });
 
     it("scrolls its members from its top to its bottom edge, so their scrollbar sits on the row's bottom, with the avatars still centred", async () => {
-      await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false)));
+      await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false)));
       const scroller = element().querySelector<HTMLElement>(".nol-teamrun-members")!;
       const row = box(element());
       const members = box(scroller);

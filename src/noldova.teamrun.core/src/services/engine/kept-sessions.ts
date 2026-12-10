@@ -8,11 +8,11 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ChatRewindScope, type Conversation, ConversationMemberParams, type ConversationRewindParams, ConversationRewindResult, ConversationRewoundPayload,
+import { ChatRewindScope, type Chat, ChatMemberParams, type ChatRewindParams, ChatRewindResult, ChatRewoundPayload,
   ErrorCode, Event, EventName, ForkedSession, type Message, MessageAuthor } from "@noldova/teamrun.protocol";
 
 import { TimeoutException } from "../../exceptions/timeout.exception.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -34,7 +34,7 @@ import { ReplyRun } from "./reply-run.js";
 
 export class KeptSessions {
   private readonly context: DatabaseContext;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
   private readonly providers: IProvidersService;
   private readonly registry: ProviderKindRegistry;
@@ -45,13 +45,13 @@ export class KeptSessions {
   private readonly summaries: HandoverSummaries;
   private readonly nativeSessions: Map<string, Map<string, Set<string>>> = new Map();
   private readonly forgotten: Set<string> = new Set();
-  private readonly requireConversationAsync: IEngineCallbacks["requireConversationAsync"];
+  private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
   private readonly requireWorkFolderAsync: IEngineCallbacks["requireWorkFolderAsync"];
 
   public constructor(services: EngineServices, callbacks: IEngineCallbacks, summaries: HandoverSummaries) {
     this.context = services.context;
-    this.conversations = services.conversations;
+    this.chats = services.chats;
     this.messages = services.messages;
     this.providers = services.providers;
     this.registry = services.registry;
@@ -60,35 +60,35 @@ export class KeptSessions {
     this.checkpoints = services.checkpoints;
     this.attachments = services.attachments;
     this.summaries = summaries;
-    this.requireConversationAsync = callbacks.requireConversationAsync;
+    this.requireChatAsync = callbacks.requireChatAsync;
     this.requireMessageAsync = callbacks.requireMessageAsync;
     this.requireWorkFolderAsync = callbacks.requireWorkFolderAsync;
   }
 
-  public async rewindAsync(params: ConversationRewindParams): Promise<ConversationRewindResult> {
-    const conversation = await this.requireConversationAsync(params.conversationId);
-    const folder = await this.requireWorkFolderAsync(conversation, true);
-    if (!Object.isNull(await this.messages.findOpenReplyAsync(conversation.id)))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(conversation.id), [conversation.id]);
-    const target = await this.requireTargetAsync(conversation, params.messageId);
+  public async rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
+    const chat = await this.requireChatAsync(params.chatId);
+    const folder = await this.requireWorkFolderAsync(chat, true);
+    if (!Object.isNull(await this.messages.findOpenReplyAsync(chat.id)))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chat.id), [chat.id]);
+    const target = await this.requireTargetAsync(chat, params.messageId);
 
     const projectLease = this.context.projectActivity.enter(folder.path);
     try {
-      const going = await this.messages.listOutlinesAsync(conversation.id, target.sequence === 0 ? null : target.sequence - 1);
+      const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
       const firstReply = going.find(t => t.author === MessageAuthor.Provider);
       const restored = params.restoreFiles && !Object.isUndefined(firstReply) ? await this.restoreAsync(folder, firstReply, going) : null;
-      const rewound = await this.removeFromAsync(conversation.id, target.sequence, folder.path, going).catch((error: unknown) => {
+      const rewound = await this.removeFromAsync(chat.id, target.sequence, folder.path, going).catch((error: unknown) => {
         throw Object.isNullOrUndefined(restored?.files) ? error
           : new ServiceException(ErrorCode.Internal,
             Resources.formatRewindNotSavedAfterRestore(error instanceof Error ? error.message : String(error)), [], { cause: error });
       });
-      this.summaries.forgetFrom(conversation.id, target.sequence);
-      this.removeSentFiles(conversation.id, rewound.removed.filter(t => t.id !== target.id || t.author !== MessageAuthor.User));
+      this.summaries.forgetFrom(chat.id, target.sequence);
+      this.removeSentFiles(chat.id, rewound.removed.filter(t => t.id !== target.id || t.author !== MessageAuthor.User));
       this.context.reclaimSpace();
-      this.events.publish(new Event(EventName.ChatRewound, new ConversationRewoundPayload(conversation.id, target.sequence).toJson()));
+      this.events.publish(new Event(EventName.ChatRewound, new ChatRewoundPayload(chat.id, target.sequence).toJson()));
       this.events.publish(new Event(EventName.StateInvalidated, null));
 
-      return new ConversationRewindResult(rewound.conversation, rewound.removed.map(t => t.id), restored?.files ?? null, rewound.isForked, restored?.refusal ?? null);
+      return new ChatRewindResult(rewound.chat, rewound.removed.map(t => t.id), restored?.files ?? null, rewound.isForked, restored?.refusal ?? null);
     }
     finally {
       const late = this.checkpoints?.lateRestoreOf(folder) ?? null;
@@ -97,18 +97,18 @@ export class KeptSessions {
       else {
         this.context.projectActivity.holdForRestore(projectLease);
         void late.then(outcome => {
-          this.log?.write(Resources.formatLateRestoreEnded(conversation.id, outcome));
+          this.log?.write(Resources.formatLateRestoreEnded(chat.id, outcome));
           this.context.projectActivity.leave(projectLease);
         });
       }
     }
   }
 
-  public async rewindScopeAsync(params: ConversationRewindParams): Promise<ChatRewindScope> {
-    const conversation = await this.requireConversationAsync(params.conversationId);
-    const folder = await this.requireWorkFolderAsync(conversation, false);
-    const target = await this.requireTargetAsync(conversation, params.messageId);
-    const going = await this.messages.listOutlinesAsync(conversation.id, target.sequence === 0 ? null : target.sequence - 1);
+  public async rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope> {
+    const chat = await this.requireChatAsync(params.chatId);
+    const folder = await this.requireWorkFolderAsync(chat, false);
+    const target = await this.requireTargetAsync(chat, params.messageId);
+    const going = await this.messages.listOutlinesAsync(chat.id, target.sequence === 0 ? null : target.sequence - 1);
     const firstReply = going.find(t => t.author === MessageAuthor.Provider);
     if (!params.restoreFiles || Object.isUndefined(firstReply) || Object.isNull(this.checkpoints))
       return new ChatRewindScope(null);
@@ -116,66 +116,66 @@ export class KeptSessions {
     return new ChatRewindScope(plan instanceof RestorePlan ? plan.wholeFolderReason : null);
   }
 
-  public async releaseFolderAsync(conversationId: string, signal?: AbortSignal): Promise<void> {
+  public async releaseFolderAsync(chatId: string, signal?: AbortSignal): Promise<void> {
     const folders = this.context.chatFolders;
     try {
-      const conversation = await this.conversations.findAsync(conversationId);
-      if (!folders.exists(conversationId) || (!Object.isNull(conversation) && Object.isNull(conversation.projectId)))
+      const chat = await this.chats.findAsync(chatId);
+      if (!folders.exists(chatId) || (!Object.isNull(chat) && Object.isNull(chat.projectId)))
         return;
-      if (!Object.isNull(this.checkpoints) && !await this.checkpoints.deleteAsync(new WorkFolder(conversationId, folders.pathOf(conversationId)), signal)) {
-        this.log?.write(Resources.formatChatFolderKept(conversationId, Resources.checkpointsHeldUp));
+      if (!Object.isNull(this.checkpoints) && !await this.checkpoints.deleteAsync(new WorkFolder(chatId, folders.pathOf(chatId)), signal)) {
+        this.log?.write(Resources.formatChatFolderKept(chatId, Resources.checkpointsHeldUp));
         return;
       }
-      folders.remove(conversationId);
+      folders.remove(chatId);
     }
     catch (error) {
-      this.log?.write(Resources.formatChatFolderKept(conversationId, error instanceof TimeoutException ? error.message : Resources.formatFailureKind(error)));
+      this.log?.write(Resources.formatChatFolderKept(chatId, error instanceof TimeoutException ? error.message : Resources.formatFailureKind(error)));
     }
   }
 
   public async sweepFoldersAsync(signal: AbortSignal): Promise<void> {
-    let conversationIds: readonly string[] = [];
+    let chatIds: readonly string[] = [];
     try {
-      conversationIds = this.context.chatFolders.list();
+      chatIds = this.context.chatFolders.list();
     }
     catch (error) {
       this.log?.write(Resources.formatChatFoldersNotSwept(Resources.formatFailureKind(error)));
     }
-    for (const conversationId of conversationIds) {
+    for (const chatId of chatIds) {
       if (signal.aborted)
         return;
-      await this.releaseFolderAsync(conversationId, signal);
+      await this.releaseFolderAsync(chatId, signal);
     }
     await this.sweepScratchAsync(signal);
   }
 
-  public releaseScratch(conversationId: string): void {
+  public releaseScratch(chatId: string): void {
     try {
-      this.context.chatScratch.remove(conversationId);
+      this.context.chatScratch.remove(chatId);
     }
     catch (error) {
-      this.log?.write(Resources.formatScratchFolderKept(conversationId, Resources.formatFailureKind(error)));
+      this.log?.write(Resources.formatScratchFolderKept(chatId, Resources.formatFailureKind(error)));
     }
   }
 
-  public forget(conversationId: string): void {
-    for (const [kind, sessionIds] of this.nativeSessions.get(conversationId) ?? [])
+  public forget(chatId: string): void {
+    for (const [kind, sessionIds] of this.nativeSessions.get(chatId) ?? [])
       this.closeSessions(kind, [...sessionIds]);
-    this.nativeSessions.delete(conversationId);
-    this.forgotten.add(conversationId);
-    this.releaseScratch(conversationId);
+    this.nativeSessions.delete(chatId);
+    this.forgotten.add(chatId);
+    this.releaseScratch(chatId);
   }
 
-  public noteSession(conversationId: string, kind: string, nativeSessionId: string | null | undefined): void {
+  public noteSession(chatId: string, kind: string, nativeSessionId: string | null | undefined): void {
     if (Object.isNullOrUndefined(nativeSessionId))
       return;
-    if (this.forgotten.has(conversationId)) {
+    if (this.forgotten.has(chatId)) {
       this.closeSessions(kind, [nativeSessionId]);
       return;
     }
-    const kinds = this.nativeSessions.get(conversationId) ?? new Map<string, Set<string>>();
+    const kinds = this.nativeSessions.get(chatId) ?? new Map<string, Set<string>>();
     kinds.set(kind, (kinds.get(kind) ?? new Set<string>()).add(nativeSessionId));
-    this.nativeSessions.set(conversationId, kinds);
+    this.nativeSessions.set(chatId, kinds);
   }
 
   private closeSessions(kind: string, nativeSessionIds: readonly string[]): void {
@@ -188,28 +188,28 @@ export class KeptSessions {
   }
 
   private async sweepScratchAsync(signal: AbortSignal): Promise<void> {
-    let conversationIds: readonly string[];
+    let chatIds: readonly string[];
     try {
-      conversationIds = this.context.chatScratch.list();
+      chatIds = this.context.chatScratch.list();
     }
     catch (error) {
       this.log?.write(Resources.formatScratchFoldersNotSwept(Resources.formatFailureKind(error)));
       return;
     }
-    for (const conversationId of conversationIds) {
+    for (const chatId of chatIds) {
       if (signal.aborted)
         return;
-      if (Object.isNull(await this.conversations.findAsync(conversationId)))
-        this.releaseScratch(conversationId);
+      if (Object.isNull(await this.chats.findAsync(chatId)))
+        this.releaseScratch(chatId);
     }
   }
 
-  private async requireTargetAsync(conversation: Conversation, messageId: string): Promise<Message> {
+  private async requireTargetAsync(chat: Chat, messageId: string): Promise<Message> {
     const target = await this.messages.findAsync(messageId);
     if (Object.isNull(target))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(messageId), [messageId]);
-    if (target.conversationId !== conversation.id)
-      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotInConversation(target.id, conversation.id), [target.id, conversation.id]);
+    if (target.chatId !== chat.id)
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotInChat(target.id, chat.id), [target.id, chat.id]);
     return target;
   }
 
@@ -248,21 +248,21 @@ export class KeptSessions {
     return Object.isNull(folderId) || folderId === folder.id;
   }
 
-  private async removeFromAsync(conversationId: string, sequence: number, workingDirectory: string, going: readonly Message[]): Promise<RewoundChat> {
-    const history = await this.messages.listOutlinesAsync(conversationId, null);
+  private async removeFromAsync(chatId: string, sequence: number, workingDirectory: string, going: readonly Message[]): Promise<RewoundChat> {
+    const history = await this.messages.listOutlinesAsync(chatId, null);
     const kept = history.filter(t => t.sequence < sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
     const forked = await this.tryForkAsync(workingDirectory, kept[kept.length - 1],
       going.filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId)));
     return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<RewoundChat> => {
       for (const teammateId of new Set(going.map(t => t.teammateId).filter((id): id is string => !Object.isNull(id)))) {
-        const member = new ConversationMemberParams(conversationId, teammateId);
-        if (!Object.isNull(await this.conversations.findMemberAsync(member, transaction)))
-          await this.conversations.setMemberSessionAsync(member, null, false, undefined, transaction);
+        const member = new ChatMemberParams(chatId, teammateId);
+        if (!Object.isNull(await this.chats.findMemberAsync(member, transaction)))
+          await this.chats.setMemberSessionAsync(member, null, false, undefined, transaction);
       }
-      const gone = await this.conversations.removeFromAsync(conversationId, sequence, transaction);
+      const gone = await this.chats.removeFromAsync(chatId, sequence, transaction);
       return new RewoundChat(gone, Object.isNull(forked)
-        ? await this.conversations.setSessionResetAsync(conversationId, true, transaction)
-        : await this.conversations.setForkedSessionAsync(conversationId, forked, transaction), !Object.isNull(forked));
+        ? await this.chats.setSessionResetAsync(chatId, true, transaction)
+        : await this.chats.setForkedSessionAsync(chatId, forked, transaction), !Object.isNull(forked));
     });
   }
 
@@ -287,12 +287,12 @@ export class KeptSessions {
     }
   }
 
-  private removeSentFiles(conversationId: string, removed: readonly Message[]): void {
+  private removeSentFiles(chatId: string, removed: readonly Message[]): void {
     try {
       this.attachments.removeSent(removed.flatMap(t => t.attachments.map(u => u.path)));
     }
     catch (error) {
-      this.log?.write(Resources.formatSentFilesNotRemoved(conversationId, Resources.formatFailureReason(error)));
+      this.log?.write(Resources.formatSentFilesNotRemoved(chatId, Resources.formatFailureReason(error)));
     }
   }
 }

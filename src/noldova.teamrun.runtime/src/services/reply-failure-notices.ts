@@ -10,7 +10,7 @@ import { CommandRun, NotificationPost, NotificationSeverity, QualifiedName } fro
 import type { NotificationHandle } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { type IEventListener, Resources as CoreResources } from "@noldova/teamrun.core";
-import { ConversationIdParams, DetailKind, type Event, EventName, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
+import { ChatIdParams, DetailKind, type Event, EventName, Message, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
 
 import type { INotificationContext } from "../interfaces/i-notification-context.js";
 import type { IShownChats } from "../interfaces/i-shown-chats.js";
@@ -30,27 +30,27 @@ export class ReplyFailureNotices implements IEventListener, Disposable {
 
   public onEvent(event: Event): void {
     if (event.name === EventName.ChatDeleted)
-      this.dismiss(ConversationIdParams.fromJson(event.payload).conversationId);
+      this.dismiss(ChatIdParams.fromJson(event.payload).chatId);
     if (event.name !== EventName.MessageUpdated)
       return;
     const message = Message.fromJson(event.payload);
-    if (message.author === MessageAuthor.Provider && message.status === MessageStatus.Failed && !this.windows.isShown(message.conversationId))
+    if (message.author === MessageAuthor.Provider && message.status === MessageStatus.Failed && !this.windows.isShown(message.chatId))
       this.post(message);
   }
 
   public [Symbol.dispose](): void {
     this.stopShown();
-    for (const conversationId of [...this.posted.keys()])
-      this.dismiss(conversationId);
+    for (const chatId of [...this.posted.keys()])
+      this.dismiss(chatId);
   }
 
   private post(message: Message): void {
     const kind = Resources.formatQualifiedName(this.context.moduleId, Resources.replyFailedNotice);
     const open = new CommandRun(QualifiedName.parse(Resources.formatQualifiedName(this.context.moduleId, Resources.openChatCommand)),
-      { [Resources.openChatIdArgument]: message.conversationId });
+      { [Resources.openChatIdArgument]: message.chatId });
     const error = message.details.findLast(t => t.kind === DetailKind.Error)?.text ?? null;
     try {
-      this.posted.set(message.conversationId, this.context.postNotification(new NotificationPost(QualifiedName.parse(kind), message.conversationId,
+      this.posted.set(message.chatId, this.context.postNotification(new NotificationPost(QualifiedName.parse(kind), message.chatId,
         Resources.formatReplyFailed(message.teammateName), String.isNullOrWhitespace(error) ? null : error, NotificationSeverity.Error, open, [], null)));
     }
     catch (error) {
@@ -58,8 +58,8 @@ export class ReplyFailureNotices implements IEventListener, Disposable {
     }
   }
 
-  private dismiss(conversationId: string): void {
-    this.posted.get(conversationId)?.dismiss();
-    this.posted.delete(conversationId);
+  private dismiss(chatId: string): void {
+    this.posted.get(chatId)?.dismiss();
+    this.posted.delete(chatId);
   }
 }

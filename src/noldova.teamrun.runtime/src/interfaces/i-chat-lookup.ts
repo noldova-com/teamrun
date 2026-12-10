@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Conversation } from "@noldova/teamrun.protocol";
+import type { Chat } from "@noldova/teamrun.protocol";
 
-export interface IConversationLookup {
-  findAsync(conversationId: string): Promise<Conversation | null>;
+export interface IChatLookup {
+  findAsync(chatId: string): Promise<Chat | null>;
 }
