@@ -96,7 +96,7 @@ export class Resources {
   public static readonly conversationMembersLabel: string = "Chat members";
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
-  public static readonly sessionResetTimeFormat: string = "shortTime";
+  public static readonly noteLineTimeFormat: string = "shortTime";
   public static readonly resetSessionLabel: string = "Reset session";
   public static readonly removeMemberLabel: string = "Remove from chat";
   public static readonly chatSettingsLabel: string = "Model and effort";

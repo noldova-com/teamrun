@@ -25,8 +25,13 @@ export class MemberSettingsLineComponent {
   private readonly locale: string = inject(LOCALE_ID);
   protected readonly text: Signal<string> = computed(() => {
     const note = this.note();
-    const values = [[Resources.modelValueName, note.model], [Resources.effortValueName, note.effort], [Resources.speedValueName, note.speed]]
-      .filter((t): t is [string, string] => !Object.isNull(t[1])).map(([name, value]) => `${name} ${value}`);
-    return Resources.formatMemberSettingsLine(note.teammateName, note.byName, values, formatDate(note.createdAt, Resources.sessionResetTimeFormat, this.locale));
+    const values: string[] = [];
+    if (!Object.isNull(note.model))
+      values.push(`${Resources.modelValueName} ${note.model}`);
+    if (!Object.isNull(note.effort))
+      values.push(`${Resources.effortValueName} ${note.effort}`);
+    if (!Object.isNull(note.speed))
+      values.push(`${Resources.speedValueName} ${note.speed}`);
+    return Resources.formatMemberSettingsLine(note.teammateName, note.byName, values, formatDate(note.createdAt, Resources.noteLineTimeFormat, this.locale));
   });
 }

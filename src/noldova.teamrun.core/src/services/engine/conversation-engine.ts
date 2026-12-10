@@ -863,8 +863,7 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
     if (Object.isNull(provider) || !this.registry.has(provider.kind))
       return;
     const list = await this.registry.get(provider.kind).listModels(provider).catch(() => null);
-    const own = new ChatMemberSettings(teammate.model, teammate.effort, teammate.speed);
-    const refusal = Object.isNull(list) ? null : OfferedSettings.refusalOf(provider.label, list, teammate.model, settings, own);
+    const refusal = Object.isNull(list) ? null : OfferedSettings.refusalOf(provider.label, list, teammate.model, settings, teammate.effort, teammate.speed);
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, [teammate.id]);
   }

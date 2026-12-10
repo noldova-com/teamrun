@@ -13421,10 +13421,12 @@ export declare class OfferedSettings {
    * @param list The provider's model list.
    * @param ownModel The teammate's own model, or `null` for the provider's default.
    * @param settings The settings to check.
-   * @param own The teammate's own settings, whose effort and speed fill in those the settings leave out; none by default.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
    * @returns The reason, which names what the provider offers, or `null`.
    */
-  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, own?: ChatMemberSettings): string | null;
+  public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
+    ownSpeed?: string | null): string | null;
 }
 
 /**

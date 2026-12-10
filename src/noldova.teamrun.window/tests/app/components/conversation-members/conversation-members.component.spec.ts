@@ -36,6 +36,7 @@ import { FoldersMenu } from "../../../fixtures/folders-menu.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MenuItemColors } from "../../../fixtures/menu-item-colors.fixture";
+import { MenuRow } from "../../../fixtures/menu-row.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -451,8 +452,8 @@ describe("ConversationMembersComponent", () => {
       await ChatSettingsMenu.openAsync("Alice", member, settle);
 
       await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf))
-        .toEqual([["GPT-5", "true"], ["GPT-5 mini", "false"], ["Low", "false"], ["High", "true"],
-          [Resources.formatEffort("standard"), "true"], ["Fast", "false"], [Resources.formatUseOwnSettings("Alice"), null]]));
+        .toEqual([new MenuRow("GPT-5", "true"), new MenuRow("GPT-5 mini", "false"), new MenuRow("Low", "false"), new MenuRow("High", "true"),
+          new MenuRow(Resources.formatEffort("standard"), "true"), new MenuRow("Fast", "false"), new MenuRow(Resources.formatUseOwnSettings("Alice"), null)]));
       expect(ChatSettingsMenu.groupLabels()).toEqual([Resources.chatModelGroupLabel, Resources.chatEffortGroupLabel, Resources.chatSpeedGroupLabel]);
       expect([ChatSettingsMenu.separator() !== null, ChatSettingsMenu.useOwn().getAttribute("aria-disabled")]).toEqual([true, "true"]);
     });
@@ -466,8 +467,8 @@ describe("ConversationMembersComponent", () => {
 
       await ChatSettingsMenu.openAsync("Bob", member, settle);
       await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf))
-        .toEqual([["GPT-5", "true"], ["GPT-5 mini", "false"], ["Low", "false"], ["High", "true"],
-          [Resources.formatEffort("standard"), "false"], ["Fast", "true"], [Resources.formatUseOwnSettings("Bob"), null]]));
+        .toEqual([new MenuRow("GPT-5", "true"), new MenuRow("GPT-5 mini", "false"), new MenuRow("Low", "false"), new MenuRow("High", "true"),
+          new MenuRow(Resources.formatEffort("standard"), "false"), new MenuRow("Fast", "true"), new MenuRow(Resources.formatUseOwnSettings("Bob"), null)]));
       expect(ChatSettingsMenu.useOwn().getAttribute("aria-disabled")).not.toBe("true");
       ChatSettingsMenu.useOwn().click();
       await Wait.until(() => expect([ChatSettingsMenu.sentOf(context), ChatSettingsMenu.heldFor(store, "bob")])
@@ -475,8 +476,8 @@ describe("ConversationMembersComponent", () => {
       await settle();
       await ChatSettingsMenu.openAsync("Alice", member, settle);
       await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf))
-        .toEqual([["GPT-5", "false"], ["GPT-5 mini", "true"], ["Low", "false"], ["Medium", "true"],
-          [Resources.formatUseOwnSettings("Alice"), null]]));
+        .toEqual([new MenuRow("GPT-5", "false"), new MenuRow("GPT-5 mini", "true"), new MenuRow("Low", "false"), new MenuRow("Medium", "true"),
+          new MenuRow(Resources.formatUseOwnSettings("Alice"), null)]));
       const groups = ChatSettingsMenu.groupLabels();
       ChatSettingsMenu.useOwn().click();
 
@@ -489,7 +490,7 @@ describe("ConversationMembersComponent", () => {
       await create(t => ChatSettingsMenu.answerModelsOn(t));
 
       for (const [label, held] of new Map([["Low", "gpt-5 low -"], ["Fast", "gpt-5 low fast"], ["GPT-5 mini", "gpt-5-mini low -"],
-        ["Medium", "gpt-5-mini medium -"], ["GPT-5", "gpt-5 - -"], ["High", "own"]])) {
+        ["Medium", "gpt-5-mini medium -"], ["GPT-5", "gpt-5 - -"]])) {
         await ChatSettingsMenu.openAsync("Alice", member, settle);
         await Wait.until(() => expect(ChatSettingsMenu.rows().map(labelOf)).toContain(label));
         menuItem(label).click();
@@ -498,13 +499,48 @@ describe("ConversationMembersComponent", () => {
         await settle();
       }
       await ChatSettingsMenu.openAsync("Alice", member, settle);
+      menuItem("Low").click();
+      await Wait.until(() => expect(ChatSettingsMenu.heldFor(store, "alice")).toBe("gpt-5 low -"));
+      await settle();
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      menuItem("High").click();
+      await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).at(-1), ChatSettingsMenu.heldFor(store, "alice")])
+        .toEqual([`${SampleData.conversation.id}/alice own`, "own"]));
+      await settle();
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
 
       await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf))
-        .toEqual([["GPT-5", "true"], ["GPT-5 mini", "false"], ["Low", "false"], ["High", "true"],
-          [Resources.formatEffort("standard"), "true"], ["Fast", "false"], [Resources.formatUseOwnSettings("Alice"), null]]));
+        .toEqual([new MenuRow("GPT-5", "true"), new MenuRow("GPT-5 mini", "false"), new MenuRow("Low", "false"), new MenuRow("High", "true"),
+          new MenuRow(Resources.formatEffort("standard"), "true"), new MenuRow("Fast", "false"), new MenuRow(Resources.formatUseOwnSettings("Alice"), null)]));
       expect(ChatSettingsMenu.useOwn().getAttribute("aria-disabled")).toBe("true");
       menuItem("Fast").click();
-      await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).length, ChatSettingsMenu.heldFor(store, "alice")]).toEqual([7, "gpt-5 high fast"]));
+      await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).length, ChatSettingsMenu.heldFor(store, "alice")]).toEqual([8, "gpt-5 high fast"]));
+    });
+
+    it("sends nothing for a checked model, effort or speed chosen again, the teammate's own or the chat's, and then sends the next real change", async () => {
+      await create(t => {
+        ChatSettingsMenu.answerModelsOn(t);
+        data.members = [new ConversationMember(SampleData.conversation.id, "alice", "t", null, false, null, null),
+          new ConversationMember(SampleData.conversation.id, "bob", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
+      });
+
+      for (const label of ["GPT-5", "High", Resources.formatEffort("standard")]) {
+        await ChatSettingsMenu.openAsync("Alice", member, settle);
+        await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf)).toContainEqual(new MenuRow(label, "true")));
+        menuItem(label).click();
+        await settle();
+      }
+      for (const label of ["GPT-5", "High", "Fast"]) {
+        await ChatSettingsMenu.openAsync("Bob", member, settle);
+        await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf)).toContainEqual(new MenuRow(label, "true")));
+        menuItem(label).click();
+        await settle();
+      }
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      menuItem("Fast").click();
+
+      await Wait.until(() => expect(ChatSettingsMenu.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice gpt-5 high fast`]));
+      expect(ChatSettingsMenu.heldFor(store, "bob")).toBe("- - fast");
     });
 
     it("offers only Use own to a teammate whose provider is gone, or whose provider's models aren't read", async () => {
@@ -521,10 +557,10 @@ describe("ConversationMembersComponent", () => {
       await settle();
       await ChatSettingsMenu.openAsync("Carol (provider disabled)", member, settle);
 
-      expect(offline).toEqual([[[Resources.formatUseOwnSettings("Offline"), null]], [], false]);
+      expect(offline).toEqual([[new MenuRow(Resources.formatUseOwnSettings("Offline"), null)], [], false]);
       expect([ChatSettingsMenu.shownRowsOf(labelOf), ChatSettingsMenu.groupLabels(), ChatSettingsMenu.separator(),
         ChatSettingsMenu.useOwn().getAttribute("aria-disabled")])
-        .toEqual([[[Resources.formatUseOwnSettings("Carol"), null]], [], null, "true"]);
+        .toEqual([[new MenuRow(Resources.formatUseOwnSettings("Carol"), null)], [], null, "true"]);
     });
 
     it("offers only Use own while the provider lists no models", async () => {
@@ -535,7 +571,7 @@ describe("ConversationMembersComponent", () => {
       await ChatSettingsMenu.openAsync("Alice", member, settle);
 
       expect([ChatSettingsMenu.shownRowsOf(labelOf), ChatSettingsMenu.groupLabels(), ChatSettingsMenu.useOwn().getAttribute("aria-disabled")])
-        .toEqual([[[Resources.formatUseOwnSettings("Alice"), null]], [], "true"]);
+        .toEqual([[new MenuRow(Resources.formatUseOwnSettings("Alice"), null)], [], "true"]);
     });
   });
 

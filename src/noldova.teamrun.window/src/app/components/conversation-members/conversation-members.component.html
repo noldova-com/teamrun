@@ -31,7 +31,8 @@ LICENSE file in the root directory of this source tree.
         @if (catalogOf(teammate); as catalog) {
           <nol-menu-group [label]="resources.chatModelGroupLabel">
             @for (model of catalog.choices; track model.id) {
-              <button nol-menu-item [label]="model.displayName" [checked]="isChosenModel(teammate, model)" (triggered)="chooseModel(teammate, catalog, model.id)"></button>
+              <button nol-menu-item [label]="model.displayName" [checked]="isChosenModel(teammate, model)"
+                (triggered)="chooseModel(teammate, catalog, model)"></button>
             }
           </nol-menu-group>
           @if (catalog.effortLevelsOf(chosenModelOf(teammate)); as levels) {
@@ -39,7 +40,7 @@ LICENSE file in the root directory of this source tree.
               <nol-menu-group [label]="resources.chatEffortGroupLabel">
                 @for (level of levels; track level) {
                   <button nol-menu-item [label]="catalog.effortName(chosenModelOf(teammate), level)" [checked]="level === chosenEffortOf(teammate, catalog)"
-                    (triggered)="chooseEffort(teammate, level)"></button>
+                    (triggered)="chooseEffort(teammate, catalog, level)"></button>
                 }
               </nol-menu-group>
             }
@@ -49,7 +50,7 @@ LICENSE file in the root directory of this source tree.
               <nol-menu-group [label]="resources.chatSpeedGroupLabel">
                 @for (choice of speeds; track choice.id) {
                   <button nol-menu-item [label]="choice.name ?? resources.formatEffort(choice.id)" [checked]="choice.id === chosenSpeedOf(teammate, catalog)"
-                    (triggered)="chooseSpeed(teammate, choice.id)"></button>
+                    (triggered)="chooseSpeed(teammate, catalog, choice.id)"></button>
                 }
               </nol-menu-group>
             }

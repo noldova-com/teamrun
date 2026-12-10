@@ -11,6 +11,7 @@ import { type ChatMemberSettings, ChatMemberSettingsParams, MethodName, Provider
 
 import type { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
+import { MenuRow } from "./menu-row.fixture";
 import { Required } from "./required.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { Wait } from "./wait.fixture";
@@ -33,8 +34,8 @@ export class ChatSettingsMenu {
     return [...Required.of(ChatSettingsMenu.menu()).querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")];
   }
 
-  public static shownRowsOf(labelOf: (row: Element) => string | undefined): (string | null | undefined)[][] {
-    return ChatSettingsMenu.rows().map(t => [labelOf(t), t.getAttribute("aria-checked")]);
+  public static shownRowsOf(labelOf: (row: Element) => string | undefined): MenuRow[] {
+    return ChatSettingsMenu.rows().map(t => new MenuRow(labelOf(t), t.getAttribute("aria-checked")));
   }
 
   public static groupLabels(): (string | undefined)[] {

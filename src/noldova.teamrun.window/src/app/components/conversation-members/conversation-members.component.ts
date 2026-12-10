@@ -220,17 +220,23 @@ export class ConversationMembersComponent {
     return Object.isNull(chosen) ? model.isDefault : model.matches(chosen);
   }
 
-  protected chooseModel(teammate: Teammate, catalog: ModelCatalog, model: string): void {
+  protected chooseModel(teammate: Teammate, catalog: ModelCatalog, model: ProviderModel): void {
+    if (this.isChosenModel(teammate, model))
+      return;
     const current = this.currentSettingsOf(teammate);
-    void this.setSettings(teammate, model, catalog.resolveEffort(model, current.effort), catalog.resolveSpeed(model, current.speed));
+    void this.setSettings(teammate, model.id, catalog.resolveEffort(model.id, current.effort), catalog.resolveSpeed(model.id, current.speed));
   }
 
-  protected chooseEffort(teammate: Teammate, effort: string): void {
+  protected chooseEffort(teammate: Teammate, catalog: ModelCatalog, effort: string): void {
+    if (effort === this.chosenEffortOf(teammate, catalog))
+      return;
     const current = this.currentSettingsOf(teammate);
     void this.setSettings(teammate, current.model, effort, current.speed);
   }
 
-  protected chooseSpeed(teammate: Teammate, speed: string): void {
+  protected chooseSpeed(teammate: Teammate, catalog: ModelCatalog, speed: string): void {
+    if (speed === this.chosenSpeedOf(teammate, catalog))
+      return;
     const current = this.currentSettingsOf(teammate);
     void this.setSettings(teammate, current.model, current.effort, speed);
   }

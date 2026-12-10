@@ -19,11 +19,11 @@ import {
 
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { ConversationHistorySource } from "../../models/conversation-history-source";
+import { MemberSettingsNote } from "../../models/member-settings-note";
 import type { MessageFocus } from "../../models/message-focus";
 import { ReadingPosition } from "../../models/reading-position";
 import { ReplyGroups } from "../../models/reply-groups";
 import { ScrollReveal } from "../../models/scroll-reveal";
-import { MemberSettingsNote } from "../../models/member-settings-note";
 import { SessionResetNote } from "../../models/session-reset-note";
 import type { WakeReceived } from "../../models/wake-received";
 import { Resources } from "../../../resources";
