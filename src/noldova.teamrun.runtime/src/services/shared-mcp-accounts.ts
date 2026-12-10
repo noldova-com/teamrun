@@ -46,16 +46,14 @@ export class SharedMcpAccounts implements ISharedMcpAccounts {
   }
 
   private async answerAsync(access: IGitHubAccess, workingDirectory: string | null, signal: AbortSignal): Promise<IGitHubGrant | IGitHubRefusal> {
-    if (Object.isUndefined(access.accessForAsync) || Object.isNull(workingDirectory))
+    const repositories = this.findRepositories();
+    if (Object.isUndefined(access.accessForAsync) || Object.isNull(workingDirectory) || Object.isNull(repositories))
       return await access.accessAsync(signal);
-    const repository = await this.repositoryOfAsync(workingDirectory, signal);
+    const repository = await this.repositoryOfAsync(repositories, workingDirectory, signal);
     return Object.isNull(repository) ? await access.accessAsync(signal) : await access.accessForAsync(repository, signal);
   }
 
-  private async repositoryOfAsync(folder: string, signal: AbortSignal): Promise<GitHubRepositoryQuery | null> {
-    const repositories = this.findRepositories();
-    if (Object.isNull(repositories))
-      return null;
+  private async repositoryOfAsync(repositories: IGitRepositories, folder: string, signal: AbortSignal): Promise<GitHubRepositoryQuery | null> {
     try {
       const remote = await repositories.readRemoteAsync(folder, Resources.originRemote, signal);
       return Object.isNull(remote) || Object.isNull(remote.host) || Object.isNull(remote.path)
