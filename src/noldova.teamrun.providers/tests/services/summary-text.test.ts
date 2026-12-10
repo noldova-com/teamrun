@@ -29,4 +29,21 @@ export class SummaryTextTests {
     Assert.areEqual("a: 1, b: 2, c: 3, d: null, …", SummaryText.ofValues(JsonReader.fromValue({ a: 1, b: 2, c: 3, d: null, e: 5 })));
     Assert.areEqual(`text: ${"t".repeat(199)}…`, SummaryText.ofValues(JsonReader.fromValue({ text: "t".repeat(201) })));
   }
+
+  @TestMethod
+  public listsOnlyTheKeysOfAnInputThatCanCarryASecret(): void {
+    Assert.areEqual("element, text, submit", SummaryText.ofValues(JsonReader.fromValue({ element: { ref: "e1" }, text: "p".repeat(300), submit: true }), true));
+    Assert.areEqual("a, b, c, d, …", SummaryText.ofValues(JsonReader.fromValue({ a: "1", b: "2", c: "3", d: "4", e: "5" }), true));
+  }
+
+  @TestMethod
+  public tellsTeamRunsToolsThatCanCarryASecretByEitherName(): void {
+    Assert.isTrue(SummaryText.isSecretTool("browser_type"));
+    Assert.isTrue(SummaryText.isSecretTool("terminal_write"));
+    Assert.isTrue(SummaryText.isSecretTool("mcp__teamrun__browser_type"));
+    Assert.isTrue(SummaryText.isSecretTool("mcp__teamrun__terminal_write"));
+    Assert.isFalse(SummaryText.isSecretTool("mcp__teamrun__browser_navigate"));
+    Assert.isFalse(SummaryText.isSecretTool("mcp__other__browser_type"));
+    Assert.isFalse(SummaryText.isSecretTool("terminal_run"));
+  }
 }

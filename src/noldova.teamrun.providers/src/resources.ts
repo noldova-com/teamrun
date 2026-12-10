@@ -2367,6 +2367,8 @@ export class Resources {
   public static readonly terminalRunTool: string = "terminal_run";
   public static readonly terminalWriteTool: string = "terminal_write";
   public static readonly terminalStepTools: readonly string[] = [Resources.terminalRunTool, Resources.terminalWriteTool];
+  public static readonly browserTypeTool: string = "browser_type";
+  public static readonly secretInputTools: readonly string[] = [Resources.browserTypeTool, Resources.terminalWriteTool];
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";

@@ -643,7 +643,7 @@ export class ClaudeTurn {
         return SummaryText.cut(Resources.formatToolWithCommand(toolName, path));
     }
 
-    const values = SummaryText.ofValues(reader);
+    const values = SummaryText.ofValues(reader, SummaryText.isSecretTool(toolName));
     return values.length === 0 ? toolName : SummaryText.cut(Resources.formatToolWithKeys(toolName, values));
   }
 

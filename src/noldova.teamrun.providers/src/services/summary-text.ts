@@ -16,11 +16,15 @@ export class SummaryText {
     return text.length > length ? `${text.slice(0, length - 1)}${Resources.ellipsis}` : text;
   }
 
-  public static ofValues(input: JsonReader): string {
+  public static ofValues(input: JsonReader, isSecret: boolean = false): string {
     const keys = Object.keys(input.toJson());
     const shown = keys.slice(0, Resources.maximumInputKeys)
-      .map(t => Resources.formatInputValue(t, SummaryText.cut(SummaryText.textOf(input.readValue(t)), Resources.maximumInputValueLength)));
+      .map(t => isSecret ? t : Resources.formatInputValue(t, SummaryText.cut(SummaryText.textOf(input.readValue(t)), Resources.maximumInputValueLength)));
     return [...shown, ...keys.length > Resources.maximumInputKeys ? [Resources.ellipsis] : []].join(Resources.listSeparator);
+  }
+
+  public static isSecretTool(tool: string): boolean {
+    return Resources.secretInputTools.some(t => t === tool || Resources.formatTeamRunToolName(t) === tool);
   }
 
   private static textOf(value: JsonValue): string {

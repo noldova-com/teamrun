@@ -6025,6 +6025,15 @@ export declare class Resources {
    * The Terminal tools a reply shows as command steps: `terminal_run` and `terminal_write`.
    */
   public static readonly terminalStepTools: readonly string[];
+  /**
+   * Browser's agent tool that types text into a page's field: `browser_type`.
+   */
+  public static readonly browserTypeTool: string;
+  /**
+   * TeamRun's tools whose input can carry a secret, such as a password typed into a field or a terminal, so a summary shows their input's keys
+   * without values: `browser_type` and `terminal_write`.
+   */
+  public static readonly secretInputTools: readonly string[];
   public static readonly terminalIdKey: string;
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
@@ -11496,9 +11505,17 @@ export declare class SummaryText {
    * Lists a tool input's first `Resources.maximumInputKeys` keys with their values, each value cut to `Resources.maximumInputValueLength`
    * with the mark, and the mark after them when the input has more keys.
    * @param input The tool input.
+   * @param isSecret Whether the input can carry a secret, so the list shows its keys alone, such as `element, text`; `false` by default.
    * @returns The list, such as `url: https://example.com, prompt: Summarize it`; empty for an input with no keys.
    */
-  public static ofValues(input: JsonReader): string;
+  public static ofValues(input: JsonReader, isSecret?: boolean): string;
+
+  /**
+   * Tells whether a tool is one of `Resources.secretInputTools`, by its own name or the name Claude gives it, such as `mcp__teamrun__browser_type`.
+   * @param tool The tool's name.
+   * @returns Whether its input can carry a secret.
+   */
+  public static isSecretTool(tool: string): boolean;
 }
 
 /**

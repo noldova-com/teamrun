@@ -625,6 +625,21 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
+  public async showsOnlyTheKeysOfATeamRunToolInputThatCanCarryASecret(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new ClaudeTurn(listener, null, new DeltaStream(listener, 1));
+    const signal = new AbortController().signal;
+    const password = "p".repeat(300);
+
+    await turn.decide("mcp__teamrun__browser_type", { element: { ref: "e1", name: "Password" }, text: password }, signal, "tu-1");
+    await turn.decide("mcp__teamrun__terminal_write", { terminal_id: "t-1", keys: `${password}\r` }, signal, "tu-2");
+
+    Assert.areEqual("mcp__teamrun__browser_type (element, text)", listener.asks[0]?.summary);
+    Assert.areEqual("mcp__teamrun__terminal_write (terminal_id, keys)", listener.asks[1]?.summary);
+    Assert.isFalse(listener.asks.some(t => t.summary.includes("ppp")));
+  }
+
+  @TestMethod
   public async asksAskUserQuestionAsQuestionsAndAllowsItWithTheAnswersByQuestion(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.answers.push([new QuestionAnswer("Which platform?", ["Desktop app"], null), new QuestionAnswer("Which parts?", ["Attachments", "Slash commands"], "Themes")]);

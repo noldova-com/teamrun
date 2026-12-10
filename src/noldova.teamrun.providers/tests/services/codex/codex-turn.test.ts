@@ -176,6 +176,31 @@ export class CodexTurnTests {
   }
 
   @TestMethod
+  public async showsOnlyTheKeysOfATeamRunToolInputThatCanCarryASecretOrOfAnUnknownTeamRunTool(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener);
+    const signal = new AbortController().signal;
+    const password = "p".repeat(300);
+    const typed = { tool_params: { element: { ref: "e1" }, text: password } };
+
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1",
+      item: { id: "call-1", type: "mcpToolCall", server: "teamrun", tool: "browser_type", status: "inProgress" } }));
+    await turn.handleServerRequest("mcpServer/elicitation/request", CodexTurnTests.toolApproval("teamrun", typed), signal);
+    await turn.handleNotificationAsync("item/completed", JsonReader.fromValue({ threadId: "t-1",
+      item: { id: "call-1", type: "mcpToolCall", server: "teamrun", tool: "browser_type", status: "completed" } }));
+    await turn.handleServerRequest("mcpServer/elicitation/request", CodexTurnTests.toolApproval("teamrun", typed), signal);
+    await turn.handleNotificationAsync("item/started", JsonReader.fromValue({ threadId: "t-1",
+      item: { id: "call-2", type: "mcpToolCall", server: "teamrun", tool: "browser_navigate", status: "inProgress" } }));
+    const navigate = { tool_params: { url: "https://example.com" } };
+    await turn.handleServerRequest("mcpServer/elicitation/request", CodexTurnTests.toolApproval("teamrun", navigate), signal);
+
+    Assert.areEqual(JSON.stringify(["Allow the teamrun MCP server to run tool \"lookup\"? (element, text)",
+      "Allow the teamrun MCP server to run tool \"lookup\"? (element, text)", "Allow the teamrun MCP server to run tool \"lookup\"? (url: https://example.com)"]),
+      JSON.stringify(listener.asks.map(t => t.summary)));
+    Assert.isFalse(listener.asks.some(t => t.summary.includes("ppp")));
+  }
+
+  @TestMethod
   public async answersApprovalRequestsWithTheListenerDecision(): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push("acceptForSession", "decline");
