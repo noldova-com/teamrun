@@ -813,7 +813,7 @@ export declare enum MethodName {
    */
   ApprovalListPending = "ApprovalListPending",
   /**
-   * Lists the registered kinds. Parameters: `ProviderKindListParams`. Result: an array of `ProviderKind`. Without `refresh` it answers at
+   * Lists the registered kinds. Parameters: `ProviderKindListParams`, or `null`. Result: an array of `ProviderKind`. Without `refresh` it answers at
    * once with the descriptors the runtime has and rebuilds them in the background, publishing `ProviderKindsChanged` once one changes;
    * with it, it answers once each has been rebuilt.
    */
@@ -11718,13 +11718,14 @@ export declare class ProviderKindListParams {
 
   /**
    * Initializes the parameters.
-   * @param refresh Whether the list waits for each kind's descriptor to be rebuilt.
+   * @param refresh Whether the list waits for each kind's descriptor to be rebuilt; `false` by default.
    */
-  public constructor(refresh: boolean);
+  public constructor(refresh?: boolean);
 
   /**
-   * Reads the parameters from untrusted JSON carrying `refresh`.
-   * @throws JsonException when the field is missing or not a boolean; the exception names the field's path.
+   * Reads the parameters from untrusted JSON carrying the optional `refresh`. A `null` value, a missing `refresh` or a `null` one reads
+   * as `false`, so a client that sends `null`, as every one did before the parameters existed, still gets the list at once.
+   * @throws JsonException when the value isn't an object or `refresh` isn't a boolean; the exception names the field's path.
    */
   public static fromJson(value: unknown, path?: string): ProviderKindListParams;
 

@@ -19,8 +19,14 @@ export class ProviderKindListParamsTests {
   }
 
   @TestMethod
-  public rejectsARefreshThatIsNotABoolean(): void {
+  public readsANullValueAMissingRefreshAndANullOneAsNoRefresh(): void {
+    Assert.areEqual(JSON.stringify([false, false, false, false]),
+      JSON.stringify([null, {}, { refresh: null }].map(t => ProviderKindListParams.fromJson(t).refresh).concat(new ProviderKindListParams().refresh)));
+  }
+
+  @TestMethod
+  public rejectsARefreshThatIsNotABooleanAndAValueThatIsNotAnObject(): void {
     Assert.areEqual("$.refresh", Assert.throws(() => ProviderKindListParams.fromJson({ refresh: "yes" }), JsonException).path);
-    Assert.areEqual("$.refresh", Assert.throws(() => ProviderKindListParams.fromJson({}), JsonException).path);
+    Assert.throws(() => ProviderKindListParams.fromJson("refresh"), JsonException);
   }
 }

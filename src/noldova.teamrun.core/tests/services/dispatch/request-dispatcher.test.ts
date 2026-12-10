@@ -775,7 +775,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async listsEachKindAtOnceWhileItsDescriptorIsRefreshedAndSaysTheKindsChangedOnceARefreshChangesOne(): Promise<void> {
+  public async listsEachKindAtOnceForANullOrAnEmptyAskWhileItsDescriptorIsRefreshedAndSaysTheKindsChangedOnceARefreshChangesOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const first = Promise.withResolvers<void>();
     const second = Promise.withResolvers<void>();
@@ -793,7 +793,7 @@ export class RequestDispatcherTests {
     host.registry.register(refreshed);
     host.registry.register(failing);
     host.registry.register(refusing);
-    const pending = [await RequestDispatcherTests.kindsOfAsync(host), await RequestDispatcherTests.kindsOfAsync(host), calls,
+    const pending = [await RequestDispatcherTests.kindsOfAsync(host, null), await RequestDispatcherTests.kindsOfAsync(host, {}), calls,
       host.listener.count(EventName.ProviderKindsChanged)];
     first.resolve();
     await host.until("the changed descriptor's event", () => host.listener.count(EventName.ProviderKindsChanged) === 1);
@@ -829,14 +829,14 @@ export class RequestDispatcherTests {
     host.registry.register(moving);
 
     const quick = await RequestDispatcherTests.kindsOfAsync(host);
-    const fresh = RequestDispatcherTests.kindsOfAsync(host, true);
+    const fresh = RequestDispatcherTests.kindsOfAsync(host, new ProviderKindListParams(true).toJson());
     await host.until("the first rebuild", () => calls === 1);
     const waiting = calls;
     held.resolve();
     const refreshed = await fresh;
     const rebuilt = calls;
     host.registry.register(failing);
-    const kept = await RequestDispatcherTests.kindsOfAsync(host, true);
+    const kept = await RequestDispatcherTests.kindsOfAsync(host, new ProviderKindListParams(true).toJson());
 
     Assert.areEqual(JSON.stringify(["fake:Fake provider,moving:Fake provider", 1, "fake:Fake provider,moving:Moved provider", 2,
       "fake:Fake provider,moving:Moved provider,failing:Fake provider", 1]),
@@ -2323,8 +2323,8 @@ export class RequestDispatcherTests {
     Assert.areEqual(JSON.stringify([[[], [rows.at(0)?.toolUseId]]]), JSON.stringify(waits.map(t => [t.ended, t.running])));
   }
 
-  private static async kindsOfAsync(host: CoreHost, refresh: boolean = false): Promise<string> {
-    return RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ProviderKindList, new ProviderKindListParams(refresh).toJson()))
+  private static async kindsOfAsync(host: CoreHost, params: JsonObject | null = new ProviderKindListParams(false).toJson()): Promise<string> {
+    return RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ProviderKindList, params))
       .map(t => ProviderKind.fromJson(t.toJson())).map(t => `${t.id}:${t.displayName}`).join(",");
   }
 
