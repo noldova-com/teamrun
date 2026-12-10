@@ -12,6 +12,7 @@ import type {
 } from "@noldova/teamrun.protocol";
 
 import type { SharedMcpSelection } from "../models/shared-mcp-selection.js";
+import type { ISharedMcpAccountConsent } from "./i-shared-mcp-account-consent.js";
 
 export interface ISharedMcpServersService {
   listAsync(): Promise<readonly SharedMcpServerListing[]>;
@@ -23,5 +24,6 @@ export interface ISharedMcpServersService {
   setSecretAsync(params: SharedMcpSecretSetParams): Promise<SharedMcpServer>;
   startSignInAsync(params: SharedMcpServerIdParams): Promise<SharedMcpSignInStarted>;
   signOutOfAsync(params: SharedMcpServerIdParams): Promise<SharedMcpServer>;
-  selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null): Promise<SharedMcpSelection>;
+  selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null)
+    : Promise<SharedMcpSelection>;
 }

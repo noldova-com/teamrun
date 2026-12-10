@@ -112,6 +112,9 @@ export class Resources {
     "The teammate's mode asks for nothing, but this request lets you take over from the teammate, so only you can answer it.";
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
   public static readonly sendChatLabel: string = "Chat";
+  public static readonly gitHubAccountAction: string = "teamrun.gitHubAccount";
+  public static readonly gitHubAccountLabel: string = "Account";
+  public static readonly gitHubOriginLabel: string = "Repository";
   public static readonly sendStartsLabel: string = "Starts";
   public static readonly sendMessageLabel: string = "Message";
   public static readonly sendStartsSeparator: string = ", ";
@@ -2477,6 +2480,10 @@ export class Resources {
 
   public static formatSharedMcpSignInUnreadable(reason: string): string {
     return `TeamRun couldn't read its sign-in. ${reason}`;
+  }
+
+  public static formatGitHubAccountTitle(login: string): string {
+    return `Sign this chat in to GitHub as ${login}, not the default account`;
   }
 
   public static formatSharedMcpAccountUnreadable(account: string, reason: string): string {

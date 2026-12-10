@@ -46,6 +46,7 @@ export type { IAcpAgentsService } from "../interfaces/i-acp-agents.service.js";
 export type { ISharedMcpSecrets } from "../interfaces/i-shared-mcp-secrets.js";
 export type { ISharedMcpSignIn } from "../interfaces/i-shared-mcp-sign-in.js";
 export type { ISharedMcpAccounts } from "../interfaces/i-shared-mcp-accounts.js";
+export type { ISharedMcpAccountConsent } from "../interfaces/i-shared-mcp-account-consent.js";
 export type { IAppDescriptions } from "../interfaces/i-app-descriptions.js";
 export type { IComputerUseGrantsService } from "../interfaces/i-computer-use-grants.service.js";
 export type { IRememberedAppGrants } from "../interfaces/i-remembered-app-grants.js";
@@ -220,6 +221,7 @@ export { NodeTypesMigration } from "../models/migrations/node-types-migration.js
 export { ClearedPlansMigration } from "../models/migrations/cleared-plans-migration.js";
 export { PlacementNameOrderMigration } from "../models/migrations/placement-name-order-migration.js";
 export { SharedMcpServersService } from "../services/shared-mcp-servers/shared-mcp-servers.service.js";
+export { ChatAccountConsent } from "../services/shared-mcp-servers/chat-account-consent.js";
 export { AcpAgentsService } from "../services/acp-agents/acp-agents.service.js";
 export { ComputerUseGrantsService } from "../services/computer-use-grants/computer-use-grants.service.js";
 export { NodeTimer } from "../services/node-timer.js";

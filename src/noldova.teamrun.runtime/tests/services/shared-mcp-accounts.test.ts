@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
 import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
+import type { ISharedMcpAccountConsent } from "@noldova/teamrun.core";
 import { SharedMcpAccount } from "@noldova/teamrun.protocol";
 import { type GitHubRepositoryQuery, type IGitHubAccess, type IGitHubGrant, type IGitHubRefusal, type IGitRemoteAddress, type IGitRepositories, Resources,
   SharedMcpAccounts } from "@noldova/teamrun.runtime";
@@ -58,17 +59,30 @@ class FailingAccount implements IGitHubAccess {
 
 class TwoAccounts implements IGitHubAccess {
   public readonly asked: string[] = [];
+  public isFirstRefused: boolean = false;
 
-  public accessAsync(): Promise<IGitHubGrant> {
+  public accessAsync(): Promise<IGitHubGrant | IGitHubRefusal> {
     this.asked.push("first");
-    return Promise.resolve(new Grant("gho_first", "octocat"));
+    return Promise.resolve(this.isFirstRefused ? new Refusal("Sign in to GitHub in Settings, GitHub.") : new Grant("gho_first", "octocat"));
   }
 
   public accessForAsync(repository: GitHubRepositoryQuery): Promise<IGitHubGrant | IGitHubRefusal> {
     this.asked.push(`${repository.host} ${repository.path} ${repository.folder}`);
     if (repository.host !== "github.com")
       return Promise.resolve(new Refusal("The GitHub module gives other modules access to github.com only; other GitHub servers aren't served yet."));
+    if (repository.path === "noldova-com/private")
+      return Promise.resolve(new Refusal("No signed-in account reaches noldova-com/private."));
     return Promise.resolve(repository.path === "noldova-com/second" ? new Grant("gho_second", "hubot") : new Grant("gho_first", "octocat"));
+  }
+}
+
+class Consent implements ISharedMcpAccountConsent {
+  public readonly asked: string[] = [];
+  public isAllowed: boolean = true;
+
+  public allowsAsync(login: string, origin: string): Promise<boolean> {
+    this.asked.push(`${login} ${origin}`);
+    return Promise.resolve(this.isAllowed);
   }
 }
 
@@ -100,9 +114,9 @@ export class SharedMcpAccountsTests {
     const access = new OneAccount();
     const accounts = new SharedMcpAccounts(() => access, () => null, new RecordingLog());
 
-    const granted = await accounts.accessAsync(SharedMcpAccount.GitHub, null);
+    const granted = await accounts.accessAsync(SharedMcpAccount.GitHub, null, null);
     access.answer = new Refusal("Sign in to GitHub in Settings, GitHub.");
-    const refused = await accounts.accessAsync(SharedMcpAccount.GitHub, null);
+    const refused = await accounts.accessAsync(SharedMcpAccount.GitHub, null, null);
 
     Assert.areEqual(JSON.stringify(["gho_7c41a9", null, null]), JSON.stringify([granted.token, granted.expiresAt, granted.needsSignIn]));
     Assert.areEqual(JSON.stringify([String.empty, "Sign in to GitHub in Settings, GitHub."]), JSON.stringify([refused.token, refused.needsSignIn]));
@@ -111,19 +125,45 @@ export class SharedMcpAccountsTests {
   }
 
   @TestMethod
-  public async asksForTheAccountThatReachesTheWorkingFoldersOriginWhenItIsntTheFirst(): Promise<void> {
+  public async usesTheAccountThatReachesTheWorkingFoldersOriginWhenItIsntTheFirstOnlyAsTheChatsConsentAllows(): Promise<void> {
     const access = new TwoAccounts();
     const origins = new Origins();
     const log = new RecordingLog();
+    const consent = new Consent();
     const accounts = new SharedMcpAccounts(() => access, () => origins, log);
 
-    const second = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/second");
-    const none = await accounts.accessAsync(SharedMcpAccount.GitHub, null);
+    const allowed = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/second", consent);
+    consent.isAllowed = false;
+    const refused = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/second", consent);
+    const unasked = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/second", null);
+    const none = await accounts.accessAsync(SharedMcpAccount.GitHub, null, consent);
 
-    Assert.areEqual(JSON.stringify(["gho_second", "gho_first"]), JSON.stringify([second.token, none.token]));
-    Assert.areEqual(JSON.stringify(["github.com noldova-com/second /work/second", "first"]), JSON.stringify(access.asked));
-    Assert.areEqual(JSON.stringify(["/work/second origin"]), JSON.stringify(origins.reads));
+    Assert.areEqual(JSON.stringify(["gho_second", "gho_first", "gho_first", "gho_first"]),
+      JSON.stringify([allowed.token, refused.token, unasked.token, none.token]));
+    Assert.areEqual(JSON.stringify(["hubot github.com/noldova-com/second", "hubot github.com/noldova-com/second"]), JSON.stringify(consent.asked));
+    Assert.areEqual(JSON.stringify(["github.com noldova-com/second /work/second", "first"]), JSON.stringify(access.asked.slice(0, 2)));
+    Assert.areEqual(JSON.stringify(["/work/second origin", "/work/second origin", "/work/second origin"]), JSON.stringify(origins.reads));
     Assert.areEqual(0, log.lines.length);
+  }
+
+  @TestMethod
+  public async asksNoOneWhenTheRepositorysAccountIsTheFirstIsRefusedOrTheFirstCantBeHad(): Promise<void> {
+    const access = new TwoAccounts();
+    const origins = new Origins();
+    const consent = new Consent();
+    const accounts = new SharedMcpAccounts(() => access, () => origins, new RecordingLog());
+
+    origins.origin = new RemoteAddress("github.com", "noldova-com/first");
+    const same = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/first", consent);
+    origins.origin = new RemoteAddress("github.com", "noldova-com/private");
+    const unreached = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/private", consent);
+    origins.origin = new RemoteAddress("github.com", "noldova-com/second");
+    access.isFirstRefused = true;
+    const noFirst = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/second", consent);
+
+    Assert.areEqual(JSON.stringify(["gho_first", String.empty, "gho_second"]), JSON.stringify([same.token, unreached.token, noFirst.token]));
+    Assert.areEqual("No signed-in account reaches noldova-com/private.", unreached.needsSignIn);
+    Assert.areEqual(0, consent.asked.length);
   }
 
   @TestMethod
@@ -135,16 +175,16 @@ export class SharedMcpAccountsTests {
     const log = new RecordingLog();
     const withOrigins = new SharedMcpAccounts(() => access, () => origins, log);
 
-    const noGit = await new SharedMcpAccounts(() => access, () => null, log).accessAsync(SharedMcpAccount.GitHub, "/work/second");
-    const olderModule = await new SharedMcpAccounts(() => older, () => origins, log).accessAsync(SharedMcpAccount.GitHub, "/work/second");
+    const noGit = await new SharedMcpAccounts(() => access, () => null, log).accessAsync(SharedMcpAccount.GitHub, "/work/second", null);
+    const olderModule = await new SharedMcpAccounts(() => older, () => origins, log).accessAsync(SharedMcpAccount.GitHub, "/work/second", null);
     origins.origin = null;
-    const noOrigin = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second");
+    const noOrigin = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second", null);
     origins.origin = new RemoteAddress(null, "noldova-com/second");
-    const noHost = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second");
+    const noHost = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second", null);
     origins.origin = new RemoteAddress("github.com", null);
-    const noPath = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second");
+    const noPath = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second", null);
     origins.origin = new RemoteAddress("dev.azure.com", "noldova/second");
-    const otherHost = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second");
+    const otherHost = await withOrigins.accessAsync(SharedMcpAccount.GitHub, "/work/second", null);
 
     Assert.areEqual(JSON.stringify(["gho_first", "gho_older", "gho_first", "gho_first", "gho_first", "gho_first"]),
       JSON.stringify([noGit.token, olderModule.token, noOrigin.token, noHost.token, noPath.token, otherHost.token]));
@@ -161,10 +201,10 @@ export class SharedMcpAccountsTests {
     const accounts = new SharedMcpAccounts(() => access, () => origins, log);
 
     origins.failure = new MethodFailureException(new Failure(FailureCode.NotFound, "The folder isn't in a repository."));
-    const outside = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/notes");
+    const outside = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/notes", null);
     const quiet = log.lines.length;
     origins.failure = new TypeError("The remote can't be read.");
-    const granted = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/elsewhere");
+    const granted = await accounts.accessAsync(SharedMcpAccount.GitHub, "/work/elsewhere", null);
 
     Assert.areEqual(JSON.stringify(["gho_first", 0, "gho_first"]), JSON.stringify([outside.token, quiet, granted.token]));
     Assert.areEqual(JSON.stringify([Resources.formatSharedMcpRemoteUnreadable("TypeError")]), JSON.stringify(log.lines));
@@ -175,8 +215,8 @@ export class SharedMcpAccountsTests {
   public async refusesWhileTheGitHubModuleIsntOnAndFailsWithTheServicesError(): Promise<void> {
     const failing = new SharedMcpAccounts(() => new FailingAccount(), () => null, new RecordingLog());
 
-    const inactive = await new SharedMcpAccounts(() => null, () => null, new RecordingLog()).accessAsync(SharedMcpAccount.GitHub, "/work/second");
-    const error = await Assert.throwsAsync(() => failing.accessAsync(SharedMcpAccount.GitHub, null), Error);
+    const inactive = await new SharedMcpAccounts(() => null, () => null, new RecordingLog()).accessAsync(SharedMcpAccount.GitHub, "/work/second", null);
+    const error = await Assert.throwsAsync(() => failing.accessAsync(SharedMcpAccount.GitHub, null, null), Error);
 
     Assert.areEqual(Resources.formatSharedMcpAccountInactive(SharedMcpAccount.GitHub), inactive.needsSignIn);
     Assert.areEqual("The GitHub module isn't on, so TeamRun can't use its sign-in.", inactive.needsSignIn);

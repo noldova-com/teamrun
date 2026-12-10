@@ -15,9 +15,9 @@ import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ActiveRun, ApprovalAsk, ConversationEngine, HandoverNote, type ITurnListener, PermissionAsk, QuestionAsk, ReplyCheckpoints, ReplyRun, Resources,
-  SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail, TurnOutcome, TurnRequest, TurnStart, TurnSteer,
-  TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
+import { ActiveRun, ApprovalAsk, ChatAccountConsent, ConversationEngine, HandoverNote, type ITurnListener, PermissionAsk, QuestionAsk, ReplyCheckpoints,
+  ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail, TurnOutcome, TurnRequest,
+  TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
   ContextUsage, ConversationCreateParams, ConversationIdParams, ConversationRewindParams, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
@@ -1734,6 +1734,25 @@ export class ReplyRunTests {
       new SharedMcpFailure(provider.id, provider.label, "teamrun", SharedMcpFailureKind.Unlisted, "Check its settings.")));
     Assert.areEqual(JSON.stringify([note, "", ""]), JSON.stringify(await notesOfAsync(first.id)));
     Assert.areEqual(JSON.stringify([note]), JSON.stringify(await notesOfAsync(second.id)));
+  }
+
+  @TestMethod
+  public async letsATurnsAccountLookupAskItsChatBeforeSigningInWithAnotherGitHubAccount(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.sharedServerUnavailable = () => null;
+    host.adapter.savedSecretsUnavailable = () => null;
+    const provider = await host.createProviderAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
+    const conversation = await host.createConversationAsync();
+    const server = await host.sharedServers.createAsync(SharedMcpServerDefinition.gitHub);
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
+
+    await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice look", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([host.adapter.requests[0]?.workingDirectory]), JSON.stringify(host.accounts.directories));
+    Assert.areEqual(1, host.accounts.consents.length);
+    Assert.isTrue(host.accounts.consents[0] instanceof ChatAccountConsent);
   }
 
   @TestMethod

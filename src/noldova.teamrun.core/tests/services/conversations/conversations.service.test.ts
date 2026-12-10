@@ -1022,6 +1022,25 @@ export class ConversationsServiceTests {
   }
 
   @TestMethod
+  public async remembersAChatsLatestGitHubAccountAnswerKeepingItsUpdatedAt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const conversation = await host.createConversationAsync();
+
+    const allowed = await host.conversations.setGitHubAccountAnswerAsync(conversation.id, "octo", true);
+    const refused = await host.conversations.setGitHubAccountAnswerAsync(conversation.id, "octo", false);
+    const saved = await host.conversations.findAsync(conversation.id);
+
+    Assert.areEqual(true, allowed.gitHubAccountAnswerOf("octo"));
+    Assert.areEqual(false, refused.gitHubAccountAnswerOf("octo"));
+    Assert.isNotNull(saved);
+    Assert.areEqual(false, saved.gitHubAccountAnswerOf("octo"));
+    Assert.isNull(saved.gitHubAccountAnswerOf("hubot"));
+    Assert.areEqual(conversation.updatedAt, saved.updatedAt);
+    const missing = await Assert.throwsAsync(() => host.conversations.setGitHubAccountAnswerAsync("nope", "octo", true), ServiceException);
+    Assert.areEqual(ErrorCode.NotFound, missing.info.name);
+  }
+
+  @TestMethod
   public async keepsARunsOutputPerBlockUntilARewindRemovesItsMessageOrItsChatIsDeleted(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [conversation, kept] = [await host.createConversationAsync(), await host.createConversationAsync()];

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { type IModuleLog, MethodFailureException } from "@noldova/desktop.runtime";
-import { type ISharedMcpAccounts, Resources as CoreResources, SharedMcpAccess } from "@noldova/teamrun.core";
+import { type ISharedMcpAccountConsent, type ISharedMcpAccounts, Resources as CoreResources, SharedMcpAccess } from "@noldova/teamrun.core";
 import type { SharedMcpAccount } from "@noldova/teamrun.protocol";
 
 import type { IGitHubAccess } from "../interfaces/i-github-access.js";
@@ -46,20 +46,29 @@ export class SharedMcpAccounts implements ISharedMcpAccounts {
     return error instanceof MethodFailureException && error.failure.code === FailureCode.NotFound;
   }
 
-  public async accessAsync(account: SharedMcpAccount, workingDirectory: string | null): Promise<SharedMcpAccess> {
+  public async accessAsync(account: SharedMcpAccount, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null): Promise<SharedMcpAccess> {
     const access = this.find();
     if (Object.isNull(access))
       return SharedMcpAccess.refused(Resources.formatSharedMcpAccountInactive(account));
-    const answer = await this.answerAsync(access, workingDirectory, AbortSignal.timeout(Resources.sharedMcpRequestTimeout));
+    const answer = await this.answerAsync(access, workingDirectory, consent, AbortSignal.timeout(Resources.sharedMcpRequestTimeout));
     return "token" in answer ? SharedMcpAccess.granted(answer.token, null) : SharedMcpAccess.refused(answer.reason);
   }
 
-  private async answerAsync(access: IGitHubAccess, workingDirectory: string | null, signal: AbortSignal): Promise<IGitHubGrant | IGitHubRefusal> {
+  private async answerAsync(access: IGitHubAccess, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null, signal: AbortSignal)
+    : Promise<IGitHubGrant | IGitHubRefusal> {
     const repositories = this.findRepositories();
     if (Object.isUndefined(access.accessForAsync) || Object.isNull(workingDirectory) || Object.isNull(repositories))
       return await access.accessAsync(signal);
     const repository = await this.repositoryOfAsync(repositories, workingDirectory, signal);
-    return Object.isNull(repository) ? await access.accessAsync(signal) : await access.accessForAsync(repository, signal);
+    if (Object.isNull(repository))
+      return await access.accessAsync(signal);
+    const grant = await access.accessForAsync(repository, signal);
+    if (!("token" in grant))
+      return grant;
+    const first = await access.accessAsync(signal);
+    if (!("token" in first) || first.login === grant.login)
+      return grant;
+    return !Object.isNull(consent) && await consent.allowsAsync(grant.login, Resources.formatGitHubOrigin(repository.host, repository.path)) ? grant : first;
   }
 
   private async repositoryOfAsync(repositories: IGitRepositories, folder: string, signal: AbortSignal): Promise<GitHubRepositoryQuery | null> {

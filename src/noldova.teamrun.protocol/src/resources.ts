@@ -127,6 +127,9 @@ export class Resources {
   public static readonly titleChosenField: string = "titleChosen";
   public static readonly attachedFolderField: string = "attachedFolder";
   public static readonly extraFoldersField: string = "extraFolders";
+  public static readonly allowedGitHubAccountsField: string = "allowedGitHubAccounts";
+  public static readonly refusedGitHubAccountsField: string = "refusedGitHubAccounts";
+  public static readonly gitHubAccountsField: string = "gitHubAccounts";
   public static readonly organizationChatField: string = "organizationChat";
   public static readonly placeField: string = "place";
   public static readonly reportIdField: string = "reportId";

@@ -159,6 +159,7 @@ import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
 import { HandoverSummaries } from "../sustain/handover-summaries.js";
 import { OrganizationService } from "../organization/organization.service.js";
+import { ChatAccountConsent } from "../shared-mcp-servers/chat-account-consent.js";
 import { EngineServices } from "./engine-services.js";
 import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
@@ -301,7 +302,8 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
       endSending: chatId => this.endSending(chatId),
       track: (chatId, work) => this.track(chatId, work),
       settleSafelyAsync: (conversationId, settleAsync) => this.settleSafelyAsync(conversationId, settleAsync),
-      sharedOfAsync: (provider, teammateId, workingDirectory) => this.sharedOfAsync(provider, teammateId, workingDirectory),
+      sharedOfAsync: (provider, teammateId, workingDirectory, chatId, run, signal) =>
+        this.sharedOfAsync(provider, teammateId, workingDirectory, chatId, run, signal),
       extraFoldersOfAsync: (conversation, main) => this.workFolders.extraFoldersOfAsync(conversation, main),
       sendWakesAsync: conversationId => this.sendWakesAsync(conversationId),
       changeWork: () => this.changeWork(),
@@ -1132,8 +1134,10 @@ export class ConversationEngine implements IConversationEngine, ILastingWorkSour
 
   private static ignore(): void { }
 
-  private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string): Promise<SharedMcpSelection> {
-    return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory) ?? Promise.resolve(SharedMcpSelection.none);
+  private sharedOfAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string, chatId: string, run: ReplyRun, signal: AbortSignal)
+    : Promise<SharedMcpSelection> {
+    return this.sharedServers?.selectAsync(provider, teammateId, workingDirectory, new ChatAccountConsent(chatId, this.conversations, run, signal))
+      ?? Promise.resolve(SharedMcpSelection.none);
   }
 
   private releaseWake(item: ReplyWork): void {

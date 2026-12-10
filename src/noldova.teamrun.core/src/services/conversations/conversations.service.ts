@@ -593,6 +593,10 @@ export class ConversationsService implements IConversationsService {
     return this.updateSessionAsync(conversationId, conversation => conversation.withSessionReset(sessionReset, new Date().toISOString()), transaction);
   }
 
+  public async setGitHubAccountAnswerAsync(conversationId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Conversation> {
+    return this.updateSessionAsync(conversationId, conversation => conversation.withGitHubAccountAnswer(login, isAllowed, conversation.updatedAt), transaction);
+  }
+
   public async setForkedSessionAsync(conversationId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Conversation> {
     return this.updateSessionAsync(conversationId, conversation => conversation.withForkedSession(forkedSession, new Date().toISOString()), transaction);
   }

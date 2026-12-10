@@ -707,6 +707,10 @@ export class Resources {
     return `The ${account} module isn't on, so TeamRun can't use its sign-in.`;
   }
 
+  public static formatGitHubOrigin(host: string, path: string): string {
+    return `${host}/${path}`;
+  }
+
   public static formatSharedMcpRemoteUnreadable(kind: string): string {
     return `TeamRun couldn't read the working folder's origin remote (${kind}), so it asks for the first GitHub account.`;
   }

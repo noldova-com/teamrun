@@ -77,6 +77,7 @@ export interface IConversationsService {
   listRunOutputsAsync(params: ConversationIdParams): Promise<readonly RunOutput[]>;
   saveRunOutputAsync(output: RunOutput, transaction?: SqlTransaction): Promise<void>;
   setSessionResetAsync(conversationId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Conversation>;
+  setGitHubAccountAnswerAsync(conversationId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Conversation>;
   setForkedSessionAsync(conversationId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Conversation>;
   searchAsync(params: ConversationSearchParams): Promise<ConversationSearchResult>;
   findChatsAsync(params: ChatFindParams): Promise<ChatFindResult>;

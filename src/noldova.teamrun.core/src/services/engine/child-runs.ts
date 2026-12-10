@@ -115,7 +115,8 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSubAgentLimitReached(Resources.subAgentLimit), [turn.message.id]);
     const root = ProjectActivity.rootOf(folder.path);
     const request = async (): Promise<TurnRequest> => {
-      const shared = isExplorer ? SharedMcpSelection.none : await this.sharedOfAsync(turn.provider, turn.message.teammateId, folder.path);
+      const shared = isExplorer ? SharedMcpSelection.none
+        : await this.sharedOfAsync(turn.provider, turn.message.teammateId, folder.path, turn.message.conversationId, parent, turn.run.signal);
       const scratch = this.context.chatScratch.prepare(turn.message.conversationId);
       const extras = await this.extraFoldersOfAsync(conversation, folder.path);
       return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),

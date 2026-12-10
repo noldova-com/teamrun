@@ -2186,6 +2186,9 @@ Antigravity's ACP server 1.3.0 names it in `_meta.mcp` as `server` and `tool`, b
     A turn with no working directory, no Git module, no origin, an origin on another host or a GitHub module without `accessForAsync` gets the first account through `accessAsync`, as every turn did before.
     A folder outside a repository, which the Git module refuses as `NotFound`, also gets the first account, and so does an origin that can't be read for another reason, which is logged by its kind.
     So the repository only chooses among the person's accounts, and a turn the Git module can't answer for still has GitHub's server.
+    An account other than the first is used only as the chat allows: the core passes `selectAsync` an `ISharedMcpAccountConsent`, the engine's `ChatAccountConsent` for the turn's chat and reply, and `SharedMcpAccounts` asks it, naming the login and the origin as `host/path`.
+    The first time, `ChatAccountConsent` asks the person through the reply's `onPermissionRequested`, a `teamrun.gitHubAccount` permission whose Account and Repository details name the two and whose options are "Allow in this chat" and Deny, and saves the answer on the chat as `allowedGitHubAccounts` or `refusedGitHubAccounts`, its `updatedAt` kept, so the chat isn't asked again.
+    A refused account, a reply stopped while asking, which remembers nothing, a chat that's gone, and a listing, which passes no consent, get the first account.
     A listing has no working directory, so it checks the first account; a GitHub module that isn't on refuses with "The GitHub module isn't on, so TeamRun can't use its sign-in.", and a signed-out one with its own reason.
   Claude, whose `--mcp-config` would carry the values on its command line, takes its servers through `setMcpServers`, over its input, instead.
   An HTTP server's headers and bearer token are written as `${VAR}` references, which Claude expands from its own environment.

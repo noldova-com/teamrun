@@ -66,6 +66,7 @@ import type {
   IRememberedAppGrants,
   ISenderSends,
   ISenderTokens,
+  ISharedMcpAccountConsent,
   ISharedMcpAccounts,
   ISharedMcpSecrets,
   ISharedMcpSignIn,
@@ -1525,6 +1526,13 @@ export declare class Resources {
    */
   public static formatSharedMcpRemoteUnreadable(kind: string): string;
 
+  /**
+   * @param host The origin's host, such as `github.com`.
+   * @param path The origin's path, such as `octo/site`.
+   * @returns The repository as the account question names it, such as `github.com/octo/site`.
+   */
+  public static formatGitHubOrigin(host: string, path: string): string;
+
   /** The GitHub module's access service, `git-github.access`, which `SharedMcpAccounts` finds as an optional dependency's service. */
   public static readonly gitHubAccessService: string;
 
@@ -2711,13 +2719,16 @@ export declare class SharedMcpAccounts implements ISharedMcpAccounts {
   /**
    * Asks for the account that reaches the working folder's `origin` when the folder has one on `github.com` with a path and the GitHub module answers per
    * repository; else for the first account. A folder outside a repository leaves the first account quietly; an origin that can't be read for another
-   * reason is logged and leaves the first account.
+   * reason is logged and leaves the first account. An account other than the first is used only when `consent` allows it, asked with the account's
+   * login and the origin as `formatGitHubOrigin` writes it, and the first account's token is answered otherwise; a first account that is refused
+   * leaves the repository's account with no question.
    * @param account The account the server signs in with.
    * @param workingDirectory The turn's working directory, or `null`.
+   * @param consent The chat's consent to another account, or `null` where no one can be asked.
    * @returns The token, granted with no expiry; or refused with the GitHub module's reason, or `formatSharedMcpAccountInactive` while it isn't on.
-   * @throws The service's error, or a timeout after five seconds.
+   * @throws The service's error, or a timeout after five seconds for the module's answers; the person's answer has no time limit.
    */
-  public accessAsync(account: SharedMcpAccount, workingDirectory: string | null): Promise<SharedMcpAccess>;
+  public accessAsync(account: SharedMcpAccount, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null): Promise<SharedMcpAccess>;
 }
 
 /**
