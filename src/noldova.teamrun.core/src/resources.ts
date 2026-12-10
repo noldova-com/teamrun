@@ -765,6 +765,7 @@ export class Resources {
   public static readonly insertMessage: string = "INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)";
   public static readonly selectLastSequenceByConversation: string = "SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1";
   public static readonly selectMessageById: string = "SELECT json FROM messages WHERE id = ?";
+  public static readonly selectMessageUpdatedAt: string = "SELECT updatedAt FROM messages WHERE id = ?";
   public static readonly selectMessageContent: string = "SELECT substr(value, ?, ?) AS text, length(value) AS length FROM (SELECT json_extract(json, ?) AS value, "
     + "json_extract(json, ?) AS sequence FROM messages WHERE id = ?) WHERE sequence = ? AND value IS NOT NULL";
   public static readonly selectMessageCut: string = "SELECT value AS text FROM (SELECT json_extract(json, ?) AS value, json_type(json, ?) AS type, "

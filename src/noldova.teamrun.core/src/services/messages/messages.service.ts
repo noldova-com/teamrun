@@ -10,7 +10,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
-import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageContentReadParams,
   type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary,
@@ -20,6 +20,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { ClearedPlan } from "../../models/cleared-plan.js";
+import { HeldContent } from "../../models/held-content.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 
@@ -27,6 +28,7 @@ export class MessagesService implements IMessagesService {
   private static readonly openStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
   private readonly context: DatabaseContext;
+  private held: HeldContent | null = null;
 
   public constructor(context: DatabaseContext) {
     this.context = context;
@@ -71,19 +73,26 @@ export class MessagesService implements IMessagesService {
   }
 
   public async readContentAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<ContentRange> {
+    const connection = transaction ?? this.context.database.connection;
+    const [stamp] = await connection.queryAsync(new SqlQuery(Resources.selectMessageUpdatedAt, [params.messageId]));
+    const key = Object.isUndefined(stamp) ? null : JSON.stringify([params.messageId, params.sequence, params.path, stamp.readString(Resources.updatedAtColumn)]);
+    const text = !Object.isNull(key) && this.held?.key === key ? this.held.text : await MessagesService.contentOfAsync(params, connection);
+    if (!Object.isNull(key) && text.length > ProtocolResources.contentRangeLength)
+      this.held = new HeldContent(key, text);
+    const next = Math.min(text.length, params.offset + ProtocolResources.contentRangeLength);
+    return new ContentRange(text.slice(params.offset, next), next, next >= text.length);
+  }
+
+  private static async contentOfAsync(params: MessageContentReadParams, connection: SqlTransaction | SqlConnection): Promise<string> {
     const isEscaped = params.path.includes(ProtocolResources.contentPathEscape);
-    const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectMessageContent, [isEscaped ? 1 : params.offset + 1,
-      isEscaped ? Number.MAX_SAFE_INTEGER : ProtocolResources.contentRangeLength,
+    const [record] = await connection.queryAsync(new SqlQuery(Resources.selectMessageContent, [1, Number.MAX_SAFE_INTEGER,
       Resources.formatDetailContentPath(params.sequence, isEscaped ? ProtocolResources.contentPathRoot : params.path), Resources.formatDetailSequencePath(params.sequence),
       params.messageId, params.sequence]));
-    const value = Object.isUndefined(record) || !isEscaped ? null : MessagesService.valueAt(JSON.parse(record.readString(Resources.textColumn)),
-      new ContentClip(params.path, 0).segments());
-    if (Object.isUndefined(record) || (isEscaped && !Object.isString(value)))
+    const value = Object.isUndefined(record) ? null : isEscaped ? MessagesService.valueAt(JSON.parse(record.readString(Resources.textColumn)),
+      new ContentClip(params.path, 0).segments()) : record.readString(Resources.textColumn);
+    if (!Object.isString(value))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatContentNotFound(params.messageId, params.sequence, params.path), [params.messageId]);
-    const text = Object.isString(value) ? value : null;
-    const length = Object.isNull(text) ? record.readInteger(Resources.lengthColumn) : text.length;
-    const next = Math.min(length, params.offset + ProtocolResources.contentRangeLength);
-    return new ContentRange(Object.isNull(text) ? record.readString(Resources.textColumn) : text.slice(params.offset, next), next, next >= length);
+    return value;
   }
 
   public async readCutAsync(params: MessageContentReadParams, transaction?: SqlTransaction): Promise<CutRange> {
@@ -285,6 +294,7 @@ export class MessagesService implements IMessagesService {
   public async insertAsync(message: Message, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.insertAsync(message, t));
+    this.held = null;
     const json = JSON.stringify(message.toJson());
     const parameters = [message.id, message.conversationId, message.sequence, message.status, json, message.createdAt, message.createdAt];
     await transaction.executeAsync(new SqlQuery(Resources.insertMessage, parameters));
@@ -294,6 +304,7 @@ export class MessagesService implements IMessagesService {
   public async updateAsync(message: Message, transaction?: SqlTransaction): Promise<void> {
     if (Object.isUndefined(transaction))
       return this.context.database.connection.runInTransactionAsync(t => this.updateAsync(message, t));
+    this.held = null;
     const json = JSON.stringify(message.toJson());
     await transaction.executeAsync(new SqlQuery(Resources.updateMessage, [message.status, json, new Date().toISOString(), message.id]));
     if (!MessagesService.openStatuses.includes(message.status))
