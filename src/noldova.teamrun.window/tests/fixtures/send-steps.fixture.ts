@@ -15,7 +15,7 @@ export class SendSteps {
     const sent = new Message("sent-1", chatId, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
       SampleData.timestamp, [], null, null, mentions.map(t => new TeammateMention(t.toLowerCase(), t)));
     const replies = replied.map((t, index) => new Message(`reply-${index}`, chatId, index + 1, MessageAuthor.Provider, sent.id, MessageStatus.Pending, [],
-      SampleData.provenance, SampleData.timestamp, null, null, [], null, t));
+      SampleData.provenance, SampleData.timestamp, null, null, [], Object.isNull(t) ? null : t.toLowerCase(), t));
     return new MessageSendResult(sent, replies);
   }
 
