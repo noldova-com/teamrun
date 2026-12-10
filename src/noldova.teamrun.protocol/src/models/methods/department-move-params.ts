@@ -44,7 +44,7 @@ export class DepartmentMoveParams {
     return new DepartmentMoveParams(
       reader.readNonBlankString(Resources.organizationIdField),
       reader.readNonBlankString(Resources.departmentIdField),
-      OrganizationParent.fromJson(parent.toJson(), parent.path),
+      OrganizationParent.fromReader(parent),
       reader.readInteger(Resources.orderField));
   }
 

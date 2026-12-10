@@ -24,7 +24,10 @@ export class OwnMcpServer {
   }
 
   public static fromJson(value: unknown, path?: string): OwnMcpServer {
-    const reader = JsonReader.fromValue(value, path);
+    return OwnMcpServer.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): OwnMcpServer {
     return new OwnMcpServer(reader.readNonBlankString(Resources.nameField), reader.readOneOf(Resources.stateField, Object.values(OwnMcpServerState)));
   }
 

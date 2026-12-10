@@ -26,7 +26,7 @@ export class ReplyPage {
 
   public static fromJson(value: unknown, path?: string): ReplyPage {
     const reader = JsonReader.fromValue(value, path);
-    return new ReplyPage(reader.readObjectArray(Resources.repliesField).map(t => ReplySummary.fromJson(t.toJson(), t.path)),
+    return new ReplyPage(reader.readObjectArray(Resources.repliesField).map(t => ReplySummary.fromReader(t)),
       reader.readBoolean(Resources.hasEarlierField), reader.readBoolean(Resources.hasLaterField),
       reader.hasField(Resources.ranCommandsField) ? reader.readBoolean(Resources.ranCommandsField) : false);
   }

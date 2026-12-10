@@ -101,7 +101,6 @@
 @media (min-width: 48rem) {
   .nol-docs-body {
     grid-template-columns: 14rem minmax(0, 1fr);
-    grid-template-rows: 1fr auto;
     padding-inline: calc(var(--nol-site-padding-inline) - var(--nol-space-4));
   }
 
@@ -131,10 +130,6 @@
     margin-inline: calc(var(--nol-space-6) * -1);
     padding: var(--nol-space-6) var(--nol-space-6) var(--nol-space-4);
     background-color: var(--nol-window);
-  }
-
-  nol-site-footer {
-    grid-area: 2 / 2;
   }
 }
 

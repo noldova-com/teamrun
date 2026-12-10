@@ -26,7 +26,7 @@ export class WaitingMessageEditParams {
   public static fromJson(value: unknown, path?: string): WaitingMessageEditParams {
     const reader = JsonReader.fromValue(value, path);
     const message = reader.readObject(Resources.messageField);
-    return new WaitingMessageEditParams(reader.readNonBlankString(Resources.idField), MessageSendParams.fromJson(message.toJson(), message.path));
+    return new WaitingMessageEditParams(reader.readNonBlankString(Resources.idField), MessageSendParams.fromReader(message));
   }
 
   public toJson(): JsonObject {

@@ -11,7 +11,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
 import { ChatFolderAttachParams, ChatWrittenFolders, ChatWrittenFoldersParams, Chat, ChatListParams, ChatRewoundPayload, DetailEventPayload, DetailKind, EventName,
-  MessageDetail, MethodName } from "@noldova/teamrun.protocol";
+  MessageDetail, MessagePageParams, MethodName } from "@noldova/teamrun.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatGitRoots } from "../../../src/app/services/chat-git-roots";
@@ -98,6 +98,23 @@ describe("ChatGitRoots", () => {
 
     await Wait.until(() => expect(roots()).toEqual(["D:\\elsewhere", "D:\\repo\\src", "D:\\repo"]));
     expect(GitFolder.provideRoots).toHaveBeenCalledWith(context, roots, chosen);
+  });
+
+  it("asks a newly shown chat's written folders only once that chat's first page is read", async () => {
+    await create();
+    provide();
+    await Wait.until(() => expect(asks()).toBe(1));
+    const read = new DeferredResponse();
+    context.answer(MethodName.MessagePage, () => read.promise);
+
+    const shown = store.conversationInView("c2");
+    await Wait.until(() => expect(context.requests.some(t => t.method === Resources.formatQualifiedName(MethodName.MessagePage)
+      && MessagePageParams.fromJson(t.parameters).chatId === "c2")).toBe(true));
+    expect(asks()).toBe(1);
+    read.resolve(SampleData.page([], false, false).toJson());
+    await shown;
+
+    await Wait.until(() => expect(asks()).toBe(2));
   });
 
   it("gives the chat's extra folders after the written ones and its folder, each once, and follows a folder added to the chat", async () => {
@@ -216,6 +233,7 @@ describe("ChatGitRoots", () => {
     held = new DeferredResponse();
     provide();
     await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe(SampleData.reply.id));
+    await Wait.until(() => expect(asks()).toBe(1));
     context.emit(EventName.DetailAppended, new DetailEventPayload(SampleData.reply.id, written).toJson());
     context.emit(EventName.DetailUpdated, new DetailEventPayload(SampleData.reply.id, written).toJson());
     const waiting = asks();
@@ -233,6 +251,7 @@ describe("ChatGitRoots", () => {
     held = new DeferredResponse();
     provide();
     await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe(SampleData.reply.id));
+    await Wait.until(() => expect(asks()).toBe(1));
     context.emit(EventName.DetailAppended, new DetailEventPayload(SampleData.reply.id, written).toJson());
     context.emit(EventName.StateResyncRequested, null);
     const first = held;

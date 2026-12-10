@@ -425,6 +425,36 @@ export declare class WriteTargets {
 }
 
 /**
+ * The unified diff of a Claude Code edit, from the `structuredPatch` its Edit, MultiEdit or Write result carries, with each hunk's real line numbers.
+ */
+export declare class EditPatch {
+  /**
+   * The diff: each hunk's `@@ -oldStart,oldLines +newStart,newLines @@` header, then its lines, each starting with its sign or a space.
+   */
+  public readonly text: string;
+
+  /**
+   * Creates the patch.
+   * @param text The diff.
+   */
+  public constructor(text: string);
+
+  /**
+   * Returns the payload fields of a tool result's step that carry its patch.
+   * @param result The result message's `tool_use_result`, of any tool.
+   * @returns The `patch` field, or no field when the result has no `structuredPatch`, has no hunks, or one of its hunks lacks a whole-number
+   * range or its lines.
+   */
+  public static fieldsOf(result: unknown): JsonObject;
+
+  /**
+   * Returns the payload fields that carry the patch.
+   * @returns The `patch` field.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * How a JSON-RPC client's messages are delimited on the process's standard streams.
  */
 export declare enum MessageFraming {
@@ -4837,6 +4867,13 @@ export declare class Resources {
   public static readonly signInStatusPath: string;
   public static readonly toolInputPath: string;
   public static readonly claudeStructuredContentPath: string;
+  public static readonly claudeToolResultPath: string;
+  public static readonly structuredPatchField: string;
+  public static readonly oldStartField: string;
+  public static readonly oldLinesField: string;
+  public static readonly newStartField: string;
+  public static readonly newLinesField: string;
+  public static readonly patchLinesField: string;
   public static readonly systemMessageType: "system";
   public static readonly assistantMessageType: "assistant";
   public static readonly userMessageType: "user";
@@ -6519,6 +6556,8 @@ export declare class Resources {
 
   public static formatPiTurnNotFound(entryId: string): string;
 
+  public static formatPatchHunkHeader(oldStart: number, oldLines: number, newStart: number, newLines: number): string;
+
   public static formatRolePrompt(instructions: string | null, prompt: string): string;
 
   /**
@@ -7308,7 +7347,7 @@ export declare class Resources {
    */
   public static formatCompactionUnreported(kind: string): string;
   /**
-   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Antigravity can't compact its context.".
+   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Cursor can't compact its context.".
    * @param kind The kind's display name.
    * @returns The note.
    */
@@ -13688,6 +13727,12 @@ export interface IAcpAgent {
   readonly compactsIfListed?: boolean;
 
   /**
+   * Whether the agent reports a compaction `/compact` asked for in its own reply rather than in ACP's `compaction_update`, so a reply without one
+   * doesn't say the context may not be compacted.
+   */
+  readonly reportsCompactionInReply?: boolean;
+
+  /**
    * Whether TeamRun offers the agent ACP's client terminals: it runs each command the agent asks for in the chat's folder, and a terminal still
    * running when its tool call or turn ends becomes a background command the person can follow and stop.
    */
@@ -15329,6 +15374,8 @@ export declare class FxAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean;
   public readonly fallbackModels: readonly string[];
   public readonly compacts: boolean;
+  public readonly compactsIfListed: boolean;
+  public readonly reportsCompactionInReply: boolean;
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
@@ -15456,6 +15503,7 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean;
   public readonly fallbackModels: readonly string[];
   public readonly compacts: boolean;
+  public readonly compactsIfListed: boolean;
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;

@@ -33,7 +33,7 @@ export class TeammateWork {
   public static fromJson(value: unknown, path?: string): TeammateWork {
     const reader = JsonReader.fromValue(value, path);
     return new TeammateWork(reader.readNonBlankString(Resources.teammateIdField), reader.readNullableString(Resources.folderField),
-      reader.readStringArray(Resources.foldersField), reader.readObjectArray(Resources.documentsField).map(t => TeammateDocument.fromJson(t.toJson(), t.path)));
+      reader.readStringArray(Resources.foldersField), reader.readObjectArray(Resources.documentsField).map(t => TeammateDocument.fromReader(t)));
   }
 
   public toJson(): JsonObject {

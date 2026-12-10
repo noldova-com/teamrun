@@ -35,7 +35,7 @@ export class ChatMemberSettingsParams {
     const reader = JsonReader.fromValue(value, path);
     const settings = reader.readNullableObject(Resources.settingsField);
     return new ChatMemberSettingsParams(reader.readNonBlankString(Resources.chatIdField), reader.readNonBlankString(Resources.teammateIdField),
-      Object.isNull(settings) ? null : ChatMemberSettings.fromJson(settings.toJson(), settings.path),
+      Object.isNull(settings) ? null : ChatMemberSettings.fromReader(settings),
       reader.hasField(Resources.senderTokenField) ? reader.readNonBlankString(Resources.senderTokenField) : null);
   }
 

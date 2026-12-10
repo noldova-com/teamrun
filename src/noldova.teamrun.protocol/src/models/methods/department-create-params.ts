@@ -47,7 +47,7 @@ export class DepartmentCreateParams {
       reader.readNonBlankString(Resources.organizationIdField),
       Department.readName(reader),
       reader.readNonBlankString(Resources.typeIdField),
-      OrganizationParent.fromJson(parent.toJson(), parent.path),
+      OrganizationParent.fromReader(parent),
       reader.hasField(Resources.leaderIdField) ? reader.readNullableString(Resources.leaderIdField) : null);
   }
 

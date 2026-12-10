@@ -39,7 +39,10 @@ export class FileChangeSummary {
   }
 
   public static fromJson(value: unknown, path?: string): FileChangeSummary {
-    const reader = JsonReader.fromValue(value, path);
+    return FileChangeSummary.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): FileChangeSummary {
     return new FileChangeSummary(reader.readNonBlankString(Resources.pathField), reader.readString(Resources.kindField),
       reader.readInteger(Resources.additionsField), reader.readInteger(Resources.deletionsField), reader.readBoolean(Resources.hasDiffField),
       reader.hasField(Resources.commandOutputField) && reader.readBoolean(Resources.commandOutputField));

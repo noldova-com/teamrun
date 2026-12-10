@@ -38,7 +38,10 @@ export class ObservedSettings {
   }
 
   public static fromJson(value: unknown, path?: string): ObservedSettings {
-    const reader = JsonReader.fromValue(value, path);
+    return ObservedSettings.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ObservedSettings {
     return new ObservedSettings(
       reader.readNullableString(Resources.kindField),
       reader.readNullableString(Resources.modelField),

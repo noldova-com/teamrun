@@ -31,7 +31,10 @@ export class SharedMcpVariable {
   }
 
   public static fromJson(value: unknown, path?: string): SharedMcpVariable {
-    const reader = JsonReader.fromValue(value, path);
+    return SharedMcpVariable.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SharedMcpVariable {
     return new SharedMcpVariable(reader.readNonBlankString(Resources.variableField),
       reader.readOneOf(Resources.sourceField, Object.values(SharedMcpVariableSource)), reader.readBoolean(Resources.setField),
       reader.hasField(Resources.updatedAtField) ? reader.readNullableString(Resources.updatedAtField) : null);

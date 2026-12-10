@@ -2261,6 +2261,19 @@ export declare class Resources {
    */
   public static readonly readOutputNumberedField: string;
   /**
+   * The patchField protocol value: the payload field of an edit tool's result step, its unified diff with each hunk's real line numbers, when the
+   * provider gives one.
+   */
+  public static readonly patchField: string;
+  /**
+   * The patchedTools protocol value: the Claude Code tools whose result step may carry a patch, Edit, MultiEdit and Write.
+   */
+  public static readonly patchedTools: readonly string[];
+  /**
+   * The newFilePatchStart protocol value: how a patch that makes a file starts, its first hunk with no old lines.
+   */
+  public static readonly newFilePatchStart: string;
+  /**
    * The clipsField protocol value: a detail's field listing its values cut to a preview.
    */
   public static readonly clipsField: string;

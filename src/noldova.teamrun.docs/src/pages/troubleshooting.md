@@ -46,7 +46,7 @@ Choose a model the provider lists.
 **The context is full.**
 The reply names the provider and asks you to compact and retry.
 Send `/compact` alone, or with a mention such as `@Codex /compact` to compact only that teammate, then send your message again.
-Cursor and Antigravity can't compact their context, and the reply says so.
+Cursor can't compact its context, and the reply says so.
 
 **The usage limit is reached.**
 The reply stops with "Stopped: … reached its usage limit" and when it resets, if the provider says.
@@ -164,7 +164,7 @@ TeamRun takes one fx provider per computer, since it uses your own fx and its si
 Signed out, fx refuses to start a session.
 Choose **Sign in** on its row, which runs `fx login`.
 
-fx can't keep its session through a rewind, compact its context, report plan usage, show sub-agents or stop a background command in TeamRun.
+fx can't keep its session through a rewind, report plan usage, show sub-agents or stop a background command in TeamRun.
 A rewind still works: the next reply starts a fresh session that is told what was said before.
 
 ## Pi

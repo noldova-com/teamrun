@@ -50,7 +50,7 @@ export class PlanUsage {
   public static fromJson(value: unknown, path?: string): PlanUsage {
     const reader = JsonReader.fromValue(value, path);
     return new PlanUsage(reader.readNonBlankString(Resources.kindField), reader.readNullableString(Resources.providerIdField),
-      reader.readObjectArray(Resources.windowsField).map(t => PlanWindow.fromJson(t.toJson(), t.path)), reader.readNonBlankString(Resources.readAtField),
+      reader.readObjectArray(Resources.windowsField).map(t => PlanWindow.fromReader(t)), reader.readNonBlankString(Resources.readAtField),
       reader.hasField(Resources.planField) ? reader.readNullableString(Resources.planField) : null,
       reader.hasField(Resources.usedUpField) && reader.readBoolean(Resources.usedUpField),
       reader.hasField(Resources.usedUpUntilField) ? reader.readNullableString(Resources.usedUpUntilField) : null);

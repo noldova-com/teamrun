@@ -41,7 +41,10 @@ export class RequestedSettings {
   }
 
   public static fromJson(value: unknown, path?: string): RequestedSettings {
-    const reader = JsonReader.fromValue(value, path);
+    return RequestedSettings.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): RequestedSettings {
     return new RequestedSettings(
       reader.readNonBlankString(Resources.kindField),
       reader.readNullableString(Resources.modelField),

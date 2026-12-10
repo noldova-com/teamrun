@@ -20,7 +20,7 @@ export class ProjectlessConversationsMigration extends SqlMigration {
     builder.executeSql(Resources.deferForeignKeys);
     builder.executeSql(Resources.copyChats);
     builder.executeSql(Resources.dropChats);
-    builder.createTable<{ readonly id: string; readonly projectId: string | null; readonly createdAt: string }>(Resources.legacyChatsTable,
+    builder.createTable<{ readonly id: string; readonly projectId: string | null; readonly createdAt: string }>(Resources.legacyConversationsTable,
       table => {
         table.addColumn(t => t.id, Resources.textColumnType);
         table.addColumn(t => t.projectId, Resources.textColumnType).makeNullable();
@@ -29,7 +29,7 @@ export class ProjectlessConversationsMigration extends SqlMigration {
         table.addColumn(Resources.updatedAtColumn, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.id).addForeignKey<Project>(t => t.projectId, Resources.projectsTable, t => t.id));
-    builder.createIndex<{ readonly projectId: string | null }>(Resources.legacyChatsTable, t => t.projectId);
+    builder.createIndex<{ readonly projectId: string | null }>(Resources.legacyConversationsTable, t => t.projectId);
     builder.executeSql(Resources.restoreChats);
     builder.executeSql(Resources.dropChatsCopy);
   }

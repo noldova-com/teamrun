@@ -43,7 +43,7 @@ export class Draft {
     return new Draft(
       reader.readNonBlankString(Resources.chatIdField),
       reader.readString(Resources.textField),
-      reader.readObjectArray(Resources.attachmentsField).map(t => MessageAttachment.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.attachmentsField).map(t => MessageAttachment.fromReader(t)),
       reader.readStringArray(Resources.missingField),
       reader.readInteger(Resources.revisionField),
       reader.readNonBlankString(Resources.updatedAtField));

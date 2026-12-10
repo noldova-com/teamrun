@@ -30,7 +30,10 @@ export class PermissionDetail {
   }
 
   public static fromJson(value: unknown, path?: string): PermissionDetail {
-    const reader = JsonReader.fromValue(value, path);
+    return PermissionDetail.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): PermissionDetail {
     return new PermissionDetail(
       reader.readNonBlankString(Resources.labelField),
       reader.readOneOf(Resources.kindField, Object.values(PermissionDetailKind)),

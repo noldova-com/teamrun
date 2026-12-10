@@ -61,7 +61,10 @@ export class CanvasArtboard {
   }
 
   public static fromJson(value: unknown, path?: string): CanvasArtboard {
-    const reader = JsonReader.fromValue(value, path);
+    return CanvasArtboard.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): CanvasArtboard {
     return new CanvasArtboard(
       reader.readNonBlankString(CanvasResources.idField),
       reader.readNonBlankString(CanvasResources.pageIdField),

@@ -20,7 +20,7 @@ export class ChatSearchResult {
 
   public static fromJson(value: unknown, path?: string): ChatSearchResult {
     const reader = JsonReader.fromValue(value, path);
-    return new ChatSearchResult(reader.readObjectArray(Resources.hitsField).map(t => ChatSearchHit.fromJson(t.toJson(), t.path)));
+    return new ChatSearchResult(reader.readObjectArray(Resources.hitsField).map(t => ChatSearchHit.fromReader(t)));
   }
 
   public toJson(): JsonObject {

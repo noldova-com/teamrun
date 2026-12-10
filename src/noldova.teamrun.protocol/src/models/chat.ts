@@ -91,7 +91,10 @@ export class Chat {
   }
 
   public static fromJson(value: unknown, path?: string): Chat {
-    const reader = JsonReader.fromValue(value, path);
+    return Chat.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): Chat {
     return new Chat(
       reader.readNonBlankString(Resources.idField),
       Object.isNull(reader.readNullableString(Resources.projectIdField)) ? null : reader.readNonBlankString(Resources.projectIdField),
@@ -228,24 +231,24 @@ export class Chat {
   private static readForkedSession(reader: JsonReader): ForkedSession | null {
     const fork = reader.hasField(Resources.forkedSessionField) ? reader.readNullableObject(Resources.forkedSessionField) : null;
 
-    return Object.isNull(fork) ? null : ForkedSession.fromJson(fork.toJson(), fork.path);
+    return Object.isNull(fork) ? null : ForkedSession.fromReader(fork);
   }
 
   private static readOrganizationChat(reader: JsonReader): OrganizationChat | null {
     const chat = reader.hasField(Resources.organizationChatField) ? reader.readNullableObject(Resources.organizationChatField) : null;
 
-    return Object.isNull(chat) ? null : OrganizationChat.fromJson(chat.toJson(), chat.path);
+    return Object.isNull(chat) ? null : OrganizationChat.fromReader(chat);
   }
 
   private static readPlace(reader: JsonReader): ChatPlace | null {
     const place = reader.hasField(Resources.placeField) ? reader.readNullableObject(Resources.placeField) : null;
 
-    return Object.isNull(place) ? null : ChatPlace.fromJson(place.toJson(), place.path);
+    return Object.isNull(place) ? null : ChatPlace.fromReader(place);
   }
 
   private static readResponder(reader: JsonReader): ChatResponder | null {
     const responder = reader.hasField(Resources.responderField) ? reader.readNullableObject(Resources.responderField) : null;
 
-    return Object.isNull(responder) ? null : ChatResponder.fromJson(responder.toJson(), responder.path);
+    return Object.isNull(responder) ? null : ChatResponder.fromReader(responder);
   }
 }

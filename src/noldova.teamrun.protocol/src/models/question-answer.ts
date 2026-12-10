@@ -30,7 +30,10 @@ export class QuestionAnswer {
   }
 
   public static fromJson(value: unknown, path?: string): QuestionAnswer {
-    const reader = JsonReader.fromValue(value, path);
+    return QuestionAnswer.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): QuestionAnswer {
     return new QuestionAnswer(
       reader.readNonBlankString(Resources.questionIdField),
       reader.readStringArray(Resources.choicesField),
