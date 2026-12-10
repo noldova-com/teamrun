@@ -8263,6 +8263,53 @@ export declare class PageListRequest {
 }
 
 /**
+ * What the window needs to show a canvas: the canvas, its kept versions newest first, the version to show, and the address that loads
+ * its stage from the runtime's page server.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire and storage shape.
+ */
+export declare class CanvasView {
+  /**
+   * The canvas, a `Page` of the `Canvas` kind.
+   */
+  public readonly page: Page;
+  /**
+   * The canvas's kept versions, newest first.
+   */
+  public readonly versions: readonly PageVersion[];
+  /**
+   * The version the address loads, one of the kept versions.
+   */
+  public readonly version: number;
+  /**
+   * The page server's address for this canvas's stage at this version, with the canvas's key.
+   */
+  public readonly address: string;
+  /**
+   * Initializes the view.
+   * @throws ArgumentException when the page isn't a canvas or the address is blank.
+   * @throws ArgumentOutOfRangeException when the version isn't one of the kept versions.
+   */
+  public constructor(page: Page, versions: readonly PageVersion[], version: number, address: string);
+
+  /**
+   * Decodes the view.
+   * @param value Object with page, versions, version and address.
+   * @param path Diagnostic field path; defaults to the JSON root.
+   * @returns The view.
+   * @throws JsonException for missing or incorrectly typed fields.
+   * @throws ArgumentException for invalid values.
+   */
+  public static fromJson(value: unknown, path?: string): CanvasView;
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with every field, the page and versions as objects.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * The methods Pages' runtime serves its window, each taking a `PageRequest` but `PageList`, which takes a `PageListRequest`, and
  * `PageEditedList`, which takes a `PageEditedListRequest`; values
  * match the member names, and the qualified name starts lowercase, as `teamrun.pageOpen`.
@@ -8288,7 +8335,11 @@ export declare enum PageMethodName {
    * Answers, across chats, the pages and canvases whose latest version the teammate wrote, the most recently changed first, at most 20, as an
    * array of `Page`; a canvas's artboards are left out, as its own.
    */
-  PageEditedList = "PageEditedList"
+  PageEditedList = "PageEditedList",
+  /**
+   * Answers the `CanvasView` of the canvas version asked for, or the current one, after giving the canvas's views the origins they may load.
+   */
+  CanvasOpen = "CanvasOpen"
 }
 
 /**

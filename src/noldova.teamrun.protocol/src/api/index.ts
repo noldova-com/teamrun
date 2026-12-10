@@ -110,6 +110,7 @@ export { Page } from "../models/pages/page.js";
 export { PageAuthor } from "../models/pages/page-author.js";
 export { PageVersion } from "../models/pages/page-version.js";
 export { PageView } from "../models/pages/page-view.js";
+export { CanvasView } from "../models/pages/canvas-view.js";
 export { PageRequest } from "../models/pages/page-request.js";
 export { PageListRequest } from "../models/pages/page-list-request.js";
 export { PageEditedListRequest } from "../models/pages/page-edited-list-request.js";
