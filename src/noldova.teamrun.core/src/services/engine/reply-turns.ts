@@ -8,12 +8,14 @@
 
 import { randomBytes } from "node:crypto";
 
-import { ChatMemberParams, DetailKind, Event, EventName, type Message, MessageDetail, MessageStatus, ProviderAbility,
+import { ChatMemberParams, DetailKind, Event, EventName, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
+  PermissionDetailKind, PermissionPayload, PermissionRisk, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -22,6 +24,8 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { IReplyTurnsCallbacks } from "../../interfaces/i-reply-turns-callbacks.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
+import { HandOffSender } from "../../models/hand-off-sender.js";
+import { PermissionAsk } from "../../models/permission-ask.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
 import { TurnRequest } from "../../models/turn-request.js";
@@ -35,6 +39,7 @@ import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
 import { ParticipantContext } from "./participant-context.js";
+import type { ReplyRun } from "./reply-run.js";
 import type { ReplySustain } from "./reply-sustain.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import type { TeammateHandOffs } from "./teammate-hand-offs.js";
@@ -103,7 +108,12 @@ export class ReplyTurns {
     const chat = await this.requireChatAsync(reply.chatId);
     const member = Object.isNull(reply.teammateId) ? null
       : await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId));
-    const { sustained, requested, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context);
+    const asked = new Map<RequestedSettings, string | null>();
+    const { sustained, requested, handover, posted, kept } = await this.replySustain.movedOfAsync(item, member, context, async settings => {
+      const refusal = await this.handOffRefusalAsync(item, this.createRun(item, folder, settings), settings);
+      asked.set(settings, refusal);
+      return Object.isNull(refusal);
+    });
     const fork = Object.isNull(reply.teammateId) ? chat.forkedSession : null;
     const useFork = !Object.isNull(fork) && fork.matches(requested.kind, item.provider?.id ?? null);
     const resume = Object.isNull(reply.teammateId)
@@ -132,7 +142,11 @@ export class ReplyTurns {
       const refusal = compacts ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
       const moved = sustained?.note ?? null;
       const early = posted?.details.at(-1)?.sequence ?? null;
-      if (!Object.isNull(refusal))
+      const known = asked.get(requested);
+      const handOffRefusal = Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known;
+      if (!Object.isNull(handOffRefusal))
+        await (item.run.isCancelled ? run.endStoppedAsync() : run.answerAsync(handOffRefusal, moved, early));
+      else if (!Object.isNull(refusal))
         await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, early);
       else if (compacts && Object.isNull(resume))
         await run.answerAsync(Resources.nothingToCompact, moved, early);
@@ -228,6 +242,73 @@ export class ReplyTurns {
       this.log?.write(Resources.formatAwaitedReplyUnread(reply.id, Resources.formatFailureKind(error)));
       return false;
     }
+  }
+
+  private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
+    const name = item.message.teammateName;
+    const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
+    const to = this.modeOf(requested);
+    const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ReplyTurns.levelOf(to, Resources.handOffUnrestrictedLevel);
+    if (Object.isNull(name) || Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
+      return null;
+    const toName = ReplyTurns.modeNameOf(to, requested);
+    const payload = new PermissionPayload(Resources.sendMessageModule, item.message.chatId, PermissionRisk.High, [
+      new PermissionDetail(Resources.handOffFromLabel, PermissionDetailKind.Text, Resources.formatHandOffSide(sender.name, sender.mode)),
+      new PermissionDetail(Resources.handOffToLabel, PermissionDetailKind.Text, Resources.formatHandOffSide(name, toName))
+    ]);
+    const ask = new PermissionAsk(Resources.handOffModeAction, Resources.formatHandOffModeRequest(name, toName), payload.toJson(), false);
+    if (await run.askBeforeTurnAsync(ask, item.run.signal) === PermissionAnswer.AllowedOnce)
+      return null;
+    return Resources.formatHandOffModeNotAllowed(name, toName, sender.name, sender.mode);
+  }
+
+  private sendersOf(item: ReplyWork): HandOffSender[] {
+    const senders: HandOffSender[] = [];
+    for (const message of [item.trigger, ...item.handOffs, ...item.standsFor])
+      if (message.author === MessageAuthor.Provider && !Object.isNull(message.teammateName) && !Object.isNull(message.provenance))
+        senders.push(this.senderOf(message.teammateName, message.provenance.requested, message));
+    return senders;
+  }
+
+  private senderOf(name: string, requested: RequestedSettings, message: Message): HandOffSender {
+    if (requested.planFirst && !ReplyTurns.approvesPlan(message))
+      return new HandOffSender(name, Resources.handOffPlanningFirst, Resources.handOffReadOnlyLevel);
+    const mode = this.modeOf(requested);
+    return new HandOffSender(name, ReplyTurns.modeNameOf(mode, requested), ReplyTurns.levelOf(mode, Resources.handOffReadOnlyLevel));
+  }
+
+  private static modeNameOf(mode: ProviderMode | null, requested: RequestedSettings): string {
+    if (!Object.isNull(mode))
+      return mode.name;
+    return Object.isNull(requested.mode) ? Resources.handOffModeUnknown : Resources.formatHandOffModeUnlisted(requested.mode);
+  }
+
+  private static approvesPlan(message: Message): boolean {
+    const plan = ReplyPlan.ofDetails(message.details);
+    return !Object.isNull(plan) && plan.approved;
+  }
+
+  private ranLevelOf(item: ReplyWork): number {
+    const provenance = Object.isNull(item.continued) ? null : item.continued.provenance;
+    return Object.isNull(provenance) ? Resources.handOffNoLevel : ReplyTurns.levelOf(this.modeOf(provenance.requested), Resources.handOffUnrestrictedLevel);
+  }
+
+  private modeOf(requested: RequestedSettings): ProviderMode | null {
+    if (!this.registry.has(requested.kind))
+      return null;
+    const adapter = this.registry.get(requested.kind);
+    const id = requested.mode ?? adapter.defaultMode;
+    return adapter.modes.find(t => t.id === id) ?? null;
+  }
+
+  private static levelOf(mode: ProviderMode | null, unknown: number): number {
+    if (Object.isNull(mode))
+      return unknown;
+    if (mode.unrestricted)
+      return Resources.handOffUnrestrictedLevel;
+    if (mode.editsUnasked)
+      return Resources.handOffEditsUnaskedLevel;
+    return mode.asksBeforeEdits ? Resources.handOffAsksLevel : mode.readOnly ? Resources.handOffReadOnlyLevel : unknown;
   }
 
   private static writtenOf(message: Message): string {

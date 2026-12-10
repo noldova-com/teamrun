@@ -3011,8 +3011,8 @@ class MentioningAdapter implements IProviderAdapter {
 
   public readonly descriptor: ProviderKind;
   public readonly takesTeamRunTools: boolean = true;
-  public readonly modes: readonly ProviderMode[] = [];
-  public readonly defaultMode: string | null = null;
+  public readonly modes: readonly ProviderMode[] = [new ProviderMode("bypass", "Bypass", null, true)];
+  public readonly defaultMode: string | null = "bypass";
   public turns: number = 0;
   public handOffs: number = Number.POSITIVE_INFINITY;
   public readonly instructions: (string | null)[] = [];

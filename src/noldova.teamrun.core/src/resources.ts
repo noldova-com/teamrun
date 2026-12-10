@@ -111,6 +111,16 @@ export class Resources {
   public static readonly unrestrictedAskTakeOver: string =
     "The teammate's mode asks for nothing, but this request lets you take over from the teammate, so only you can answer it.";
   public static readonly sendMessageAction: string = "teamrun.sendMessage";
+  public static readonly handOffModeAction: string = "teamrun.handOff";
+  public static readonly handOffFromLabel: string = "From";
+  public static readonly handOffToLabel: string = "To";
+  public static readonly handOffModeUnknown: string = "its provider's default mode";
+  public static readonly handOffPlanningFirst: string = "its plan mode, until its plan is approved";
+  public static readonly handOffNoLevel: number = -1;
+  public static readonly handOffReadOnlyLevel: number = 0;
+  public static readonly handOffAsksLevel: number = 1;
+  public static readonly handOffEditsUnaskedLevel: number = 2;
+  public static readonly handOffUnrestrictedLevel: number = 3;
   public static readonly sendChatLabel: string = "Chat";
   public static readonly gitHubAccountAction: string = "teamrun.gitHubAccount";
   public static readonly teamRunModule: string = "teamrun";
@@ -2022,6 +2032,22 @@ export class Resources {
 
   public static formatWakeQuote(text: string): string {
     return text.length <= Resources.wakeQuoteLength ? text : `${text.slice(0, Resources.wakeQuoteLength)}${Resources.ellipsis}`;
+  }
+
+  public static formatHandOffSide(name: string, mode: string): string {
+    return `${name}, in ${mode}`;
+  }
+
+  public static formatHandOffModeUnlisted(mode: string): string {
+    return `${mode}, a mode TeamRun doesn't know`;
+  }
+
+  public static formatHandOffModeRequest(name: string, mode: string): string {
+    return `Start ${name} in ${mode}, a mode that allows more than the hand-off's sender`;
+  }
+
+  public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string {
+    return `${name} didn't start: you didn't allow a hand-off from ${sender}, in ${senderMode}, to start it in ${mode}, which allows more.`;
   }
 
   public static formatChatName(title: string, chatId: string): string {

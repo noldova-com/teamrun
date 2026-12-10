@@ -23,6 +23,7 @@ export class ActiveRun {
   private cancelled: boolean = false;
   private closed: boolean = false;
   private kept: boolean = false;
+  private firstStart: string | null = null;
 
   public readonly messageId: string;
 
@@ -34,6 +35,12 @@ export class ActiveRun {
 
   public get signal(): AbortSignal {
     return this.controller.signal;
+  }
+
+  public startOnce(now: string): string {
+    if (Object.isNull(this.firstStart))
+      this.firstStart = now;
+    return this.firstStart;
   }
 
   public get isCancelled(): boolean {

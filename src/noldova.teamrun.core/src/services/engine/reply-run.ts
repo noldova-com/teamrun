@@ -261,6 +261,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.stopNote = Resources.formatTurnStopped(reason);
   }
 
+  public async endStoppedAsync(): Promise<void> {
+    await this.toolCalls;
+    await this.updateAsync(this.message.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
+    this.finished = true;
+  }
+
   public async answerAsync(note: string, moved: string | null = null, early: number | null = null): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
@@ -362,6 +368,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     catch {
       return null;
     }
+  }
+
+  public async askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
+    await this.startAsync();
+    return await this.onPermissionRequested(ask, signal);
   }
 
   public async onObservedAsync(observed: ObservedSettings): Promise<void> {
@@ -547,7 +558,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async startAsync(): Promise<void> {
     if (!Object.isNull(this.folder))
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
-    await this.updateAsync(this.message.withStart(ReplyRun.now()));
+    await this.updateAsync(this.message.withStart(this.run.startOnce(ReplyRun.now())));
   }
 
   private async captureAsync(): Promise<string | null> {

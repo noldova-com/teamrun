@@ -3115,6 +3115,25 @@ export declare class Resources {
    */
   public static readonly sendFolderLabel: string;
   /**
+   * The name a hand-off's card gives a mode its provider doesn't list, such as a registry ACP agent's before its first session.
+   * @param mode The mode's id.
+   */
+  public static formatHandOffModeUnlisted(mode: string): string;
+  /**
+   * The title of the card a hand-off shows before it starts a teammate in a mode that allows more than the sender's.
+   * @param name The teammate the hand-off starts.
+   * @param mode The name of that teammate's mode.
+   */
+  public static formatHandOffModeRequest(name: string, mode: string): string;
+  /**
+   * The note a handed-off reply ends with when the person doesn't allow it to start in a mode that allows more than the sender's.
+   * @param name The teammate the hand-off would have started.
+   * @param mode The name of that teammate's mode.
+   * @param sender The teammate that handed off.
+   * @param senderMode The name of the sender's mode.
+   */
+  public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string;
+  /**
    * The label of a send's text on its ask.
    */
   public static readonly sendMessageLabel: string;
@@ -6778,6 +6797,13 @@ export declare class ActiveRun {
    * The signal the adapter watches; aborted by `cancel`.
    */
   public get signal(): AbortSignal;
+
+  /**
+   * Reads when the reply started, keeping the first start, so that a card asked before its turn and the turn itself give the reply one start.
+   * @param now The time to record when the reply hasn't started yet, in ISO 8601.
+   * @returns The reply's first start, in ISO 8601.
+   */
+  public startOnce(now: string): string;
 
   /**
    * True once {@link cancel} or {@link cancelAfterTurn} was called.
@@ -11008,6 +11034,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public answerAsync(note: string): Promise<void>;
 
   /**
+   * Ends the reply as cancelled with no turn, as when Stop comes while a card asks before its turn starts.
+   * @returns A promise that settles once the reply is stored as cancelled.
+   */
+  public endStoppedAsync(): Promise<void>;
+
+  /**
    * @inheritdoc
    */
   public onStartedAsync(start: TurnStart): Promise<void>;
@@ -11075,6 +11107,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * the reply ended.
    */
   public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
+  public askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
 
   /**
    * Shows the request as `onPermissionRequested` does and waits for the person's decision, telling it apart from a failure.
@@ -13761,6 +13794,12 @@ export declare class ReplyWork {
   public get handOffs(): readonly Message[];
 
   /**
+   * The replies this reply stands in for, as when another teammate's reply ran out of usage and handed its message to this one, with what they
+   * stood in for and the hand-offs they had joined; a hand-off check reads their teammates' modes as the senders'.
+   */
+  public get standsFor(): readonly Message[];
+
+  /**
    * Whether the reply's participant has started its turn.
    */
   public get isStarted(): boolean;
@@ -13788,6 +13827,13 @@ export declare class ReplyWork {
    * @param turns The hand-off's turns: the handing reply's `turns` and one; `hop` and one by default.
    */
   public join(handOff: Message, hop: number, turns?: number): void;
+
+  /**
+   * Records that this reply stands in for an outgoing one, as a usage hand-off does, so that the outgoing teammate's mode, and those it stood in
+   * for or had joined, still bound what this reply may start in without asking.
+   * @param outgoing The reply whose message this one answers instead.
+   */
+  public standIn(outgoing: ReplyWork): void;
 
   /**
    * Adds the teammates a send with this reply's sender token went to.
