@@ -8,6 +8,7 @@
 
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
+import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 
@@ -112,7 +113,7 @@ export class CanvasTab {
     this.button("zoom").click();
     await Wait.until(() => expect(document.querySelectorAll("button[nol-menu-item]").length).toBeGreaterThan(0));
     const checked = PartReads.texts(document, "nol-menu-group button[nol-menu-item][aria-checked=\"true\"] .nol-menu-item-label").join();
-    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await userEvent.keyboard("{Escape}");
     await Wait.until(() => expect(document.querySelectorAll("button[nol-menu-item]").length).toBe(0));
     return checked;
   }
