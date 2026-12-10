@@ -194,28 +194,23 @@ describe("DocsShellComponent", () => {
       expect(DocsFixture.overflowWidth()).toBe(0);
     });
 
-    it("puts the footer under the page's text, across the window and in line with the text on a phone, and beside the menu at the kit's own inset on a desktop", async () => {
+    it("lays the footer across the window under the text, the menu and the list, its lockup and, on a desktop, its links at the header's inset", async () => {
       const host = await renderSiteAsync(SamplePageFixture.LINK);
       await sampleAsync(host);
       const rem = DocsFixture.rem();
+      const edge = document.documentElement.clientWidth;
       const footer = DocsFixture.one(host, "nol-site-footer").getBoundingClientRect();
       const lockup = DocsFixture.one(host, "nol-site-footer .nol-site-lockup-link").getBoundingClientRect();
       const groups = DocsFixture.all(host, "nol-site-footer .nol-site-footer-group").map(t => t.getBoundingClientRect().right);
-      const main = DocsFixture.one(host, ".nol-docs-main");
-      const mainBox = main.getBoundingClientRect();
-      const mainStyle = getComputedStyle(main);
+      const body = DocsFixture.one(host, ".nol-docs-body").getBoundingClientRect();
+      const parts = DocsFixture.all(host, ".nol-docs-main, .nol-docs-menu, nol-docs-on-this-page").map(t => t.getBoundingClientRect().bottom);
 
-      expect(Math.abs(footer.top - mainBox.bottom) / rem).toBeLessThanOrEqual(0.01);
-      if (width === DocsFixture.PHONE_WIDTH) {
-        expect([footer.left, footer.right]).toEqual([0, document.documentElement.clientWidth]);
-        expect(Math.abs(lockup.left - mainBox.left - Number.parseFloat(mainStyle.paddingInlineStart)) / rem).toBeLessThanOrEqual(0.01);
-        expect(lockup.left / rem).toBeCloseTo(contentStart(size) / rem, 2);
-      } else {
-        expect([footer.left, footer.right]).toEqual([mainBox.left, mainBox.right]);
-        expect((lockup.left - mainBox.left) / rem).toBeCloseTo(tokenRem("--nol-site-padding-inline"), 2);
-        expect((mainBox.right - Math.max(...groups)) / rem).toBeCloseTo(tokenRem("--nol-site-padding-inline"), 2);
-        expect(DocsFixture.one(host, ".nol-docs-menu").getBoundingClientRect().right).toBeLessThanOrEqual(footer.left + 0.5);
-      }
+      expect([footer.left, footer.right]).toEqual([0, edge]);
+      expect(Math.abs(footer.top - body.bottom) / rem).toBeLessThanOrEqual(0.01);
+      expect(parts.map(t => t <= footer.top + 0.5)).toEqual([true, true, true]);
+      expect(lockup.left / rem).toBeCloseTo(contentStart(size) / rem, 2);
+      if (width !== DocsFixture.PHONE_WIDTH)
+        expect((edge - Math.max(...groups)) / rem).toBeCloseTo(contentStart(size) / rem, 2);
     });
   });
 
@@ -964,18 +959,16 @@ describe("DocsShellComponent", () => {
       expect(band.contains(document.elementFromPoint(band.getBoundingClientRect().left + 1, band.getBoundingClientRect().bottom - 1))).toBe(true);
     });
 
-    it("keeps the menu and the list under the header at the page's end, with the footer between them under the text", async () => {
+    it("ends the menu and the list above the footer at the page's end, with the footer across the window at the window's bottom", async () => {
       const host = await deskAsync();
-      const header = Number.parseFloat(document.documentElement.style.getPropertyValue("--nol-docs-header-height"));
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
       await DocsFixture.untilAsync(() => expect(Math.ceil(window.scrollY + window.innerHeight)).toBeGreaterThanOrEqual(document.documentElement.scrollHeight));
       const menu = DocsFixture.one(host, ".nol-docs-menu").getBoundingClientRect();
       const outline = DocsFixture.one(host, "nol-docs-on-this-page").getBoundingClientRect();
       const footer = DocsFixture.one(host, "nol-site-footer").getBoundingClientRect();
 
-      expect([menu.top, outline.top]).toEqual([header + menuStep(), header]);
-      expect([menu.bottom <= window.innerHeight, outline.bottom <= window.innerHeight]).toEqual([true, true]);
-      expect([menu.right <= footer.left + 0.5, footer.right <= outline.left + 0.5, footer.bottom >= window.innerHeight - 0.5]).toEqual([true, true, true]);
+      expect([menu.bottom <= footer.top + 0.5, outline.bottom <= footer.top + 0.5]).toEqual([true, true]);
+      expect([footer.left, footer.right, footer.bottom >= window.innerHeight - 0.5]).toEqual([0, document.documentElement.clientWidth, true]);
     });
 
     it("scrolls the menu and the list on their own, keeping the list's heading in view and both inside the window", async () => {
