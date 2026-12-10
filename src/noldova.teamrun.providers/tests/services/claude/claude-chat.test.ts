@@ -765,6 +765,53 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  @TestData("2.1.193")
+  @TestData("2.2.0")
+  public async answersTheFirstMessageAfterARestartInOneReplyThoughClaudeCodeFirstEndsATurnOfItsOwnForTheTurnTheRestartCut(version: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-949", "none", null, [], version),
+      SdkMessages.success("s-949", String.empty),
+      new StampedStep(SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Carrying on.")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-949", "Carrying on.")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("TeamRun restarted. Carry on.", null, "s-949"), listener, new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["Carrying on."], 0]), JSON.stringify([result.outcome, listener.texts, listener.wakes.length]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async endsTheWaitingReplyWithTheResultThatNamesNoTurnFromAClaudeCodeOlderThanTheFirstThatNamesThem(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-950", "none", null, [], "2.1.192"),
+      SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Done.")], "claude-opus-5"),
+      SdkMessages.success("s-950", "Done."),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("Finish it."), listener, new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["Done."], 0]), JSON.stringify([result.outcome, listener.texts, listener.wakes.length]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async startsNoWakeForTheCompactionSummaryClaudeCodeSendsBeforeAReplysFirstFrame(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

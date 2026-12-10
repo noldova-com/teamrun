@@ -173,7 +173,7 @@ export class ClaudeTurnTests {
     Assert.areEqual("claude-opus-5", turn.observed.model);
     Assert.areEqual("claude-opus-5", result.observed.model);
     Assert.areEqual("high", result.observed.effort);
-    Assert.areEqual("2.1.263", result.observed.harnessVersion);
+    Assert.areEqual("2.1.191", result.observed.harnessVersion);
     Assert.areEqual(0, query.accountInfoReads);
     Assert.isFalse(Object.hasOwn(result.observed.toJson(), "identity"));
     Assert.isFalse(JSON.stringify(listener.observations.map(t => t.toJson())).includes("a@b.c"));

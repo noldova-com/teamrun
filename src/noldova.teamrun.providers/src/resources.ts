@@ -926,6 +926,7 @@ export class Resources {
   public static readonly modelCatalogTooLarge: string = "The provider model catalog exceeded its pagination limit.";
   public static readonly modelDiscoveryTimedOut: string = "The provider did not return its model catalog in time.";
   public static readonly claudeDefaultModel: string = "default";
+  public static readonly claudeStampingVersion: string = "2.1.193";
   public static readonly claudeModelVersion: RegExp = /(?<![\w.])\d+(?:\.\d+)*(?![\w.])/u;
   public static readonly claudeModelNoteStart: string = " (";
   public static readonly claudeModelVersionStart: RegExp = /^(\d+(?:\.\d+)*)(?![\w.])/u;

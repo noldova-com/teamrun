@@ -12,8 +12,8 @@ import type { PermissionMode, PermissionResult, SDKAssistantMessage, SDKMessage,
   SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, NodeTimer, Resources as CoreResources, TimeoutException, TurnDetail, type TurnTools, TurnWake, type WakeTurn }
-  from "@noldova/teamrun.core";
+import { type ILog, type ITimer, type ITurnListener, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException, TurnDetail, type TurnTools,
+  TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
@@ -412,6 +412,10 @@ export class ClaudeChat {
     }
     this.discarding = false;
     this.unstarted.stop();
+    if (message.type === Resources.resultMessageType && unstamped && this.stamped && Object.isNull(this.replying) && !this.waking) {
+      this.currentSessionId = message.session_id;
+      return;
+    }
     if (message.type === Resources.userMessageType && this.stamped && Object.isNull(this.replying) && !this.waking && !Object.isNull(this.pending)) {
       this.early.push(message);
       return;
@@ -513,6 +517,8 @@ export class ClaudeChat {
     }
     if (message.subtype === Resources.initSubtype) {
       this.init = message;
+      if (SemanticVersion.parse(message.claude_code_version).compareTo(SemanticVersion.parse(Resources.claudeStampingVersion)) >= 0)
+        this.stamped = true;
       this.commands = message.slash_commands.map(t => ClaudeChat.nameOf(t)).flatMap(t => [t, ...this.aliases.get(t) ?? []]);
       this.currentSessionId = message.session_id;
     }
