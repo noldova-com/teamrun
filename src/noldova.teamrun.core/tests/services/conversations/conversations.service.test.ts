@@ -1539,13 +1539,13 @@ export class ConversationsServiceTests {
     const other = await host.openProjectAsync("beta");
     mkdirSync(other.rootPath, { recursive: true });
     const counted = await host.conversations.countFolderFilesAsync(new ConversationIdParams(chat.id));
-    const deletes = host.checkpoints.deletes.length;
+    const deletes = host.checkpoints.deletes.map(t => t.folder.identity).join(",");
     const moved = Conversation.fromJson(await ConversationsServiceTests.succeedAsync(host, MethodName.ConversationMove, new ConversationMoveParams(chat.id, other.id).toJson()));
 
     Assert.areEqual("a.txt,kept.txt,src", copiedBefore);
     Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
     Assert.areEqual("kept.txt", readdirSync(project.rootPath).join(","));
-    Assert.areEqual(`2 0 ${other.id}`, `${counted} ${deletes} ${moved.projectId}`);
+    Assert.areEqual(`2 ${project.id} ${other.id}`, `${counted} ${deletes} ${moved.projectId}`);
     Assert.areEqual("ours", readFileSync(join(other.rootPath, "src", "b.txt"), "utf8"));
     host.context.projectActivity.requireIdle(project.rootPath);
   }
