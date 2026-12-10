@@ -62,7 +62,7 @@ export class PermissionAnswerer implements IPermissionAnswerer {
     const payload = new PermissionPayload(question.module, request.subject ?? null, PermissionAnswerer.RISKS[request.risk],
       request.details.map(t => PermissionAnswerer.detailOf(t)), this.calls.find(PermissionAnswerer.callIdOf(question)));
     const ask = new PermissionAsk(request.action, request.title, payload.toJson(), remembersInChat, allowAlwaysLabel,
-      PermissionAnswerer.labelOf(request, PermissionOption.TakeOver), question.id, offersAllowOnce);
+      PermissionAnswerer.labelOf(request, PermissionOption.TakeOver), question.id, offersAllowOnce, request.isSessionOwned === true);
     return PermissionAnswerer.DECISIONS[await this.asker.askPermissionAsync(question.session, question.module, ask, signal)];
   }
 

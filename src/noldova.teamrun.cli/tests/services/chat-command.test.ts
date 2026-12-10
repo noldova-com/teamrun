@@ -118,7 +118,7 @@ export class ChatCommandTests {
 
     Assert.areEqual([
       "Note one", "Chat GPT:", "[The reply is waiting for an approval in the app.]", "May I?", "start of a long text",
-      "[The reply's text is cut to its start; it has 400,000 characters. Read them with teamrun.messageContentRead: message m2, detail 1.]",
+      "[The reply's text is cut to its start; it has 400,000 characters. Read them with teamrun.readContent m2 '$.\"text\"' --detail 1.]",
       "Chat GPT:", "[The reply ended as Failed.]", "Note one", "Provider:", "[The reply ended as Cancelled.]"
     ].join("|"), console.lines.join("|"));
     Assert.areEqual("Chat ended after 2 messages.", result.text);
@@ -216,6 +216,43 @@ export class ChatCommandTests {
 
     Assert.isTrue(thrown === stopped);
     Assert.areEqual(JSON.stringify([new ConversationIdParams("c1").toJson()]), JSON.stringify(context.payloadsOf("teamrun.conversationCancel")));
+    Assert.areEqual(0, console.listening);
+  }
+
+  @TestMethod
+  public async keepsTheSendsFailureAndSaysTheStopFailedWhenStoppingTheReplyFailsToo(): Promise<void> {
+    const controller = new AbortController();
+    const console = new ScriptedConsole(["Go"], controller.signal);
+    const stopped = new Error("The send was stopped.");
+    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[]], [["m2"]]);
+    context.answer("teamrun.messageSend", () => {
+      controller.abort();
+      throw stopped;
+    });
+    context.answer("teamrun.conversationCancel", () => {
+      throw new Error("The runtime went away.");
+    });
+
+    const thrown = await Assert.throwsAsync(() => context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, controller.signal, console), Error);
+
+    Assert.isTrue(thrown === stopped);
+    Assert.areEqual("[Couldn't stop the reply: The runtime went away.]", console.lines.at(-1));
+    Assert.areEqual(0, console.listening);
+  }
+
+  @TestMethod
+  public async failsWithTheSendsFailureAndStopsNothingWhenASendFailsUnstopped(): Promise<void> {
+    const console = new ScriptedConsole(["Go"]);
+    const failed = new Error("The runtime refused the message.");
+    const context = ChatCommandTests.answering(await RecordingCliContext.activateAsync(), console, [[]], [["m2"]]);
+    context.answer("teamrun.messageSend", () => {
+      throw failed;
+    });
+
+    const thrown = await Assert.throwsAsync(() => context.runAsync("teamrun.chat", { chatId: "c1", teammate: "Chat GPT" }, undefined, console), Error);
+
+    Assert.isTrue(thrown === failed);
+    Assert.areEqual(0, context.payloadsOf("teamrun.conversationCancel").length);
     Assert.areEqual(0, console.listening);
   }
 

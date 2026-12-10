@@ -181,6 +181,15 @@ export class TeamRunChanges {
     [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.resetTeammateIdDescription)
   }, [], ToolRisk.Medium);
 
+  public static readonly setChatSettings: IToolDescriptor = TeamRunChanges.changing(Resources.listMessagesTool, Resources.setChatSettingsTool,
+      Resources.setChatSettingsTitle, Resources.setChatSettingsDescription, {
+    [Resources.teammateIdArgument]: TeamRunChanges.text(Resources.settingsTeammateIdDescription),
+    [Resources.modelArgument]: TeamRunChanges.text(Resources.chatModelDescription),
+    [Resources.effortArgument]: TeamRunChanges.text(Resources.chatEffortDescription),
+    [Resources.speedArgument]: TeamRunChanges.text(Resources.chatSpeedDescription),
+    [Resources.clearArgument]: { type: "boolean", description: Resources.clearSettingsDescription }
+  }, [], ToolRisk.Medium);
+
   private static changing(nextTool: string, name: string, title: string, description: string, properties: JsonObject, required: readonly string[],
     risk: ToolRisk = ToolRisk.Low): IToolDescriptor {
     return {

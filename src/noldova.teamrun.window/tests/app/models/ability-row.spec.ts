@@ -11,10 +11,11 @@ import { ProviderAbility } from "@noldova/teamrun.protocol";
 import { AbilityRow } from "../../../src/app/models/ability-row";
 
 describe("AbilityRow", () => {
-  it("keeps an ability's setting, name, answer, whether it works and its description", () => {
-    const row = new AbilityRow(ProviderAbility.Fork, "fork", "Fork", "No", false, "Starts a new chat from a reply.");
+  it("keeps an ability's setting, name, answer, whether it works, its description and each platform's own answer, none unless given", () => {
+    const row = new AbilityRow(ProviderAbility.Fork, "fork", "Fork", "No", false, "Starts a new chat from a reply.", ["macOS: Works"]);
 
-    expect([row.ability, row.settingId, row.name, row.answer, row.works, row.description])
-      .toEqual([ProviderAbility.Fork, "fork", "Fork", "No", false, "Starts a new chat from a reply."]);
+    expect([row.ability, row.settingId, row.name, row.answer, row.works, row.description, row.platforms])
+      .toEqual([ProviderAbility.Fork, "fork", "Fork", "No", false, "Starts a new chat from a reply.", ["macOS: Works"]]);
+    expect(new AbilityRow(ProviderAbility.Fork, "fork", "Fork", "No", false, null).platforms).toEqual([]);
   });
 });

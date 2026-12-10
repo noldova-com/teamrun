@@ -21,6 +21,7 @@ import { OrganizationStoreService } from "../../../../src/app/services/organizat
 import { ProjectsLayoutService } from "../../../../src/app/services/projects-layout.service";
 import { Resources } from "../../../../src/resources";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -48,12 +49,7 @@ describe("OrganizationCardComponent's folder", () => {
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     await fixture.whenStable();
   };
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The fixture has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const openMenu = async (): Promise<void> => {
     element().querySelector<HTMLButtonElement>(".tune")?.click();
     await settle();

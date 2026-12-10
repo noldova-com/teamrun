@@ -42,7 +42,7 @@
     "@noldova/git.hosting.protocol": "0.0.35",
     "@noldova/git.protocol": "0.0.35",
     "@noldova/git.window": "0.0.35",
-    "@noldova/terminal.window": "0.0.19",
+    "@noldova/terminal.window": "0.0.20",
     "@noldova/ui.components.angular": ">=0.0.70 <0.1.0"
   },
   "peerDependenciesMeta": {

@@ -10,6 +10,8 @@ import type { DebugElement } from "@angular/core";
 import { By } from "@angular/platform-browser";
 import { TooltipDirective } from "@noldova/ui.components.angular";
 
+import { PartReads } from "./part-reads.fixture";
+
 export class FoldersButton {
   private static readonly BUTTON: string = ".nol-teamrun-folders";
   private static readonly MISSING: string = "nol-teamrun-folders-missing";
@@ -26,9 +28,7 @@ export class FoldersButton {
 
   public static of(root: DebugElement): FoldersButton {
     const button = root.query(By.css(FoldersButton.BUTTON));
-    const element: unknown = button.nativeElement;
-    if (!(element instanceof HTMLElement))
-      throw new Error("No folder button is shown.");
+    const element = PartReads.elementOf(button.nativeElement);
 
     return new FoldersButton(element.getAttribute("aria-label"), element.classList.contains(FoldersButton.MISSING), button.injector.get(TooltipDirective).text());
   }

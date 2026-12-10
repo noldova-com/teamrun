@@ -12,13 +12,14 @@ import { userEvent } from "vitest/browser";
 import "@noldova/context.core";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
-import { AbilityCell, AbilitySource, MethodName, ProviderAbility, ProviderKind } from "@noldova/teamrun.protocol";
+import { AbilityCell, AbilityPlatform, AbilitySource, MethodName, ProviderAbility, ProviderKind } from "@noldova/teamrun.protocol";
 
 import { AbilitiesPageComponent } from "../../../../src/app/components/abilities-page/abilities-page.component";
 import { AbilitySettingsRows } from "../../../../src/app/services/ability-settings-rows";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -28,7 +29,11 @@ describe("AbilitiesPageComponent", () => {
     SampleData.abilities({
       [ProviderAbility.Resume]: AbilityCell.works(AbilitySource.Outside),
       [ProviderAbility.Fork]: AbilityCell.cannot("its fork answers that it has no such method"),
-      [ProviderAbility.Compact]: AbilityCell.cannot("it has no compact command. Ask it to summarize?"),
+      [ProviderAbility.Compact]: AbilityCell.cannot("it has no compact command. Ask it to summarize?")
+        .except({
+          [AbilityPlatform.Mac]: AbilityCell.works(AbilitySource.Outside),
+          [AbilityPlatform.Windows]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet")
+        }),
       [ProviderAbility.ChooseSpeed]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet; Cursor offers fast and normal"),
       [ProviderAbility.PlanMode]: AbilityCell.notBuilt("TeamRun doesn't support this for it yet"),
       [ProviderAbility.Images]: AbilityCell.notChecked("Image blocks are read; never seen one")
@@ -41,12 +46,7 @@ describe("AbilitiesPageComponent", () => {
   let reads: number;
   let fixture: ComponentFixture<AbilitiesPageComponent>;
 
-  const element = (): HTMLElement => {
-    const native: unknown = fixture.nativeElement;
-    if (!(native instanceof HTMLElement))
-      throw new Error("The page has no element.");
-    return native;
-  };
+  const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const texts = (selector: string, root: ParentNode = element()): string[] => [...root.querySelectorAll(selector)].map(t => Required.of(t.textContent).trim().replace(/\s+/gu, " "));
   const row = (ability: ProviderAbility): HTMLElement => {
     const found = element().querySelector<HTMLElement>(`.nol-teamrun-ability[data-ability="${ability}"]`);
@@ -83,7 +83,7 @@ describe("AbilitiesPageComponent", () => {
     expect(texts("nol-select.nol-teamrun-abilities-kind .nol-select-button")[0]).toContain("Cursor");
   });
 
-  it("ends each row with its answer, gives where a working one comes from, and a reason for one that can't, isn't built or isn't checked", async () => {
+  it("ends each row with its answer, where a working one comes from, why one doesn't work, and each platform's own answer under it", async () => {
     await create([cursor, pi]);
     await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-ability").length).toBeGreaterThan(0));
 
@@ -92,7 +92,7 @@ describe("AbilitiesPageComponent", () => {
       ["Works", "Through ACP"],
       ["Works", "Outside ACP, through the provider's own tools"],
       ["Can't", "Cursor's fork answers that it has no such method."],
-      ["Can't", "Cursor has no compact command. Ask it to summarize?"],
+      ["Can't", "Cursor has no compact command. Ask it to summarize?", "macOS: Works. Outside ACP, through the provider's own tools", "Windows: Not built yet"],
       ["Not built yet", "Cursor offers fast and normal."],
       ["Not built yet"],
       ["Not checked yet", "Image blocks are read; never seen one."]

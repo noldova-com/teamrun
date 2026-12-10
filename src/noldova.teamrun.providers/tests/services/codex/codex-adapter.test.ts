@@ -14,8 +14,8 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ForkRequest, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ApprovalKind, AuthStatus, DetailKind, MessageAttachment, type Provider, ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpHeader,
-  SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import { ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type Provider, ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
+  SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexAppServerProgram, CommandRunner, ExecutableNotFoundException, type IOrphanSweep, ProcessCommand,
   ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
 
@@ -26,6 +26,7 @@ import { CodexModelListRecording } from "../../fixtures/codex-model-list.recordi
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
@@ -1804,6 +1805,35 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels });
+    const label = host.createProvider().label;
+    try {
+      const list = await adapter.listModels(null);
+
+      Assert.areEqual([
+        "null",
+        "null",
+        "Work doesn't offer the model gpt-5.6-mini; it offers gpt-5.6-sol, gpt-astra.",
+        "Sol doesn't offer the effort medium; it offers high, low.",
+        "Astra doesn't offer the effort low; it offers medium, xhigh.",
+        "Astra doesn't offer the speed flex; it offers standard, priority.",
+        "Sol has no speeds, so not priority."
+      ].join("|"), [
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("gpt-astra", "xhigh", "priority")),
+        OfferedSettingsCase.refusalOf(label, list, "gpt-astra", new ChatMemberSettings("gpt-5.6-sol", "high")),
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("gpt-5.6-mini", null)),
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings(null, "medium")),
+        OfferedSettingsCase.refusalOf(label, list, "gpt-astra", new ChatMemberSettings(null, "low")),
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings("gpt-astra", null, "flex")),
+        OfferedSettingsCase.refusalOf(label, list, null, new ChatMemberSettings(null, null, "priority"))
+      ].join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async listsWhatAFoldersOwnCodexConfigNamesForThatFolderAndThePersonsOwnForNoFolder(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ model: "gpt-5.6-sol" }),
@@ -3069,6 +3099,34 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsATurnThatWaitedOnTheThreadWithItsNewModelAndEffortOnlyOnceTheTurnRunningThereWithItsOwnEnds(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.configuredModels }, host.command, host.timings, undefined,
+      log);
+    const holding = new AbortController();
+    const listener = new RecordingTurnListener();
+    const next = new RecordingTurnListener();
+    try {
+      const threadId = String((await adapter.runTurn(host.createRequest("echo"), new RecordingTurnListener(), new AbortController().signal)).nativeSessionId);
+      const held = adapter.runTurn(host.createRequest("hold", null, threadId, "gpt-astra", "xhigh"), listener, holding.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 1, held);
+      const changed = adapter.runTurn(host.createRequest("collaboration", null, threadId, "gpt-5.6-sol", "high"), next, new AbortController().signal);
+      await Wait.until(() => log.lines.some(t => t.includes(Resources.formatCodexTurnAwaitsThread(threadId))), "The log did not say the changed turn awaits the thread.");
+      const during = next.starts.length;
+      holding.abort();
+      const ended = await held;
+      const result = await changed;
+
+      Assert.areEqual(0, during);
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, threadId, TurnOutcome.Completed, threadId]),
+        JSON.stringify([ended.outcome, ended.nativeSessionId, result.outcome, result.nativeSessionId]));
+      Assert.areEqual(JSON.stringify({ model: "gpt-5.6-sol", effort: "high" }), JSON.stringify(JsonReader.parse(next.texts.join("")).toJson()["turnSettings"]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async sendsNoTurnForATurnStoppedWhileItOpensItsThread(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_RESUME: "fails" });
@@ -3136,6 +3194,21 @@ export class CodexAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+  }
+
+  @TestMethod
+  public async failsTheTurnWithTheSizeLimitWhenTheAppServerOutgrowsItWithNoRequestWaiting(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 60_000, 20));
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(host.createRequest("streamFlood"), listener, new AbortController().signal);
+    const texts = [...listener.texts];
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(Resources.appServerMessageTooLarge, result.error);
+    Assert.isTrue(texts.includes("Last words"), JSON.stringify(texts));
   }
 
   @TestMethod

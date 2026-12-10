@@ -16,6 +16,7 @@ import { ProviderProfile } from "./provider-profile.js";
 
 export class ProviderKind {
   private readonly untabled: { readonly resume: boolean; readonly fork: boolean; readonly ownMcpServersUnavailable: string | null };
+  private readonly oneAccountNote: string | null;
   public readonly id: string;
   public readonly displayName: string;
   public readonly supportsSignInCheck: boolean;
@@ -25,7 +26,6 @@ export class ProviderKind {
   public readonly supportsSignOut: boolean;
   public readonly signOutCommand: string | null;
   public readonly signOutEndsWithCommand: boolean;
-  public readonly singleAccount: string | null;
   public readonly followsOwnConfig: boolean;
   public readonly ownMcpServersNote: string | null;
   public readonly ownMcpServersShortNote: string | null;
@@ -75,7 +75,7 @@ export class ProviderKind {
     this.supportsSignOut = supportsSignOut;
     this.signOutCommand = signOutCommand;
     this.signOutEndsWithCommand = signOutEndsWithCommand;
-    this.singleAccount = singleAccount;
+    this.oneAccountNote = singleAccount;
     this.followsOwnConfig = followsOwnConfig;
     this.ownMcpServersNote = ownMcpServersNote;
     this.abilities = abilities;
@@ -97,6 +97,13 @@ export class ProviderKind {
     return Object.isNull(this.abilities) ? this.untabled.fork : Object.isNull(this.abilities.cellOf(ProviderAbility.Fork).reasonAgainst());
   }
 
+  public get singleAccount(): string | null {
+    if (Object.isNull(this.abilities))
+      return this.oneAccountNote;
+    const reason = this.abilities.cellOf(ProviderAbility.SeveralAccounts).reasonAgainst();
+    return Object.isNull(reason) ? null : this.oneAccountNote ?? Resources.formatAbilityRefused(this.displayName, Resources.severalAccountsAction, reason);
+  }
+
   public get ownMcpServersUnavailable(): string | null {
     if (Object.isNull(this.abilities))
       return this.untabled.ownMcpServersUnavailable;
@@ -110,7 +117,7 @@ export class ProviderKind {
 
   public withNamesChats(namesChats: boolean): ProviderKind {
     return new ProviderKind(this.id, this.displayName, this.supportsSignInCheck, this.supportsSignIn, this.defaultModelName, this.profile, this.supportsSignOut,
-      this.signOutCommand, this.signOutEndsWithCommand, this.singleAccount, this.followsOwnConfig, this.ownMcpServersNote, this.abilities, namesChats,
+      this.signOutCommand, this.signOutEndsWithCommand, this.oneAccountNote, this.followsOwnConfig, this.ownMcpServersNote, this.abilities, namesChats,
       this.confirmsSignInAtPrompt, this.untabled, this.ownMcpServersShortNote, this.choosesServerPath, this.reportsLimits,
       this.carriesSessions, this.sessionsChecked);
   }

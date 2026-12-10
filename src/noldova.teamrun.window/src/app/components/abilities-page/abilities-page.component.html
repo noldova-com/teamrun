@@ -44,6 +44,11 @@ LICENSE file in the root directory of this source tree.
               <span>{{ row.description }}</span>
             </div>
           }
+          @for (platform of row.platforms; track platform) {
+            <div class="nol-setting-row-description nol-teamrun-ability-description nol-teamrun-ability-platform">
+              <span>{{ platform }}</span>
+            </div>
+          }
         </div>
       }
     </div>

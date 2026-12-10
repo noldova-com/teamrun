@@ -117,7 +117,7 @@
     {
       "name": "teamrun.readCut",
       "summary": "Reads what was cut from a message's list or fields.",
-      "description": "Prints the entries of an array or the fields of an object cut from a message's detail to fit the page, as JSON, from an entry offset, as many as fit one read, and says the offset to read on from or that it reached the end. teamrun.listMessages names each cut with its path and detail. Long strings in what it prints show their first characters, and teamrun.messageContentRead reads them.",
+      "description": "Prints the entries of an array or the fields of an object cut from a message's detail to fit the page, as JSON, from an entry offset, as many as fit one read, and says the offset to read on from or that it reached the end. teamrun.listMessages names each cut with its path and detail. Long strings in what it prints show their first characters, and it names the teamrun.readContent that reads each.",
       "arguments": [
         {
           "name": "messageId",
@@ -146,6 +146,47 @@
         {
           "arguments": "m7 '$.\"payload\".\"cells\"' --detail 3 --offset 1000",
           "description": "Reads the cells of message m7's detail 3 from entry 1,000."
+        }
+      ]
+    },
+    {
+      "name": "teamrun.readContent",
+      "summary": "Reads a long string cut short in a message, such as a command's output.",
+      "description": "Prints a string from a message's detail from a character offset, as much of it as one read gives or --length characters, and says the offset to read on from or that it reached the end. teamrun.listMessages and teamrun.readCut name each string they show cut short with its path and detail.",
+      "arguments": [
+        {
+          "name": "messageId",
+          "description": "The id of the message."
+        },
+        {
+          "name": "path",
+          "description": "The string's path in the detail, such as $.\"payload\".\"output\"."
+        }
+      ],
+      "options": [
+        {
+          "name": "detail",
+          "description": "The sequence of the detail that holds the string.",
+          "type": "Number",
+          "required": true
+        },
+        {
+          "name": "offset",
+          "description": "The first character to read.",
+          "type": "Number",
+          "default": 0
+        },
+        {
+          "name": "length",
+          "description": "How many characters to print at most, up to one read's 1,048,576.",
+          "type": "Number",
+          "default": 1048576
+        }
+      ],
+      "examples": [
+        {
+          "arguments": "m7 '$.\"payload\".\"output\"' --detail 3 --offset 1048576",
+          "description": "Reads the output of message m7's detail 3 from its 1,048,576th character."
         }
       ]
     },
