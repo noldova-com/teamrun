@@ -68,6 +68,7 @@ import type {
   IRememberedAppGrants,
   ISenderSends,
   ISenderTokens,
+  ISharedMcpAccountConsent,
   ISharedMcpAccounts,
   ISharedMcpSecrets,
   ISharedMcpSignIn,
@@ -171,6 +172,24 @@ export interface IComputerUseAppDescription {
 }
 
 /**
+ * The GitHub module's answer while signed in.
+ */
+export interface IGitHubGrant {
+  /** The token the GitHub module's sign-in holds; never logged, kept or shown. */
+  readonly token: string;
+  /** The signed-in account's login. */
+  readonly login: string;
+}
+
+/**
+ * The GitHub module's answer when it can't give a token.
+ */
+export interface IGitHubRefusal {
+  /** Why, in words the person can act on. */
+  readonly reason: string;
+}
+
+/**
  * The GitHub module's access service, `git-github.access`, as TeamRun calls it: the signed-in token with its login, or why there is none.
  */
 export interface IGitHubAccess {
@@ -178,7 +197,47 @@ export interface IGitHubAccess {
    * Answers the token the GitHub module's sign-in holds, with the account's login, or the reason it can't.
    * @param signal Withdraws the call.
    */
-  accessAsync(signal: AbortSignal): Promise<{ readonly token: string; readonly login: string } | { readonly reason: string }>;
+  accessAsync(signal: AbortSignal): Promise<IGitHubGrant | IGitHubRefusal>;
+  /**
+   * Answers the token of the account that reaches a repository, when the person keeps several; absent from a GitHub module older than that.
+   * @param repository The repository's host and path, and the folder of its checkout.
+   * @param signal Withdraws the call.
+   */
+  accessForAsync?(repository: GitHubRepositoryQuery, signal: AbortSignal): Promise<IGitHubGrant | IGitHubRefusal>;
+}
+
+/**
+ * A remote's address as the Git module reads it.
+ */
+export interface IGitRemoteAddress {
+  /** The address's host, such as `github.com`, or `null` when it has none, as a local folder's. */
+  readonly host: string | null;
+  /** The repository's path on the host, such as `noldova-com/teamrun`, or `null` when it has none. */
+  readonly path: string | null;
+}
+
+/**
+ * The Git module's reads, `git.repositories`, as TeamRun calls them; the Git module's `GitRepositories` answers it.
+ */
+export interface IGitRepositories {
+  /**
+   * Reads one remote of the repository that holds a folder.
+   * @param folder The folder.
+   * @param name The remote's name, such as `origin`.
+   * @param signal Withdraws the call.
+   * @returns The remote's host and path, each `null` when its address has none, or `null` when the repository has no remote of that name.
+   */
+  readRemoteAsync(folder: string, name: string, signal: AbortSignal): Promise<IGitRemoteAddress | null>;
+}
+
+/**
+ * The repository a GitHub account is asked for: its host and path, and the folder of its checkout, whose remote names the account Git already uses there.
+ */
+export declare class GitHubRepositoryQuery {
+  public readonly host: string;
+  public readonly path: string;
+  public readonly folder: string;
+  public constructor(host: string, path: string, folder: string);
 }
 
 /**
@@ -1479,8 +1538,29 @@ export declare class Resources {
    */
   public static formatSharedMcpAccountInactive(account: string): string;
 
+  /**
+   * @param kind The failure's kind, such as `TypeError`.
+   * @returns The log line for a working folder whose origin can't be read.
+   */
+  public static formatSharedMcpRemoteUnreadable(kind: string): string;
+
+  /**
+   * @param host The origin's host, such as `github.com`.
+   * @param path The origin's path, such as `octo/site`.
+   * @returns The repository as the account question names it, such as `github.com/octo/site`.
+   */
+  public static formatGitHubOrigin(host: string, path: string): string;
+
   /** The GitHub module's access service, `git-github.access`, which `SharedMcpAccounts` finds as an optional dependency's service. */
   public static readonly gitHubAccessService: string;
+
+  /** The Git module's reads, `git.repositories`, which `SharedMcpAccounts` finds as an optional dependency's service. */
+  public static readonly gitRepositoriesService: string;
+
+  /** The remote whose host and path name a working folder's repository. */
+  public static readonly originRemote: string;
+  /** The host whose origins the GitHub module is asked for an account by repository; any other host keeps the first account. */
+  public static readonly gitHubHost: string;
 
   /**
    * Wraps a background command in the quotes `cmd.exe /s /c` takes away, so the command's own quotes and operators reach
@@ -2657,16 +2737,29 @@ export declare class SharedMcpOauth implements ISharedMcpSignIn {
  * listing and each turn so signing out of GitHub stops the next turn's token; the token is never logged or kept.
  */
 export declare class SharedMcpAccounts implements ISharedMcpAccounts {
-  /** @param find Finds the GitHub module's access service, or `null` while that module isn't on at the version TeamRun names. */
-  public constructor(find: () => IGitHubAccess | null);
+  /**
+   * @param find Finds the GitHub module's access service, or `null` while that module isn't on at the version TeamRun names.
+   * @param findRepositories Finds the Git module's `git.repositories`, or `null` while that module isn't on.
+   * @param log Takes the line for a working folder whose origin can't be read.
+   */
+  public constructor(find: () => IGitHubAccess | null, findRepositories: () => IGitRepositories | null, log: IModuleLog);
   /** Whether a published service is the GitHub module's access service. */
   public static isGitHubAccess(service: object): service is IGitHubAccess;
+  /** Whether a published service is the Git module's `git.repositories`. */
+  public static isGitRepositories(service: object): service is IGitRepositories;
   /**
+   * Asks for the account that reaches the working folder's `origin` when the folder has one on `github.com` with a path and the GitHub module answers per
+   * repository; else for the first account. A folder outside a repository leaves the first account quietly; an origin that can't be read for another
+   * reason is logged and leaves the first account. An account other than the first is used only when `consent` allows it, asked with the account's
+   * login and the origin as `formatGitHubOrigin` writes it, and the first account's answer, its token or its refusal, is given otherwise; that
+   * holds when the first account is refused too, so another account is never used without the chat's consent.
    * @param account The account the server signs in with.
+   * @param workingDirectory The turn's working directory, or `null`.
+   * @param consent The chat's consent to another account, or `null` where no one can be asked.
    * @returns The token, granted with no expiry; or refused with the GitHub module's reason, or `formatSharedMcpAccountInactive` while it isn't on.
-   * @throws The service's error, or a timeout after five seconds.
+   * @throws The service's error, or a timeout after five seconds for the module's answers; the person's answer has no time limit.
    */
-  public accessAsync(account: SharedMcpAccount): Promise<SharedMcpAccess>;
+  public accessAsync(account: SharedMcpAccount, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null): Promise<SharedMcpAccess>;
 }
 
 /**

@@ -1068,6 +1068,13 @@ export interface ITurnListener {
    *   can't, such as when its turn just ended; `null` withdraws it.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+
+  /**
+   * Reports that the provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
+   * reply shows it isn't hung; absent on a listener that shows no retries.
+   * @param retry Which retry it is and why, sent anew on each retry; `null` once the turn goes on or ends its retries.
+   */
+  onRetrying?(retry: TurnRetry | null): void;
 }
 
 /**
@@ -1148,6 +1155,17 @@ export interface ILog {
    * @param message The message.
    */
   write(message: string): void;
+}
+
+/**
+ * What asks the person on a reply and tells their decision apart from a failure; `ReplyRun` is one.
+ */
+export interface IPermissionDecider {
+  /**
+   * Asks the person and waits for their decision.
+   * @returns The option the person chose, or `null` when no one decided: the signal aborted, the reply ended or the ask couldn't be shown.
+   */
+  decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null>;
 }
 
 /**
@@ -1264,9 +1282,24 @@ export interface IProjectsService {
 }
 
 /**
+ * Reads a chat and saves its answer for a GitHub account, as a chat's consent to another account needs.
+ */
+export interface IGitHubAccountAnswers {
+  /**
+   * Reads the chat, or `null` when there is none.
+   */
+  findAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat | null>;
+  /**
+   * Saves whether the chat allows the GitHub account, keeping its `updatedAt`.
+   * @throws ServiceException `NotFound` when there is no such chat.
+   */
+  setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
+}
+
+/**
  * The conversation methods of the catalog over TeamRun's record, plus the lookup the engine needs.
  */
-export interface IChatsService {
+export interface IChatsService extends IGitHubAccountAnswers {
   /**
    * Lists memberships in join order; the conversation must exist.
    */
@@ -1588,6 +1621,17 @@ export interface IChatsService {
    * @returns The conversation as stored.
    */
   setSessionResetAsync(chatId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Chat>;
+
+  /**
+   * Remembers a person's answer for a GitHub account the chat's turns would sign in with though another is the default, keeping the
+   * update time.
+   * @param chatId The chat id.
+   * @param login The account's login.
+   * @param isAllowed Whether the chat may sign in with it.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns The chat as stored.
+   */
+  setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
    * Records the forked session a rewind made (clearing the reset mark), or forgets it.
@@ -2278,11 +2322,13 @@ export interface IProviderKindsService {
   list(): readonly ProviderKind[];
 
   /**
-   * Lists the registered kinds as `list` does, once each adapter's `refreshDescriptorAsync` has run; the kind list the window reads. A kind
-   * whose refresh fails keeps its last descriptor, and the failure is written to the log.
+   * Lists the registered kinds as `list` does; the kind list the window reads. Each kind's descriptor is rebuilt with the registry's
+   * `refreshDescriptorAsync`, and a change publishes `ProviderKindsChanged`. A kind whose rebuild fails keeps its last descriptor, and
+   * the failure is written to the log.
+   * @param refresh Whether to answer once each descriptor has been rebuilt from a rebuild that starts now, rather than at once.
    * @returns Their descriptors.
    */
-  listAsync(): Promise<readonly ProviderKind[]>;
+  listAsync(refresh: boolean): Promise<readonly ProviderKind[]>;
 
   /**
    * Lists the models a provider reports, optionally through a provider of that provider.
@@ -2905,6 +2951,14 @@ export declare class Resources {
    */
   public static readonly reasonParameterName: string;
   /**
+   * The attempt parameter name.
+   */
+  public static readonly attemptParameterName: string;
+  /**
+   * The maximum parameter name.
+   */
+  public static readonly maximumParameterName: string;
+  /**
    * What stands in for a secret in a kept approval or step.
    */
   public static readonly maskedSecret: string;
@@ -3068,6 +3122,22 @@ export declare class Resources {
    */
   public static readonly sendChatLabel: string;
   /**
+   * The action a chat's ask before signing in to GitHub with an account other than the default names, `teamrun.gitHubAccount`.
+   */
+  public static readonly gitHubAccountAction: string;
+  /**
+   * The module TeamRun's own permission asks name, `teamrun`.
+   */
+  public static readonly teamRunModule: string;
+  /**
+   * The label of the GitHub account on that ask.
+   */
+  public static readonly gitHubAccountLabel: string;
+  /**
+   * The label of the repository's origin, as `host/path`, on that ask.
+   */
+  public static readonly gitHubOriginLabel: string;
+  /**
    * The label of whose reply a send starts on its ask.
    */
   public static readonly sendStartsLabel: string;
@@ -3075,6 +3145,25 @@ export declare class Resources {
    * The label of the folder a send's chat runs its replies in on its ask.
    */
   public static readonly sendFolderLabel: string;
+  /**
+   * The name a hand-off's card gives a mode its provider doesn't list, such as a registry ACP agent's before its first session.
+   * @param mode The mode's id.
+   */
+  public static formatHandOffModeUnlisted(mode: string): string;
+  /**
+   * The title of the card a hand-off shows before it starts a teammate in a mode that allows more than the sender's.
+   * @param name The teammate the hand-off starts.
+   * @param mode The name of that teammate's mode.
+   */
+  public static formatHandOffModeRequest(name: string, mode: string): string;
+  /**
+   * The note a handed-off reply ends with when the person doesn't allow it to start in a mode that allows more than the sender's.
+   * @param name The teammate the hand-off would have started.
+   * @param mode The name of that teammate's mode.
+   * @param sender The teammate that handed off.
+   * @param senderMode The name of the sender's mode.
+   */
+  public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string;
   /**
    * The label of a send's text on its ask.
    */
@@ -5672,6 +5761,9 @@ export declare class Resources {
   /** Why a shared MCP server whose sign-in couldn't be read is left out of a session, with why. */
   public static formatSharedMcpSignInUnreadable(reason: string): string;
 
+  /** The title of a chat's ask before it signs in to GitHub as an account other than the default. */
+  public static formatGitHubAccountTitle(login: string): string;
+
   /** Why a shared MCP server whose account's sign-in couldn't be read is left out of a session, with why. */
   public static formatSharedMcpAccountUnreadable(account: string, reason: string): string;
 
@@ -6742,6 +6834,13 @@ export declare class ActiveRun {
    * The signal the adapter watches; aborted by `cancel`.
    */
   public get signal(): AbortSignal;
+
+  /**
+   * Reads when the reply started, keeping the first start, so that a card asked before its turn and the turn itself give the reply one start.
+   * @param now The time to record when the reply hasn't started yet, in ISO 8601.
+   * @returns The reply's first start, in ISO 8601.
+   */
+  public startOnce(now: string): string;
 
   /**
    * True once {@link cancel} or {@link cancelAfterTurn} was called.
@@ -8059,6 +8158,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onCompacting(compacting: boolean): void;
   /** @inheritdoc */
+  public onRetrying(retry: TurnRetry | null): void;
+  /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
 
   /**
@@ -8086,6 +8187,23 @@ export declare class WakeTurn implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   /** @inheritdoc */
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
+}
+
+/** Which retry of a failed request a provider is on, and why the request failed. */
+export declare class TurnRetry {
+  /** Which retry this is, from 1. */
+  public readonly attempt: number;
+  /** How many retries the provider makes at most. */
+  public readonly maximum: number;
+  /** Why the request failed, in words the person reads. */
+  public readonly reason: string;
+
+  /**
+   * Initializes the retry.
+   * @throws ArgumentOutOfRangeException when the attempt or the maximum isn't a positive integer.
+   * @throws ArgumentException when the reason is blank.
+   */
+  public constructor(attempt: number, maximum: number, reason: string);
 }
 
 /** Replaces each place a secret appears in a text or a JSON value with `Resources.maskedSecret`, so what is kept holds no secret. */
@@ -9010,6 +9128,18 @@ export declare class ChatsService implements IChatsService {
   public setSessionResetAsync(chatId: string, sessionReset: boolean, transaction?: SqlTransaction): Promise<Chat>;
 
   /**
+   * Remembers a person's answer for a GitHub account the chat's turns would sign in with though another is the default, keeping the
+   * update time, and logs the update.
+   * @param chatId The chat id.
+   * @param login The account's login.
+   * @param isAllowed Whether the chat may sign in with it.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns The chat as stored.
+   * @throws ServiceException `NotFound` when the chat does not exist.
+   */
+  public setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat>;
+
+  /**
    * Records the forked session a rewind made (clearing the reset mark), or forgets it, logging the update.
    * @param chatId The conversation id.
    * @param forkedSession The forked session, or `null`.
@@ -9444,6 +9574,23 @@ export declare class ProviderKindRegistry {
    * @returns The tools.
    */
   public tools(): readonly IProviderTool[];
+
+  /**
+   * Calls a listener each time a refresh changes a kind's descriptor.
+   * @param listener The listener.
+   */
+  public onDescriptorChanged(listener: () => void): void;
+
+  /**
+   * Rebuilds a kind's descriptor with its adapter's `refreshDescriptorAsync`, one rebuild at a time for each kind. A caller that isn't
+   * after a fresh descriptor joins the rebuild already running; one that is waits for a rebuild that starts after it. A kind whose
+   * adapter has no `refreshDescriptorAsync` keeps its descriptor.
+   * @param adapter The kind's adapter.
+   * @param fresh Whether the caller needs a rebuild that starts after it asked, as one that reads the usual folder does.
+   * @returns Whether the rebuild changed the descriptor.
+   * @throws The adapter's failure; the kind keeps its last descriptor.
+   */
+  public refreshDescriptorAsync(adapter: IProviderAdapter, fresh: boolean): Promise<boolean>;
 }
 
 /**
@@ -9472,7 +9619,7 @@ export declare class ProviderKindsService implements IProviderKindsService {
   /**
    * @inheritdoc
    */
-  public listAsync(): Promise<readonly ProviderKind[]>;
+  public listAsync(refresh: boolean): Promise<readonly ProviderKind[]>;
 
   /**
    * @inheritdoc
@@ -10888,7 +11035,7 @@ export declare class ChatTitles {
   public shutdown(): Promise<void>;
 }
 
-export declare class ReplyRun implements ITurnListener {
+export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Initializes the run over the pending reply.
    * @param message The pending reply as persisted.
@@ -10998,6 +11145,12 @@ export declare class ReplyRun implements ITurnListener {
   public answerAsync(note: string): Promise<void>;
 
   /**
+   * Ends the reply as cancelled with no turn, as when Stop comes while a card asks before its turn starts.
+   * @returns A promise that settles once the reply is stored as cancelled.
+   */
+  public endStoppedAsync(): Promise<void>;
+
+  /**
    * @inheritdoc
    */
   public onStartedAsync(start: TurnStart): Promise<void>;
@@ -11018,6 +11171,11 @@ export declare class ReplyRun implements ITurnListener {
    * @inheritdoc
    */
   public onCompacting(compacting: boolean): void;
+
+  /**
+   * Publishes `ReplyRetrying` with the retry, or `ReplyRetryEnded` for `null`, while the reply runs.
+   */
+  public onRetrying(retry: TurnRetry | null): void;
 
   /**
    * Queues what a tool call kept for its step, to add it to the step, which keeps it when the provider reports the step again; a record whose step
@@ -11065,6 +11223,16 @@ export declare class ReplyRun implements ITurnListener {
    * the reply ended.
    */
   public onPermissionRequested(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
+  public askBeforeTurnAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer>;
+
+  /**
+   * Shows the request as `onPermissionRequested` does and waits for the person's decision, telling it apart from a failure.
+   * @param ask The request.
+   * @param signal Aborts when the answer is no longer wanted; the approval is then withdrawn.
+   * @returns The option the person chose, as `Resources.permissionAnswers` maps it; `null` when no one decided: the signal aborted, the reply
+   * ended, the approval couldn't be saved, or the option is one the map doesn't know.
+   */
+  public decideAsync(ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer | null>;
 
   /**
    * @inheritdoc
@@ -12545,10 +12713,64 @@ export declare class SharedMcpAccess {
  */
 export interface ISharedMcpAccounts {
   /**
-   * Reads the account's token; refused, with why, when the account isn't signed in or TeamRun can't reach its sign-in.
+   * Reads the account's token for the repository checked out in the working directory, so a host with several accounts answers the one that reaches
+   * it, or the first account's where the turn has no working directory; refused, with why, when the account isn't signed in or TeamRun can't reach
+   * its sign-in. An account other than the first is used only when `consent` allows it; otherwise the first account's token is answered.
+   * @param account The account the server signs in with.
+   * @param workingDirectory The turn's folder, or `null` for none.
+   * @param consent Asks the person, once for each chat, whether the chat may use an account other than the first, or `null` where no one can be asked.
    * @throws Error with the reason when the sign-in can't be read.
    */
-  accessAsync(account: SharedMcpAccount): Promise<SharedMcpAccess>;
+  accessAsync(account: SharedMcpAccount, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null): Promise<SharedMcpAccess>;
+}
+
+/**
+ * Whether a chat may sign a shared MCP server in with an account other than the host's first, which the chat's turns would use for the
+ * repository in their folder.
+ */
+export interface ISharedMcpAccountConsent {
+  /**
+   * Answers what the person answered for the account in this chat, asking them the first time.
+   * @param login The account's login.
+   * @param origin The repository the account reaches, as its host and path, which the question names.
+   * @returns Whether the chat may use the account.
+   */
+  allowsAsync(login: string, origin: string): Promise<boolean>;
+}
+
+/**
+ * A chat's consent to a GitHub account other than the first: it answers what the chat remembers for the account, and otherwise asks the person
+ * on the turn's reply with Allow in this chat or Deny, naming the account and the repository, and remembers the person's answer in the chat.
+ * Turns of one chat that need the same account at once share one question. A question the turn's end withdraws, or one that fails before
+ * the person decides, is answered as refused and isn't remembered.
+ */
+export declare class ChatAccountConsent implements ISharedMcpAccountConsent {
+  /**
+   * Initializes the consent for one turn.
+   * @param chatId The chat.
+   * @param answers Reads the chat and saves the answer.
+   * @param decider The turn's reply, which shows the question.
+   * @param asks The questions in flight, shared by the engine's turns.
+   * @param signal The turn's signal, which withdraws the question when it aborts.
+   */
+  public constructor(chatId: string, answers: IGitHubAccountAnswers, decider: IPermissionDecider, asks: GitHubAccountAsks, signal: AbortSignal);
+  public allowsAsync(login: string, origin: string): Promise<boolean>;
+}
+
+/**
+ * The GitHub account questions in flight, one per chat and login, so turns of a chat that need the same account at once ask once.
+ */
+export declare class GitHubAccountAsks {
+  /**
+   * Joins the question in flight for the chat and login, or starts it with `ask`. A turn leaves on its own stop with `false`, and a turn
+   * whose question ended without a decision, its asker stopped or its approval unsaved, asks again with its own `ask`.
+   * @param chatId The chat.
+   * @param login The account.
+   * @param signal The joining turn's stop.
+   * @param ask Asks for the joining turn, when no question for the two is in flight: the answer, or `null` when it ended undecided.
+   * @returns The question's answer, or `false` when the turn stopped or its own question ended undecided.
+   */
+  public joinAsync(chatId: string, login: string, signal: AbortSignal, ask: () => Promise<boolean | null>): Promise<boolean>;
 }
 
 /**
@@ -12639,8 +12861,10 @@ export interface ISharedMcpServersService {
    * @param provider The turn's provider, or `null`.
    * @param teammateId The turn's teammate, or `null` for the chat's default teammate, which follows its provider.
    * @param workingDirectory The turn's folder, which the provider is asked about with each server.
+   * @param consent Asks the person whether the turn's chat may sign in with an account other than the first, or `null` where no one can be asked.
    */
-  selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null): Promise<SharedMcpSelection>;
+  selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null)
+    : Promise<SharedMcpSelection>;
 }
 
 /**
@@ -12671,7 +12895,8 @@ export declare class SharedMcpServersService implements ISharedMcpServersService
   public setSecretAsync(params: SharedMcpSecretSetParams): Promise<SharedMcpServer>;
   public startSignInAsync(params: SharedMcpServerIdParams): Promise<SharedMcpSignInStarted>;
   public signOutOfAsync(params: SharedMcpServerIdParams): Promise<SharedMcpServer>;
-  public selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null): Promise<SharedMcpSelection>;
+  public selectAsync(provider: Provider | null, teammateId: string | null, workingDirectory: string | null, consent: ISharedMcpAccountConsent | null)
+    : Promise<SharedMcpSelection>;
 }
 
 /**
@@ -13127,6 +13352,11 @@ export interface IProviderApiKeys {
    * neither names the value.
    */
   readAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The label of the key the provider runs on, to name it where Anthropic refused it, never its value.
+   * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
+   */
+  readLabelAsync(provider: Provider): Promise<string | null>;
 }
 
 /**
@@ -13143,6 +13373,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
    */
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
+  public readLabelAsync(provider: Provider): Promise<string | null>;
 }
 
 /**
@@ -13685,6 +13916,12 @@ export declare class ReplyWork {
   public get handOffs(): readonly Message[];
 
   /**
+   * The replies this reply stands in for, as when another teammate's reply ran out of usage and handed its message to this one, with what they
+   * stood in for and the hand-offs they had joined; a hand-off check reads their teammates' modes as the senders'.
+   */
+  public get standsFor(): readonly Message[];
+
+  /**
    * Whether the reply's participant has started its turn.
    */
   public get isStarted(): boolean;
@@ -13712,6 +13949,13 @@ export declare class ReplyWork {
    * @param turns The hand-off's turns: the handing reply's `turns` and one; `hop` and one by default.
    */
   public join(handOff: Message, hop: number, turns?: number): void;
+
+  /**
+   * Records that this reply stands in for an outgoing one, as a usage hand-off does, so that the outgoing teammate's mode, and those it stood in
+   * for or had joined, still bound what this reply may start in without asking.
+   * @param outgoing The reply whose message this one answers instead.
+   */
+  public standIn(outgoing: ReplyWork): void;
 
   /**
    * Adds the teammates a send with this reply's sender token went to.

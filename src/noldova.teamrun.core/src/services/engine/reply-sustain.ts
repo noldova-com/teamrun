@@ -124,7 +124,8 @@ export class ReplySustain {
     return new SustainedSettings(requested, note);
   }
 
-  public async movedOfAsync(item: ReplyWork, member: ChatMember | null, context: ParticipantContext): Promise<MovedSettings> {
+  public async movedOfAsync(item: ReplyWork, member: ChatMember | null, context: ParticipantContext,
+    approveAsync: (requested: RequestedSettings) => Promise<boolean>): Promise<MovedSettings> {
     let summary: Promise<ChatSummary | null> | null = null;
     let posted: Message | null = null;
     for (;;) {
@@ -142,9 +143,14 @@ export class ReplySustain {
       const note = sustained?.note ?? null;
       if (carried?.carry === SessionCarry.Carried)
         return new MovedSettings(sustained, requested, null, posted, carried.sessionId);
-      summary ??= await context.compactedAsync(reply, item.continued) ? this.summaryOfAsync(item, teammateId, member, provider, requested, context, async () => {
-        posted = await this.postMovedAsync(reply, note);
-      }) : Promise.resolve(null);
+      if (Object.isNull(summary)) {
+        const compacted = await context.compactedAsync(reply, item.continued);
+        if (compacted && !await approveAsync(requested))
+          return new MovedSettings(sustained, requested, null, posted, null);
+        summary = compacted ? this.summaryOfAsync(item, teammateId, member, provider, requested, context, async () => {
+          posted = await this.postMovedAsync(reply, note);
+        }) : Promise.resolve(null);
+      }
       const handover = await context.createHandoverAsync(reply, item.trigger, item.continued, item.handOffs,
         await this.messages.findWindowTokensAsync(provider.id, requested.model), item.instructions, await summary);
       if (!Object.isNull(handover) || await this.triedElseRecordNoRoomAsync(item, teammateId, provider.id))

@@ -82,7 +82,7 @@ export class CursorAgent implements IAcpAgent {
   public readonly interactiveSignIn: boolean = false;
   public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
-    new ProviderMode(Resources.cursorAgentMode, Resources.cursorAgentModeName, Resources.cursorAgentModeDescription),
+    new ProviderMode(Resources.cursorAgentMode, Resources.cursorAgentModeName, Resources.cursorAgentModeDescription, false, false, true),
     new ProviderMode(Resources.cursorAskMode, Resources.cursorAskModeName, Resources.cursorAskModeDescription, false, true),
     new ProviderMode(Resources.cursorPlanMode, Resources.cursorPlanModeName, Resources.cursorPlanModeDescription, false, true),
     new ProviderMode(Resources.cursorAllowAllMode, Resources.cursorAllowAllModeName, Resources.cursorAllowAllModeDescription, true)];

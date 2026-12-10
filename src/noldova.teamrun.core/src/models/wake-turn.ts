@@ -18,6 +18,7 @@ import type { TaskEnd } from "./task-end.js";
 import type { TaskStart } from "./task-start.js";
 import type { TurnDetail } from "./turn-detail.js";
 import type { TurnResult } from "./turn-result.js";
+import type { TurnRetry } from "./turn-retry.js";
 import type { TurnStart } from "./turn-start.js";
 import type { TurnTools } from "./turn-tools.js";
 import type { TurnWake } from "./turn-wake.js";
@@ -111,6 +112,10 @@ export class WakeTurn implements ITurnListener {
 
   public onCompacting(compacting: boolean): void {
     this.forward(t => t.onCompacting(compacting));
+  }
+
+  public onRetrying(retry: TurnRetry | null): void {
+    this.forward(t => t.onRetrying?.(retry));
   }
 
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

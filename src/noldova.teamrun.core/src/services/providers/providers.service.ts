@@ -355,10 +355,22 @@ export class ProvidersService implements IProvidersService {
 
   private async searchAsync(adapters: readonly IProviderAdapter[]): Promise<ProviderProfileDiscovery> {
     const used = await this.usedFoldersAsync();
-    const found = adapters.flatMap(adapter => this.foldersOf(adapter).filter(t => !ProvidersService.isUsed(t, used)).map(t => this.profileOf(adapter, t)));
+    const found = adapters.flatMap(adapter => {
+      const refreshed = this.refreshForSearchAsync(adapter);
+      return this.foldersOf(adapter).filter(t => !ProvidersService.isUsed(t, used)).map(t => refreshed.then(() => this.profileOf(adapter, t)));
+    });
     const profiles = await Promise.all(found);
     const order = (profile: DiscoveredProfile): number => adapters.findIndex(t => t.descriptor.id === profile.kind);
     return new ProviderProfileDiscovery(profiles.toSorted((a, b) => order(a) - order(b) || Number(b.usual) - Number(a.usual) || a.label.localeCompare(b.label)));
+  }
+
+  private async refreshForSearchAsync(adapter: IProviderAdapter): Promise<void> {
+    try {
+      await this.registry.refreshDescriptorAsync(adapter, true);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatDescriptorNotRefreshed(adapter.descriptor.id, error instanceof Error ? error.name : typeof error));
+    }
   }
 
   private foldersOf(adapter: IProviderAdapter): readonly string[] {

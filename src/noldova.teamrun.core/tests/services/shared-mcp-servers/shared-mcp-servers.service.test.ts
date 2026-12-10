@@ -23,6 +23,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeAccountConsent } from "../../fixtures/fake-account-consent.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 @TestClass
@@ -177,8 +178,8 @@ export class SharedMcpServersServiceTests {
     await host.sharedServers.setTeammateAsync(new SharedMcpTeammateSetParams(ids[3]!, alice.id, SharedMcpSetting.On));
     host.environment["SET_KEY"] = "";
 
-    const forAlice = await host.sharedServers.selectAsync(provider, alice.id, "/projects/app");
-    const forDefault = await host.sharedServers.selectAsync(provider, null, "/projects/app");
+    const forAlice = await host.sharedServers.selectAsync(provider, alice.id, "/projects/app", null);
+    const forDefault = await host.sharedServers.selectAsync(provider, null, "/projects/app", null);
     Assert.areEqual("/projects/app", [...folders].join(","));
     await host.sharedServers.listAsync();
     Assert.areEqual("/projects/app,null", [...folders].map(t => `${t}`).join(","));
@@ -190,10 +191,10 @@ export class SharedMcpServersServiceTests {
     ]), JSON.stringify(forAlice.notes));
     Assert.areEqual("search", forDefault.servers.map(t => t.name).join(","));
     Assert.areEqual(2, forDefault.notes.length);
-    const none = await host.sharedServers.selectAsync(null, alice.id, "/projects/app");
+    const none = await host.sharedServers.selectAsync(null, alice.id, "/projects/app", null);
     Assert.areEqual(JSON.stringify([[], []]), JSON.stringify([none.servers, none.notes]));
     host.environment["UNSET_KEY"] = "set since";
-    const later = await host.sharedServers.selectAsync(provider, alice.id, "/projects/app");
+    const later = await host.sharedServers.selectAsync(provider, alice.id, "/projects/app", null);
     Assert.isTrue(later.servers.some(t => t.name === "unset"));
     Assert.areEqual(1, later.notes.length);
   }
@@ -207,7 +208,7 @@ export class SharedMcpServersServiceTests {
     for (const name of ["my_api", "off", "my-api", "o-ff", "docs"])
       await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams((await host.sharedServers.createAsync(SharedMcpServersServiceTests.stdio(name, []))).id, provider.id, true));
 
-    const selected = await host.sharedServers.selectAsync(provider, null, "/projects/app");
+    const selected = await host.sharedServers.selectAsync(provider, null, "/projects/app", null);
 
     Assert.areEqual("docs,my-api,o-ff", selected.servers.map(t => t.name).join(","));
     Assert.areEqual(JSON.stringify([
@@ -321,7 +322,7 @@ export class SharedMcpServersServiceTests {
     });
 
     const saved = await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "GITHUB_TOKEN", other));
-    const between = await host.sharedServers.selectAsync(provider, null, "/projects/app");
+    const between = await host.sharedServers.selectAsync(provider, null, "/projects/app", null);
     const removedBetween = host.secrets.removed.length;
     release();
     await SharedMcpServersServiceTests.afterMicrotasksAsync();
@@ -401,7 +402,7 @@ export class SharedMcpServersServiceTests {
     host.secrets.values.set(SharedMcpServersServiceTests.reference, SharedMcpServersServiceTests.value);
     await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "GITHUB_TOKEN", SharedMcpServersServiceTests.reference));
 
-    const selection = await host.sharedServers.selectAsync(provider, null, "/projects/app");
+    const selection = await host.sharedServers.selectAsync(provider, null, "/projects/app", null);
 
     Assert.areEqual("search", selection.servers.map(t => t.name).join(","));
     Assert.areEqual(0, selection.notes.length);
@@ -419,7 +420,7 @@ export class SharedMcpServersServiceTests {
     const server = await host.sharedServers.createAsync(SharedMcpServersServiceTests.stdio("search", ["GITHUB_TOKEN"]));
     await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
     await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "GITHUB_TOKEN", SharedMcpServersServiceTests.reference));
-    const notesOf = async (): Promise<readonly string[]> => (await host.sharedServers.selectAsync(provider, null, "/projects/app")).notes;
+    const notesOf = async (): Promise<readonly string[]> => (await host.sharedServers.selectAsync(provider, null, "/projects/app", null)).notes;
 
     const takesNone = await notesOf();
     host.adapter.savedSecretsUnavailable = () => null;
@@ -445,7 +446,7 @@ export class SharedMcpServersServiceTests {
     host.secrets.values.set(SharedMcpServersServiceTests.reference, SharedMcpServersServiceTests.value);
     await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "GITHUB_TOKEN", SharedMcpServersServiceTests.reference));
     await host.sharedServers.listAsync();
-    await host.sharedServers.selectAsync(provider, null, "/projects/app");
+    await host.sharedServers.selectAsync(provider, null, "/projects/app", null);
 
     const files = readdirSync(host.directory.path, { recursive: true, encoding: "utf8" }).map(t => join(host.directory.path, t))
       .filter(t => statSync(t).isFile());
@@ -693,7 +694,7 @@ export class SharedMcpServersServiceTests {
     const [, taking] = await SharedMcpServersServiceTests.takingAsync(host);
     const server = await host.sharedServers.createAsync(SharedMcpServersServiceTests.signingIn("docs"));
     await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, taking.id, true));
-    const select = (): Promise<SharedMcpSelection> => host.sharedServers.selectAsync(taking, null, "/projects/app");
+    const select = (): Promise<SharedMcpSelection> => host.sharedServers.selectAsync(taking, null, "/projects/app", null);
     const unsigned = await select();
     await host.sharedServers.startSignInAsync(new SharedMcpServerIdParams(server.id));
     const [started] = host.signIns.started;
@@ -738,7 +739,7 @@ export class SharedMcpServersServiceTests {
     const server = await host.sharedServers.createAsync(SharedMcpServersServiceTests.signingIn("docs"));
     await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
 
-    const selection = await host.sharedServers.selectAsync(provider, null, "/projects/app");
+    const selection = await host.sharedServers.selectAsync(provider, null, "/projects/app", null);
 
     Assert.areEqual(JSON.stringify([Resources.formatSharedMcpServerLeftOut("docs", Resources.formatSharedMcpSignInUnsupported(host.adapter.descriptor.displayName))]),
       JSON.stringify(selection.notes));
@@ -917,11 +918,12 @@ export class SharedMcpServersServiceTests {
   }
 
   @TestMethod
-  public async addsGitHubsServerOffForEveryProviderAndOnceTurnedOnPassesTheAccountsTokenAsATurnsBearerTokenOnly(): Promise<void> {
+  public async addsGitHubsServerOffForEveryProviderAndOnceTurnedOnPassesTheAccountsTokenForTheTurnsFolderAsATurnsBearerTokenOnly(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [, taking] = await SharedMcpServersServiceTests.takingAsync(host);
     const server = await host.sharedServers.createAsync(SharedMcpServerDefinition.gitHub);
-    const select = (): Promise<SharedMcpSelection> => host.sharedServers.selectAsync(taking, null, "/projects/app");
+    const consent = new FakeAccountConsent();
+    const select = (): Promise<SharedMcpSelection> => host.sharedServers.selectAsync(taking, null, "/projects/app", consent);
 
     const off = await select();
     const readsWhileOff = host.accounts.reads.length;
@@ -938,6 +940,8 @@ export class SharedMcpServersServiceTests {
       JSON.stringify([definition?.bearerVariable, definition?.account, definition?.signsIn, definition?.url, on.notes]));
     Assert.areEqual("github-token-7c41a9", on.values.valueOf("github", Resources.sharedMcpAccessVariable));
     Assert.areEqual(SharedMcpAccount.GitHub, host.accounts.reads[0]);
+    Assert.areEqual(JSON.stringify(["/projects/app", null]), JSON.stringify([host.accounts.directories[0], host.accounts.directories.at(-1)]));
+    Assert.areEqual(JSON.stringify([true, true]), JSON.stringify([host.accounts.consents[0] === consent, Object.isNull(host.accounts.consents.at(-1))]));
     Assert.areEqual("[]", JSON.stringify(listed));
     Assert.isFalse(JSON.stringify(on).includes("github-token"));
     Assert.isFalse(JSON.stringify(await host.sharedServers.listAsync()).includes("github-token"));
@@ -950,7 +954,7 @@ export class SharedMcpServersServiceTests {
     const server = await host.sharedServers.createAsync(SharedMcpServerDefinition.gitHub);
     await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, taking.id, true));
     const read = async (): Promise<string> => {
-      const selection = await host.sharedServers.selectAsync(taking, null, "/projects/app");
+      const selection = await host.sharedServers.selectAsync(taking, null, "/projects/app", null);
       return JSON.stringify([(await host.sharedServers.listAsync())[0]?.unavailable.filter(t => t.providerId === taking.id).map(t => [t.reason, t.short]),
         selection.servers, selection.notes, selection.values.valueOf("github", Resources.sharedMcpAccessVariable) ?? null]);
     };
@@ -975,7 +979,7 @@ export class SharedMcpServersServiceTests {
     const server = await host.sharedServers.createAsync(SharedMcpServerDefinition.gitHub);
     await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
 
-    const selection = await host.sharedServers.selectAsync(provider, null, "/projects/app");
+    const selection = await host.sharedServers.selectAsync(provider, null, "/projects/app", null);
 
     Assert.areEqual(JSON.stringify([Resources.formatSharedMcpServerLeftOut("github",
       Resources.formatSharedMcpSecretsUnsupported(host.adapter.descriptor.displayName))]), JSON.stringify(selection.notes));

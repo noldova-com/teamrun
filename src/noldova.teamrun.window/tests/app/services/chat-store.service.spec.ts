@@ -61,6 +61,7 @@ import {
   FirstLaunch,
   Harness,
   LinkedPaths,
+  ReplyRetryingPayload,
   Message,
   MessageAttachment,
   MessageAuthor,
@@ -98,6 +99,7 @@ import {
   ProviderUpdateParams,
   ProviderKind,
   ProviderKindInstallation,
+  ProviderKindListParams,
   ProviderKindInstallState,
   ProviderIdentity,
   ProviderProfile,
@@ -284,7 +286,7 @@ describe("ChatStoreService", () => {
       "teamrun.messageSending", "teamrun.messageUpdated",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.panelRequested", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
-      "teamrun.replyCompactionStarted", "teamrun.replyThinking", "teamrun.signInLink",
+      "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
     ]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);
@@ -2447,7 +2449,39 @@ describe("ChatStoreService", () => {
     expect(seen).toEqual([["m2"], ["m2"], [], [], [], ["true"], [], []]);
   });
 
-  it("keeps a running reply saving its checkpoint or compacting through a catalog read that isn't a resync, and drops it once a read finds the reply ended", async () => {
+  it("shows a running reply's latest retry until its retries end, a detail comes, a resync or it ends, and ignores replies not running", async () => {
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]);
+    await store.initialize();
+    const retry = (messageId: string, attempt: number): void =>
+      context.emit(EventName.ReplyRetrying, new ReplyRetryingPayload(messageId, attempt, 10, "HTTP 529: overloaded").toJson());
+    const ended = (messageId: string): void => context.emit(EventName.ReplyRetryEnded, new MessageIdParams(messageId).toJson());
+    const retrying = (): string[] => [...store.retryingReplies()].map(([id, t]) => `${id} ${t.attempt}`);
+    const seen: string[][] = [];
+
+    retry("unknown", 1);
+    retry("m2", 1);
+    retry("m2", 2);
+    seen.push(retrying());
+    ended("unknown");
+    seen.push(retrying());
+    ended("m2");
+    seen.push(retrying());
+    retry("m2", 3);
+    context.emit(EventName.DetailAppended, new DetailEventPayload("m2", SampleData.detail(0, DetailKind.Text, "Hello")).toJson());
+    seen.push(retrying());
+    retry("m2", 4);
+    await expect(store.resync()).resolves.toBe(true);
+    seen.push([String(store.isWorking("c1")), ...retrying()]);
+    retry("m2", 5);
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Failed).toJson());
+    seen.push(retrying());
+    retry("m2", 6);
+    seen.push(retrying());
+
+    expect(seen).toEqual([["m2 2"], ["m2 2"], [], [], ["true"], [], []]);
+  });
+
+  it("keeps a running reply saving, compacting or retrying through a catalog read that isn't a resync, and drops it once a read finds the reply ended", async () => {
     let open = [SampleData.reply];
     context.answer(MethodName.MessageListOpen, () => open.map(t => t.toJson()));
     await store.initialize();
@@ -2460,13 +2494,14 @@ describe("ChatStoreService", () => {
     };
     context.emit(EventName.ReplyCheckpointStarted, new MessageIdParams("m2").toJson());
     context.emit(EventName.ReplyCompactionStarted, new MessageIdParams("m2").toJson());
+    context.emit(EventName.ReplyRetrying, new ReplyRetryingPayload("m2", 2, 10, "HTTP 529: overloaded").toJson());
 
     await read();
-    const kept = [saving(), compacting()];
+    const kept = [saving(), compacting(), [...store.retryingReplies().keys()]];
     open = [];
     await read();
 
-    expect([kept, saving(), compacting()]).toEqual([[["m2"], ["m2"]], [], []]);
+    expect([kept, saving(), compacting(), [...store.retryingReplies().keys()]]).toEqual([[["m2"], ["m2"], ["m2"]], [], [], []]);
   });
 
   it("keeps a checkpoint that starts while a first load or a resync reads, and applies the reply's latest checkpoint event after the read", async () => {
@@ -4302,6 +4337,59 @@ describe("ChatStoreService", () => {
 
       expect(terminals.launches.map(t => [t.request.environment, t.request.command])).toEqual([[{}, "claude auth login"],
         [{ CLAUDE_CONFIG_DIR: "/person/profiles/claude/Work" }, "claude auth login"]]);
+      expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ProviderKindList))
+        .map(t => ProviderKindListParams.fromJson(t.parameters).refresh)).toEqual([false, true, true]);
+    });
+
+    it("signs in with the kinds its own fresh read gave, though a read the kinds' change started answered first with older ones", async () => {
+      const first = new ProviderKind("claude", "Claude Code", true, false, null,
+        new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login", "/person/.claude-first", null, {}, {}, ["/person/.claude-first"]));
+      const older = new ProviderKind("claude", "Claude Code", true, false, null,
+        new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login", "/person/.claude", null, {}, {}, ["/person/.claude"]));
+      const current = new ProviderKind("claude", "Claude Code", true, false, null,
+        new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login", "/person/.claude-new", null, {}, {}, ["/person/.claude-new"]));
+      const fresh = new DeferredResponse();
+      context.answer(MethodName.ProviderKindList, () => [first.toJson()]);
+      context.answer(MethodName.ProviderList, () => [provider("c1", "claude", "/person/.claude-new").toJson()]);
+      context.answer(MethodName.ProviderCheck, () => provider("c1", "claude", "/person/.claude-new", AuthStatus.LoggedIn).toJson());
+      await store.initialize();
+      context.answer(MethodName.ProviderKindList, t => ProviderKindListParams.fromJson(t).refresh ? fresh.promise : [older.toJson()]);
+      const ordinary = context.count(MethodName.ProviderKindList);
+
+      const signIn = store.signInProvider("c1");
+      await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(ordinary + 1));
+      context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(ordinary + 2));
+      await Wait.until(() => expect(store.kinds().at(0)?.profile?.usualFolder).toBe("/person/.claude"));
+      fresh.resolve([current.toJson()]);
+      await Wait.until(() => expect(store.kinds().at(0)?.profile?.usualFolder).toBe("/person/.claude-new"));
+      await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+      terminals.end(0);
+      await signIn;
+      context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(store.kinds().at(0)?.profile?.usualFolder).toBe("/person/.claude"));
+
+      expect(terminals.launches.map(t => t.request.environment)).toEqual([{}]);
+    });
+
+    it("reports a sign-in whose fresh read of the kinds fails after a read the kinds' change started answered, without calling the kinds failed", async () => {
+      const kind = new ProviderKind("claude", "Claude Code", true, false, null,
+        new ProviderProfile("CLAUDE_CONFIG_DIR", "claude auth login", "/person/.claude", null, {}, {}, ["/person/.claude"]));
+      const fresh = new DeferredResponse();
+      context.answer(MethodName.ProviderKindList, t => ProviderKindListParams.fromJson(t).refresh ? fresh.promise : [kind.toJson()]);
+      context.answer(MethodName.ProviderList, () => [provider("c1", "claude", "/person/.claude").toJson()]);
+      await store.initialize();
+      const ordinary = context.count(MethodName.ProviderKindList);
+      const reported: string[] = [];
+
+      const signIn = store.signInProvider("c1", t => reported.push(t));
+      await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(ordinary + 1));
+      context.emit(EventName.ProviderKindsChanged, null);
+      await Wait.until(() => expect(context.count(MethodName.ProviderKindList)).toBe(ordinary + 2));
+      fresh.reject(new RuntimeRequestException(FailureCode.Disconnected, "The runtime is restarting."));
+      await signIn;
+
+      expect([reported, terminals.launches, store.kindsFailed()]).toEqual([[Resources.signInKindsNotRead], [], false]);
     });
 
     it("leaves the kind's variable to the person's own environment for a provider in one of the person's folders, so the sign-in lands where its turns look", async () => {

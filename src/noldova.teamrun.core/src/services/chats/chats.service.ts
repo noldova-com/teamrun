@@ -600,6 +600,10 @@ export class ChatsService implements IChatsService {
     return this.updateSessionAsync(chatId, chat => chat.withSessionReset(sessionReset, new Date().toISOString()), transaction);
   }
 
+  public async setGitHubAccountAnswerAsync(chatId: string, login: string, isAllowed: boolean, transaction?: SqlTransaction): Promise<Chat> {
+    return this.updateSessionAsync(chatId, chat => chat.withGitHubAccountAnswer(login, isAllowed, chat.updatedAt), transaction);
+  }
+
   public async setForkedSessionAsync(chatId: string, forkedSession: ForkedSession | null, transaction?: SqlTransaction): Promise<Chat> {
     return this.updateSessionAsync(chatId, chat => chat.withForkedSession(forkedSession, new Date().toISOString()), transaction);
   }

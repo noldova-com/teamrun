@@ -12,6 +12,7 @@ import type { Provider } from "@noldova/teamrun.protocol";
 
 export class FixedApiKeys implements IProviderApiKeys {
   public static readonly value: string = "placeholder-value-not-a-key";
+  public static readonly label: string = "Work key";
   public readonly failure: Error | null;
 
   public constructor(failure: Error | null = null) {
@@ -22,5 +23,9 @@ export class FixedApiKeys implements IProviderApiKeys {
     if (Object.isNull(provider.apiKeyId))
       return Promise.resolve(null);
     return Object.isNull(this.failure) ? Promise.resolve(FixedApiKeys.value) : Promise.reject(this.failure);
+  }
+
+  public readLabelAsync(provider: Provider): Promise<string | null> {
+    return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : FixedApiKeys.label);
   }
 }

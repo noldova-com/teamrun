@@ -27,6 +27,7 @@ import {
   TurnDetail,
   type TurnRequest,
   TurnResult,
+  TurnRetry,
   TurnStart,
   TurnOutcome,
   UsageLimit
@@ -80,6 +81,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public modeIds: readonly string[] = [];
   public unrestrictedModes: readonly string[] = [];
   public readOnlyModes: readonly string[] = [];
+  public editsUnaskedModes: readonly string[] = [];
+  public asksBeforeEditsModes: readonly string[] = [];
   public explorerMode?: string;
   public explorerUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
@@ -96,6 +99,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public thinkingBeforeDetails: number = 0;
   public thinkingAfterDetails: number = 0;
   public compacts: boolean = false;
+  public retries: boolean = false;
   public approvalAsk: ApprovalAsk | null = null;
   public approvalAsks: readonly ApprovalAsk[] = [];
   public questionAsk: QuestionAsk | null = null;
@@ -209,7 +213,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   }
 
   public get modes(): readonly ProviderMode[] {
-    return this.modeIds.map(t => new ProviderMode(t, t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t)));
+    return this.modeIds.map(t => new ProviderMode(t, t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t),
+      this.editsUnaskedModes.includes(t), this.asksBeforeEditsModes.includes(t)));
   }
 
   public get defaultMode(): string | null {
@@ -271,6 +276,10 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (this.compacts) {
       listener.onCompacting(true);
       listener.onCompacting(false);
+    }
+    if (this.retries) {
+      listener.onRetrying?.(new TurnRetry(2, 10, "HTTP 429: rate limit"));
+      listener.onRetrying?.(null);
     }
     for (const detail of this.extraDetails)
       await listener.onDetailAsync(detail);

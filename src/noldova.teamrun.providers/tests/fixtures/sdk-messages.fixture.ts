@@ -9,7 +9,9 @@
 import type {
   ApiKeySource,
   EffortLevel,
+  SDKAPIRetryMessage,
   SDKAssistantMessage,
+  SDKAssistantMessageError,
   SDKBackgroundTasksChangedMessage,
   SDKCommandsChangedMessage,
   SDKCompactBoundaryMessage,
@@ -100,6 +102,15 @@ export class SdkMessages {
 
   public static limited(uuid: Uuid, text: string): SDKAssistantMessage {
     return { ...SdkMessages.assistant(uuid, [SdkMessages.text(text)], "<synthetic>"), error: "rate_limit" };
+  }
+
+  public static refused(uuid: Uuid, text: string): SDKAssistantMessage {
+    return { ...SdkMessages.assistant(uuid, [SdkMessages.text(text)], "<synthetic>"), error: "authentication_failed" };
+  }
+
+  public static retry(sessionId: string, attempt: number, status: number | null, error: SDKAssistantMessageError): SDKAPIRetryMessage {
+    return { type: "system", subtype: "api_retry", attempt, max_retries: 10, retry_delay_ms: 2000, error_status: status, error, uuid: SdkMessages.ZERO_UUID,
+      session_id: sessionId };
   }
 
   public static rateLimit(sessionId: string, status: SDKRateLimitInfo["status"], resetsAt?: number, overageStatus?: SDKRateLimitInfo["overageStatus"]): SDKRateLimitEvent {
@@ -263,6 +274,10 @@ export class SdkMessages {
       uuid: SdkMessages.ZERO_UUID,
       session_id: sessionId
     };
+  }
+
+  public static erroredSuccess(sessionId: string, result: string): SDKResultMessage {
+    return { ...SdkMessages.success(sessionId, result), is_error: true };
   }
 
   public static cached(sessionId: string, result: string, hourTokens: number, fiveMinuteTokens: number): SDKResultMessage {

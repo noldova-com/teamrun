@@ -15,6 +15,7 @@ import { Resources } from "../../../../src/resources";
 import { OrganizationDepartmentPart } from "../../../fixtures/organization-department-part.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("OrganizationDepartmentComponent", () => {
@@ -70,6 +71,23 @@ describe("OrganizationDepartmentComponent", () => {
 
     expect(states).toEqual([["true", "Hide Design's members", 2, []], ["false", "Show Design's members", 0, ["3 members hidden"]],
       ["true", "Hide Design's members", 2, []]]);
+  });
+
+  it("joins each member of a unit wider than one row to it: a drop to its row's bus, a rail on the left from bus to bus, after a collapse too", async () => {
+    const crowd = ["dev1", "dev2", "dev3", "dev4", "dev5", "dev6"];
+    const wide = SampleData.organizationOf([new Department("development", "Development", "department", OrganizationParent.person, "alice", 0, "c", "u")],
+      ["alice", "bob", "reviewer", "offline", ...crowd].map((t, u) => new TeammatePlacement(t, OrganizationParent.department("development"), u)));
+    part = await OrganizationDepartmentPart.crowdedAsync(wide, "development", crowd.map(t => TeammateFixture.plain(t, t.toUpperCase())));
+    const lines = [part.memberLines];
+
+    part.toggle.click();
+    await Wait.until(() => expect(part.toggle.getAttribute("aria-expanded")).toBe("false"));
+    part.toggle.click();
+    await Wait.until(() => expect(part.toggle.getAttribute("aria-expanded")).toBe("true"));
+    lines.push(part.memberLines);
+
+    expect(lines).toEqual([[9, ["block", "block", "block"], [true, true], ["solid", "solid"], 1],
+      [9, ["block", "block", "block"], [true, true], ["solid", "solid"], 1]]);
   });
 
   it("while editing, names its unit as text, selects it from its Edit button outlined around it, and offers to add a teammate or a unit", async () => {
