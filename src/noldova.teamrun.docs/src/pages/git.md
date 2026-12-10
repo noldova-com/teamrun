@@ -36,6 +36,7 @@ Your teammates' Git tools work in an Azure DevOps repository as in any other; th
 ## Changes and commits in the Git view
 
 The Git view lists the repository's changed files in two groups, **Changes** and **Staged**, as a tree of folders or as a list.
+During a merge that stopped on conflicts, a **Conflicts** group shows above them; it doesn't fold, and choosing a file there opens its conflicts to resolve them.
 Choose a file to open its diff, where each change's actions sit in the gutter.
 
 - Point at a file or folder row, or move the keyboard to it, for its buttons: **Stage** and **Discard** in Changes, **Unstage** in Staged.
@@ -45,7 +46,7 @@ Choose a file to open its diff, where each change's actions sit in the gutter.
   A discard keeps a checkpoint, so **Recent actions** can undo it.
 - A long stage counts the files Git has added so far, with **Cancel**, which keeps what was already staged.
 
-The branch card above the lists names the branch, with **Open history**, **Pull**, **Push** and **Publish**; point at a button for its name.
+The branch card above the lists names the branch, with **Open history**, **Pull**, **Push** and **Publish**; point at a button for its name, or, for **Pull**, what it runs.
 In the history, choose a commit to open it with its files.
 **Recent actions** lists what you did in the Git view, and undoes it.
 

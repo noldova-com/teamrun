@@ -49,7 +49,7 @@ Both settings are in [Settings](settings.md#composer); more on sending is on [Wr
 | Ctrl+Shift+S | Stash |
 | Ctrl+Shift+N | New branch |
 
-Each works while a Git view is open and its button is on.
+Each works while a Git view is open and Git isn't busy there: Push when there's a commit to push or a branch to publish, Stash when there are changes, and New branch at any time.
 
 ## In a terminal
 
