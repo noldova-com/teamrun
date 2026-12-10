@@ -71,7 +71,7 @@ export class CursorAdapterTests {
     Assert.areEqual("cursor:Cursor:true:true:false:false:true", [descriptor.id, descriptor.displayName, descriptor.supportsResume, descriptor.supportsSignInCheck,
       descriptor.supportsFork, descriptor.supportsSignIn, descriptor.supportsSignOut].join(":"));
     Assert.areEqual("null:false", [descriptor.signOutCommand, descriptor.signOutEndsWithCommand].map(String).join(":"));
-    Assert.isTrue(descriptor.abilities === ProviderAbilityTable.cursor);
+    Assert.areEqual(JSON.stringify(ProviderAbilityTable.cursor.forPlatform(process.platform).toJson()), JSON.stringify(descriptor.abilities?.toJson()));
     Assert.areEqual(process.platform === "darwin" ? Resources.cursorOneAccountPerMac : null, descriptor.singleAccount);
     Assert.areEqual(`${descriptor.displayName} can't switch on its own MCP servers here: ${Resources.cursorOwnServersSwitchAbility}.`, descriptor.ownMcpServersUnavailable);
     Assert.areEqual(JSON.stringify({ variable: "CURSOR_CONFIG_DIR", signInCommand: "cursor-agent login", usualFolder: host.directory.resolve("default-profile"),

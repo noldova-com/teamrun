@@ -55,8 +55,8 @@ export class MuseAgentTests {
   }
 
   @TestMethod
-  public answersItsAbilitiesFromTheTable(): void {
-    Assert.isTrue(new MuseAgent(COMMAND, {}, "home").descriptor.abilities === ProviderAbilityTable.muse);
+  public answersItsAbilitiesFromTheTableForItsPlatform(): void {
+    Assert.areEqual(JSON.stringify(ProviderAbilityTable.muse.forPlatform(process.platform).toJson()), JSON.stringify(new MuseAgent(COMMAND, {}, "home").descriptor.abilities?.toJson()));
   }
 
   @TestMethod
