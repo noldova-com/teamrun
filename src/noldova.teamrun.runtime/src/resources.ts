@@ -164,6 +164,8 @@ export class Resources {
   public static readonly computerUseChatActions: readonly string[] = [Resources.computerUseScreenAction, Resources.computerUseAppAction];
   public static readonly computerUseAppsService: string = "computer-use.apps";
   public static readonly gitHubAccessService: string = "git-github.access";
+  public static readonly gitRepositoriesService: string = "git.repositories";
+  public static readonly originRemote: string = "origin";
   public static readonly appIconEncoding: BufferEncoding = "base64";
   public static readonly mainProcessOnly: string = "Only the person answers this, from TeamRun's window.";
   public static readonly partStopping: string = "TeamRun is stopping, so it starts no rewind or move now.";
@@ -655,6 +657,10 @@ export class Resources {
 
   public static formatSharedMcpAccountInactive(account: string): string {
     return `The ${account} module isn't on, so TeamRun can't use its sign-in.`;
+  }
+
+  public static formatSharedMcpRemoteUnreadable(kind: string): string {
+    return `TeamRun couldn't read the working folder's origin remote (${kind}), so it asks for the first GitHub account.`;
   }
 
   public static formatWindowsShellCommand(command: string): string {

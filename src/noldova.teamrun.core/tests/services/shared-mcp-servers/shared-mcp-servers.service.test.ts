@@ -917,7 +917,7 @@ export class SharedMcpServersServiceTests {
   }
 
   @TestMethod
-  public async addsGitHubsServerOffForEveryProviderAndOnceTurnedOnPassesTheAccountsTokenAsATurnsBearerTokenOnly(): Promise<void> {
+  public async addsGitHubsServerOffForEveryProviderAndOnceTurnedOnPassesTheAccountsTokenForTheTurnsFolderAsATurnsBearerTokenOnly(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [, taking] = await SharedMcpServersServiceTests.takingAsync(host);
     const server = await host.sharedServers.createAsync(SharedMcpServerDefinition.gitHub);
@@ -938,6 +938,7 @@ export class SharedMcpServersServiceTests {
       JSON.stringify([definition?.bearerVariable, definition?.account, definition?.signsIn, definition?.url, on.notes]));
     Assert.areEqual("github-token-7c41a9", on.values.valueOf("github", Resources.sharedMcpAccessVariable));
     Assert.areEqual(SharedMcpAccount.GitHub, host.accounts.reads[0]);
+    Assert.areEqual(JSON.stringify(["/projects/app", null]), JSON.stringify([host.accounts.directories[0], host.accounts.directories.at(-1)]));
     Assert.areEqual("[]", JSON.stringify(listed));
     Assert.isFalse(JSON.stringify(on).includes("github-token"));
     Assert.isFalse(JSON.stringify(await host.sharedServers.listAsync()).includes("github-token"));

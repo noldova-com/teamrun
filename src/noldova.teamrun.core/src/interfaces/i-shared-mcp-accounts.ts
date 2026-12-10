@@ -11,5 +11,5 @@ import type { SharedMcpAccount } from "@noldova/teamrun.protocol";
 import type { SharedMcpAccess } from "../models/shared-mcp-access.js";
 
 export interface ISharedMcpAccounts {
-  accessAsync(account: SharedMcpAccount): Promise<SharedMcpAccess>;
+  accessAsync(account: SharedMcpAccount, workingDirectory: string | null): Promise<SharedMcpAccess>;
 }

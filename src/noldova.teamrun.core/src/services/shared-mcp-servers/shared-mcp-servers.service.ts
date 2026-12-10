@@ -224,7 +224,7 @@ export class SharedMcpServersService implements ISharedMcpServersService {
     const taken = new Map<string, string>();
     for (const server of (await this.readAllAsync()).filter(t => t.reaches(provider.id, teammateId))) {
       const unavailable = this.unavailable(server, provider, workingDirectory) ?? this.clashOf(server, provider, taken);
-      const read = Object.isNull(unavailable) ? await this.readAsync(server, environment) : null;
+      const read = Object.isNull(unavailable) ? await this.readAsync(server, environment, workingDirectory) : null;
       const reason = unavailable?.reason ?? read?.reason ?? null;
       if (Object.isNull(reason) && !Object.isNull(read)) {
         servers.push(read.definition);
@@ -282,7 +282,7 @@ export class SharedMcpServersService implements ISharedMcpServersService {
     }
     const account = server.definition.account;
     return new SharedMcpCheck(variables, refusal ?? SharedMcpServersService.signInRefusal(server)
-      ?? (Object.isNull(account) ? null : (await this.accountAsync(account)).refusal));
+      ?? (Object.isNull(account) ? null : (await this.accountAsync(account, null)).refusal));
   }
 
   private async checkSecretAsync(variable: string, reference: string): Promise<SharedMcpRefusal | null> {
@@ -297,7 +297,7 @@ export class SharedMcpServersService implements ISharedMcpServersService {
     }
   }
 
-  private async readAsync(server: SharedMcpServer, environment: Readonly<Record<string, string | undefined>>)
+  private async readAsync(server: SharedMcpServer, environment: Readonly<Record<string, string | undefined>>, workingDirectory: string | null)
     : Promise<SharedMcpRead> {
     const values = new Map<string, string>();
     const definition = server.definition;
@@ -320,7 +320,7 @@ export class SharedMcpServersService implements ISharedMcpServersService {
       values.set(variable, value);
     }
     if (!Object.isNull(definition.account)) {
-      const access = await this.accountAsync(definition.account);
+      const access = await this.accountAsync(definition.account, workingDirectory);
       if (!Object.isNull(access.refusal))
         return new SharedMcpRead(definition, new Map(), access.refusal.reason);
       values.set(Resources.sharedMcpAccessVariable, access.token);
@@ -335,10 +335,10 @@ export class SharedMcpServersService implements ISharedMcpServersService {
     return new SharedMcpRead(SharedMcpServersService.withBearer(definition), values, null);
   }
 
-  private async accountAsync(account: SharedMcpAccount): Promise<SharedMcpAccountToken> {
+  private async accountAsync(account: SharedMcpAccount, workingDirectory: string | null): Promise<SharedMcpAccountToken> {
     let access: SharedMcpAccess;
     try {
-      access = await this.accounts.accessAsync(account);
+      access = await this.accounts.accessAsync(account, workingDirectory);
     }
     catch (error) {
       return new SharedMcpAccountToken(String.empty, new SharedMcpRefusal(Resources.formatSharedMcpAccountUnreadable(account, SharedMcpServersService.describe(error)),

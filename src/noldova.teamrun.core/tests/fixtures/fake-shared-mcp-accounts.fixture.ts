@@ -12,11 +12,13 @@ import type { SharedMcpAccount } from "@noldova/teamrun.protocol";
 
 export class FakeSharedMcpAccounts implements ISharedMcpAccounts {
   public readonly reads: SharedMcpAccount[] = [];
+  public readonly directories: (string | null)[] = [];
   public access: SharedMcpAccess = SharedMcpAccess.granted("github-token-7c41a9", null);
   public refusal: string | null = null;
 
-  public accessAsync(account: SharedMcpAccount): Promise<SharedMcpAccess> {
+  public accessAsync(account: SharedMcpAccount, workingDirectory: string | null): Promise<SharedMcpAccess> {
     this.reads.push(account);
+    this.directories.push(workingDirectory);
     return Object.isNull(this.refusal) ? Promise.resolve(this.access) : Promise.reject(new Error(this.refusal));
   }
 }

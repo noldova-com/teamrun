@@ -12233,10 +12233,12 @@ export declare class SharedMcpAccess {
  */
 export interface ISharedMcpAccounts {
   /**
-   * Reads the account's token; refused, with why, when the account isn't signed in or TeamRun can't reach its sign-in.
+   * Reads the account's token for the repository checked out in the working directory, so a host with several accounts answers the one that reaches
+   * it, or the first account's where the turn has no working directory; refused, with why, when the account isn't signed in or TeamRun can't reach
+   * its sign-in.
    * @throws Error with the reason when the sign-in can't be read.
    */
-  accessAsync(account: SharedMcpAccount): Promise<SharedMcpAccess>;
+  accessAsync(account: SharedMcpAccount, workingDirectory: string | null): Promise<SharedMcpAccess>;
 }
 
 /**
