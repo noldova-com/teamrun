@@ -7,7 +7,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
@@ -33,6 +33,8 @@ export class LocalTools {
   private static readonly newTextField: string = "new_text";
   private static readonly projectFolder: string = ".";
   private static readonly readLimit: number = 2000;
+  private static readonly listLimit: number = 1000;
+  private static readonly chunkSize: number = 65536;
   private static readonly maxOutput: number = 20000;
   private static readonly commandTimeout: number = 120000;
 
@@ -91,14 +93,37 @@ export class LocalTools {
   }
 
   private static list(path: string): LocalToolResult {
-    return LocalToolResult.ok(readdirSync(path).map(t => statSync(join(path, t)).isDirectory() ? `${t}/` : t).join("\n"));
+    const names = readdirSync(path);
+    const shown = names.slice(0, LocalTools.listLimit).map(t => statSync(join(path, t)).isDirectory() ? `${t}/` : t);
+    const more = names.length > shown.length ? [LocalResources.formatMoreEntries(names.length - shown.length)] : [];
+    return LocalToolResult.ok([...shown, ...more].join("\n"));
   }
 
   private static read(input: JsonReader, path: string): LocalToolResult {
-    const lines = readFileSync(path, "utf8").split("\n");
     const offset = Math.max(1, input.hasField(LocalTools.offsetField) ? input.readInteger(LocalTools.offsetField) : 1);
-    const limit = input.hasField(LocalTools.limitField) ? input.readInteger(LocalTools.limitField) : LocalTools.readLimit;
+    const limit = Math.min(LocalTools.readLimit, input.hasField(LocalTools.limitField) ? input.readInteger(LocalTools.limitField) : LocalTools.readLimit);
+    const lines = LocalTools.headOf(path, offset - 1 + limit).split("\n");
     return LocalToolResult.ok(lines.slice(offset - 1, offset - 1 + limit).map((t, index) => `${String(offset + index)}\t${t}`).join("\n"));
+  }
+
+  private static headOf(path: string, lines: number): string {
+    const file = openSync(path, "r");
+    try {
+      const decoder = new TextDecoder();
+      const chunk = Buffer.alloc(LocalTools.chunkSize);
+      let text = String.empty;
+      let total = 0;
+      let read = readSync(file, chunk, 0, chunk.length, null);
+      while (read > 0 && total < LocalResources.maxReadBytes && text.split("\n").length <= lines) {
+        total += read;
+        text += decoder.decode(chunk.subarray(0, read), { stream: true });
+        read = readSync(file, chunk, 0, chunk.length, null);
+      }
+      return text + decoder.decode();
+    }
+    finally {
+      closeSync(file);
+    }
   }
 
   private static write(path: string, content: string): LocalToolResult {
@@ -108,6 +133,8 @@ export class LocalTools {
   }
 
   private static edit(path: string, oldText: string, newText: string): LocalToolResult {
+    if (statSync(path).size > LocalResources.maxReadBytes)
+      return LocalToolResult.failed(LocalResources.formatTooLargeToEdit(path));
     const text = readFileSync(path, "utf8");
     const count = oldText.length === 0 ? 0 : text.split(oldText).length - 1;
     if (count !== 1)
@@ -145,6 +172,10 @@ export class LocalTools {
   }
 
   private static isInside(folder: string, path: string): boolean {
+    return LocalTools.contains(folder, path) && (!existsSync(path) || LocalTools.contains(realpathSync(folder), realpathSync(path)));
+  }
+
+  private static contains(folder: string, path: string): boolean {
     const step = relative(folder, path);
     return !isAbsolute(step) && step.split(sep)[0] !== "..";
   }

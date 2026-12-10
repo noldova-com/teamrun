@@ -422,6 +422,29 @@ export class FakeCodexAppServer {
     }
   }
 
+  private static routed(): Json {
+    const settings = process.argv.flatMap((t, index, all) => t === "-c" ? [String(all[index + 1])] : []);
+    const prefix = "model_providers.teamrun-server.";
+    const entry: Json = {};
+    let provider: unknown = null;
+    for (const setting of settings) {
+      const name = setting.slice(0, setting.indexOf("="));
+      const value: unknown = JSON.parse(setting.slice(setting.indexOf("=") + 1));
+      if (name === "model_provider")
+        provider = value;
+      else if (name.startsWith(prefix))
+        entry[name.slice(prefix.length)] = value;
+    }
+    if (provider === null)
+      return {};
+    const own = JSON.parse(process.env["TEAMRUN_FAKE_CODEX_OWN_PROVIDER"] ?? "{}") as Json;
+    return { model_provider: process.env["TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER"] ?? provider, model_providers: { "teamrun-server": { ...own, ...entry } } };
+  }
+
+  private static threadProvider(): string {
+    return process.env["TEAMRUN_FAKE_CODEX_THREAD_PROVIDER"] ?? String(FakeCodexAppServer.routed()["model_provider"] ?? "openai");
+  }
+
   private static configured(cwd: unknown = null): Json {
     return JSON.parse((cwd === null ? null : process.env["TEAMRUN_FAKE_CODEX_PROJECT_CONFIG"]) ?? process.env["TEAMRUN_FAKE_CODEX_CONFIG"] ?? "{}") as Json;
   }
@@ -432,7 +455,8 @@ export class FakeCodexAppServer {
     if (servers === "fail")
       this.fail(id, -32000, "config unreadable");
     else
-      this.respond(id, { config: { ...servers === undefined ? { model: null } : { model: null, mcp_servers: JSON.parse(servers) }, ...FakeCodexAppServer.configured(params["cwd"] ?? null) }, origins: {} });
+      this.respond(id, { config: { ...servers === undefined ? { model: null } : { model: null, mcp_servers: JSON.parse(servers) },
+        ...FakeCodexAppServer.configured(params["cwd"] ?? null), ...FakeCodexAppServer.routed() }, origins: {} });
     const pending = this.pendingResume;
     this.pendingResume = null;
     pending?.();
@@ -457,7 +481,7 @@ export class FakeCodexAppServer {
     const configured = FakeCodexAppServer.configured(params["cwd"] ?? null);
     const stored = { model: params["model"] ?? configured["model"] ?? "gpt-5.6-sol", reasoningEffort: config["model_reasoning_effort"] ?? configured["model_reasoning_effort"] ?? null };
     this.storedSettings.set(`thread-${this.threadCounter}`, stored);
-    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored,
+    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider(),
       ...process.env["TEAMRUN_FAKE_CODEX_OMITS_TIER"] === "1" ? {} : { serviceTier: process.env["TEAMRUN_FAKE_CODEX_SERVED_TIER"] ?? params["serviceTier"] ?? null } });
   }
 

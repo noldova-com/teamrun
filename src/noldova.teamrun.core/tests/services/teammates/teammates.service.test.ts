@@ -12,7 +12,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, type IOrganizationService, Resources, TeammatesService } from "@noldova/teamrun.core";
-import { ComposerDefaultSaveParams, DepartmentCreateParams, OrganizationParent, DepartmentMemberSetParams, DepartmentUpdateParams, ContextUsage, ConversationIdParams, ConversationMemberParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, Harness, Message, MessageAuthor,
+import { ComposerDefaultSaveParams, DepartmentCreateParams, OrganizationParent, DepartmentMemberSetParams, DepartmentUpdateParams, ContextUsage, ChatIdParams, ChatMemberParams, DefaultTeammate, DefaultTeammateSetParams, ErrorCode, Harness, Message, MessageAuthor,
   MessageSendParams, MessageStatus, ObservedSettings, Provenance, ProviderIdParams, ReplyUsage, RequestedSettings, TeammateCreateParams, TeammateFallback, TeammateIdParams,
   TeammateMention, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
@@ -176,11 +176,11 @@ export class TeammatesServiceTests {
     await using host = await CoreHost.createAsync();
     const first = await host.createProviderAsync();
     const second = await host.createProviderAsync("fake", "Second");
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, first.id, Harness.Provider, null, null));
     host.adapter.usage = new ReplyUsage(100, 10, null, new ContextUsage(5000, 200_000, null));
     const ask = async (): Promise<string> => {
-      const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "@Alice check", null, null, [], [alice.id]));
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice check", null, null, [], [alice.id]));
       await host.engine.waitForIdle();
       return TeammatesServiceTests.required(sent.replies[0]).id;
     };
@@ -203,24 +203,24 @@ export class TeammatesServiceTests {
     await using host = await CoreHost.createAsync();
     const first = await host.createProviderAsync();
     const second = await host.createProviderAsync("fake", "Second");
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const teammate = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, first.id, Harness.Provider, null, null));
-    const member = new ConversationMemberParams(conversation.id, teammate.id);
-    await host.conversations.addMemberAsync(member);
-    await host.conversations.setMemberSessionAsync(member, "native-1", true);
+    const member = new ChatMemberParams(chat.id, teammate.id);
+    await host.chats.addMemberAsync(member);
+    await host.chats.setMemberSessionAsync(member, "native-1", true);
     await host.teammates.updateAsync(new TeammateUpdateParams(teammate.id, "Renamed", "role", second.id, Harness.Provider, "m", "low"));
-    Assert.isNull((await host.conversations.findMemberAsync(member))?.nativeSessionId);
+    Assert.isNull((await host.chats.findMemberAsync(member))?.nativeSessionId);
     const provenance = new Provenance(first.id, new RequestedSettings("fake", null, null),
       new ObservedSettings(null, null, null, null), null, false);
-    const user = new Message("user", conversation.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t",
+    const user = new Message("user", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t",
       [], null, null, [new TeammateMention(teammate.id, "Alice")]);
-    const reply = new Message("reply", conversation.id, 1, MessageAuthor.Provider, user.id, MessageStatus.Completed, [],
+    const reply = new Message("reply", chat.id, 1, MessageAuthor.Provider, user.id, MessageStatus.Completed, [],
       provenance, "t", "t", "t", [], teammate.id, "Alice");
     await host.messages.insertAsync(user);
     await host.messages.insertAsync(reply);
     Assert.areEqual(0, (await host.teammates.deleteAsync(new TeammateIdParams(teammate.id))).length);
     Assert.isNull(await host.teammates.findAsync(teammate.id));
-    Assert.areEqual(0, (await host.conversations.listMembersAsync(new ConversationIdParams(conversation.id))).length);
+    Assert.areEqual(0, (await host.chats.listMembersAsync(new ChatIdParams(chat.id))).length);
     Assert.areEqual("Alice", (await host.messages.findAsync(reply.id))?.teammateName);
     Assert.areEqual(teammate.id, (await host.messages.findAsync(reply.id))?.teammateId);
     Assert.areEqual("Alice", (await host.messages.findAsync(user.id))?.mentions[0]?.name);
@@ -265,7 +265,7 @@ export class TeammatesServiceTests {
       }
     };
 
-    await Assert.throwsAsync(() => new TeammatesService(host.context, host.providers, host.conversations, failing).deleteAsync(new TeammateIdParams(ada.id)), Error);
+    await Assert.throwsAsync(() => new TeammatesService(host.context, host.providers, host.chats, failing).deleteAsync(new TeammateIdParams(ada.id)), Error);
     const [kept] = await host.organization.listAsync();
     const departed = await host.teammates.deleteAsync(new TeammateIdParams(ada.id));
     const [left] = await host.organization.listAsync();

@@ -32,7 +32,7 @@ export class ChatThread {
     const provenance = message.provenance;
     const model = provenance?.observed.model ?? null;
     return Object.isNull(provenance) || Object.isNull(provenance.nativeSessionId) || Object.isNull(model) ? null
-      : new ChatThread(message.conversationId, message.teammateId, message.sequence, provenance.requested.kind, provenance.providerId, model, provenance.observed.effort);
+      : new ChatThread(message.chatId, message.teammateId, message.sequence, provenance.requested.kind, provenance.providerId, model, provenance.observed.effort);
   }
 
   public static merge(all: readonly ChatThread[], next: ChatThread | null): readonly ChatThread[] {

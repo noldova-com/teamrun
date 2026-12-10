@@ -24,16 +24,16 @@ export class ChatFolders {
     this.root = join(dataDirectory, Resources.chatsDirectoryName);
   }
 
-  public pathOf(conversationId: string): string {
-    return join(this.root, conversationId);
+  public pathOf(chatId: string): string {
+    return join(this.root, chatId);
   }
 
-  public exists(conversationId: string): boolean {
-    return existsSync(this.pathOf(conversationId));
+  public exists(chatId: string): boolean {
+    return existsSync(this.pathOf(chatId));
   }
 
-  public prepare(conversationId: string): string {
-    const folder = this.pathOf(conversationId);
+  public prepare(chatId: string): string {
+    const folder = this.pathOf(chatId);
     const git = join(folder, Resources.gitDirectoryName);
     const head = join(git, Resources.gitHeadFileName);
     if (!existsSync(head)) {
@@ -53,12 +53,12 @@ export class ChatFolders {
     return readdirSync(this.root, { withFileTypes: true }).filter(t => t.isDirectory()).map(t => t.name);
   }
 
-  public async countFilesAsync(conversationId: string): Promise<number> {
-    return (await this.entriesOfAsync(conversationId)).filter(t => !t.isDirectory).length;
+  public async countFilesAsync(chatId: string): Promise<number> {
+    return (await this.entriesOfAsync(chatId)).filter(t => !t.isDirectory).length;
   }
 
-  public async copyToAsync(conversationId: string, target: string, copies: string[]): Promise<void> {
-    const entries = await this.entriesOfAsync(conversationId);
+  public async copyToAsync(chatId: string, target: string, copies: string[]): Promise<void> {
+    const entries = await this.entriesOfAsync(chatId);
     const clashes: string[] = [];
     for (const entry of entries) {
       const there = await lstat(join(target, entry.path)).catch(() => null);
@@ -67,7 +67,7 @@ export class ChatFolders {
     }
     if (clashes.length > 0)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatMoveClash(clashes), clashes);
-    const folder = this.pathOf(conversationId);
+    const folder = this.pathOf(chatId);
     const links: string[] = [];
     for (const entry of entries)
       if (entry.isLink && await ChatFolders.breaksOnMoveAsync(folder, entry.path))
@@ -95,12 +95,12 @@ export class ChatFolders {
     return kept;
   }
 
-  public remove(conversationId: string): void {
-    rmSync(this.pathOf(conversationId), { recursive: true, force: true, maxRetries: Resources.removeRetries });
+  public remove(chatId: string): void {
+    rmSync(this.pathOf(chatId), { recursive: true, force: true, maxRetries: Resources.removeRetries });
   }
 
-  private async entriesOfAsync(conversationId: string): Promise<readonly ChatFolderEntry[]> {
-    const folder = this.pathOf(conversationId);
+  private async entriesOfAsync(chatId: string): Promise<readonly ChatFolderEntry[]> {
+    const folder = this.pathOf(chatId);
     const entries: ChatFolderEntry[] = [];
     for (const name of await ChatFolders.namesOfAsync(folder)) {
       const top = await lstat(join(folder, name));

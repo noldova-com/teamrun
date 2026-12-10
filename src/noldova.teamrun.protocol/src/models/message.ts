@@ -108,10 +108,6 @@ export class Message {
     this.hasEarlierDetails = hasEarlierDetails;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): Message {
     const reader = JsonReader.fromValue(value, path);
     return new Message(

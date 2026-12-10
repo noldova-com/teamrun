@@ -88,7 +88,9 @@ export class SustainSettingsPart {
         new ProviderKind("grok", "Grok CLI", true).toJson()])
       .answer(MethodName.ProviderList, () => [SampleData.provider.toJson(),
         new Provider("a5", "claude", "Personal", "D:\\profiles\\personal", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson(),
-        new Provider("g1", "grok", "Space", "D:\\profiles\\grok", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson()]);
+        new Provider("g1", "grok", "Space", "D:\\profiles\\grok", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson(),
+        new Provider("s1", "claude", "Ollama", "D:\\profiles\\ollama", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp)
+          .withServerAddress("http://127.0.0.1:11434").toJson()]);
     setUp?.(context);
     TestBed.configureTestingModule({ providers: [{ provide: SustainSettingsHost.storeToken, useFactory: () => ChatStoreService.of(context) }] });
     const store = ChatStoreService.of(context);

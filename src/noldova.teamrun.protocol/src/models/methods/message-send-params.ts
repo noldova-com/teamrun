@@ -55,10 +55,6 @@ export class MessageSendParams {
     this.wakeWhenDone = wakeWhenDone;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): MessageSendParams {
     const reader = JsonReader.fromValue(value, path);
     if (reader.hasField(Resources.senderField))

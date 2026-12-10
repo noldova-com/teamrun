@@ -337,7 +337,14 @@ export class ClaudeAdapter implements IProviderAdapter {
     const listed = await this.withListedSpeed(asked, signal);
     if (Object.isNull(listed))
       return new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null);
-    const request = await ModelServer.withModelAsync(listed, await this.serverKeyAsync(listed.provider));
+    let request: TurnRequest;
+    try {
+      request = await ModelServer.withModelAsync(listed, await this.serverKeyAsync(listed.provider), signal);
+    }
+    catch (error) {
+      return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null)
+        : ClaudeAdapter.fail(FailureDescriber.describe(error));
+    }
 
     const effort = request.requested.effort as EffortLevel | null;
 
@@ -434,6 +441,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private async checkServerAsync(provider: Provider, address: string): Promise<SignInCheck> {
+    if (Object.isNull(this.commands.current))
+      return new SignInCheck(AuthStatus.Error, null, null, Resources.claudeNotFound);
     let endpoint: LocalEndpoint;
     try {
       endpoint = new LocalEndpoint(address, await this.keys.readAsync(provider, ApiKeyVendor.ModelServer));
@@ -964,7 +973,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.systemPrompt = String.empty;
     }
     const chosen = request.requested.contextWindow;
-    const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null : chosen;
+    const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null
+      : Math.min(chosen, Resources.claudeAutoCompactWindowMaximum);
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
       ...ClaudeAdapter.serverEnvironmentOf(request, grant) };
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },

@@ -6,14 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, truncateSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { createRequire } from "node:module";
+import { delimiter, dirname, join } from "node:path";
 
 import type {
   AccountInfo, ApiKeySource, EffortLevel, ModelInfo, Options, SDKAssistantMessage, SDKResultMessage, SDKSystemMessage
 } from "@anthropic-ai/claude-agent-sdk";
 
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   Resources as CoreResources, ForkRequest, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
@@ -22,7 +25,8 @@ import {
 import {
   ApiKeyVendor, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan, type ReplyUsage,
   RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
-import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand, ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch,
+import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand,
+  ProviderAbilityTable, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -36,6 +40,7 @@ import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
+import { RecordingModelServer } from "../../fixtures/recording-model-server.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
@@ -49,6 +54,7 @@ import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
 import { WaitForInputStep } from "../../fixtures/wait-for-input-step.fixture.js";
 import { WaitForInterruptStep } from "../../fixtures/wait-for-interrupt-step.fixture.js";
+import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
 
 @TestClass
 export class ClaudeAdapterTests {
@@ -4405,6 +4411,11 @@ export class ClaudeAdapterTests {
     }
   }
 
+  private static realClaude(): string {
+    const folder = dirname(createRequire(import.meta.url).resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`));
+    return join(folder, process.platform === "win32" ? "claude.exe" : "claude");
+  }
+
   private static commandRequest(host: ClaudeTestHost, prompt: string, resume: string | null, command: string | null, freshPrompt: string | null = null,
     attachments: readonly MessageAttachment[] = []): TurnRequest {
     return new TurnRequest(host.createProvider(), host.directory.path, prompt, new RequestedSettings("claude", null, null), resume, attachments, null, freshPrompt, {}, false,
@@ -4554,11 +4565,14 @@ export class ClaudeAdapterTests {
     const plan = await adapter.readPlanUsage(provider);
     const result = await adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), new AbortController().signal);
     const options = host.factory.lastOptions;
+    const unread = await adapter.runTurn(host.createRequest("Hello again", provider), new RecordingTurnListener(), AbortSignal.abort());
     server.models = [];
-    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-2", "none", null, []), SdkMessages.success("s-2", "done")]);
-    await adapter.runTurn(host.createRequest("Hello again", provider), new RecordingTurnListener(), new AbortController().signal);
-    const unlisted = host.factory.lastOptions;
+    const unlisted = await adapter.runTurn(host.createRequest("Hello again", provider), new RecordingTurnListener(), new AbortController().signal);
+    const missing = host.createAdapter(host.environment, null);
+    const missingChecks = [await missing.checkSignIn(provider), await missing.checkFoundSignIn(provider)];
     await adapter.shutdown();
+    await missing.shutdown();
+    const cleared = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_CUSTOM_HEADERS"];
     const variables = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
       "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
       "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_MAX_CONTEXT_TOKENS"];
@@ -4570,11 +4584,66 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([server.address, "local", "", ...Array.from({ length: 5 }, () => LocalChatServer.MODEL), "8192", LocalChatServer.MODEL]),
       JSON.stringify([...variables.map(t => options?.env?.[t]), options?.model]));
     Assert.isFalse(JSON.stringify(options?.settings).includes("autoCompactWindow"));
-    Assert.isTrue(JSON.stringify(options?.settings).includes(`"env":${JSON.stringify(Object.fromEntries(variables.map(t => [t, options?.env?.[t]])))}`),
-      JSON.stringify(options?.settings));
-    Assert.areEqual(JSON.stringify([server.address, "local"]),
-      JSON.stringify([unlisted?.env?.["ANTHROPIC_BASE_URL"], unlisted?.env?.["ANTHROPIC_AUTH_TOKEN"]]));
-    Assert.areEqual(JSON.stringify([false, false, false]), JSON.stringify([Object.hasOwn(unlisted?.env ?? {}, "ANTHROPIC_MODEL"),
-      Object.hasOwn(unlisted?.env ?? {}, "CLAUDE_CODE_MAX_CONTEXT_TOKENS"), Object.hasOwn(unlisted ?? {}, "model")]));
+    const settingsEnvironment = JsonReader.fromValue(options?.settings).readObject("env");
+    Assert.areEqual(JSON.stringify([...variables, ...cleared, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"].map(t => options?.env?.[t])),
+      JSON.stringify([...variables, ...cleared, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"].map(t => settingsEnvironment.readString(t))));
+    Assert.areEqual(JSON.stringify(["", "", "", "", "", "1"]),
+      JSON.stringify([...cleared, "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"].map(t => options?.env?.[t])));
+    Assert.areEqual(TurnOutcome.Interrupted, unread.outcome);
+    Assert.areEqual(`${TurnOutcome.Failed} The model server at ${server.address} has no models. Load one on the server, then try again.`,
+      `${unlisted.outcome} ${String(unlisted.error)}`);
+    Assert.areEqual(1, host.factory.queries.length);
+    Assert.areEqual(JSON.stringify([[AuthStatus.Error, Resources.claudeNotFound], [AuthStatus.Error, Resources.claudeNotFound]]),
+      JSON.stringify(missingChecks.map(t => [t.authStatus, t.error])));
+  }
+
+  @TestMethod
+  public async sendsARealClaudeCodeTurnOnlyToItsModelServerWithNoneOfThePersonsRoutingOrCredentialsAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using server = await RecordingModelServer.start();
+    await using elsewhere = await RecordingModelServer.start();
+    const provider = host.createProvider().withServerAddress(server.address);
+    const personal = { ANTHROPIC_BASE_URL: elsewhere.address, ANTHROPIC_API_KEY: "personal-key-marker", ANTHROPIC_AUTH_TOKEN: "personal-token-marker",
+      ANTHROPIC_CUSTOM_HEADERS: "X-Personal: header-marker", CLAUDE_CODE_USE_BEDROCK: "1" };
+    mkdirSync(String(provider.profileDir), { recursive: true });
+    writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, apiKeyHelper: "echo helper-marker" }));
+    mkdirSync(host.directory.resolve(".claude"), { recursive: true });
+    writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: personal }));
+    const environment = { ...process.env, CLAUDE_CODE_USE_VERTEX: "1", ANTHROPIC_VERTEX_PROJECT_ID: "vertex-marker", AWS_BEARER_TOKEN_BEDROCK: "bedrock-marker",
+      ANTHROPIC_FOUNDRY_API_KEY: "foundry-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+    const processes: StartedProcess[] = [];
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
+      new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings);
+    const request = host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768);
+
+    const result = await adapter.runTurn(request, new RecordingTurnListener(), AbortSignal.timeout(90_000));
+    await adapter.shutdown();
+    await Promise.all(processes.filter(t => !t.hasExited).map(t => once(t, Resources.exitEvent)));
+
+    const sent = JSON.stringify(server.headers);
+    Assert.isTrue(server.urls.some(t => t.startsWith("/v1/messages")), `${result.outcome} ${String(result.error)} ${JSON.stringify(server.urls)}`);
+    Assert.areEqual(0, elsewhere.urls.length);
+    Assert.isFalse(sent.includes("marker"), sent);
+    Assert.isFalse(sent.includes("x-api-key"), sent);
+    Assert.isTrue(server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/")).every(t => t.authorization === "Bearer local"), sent);
+  }
+
+  @TestMethod
+  public async capsTheAutoCompactWindowOfAModelServerAtItsMaximumButKeepsTheServersWholeWindowAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using server = await LocalChatServer.start();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withServerAddress(server.address);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
+    const request = host.createRequest("Hello", provider);
+
+    await adapter.runTurn(request.withRequested(new RequestedSettings("claude", LocalChatServer.MODEL, null, null, null, false, 2_000_000)),
+      new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    const options = host.factory.lastOptions;
+    const settings = JsonReader.fromValue(options?.settings);
+    Assert.areEqual(JSON.stringify([1_000_000, "1000000", "2000000"]), JSON.stringify([settings.readInteger("autoCompactWindow"),
+      settings.readObject("env").readString("CLAUDE_CODE_AUTO_COMPACT_WINDOW"), options?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
   }
 }

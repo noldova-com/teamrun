@@ -9,7 +9,7 @@
 import { type IPermissionDetail, PermissionDetailKind, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { MethodName } from "@noldova/teamrun.protocol";
+import { MethodName, type Provider } from "@noldova/teamrun.protocol";
 import { type ChangeSubjects, type ChangeView, Resources, RuntimePartException, type TeamRunChange, TeamRunChanges } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
@@ -35,7 +35,7 @@ export class ChangeSubjectsTests {
   public async refusesToShowAChangeThatAsksNoQuestion(): Promise<void> {
     const subjects = new ChangeServices().createSubjects();
 
-    const failure = await Assert.throwsAsync(() => subjects.viewOfAsync(ChangeSubjectsTests.changeOf(MethodName.ChatRename), { [Resources.conversationIdField]: "c1" }),
+    const failure = await Assert.throwsAsync(() => subjects.viewOfAsync(ChangeSubjectsTests.changeOf(MethodName.ChatRename), { [Resources.chatIdField]: "c1" }),
       RuntimePartException);
 
     Assert.areEqual(Resources.formatNoChangeView(MethodName.ChatRename), failure.message);
@@ -78,6 +78,29 @@ export class ChangeSubjectsTests {
       [Resources.contextWindowLabel, Resources.formatContextWindowTokens(200_000), PermissionDetailKind.AgentText]
     ]), JSON.stringify(view?.details.map(t => [t.label, t.value, t.kind])));
     Assert.isNull(unknown);
+  }
+
+  @TestMethod
+  public async showsTheModelServerAChangeSendsATeammatesChatsToAndRefusesItOnceTheAddressMoves(): Promise<void> {
+    const services = new ChangeServices();
+    const subjects = services.createSubjects();
+    const create = ChangeSubjectsTests.changeOf(MethodName.TeammateCreate);
+    const update = ChangeSubjectsTests.changeOf(MethodName.TeammateUpdate);
+    const createPayload = create.payloadOf({ [Resources.nameArgument]: "Cy", [Resources.providerIdArgument]: "v3" });
+    const updatePayload = update.payloadOf({ [Resources.teammateIdArgument]: "t1", [Resources.providerIdArgument]: "v3" });
+
+    const created = await subjects.viewOfAsync(create, createPayload);
+    const moved = await subjects.viewOfAsync(update, updatePayload);
+    services.providers[2] = { id: "v3", label: "Ollama", serverAddress: "http://192.168.1.30:11434" } as Provider;
+    const createdAgain = await subjects.viewOfAsync(create, createPayload);
+    const movedAgain = await subjects.viewOfAsync(update, updatePayload);
+
+    Assert.areEqual(JSON.stringify([[Resources.nameLabel, "Cy"], [Resources.providerLabel, "Ollama"], [Resources.serverLabel, "http://192.168.1.20:11434"]]),
+      JSON.stringify(ChangeSubjectsTests.pairsOf(created)));
+    Assert.isTrue(JSON.stringify(moved?.details.map(t => [t.label, t.value, t.kind]))
+      .includes(JSON.stringify([Resources.serverLabel, "http://192.168.1.20:11434", PermissionDetailKind.Code])));
+    Assert.areNotEqual(created?.state, createdAgain?.state);
+    Assert.areNotEqual(moved?.state, movedAgain?.state);
   }
 
   @TestMethod

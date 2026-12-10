@@ -12,7 +12,7 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FileSaveOutcome, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AttachmentContent, AttachmentReadParams, AttachmentShare, ConversationIdParams, EventName, MessageAttachment, MethodName, WrittenImageReadParams
+  AttachmentContent, AttachmentReadParams, AttachmentShare, ChatIdParams, EventName, MessageAttachment, MethodName, WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import type { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
@@ -513,7 +513,7 @@ describe("ImageViewerService", () => {
     viewer.rememberSize(deleted, element);
     viewer.openTab(generated());
 
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     await viewer.readAsync(deleted);
 
     expect([context.count(MethodName.AttachmentShare), context.discardedGrants]).toEqual([2, [grant(1)]]);
@@ -532,7 +532,7 @@ describe("ImageViewerService", () => {
     context.closeDocument(Resources.imageDocumentName, attached().toInstance());
     viewer.forgetTab(generated().toInstance());
 
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
 
     await Wait.until(() => expect(context.forgottenDocuments.filter(d => d.name === Resources.imageDocumentName)).toEqual([
       { name: Resources.imageDocumentName, instance: generated().toInstance() },

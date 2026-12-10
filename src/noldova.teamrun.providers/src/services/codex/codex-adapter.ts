@@ -224,7 +224,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   public async checkSignIn(provider: Provider): Promise<SignInCheck> {
     if (!Object.isNull(provider.serverAddress))
-      return ModelServer.checkAsync(new LocalEndpoint(provider.serverAddress, null));
+      return this.checkServer(provider.serverAddress);
     try {
       return await this.useClient(provider, async client => {
         const codexAccount = await this.readAccount(client);
@@ -241,7 +241,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   public async checkFoundSignIn(provider: Provider): Promise<SignInCheck> {
     if (!Object.isNull(provider.serverAddress))
-      return ModelServer.checkAsync(new LocalEndpoint(provider.serverAddress, null));
+      return this.checkServer(provider.serverAddress);
     const command = this.commands.current;
     if (Object.isNull(command))
       return new SignInCheck(AuthStatus.Error, null, null, Resources.codexNotFound);
@@ -251,6 +251,11 @@ export class CodexAdapter implements IProviderAdapter {
     if (result.exitCode === 0)
       return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
     return new SignInCheck(result.exitCode === 1 && !result.timedOut ? AuthStatus.LoggedOut : AuthStatus.Error, null, null, null);
+  }
+
+  private checkServer(address: string): Promise<SignInCheck> {
+    return Object.isNull(this.commands.current) ? Promise.resolve(new SignInCheck(AuthStatus.Error, null, null, Resources.codexNotFound))
+      : ModelServer.checkAsync(new LocalEndpoint(address, null));
   }
 
   public async listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
@@ -326,14 +331,20 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async runTurn(asked: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
-    const request = await ModelServer.withModelAsync(asked, null);
-    const command = CodexCommand.of(request);
-    const refused = Object.isNull(command) ? CommandRefusal.of(this.descriptor.displayName, request, t => Resources.codexCommandNames.includes(t)
+    const command = CodexCommand.of(asked);
+    const refused = Object.isNull(command) ? CommandRefusal.of(this.descriptor.displayName, asked, t => Resources.codexCommandNames.includes(t)
       || t.startsWith(Resources.codexPromptCommandPrefix) ? Resources.codexListedCommandsAbility : null) : null;
     if (!Object.isNull(refused))
-      return CodexAdapter.noteOnlyAsync(listener, refused, request.resumeNativeSessionId);
+      return CodexAdapter.noteOnlyAsync(listener, refused, asked.resumeNativeSessionId);
     if (!Object.isNull(command) && !command.isReview)
-      return this.runThreadCommand(request, command, listener);
+      return this.runThreadCommand(asked, command, listener);
+    let request: TurnRequest;
+    try {
+      request = await ModelServer.withModelAsync(asked, null, signal);
+    }
+    catch (error) {
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(FailureDescriber.describe(error), null);
+    }
     if (!Object.isNull(request.tools) && Object.isNull(request.tools.endpoint))
       return CodexAdapter.fail(Resources.formatToolsNotServed(this.descriptor.displayName), null);
     let client: AppServerClient;
@@ -487,6 +498,7 @@ export class CodexAdapter implements IProviderAdapter {
     }
     let started: ThreadStartResult | null;
     try {
+      await this.checkServerRouting(client, request);
       started = await this.openThread(client, request, requested, servers, listener, grant.connection, () => {
         if (!Object.isNull(endpoint) && !Object.isNull(kept))
           grant.issue(endpoint);
@@ -504,6 +516,11 @@ export class CodexAdapter implements IProviderAdapter {
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, CoreResources.nothingToCompact, null, null));
       return new TurnResult(TurnOutcome.Completed, null, new ObservedSettings(this.descriptor.id, null, null, client.version), null);
+    }
+    if (!Object.isNull(request.provider) && !Object.isNull(request.provider.serverAddress) && started.modelProvider !== Resources.codexServerProviderId) {
+      grant.revoke();
+      await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
+      return CodexAdapter.fail(Resources.formatCodexProviderOverridden(started.modelProvider), client.version);
     }
     if (signal.aborted) {
       grant.revoke();
@@ -1340,6 +1357,20 @@ export class CodexAdapter implements IProviderAdapter {
 
   private async readServersToTurnOff(client: AppServerClient, provider: Provider | null, workingDirectory: string): Promise<readonly string[] | null> {
     return CodexAdapter.keepsOwnServers(provider) ? null : this.readMcpServers(client, workingDirectory);
+  }
+
+  private async checkServerRouting(client: AppServerClient, request: TurnRequest): Promise<void> {
+    if (Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress))
+      return;
+    const response = await client.request(Resources.configReadMethod, { [Resources.cwdField]: request.workingDirectory }, this.timings.requestTimeout);
+    const config = JsonReader.fromValue(response, Resources.resultPath).readObject(Resources.configField);
+    const chosen = config.hasField(Resources.codexModelProviderSetting) ? config.readNullableString(Resources.codexModelProviderSetting) : null;
+    if (chosen !== Resources.codexServerProviderId)
+      throw new Error(Resources.formatCodexProviderOverridden(chosen));
+    const entry = config.readObject(Resources.codexModelProvidersSetting).readObject(Resources.codexServerProviderId);
+    const extra = Object.keys(entry.toJson()).filter(t => !Resources.codexServerProviderFields.includes(t));
+    if (extra.length > 0)
+      throw new Error(Resources.formatCodexServerProviderTaken(extra));
   }
 
   private async readMcpServerEntries(client: AppServerClient, workingDirectory: string): Promise<JsonObject> {

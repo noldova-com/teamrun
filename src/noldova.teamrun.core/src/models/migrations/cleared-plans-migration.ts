@@ -26,7 +26,7 @@ export class ClearedPlansMigration extends SqlMigration {
         table.addColumn(t => t.clearedAt, Resources.textColumnType);
       },
       constraints => constraints.addPrimaryKey(t => t.messageId)
-        .addForeignKey<Chat>(t => t.chatId, Resources.conversationsTable, t => t.id));
+        .addForeignKey<Chat>(t => t.chatId, Resources.chatsTable, t => t.id));
     builder.createIndex<ClearedPlan>(Resources.clearedPlansTable, t => t.chatId);
   }
 }

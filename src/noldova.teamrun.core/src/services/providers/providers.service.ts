@@ -43,7 +43,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
@@ -59,7 +59,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 export class ProvidersService implements IProvidersService {
   private readonly context: DatabaseContext;
   private readonly registry: ProviderKindRegistry;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly events: IEventSink;
   private readonly signInTimeout: number;
   private readonly log: ILog | null;
@@ -68,11 +68,11 @@ export class ProvidersService implements IProvidersService {
   private readonly signOutRuns: Map<string, number> = new Map();
   private readonly discoveries: Map<string, Promise<ProviderProfileDiscovery>> = new Map();
 
-  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, conversations: IConversationsService, events: IEventSink,
+  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, chats: IChatsService, events: IEventSink,
     signInTimeout: number = Resources.signInTimeout, log: ILog | null = null) {
     this.context = context;
     this.registry = registry;
-    this.conversations = conversations;
+    this.chats = chats;
     this.events = events;
     this.signInTimeout = signInTimeout;
     this.log = log;
@@ -147,10 +147,10 @@ export class ProvidersService implements IProvidersService {
       const switched = Object.isNull(params.ownMcpServers) ? kept : kept.withOwnMcpServers(params.ownMcpServers);
       const pathed = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
       const provider = Object.isNull(params.serverAddress) ? pathed : pathed.withServerAddress(serverAddress);
-      if (provider.profileDir !== current.profileDir) {
-        await this.conversations.resetProviderSessionsAsync(provider.id, transaction);
+      if (provider.profileDir !== current.profileDir || provider.serverAddress !== current.serverAddress)
+        await this.chats.resetProviderSessionsAsync(provider.id, transaction);
+      if (provider.profileDir !== current.profileDir)
         this.prepareChosenProfile(provider);
-      }
       const now = new Date().toISOString();
       const json = JSON.stringify(provider.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
@@ -196,7 +196,7 @@ export class ProvidersService implements IProvidersService {
     const now = new Date().toISOString();
     const checked = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(provider.id, transaction);
-      if (current.profileDir !== provider.profileDir || this.signOutRuns.get(provider.id) !== signOutRuns)
+      if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || this.signOutRuns.get(provider.id) !== signOutRuns)
         return null;
 
       const result = current.withCheck(check.authStatus, check.identity, check.harnessVersion, now, check.error);
@@ -215,6 +215,7 @@ export class ProvidersService implements IProvidersService {
   public async signInAsync(params: ProviderIdParams, signal?: AbortSignal): Promise<Provider> {
     const provider = await this.requireEnabledAsync(params.providerId);
     const adapter = this.registry.get(provider.kind);
+    ProvidersService.throwIfOnServer(provider);
     if (!adapter.descriptor.supportsSignIn)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSignInUnavailable(adapter.descriptor.displayName), [provider.kind]);
     if (this.signIns.has(provider.id))
@@ -259,7 +260,13 @@ export class ProvidersService implements IProvidersService {
 
   public async readSignInCommandAsync(params: ProviderIdParams): Promise<ProviderSignInCommand | null> {
     const provider = await this.requireEnabledAsync(params.providerId);
+    ProvidersService.throwIfOnServer(provider);
     return await this.registry.get(provider.kind).readSignInCommand?.(provider) ?? null;
+  }
+
+  private static throwIfOnServer(provider: Provider): void {
+    if (!Object.isNull(provider.serverAddress))
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatServerAccountUnavailable(provider.label), [provider.id]);
   }
 
   public cancelSignIn(params: ProviderIdParams): void {
@@ -273,6 +280,7 @@ export class ProvidersService implements IProvidersService {
   public async signOutAsync(params: ProviderIdParams): Promise<Provider> {
     const provider = await this.requireEnabledAsync(params.providerId);
     const adapter = this.registry.get(provider.kind);
+    ProvidersService.throwIfOnServer(provider);
     if (!adapter.descriptor.supportsSignOut || Object.isUndefined(adapter.signOut))
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSignOutUnavailable(adapter.descriptor.displayName), [provider.kind]);
     if (this.signIns.has(provider.id))
@@ -518,7 +526,7 @@ export class ProvidersService implements IProvidersService {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatServerAddressUnavailable(kind), [kind]);
     const address = Provider.serverAddressOf(text);
     if (Object.isNull(address))
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatServerAddressInvalid(text.trim()), [text.trim()]);
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.serverAddressInvalid, []);
     return address;
   }
 

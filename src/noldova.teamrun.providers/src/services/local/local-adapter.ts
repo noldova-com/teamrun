@@ -7,7 +7,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { once } from "node:events";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { type ForkRequest, type IProviderAdapter, type ITurnListener, type SessionCompaction, SignInCheck, TurnOutcome, type TurnRequest, TurnResult,
@@ -44,8 +45,9 @@ export class LocalAdapter implements IProviderAdapter {
   private using: number = 0;
   private drained: (() => void)[] = [];
 
-  public constructor(environment: NodeJS.ProcessEnv, platform: string = process.platform, serverCommand: ProcessCommand | null = null) {
-    this.sources = new LocalSources(environment, platform, serverCommand);
+  public constructor(environment: NodeJS.ProcessEnv, platform: string = process.platform, serverCommand: ProcessCommand | null = null,
+    startTimeout: number = LocalResources.startTimeout) {
+    this.sources = new LocalSources(environment, platform, serverCommand, startTimeout);
     process.once("exit", () => {
       this.stopServer();
     });
@@ -142,9 +144,7 @@ export class LocalAdapter implements IProviderAdapter {
   public forkSession(request: ForkRequest): Promise<ForkedSession> {
     const folder = this.sessionsFolder(request.provider);
     const id = randomUUID();
-    const from = join(folder, `${request.nativeSessionId}.json`);
-    if (existsSync(from))
-      copyFileSync(from, join(folder, `${id}.json`));
+    LocalSession.fork(join(folder, `${request.nativeSessionId}.json`), join(folder, `${id}.json`), request.lastTurnId);
     return Promise.resolve(new ForkedSession(LocalResources.kindId, Object.isNull(request.provider) ? null : request.provider.id, id));
   }
 
@@ -187,15 +187,17 @@ export class LocalAdapter implements IProviderAdapter {
     const file = model.file;
     const size = LocalAdapter.managedWindowOf(model, chosen);
     for (;;) {
+      signal.throwIfAborted();
       if (!Object.isNull(this.starting))
-        await this.starting.catch(() => null);
+        await Promise.race([this.starting.catch(LocalAdapter.nothing), once(signal, LocalResources.abortEvent)]);
+      signal.throwIfAborted();
       const server = this.server;
       if (!Object.isNull(server) && server.isRunning && server.file === file && server.contextSize === size) {
         this.using += 1;
         return server.endpoint;
       }
       if (this.using > 0) {
-        await new Promise<void>(resume => this.drained.push(resume));
+        await Promise.race([new Promise<void>(resume => this.drained.push(resume)), once(signal, LocalResources.abortEvent)]);
         continue;
       }
       if (Object.isNull(this.starting))
@@ -212,6 +214,10 @@ export class LocalAdapter implements IProviderAdapter {
     finally {
       this.starting = null;
     }
+  }
+
+  private static nothing(): null {
+    return null;
   }
 
   private sessionsFolder(provider: Provider | null): string {

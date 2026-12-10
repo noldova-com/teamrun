@@ -22,7 +22,7 @@ import {
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import type { IOrganizationService } from "@noldova/teamrun.core";
-import { Conversation, Department, Harness, NodeType, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
+import { Chat, Department, Harness, NodeType, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
 import { MethodTool, TeamRunChanges } from "@noldova/teamrun.runtime";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
@@ -432,7 +432,7 @@ export class MethodToolTests {
     const services = new ChangeServices();
     const handler = new RecordingMethod(() => Promise.resolve(null));
     const renaming = new ScriptedPermissions(() => {
-      services.chats[2] = new Conversation("c3", "p2", "Handbook", MethodToolTests.at, MethodToolTests.at);
+      services.chats[2] = new Chat("c3", "p2", "Handbook", MethodToolTests.at, MethodToolTests.at);
       return PermissionDecision.AllowedOnce;
     });
     const removing = new ScriptedPermissions(() => {
@@ -752,7 +752,7 @@ export class MethodToolTests {
     const services = new ChangeServices();
     const change = TeamRunChanges.all.find(t => t.descriptor.name === "teamrun_create_organization");
     Assert.isDefined(change);
-    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService, placer);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.chatsService, placer);
 
     const created = await tool.handleAsync(MethodToolTests.callOf("c1/t1", { name: "Shop" }, permissions));
     await tool.handleAsync(MethodToolTests.callOf("c1/default", { name: "Shop" }, permissions));
@@ -776,7 +776,7 @@ export class MethodToolTests {
     const services = new ChangeServices();
     const change = TeamRunChanges.all.find(t => t.descriptor.name === "teamrun_create_organization");
     Assert.isDefined(change);
-    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService, placer);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.chatsService, placer);
 
     const created = await tool.handleAsync(MethodToolTests.callOf("c1/t1", { name: "Shop" }, permissions));
 
@@ -794,7 +794,7 @@ export class MethodToolTests {
     const services = new ChangeServices();
     const change = TeamRunChanges.all.find(t => t.descriptor.name === "teamrun_create_organization");
     Assert.isDefined(change);
-    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService, placer);
+    const tool = new MethodTool("teamrun", change, handler, services.createSubjects(), services.chatsService, placer);
 
     const failure = await Assert.throwsAsync(() => tool.handleAsync(MethodToolTests.callOf("c1/t9", { name: "Shop" }, permissions)), ToolFailureException);
 
@@ -1037,13 +1037,13 @@ export class MethodToolTests {
   private static toolOf(name: string, services: ChangeServices, handler: IMethodHandler): MethodTool {
     const change = TeamRunChanges.all.find(t => t.descriptor.name === name);
     Assert.isDefined(change);
-    return new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService);
+    return new MethodTool("teamrun", change, handler, services.createSubjects(), services.chatsService);
   }
 
   private static folderToolOf(name: string, services: ChangeServices, handler: IMethodHandler, opener: IMethodHandler): MethodTool {
     const change = TeamRunChanges.all.find(t => t.descriptor.name === name);
     Assert.isDefined(change);
-    return new MethodTool("teamrun", change, handler, services.createSubjects(), services.conversationsService, null, opener);
+    return new MethodTool("teamrun", change, handler, services.createSubjects(), services.chatsService, null, opener);
   }
 
   private static async folderIn(directory: TemporaryDirectory, name: string): Promise<string> {

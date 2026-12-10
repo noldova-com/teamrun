@@ -18,8 +18,8 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ILog } from "../interfaces/i-log.js";
 import { Resources } from "../resources.js";
-import { ChatFolders } from "./conversations/chat-folders.js";
-import { ChatScratchFolders } from "./conversations/chat-scratch-folders.js";
+import { ChatFolders } from "./chats/chat-folders.js";
+import { ChatScratchFolders } from "./chats/chat-scratch-folders.js";
 import { MigrationCatalog } from "./migrations/migration-catalog.js";
 import { ProjectActivity } from "./projects/project-activity.js";
 

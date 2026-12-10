@@ -13,12 +13,12 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AppLook, ApprovalAsk, ConversationEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
+import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
   ProviderKindVersions, RememberedAppGrant, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail
 } from "@noldova/teamrun.core";
 import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
-import { ConversationPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
+import { ChatPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
   PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateLastReply, TeammateUsage, TeammateWork, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
@@ -34,7 +34,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { MessageDelivery, WaitingListParams, WaitingMessage, WaitingMessageAddParams, WaitingMessageEditParams, WaitingMessageIdParams, WaitingMessagesPayload }
   from "@noldova/teamrun.protocol";
-import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ConversationMember, ConversationMemberParams, EventName, Harness,
+import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatMember, ChatMemberParams, EventName, Harness,
   Teammate, TeammateCreateParams, TeammateUpdateParams, TeammateIdParams, DefaultTeammate, DefaultTeammateSetParams, ProjectsLayoutSaveParams,
   ComposerDefaultSaveParams } from "@noldova/teamrun.protocol";
 import { Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, NodeType, NodeTypeCreateParams,
@@ -64,22 +64,22 @@ import {
   BackgroundTaskPage,
   BackgroundTasksClearedPayload,
   BackgroundTaskStatus,
-  Conversation,
-  ConversationCreateParams,
-  ConversationIdParams,
-  ConversationMoveParams,
+  Chat,
+  ChatCreateParams,
+  ChatIdParams,
+  ChatMoveParams,
   DataFolder,
   Draft,
   DraftDiscardParams,
   DraftSaveParams,
-  ConversationRenameParams,
-  ConversationResponderParams,
+  ChatRenameParams,
+  ChatResponderParams,
   ChatResponder,
-  ConversationRewindParams,
-  ConversationRewindResult,
+  ChatRewindParams,
+  ChatRewindResult,
   ChatRewindScope,
-  ConversationSearchParams,
-  ConversationSearchResult,
+  ChatSearchParams,
+  ChatSearchResult,
   ChatFindParams,
   ChatFindResult,
   ChatWrittenFolders,
@@ -133,7 +133,7 @@ import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fix
 import { RecordingApiKeysService } from "../../fixtures/recording-api-keys-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 
-class RecordingEngine extends ConversationEngine {
+class RecordingEngine extends ChatEngine {
   public readonly forgotten: string[] = [];
   public readonly planning: string[] = [];
   public readonly released: string[] = [];
@@ -141,28 +141,28 @@ class RecordingEngine extends ConversationEngine {
   public releaseFailure: Error | null = null;
 
   public static of(host: CoreHost): RecordingEngine {
-    return new RecordingEngine(host.context, host.projects, host.conversations, host.messages, host.approvals, host.providers, host.teammates, host.registry,
+    return new RecordingEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
       host.events, host.attachments, undefined, host.log, undefined, host.tasks, host.planUsage, null, host.checkpoints, host.sharedServers, null, null, undefined,
       undefined, host.timer);
   }
 
-  public override async forgetAsync(conversationIds: readonly string[]): Promise<void> {
-    this.forgotten.push([...conversationIds].sort().join(","));
+  public override async forgetAsync(chatIds: readonly string[]): Promise<void> {
+    this.forgotten.push([...chatIds].sort().join(","));
     if (!Object.isNull(this.forgetFailure))
       throw this.forgetFailure;
-    await super.forgetAsync(conversationIds);
+    await super.forgetAsync(chatIds);
   }
 
-  public override async releaseFolderAsync(conversationId: string): Promise<void> {
-    this.released.push(conversationId);
+  public override async releaseFolderAsync(chatId: string): Promise<void> {
+    this.released.push(chatId);
     if (!Object.isNull(this.releaseFailure))
       throw this.releaseFailure;
-    await super.releaseFolderAsync(conversationId);
+    await super.releaseFolderAsync(chatId);
   }
 
-  public override async planFirstAsync(conversationId: string): Promise<void> {
-    this.planning.push(conversationId);
-    await super.planFirstAsync(conversationId);
+  public override async planFirstAsync(chatId: string): Promise<void> {
+    this.planning.push(chatId);
+    await super.planFirstAsync(chatId);
   }
 }
 
@@ -177,23 +177,23 @@ class MethodCall {
 }
 
 class ChatSeat {
-  public readonly conversation: Conversation;
+  public readonly chat: Chat;
   public readonly teammate: Teammate;
 
-  public constructor(conversation: Conversation, teammate: Teammate) {
-    this.conversation = conversation;
+  public constructor(chat: Chat, teammate: Teammate) {
+    this.chat = chat;
     this.teammate = teammate;
   }
 }
 
 class TaskTeam {
-  public readonly chat: Conversation;
-  public readonly other: Conversation;
+  public readonly chat: Chat;
+  public readonly other: Chat;
   public readonly ada: Teammate;
   public readonly stopped: string[];
   public readonly listeners: ITurnListener[];
 
-  public constructor(chat: Conversation, other: Conversation, ada: Teammate, stopped: string[], listeners: ITurnListener[]) {
+  public constructor(chat: Chat, other: Chat, ada: Teammate, stopped: string[], listeners: ITurnListener[]) {
     this.chat = chat;
     this.other = other;
     this.ada = ada;
@@ -232,7 +232,7 @@ export class RequestDispatcherTests {
   public async routesTeammateAndMembershipOperationsAndInvalidatesOnlyMutations(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const created = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateCreate,
       new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null).toJson()));
     const changed = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate,
@@ -243,27 +243,27 @@ export class RequestDispatcherTests {
     Assert.areEqual(JSON.stringify([[ErrorCode.InvalidParams, "nmae"], [ErrorCode.InvalidParams, "teammateId"], "Bob"]),
       JSON.stringify([[misspelt.info?.name, misspelt.info?.arguments[0]], [empty.info?.name, empty.info?.arguments[0]], (await host.teammates.findAsync(created.id))?.name]));
     Assert.areEqual(1, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.TeammateList, null)).length);
-    const params = new ConversationMemberParams(conversation.id, created.id).toJson();
-    const member = ConversationMember.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatAddMember, params));
+    const params = new ChatMemberParams(chat.id, created.id).toJson();
+    const member = ChatMember.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatAddMember, params));
     Assert.areEqual(created.id, member.teammateId);
     Assert.areEqual(1, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ChatListMembers,
-      new ConversationIdParams(conversation.id).toJson())).length);
-    Assert.areEqual("plan", ConversationMember.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatSetMemberMode,
-      new ChatMemberModeParams(conversation.id, created.id, "plan").toJson())).mode);
-    const planning = await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, created.id));
+      new ChatIdParams(chat.id).toJson())).length);
+    Assert.areEqual("plan", ChatMember.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatSetMemberMode,
+      new ChatMemberModeParams(chat.id, created.id, "plan").toJson())).mode);
+    const planning = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, created.id));
     Assert.isNotNull(planning);
     Assert.areEqual("plan", planning.mode);
-    const setting = ConversationMember.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatSetMemberSettings,
-      new ChatMemberSettingsParams(conversation.id, created.id, new ChatMemberSettings(null, "high")).toJson()));
+    const setting = ChatMember.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatSetMemberSettings,
+      new ChatMemberSettingsParams(chat.id, created.id, new ChatMemberSettings(null, "high")).toJson()));
     Assert.isNotNull(setting.settings);
     Assert.areEqual("high", setting.settings.effort);
-    const set = await host.conversations.findMemberAsync(new ConversationMemberParams(conversation.id, created.id));
+    const set = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, created.id));
     Assert.isNotNull(set);
     Assert.isNotNull(set.settings);
     Assert.areEqual("high", set.settings.effort);
-    Assert.isTrue(Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatSetPlanFirst,
-      new ChatPlanFirstParams(conversation.id, true).toJson())).planFirst);
-    const planFirst = await host.conversations.findAsync(conversation.id);
+    Assert.isTrue(Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatSetPlanFirst,
+      new ChatPlanFirstParams(chat.id, true).toJson())).planFirst);
+    const planFirst = await host.chats.findAsync(chat.id);
     Assert.isNotNull(planFirst);
     Assert.isTrue(planFirst.planFirst);
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.ChatRemoveMember, params));
@@ -328,12 +328,12 @@ export class RequestDispatcherTests {
     const provider = await host.createProviderAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));
 
-    const opened = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
-    const again = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
-    const defaulted = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet,
-      new ConversationResponderParams(opened.id, new ChatResponder(null, new RequestedSettings(provider.kind, null, null), provider.id)).toJson()));
-    await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ConversationResponderParams(opened.id, null, true).toJson());
-    const kept = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
+    const opened = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
+    const again = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
+    const defaulted = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet,
+      new ChatResponderParams(opened.id, new ChatResponder(null, new RequestedSettings(provider.kind, null, null), provider.id)).toJson()));
+    await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet, new ChatResponderParams(opened.id, null, true).toJson());
+    const kept = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
 
     Assert.isNotNull(opened.organizationChat);
     Assert.areEqual(`${ada.id} ${opened.id} ${ada.id} ${ada.id} ${ada.id} null`, [opened.organizationChat.teammateId, again.id, opened.responder?.teammateId,
@@ -355,7 +355,7 @@ export class RequestDispatcherTests {
     const outside = host.listener.count(EventName.OrganizationChanged);
     await RequestDispatcherTests.succeed(host, MethodName.TeammateDelete, new TeammateIdParams(ada.id).toJson());
     const published = host.listener.events.filter(t => t.name === EventName.OrganizationChanged).map(t => Organization.fromJson(t.payload));
-    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unknown = await without.dispatch(new Request("r", MethodName.OrganizationList, null));
     const carol = await host.teammates.createAsync(new TeammateCreateParams("Carol", null, provider.id, Harness.Provider, null, null));
@@ -386,16 +386,16 @@ export class RequestDispatcherTests {
     const renamed = Organization.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationUpdate,
       new OrganizationUpdateParams(studio.id, "Design studio", "/work/studio").toJson()));
     const listed = RequestDispatcherTests.organizations(await RequestDispatcherTests.succeed(host, MethodName.OrganizationList, null));
-    const mine = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen,
+    const mine = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen,
       new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
-    const other = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(studio.id, ada.id).toJson()));
-    const again = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(studio.id, ada.id).toJson()));
+    const other = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(studio.id, ada.id).toJson()));
+    const again = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(studio.id, ada.id).toJson()));
     const invalidated = host.listener.count(EventName.StateInvalidated);
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.OrganizationDelete, new OrganizationIdParams(studio.id).toJson()));
     const invalidatedByDelete = host.listener.count(EventName.StateInvalidated) - invalidated;
     const unknown = await host.dispatcher.dispatch(new Request("r", MethodName.OrganizationChatOpen, new OrganizationChat(studio.id, ada.id).toJson()));
-    const storedOther = await host.conversations.findAsync(other.id);
-    const storedMine = await host.conversations.findAsync(mine.id);
+    const storedOther = await host.chats.findAsync(other.id);
+    const storedMine = await host.chats.findAsync(mine.id);
     const last = await RequestDispatcherTests.succeed(host, MethodName.OrganizationDelete, new OrganizationIdParams(RequestDispatcherTests.mine).toJson());
     const none = RequestDispatcherTests.organizations(await RequestDispatcherTests.succeed(host, MethodName.OrganizationList, null));
 
@@ -517,6 +517,27 @@ export class RequestDispatcherTests {
       `${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryModelUnlisted("unlisted", "Fake provider")}`, "ok",
       `${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryLimitsUnread(2, "gone")}`].join("|"), outcomes.join("|"));
     Assert.areEqual("Ada true 2,Cy false 1,Ivy false 1", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.sustain)} ${t.fallbacks.length}`).join(","));
+  }
+
+  @TestMethod
+  public async refusesSustainAndHandOffsOnAProviderOnAModelServerWhoseKindReadsLimits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true, null, true));
+    const work = await host.createProviderAsync("limited", "Work");
+    const served = await host.providers.createAsync(new ProviderCreateParams("limited", "Ollama", join(host.directory.path, "served"),
+      "http://127.0.0.1:11434"));
+    const bo = await host.teammates.createAsync(new TeammateCreateParams("Bo", null, work.id, Harness.Provider, "fake-small", "high", null, null, null, [],
+      false, []));
+    const create = async (name: string, providerId: string, sustain: boolean, handOffs: readonly string[], ...fallbacks: TeammateFallback[]): Promise<string> =>
+      RequestDispatcherTests.outcome(await host.dispatcher.dispatch(new Request("r", MethodName.TeammateCreate,
+        JsonReader.toJsonValue(new TeammateCreateParams(name, null, providerId, Harness.Provider, "fake-small", "high", null, null, null, [...handOffs],
+          sustain, fallbacks).toJson()))));
+    const outcomes = [await create("Ada", served.id, true, []), await create("Cy", served.id, false, [bo.id]),
+      await create("Di", work.id, false, [], new TeammateFallback(served.id)), await create("Ed", served.id, false, [])];
+
+    Assert.areEqual([`${ErrorCode.InvalidParams} sustain ${Resources.formatSustainLimitsUnread("Ollama")}`,
+      `${ErrorCode.InvalidParams} usageHandOffs ${Resources.formatSustainLimitsUnread("Ollama")}`,
+      `${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryLimitsUnread(2, "Fake provider")}`, "ok"].join("|"), outcomes.join("|"));
   }
 
   @TestMethod
@@ -813,37 +834,37 @@ export class RequestDispatcherTests {
     mkdirSync(join(host.directory.path, "alpha"));
     const project = Project.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ProjectOpen, new ProjectOpenParams(join(host.directory.path, "alpha")).toJson()));
     const projects = await RequestDispatcherTests.succeed(host, MethodName.ProjectList, null);
-    const conversation = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatCreate, new ConversationCreateParams(project.id, "Chat").toJson()));
+    const chat = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatCreate, new ChatCreateParams(project.id, "Chat").toJson()));
     const empty = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ChatListEmpty, new ProjectIdParams(project.id).toJson()));
-    Assert.areEqual(conversation.id, Conversation.fromJson(empty[0]?.toJson()).id);
-    const renamed = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatRename, new ConversationRenameParams(conversation.id, "Renamed").toJson()));
-    const touched = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatTouch, new ConversationIdParams(conversation.id).toJson()));
+    Assert.areEqual(chat.id, Chat.fromJson(empty[0]?.toJson()).id);
+    const renamed = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatRename, new ChatRenameParams(chat.id, "Renamed").toJson()));
+    const touched = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatTouch, new ChatIdParams(chat.id).toJson()));
     Assert.areEqual(renamed.title, touched.title);
-    const cleared = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet,
-      new ConversationResponderParams(conversation.id, null).toJson()));
+    const cleared = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatResponderSet,
+      new ChatResponderParams(chat.id, null).toJson()));
     Assert.areEqual([touched.updatedAt, "null"].join(","), [cleared.updatedAt, String(cleared.responder)].join(","));
-    const moveParams = new ConversationMoveParams(conversation.id, project.id);
-    const moved = Conversation.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatMove, moveParams.toJson()));
+    const moveParams = new ChatMoveParams(chat.id, project.id);
+    const moved = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatMove, moveParams.toJson()));
     Assert.areEqual(project.id, moved.projectId);
-    const conversations = await RequestDispatcherTests.succeed(host, MethodName.ChatList, new ProjectIdParams(project.id).toJson());
+    const chats = await RequestDispatcherTests.succeed(host, MethodName.ChatList, new ProjectIdParams(project.id).toJson());
     Assert.areEqual(0, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ChatListEmpty, new ProjectIdParams(project.id).toJson())).length);
-    const sendParams = new MessageSendParams(conversation.id, "Hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+    const sendParams = new MessageSendParams(chat.id, "Hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
     const sent = MessageSendResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSend, sendParams.toJson()));
     const firstReply = sent.replies[0];
     Assert.isDefined(firstReply);
-    const pageParams = new MessagePageParams(conversation.id, null, null, 1);
+    const pageParams = new MessagePageParams(chat.id, null, null, 1);
     const page = MessagePage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessagePage, pageParams.toJson()));
     Assert.areEqual(1, page.messages.length);
     Assert.isTrue(page.hasEarlier);
     Assert.areEqual(0, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ChatListEmpty, new ProjectIdParams(project.id).toJson())).length);
-    await host.until("the approval", async () => (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length === 1, host.runs());
+    await host.until("the approval", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1, host.runs());
     const open = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.MessageListOpen, null));
     const pending = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ApprovalListPending, null));
     Assert.areEqual(firstReply.id, Message.fromJson(open[0]?.toJson()).id);
     Assert.areEqual(1, pending.length);
-    const approvals = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ApprovalList, new ConversationIdParams(conversation.id).toJson()));
+    const approvals = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ApprovalList, new ChatIdParams(chat.id).toJson()));
     const approvalId = Approval.fromJson(approvals[0]?.toJson()).id;
-    Assert.areEqual(0, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ApprovalList, new ApprovalListParams(conversation.id, approvalId).toJson())).length);
+    Assert.areEqual(0, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ApprovalList, new ApprovalListParams(chat.id, approvalId).toJson())).length);
     Assert.areEqual(0, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ApprovalListPending, new ApprovalPendingParams(approvalId).toJson())).length);
     const decided = Approval.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ApprovalDecide, new ApprovalDecideParams(approvalId, "accept").toJson()));
     await host.engine.waitForIdle();
@@ -861,19 +882,19 @@ export class RequestDispatcherTests {
     Assert.isFalse(details.details.some(t => t.kind === "Text"));
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.MessageSummary, new MessageIdParams("missing").toJson()));
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.MessageDetails, new MessageIdParams("missing").toJson()));
-    const messages = await RequestDispatcherTests.succeed(host, MethodName.MessageList, new MessageListParams(conversation.id, null).toJson());
-    const found = ConversationSearchResult.fromJson(
-      await RequestDispatcherTests.succeed(host, MethodName.ChatSearch, new ConversationSearchParams(renamed.title, 5).toJson()));
-    Assert.areEqual(conversation.id, found.hits[0]?.conversationId);
-    const chats = ChatFindResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatFind, new ChatFindParams(renamed.title, 5).toJson()));
+    const messages = await RequestDispatcherTests.succeed(host, MethodName.MessageList, new MessageListParams(chat.id, null).toJson());
+    const found = ChatSearchResult.fromJson(
+      await RequestDispatcherTests.succeed(host, MethodName.ChatSearch, new ChatSearchParams(renamed.title, 5).toJson()));
+    Assert.areEqual(chat.id, found.hits[0]?.chatId);
+    const titled = ChatFindResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatFind, new ChatFindParams(renamed.title, 5).toJson()));
     const messagesFound = MessageSearchResult.fromJson(
-      await RequestDispatcherTests.succeed(host, MethodName.MessageSearch, new ConversationSearchParams("zzz-none", 5).toJson()));
-    Assert.areEqual(`${conversation.id}:0`, `${chats.hits[0]?.chatId}:${messagesFound.total}`);
+      await RequestDispatcherTests.succeed(host, MethodName.MessageSearch, new ChatSearchParams("zzz-none", 5).toJson()));
+    Assert.areEqual(`${chat.id}:0`, `${titled.hits[0]?.chatId}:${messagesFound.total}`);
     const scope = ChatRewindScope.fromJson(
-      await RequestDispatcherTests.succeed(host, MethodName.ChatRewindScope, new ConversationRewindParams(conversation.id, sent.sent.id, false).toJson()));
-    const rewound = ConversationRewindResult.fromJson(
-      await RequestDispatcherTests.succeed(host, MethodName.ChatRewind, new ConversationRewindParams(conversation.id, sent.sent.id, false).toJson()));
-    const deleted = await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ConversationIdParams(conversation.id).toJson());
+      await RequestDispatcherTests.succeed(host, MethodName.ChatRewindScope, new ChatRewindParams(chat.id, sent.sent.id, false).toJson()));
+    const rewound = ChatRewindResult.fromJson(
+      await RequestDispatcherTests.succeed(host, MethodName.ChatRewind, new ChatRewindParams(chat.id, sent.sent.id, false).toJson()));
+    const deleted = await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
     const forgotten = await RequestDispatcherTests.succeed(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
     const removed = await RequestDispatcherTests.succeed(host, MethodName.ProviderDelete, new ProviderIdParams(provider.id).toJson());
 
@@ -884,13 +905,13 @@ export class RequestDispatcherTests {
     Assert.areEqual(1, RequestDispatcherTests.objects(projects).length);
     Assert.areEqual("Renamed", renamed.title);
     Assert.isNull(scope.wholeFolderReason);
-    Assert.areEqual(1, RequestDispatcherTests.objects(conversations).length);
+    Assert.areEqual(1, RequestDispatcherTests.objects(chats).length);
     Assert.areEqual("Hello", sent.sent.details[0]?.text);
     Assert.areEqual("Working", RequestDispatcherTests.objects(messages).map(t => Message.fromJson(t.toJson()))[1]?.details[0]?.text);
     Assert.areEqual(1, approvals.length);
     Assert.areEqual(ApprovalStatus.Approved, decided.status);
     Assert.areEqual(2, rewound.removedMessageIds.length);
-    Assert.isTrue(rewound.conversation.sessionReset);
+    Assert.isTrue(rewound.chat.sessionReset);
     Assert.isNull(rewound.restoredFiles);
     Assert.isNull(deleted);
     Assert.isNull(forgotten);
@@ -900,11 +921,11 @@ export class RequestDispatcherTests {
   @TestMethod
   public async readsOnlyTheNonTextDetailsAfterASequenceAndTheNamedOnesThatChanged(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync(await host.openProjectAsync());
+    const chat = await host.createChatAsync(await host.openProjectAsync());
     const details = [DetailKind.Text, DetailKind.Command, DetailKind.Command, DetailKind.Text, DetailKind.Command, DetailKind.Command]
       .map((t, index) => new MessageDetail(index, t, `step ${index}`, null, "t"));
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, details, provenance, "t", "t", null));
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, details, provenance, "t", "t", null));
     const read = async (afterSequence: number, sequences: readonly number[]): Promise<string> => {
       const message = Message.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageDetailsAfter,
         new MessageDetailsAfterParams("reply", afterSequence, sequences).toJson()));
@@ -923,10 +944,10 @@ export class RequestDispatcherTests {
   @TestMethod
   public async readsEveryKindOfDetailBeforeASequenceOrFromTheLast(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync(await host.openProjectAsync());
+    const chat = await host.createChatAsync(await host.openProjectAsync());
     const details = [DetailKind.Text, DetailKind.Command, DetailKind.Text].map((t, index) => new MessageDetail(index, t, `step ${index}`, null, "t"));
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, details, provenance, "t", "t", null));
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, details, provenance, "t", "t", null));
 
     Assert.areEqual("reply false [0,1,2]", await RequestDispatcherTests.detailsPageOf(host, null));
     Assert.areEqual("reply false [0,1]", await RequestDispatcherTests.detailsPageOf(host, 2));
@@ -939,9 +960,9 @@ export class RequestDispatcherTests {
   @TestMethod
   public async readsAClippedValueThroughItsMethod(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync(await host.openProjectAsync());
+    const chat = await host.createChatAsync(await host.openProjectAsync());
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running,
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Running,
       [new MessageDetail(0, DetailKind.Command, "$ run", { output: "full output" }, "t")], provenance, "t", "t", null));
 
     const read = await RequestDispatcherTests.succeed(host, MethodName.MessageContentRead,
@@ -958,9 +979,9 @@ export class RequestDispatcherTests {
   @TestMethod
   public async readsACutArrayThroughItsMethod(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync(await host.openProjectAsync());
+    const chat = await host.createChatAsync(await host.openProjectAsync());
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Running,
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Running,
       [new MessageDetail(0, DetailKind.Command, "$ run", { cells: [1, 2, 3] }, "t")], provenance, "t", "t", null));
 
     const read = await RequestDispatcherTests.succeed(host, MethodName.MessageCutRead, new MessageContentReadParams("reply", 0, "$.\"payload\".\"cells\"", 1).toJson());
@@ -1088,8 +1109,8 @@ export class RequestDispatcherTests {
   public async cancelsAndDecidesThroughTheCatalog(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.holdUntilAbort = true;
-    const conversation = await host.createConversationAsync();
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const chat = await host.createChatAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     const [reply] = sent.replies;
     Assert.isDefined(reply);
 
@@ -1110,10 +1131,10 @@ export class RequestDispatcherTests {
     host.adapter.modeIds = ["ask", "plan"];
     host.adapter.readOnlyModes = ["plan"];
     host.adapter.planMode = "plan";
-    const conversation = await host.createConversationAsync();
-    await host.conversations.setPlanFirstAsync(new ChatPlanFirstParams(conversation.id, true));
+    const chat = await host.createChatAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy").toJson(), "plan-text")];
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     host.adapter.extraDetails = [];
     const [reply] = sent.replies;
@@ -1131,32 +1152,32 @@ export class RequestDispatcherTests {
   @TestMethod
   public async clearsAChatsFinishedPlansPublishingTheClearOnceAndMarksTheirSummaries(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const plan = new MessageDetail(0, DetailKind.Plan, "plan", { steps: [], explanation: null, text: "# Done" }, "t");
-    await host.messages.insertAsync(new Message("reply-1", conversation.id, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [plan],
+    await host.messages.insertAsync(new Message("reply-1", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [plan],
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t2"));
 
-    const cleared = PlansClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PlanClearFinished, new ConversationIdParams(conversation.id).toJson()));
-    const again = PlansClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PlanClearFinished, new ConversationIdParams(conversation.id).toJson()));
+    const cleared = PlansClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PlanClearFinished, new ChatIdParams(chat.id).toJson()));
+    const again = PlansClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PlanClearFinished, new ChatIdParams(chat.id).toJson()));
     const summary = ReplySummary.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSummary, new MessageIdParams("reply-1").toJson()));
-    const missing = await host.dispatcher.dispatch(new Request("r", MethodName.PlanClearFinished, new ConversationIdParams("missing").toJson()));
+    const missing = await host.dispatcher.dispatch(new Request("r", MethodName.PlanClearFinished, new ChatIdParams("missing").toJson()));
 
-    Assert.areEqual(`${conversation.id}:reply-1`, `${cleared.chatId}:${cleared.messageIds.join(",")}`);
+    Assert.areEqual(`${chat.id}:reply-1`, `${cleared.chatId}:${cleared.messageIds.join(",")}`);
     Assert.areEqual(0, again.messageIds.length);
     Assert.areEqual(JSON.stringify([cleared.toJson()]), JSON.stringify(host.listener.events.filter(t => t.name === EventName.PlansCleared).map(t => t.payload)));
     Assert.isTrue(summary.planCleared);
     Assert.areEqual(0, ReplyPage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessagePlanPage,
-      new MessagePageParams(conversation.id, null, null, 10).toJson())).replies.length);
+      new MessagePageParams(chat.id, null, null, 10).toJson())).replies.length);
     Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
   }
 
   @TestMethod
   public async listsAndStopsAReplysBackgroundTasksAfterTheReplyEndsAndForgetsThemWithTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     host.adapter.afterDetails = () => RequestDispatcherTests.listenerOf(host).onTaskStartedAsync(new TaskStart("item-1", "npm run dev", () =>
       RequestDispatcherTests.listenerOf(host).onTaskEndedAsync(new TaskEnd("item-1", BackgroundTaskStatus.Stopped, 143))));
-    const sent = await host.engine.sendAsync(new MessageSendParams(conversation.id, "Start the server", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Start the server", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     const reply = sent.replies[0];
     Assert.isDefined(reply);
@@ -1164,7 +1185,7 @@ export class RequestDispatcherTests {
     await host.until("the task output event", () => host.listener.count(EventName.BackgroundTaskOutput) === 1);
 
     const page = BackgroundTaskPage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.BackgroundTaskList,
-      new BackgroundTaskListParams(conversation.id, null, 10).toJson()));
+      new BackgroundTaskListParams(chat.id, null, 10).toJson()));
     const listed = page.tasks;
     const task = listed[0];
     Assert.isDefined(task);
@@ -1175,12 +1196,12 @@ export class RequestDispatcherTests {
     const missing = await host.dispatcher.dispatch(new Request("r", MethodName.BackgroundTaskStop, new BackgroundTaskIdParams("missing").toJson()));
     const replyStatus = (await host.messages.findAsync(reply.id))?.status;
     const cleared = BackgroundTasksClearedPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.BackgroundTaskClearFinished,
-      new ConversationIdParams(conversation.id).toJson()));
+      new ChatIdParams(chat.id).toJson()));
     const afterClear = BackgroundTaskPage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.BackgroundTaskList,
-      new BackgroundTaskListParams(conversation.id, null, 10).toJson()));
-    await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ConversationIdParams(conversation.id).toJson());
+      new BackgroundTaskListParams(chat.id, null, 10).toJson()));
+    await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
     const afterDelete = BackgroundTaskPage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.BackgroundTaskList,
-      new BackgroundTaskListParams(conversation.id, null, 10).toJson()));
+      new BackgroundTaskListParams(chat.id, null, 10).toJson()));
 
     Assert.areEqual("Completed", replyStatus);
     Assert.areEqual("1:false:0", [listed.length, page.hasLater, page.count].join(":"));
@@ -1192,7 +1213,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(BackgroundTaskStatus.Stopped, stopped.status);
     Assert.areEqual(143, stopped.exitCode);
     Assert.areEqual(ErrorCode.NotFound, missing.info?.name);
-    Assert.areEqual(`${conversation.id}:1`, [cleared.chatId, cleared.count].join(":"));
+    Assert.areEqual(`${chat.id}:1`, [cleared.chatId, cleared.count].join(":"));
     Assert.areEqual("0:0:0:0", [afterClear.tasks.length, afterClear.count, afterDelete.tasks.length, afterDelete.count].join(":"));
   }
 
@@ -1200,11 +1221,11 @@ export class RequestDispatcherTests {
   public async stopsAChatThroughTheCatalog(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.holdUntilAbort = true;
-    const conversation = await host.createConversationAsync();
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
 
-    const stopped = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatCancel, new ConversationIdParams(conversation.id).toJson()));
-    const idle = await host.dispatcher.dispatch(new Request("r2", MethodName.ChatCancel, new ConversationIdParams(conversation.id).toJson()));
+    const stopped = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatCancel, new ChatIdParams(chat.id).toJson()));
+    const idle = await host.dispatcher.dispatch(new Request("r2", MethodName.ChatCancel, new ChatIdParams(chat.id).toJson()));
 
     Assert.isFalse(stopped.hasErrors);
     Assert.areEqual("Cancelled", RequestDispatcherTests.objects(stopped.payload).map(t => Message.fromJson(t.toJson()).status).join(","));
@@ -1216,7 +1237,7 @@ export class RequestDispatcherTests {
   public async keepsAChatsWaitingMessagesThroughTheCatalog(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.holdUntilAbort = true;
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const providerId = (await host.providerOfAsync()).id;
     const send = (text: string): MessageSendParams => new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), providerId);
     const running = await host.engine.sendAsync(send("Wait"));
@@ -1226,7 +1247,7 @@ export class RequestDispatcherTests {
       new WaitingMessageAddParams(send("Later"), MessageDelivery.Queue).toJson()));
     await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageAdd, new WaitingMessageAddParams(send("Never"), MessageDelivery.Queue).toJson());
     const listed = WaitingMessagesPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageList,
-      new ConversationIdParams(chat.id).toJson()));
+      new ChatIdParams(chat.id).toJson()));
     const after = WaitingMessagesPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageList,
       new WaitingListParams(chat.id, added.id).toJson()));
     const edited = WaitingMessage.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WaitingMessageEdit,
@@ -1294,15 +1315,15 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async readsTheConversationsMessageAndDraftAttachmentsAndNoOtherFile(): Promise<void> {
+  public async readsTheChatsMessageAndDraftAttachmentsAndNoOtherFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const other = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const notes = new AttachmentInput("notes.txt", "text/plain", Buffer.from("hello").toString("base64"), null);
-    const sendParams = new MessageSendParams(conversation.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, [notes]);
+    const sendParams = new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, [notes]);
     const sent = MessageSendResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSend, sendParams.toJson()));
     await host.engine.waitForIdle();
-    const draftParams = new DraftSaveParams(conversation.id, "Later", [new AttachmentInput("draft.png", "image/png", "AAEC", null)]);
+    const draftParams = new DraftSaveParams(chat.id, "Later", [new AttachmentInput("draft.png", "image/png", "AAEC", null)]);
     const draft = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftSave, draftParams.toJson()));
     const prepared = MessageAttachment.fromJson(await RequestDispatcherTests.succeed(host, MethodName.AttachmentPrepare,
       new AttachmentInput("prepared.txt", "text/plain", "YQ==", null).toJson()));
@@ -1312,13 +1333,13 @@ export class RequestDispatcherTests {
     Assert.isDefined(draftAttachment);
     const saved = sentAttachment.path;
 
-    const message = await RequestDispatcherTests.succeed(host, MethodName.AttachmentRead, new AttachmentReadParams(conversation.id, saved).toJson());
+    const message = await RequestDispatcherTests.succeed(host, MethodName.AttachmentRead, new AttachmentReadParams(chat.id, saved).toJson());
     const drafted = await RequestDispatcherTests.succeed(host, MethodName.AttachmentRead,
-      new AttachmentReadParams(conversation.id, draftAttachment.path).toJson());
+      new AttachmentReadParams(chat.id, draftAttachment.path).toJson());
 
     Assert.areEqual(JSON.stringify(new AttachmentContent("notes.txt", "text/plain", 5, "aGVsbG8=").toJson()), JSON.stringify(AttachmentContent.fromJson(message).toJson()));
     Assert.areEqual(JSON.stringify(new AttachmentContent("draft.png", "image/png", 3, "AAEC").toJson()), JSON.stringify(AttachmentContent.fromJson(drafted).toJson()));
-    for (const params of [new AttachmentReadParams(conversation.id, prepared.path), new AttachmentReadParams(other.id, saved),
+    for (const params of [new AttachmentReadParams(chat.id, prepared.path), new AttachmentReadParams(other.id, saved),
       new AttachmentReadParams("missing", saved)]) {
       const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.AttachmentRead, params.toJson()));
       Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
@@ -1326,15 +1347,15 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async locatesTheConversationsMessageAndDraftAttachmentsToShareWithoutTheirBytesAndNoOtherFile(): Promise<void> {
+  public async locatesTheChatsMessageAndDraftAttachmentsToShareWithoutTheirBytesAndNoOtherFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const other = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const notes = new AttachmentInput("notes.txt", "text/plain", Buffer.from("hello").toString("base64"), null);
-    const sendParams = new MessageSendParams(conversation.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, [notes]);
+    const sendParams = new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, [notes]);
     const sent = MessageSendResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSend, sendParams.toJson()));
     await host.engine.waitForIdle();
-    const draftParams = new DraftSaveParams(conversation.id, "Later", [new AttachmentInput("draft.png", "image/png", "AAEC", null)]);
+    const draftParams = new DraftSaveParams(chat.id, "Later", [new AttachmentInput("draft.png", "image/png", "AAEC", null)]);
     const draft = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftSave, draftParams.toJson()));
     const prepared = MessageAttachment.fromJson(await RequestDispatcherTests.succeed(host, MethodName.AttachmentPrepare,
       new AttachmentInput("prepared.txt", "text/plain", "YQ==", null).toJson()));
@@ -1344,13 +1365,13 @@ export class RequestDispatcherTests {
     Assert.isDefined(draftAttachment);
     const saved = sentAttachment.path;
 
-    const message = await RequestDispatcherTests.succeed(host, MethodName.AttachmentShare, new AttachmentReadParams(conversation.id, saved).toJson());
+    const message = await RequestDispatcherTests.succeed(host, MethodName.AttachmentShare, new AttachmentReadParams(chat.id, saved).toJson());
     const drafted = await RequestDispatcherTests.succeed(host, MethodName.AttachmentShare,
-      new AttachmentReadParams(conversation.id, draftAttachment.path).toJson());
+      new AttachmentReadParams(chat.id, draftAttachment.path).toJson());
 
     Assert.areEqual(JSON.stringify({ ...sentAttachment.toJson(), path: realpathSync(saved) }), JSON.stringify(message));
     Assert.areEqual(JSON.stringify({ ...draftAttachment.toJson(), path: realpathSync(draftAttachment.path) }), JSON.stringify(drafted));
-    for (const params of [new AttachmentReadParams(conversation.id, prepared.path), new AttachmentReadParams(other.id, saved),
+    for (const params of [new AttachmentReadParams(chat.id, prepared.path), new AttachmentReadParams(other.id, saved),
       new AttachmentReadParams("missing", saved)]) {
       const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.AttachmentShare, params.toJson()));
       Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
@@ -1358,15 +1379,15 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async saysWhetherAConversationsMessageAttachmentIsStillSavedAndRefusesAnyOtherFile(): Promise<void> {
+  public async saysWhetherAChatsMessageAttachmentIsStillSavedAndRefusesAnyOtherFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
-    const other = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     const inputs = ["notes.txt", "todo.txt", "plan.txt"].map(t => new AttachmentInput(t, "text/plain", Buffer.from("hello").toString("base64"), null));
-    const sendParams = new MessageSendParams(conversation.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, inputs);
+    const sendParams = new MessageSendParams(chat.id, "Hi", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id, inputs);
     const sent = MessageSendResult.fromJson(await RequestDispatcherTests.succeed(host, MethodName.MessageSend, sendParams.toJson()));
     await host.engine.waitForIdle();
-    const draftParams = new DraftSaveParams(conversation.id, "Later", [new AttachmentInput("draft.txt", "text/plain", "YQ==", null)]);
+    const draftParams = new DraftSaveParams(chat.id, "Later", [new AttachmentInput("draft.txt", "text/plain", "YQ==", null)]);
     const draft = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftSave, draftParams.toJson()));
     const [kept, moved, linked] = sent.sent.attachments.map(t => t.path);
     const drafted = draft.attachments.at(0)?.path;
@@ -1382,10 +1403,10 @@ export class RequestDispatcherTests {
 
     const answers: unknown[] = [];
     for (const path of [kept, moved, linked])
-      answers.push(await RequestDispatcherTests.succeed(host, MethodName.AttachmentExists, new AttachmentReadParams(conversation.id, path).toJson()));
+      answers.push(await RequestDispatcherTests.succeed(host, MethodName.AttachmentExists, new AttachmentReadParams(chat.id, path).toJson()));
 
     Assert.areEqual(JSON.stringify([true, false, false]), JSON.stringify(answers));
-    for (const params of [new AttachmentReadParams(conversation.id, outside), new AttachmentReadParams(conversation.id, drafted),
+    for (const params of [new AttachmentReadParams(chat.id, outside), new AttachmentReadParams(chat.id, drafted),
       new AttachmentReadParams(other.id, kept), new AttachmentReadParams("missing", kept)]) {
       const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.AttachmentExists, params.toJson()));
       Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
@@ -1469,7 +1490,7 @@ export class RequestDispatcherTests {
   public async looksOnlyInTheChatsFolderWithoutFollowingALinkWhenAReplyIsShownAndAnywhereWhenThePersonClicks(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const inside = join(project.rootPath, "inside");
     const outside = join(dirname(project.rootPath), "outside");
     const link = join(project.rootPath, "link");
@@ -1480,9 +1501,9 @@ export class RequestDispatcherTests {
     const paths = [inside, outside, link, behind];
     const before = host.folderStat.paths.length;
 
-    const shown = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams(conversation.id, paths, false).toJson());
+    const shown = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams(chat.id, paths, false).toJson());
     const read = host.folderStat.paths.slice(before);
-    const clicked = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams(conversation.id, paths, true).toJson());
+    const clicked = await RequestDispatcherTests.succeed(host, MethodName.LinkedFolderList, new LinkedFolderListParams(chat.id, paths, true).toJson());
     const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.LinkedFolderList, new LinkedFolderListParams("gone", paths, false).toJson()));
 
     Assert.areEqual(JSON.stringify([{ paths: [inside] }, [], { paths }]), JSON.stringify([shown, read, clicked]));
@@ -1510,8 +1531,8 @@ export class RequestDispatcherTests {
   public async readsAnImageAReplyWroteInItsProjectAndNoOtherFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
-    const other = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const chat = await host.createChatAsync(project);
+    const other = await host.createChatAsync(await host.openProjectAsync("beta"));
     mkdirSync(join(project.rootPath, "out"), { recursive: true });
     const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
     const chart = join(project.rootPath, "out", "chart.png");
@@ -1519,22 +1540,22 @@ export class RequestDispatcherTests {
     writeFileSync(chart, png);
     writeFileSync(unnamed, png);
     const detail = new MessageDetail(0, DetailKind.FileChange, "Wrote the chart", { changes: [{ path: chart, kind: "add" }] }, "t");
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [detail], null, "t", null, "t"));
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [detail], null, "t", null, "t"));
     await host.messages.insertAsync(new Message("elsewhere", other.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [detail], null, "t", null, "t"));
 
-    const read = await RequestDispatcherTests.succeed(host, MethodName.WrittenImageRead, new WrittenImageReadParams(conversation.id, "reply", chart).toJson());
+    const read = await RequestDispatcherTests.succeed(host, MethodName.WrittenImageRead, new WrittenImageReadParams(chat.id, "reply", chart).toJson());
 
     Assert.areEqual(JSON.stringify(new AttachmentContent("chart.png", "image/png", png.length, png.toString("base64")).toJson()),
       JSON.stringify(AttachmentContent.fromJson(read).toJson()));
-    for (const params of [new WrittenImageReadParams(conversation.id, "reply", unnamed), new WrittenImageReadParams(conversation.id, "elsewhere", chart),
-      new WrittenImageReadParams(conversation.id, "missing", chart), new WrittenImageReadParams("missing", "reply", chart)]) {
+    for (const params of [new WrittenImageReadParams(chat.id, "reply", unnamed), new WrittenImageReadParams(chat.id, "elsewhere", chart),
+      new WrittenImageReadParams(chat.id, "missing", chart), new WrittenImageReadParams("missing", "reply", chart)]) {
       const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.WrittenImageRead, params.toJson()));
       Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
     }
     await host.context.database.connection.executeAsync(new SqlQuery("PRAGMA foreign_keys = OFF"));
     await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM projects WHERE id = ?", [project.id]));
     const orphaned = await host.dispatcher.dispatch(new Request("r2", MethodName.WrittenImageRead,
-      new WrittenImageReadParams(conversation.id, "reply", chart).toJson()));
+      new WrittenImageReadParams(chat.id, "reply", chart).toJson()));
     Assert.areEqual(ErrorCode.NotFound, orphaned.info?.name);
   }
 
@@ -1542,25 +1563,25 @@ export class RequestDispatcherTests {
   public async readsAnImageAReplysMarkdownDrawsFromItsProjectAndNoOtherFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     mkdirSync(join(project.rootPath, "out"), { recursive: true });
     const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
     for (const name of ["drawn.png", "other.png"])
       writeFileSync(join(project.rootPath, "out", name), png);
     writeFileSync(join(project.rootPath, "out", "fake.png"), "not an image");
     const text = "Drew ![chart](./out/drawn.png), ![gone](out/missing.png) and ![fake](out/fake.png).";
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, null, "t")], null, "t", null, "t"));
     const reader = new WrittenImageReader();
 
     const read = await RequestDispatcherTests.succeed(host, MethodName.WrittenImageRead,
-      new WrittenImageReadParams(conversation.id, "reply", RequestDispatcherTests.found(reader.markdownImagePathOf("./out/drawn.png", project.rootPath))).toJson());
+      new WrittenImageReadParams(chat.id, "reply", RequestDispatcherTests.found(reader.markdownImagePathOf("./out/drawn.png", project.rootPath))).toJson());
 
     Assert.areEqual(JSON.stringify(new AttachmentContent("drawn.png", "image/png", png.length, png.toString("base64")).toJson()),
       JSON.stringify(AttachmentContent.fromJson(read).toJson()));
     for (const path of [join(project.rootPath, "out", "other.png"), RequestDispatcherTests.found(reader.markdownImagePathOf("out/missing.png", project.rootPath)),
       RequestDispatcherTests.found(reader.markdownImagePathOf("out/fake.png", project.rootPath))]) {
-      const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.WrittenImageRead, new WrittenImageReadParams(conversation.id, "reply", path).toJson()));
+      const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.WrittenImageRead, new WrittenImageReadParams(chat.id, "reply", path).toJson()));
       Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
     }
   }
@@ -1569,24 +1590,24 @@ export class RequestDispatcherTests {
   public async readsAnImageAReplysMarkdownLinksToInItsProjectAndNoOtherFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     mkdirSync(join(project.rootPath, "out"), { recursive: true });
     const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
     for (const name of ["linked.png", "other.png"])
       writeFileSync(join(project.rootPath, "out", name), png);
     writeFileSync(join(project.rootPath, "out", "notes.md"), "notes");
     const text = "See [the chart](out/linked.png), [notes](out/notes.md) and `[code](out/other.png)`.";
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, null, "t")], null, "t", null, "t"));
     const reader = new WrittenImageReader();
 
     const read = await RequestDispatcherTests.succeed(host, MethodName.WrittenImageRead,
-      new WrittenImageReadParams(conversation.id, "reply", RequestDispatcherTests.found(reader.linkedPathOf("out/linked.png", project.rootPath))).toJson());
+      new WrittenImageReadParams(chat.id, "reply", RequestDispatcherTests.found(reader.linkedPathOf("out/linked.png", project.rootPath))).toJson());
 
     Assert.areEqual(JSON.stringify(new AttachmentContent("linked.png", "image/png", png.length, png.toString("base64")).toJson()),
       JSON.stringify(AttachmentContent.fromJson(read).toJson()));
     for (const path of [RequestDispatcherTests.found(reader.linkedPathOf("out/other.png", project.rootPath)), RequestDispatcherTests.found(reader.linkedPathOf("out/notes.md", project.rootPath))]) {
-      const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.WrittenImageRead, new WrittenImageReadParams(conversation.id, "reply", path).toJson()));
+      const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.WrittenImageRead, new WrittenImageReadParams(chat.id, "reply", path).toJson()));
       Assert.areEqual(ErrorCode.NotFound, refused.info?.name);
     }
   }
@@ -1595,7 +1616,7 @@ export class RequestDispatcherTests {
   public async readsTheCopyOfAGeneratedImageTeamRunStoredOrTheFileItSavedInItsProjectAndNoOther(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const elsewhere = await host.openProjectAsync("beta");
     const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
     const images = join(host.directory.path, "images");
@@ -1608,13 +1629,13 @@ export class RequestDispatcherTests {
       writeFileSync(file, png);
     const generated = (sequence: number, savedPath: string, storedPath: string | null): MessageDetail => new MessageDetail(sequence, DetailKind.Note,
       `Generated image (completed): ${savedPath}`, { itemType: "imageGeneration", status: "completed", savedPath, storedPath, imageData: null, mediaType: "image/png" }, "t");
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
       [generated(0, "C:\\Users\\me\\.codex\\generated_images\\sun.png", stored), generated(1, saved, null), generated(2, outside, outside)], null, "t", null, "t"));
 
     const reads = await Promise.all([stored, saved].map(t => RequestDispatcherTests.succeed(host, MethodName.WrittenImageRead,
-      new WrittenImageReadParams(conversation.id, "reply", t).toJson())));
+      new WrittenImageReadParams(chat.id, "reply", t).toJson())));
     const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.WrittenImageRead,
-      new WrittenImageReadParams(conversation.id, "reply", outside).toJson()));
+      new WrittenImageReadParams(chat.id, "reply", outside).toJson()));
 
     Assert.areEqual(JSON.stringify(["reply-0.png", "gen.png"].map(t => new AttachmentContent(t, "image/png", png.length, png.toString("base64")).toJson())),
       JSON.stringify(reads.map(t => AttachmentContent.fromJson(t).toJson())));
@@ -1625,7 +1646,7 @@ export class RequestDispatcherTests {
   public async sharesAWrittenImageAsACheckedCopyOrTheStoredCopyOfAGeneratedOneAndRefusesAnSvgOrAnotherFile(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const png = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000300", "hex"), Buffer.alloc(4)]);
     const images = join(host.directory.path, "images");
     for (const folder of [project.rootPath, images])
@@ -1639,12 +1660,12 @@ export class RequestDispatcherTests {
     const changes = new MessageDetail(0, DetailKind.FileChange, "Wrote", { changes: [{ path: chart, kind: "add" }, { path: drawing, kind: "add" }] }, "t");
     const generated = new MessageDetail(1, DetailKind.Note, `Generated image (completed): ${stored}`, { itemType: "imageGeneration", status: "completed",
       savedPath: join(project.rootPath, "gone.png"), storedPath: stored, imageData: null, mediaType: "image/png" }, "t");
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [changes, generated], null, "t", null, "t"));
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [changes, generated], null, "t", null, "t"));
 
     const [copied, kept] = await Promise.all([chart, stored].map(async t => MessageAttachment.fromJson(await RequestDispatcherTests.succeed(host,
-      MethodName.WrittenImageShare, new WrittenImageReadParams(conversation.id, "reply", t).toJson()))));
+      MethodName.WrittenImageShare, new WrittenImageReadParams(chat.id, "reply", t).toJson()))));
     const refused = await Promise.all([drawing, join(project.rootPath, "other.png")].map(t => host.dispatcher.dispatch(new Request("r1",
-      MethodName.WrittenImageShare, new WrittenImageReadParams(conversation.id, "reply", t).toJson()))));
+      MethodName.WrittenImageShare, new WrittenImageReadParams(chat.id, "reply", t).toJson()))));
 
     Assert.isDefined(copied);
     Assert.isDefined(kept);
@@ -1658,17 +1679,17 @@ export class RequestDispatcherTests {
   @TestMethod
   public async savesReadsAndDiscardsDraftsAndKnowsNoneWithoutTheService(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const file = new AttachmentInput("notes.txt", "text/plain", "YQ==", null);
 
-    const saved = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftSave, new DraftSaveParams(conversation.id, "Hi", [file]).toJson()));
-    const read = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new ConversationIdParams(conversation.id).toJson()));
-    const discarded = await RequestDispatcherTests.succeed(host, MethodName.DraftDiscard, new DraftDiscardParams(conversation.id, saved.revision).toJson());
-    const empty = await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new ConversationIdParams(conversation.id).toJson());
-    const unknown = await host.dispatcher.dispatch(new Request("r1", MethodName.DraftRead, new ConversationIdParams("missing").toJson()));
-    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const saved = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftSave, new DraftSaveParams(chat.id, "Hi", [file]).toJson()));
+    const read = Draft.fromJson(await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new ChatIdParams(chat.id).toJson()));
+    const discarded = await RequestDispatcherTests.succeed(host, MethodName.DraftDiscard, new DraftDiscardParams(chat.id, saved.revision).toJson());
+    const empty = await RequestDispatcherTests.succeed(host, MethodName.DraftRead, new ChatIdParams(chat.id).toJson());
+    const unknown = await host.dispatcher.dispatch(new Request("r1", MethodName.DraftRead, new ChatIdParams("missing").toJson()));
+    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
-    const unsupported = await without.dispatch(new Request("r2", MethodName.DraftSave, new DraftSaveParams(conversation.id, "Hi").toJson()));
+    const unsupported = await without.dispatch(new Request("r2", MethodName.DraftSave, new DraftSaveParams(chat.id, "Hi").toJson()));
 
     Assert.areEqual(JSON.stringify(saved.toJson()), JSON.stringify(read.toJson()));
     Assert.areEqual(1, saved.attachments.length);
@@ -1682,17 +1703,17 @@ export class RequestDispatcherTests {
   @TestMethod
   public async savesAndListsAChatsRunOutputsOutsideTheChangeFeedAndRefusesAMessageOfAnotherChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const [conversation, other] = [await host.createConversationAsync(), await host.createConversationAsync()];
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const [chat, other] = [await host.createChatAsync(), await host.createChatAsync()];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
-    const replyMessage = (await host.messages.listAsync(new MessageListParams(conversation.id, null)))[1];
+    const replyMessage = (await host.messages.listAsync(new MessageListParams(chat.id, null)))[1];
     Assert.isDefined(replyMessage);
     const reply = replyMessage.id;
-    const output = new RunOutput(conversation.id, reply, "body", 0, { lines: [], cutLines: 3 });
+    const output = new RunOutput(chat.id, reply, "body", 0, { lines: [], cutLines: 3 });
     const changes = (await host.context.database.changeFeed.readAfterAsync(0)).length;
 
     const saved = await RequestDispatcherTests.succeed(host, MethodName.RunOutputSave, output.toJson());
-    const listed = await RequestDispatcherTests.succeed(host, MethodName.RunOutputList, new ConversationIdParams(conversation.id).toJson());
+    const listed = await RequestDispatcherTests.succeed(host, MethodName.RunOutputList, new ChatIdParams(chat.id).toJson());
     const elsewhere = await host.dispatcher.dispatch(new Request("r", MethodName.RunOutputSave,
       new RunOutput(other.id, reply, "body", 0, {}).toJson()));
 
@@ -1705,19 +1726,19 @@ export class RequestDispatcherTests {
   @TestMethod
   public async savesAndListsReadingPositionsOutsideTheChangeFeedAndKnowsNoneWithoutTheService(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const [first, second] = [await host.createConversationAsync(), await host.createConversationAsync()];
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
     const changes = (await host.context.database.changeFeed.readAfterAsync(0)).length;
     const save = (params: ReadingPositionSaveParams): Promise<unknown> => RequestDispatcherTests.succeed(host, MethodName.ReadingPositionSave, params.toJson());
     const list = async (): Promise<string> => JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.ReadingPositionList, null));
 
-    Assert.isNull(await save(new ReadingPositionSaveParams([new ConversationPosition(first.id, "m1", 0, 12), new ConversationPosition(second.id, "m4", 3, -8)])));
-    Assert.areEqual(JSON.stringify([new ConversationPosition(first.id, "m1", 0, 12), new ConversationPosition(second.id, "m4", 3, -8)]
-      .sort((a, b) => a.conversationId < b.conversationId ? -1 : 1).map(t => t.toJson())), await list());
-    await save(new ReadingPositionSaveParams([new ConversationPosition(first.id, "m2", 1, 0), new ConversationPosition("missing", "m1", 0, 0)], [second.id]));
-    Assert.areEqual(JSON.stringify([new ConversationPosition(first.id, "m2", 1, 0).toJson()]), await list());
+    Assert.isNull(await save(new ReadingPositionSaveParams([new ChatPosition(first.id, "m1", 0, 12), new ChatPosition(second.id, "m4", 3, -8)])));
+    Assert.areEqual(JSON.stringify([new ChatPosition(first.id, "m1", 0, 12), new ChatPosition(second.id, "m4", 3, -8)]
+      .sort((a, b) => a.chatId < b.chatId ? -1 : 1).map(t => t.toJson())), await list());
+    await save(new ReadingPositionSaveParams([new ChatPosition(first.id, "m2", 1, 0), new ChatPosition("missing", "m1", 0, 0)], [second.id]));
+    Assert.areEqual(JSON.stringify([new ChatPosition(first.id, "m2", 1, 0).toJson()]), await list());
     Assert.areEqual(changes, (await host.context.database.changeFeed.readAfterAsync(0)).length);
 
-    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unsupported = await without.dispatch(new Request("r1", MethodName.ReadingPositionList, null));
     Assert.areEqual(ErrorCode.UnknownMethod, unsupported.info?.name);
@@ -1728,14 +1749,14 @@ export class RequestDispatcherTests {
   public async publishesTheDeletionOfAChatAndOfEachChatItsProjectTakesWithIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const [first, second, third] = [await host.createConversationAsync(project), await host.createConversationAsync(project), await host.createConversationAsync(project)];
-    await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const [first, second, third] = [await host.createChatAsync(project), await host.createChatAsync(project), await host.createChatAsync(project)];
+    await host.createChatAsync(await host.openProjectAsync("beta"));
 
-    await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ConversationIdParams(first.id).toJson());
-    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ConversationIdParams(first.id).toJson()));
+    await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ChatIdParams(first.id).toJson());
+    const refused = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(first.id).toJson()));
     await RequestDispatcherTests.succeed(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
 
-    const deleted = host.listener.events.filter(t => t.name === EventName.ChatDeleted).map(t => ConversationIdParams.fromJson(t.payload).conversationId);
+    const deleted = host.listener.events.filter(t => t.name === EventName.ChatDeleted).map(t => ChatIdParams.fromJson(t.payload).chatId);
     Assert.isTrue(refused.hasErrors);
     Assert.areEqual(first.id, deleted[0]);
     Assert.areEqual([second.id, third.id].sort().join(","), deleted.slice(1).sort().join(","));
@@ -1747,13 +1768,13 @@ export class RequestDispatcherTests {
   public async hasTheEngineForgetADeletedChatAndEachChatOfAForgottenProject(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const engine = RecordingEngine.of(host);
-    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, engine, host.teammates, host.events);
     const project = await host.openProjectAsync();
-    const deleted = await host.createConversationAsync(project);
-    const kept = [await host.createConversationAsync(project), await host.createConversationAsync(project)];
+    const deleted = await host.createChatAsync(project);
+    const kept = [await host.createChatAsync(project), await host.createChatAsync(project)];
 
-    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ConversationIdParams(deleted.id).toJson()));
+    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(deleted.id).toJson()));
     const forgetting = await dispatcher.dispatch(new Request("r2", MethodName.ProjectForget, new ProjectIdParams(project.id).toJson()));
 
     Assert.isFalse(deletion.hasErrors);
@@ -1767,17 +1788,17 @@ export class RequestDispatcherTests {
     const engine = RecordingEngine.of(host);
     const log = new RecordingLog();
     const dispatcher = RequestDispatcherTests.cleaningDispatcher(host, engine, log);
-    const conversation = await host.createConversationAsync();
-    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(conversation.id, null),
+    const chat = await host.createChatAsync();
+    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(chat.id, null),
       new Date("2026-10-29T10:00:00.000Z"))];
     engine.forgetFailure = new Error("forget failed");
 
-    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ConversationIdParams(conversation.id).toJson()));
+    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(chat.id).toJson()));
 
     Assert.isFalse(deletion.hasErrors);
-    Assert.isNull(await host.conversations.findAsync(conversation.id));
+    Assert.isNull(await host.chats.findAsync(chat.id));
     Assert.areEqual(0, host.rememberedGrants.grants.length);
-    Assert.areEqual(conversation.id, engine.released.join(","));
+    Assert.areEqual(chat.id, engine.released.join(","));
     Assert.areEqual(1, host.listener.count(EventName.ChatDeleted));
     Assert.areEqual(Resources.formatDeleteCleanupFailed("Error"), log.lines.join(" | "));
   }
@@ -1788,19 +1809,19 @@ export class RequestDispatcherTests {
     const engine = RecordingEngine.of(host);
     const log = new RecordingLog();
     const dispatcher = RequestDispatcherTests.cleaningDispatcher(host, engine, log);
-    const conversation = await host.createConversationAsync();
-    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(conversation.id, null),
+    const chat = await host.createChatAsync();
+    host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(chat.id, null),
       new Date("2026-10-29T10:00:00.000Z"))];
     host.tasks.forget = (): void => {
       throw new RangeError("tasks failed");
     };
 
-    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ConversationIdParams(conversation.id).toJson()));
+    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(chat.id).toJson()));
 
     Assert.isFalse(deletion.hasErrors);
-    Assert.areEqual(conversation.id, engine.forgotten.join(","));
+    Assert.areEqual(chat.id, engine.forgotten.join(","));
     Assert.areEqual(0, host.rememberedGrants.grants.length);
-    Assert.areEqual(conversation.id, engine.released.join(","));
+    Assert.areEqual(chat.id, engine.released.join(","));
     Assert.areEqual(1, host.listener.count(EventName.ChatDeleted));
     Assert.areEqual(Resources.formatDeleteCleanupFailed("RangeError"), log.lines.join(" | "));
   }
@@ -1809,15 +1830,15 @@ export class RequestDispatcherTests {
   public async answersADeletedChatAsDoneWhenItsFolderIsNotReleasedAndNoLogIsGiven(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const engine = RecordingEngine.of(host);
-    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, engine, host.teammates, host.events);
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     engine.releaseFailure = new Error("release failed");
 
-    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ConversationIdParams(conversation.id).toJson()));
+    const deletion = await dispatcher.dispatch(new Request("r1", MethodName.ChatDelete, new ChatIdParams(chat.id).toJson()));
 
     Assert.isFalse(deletion.hasErrors);
-    Assert.areEqual(conversation.id, engine.released.join(","));
+    Assert.areEqual(chat.id, engine.released.join(","));
     Assert.areEqual(1, host.listener.count(EventName.ChatDeleted));
   }
 
@@ -1825,16 +1846,16 @@ export class RequestDispatcherTests {
   public async hasTheEngineTellTheProvidersOnlyWhenAChatsPlanFirstTurnsOn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const engine = RecordingEngine.of(host);
-    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, engine, host.teammates, host.events);
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
 
-    const on = await dispatcher.dispatch(new Request("r1", MethodName.ChatSetPlanFirst, new ChatPlanFirstParams(conversation.id, true).toJson()));
-    const off = await dispatcher.dispatch(new Request("r2", MethodName.ChatSetPlanFirst, new ChatPlanFirstParams(conversation.id, false).toJson()));
+    const on = await dispatcher.dispatch(new Request("r1", MethodName.ChatSetPlanFirst, new ChatPlanFirstParams(chat.id, true).toJson()));
+    const off = await dispatcher.dispatch(new Request("r2", MethodName.ChatSetPlanFirst, new ChatPlanFirstParams(chat.id, false).toJson()));
 
     Assert.isFalse(on.hasErrors || off.hasErrors);
-    Assert.areEqual(JSON.stringify([conversation.id]), JSON.stringify(engine.planning));
-    const stored = await host.conversations.findAsync(conversation.id);
+    Assert.areEqual(JSON.stringify([chat.id]), JSON.stringify(engine.planning));
+    const stored = await host.chats.findAsync(chat.id);
     Assert.isNotNull(stored);
     Assert.isFalse(stored.planFirst);
   }
@@ -1843,7 +1864,7 @@ export class RequestDispatcherTests {
   public async readsTheDataFolderItWasGivenAndKnowsNoneWithoutIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const folder = new DataFolder("/data/modules/teamrun", "/data/modules/teamrun/teamrun.sqlite");
-    const given = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const given = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events, null, folder);
 
     const read = await given.dispatch(new Request("r1", MethodName.DataFolderRead, null));
@@ -1865,7 +1886,7 @@ export class RequestDispatcherTests {
     const listed = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.PlanUsageList, null)).map(t => PlanUsage.fromJson(t.toJson()));
     host.adapter.readPlanUsage = () => Promise.resolve(null);
     const none = await RequestDispatcherTests.succeed(host, MethodName.PlanUsageRead, params);
-    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unsupported = await without.dispatch(new Request("r2", MethodName.PlanUsageList, null));
 
@@ -1879,18 +1900,18 @@ export class RequestDispatcherTests {
   @TestMethod
   public async keepsTheWindowsAndTheirAnswersAndKnowsNoneWithoutTheService(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const invalidated = host.listener.count(EventName.StateInvalidated);
     const ask = async (): Promise<PanelRequestedPayload> => {
       const requested = host.listener.next(EventName.PanelRequested);
-      const opened = host.windows.requestAsync(PanelName.Providers, null, true, conversation.id);
+      const opened = host.windows.requestAsync(PanelName.Providers, null, true, chat.id);
       const payload = PanelRequestedPayload.fromJson((await requested).payload);
       Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.PanelAnswered, new PanelAnsweredParams(payload.requestId, payload.windowId, PanelOutcome.Done).toJson()));
       Assert.areEqual(payload.windowId, await opened);
       return payload;
     };
 
-    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.WindowFocused, new WindowFocusedParams("w1", conversation.id, true).toJson()));
+    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.WindowFocused, new WindowFocusedParams("w1", chat.id, true).toJson()));
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.WindowFocused, new WindowFocusedParams("w2", null, true).toJson()));
     const showing = await ask();
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.WindowClosed, new WindowIdParams("w1").toJson()));
@@ -1900,7 +1921,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(JSON.stringify({ windowId: "w2" }), JSON.stringify((await reload).payload));
     const closed = await host.dispatcher.dispatch(new Request("r1", MethodName.WindowReload, new WindowIdParams("w1").toJson()));
     Assert.areEqual(JSON.stringify([ErrorCode.NotFound, ["w1"]]), JSON.stringify([closed.info?.name, closed.info?.arguments]));
-    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unsupported = await without.dispatch(new Request("r1", MethodName.WindowFocused, new WindowFocusedParams("w1", null, true).toJson()));
 
@@ -1913,37 +1934,37 @@ export class RequestDispatcherTests {
   @TestMethod
   public async listsEachTeammatesLastReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.createProviderAsync()).id, Harness.Provider, null, null));
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
 
     const empty = await RequestDispatcherTests.succeed(host, MethodName.TeammateLastReplyList, null);
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed,
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "Done.", null, "t")], provenance, "t", "t", "t2", [], ada.id, "Ada"));
     const listed = await RequestDispatcherTests.succeed(host, MethodName.TeammateLastReplyList, null);
 
     Assert.areEqual("[]", JSON.stringify(empty));
-    Assert.areEqual(JSON.stringify([new TeammateLastReply(ada.id, conversation.id, "reply", "Done.", "t2").toJson()]), JSON.stringify(listed));
+    Assert.areEqual(JSON.stringify([new TeammateLastReply(ada.id, chat.id, "reply", "Done.", "t2").toJson()]), JSON.stringify(listed));
   }
 
   @TestMethod
   public async listsTeammateUsage(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.createProviderAsync()).id, Harness.Provider, null, null));
-    await host.conversations.addMemberAsync(new ConversationMemberParams(conversation.id, ada.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
     const usage = new ReplyUsage(12, 3, null, null);
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false,
       null, null, usage);
 
     const empty = await RequestDispatcherTests.succeed(host, MethodName.TeammateUsageList, null);
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, "t", "t", "t2",
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, "t", "t", "t2",
       [], ada.id, "Ada"));
     const listed = RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.TeammateUsageList, null))
       .map(t => TeammateUsage.fromJson(t.toJson()));
 
     Assert.areEqual("[]", JSON.stringify(empty));
-    Assert.areEqual(JSON.stringify([new TeammateUsage(ada.id, conversation.id, "reply", "t", "t2", usage).toJson()]),
+    Assert.areEqual(JSON.stringify([new TeammateUsage(ada.id, chat.id, "reply", "t", "t2", usage).toJson()]),
       JSON.stringify(listed.map(t => t.toJson())));
   }
 
@@ -1951,9 +1972,9 @@ export class RequestDispatcherTests {
   public async readsATeammatesWorkAndRefusesParamsWithoutATeammate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, "t", "t",
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, "t", "t",
       "2026-11-20T09:00:00.000Z", [], "tm-ada", "Ada"));
 
     const work = TeammateWork.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateWorkRead, new TeammateIdParams("tm-ada").toJson()));
@@ -1967,15 +1988,15 @@ export class RequestDispatcherTests {
   public async listsTheFoldersAChatOrOneOfItsRepliesWroteInAndRefusesParamsWithoutAChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const conversation = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    await host.messages.insertAsync(new Message("reply", conversation.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed,
+    await host.messages.insertAsync(new Message("reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.FileChange, "Changed files", { changes: [{ path: "src/app.ts", kind: "update", diff: null }] }, "t")], provenance, "t", "t",
       "2026-11-20T09:00:00.000Z", [], "tm-ada", "Ada"));
 
-    const folders = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(conversation.id, null).toJson()));
-    const reply = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(conversation.id, "reply").toJson()));
-    const other = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(conversation.id, "other").toJson()));
+    const folders = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(chat.id, null).toJson()));
+    const reply = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(chat.id, "reply").toJson()));
+    const other = ChatWrittenFolders.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatWrittenFolders, new ChatWrittenFoldersParams(chat.id, "other").toJson()));
     const refused = await host.dispatcher.dispatch(new Request("r", MethodName.ChatWrittenFolders, {}));
 
     Assert.areEqual([join(project.rootPath, "src"), join(project.rootPath, "src"), String.empty].join(":"),
@@ -2004,7 +2025,7 @@ export class RequestDispatcherTests {
         return Promise.resolve();
       }
     };
-    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages, host.approvals, host.engine, host.teammates, host.events, host.drafts,
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages, host.approvals, host.engine, host.teammates, host.events, host.drafts,
       null, host.tasks, host.planUsage, host.readingPositions, host.windows, host.sharedServers, host.computerUseGrants, service);
     const answer = async (method: MethodName, payload: unknown): Promise<unknown> => (await dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)))).payload;
     const id = new AcpAgentIdParams("droid").toJson();
@@ -2030,7 +2051,7 @@ export class RequestDispatcherTests {
     const provider = await host.createProviderAsync("fake", "Work");
     const key = new ApiKey("k1", ApiKeyVendor.Anthropic, "Work", "t", "t");
     const service = new RecordingApiKeysService(key, provider);
-    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages, host.approvals, host.engine,
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages, host.approvals, host.engine,
       host.teammates, host.events, host.drafts, null, null, null, null, null, null, null, null, null, null, service);
     const payloads = new Map<MethodName, unknown>([[MethodName.ApiKeyList, null],
       [MethodName.ApiKeyCreate, new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", `teamrun.apiKey${"0".repeat(32)}`).toJson()],
@@ -2096,7 +2117,7 @@ export class RequestDispatcherTests {
     Assert.isNull(deleted);
     Assert.areEqual(invalidations + 1, host.listener.count(EventName.StateInvalidated));
     Assert.areEqual(0, RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.SharedMcpServerList, null)).length);
-    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unsupported = await without.dispatch(new Request("r1", MethodName.SharedMcpServerList, null));
     Assert.areEqual(ErrorCode.UnknownMethod, unsupported.info?.name);
@@ -2143,7 +2164,7 @@ export class RequestDispatcherTests {
   @TestMethod
   public async listsAndRevokesComputerUseGrantsOnlyWhereTheAppGivesTheService(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync(await host.openProjectAsync(), "Release notes");
+    const chat = await host.createChatAsync(await host.openProjectAsync(), "Release notes");
     host.rememberedGrants.grants = [new RememberedAppGrant("g1", "com.example.notes", Resources.formatToolScope(chat.id, null), new Date("2026-10-29T10:00:00.000Z"))];
     host.appDescriptions.looks = new Map([["com.example.notes", new AppLook("Notes", "iVBORw0KGgo=")]]);
     const controller = new AbortController();
@@ -2152,7 +2173,7 @@ export class RequestDispatcherTests {
     const listed = RequestDispatcherTests.objects(answer.payload).map(t => ComputerUseGrant.fromJson(t.toJson()));
     const revoked = await RequestDispatcherTests.succeed(host, MethodName.ComputerUseGrantRevoke, new ComputerUseGrantIdParams("g1").toJson());
     const again = await host.dispatcher.dispatch(new Request("r1", MethodName.ComputerUseGrantRevoke, new ComputerUseGrantIdParams("g1").toJson()));
-    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages,
+    const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
     const unsupported = await without.dispatch(new Request("r2", MethodName.ComputerUseGrantList, null));
 
@@ -2173,13 +2194,13 @@ export class RequestDispatcherTests {
   public async revokesTheComputerUseGrantsOfADeletedChatAndOfEachChatItsProjectTakesWithIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const [first, second] = [await host.createConversationAsync(project), await host.createConversationAsync(project)];
-    const kept = await host.createConversationAsync(await host.openProjectAsync("beta"));
+    const [first, second] = [await host.createChatAsync(project), await host.createChatAsync(project)];
+    const kept = await host.createChatAsync(await host.openProjectAsync("beta"));
     const date = new Date("2026-10-29T10:00:00.000Z");
     host.rememberedGrants.grants = [first, second, kept].map((t, i) =>
       new RememberedAppGrant(`g${i + 1}`, "com.example.notes", Resources.formatToolScope(t.id, null), date));
 
-    await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ConversationIdParams(first.id).toJson());
+    await RequestDispatcherTests.succeed(host, MethodName.ChatDelete, new ChatIdParams(first.id).toJson());
     const afterDelete = host.rememberedGrants.grants.map(t => t.id).join(",");
     await RequestDispatcherTests.succeed(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
 
@@ -2192,7 +2213,7 @@ export class RequestDispatcherTests {
     await using host = await CoreHost.createAsync();
     const { chat, other, ada, stopped } = await RequestDispatcherTests.teamWithTasks(host);
 
-    await RequestDispatcherTests.succeed(host, MethodName.ChatRemoveMember, new ConversationMemberParams(chat.id, ada.id).toJson());
+    await RequestDispatcherTests.succeed(host, MethodName.ChatRemoveMember, new ChatMemberParams(chat.id, ada.id).toJson());
 
     Assert.areEqual(JSON.stringify(["task-1"]), JSON.stringify(stopped));
     Assert.areEqual(JSON.stringify([["run task-2", "Running"], ["run task-1", "Stopped"]]), JSON.stringify(await RequestDispatcherTests.tasksOfAsync(host, chat.id)));
@@ -2220,7 +2241,7 @@ export class RequestDispatcherTests {
       return refused ? Promise.reject(new Error("No such task.")) : Promise.resolve();
     }));
 
-    await RequestDispatcherTests.succeed(host, MethodName.ChatRemoveMember, new ConversationMemberParams(chat.id, ada.id).toJson());
+    await RequestDispatcherTests.succeed(host, MethodName.ChatRemoveMember, new ChatMemberParams(chat.id, ada.id).toJson());
     const adaInChat = listeners[0];
     const bobInChat = listeners[1];
     const adaInOther = listeners[2];
@@ -2252,7 +2273,7 @@ export class RequestDispatcherTests {
   @TestMethod
   public async startsWaitsForAndStopsAHelperOfARunningTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const conversation = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const rows: SubAgent[] = [];
     const waits: SubAgentWaitResult[] = [];
     host.adapter.holdTurn = async (request, signal) => {
@@ -2268,7 +2289,7 @@ export class RequestDispatcherTests {
       return undefined;
     };
 
-    await host.engine.sendAsync(new MessageSendParams(conversation.id, "Check", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Check", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Running, SubAgentStatus.Stopped]), JSON.stringify(rows.map(t => t.status)));
@@ -2277,14 +2298,14 @@ export class RequestDispatcherTests {
 
   private static async teamWithTasks(host: CoreHost): Promise<TaskTeam> {
     const project = await host.openProjectAsync();
-    const chat = await host.createConversationAsync(project);
-    const other = await host.createConversationAsync(project);
+    const chat = await host.createChatAsync(project);
+    const other = await host.createChatAsync(project);
     const provider = await host.createProviderAsync();
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
     const seats = [new ChatSeat(chat, ada), new ChatSeat(chat, bob), new ChatSeat(other, ada)];
     for (const seat of seats)
-      await host.conversations.addMemberAsync(new ConversationMemberParams(seat.conversation.id, seat.teammate.id));
+      await host.chats.addMemberAsync(new ChatMemberParams(seat.chat.id, seat.teammate.id));
     const stopped: string[] = [];
     const listeners: ITurnListener[] = [];
     let count = 0;
@@ -2298,7 +2319,7 @@ export class RequestDispatcherTests {
       }));
     };
     for (const seat of seats) {
-      await host.engine.sendAsync(new MessageSendParams(seat.conversation.id, "Start the server", null, null, [], [], seat.teammate.id));
+      await host.engine.sendAsync(new MessageSendParams(seat.chat.id, "Start the server", null, null, [], [], seat.teammate.id));
       await host.engine.waitForIdle();
     }
     return new TaskTeam(chat, other, ada, stopped, listeners);
@@ -2315,8 +2336,8 @@ export class RequestDispatcherTests {
     return listener;
   }
 
-  private static async tasksOfAsync(host: CoreHost, conversationId: string): Promise<string[][]> {
-    return (await host.tasks.listAsync(new ConversationIdParams(conversationId))).map(t => [t.command, t.status]);
+  private static async tasksOfAsync(host: CoreHost, chatId: string): Promise<string[][]> {
+    return (await host.tasks.listAsync(new ChatIdParams(chatId))).map(t => [t.command, t.status]);
   }
 
   private static organizations(value: unknown): readonly Organization[] {
@@ -2324,7 +2345,7 @@ export class RequestDispatcherTests {
   }
 
   private static cleaningDispatcher(host: CoreHost, engine: RecordingEngine, log: RecordingLog): RequestDispatcher {
-    return new RequestDispatcher(host.kinds, host.providers, host.projects, host.conversations, host.messages, host.approvals, engine, host.teammates,
+    return new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages, host.approvals, engine, host.teammates,
       host.events, null, null, host.tasks, null, null, null, null, host.computerUseGrants, null, null, log);
   }
 

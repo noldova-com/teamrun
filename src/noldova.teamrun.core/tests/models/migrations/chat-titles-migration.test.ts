@@ -10,13 +10,13 @@ import { ChangeOperation } from "@noldova/context.data";
 import { MigrationBuilder, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatTitlesMigration, ConversationsService, MigrationCatalog, Resources } from "@noldova/teamrun.core";
+import { ChatTitlesMigration, ChatsService, MigrationCatalog, Resources } from "@noldova/teamrun.core";
 import {
-  Conversation,
-  ConversationMemberParams,
-  ConversationMoveParams,
-  ConversationResponder,
-  ConversationResponderParams,
+  Chat,
+  ChatMemberParams,
+  ChatMoveParams,
+  ChatResponder,
+  ChatResponderParams,
   Harness,
   Project,
   Teammate
@@ -68,7 +68,7 @@ export class ChatTitlesMigrationTests {
     }
     await using current = await TestDatabase.openAsync(directory.path);
     const rows = await current.database.connection.queryAsync(new SqlQuery("SELECT id, json, updatedAt FROM chats ORDER BY id"));
-    const chats = rows.map(t => Conversation.fromJson(JSON.parse(t.readString("json"))));
+    const chats = rows.map(t => Chat.fromJson(JSON.parse(t.readString("json"))));
     const changes = await current.database.changeFeed.readAfterAsync(0);
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
@@ -96,10 +96,10 @@ export class ChatTitlesMigrationTests {
       for (const id of ids)
         await execute("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES (?, 'pr1', ?, ?, ?)",
           [id, JSON.stringify(ChatTitlesMigrationTests.chat(id, "New conversation", false)), ChatTitlesMigrationTests.created, ChatTitlesMigrationTests.updated]);
-      const service = new ConversationsService(earlier);
-      await service.setResponderAsync(new ConversationResponderParams("c1", new ConversationResponder("t1"), true));
-      await service.addMemberAsync(new ConversationMemberParams("c2", "t1"));
-      await service.moveAsync(new ConversationMoveParams("c3", "pr2"));
+      const service = new ChatsService(earlier);
+      await service.setResponderAsync(new ChatResponderParams("c1", new ChatResponder("t1"), true));
+      await service.addMemberAsync(new ChatMemberParams("c2", "t1"));
+      await service.moveAsync(new ChatMoveParams("c3", "pr2"));
       Assert.areEqual("true,true,true", (await Promise.all(ids.map(async t => String((await service.findAsync(t))?.edited)))).join(","));
       const rows = await earlier.database.connection.queryAsync(new SqlQuery("SELECT id, projectId, json FROM chats ORDER BY id"));
       const edited = (await earlier.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === "Chat");
@@ -116,7 +116,7 @@ export class ChatTitlesMigrationTests {
     }
     await using current = await TestDatabase.openAsync(directory.path);
     const titles = (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM chats ORDER BY id")))
-      .map(t => Conversation.fromJson(JSON.parse(t.readString("json"))).title);
+      .map(t => Chat.fromJson(JSON.parse(t.readString("json"))).title);
     const changes = (await current.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === "Chat");
 
     Assert.areEqual("New chat,New chat,New chat", titles.join(","));
@@ -125,6 +125,6 @@ export class ChatTitlesMigrationTests {
   }
 
   private static chat(id: string, title: string, edited: boolean): JsonRecord {
-    return new Conversation(id, "pr1", title, ChatTitlesMigrationTests.created, ChatTitlesMigrationTests.updated, false, null, null, edited).toJson() as JsonRecord;
+    return new Chat(id, "pr1", title, ChatTitlesMigrationTests.created, ChatTitlesMigrationTests.updated, false, null, null, edited).toJson() as JsonRecord;
   }
 }

@@ -8,14 +8,11 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export class FakeLlamaServer {
-  public static readonly TARGET_VARIABLE: string = "TEAMRUN_FAKE_LLAMA_TARGET";
-  public static readonly RECORD_VARIABLE: string = "TEAMRUN_FAKE_LLAMA_RECORD";
-  public static readonly EXIT_VARIABLE: string = "TEAMRUN_FAKE_LLAMA_EXIT";
-
   private readonly args: readonly string[] = process.argv.slice(2);
   private readonly key: string;
   private checks: number = 0;
@@ -28,24 +25,28 @@ export class FakeLlamaServer {
     return fileURLToPath(new URL("./fake-llama-server.fixture.js", import.meta.url));
   }
 
+  public static argumentsOf(target: string, record: string, exit: number | null, sick: boolean): readonly string[] {
+    return [FakeLlamaServer.file, "--target", target, "--record", record, ...exit === null ? [] : ["--exit", String(exit)], ...sick ? ["--sick"] : []];
+  }
+
   public run(): void {
-    const exit = process.env[FakeLlamaServer.EXIT_VARIABLE];
-    const record = process.env[FakeLlamaServer.RECORD_VARIABLE];
-    if (record !== undefined)
-      writeFileSync(record, JSON.stringify({ args: this.args, keyLength: this.key.length }));
-    if (exit !== undefined) {
+    writeFileSync(this.valueOf("--record"), JSON.stringify({ args: this.args, keyLength: this.key.length, variables: Object.keys(process.env).sort() }));
+    if (this.args.includes("--exit")) {
       process.stderr.write("first line\nlast words\n");
-      process.exit(Number(exit));
+      process.exit(Number(this.valueOf("--exit")));
     }
-    createServer((request, response) => {
+    const server = createServer((request, response) => {
       void this.answerAsync(request, response);
-    }).listen(Number(this.valueOf("--port")), this.valueOf("--host"));
+    });
+    server.listen(Number(this.valueOf("--port")), this.valueOf("--host"), () => {
+      process.stderr.write(`srv  server_on_listening: listening on http://127.0.0.1:${String((server.address() as AddressInfo).port)}\n`);
+    });
   }
 
   private async answerAsync(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.url === "/health") {
       this.checks += 1;
-      response.statusCode = this.checks === 1 ? 503 : 200;
+      response.statusCode = this.checks === 1 || this.args.includes("--sick") ? 503 : 200;
       response.end("{}");
       return;
     }
@@ -57,7 +58,7 @@ export class FakeLlamaServer {
     const chunks: Buffer[] = [];
     for await (const chunk of request)
       chunks.push(chunk as Buffer);
-    const target = `${String(process.env[FakeLlamaServer.TARGET_VARIABLE])}${String(request.url)}`;
+    const target = `${this.valueOf("--target")}${String(request.url)}`;
     const answer = request.method === "POST"
       ? await fetch(target, { method: "POST", headers: { "content-type": "application/json" }, body: Buffer.concat(chunks).toString("utf8") })
       : await fetch(target);

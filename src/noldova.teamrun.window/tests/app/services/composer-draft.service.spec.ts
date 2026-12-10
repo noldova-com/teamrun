@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { AttachmentInput, ConversationIdParams, Draft, DraftSaveParams, ErrorCode, EventName, MessageAttachment, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AttachmentInput, ChatIdParams, Draft, DraftSaveParams, ErrorCode, EventName, MessageAttachment, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
@@ -329,7 +329,7 @@ describe("ComposerDraftService", () => {
     drafts.schedule(draft("other", "c2"));
     await drafts.discard("c1");
     await drafts.save();
-    expect(saved().map(t => t.conversationId)).toEqual(["c2"]);
+    expect(saved().map(t => t.chatId)).toEqual(["c2"]);
 
     drafts.schedule(draft("hello"));
     await drafts.discard("c1");
@@ -398,7 +398,7 @@ describe("ComposerDraftService", () => {
     await drafts.restore("c1");
     drafts.schedule(draft("ok again"));
     await drafts.save();
-    expect([saved().map(t => [t.conversationId, t.text, t.revision]), context.count(MethodName.DraftRead)]).toEqual([[["c1", "ok again", 4]], 4]);
+    expect([saved().map(t => [t.chatId, t.text, t.revision]), context.count(MethodName.DraftRead)]).toEqual([[["c1", "ok again", 4]], 4]);
   });
 
   it("rejects with an unreadable draft when the stored draft isn't one", async () => {
@@ -445,13 +445,13 @@ describe("ComposerDraftService", () => {
     const saving = drafts.save();
     await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(2));
 
-    context.emit(EventName.ChatDeleted, new ConversationIdParams("c1").toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
     response.reject(new RuntimeRequestException(ErrorCode.NotFound, "The chat was not found."));
     await saving;
     drafts.schedule(draft("other", "c2"));
     await drafts.save();
 
-    expect([saved().map(t => [t.conversationId, t.text]), context.count(MethodName.DraftRead)]).toEqual([[["c2", "other"]], 2]);
+    expect([saved().map(t => [t.chatId, t.text]), context.count(MethodName.DraftRead)]).toEqual([[["c2", "other"]], 2]);
   });
 
   it("keeps a chat's draft pending while its read keeps failing and another chat's draft is typed and saved, and saves it once its read answers", async () => {
@@ -463,11 +463,11 @@ describe("ComposerDraftService", () => {
 
     drafts.schedule(draft("other", "c2"));
     await expect(drafts.save()).rejects.toThrow(DraftNotSavedException);
-    expect(saved().map(t => [t.conversationId, t.text])).toEqual([["c2", "other"]]);
+    expect(saved().map(t => [t.chatId, t.text])).toEqual([["c2", "other"]]);
     context.answer(MethodName.DraftRead, () => null);
     await drafts.save();
 
-    expect(saved().map(t => [t.conversationId, t.text, t.revision])).toEqual([["c2", "other", 0], ["c1", "first", 0]]);
+    expect(saved().map(t => [t.chatId, t.text, t.revision])).toEqual([["c2", "other", 0], ["c1", "first", 0]]);
   });
 
   it("saves on no revision when a save's read after a failed one finds no draft, and reads nothing more once a restore has answered", async () => {
@@ -484,7 +484,7 @@ describe("ComposerDraftService", () => {
     drafts.schedule(draft("other", "c2"));
     await drafts.save();
 
-    expect([saved().map(t => [t.conversationId, t.text, t.revision]), context.count(MethodName.DraftRead)])
+    expect([saved().map(t => [t.chatId, t.text, t.revision]), context.count(MethodName.DraftRead)])
       .toEqual([[["c1", "hello", 0], ["c2", "other", 2]], 4]);
   });
 });

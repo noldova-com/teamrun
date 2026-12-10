@@ -23,6 +23,6 @@ export class RewoundDraft {
 
   public static of(message: Message): RewoundDraft {
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.paragraphSeparator);
-    return new RewoundDraft(message.conversationId, text, message.attachments);
+    return new RewoundDraft(message.chatId, text, message.attachments);
   }
 }

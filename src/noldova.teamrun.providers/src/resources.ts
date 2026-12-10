@@ -1259,6 +1259,9 @@ export class Resources {
   public static readonly codexServerApiPath: string = "/v1";
   public static readonly codexServerWireApiSetting: string = "model_providers.teamrun-server.wire_api";
   public static readonly codexServerWireApi: string = "responses";
+  public static readonly codexModelProvidersSetting: string = "model_providers";
+  public static readonly codexServerProviderFields: readonly string[] = ["name", "base_url", "wire_api"];
+  public static readonly codexModelProviderField: string = "modelProvider";
   public static readonly authArgument: string = "auth";
   public static readonly statusArgument: string = "status";
   public static readonly logoutArgument: string = "logout";
@@ -2501,6 +2504,12 @@ export class Resources {
   public static readonly claudeAuthTokenVariable: string = "ANTHROPIC_AUTH_TOKEN";
   public static readonly claudeApiKeyVariable: string = "ANTHROPIC_API_KEY";
   public static readonly claudeKeylessServerToken: string = "local";
+  public static readonly claudeHostManagedVariable: string = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
+  public static readonly claudeServerClearedVariables: readonly string[] = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "ANTHROPIC_BEDROCK_BASE_URL",
+    "ANTHROPIC_BEDROCK_MANTLE_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_AWS_BASE_URL",
+    "ANTHROPIC_GOOGLE_CLOUD_BASE_URL", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_AUTH_TOKEN", "ANTHROPIC_AWS_API_KEY",
+    "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"];
   public static readonly claudeMaxContextTokensVariable: string = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
   public static readonly claudeServerModelVariables: readonly string[] = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
@@ -3535,6 +3544,15 @@ export class Resources {
 
   public static formatPlanDetail(done: number, total: number): string {
     return `Plan, ${done} of ${total} done`;
+  }
+
+  public static formatCodexServerProviderTaken(fields: readonly string[]): string {
+    return `The Codex profile has its own "teamrun-server" provider that sets ${fields.join(", ")}, which could reach the model server; `
+      + "rename that provider in the profile's config.toml, and TeamRun's turns will use only the server's address.";
+  }
+
+  public static formatCodexProviderOverridden(provider: string | null): string {
+    return `Codex chose the provider "${String(provider)}" instead of TeamRun's model server, as a managed requirement can, so TeamRun didn't send the turn.`;
   }
 
   public static formatCodexCommandNeedsSession(command: string): string {

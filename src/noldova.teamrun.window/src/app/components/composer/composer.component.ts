@@ -32,7 +32,7 @@ import {
   AttachmentInput,
   AuthStatus,
   ChatMemberSettings,
-  type ConversationResponder,
+  type ChatResponder,
   type Draft,
   type Message,
   type MessageAttachment,
@@ -197,14 +197,14 @@ export class ComposerComponent {
   private readonly viewer: ImageViewerService = inject(ImageViewerService);
   private readonly tasks: PendingTasks = inject(PendingTasks);
   private readonly ownChoice: Signal<ComposerSettings | null>;
-  private readonly keptChoice: Signal<ConversationResponder | null | undefined>;
+  private readonly keptChoice: Signal<ChatResponder | null | undefined>;
   private catalogGeneration: number = 0;
   private readonly resynced: WritableSignal<number> = signal(0);
   private readonly catalogReads: CatalogReads = new CatalogReads();
   private catalogsResynced: number = 0;
   private reconcileProvider: string | null = null;
   private keptConversationId: string | null = null;
-  private lastKept: ConversationResponder | null | undefined = undefined;
+  private lastKept: ChatResponder | null | undefined = undefined;
   private restorations: number = 0;
   private shownConversationId: string = String.empty;
 
@@ -1280,7 +1280,7 @@ export class ComposerComponent {
       void this.store.setResponder(conversationId, responder, chosen, !chosen && Object.isNull(responder.teammateId) && Object.isNull(conversation.responder));
   }
 
-  private static sameResponder(a: ConversationResponder | null | undefined, b: ConversationResponder | null | undefined): boolean {
+  private static sameResponder(a: ChatResponder | null | undefined, b: ChatResponder | null | undefined): boolean {
     return a === b || (!Object.isNullOrUndefined(a) && !Object.isNullOrUndefined(b) && JSON.stringify(a.toJson()) === JSON.stringify(b.toJson()));
   }
 

@@ -23,12 +23,14 @@ export class LocalSources {
   public readonly folder: string;
   public readonly platform: string;
   public readonly environment: NodeJS.ProcessEnv;
+  public readonly startTimeout: number;
   private readonly command: ProcessCommand | null;
 
-  public constructor(environment: NodeJS.ProcessEnv, platform: string, command: ProcessCommand | null) {
+  public constructor(environment: NodeJS.ProcessEnv, platform: string, command: ProcessCommand | null, startTimeout: number) {
     this.environment = environment;
     this.platform = platform;
     this.command = command;
+    this.startTimeout = startTimeout;
     const named = environment[LocalResources.folderVariable];
     this.folder = Object.isUndefined(named) || named.trim().length === 0 ? join(homedir(), ...LocalResources.folderSegments) : named;
   }
@@ -87,13 +89,18 @@ export class LocalSources {
   }
 
   public static async listServerAsync(endpoint: LocalEndpoint, signal: AbortSignal): Promise<readonly LocalModel[]> {
-    const ids = await LocalSources.listIdsAsync(endpoint, signal);
-    return await Promise.all(ids.map(t => LocalSources.serverModelAsync(endpoint, t, signal)));
+    const ids = (await LocalSources.listIdsAsync(endpoint, signal)).slice(0, LocalResources.maxServerModels);
+    const models: LocalModel[] = [];
+    for (let start = 0; start < ids.length; start += LocalResources.probeBatch) {
+      const batch = ids.slice(start, start + LocalResources.probeBatch);
+      models.push(...await Promise.all(batch.map(t => LocalSources.serverModelAsync(endpoint, t, signal))));
+    }
+    return models;
   }
 
   public static async listIdsAsync(endpoint: LocalEndpoint, signal: AbortSignal): Promise<readonly string[]> {
     const timed = AbortSignal.any([signal, AbortSignal.timeout(LocalResources.probeTimeout)]);
-    const response = await fetch(`${endpoint.address}${LocalResources.modelsPath}`, { headers: endpoint.headers, signal: timed })
+    const response = await fetch(`${endpoint.address}${LocalResources.modelsPath}`, { headers: endpoint.headers, signal: timed, redirect: LocalResources.noRedirects })
       .catch(LocalSources.unanswered);
     if (!Object.isNull(response) && LocalResources.keyRefusedStatuses.includes(response.status))
       throw new Error(Object.isNull(endpoint.key) ? LocalResources.formatServerWantsKey(endpoint.address)

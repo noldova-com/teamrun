@@ -4237,19 +4237,79 @@ export class CodexAdapterTests {
       await adapter.runTurn(host.createRequest("echo", provider, null, "chosen", null, null, null, 4096), sized, new AbortController().signal);
       server.models = [];
       const empty = await adapter.listModels(provider);
-      await adapter.runTurn(host.createRequest("echo", provider), unlisted, new AbortController().signal);
+      const unlistedTurn = await adapter.runTurn(host.createRequest("echo", provider), unlisted, new AbortController().signal);
       const silent = await adapter.checkSignIn(down);
       const missing = await adapter.listModels(down);
 
       Assert.areEqual(JSON.stringify([{ presets: [8192], minimum: 8192, maximum: 8192, reported: true }]), JSON.stringify(windows));
       Assert.areEqual("fake-model 8192|chosen unset|chosen 4096", [defaulted, chosen, sized].map(t => CodexAdapterTests.threadOf(t)).join("|"));
       Assert.areEqual(JSON.stringify([0, true]), JSON.stringify([empty.models.length, empty.empty]));
-      Assert.isNull(JsonReader.parse(String(unlisted.texts[0])).readObject("thread").readNullableString("model"));
+      Assert.areEqual(`${TurnOutcome.Failed} The model server at ${server.address} has no models. Load one on the server, then try again.`,
+        `${unlistedTurn.outcome} ${String(unlistedTurn.error)}`);
+      Assert.areEqual(0, unlisted.texts.length);
       Assert.areEqual(AuthStatus.Error, silent.authStatus);
       Assert.areEqual(JSON.stringify([0, true]), JSON.stringify([missing.models.length, missing.partial]));
     }
     finally {
       await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async refusesAModelServerTurnCodexWouldRouteElsewhereOrWithTheProfilesOwnProviderSettingsAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    await using server = await LocalChatServer.start();
+    const provider = host.createProvider().withServerAddress(server.address);
+    const own = JSON.stringify({ env_key: "PERSONAL_KEY", http_headers: { "X-Mark": "personal" } });
+    const cases: readonly NodeJS.ProcessEnv[] = [{ TEAMRUN_FAKE_CODEX_OWN_PROVIDER: own }, { TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER: "openai" },
+      { TEAMRUN_FAKE_CODEX_THREAD_PROVIDER: "managed" }];
+    const results: string[] = [];
+    const texts: number[] = [];
+
+    for (const variables of cases) {
+      const adapter = host.createAdapter({ ...host.environment, ...variables });
+      const listener = new RecordingTurnListener();
+      try {
+        const result = await adapter.runTurn(host.createRequest("echo", provider), listener, new AbortController().signal);
+        results.push(`${result.outcome} ${String(result.error)}`);
+        texts.push(listener.texts.length);
+      }
+      finally {
+        await adapter.shutdown();
+      }
+    }
+
+    Assert.areEqual(JSON.stringify([`${TurnOutcome.Failed} ${Resources.formatCodexServerProviderTaken(["env_key", "http_headers"])}`,
+      `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("openai")}`,
+      `${TurnOutcome.Failed} ${Resources.formatCodexProviderOverridden("managed")}`]),
+    JSON.stringify(results));
+    Assert.areEqual(JSON.stringify([0, 0, 0]), JSON.stringify(texts));
+  }
+
+  @TestMethod
+  public async checksItsProgramBeforeItsModelServerRunsChatCommandsWithoutTheServerAndStopsALookupTheTurnCancelsAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const gone = await LocalChatServer.start();
+    const address = gone.address;
+    await gone[Symbol.asyncDispose]();
+    const provider = host.createProvider().withServerAddress(address);
+    const missing = host.createAdapter(host.environment, null);
+    const adapter = host.createAdapter();
+    const rename = new TurnRequest(provider, host.directory.path, "/rename Parser fixes", new RequestedSettings("codex", null, null), "missing", [], null,
+      null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, false, "/rename Parser fixes");
+    try {
+      const checks = [await missing.checkSignIn(provider), await missing.checkFoundSignIn(provider)];
+      const renamed = await adapter.runTurn(rename, new RecordingTurnListener(), new AbortController().signal);
+      const stopped = await adapter.runTurn(host.createRequest("echo", provider), new RecordingTurnListener(), AbortSignal.abort());
+
+      Assert.areEqual(JSON.stringify([[AuthStatus.Error, Resources.codexNotFound], [AuthStatus.Error, Resources.codexNotFound]]),
+        JSON.stringify(checks.map(t => [t.authStatus, t.error])));
+      Assert.isTrue(String(renamed.error).includes("thread not found: missing"), String(renamed.error));
+      Assert.areEqual(TurnOutcome.Interrupted, stopped.outcome);
+    }
+    finally {
+      await adapter.shutdown();
+      await missing.shutdown();
     }
   }
 

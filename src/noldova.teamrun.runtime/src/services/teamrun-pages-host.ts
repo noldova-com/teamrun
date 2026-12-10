@@ -12,15 +12,15 @@ import { JsonReader } from "@noldova/context.json";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { PageAuthor } from "@noldova/teamrun.protocol";
 
-import type { IConversationLookup } from "../interfaces/i-conversation-lookup.js";
+import type { IChatLookup } from "../interfaces/i-chat-lookup.js";
 import type { IPagesHost } from "../interfaces/pages/i-pages-host.js";
 import { Resources } from "../resources.js";
 
 export class TeamRunPagesHost implements IPagesHost {
-  private readonly conversations: IConversationLookup;
+  private readonly chats: IChatLookup;
 
-  public constructor(conversations: IConversationLookup) {
-    this.conversations = conversations;
+  public constructor(chats: IChatLookup) {
+    this.chats = chats;
   }
 
   public chatOf(call: ToolCall): string {
@@ -38,6 +38,6 @@ export class TeamRunPagesHost implements IPagesHost {
   }
 
   public async hasChatAsync(chatId: string): Promise<boolean> {
-    return !Object.isNull(await this.conversations.findAsync(chatId));
+    return !Object.isNull(await this.chats.findAsync(chatId));
   }
 }
