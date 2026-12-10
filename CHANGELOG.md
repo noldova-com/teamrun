@@ -20,6 +20,7 @@ The pull request that then names the version here on `main` also adds the releas
 
 ### Changed
 
+- **Unlimited hand-offs:** Settings › TeamRun › Teammate hand-offs offers Unlimited besides a number, so a lead and its reports can pass work and questions back and forth with no depth limit; Teammate turns still stops teammates that keep sending each other work, and 0 still means a teammate starts no one (#743).
 - **Organization:** a chat placed under a teammate or a department shows under it in the Organizations tree, newest first, and no longer in Chats, its project or Pinned; it opens from its row there, and its menu has no Pin (#298).
 - **Hidden characters on permission cards:** a permission card shows a tab, a bidirectional control such as U+202E and any other control or invisible formatting character in a detail's value escaped, as `\t` or `\u{202E}`, so a command or commit message reads as it runs (#388).
 - **Failed steps stay folded:** a reply's failed step no longer opens by itself; it folds like any other step, with its Failed status on its line, since a step often fails without a problem, such as a search that finds nothing.

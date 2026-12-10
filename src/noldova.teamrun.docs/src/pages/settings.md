@@ -8,8 +8,9 @@ The others apply wherever you use TeamRun.
 
 ## Replies
 
-**Teammate hand-offs**, 4 by default, from 0 to 100: how many times in a row a teammate may start another reply, either the teammates its reply mentions or a chat it sends a message to.
+**Teammate hand-offs**, 4 by default, from 0 to 100 or **Unlimited**: how many times in a row a teammate may start another reply, either the teammates its reply mentions or a chat it sends a message to.
 At 0, a teammate starts no one.
+With **Unlimited**, no hand-off stops for how deep it goes, so a lead and its reports can keep passing work and questions; **Teammate turns** still bounds how many turns teammates take in a row.
 Your own messages are never limited.
 A change applies from the next hand-off.
 
