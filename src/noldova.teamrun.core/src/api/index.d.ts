@@ -1141,8 +1141,9 @@ export interface IPermissionAsker {
    * Answers a Noldova Desktop permission request by asking the person on the reply whose turn opened the session, unless the turn runs in an
    * unrestricted permission mode, which asks for nothing: then a request below High risk, or a High-risk one whose module marks its
    * resource as the session's own inside the session's folder (`isSessionOwned`), is allowed without asking, except one whose allowing the
-   * base remembers for the chat or that offers no Allow once, which always asks the person; such an ask in an unrestricted mode carries a
-   * "Why you're asked" detail that says what the mode doesn't cover.
+   * base remembers for the chat or that offers no Allow once, which always asks the person, and a High-risk one that offers Take over,
+   * which asks even on the session's own resource; such an ask in an unrestricted mode carries a "Why you're asked" detail that says what
+   * the mode doesn't cover.
    * @param session The id of the Noldova Desktop session the request's call is in.
    * @param module The id of the module that raised it.
    * @param ask The request; its payload is a `PermissionPayload`.

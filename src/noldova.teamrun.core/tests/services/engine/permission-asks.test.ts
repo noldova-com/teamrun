@@ -390,6 +390,25 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
+  public async allowsARequestBelowHighRiskThatOffersTakeOverWithoutAskingInAModeThatAsksForNothing(): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const conversation = await host.createConversationAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, conversation.id, "bypass");
+    const payload = { module: "terminal", subject: "write-1", risk: "Medium", details: [] };
+    const ask = new PermissionAsk("terminal.write", "Type into a terminal", payload, false, null, "I'll type it myself", undefined, true, false);
+
+    const answer = await host.engine.askPermissionAsync("session-1", "terminal", ask, new AbortController().signal);
+    const unasked = (await host.approvals.listAsync(new ConversationIdParams(conversation.id))).length;
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(PermissionAnswer.AllowedOnce, answer);
+    Assert.areEqual(0, unasked);
+  }
+
+  @TestMethod
   public async asksThePersonForAnAskWithoutAllowOnceEvenInAModeThatAsksForNothing(): Promise<void> {
     await using host = await PermissionAsksTests.hostAsync();
     host.adapter.modeIds = ["ask", "bypass"];

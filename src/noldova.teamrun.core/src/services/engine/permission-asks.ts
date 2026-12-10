@@ -240,7 +240,7 @@ export class PermissionAsks {
       return Resources.unrestrictedAskForChat;
     if (!ask.offersAllowOnce)
       return Resources.unrestrictedAskLasting;
-    if (!Object.isNull(ask.takeOverLabel))
+    if (payload.risk === PermissionRisk.High && !Object.isNull(ask.takeOverLabel))
       return Resources.unrestrictedAskTakeOver;
     return payload.risk === PermissionRisk.High && !ask.isSessionOwned ? Resources.unrestrictedAskOutsideSession : null;
   }
