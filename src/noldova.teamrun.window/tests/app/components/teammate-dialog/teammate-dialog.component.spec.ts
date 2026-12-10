@@ -54,8 +54,11 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { DialogActionsFixture } from "../../../fixtures/dialog-actions.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { ModeMoveCase } from "../../../fixtures/mode-move-case.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SelectChoices } from "../../../fixtures/select-choices.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -81,7 +84,7 @@ describe("TeammateDialogComponent", () => {
     await fixture.whenStable();
   };
   const select = (name: string): SelectComponent => fixture.debugElement.query(By.css(`nol-select.nol-teamrun-${name}`)).componentInstance as SelectComponent;
-  const optionsOf = (name: string): SelectOption[] => select(name).options().filter((t): t is SelectOption => t instanceof SelectOption);
+  const optionsOf = (name: string): SelectOption[] => SelectChoices.optionsOf(select(name).options());
   const titles = (name: string): string[] => optionsOf(name).map(t => t.title);
   const choose = async (name: string, value: string): Promise<void> => {
     select(name).valueChange.emit(value);
@@ -122,8 +125,11 @@ describe("TeammateDialogComponent", () => {
   };
   const stored = (): Teammate => {
     const sent = context.parametersOf(MethodName.TeammateUpdate);
-    const id = Object.isUndefined(sent) ? fixture.componentInstance.teammate()!.id : TeammateUpdateParams.fromJson(sent).teammateId;
-    return data.teammates.find(t => t.id === id)!;
+    const id = Object.isUndefined(sent) ? fixture.componentInstance.teammate()?.id : TeammateUpdateParams.fromJson(sent).teammateId;
+    const found = data.teammates.find(t => t.id === id);
+    if (Object.isUndefined(found))
+      throw new Error(`No teammate ${String(id)} is stored.`);
+    return found;
   };
   const withHome = (configure: (context: FakeWindowPartContext) => void = () => undefined): (context: FakeWindowPartContext) => void => t => {
     t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), home.toJson()]);
@@ -183,9 +189,11 @@ describe("TeammateDialogComponent", () => {
     .map((id, index) => new ProviderModel(id, id, "Fixture", ["medium", "high"], index === 0, null, true)), true, false, null, false, modes, "auto"));
   const modeHint = (): HTMLElement | null => element().querySelector<HTMLElement>("#nol-teamrun-mode-hint");
   const withWindows = (maximums: Readonly<Record<string, number>>, reported: boolean = true) => (t: FakeWindowPartContext): FakeWindowPartContext =>
-    t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(["gpt-5", "gpt-5-mini"].map((id, index) => new ProviderModel(id, id, "Fixture",
-      ["medium", "high"], index === 0, null, true, null, {}, [], null, Object.isUndefined(maximums[id]) ? null
-        : new ProviderContextWindows([200_000, 400_000, 1_000_000].filter(u => u <= maximums[id]!), 100_000, maximums[id]!, reported)))));
+    t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(["gpt-5", "gpt-5-mini"].map((id, index) => {
+      const maximum = maximums[id];
+      return new ProviderModel(id, id, "Fixture", ["medium", "high"], index === 0, null, true, null, {}, [], null, Object.isUndefined(maximum) ? null
+        : new ProviderContextWindows([200_000, 400_000, 1_000_000].filter(u => u <= maximum), 100_000, maximum, reported));
+    })));
   const windowHint = (): string | undefined => element().querySelector("#nol-teamrun-context-window-hint")?.textContent?.trim();
   const windowed = (tokens: number | null): Teammate => new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, tokens);
   const confirmTitle = (): string | undefined => document.querySelector("nol-teamrun-confirm-dialog .nol-dialog-title")?.textContent?.trim();
@@ -230,10 +238,12 @@ describe("TeammateDialogComponent", () => {
       expect(field(".nol-teamrun-add-fallback").classList).toContain("nol-button-secondary");
       field<HTMLButtonElement>(".nol-teamrun-add-fallback").click();
       await settle();
-      expect(entrySelect(4, "connection").options().map(t => t instanceof SelectOption ? t.title : [t.label, t.options.map(u => [u.title, u.isDisabled])]))
-        .toEqual(["Claude Code · Home · This computer", "Claude Code · Personal · This computer", "Codex · Team · This computer", "Codex · Work · This computer",
-          [Resources.sustainUnreadKindsGroup, [["Cursor", true], ["Grok CLI", true]]]]);
-      expect([field(".nol-teamrun-resets-soonest input").matches(":checked"), entrySelect(4, "model").options().map(t => t instanceof SelectOption ? t.title : null)])
+      const connections = entrySelect(4, "connection").options();
+      expect([SelectChoices.titlesOf(connections), SelectChoices.groupsOf(connections).map(t => [t.label, t.options.map(u => [u.title, u.isDisabled])])])
+        .toEqual([["Claude Code · Home · This computer", "Claude Code · Personal · This computer", "Codex · Team · This computer",
+          "Codex · Work · This computer", null],
+          [[Resources.sustainUnreadKindsGroup, [["Cursor", true], ["Grok CLI", true]]]]]);
+      expect([field(".nol-teamrun-resets-soonest input").matches(":checked"), SelectChoices.titlesOf(entrySelect(4, "model").options())])
         .toEqual([true, [Resources.formatDefaultModel("gpt-5"), "gpt-5", "gpt-5-mini"]]);
     });
 
@@ -453,7 +463,7 @@ describe("TeammateDialogComponent", () => {
     it("shows only the switch and its label while Sustain is off, and the explanation, Fallback order with Add, the table and the option once it's on", async () => {
       await create(resting, withSustain);
       const shown = (): boolean[] => [".nol-teamrun-sustain-hint", "nol-configuration-table.nol-teamrun-fallbacks", ".nol-teamrun-add-fallback",
-        "nol-checkbox.nol-teamrun-resets-soonest"].map(t => element().querySelector(t) !== null);
+        "nol-checkbox.nol-teamrun-resets-soonest"].map(t => !Object.isNull(element().querySelector(t)));
       const off = shown();
       const label = field(".nol-teamrun-sustain-label").textContent?.trim();
       field<HTMLInputElement>("nol-switch.nol-teamrun-sustain-switch [role=switch]").click();
@@ -534,7 +544,7 @@ describe("TeammateDialogComponent", () => {
       expect([asked.includes("a6"), asked.includes("a7")]).toEqual([true, false]);
       field<HTMLButtonElement>(".nol-teamrun-add-fallback").click();
       await settle();
-      expect(entrySelect(6, "connection").options().every(t => t instanceof SelectOption)).toBe(true);
+      expect(SelectChoices.groupsOf(entrySelect(6, "connection").options())).toEqual([]);
     });
 
     it("keeps a new entry when the same provider or model is chosen again, starts it over on another model, and sets or clears its effort", async () => {
@@ -849,10 +859,10 @@ describe("TeammateDialogComponent", () => {
     expect([params.providerId, params.mode]).toEqual([home.id, null]);
   });
 
-  for (const [name, moves, mode] of [
-    ["keeps the default teammate's chosen mode when it saves it on the same provider", false, "plan"],
-    ["saves no mode for the default teammate moved to another provider", true, null]
-  ] as const)
+  for (const { name, moves, mode } of [
+    new ModeMoveCase("keeps the default teammate's chosen mode when it saves it on the same provider", false, "plan"),
+    new ModeMoveCase("saves no mode for the default teammate moved to another provider", true, null)
+  ])
     it(name, async () => {
       const chosen = new DefaultTeammate(new RequestedSettings("codex", "gpt-5", null, null, "plan"), "a1");
       await create(null, withHome(t => {
@@ -871,13 +881,14 @@ describe("TeammateDialogComponent", () => {
 
   it("offers the provider's permission modes by name after Effort, tags its default, and describes the chosen one under the select", async () => {
     await create(new TeammateFixture(SampleData.createContext()).alice, withModes);
-    const modeField = field("nol-select.nol-teamrun-mode").closest(".nol-teamrun-field")!;
+    const modeField = PartReads.elementOf(field("nol-select.nol-teamrun-mode").closest(".nol-teamrun-field"));
 
     expect([titles("mode"), optionsOf("mode").map(t => t.tag), select("mode").value()]).toEqual([["Default", "Read Only", "Full Access"],
       [Resources.defaultModeTag, null, null], "auto"]);
     expect(modeField.querySelector(".nol-teamrun-field-label")?.textContent?.trim()).toBe(Resources.permissionModeLabel);
     expect(modeField.previousElementSibling).toBe(field("nol-select.nol-teamrun-effort").closest(".nol-teamrun-field"));
-    expect([modeHint()?.parentElement, modeHint()?.textContent?.trim(), select("mode").describedBy()]).toEqual([modeField, modes[0]!.description, "nol-teamrun-mode-hint"]);
+    expect([modeHint()?.parentElement, modeHint()?.textContent?.trim(), select("mode").describedBy()])
+      .toEqual([modeField, modes.at(0)?.description, "nol-teamrun-mode-hint"]);
   });
 
   it("lists each mode the provider's rows refuse as a disabled option after its modes, with the rows' reasons in a note the select reads after its description", async () => {
@@ -923,7 +934,7 @@ describe("TeammateDialogComponent", () => {
     await choose("mode", "read-only");
 
     expect(confirmTitle()).toBeUndefined();
-    expect([select("mode").value(), modeHint()?.textContent?.trim()]).toEqual(["read-only", modes[1]!.description]);
+    expect([select("mode").value(), modeHint()?.textContent?.trim()]).toEqual(["read-only", modes.at(1)?.description]);
     await submit();
     expect(stored().mode).toBe("read-only");
   });
@@ -947,7 +958,8 @@ describe("TeammateDialogComponent", () => {
     await choose("mode", "full-access");
 
     expect(confirmTitle()).toBe(Resources.formatUnrestrictedModeTitle("Full Access"));
-    expect(document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim()).toBe(Resources.formatUnrestrictedModeText("Codex", modes[2]!.description));
+    expect(document.querySelector("nol-teamrun-confirm-dialog p")?.textContent?.trim())
+      .toBe(Resources.formatUnrestrictedModeText("Codex", modes.at(2)?.description));
     expect(document.querySelector("nol-teamrun-confirm-dialog .nol-teamrun-confirm")?.textContent?.trim()).toBe(Resources.formatUseMode("Full Access"));
     expect(select("mode").value()).toBe("auto");
     document.querySelector<HTMLButtonElement>(`nol-teamrun-confirm-dialog ${button}`)?.click();
@@ -1387,7 +1399,7 @@ describe("TeammateDialogComponent", () => {
         : SampleData.catalog([new ProviderModel("gpt-5", "gpt-5", "Fixture", ["medium", "high"], true, null, true)]));
     });
     const note = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-teamrun-effort-note");
-    const effortField = (): HTMLElement => (fixture.debugElement.query(By.css("nol-select.nol-teamrun-effort")).nativeElement as HTMLElement).closest<HTMLElement>(".nol-teamrun-field")!;
+    const effortField = (): HTMLElement => PartReads.elementOf(field("nol-select.nol-teamrun-effort").closest(".nol-teamrun-field"));
 
     expect(select("provider").value()).toBe(google.id);
     expect(note()?.textContent?.trim()).toBe(Resources.noEffortLevels);
@@ -1400,8 +1412,8 @@ describe("TeammateDialogComponent", () => {
     expect(note()?.textContent?.trim()).toBe(Resources.noEffortLevels);
     expect(note()?.getAttribute("role")).toBe("status");
     expect(effortField().nextElementSibling).toBe(note());
-    expect(note()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(effortField().getBoundingClientRect().bottom - 0.5);
-    expect(Math.abs(note()!.getBoundingClientRect().left - effortField().getBoundingClientRect().left)).toBeLessThan(0.5);
+    expect(PartReads.elementOf(note()).getBoundingClientRect().top).toBeGreaterThanOrEqual(effortField().getBoundingClientRect().bottom - 0.5);
+    expect(Math.abs(PartReads.elementOf(note()).getBoundingClientRect().left - effortField().getBoundingClientRect().left)).toBeLessThan(0.5);
 
     await choose("provider", SampleData.provider.id);
     expect(select("effort").disabled()).toBe(false);
@@ -1425,9 +1437,11 @@ describe("TeammateDialogComponent", () => {
     expect(select("provider").value()).toBe(google.id);
     expect(status()?.textContent?.trim()).toBe(awaiting);
     expect(element().querySelectorAll("[role='status']")).toHaveLength(1);
-    expect(field("nol-select.nol-teamrun-model").parentElement!.nextElementSibling).toBe(status());
-    expect(status()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(field("nol-select.nol-teamrun-model").getBoundingClientRect().bottom - 0.5);
-    expect(Math.abs(status()!.getBoundingClientRect().left - field("nol-select.nol-teamrun-model").getBoundingClientRect().left)).toBeLessThan(0.5);
+    expect(PartReads.elementOf(field("nol-select.nol-teamrun-model").parentElement).nextElementSibling).toBe(status());
+    expect(PartReads.elementOf(status()).getBoundingClientRect().top)
+      .toBeGreaterThanOrEqual(field("nol-select.nol-teamrun-model").getBoundingClientRect().bottom - 0.5);
+    expect(Math.abs(PartReads.elementOf(status()).getBoundingClientRect().left - field("nol-select.nol-teamrun-model").getBoundingClientRect().left))
+      .toBeLessThan(0.5);
     expect(select("model").disabled()).toBe(true);
     expect(titles("model")).toEqual([Resources.providerDefaultModel]);
 
@@ -1488,9 +1502,11 @@ describe("TeammateDialogComponent", () => {
     const refresh = field<HTMLButtonElement>(".nol-teamrun-refresh");
     expect(status()?.textContent?.trim()).toBe(Resources.formatPlanIncludesOnly("Copilot Free", "Auto"));
     expect(element().querySelectorAll("[role='status']")).toHaveLength(1);
-    expect(field("nol-select.nol-teamrun-model").parentElement!.nextElementSibling).toBe(status());
-    expect(status()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(field("nol-select.nol-teamrun-model").getBoundingClientRect().bottom - 0.5);
-    expect(Math.abs(status()!.getBoundingClientRect().left - field("nol-select.nol-teamrun-model").getBoundingClientRect().left)).toBeLessThan(0.5);
+    expect(PartReads.elementOf(field("nol-select.nol-teamrun-model").parentElement).nextElementSibling).toBe(status());
+    expect(PartReads.elementOf(status()).getBoundingClientRect().top)
+      .toBeGreaterThanOrEqual(field("nol-select.nol-teamrun-model").getBoundingClientRect().bottom - 0.5);
+    expect(Math.abs(PartReads.elementOf(status()).getBoundingClientRect().left - field("nol-select.nol-teamrun-model").getBoundingClientRect().left))
+      .toBeLessThan(0.5);
     expect(select("model").disabled()).toBe(false);
     expect(titles("model")).toEqual(["Auto"]);
     refresh.click();
@@ -1538,8 +1554,9 @@ describe("TeammateDialogComponent", () => {
     expect(select("provider").value()).toBe(home.id);
     const refresh = field<HTMLButtonElement>(".nol-teamrun-refresh");
     expect(status()?.textContent?.trim()).toBe(Resources.formatModelsCameBackEmpty("Claude Code"));
-    expect(field("nol-select.nol-teamrun-model").parentElement!.nextElementSibling).toBe(status());
-    expect(status()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(field("nol-select.nol-teamrun-model").getBoundingClientRect().bottom - 0.5);
+    expect(PartReads.elementOf(field("nol-select.nol-teamrun-model").parentElement).nextElementSibling).toBe(status());
+    expect(PartReads.elementOf(status()).getBoundingClientRect().top)
+      .toBeGreaterThanOrEqual(field("nol-select.nol-teamrun-model").getBoundingClientRect().bottom - 0.5);
     expect(select("model").disabled()).toBe(true);
     refresh.click();
     await settle();
@@ -1812,7 +1829,7 @@ describe("TeammateDialogComponent", () => {
         .toEqual([Resources.providerDefaultModel, Resources.providerDefaultModel]);
       expect(rows().map(t => t.querySelector(".nol-teamrun-usage-hand-off-effort")?.textContent?.trim()))
         .toEqual([Resources.modelDefaultEffort, Resources.modelDefaultEffort]);
-      expect(rowSelect(0).options().map(t => t instanceof SelectOption ? t.title : null)).toEqual(["Bob", "Offline"]);
+      expect(SelectChoices.titlesOf(rowSelect(0).options())).toEqual(["Bob", "Offline"]);
       expect(values()).toEqual(["bob", "reviewer"]);
       await click(".nol-teamrun-usage-hand-off-down");
       expect(values()).toEqual(["reviewer", "bob"]);
@@ -2035,7 +2052,8 @@ describe("TeammateDialogComponent", () => {
 
     it("draws an unavailable Sustain's label muted at full opacity and dims only its switch", async () => {
       await create(new TeammateFixture(SampleData.createContext()).alice);
-      const shown = (target: Element | null): number => target === null ? 1 : Number.parseFloat(getComputedStyle(target).opacity) * shown(target.parentElement);
+      const shown = (target: Element | null): number => Object.isNull(target) ? 1
+        : Number.parseFloat(getComputedStyle(target).opacity) * shown(target.parentElement);
       const label = field(".nol-teamrun-sustain-label");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = forcedColors === "active" ? "GrayText" : "var(--nol-text-muted)";
@@ -2047,7 +2065,8 @@ describe("TeammateDialogComponent", () => {
 
     it("dims a Hand off to's heading and Add once each, not through their row, on a teammate whose provider's limits TeamRun can't read", async () => {
       await create(new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, ["bob"]));
-      const shown = (target: Element | null): number => target === null ? 1 : Number.parseFloat(getComputedStyle(target).opacity) * shown(target.parentElement);
+      const shown = (target: Element | null): number => Object.isNull(target) ? 1
+        : Number.parseFloat(getComputedStyle(target).opacity) * shown(target.parentElement);
       const [heading, add] = [field(".nol-teamrun-usage-hand-offs-heading"), field(".nol-teamrun-add-usage-hand-off")];
       const dimmed = forcedColors === "active" ? 1 : 0.5;
 
@@ -2175,14 +2194,14 @@ describe("TeammateDialogComponent", () => {
       await create(new TeammateFixture(SampleData.createContext()).alice, withModes);
       const form = box(field<HTMLFormElement>("form"));
       const mode = box(field("nol-select.nol-teamrun-mode"));
-      const hint = box(modeHint()!);
-      const modeField = field("nol-select.nol-teamrun-mode").closest(".nol-teamrun-field")!;
-      const label = box(modeField.querySelector(".nol-teamrun-field-label")!);
+      const hint = box(PartReads.elementOf(modeHint()));
+      const modeField = PartReads.elementOf(field("nol-select.nol-teamrun-mode").closest(".nol-teamrun-field"));
+      const label = box(PartReads.one(modeField, ".nol-teamrun-field-label"));
 
       expect([modeField.previousElementSibling?.contains(field("nol-select.nol-teamrun-effort")), modeField.nextElementSibling === field("nol-teamrun-sustain-settings")])
         .toEqual([true, true]);
-      AppearanceFixture.expectPixels(box(modeField).top - box(modeField.previousElementSibling!).bottom, space(3));
-      AppearanceFixture.expectPixels(box(modeField.nextElementSibling!).top - box(modeField).bottom, space(3));
+      AppearanceFixture.expectPixels(box(modeField).top - box(PartReads.elementOf(modeField.previousElementSibling)).bottom, space(3));
+      AppearanceFixture.expectPixels(box(PartReads.elementOf(modeField.nextElementSibling)).top - box(modeField).bottom, space(3));
       AppearanceFixture.expectPixels(mode.top - label.bottom, space(1));
       AppearanceFixture.expectPixels(hint.top - mode.bottom, space(1));
       AppearanceFixture.expectPixels(box(modeField).bottom, hint.bottom);
@@ -2191,7 +2210,7 @@ describe("TeammateDialogComponent", () => {
       AppearanceFixture.expectPixels(mode.left, form.left);
       AppearanceFixture.expectPixels(mode.right, form.right);
       AppearanceFixture.expectPixels(mode.height, box(field("nol-select.nol-teamrun-effort")).height);
-      expect(getComputedStyle(modeHint()!).color).toBe(getComputedStyle(field("#nol-teamrun-teammate-name-hint")).color);
+      expect(getComputedStyle(PartReads.elementOf(modeHint())).color).toBe(getComputedStyle(field("#nol-teamrun-teammate-name-hint")).color);
     });
 
     it("draws the refused modes' note like the mode's description, space-1 under it, on the form's edges and in its color", async () => {
@@ -2213,16 +2232,16 @@ describe("TeammateDialogComponent", () => {
       await create(windowed(150_000), withWindows({ "gpt-5": 1_000_000 }));
       const form = box(field<HTMLFormElement>("form"));
       const chooser = field("nol-select.nol-teamrun-context-window");
-      const windowField = chooser.closest(".nol-teamrun-field")!;
-      const label = box(windowField.querySelector(".nol-teamrun-field-label")!);
+      const windowField = PartReads.elementOf(chooser.closest(".nol-teamrun-field"));
+      const label = box(PartReads.one(windowField, ".nol-teamrun-field-label"));
       const choice = box(chooser);
       const size = box(field(".nol-teamrun-context-window-size"));
       const hint = box(field("#nol-teamrun-context-window-hint"));
 
       expect([windowField.previousElementSibling?.contains(field("nol-select.nol-teamrun-effort")),
         windowField.nextElementSibling === field("nol-teamrun-sustain-settings")]).toEqual([true, true]);
-      AppearanceFixture.expectPixels(box(windowField).top - box(windowField.previousElementSibling!).bottom, space(3));
-      AppearanceFixture.expectPixels(box(windowField.nextElementSibling!).top - box(windowField).bottom, space(3));
+      AppearanceFixture.expectPixels(box(windowField).top - box(PartReads.elementOf(windowField.previousElementSibling)).bottom, space(3));
+      AppearanceFixture.expectPixels(box(PartReads.elementOf(windowField.nextElementSibling)).top - box(windowField).bottom, space(3));
       AppearanceFixture.expectPixels(choice.top - label.bottom, space(1));
       AppearanceFixture.expectPixels(size.top - choice.bottom, space(1));
       AppearanceFixture.expectPixels(hint.top - size.bottom, space(1));
