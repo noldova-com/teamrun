@@ -15,11 +15,11 @@ export class LocalModel {
   public readonly description: string;
   public readonly address: string | null;
   public readonly remoteId: string;
-  public readonly file: string | null;
+  public readonly file: string;
   public readonly projector: string | null;
   public readonly facts: LocalModelFacts;
 
-  public constructor(id: string, name: string, description: string, address: string | null, remoteId: string, file: string | null, projector: string | null,
+  public constructor(id: string, name: string, description: string, address: string | null, remoteId: string, file: string, projector: string | null,
     facts: LocalModelFacts) {
     this.id = id;
     this.name = name;

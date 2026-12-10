@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { appendFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
+
+import { ProcessCommand } from "../../models/process-command.js";
 import { GgufHeader } from "./gguf-header.js";
 import { LocalModel } from "./local-model.js";
 import { LocalModelFacts } from "./local-model-facts.js";
@@ -18,10 +20,14 @@ import { LocalResources } from "./local-resources.js";
 
 export class LocalSources {
   public readonly folder: string;
-  private readonly environment: NodeJS.ProcessEnv;
+  public readonly platform: string;
+  public readonly environment: NodeJS.ProcessEnv;
+  private readonly command: ProcessCommand | null;
 
-  public constructor(environment: NodeJS.ProcessEnv) {
+  public constructor(environment: NodeJS.ProcessEnv, platform: string, command: ProcessCommand | null) {
     this.environment = environment;
+    this.platform = platform;
+    this.command = command;
     const named = environment[LocalResources.folderVariable];
     this.folder = Object.isUndefined(named) || named.trim().length === 0 ? join(homedir(), ...LocalResources.folderSegments) : named;
   }
@@ -29,20 +35,15 @@ export class LocalSources {
   public get serverFile(): string {
     const named = this.environment[LocalResources.serverFolderVariable];
     const folder = Object.isUndefined(named) || named.trim().length === 0 ? join(this.folder, LocalResources.serverFolderName) : named;
-    return join(folder, process.platform === "win32" ? LocalResources.serverFileWindows : LocalResources.serverFilePosix);
+    return join(folder, this.platform === LocalResources.windowsPlatform ? LocalResources.serverFileWindows : LocalResources.serverFilePosix);
+  }
+
+  public get serverCommand(): ProcessCommand {
+    return Object.isNull(this.command) ? new ProcessCommand(this.serverFile, []) : this.command;
   }
 
   public get pidFile(): string {
     return join(this.folder, LocalResources.serverFolderName, LocalResources.pidFileName);
-  }
-
-  public noteTimings(entry: object): void {
-    try {
-      appendFileSync(join(this.folder, LocalResources.serverFolderName, LocalResources.timingsFileName), `${JSON.stringify(entry)}\n`);
-    }
-    catch {
-      return;
-    }
   }
 
   public async listAsync(address: string | null, signal: AbortSignal): Promise<readonly LocalModel[]> {
@@ -100,7 +101,7 @@ export class LocalSources {
 
   private static async serverModelAsync(address: string, id: string, signal: AbortSignal): Promise<LocalModel> {
     const facts = await LocalModelFacts.readAsync(address, id, signal);
-    return new LocalModel(id, id, LocalResources.formatServerDescription(address), address, id, null, null, facts);
+    return new LocalModel(id, id, LocalResources.formatServerDescription(address), address, id, String.empty, null, facts);
   }
 
   private static unanswered(): null {

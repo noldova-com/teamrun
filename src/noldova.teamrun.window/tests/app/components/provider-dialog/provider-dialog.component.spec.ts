@@ -720,6 +720,23 @@ describe("ProviderDialogComponent", () => {
     expect(store.providers().find(t => t.id === "a3")?.serverAddress).toBe("https://models.example.com");
   });
 
+  it("doesn't check a provider again when a save keeps its server address", async () => {
+    const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
+      false, false, true, false, true);
+    const provider = new Provider("a3", "local", "Ollama", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, true, false,
+      null, "http://127.0.0.1:11434");
+    await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()]).answer(MethodName.ProviderList, () => [provider.toJson()])
+      .answer(MethodName.ProviderUpdate, u => provider.withProfile(ProviderUpdateParams.fromJson(u).label, provider.profileDir).toJson()), provider);
+
+    await type(".nol-teamrun-provider-name", "Renamed");
+    await submit();
+
+    expect(ProviderUpdateParams.fromJson(context.parametersOf(MethodName.ProviderUpdate)).serverAddress).toBe("http://127.0.0.1:11434");
+    await settle();
+    expect(context.count(MethodName.ProviderCheck)).toBe(0);
+    expect(store.providers().find(t => t.id === "a3")?.label).toBe("Renamed");
+  });
+
   it("takes the server address only from its own field, and sends an empty one to clear it", async () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
       false, false, true, false, true);

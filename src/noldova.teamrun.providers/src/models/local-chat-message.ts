@@ -60,10 +60,6 @@ export class LocalChatMessage {
     return Object.isNull(this.text) ? this.parts.map(t => Object.isNull(t.text) ? String.empty : t.text).join(String.empty) : this.text;
   }
 
-  public withText(text: string): LocalChatMessage {
-    return new LocalChatMessage(this.role, text, [], this.toolCalls, this.toolCallId);
-  }
-
   public toJson(): JsonObject {
     return {
       [LocalResources.roleField]: this.role,

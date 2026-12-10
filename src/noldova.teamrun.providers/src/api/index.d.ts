@@ -12442,9 +12442,15 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly explorerMode: string;
   public readonly takesTeamRunTools: boolean;
   /**
-   * @param environment The environment that names the models folder and the `llama-server` folder.
+   * @param environment The cleaned environment: it names the models folder and the `llama-server` folder, and `llama-server` and the model's
+   * commands start with it, the commands with the turn's own variables added.
+   * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
+   * leftover `llama-server` is found; this computer's by default.
+   * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
+   * TeamRun starts it on the loopback address with a fresh key it reads from a file only the person can read, removed once the server
+   * answers, and sends that key with each request.
    */
-  public constructor(environment: NodeJS.ProcessEnv);
+  public constructor(environment: NodeJS.ProcessEnv, platform?: string, serverCommand?: ProcessCommand | null);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;

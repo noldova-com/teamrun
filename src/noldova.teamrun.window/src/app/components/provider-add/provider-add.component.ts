@@ -128,8 +128,7 @@ export class ProviderAddComponent {
   protected readonly serverAddress: WritableSignal<string> = signal(String.empty);
   protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
   protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
-  protected readonly addressMessage: Signal<string | null> = computed(() => this.takesServerAddress()
-    ? ServerAddressCheck.messageOf(this.serverAddress()) : null);
+  protected readonly addressMessage: Signal<string | null> = computed(() => ServerAddressCheck.messageOf(this.serverAddress()));
   protected readonly addressKind: Signal<FieldMessageKind> = computed(() => this.addressRefused() ? FieldMessageKind.Error : FieldMessageKind.Warning);
   protected readonly busy: Signal<boolean> = computed(() => this.saving() || !Object.isNull(this.installingKind()) || !Object.isNull(this.waitingTool()));
   protected readonly canAdd: Signal<boolean> = computed(() => {
@@ -192,6 +191,7 @@ export class ProviderAddComponent {
         this.kind.set(added.id);
     }));
   }
+
 
   protected editServerAddress(event: globalThis.Event): void {
     if (event.target instanceof HTMLInputElement)

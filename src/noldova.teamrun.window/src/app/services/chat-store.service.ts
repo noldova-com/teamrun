@@ -1630,10 +1630,10 @@ export class ChatStoreService {
     report: (message: string) => void = this.providerFailed(ChatAction.ChangeProvider, providerId), serverAddress: string | null = null): Promise<boolean> {
     return this.perform(async () => {
       const params = new ProviderUpdateParams(providerId, label, profileDir, null, binaryPath, serverAddress);
-      const before = this.providersSignal().find(t => t.id === providerId);
+      const before = this.providersSignal();
       const provider = Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson()));
       this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
-      if (!Object.isNull(provider.serverAddress) && (Object.isUndefined(before) || before.serverAddress !== provider.serverAddress))
+      if (!Object.isNull(provider.serverAddress) && !before.some(t => t.id === provider.id && t.serverAddress === provider.serverAddress))
         void this.checkProvider(provider.id, report);
     }, report);
   }

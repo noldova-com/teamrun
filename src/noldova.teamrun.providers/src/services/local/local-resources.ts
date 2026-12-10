@@ -17,17 +17,23 @@ export class LocalResources {
   public static readonly serverFileWindows: string = "llama-server.exe";
   public static readonly serverFilePosix: string = "llama-server";
   public static readonly pidFileName: string = "llama-server.pid";
-  public static readonly timingsFileName: string = "timings.jsonl";
+  public static readonly keyFileName: string = "llama-server.key";
+  public static readonly keyFileMode: number = 0o600;
+  public static readonly keyBytes: number = 32;
+  public static readonly keyFileFlag: string = "--api-key-file";
+  public static readonly authorizationHeader: string = "authorization";
   public static readonly sessionsFolderName: string = "local-sessions";
   public static readonly modelExtension: string = ".gguf";
   public static readonly loopback: string = "127.0.0.1";
+  public static readonly portField: string = "port";
+  public static readonly windowsPlatform: string = "win32";
   public static readonly contextSize: number = 65536;
   public static readonly smallestWindow: number = 2048;
   public static readonly largestWindow: number = 10_000_000;
   public static readonly windowPresets: readonly number[] = [8192, 16384, 32768, 65536, 131072, 262144];
   public static readonly checkTimeout: number = 5000;
   public static readonly serverFlags: readonly string[] = ["--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on",
-    "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--jinja", "--no-webui"];
+    "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--jinja", "--no-webui", "--no-slots"];
   public static readonly serverThreads: number = 8;
   public static readonly checkpointStep: number = 1024;
   public static readonly healthInterval: number = 250;
@@ -98,7 +104,6 @@ export class LocalResources {
   public static readonly usageField: string = "usage";
   public static readonly promptTokensField: string = "prompt_tokens";
   public static readonly completionTokensField: string = "completion_tokens";
-  public static readonly timingsField: string = "timings";
   public static readonly choicesField: string = "choices";
   public static readonly deltaField: string = "delta";
   public static readonly indexField: string = "index";
@@ -190,6 +195,10 @@ export class LocalResources {
 
   public static formatServerMissing(path: string): string {
     return `llama-server isn't at ${path}.`;
+  }
+
+  public static formatBearer(key: string): string {
+    return `Bearer ${key}`;
   }
 
   public static formatServerFailed(reason: string): string {

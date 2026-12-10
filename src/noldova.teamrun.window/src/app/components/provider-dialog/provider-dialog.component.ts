@@ -110,8 +110,7 @@ export class ProviderDialogComponent {
   });
   protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
   protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
-  protected readonly addressMessage: Signal<string | null> = computed(() => this.takesServerAddress()
-    ? ServerAddressCheck.messageOf(this.serverAddress()) : null);
+  protected readonly addressMessage: Signal<string | null> = computed(() => ServerAddressCheck.messageOf(this.serverAddress()));
   protected readonly addressKind: Signal<FieldMessageKind> = computed(() => this.addressRefused() ? FieldMessageKind.Error : FieldMessageKind.Warning);
   protected readonly choosesServerPath: Signal<boolean> = computed(() =>
     !Object.isNull(this.provider()) && this.store().kinds().some(t => t.id === this.kind() && t.choosesServerPath));

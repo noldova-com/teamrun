@@ -19,22 +19,28 @@ export class GgufHeader {
   }
 
   public static contextLengthOf(file: string): number | null {
-    let descriptor: number;
     try {
-      descriptor = openSync(file, "r");
+      return GgufHeader.readFrom(openSync(file, "r"));
     }
     catch {
       return null;
     }
+  }
+
+  private static readFrom(descriptor: number): number | null {
     try {
       return new GgufHeader(descriptor).readContextLength();
-    }
-    catch {
-      return null;
     }
     finally {
       closeSync(descriptor);
     }
+  }
+
+  private static sizeOf(type: number): number {
+    const size = LocalResources.ggufSizes[type];
+    if (Object.isUndefined(size))
+      throw new RangeError(LocalResources.formatGgufType(type));
+    return size;
   }
 
   private readContextLength(): number | null {
@@ -76,17 +82,11 @@ export class GgufHeader {
       this.position += size * items;
       return;
     }
-    const size = LocalResources.ggufSizes[type];
-    if (Object.isUndefined(size))
-      throw new RangeError(LocalResources.formatGgufType(type));
-    this.position += size;
+    this.position += GgufHeader.sizeOf(type);
   }
 
   private readInteger(type: number): number {
-    const size = LocalResources.ggufSizes[type];
-    if (Object.isUndefined(size))
-      throw new RangeError(LocalResources.formatGgufType(type));
-    const bytes = this.take(size);
+    const bytes = this.take(GgufHeader.sizeOf(type));
     const signed = LocalResources.ggufSignedTypes.includes(type);
     if (bytes.length === 8)
       return Number(signed ? bytes.readBigInt64LE() : bytes.readBigUInt64LE());

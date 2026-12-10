@@ -20,6 +20,7 @@ import {
   ProviderKindParams,
   ProviderTool
 } from "@noldova/teamrun.protocol";
+import { By } from "@angular/platform-browser";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -117,6 +118,8 @@ describe("ProviderAddComponent", () => {
     expect([address.getAttribute("aria-label"), address.placeholder, address.getAttribute("aria-describedby"),
       part.text(".nol-teamrun-add-server-address-hint")])
       .toEqual([Resources.serverAddressLabel, Resources.serverAddressPlaceholder, "nol-teamrun-add-server-address-hint", Resources.serverAddressHint]);
+    part.fixture.debugElement.query(By.css(".nol-teamrun-add-server-address")).triggerEventHandler("input", { target: document.createElement("div") });
+    expect(address.value).toBe("");
 
     part.typeAddress("127.0.0.1:11434");
     await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-message")).toBe(Resources.serverAddressRefusal));

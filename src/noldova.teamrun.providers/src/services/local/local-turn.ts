@@ -17,6 +17,7 @@ import { ShellDialect } from "../../enums/shell-dialect.js";
 import type { LocalChatAnswer } from "../../models/local-chat-answer.js";
 import { LocalChatMessage } from "../../models/local-chat-message.js";
 import type { LocalChatTool } from "../../models/local-chat-tool.js";
+import type { LocalEndpoint } from "../../models/local-endpoint.js";
 import { LocalContentPart } from "../../models/local-content-part.js";
 import { LocalHostResult } from "../../models/local-host-result.js";
 import { LocalHostTool } from "../../models/local-host-tool.js";
@@ -42,7 +43,7 @@ export class LocalTurn {
   private readonly listener: ITurnListener;
   private readonly signal: AbortSignal;
   private readonly model: LocalModel;
-  private readonly address: string;
+  private readonly endpoint: LocalEndpoint;
   private readonly sees: boolean;
   private readonly sources: LocalSources;
   private readonly file: string;
@@ -55,15 +56,16 @@ export class LocalTurn {
   private tools: readonly LocalChatTool[] = [];
   private free: ReadonlySet<string> = new Set<string>();
   private asks: boolean = false;
+  private confined: boolean = false;
   private toolsAsText: boolean = false;
 
-  public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, address: string, sees: boolean,
+  public constructor(request: TurnRequest, listener: ITurnListener, signal: AbortSignal, model: LocalModel, endpoint: LocalEndpoint, sees: boolean,
     window: number | null, sources: LocalSources, file: string) {
     this.request = request;
     this.listener = listener;
     this.signal = signal;
     this.model = model;
-    this.address = address;
+    this.endpoint = endpoint;
     this.sees = sees;
     this.sources = sources;
     this.file = file;
@@ -118,9 +120,10 @@ export class LocalTurn {
     const mode = Object.isNull(request.requested.mode) ? LocalResources.askMode : request.requested.mode;
     const readOnly = mode === LocalResources.readOnlyMode;
     this.asks = !readOnly && mode !== LocalResources.allowAllMode;
+    this.confined = mode !== LocalResources.allowAllMode;
     if (request.isolated)
       return;
-    this.own = LocalTools.definitions(readOnly);
+    this.own = LocalTools.definitions(readOnly, this.sources.platform);
     const listed = Object.isNull(this.host) ? [] : (await this.host.listToolsAsync(this.signal)).map(t => LocalHostTool.fromJson(t));
     const approved = Object.isNull(request.tools) ? [] : request.tools.approvedTools;
     this.free = new Set([...approved, ...listed.filter(t => t.readOnly).map(t => t.name)]);
@@ -145,8 +148,6 @@ export class LocalTurn {
       answer = answer.withCalls(parsed.text, parsed.calls);
     }
     await this.stream.flushAsync();
-    this.sources.noteTimings({ at: new Date().toISOString(), model: this.model.id, tools: this.tools.length, promptTokens: answer.promptTokens,
-      completionTokens: answer.completionTokens, timings: answer.timings });
     const used = this.usage.add(answer.promptTokens, answer.completionTokens);
     if (!Object.isNull(used))
       await this.listener.onUsageAsync(used);
@@ -157,7 +158,7 @@ export class LocalTurn {
     const shown = new LocalStepListener(this.listener, this.stream, `${this.id}-text-${String(step)}${attempt}`,
       `${this.id}-thought-${String(step)}${attempt}`, asText);
     const messages = asText ? LocalToolText.withPrompt(this.history, this.tools) : this.history;
-    return LocalChatStream.sendAsync(this.address, this.model.remoteId, messages, asText ? [] : this.tools, shown, this.signal, this.thinking);
+    return LocalChatStream.sendAsync(this.endpoint, this.model.remoteId, messages, asText ? [] : this.tools, shown, this.signal, this.thinking);
   }
 
   private async callAsync(call: LocalToolCall): Promise<readonly LocalContentPart[]> {
@@ -168,7 +169,8 @@ export class LocalTurn {
     const kind = own ? LocalTools.kindOf(call.name) : null;
     const detailKind = kind === ApprovalKind.Command ? DetailKind.Command : kind === ApprovalKind.FileChange ? DetailKind.FileChange : DetailKind.Note;
     const command = call.name === LocalTools.runCommand ? LocalTurn.textOf(reader, LocalTools.commandField) : null;
-    const shell = Object.isNull(command) ? {} : new ShellStep(command, process.platform === "win32" ? ShellDialect.PowerShell : ShellDialect.Posix).toJson();
+    const dialect = this.sources.platform === LocalResources.windowsPlatform ? ShellDialect.PowerShell : ShellDialect.Posix;
+    const shell = Object.isNull(command) ? {} : new ShellStep(command, dialect).toJson();
     const path = LocalTurn.textOf(reader, LocalTools.pathField);
     const target = Object.isNull(command) ? path : command;
     const summary = target.length === 0 && Object.isNull(command) ? call.name : `${call.name}: ${target.slice(0, LocalResources.summaryLength)}`;
@@ -182,11 +184,14 @@ export class LocalTurn {
 
   private async resultAsync(call: LocalToolCall, input: JsonObject, own: boolean, kind: ApprovalKind | null, summary: string): Promise<LocalToolResult> {
     const offered = this.tools.some(t => t.name === call.name);
-    const askKind = !offered ? null : own ? kind : this.free.has(call.name) ? null : ApprovalKind.Tool;
-    if (this.asks && !Object.isNull(askKind) && !await this.allowedAsync(call.id, askKind, call.name, summary, input))
+    const outside = own && this.confined && LocalTools.readsOutside(call.name, JsonReader.fromValue(input), this.request.workingDirectory,
+      this.otherFolders);
+    const askKind = !offered ? null : outside ? ApprovalKind.Tool : own ? kind : this.free.has(call.name) ? null : ApprovalKind.Tool;
+    if ((this.asks || outside) && !Object.isNull(askKind) && !await this.allowedAsync(call.id, askKind, call.name, summary, input))
       return LocalToolResult.failed(LocalResources.deniedOutput);
     if (own)
-      return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal);
+      return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal, this.sources.platform,
+        { ...this.sources.environment, ...this.request.environment });
     if (Object.isNull(this.host) || !offered)
       return LocalToolResult.failed(LocalResources.formatNoTool(call.name));
     try {
@@ -204,6 +209,11 @@ export class LocalTurn {
       new ApprovalOption(LocalResources.allowDecision, "Allow", ApprovalOutcome.Approved, ApprovalScope.Once),
       new ApprovalOption(LocalResources.denyDecision, "Deny", ApprovalOutcome.Denied, ApprovalScope.Once)]);
     return await this.listener.onApprovalRequested(ask, this.signal) === LocalResources.allowDecision;
+  }
+
+  private get otherFolders(): readonly string[] {
+    const request = this.request;
+    return [...Object.isNull(request.scratchDirectory) ? [] : [request.scratchDirectory], ...request.extraDirectories];
   }
 
   private save(): void {
