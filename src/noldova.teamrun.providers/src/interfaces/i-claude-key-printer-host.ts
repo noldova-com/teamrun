@@ -8,7 +8,7 @@
 
 import type { Writable } from "node:stream";
 
-export interface IClaudeKeyHelperHost {
+export interface IClaudeKeyPrinterHost {
   readonly stdout: Writable;
   exit(code: number): void;
 }

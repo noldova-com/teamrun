@@ -8544,7 +8544,7 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param homeDirectory The person's home folder, where the default profile's `.claude` and `.claude.json` are; this process's by default.
    * @param log Where the adapter notes an MCP server Claude couldn't set; nowhere by default.
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
-   * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only through `ClaudeKeyServer` and `ClaudeKeyHelperCommand`'s `apiKeyHelper`,
+   * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`,
    * never in its environment or command line; none by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, appVersion: string, queryFactory: IClaudeQueryFactory, runner: CommandRunner, versionReader: ExecutableVersionReader, timings: ProviderTimings, timer?: ITimer, locate?: () => ProcessCommand | null,
@@ -8769,9 +8769,9 @@ export declare class ClaudeKeyServer {
 }
 
 /**
- * What `ClaudeKeyHelper` needs of its process: where the key goes and how it exits.
+ * What `ClaudeKeyPrinter` needs of its process: where the key goes and how it exits.
  */
-export interface IClaudeKeyHelperHost {
+export interface IClaudeKeyPrinterHost {
   /** Where the key goes. */
   readonly stdout: Writable;
   /**
@@ -8786,11 +8786,11 @@ export interface IClaudeKeyHelperHost {
  * `ClaudeKeyServer` on 127.0.0.1 for the key and prints only the key; it prints nothing and exits with 1 for wrong arguments or a refused,
  * empty or failed answer.
  */
-export declare class ClaudeKeyHelper {
+export declare class ClaudeKeyPrinter {
   /**
    * @param host Its process; `process` by default.
    */
-  public constructor(host?: IClaudeKeyHelperHost);
+  public constructor(host?: IClaudeKeyPrinterHost);
 
   /**
    * Prints the key, or exits with 1; does nothing when the script was only loaded.
@@ -8801,10 +8801,10 @@ export declare class ClaudeKeyHelper {
 }
 
 /**
- * The `apiKeyHelper` setting that has Claude Code run `ClaudeKeyHelper` through TeamRun's runtime as Node, quoted for the shell Claude Code
+ * The `apiKeyHelper` setting that has Claude Code run `ClaudeKeyPrinter` through TeamRun's runtime as Node, quoted for the shell Claude Code
  * runs it in.
  */
-export declare class ClaudeKeyHelperCommand {
+export declare class ClaudeKeyCommand {
   /** The program that runs the helper, TeamRun's runtime. */
   public readonly program: string;
   /** The helper's script, `print-claude-key.js` beside this class. */

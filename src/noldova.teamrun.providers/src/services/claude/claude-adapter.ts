@@ -50,7 +50,7 @@ import { ReadOnlyMcpTools } from "../mcp/read-only-mcp-tools.js";
 import { ServedToolNames } from "../mcp/served-tool-names.js";
 import type { CommandRunner } from "../process/command-runner.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
-import { ClaudeKeyHelperCommand } from "./claude-key-helper-command.js";
+import { ClaudeKeyCommand } from "./claude-key-command.js";
 import { ClaudeKeyServer } from "./claude-key-server.js";
 import { ClaudeMcpServers } from "./claude-mcp-servers.js";
 import { ClaudeMemoryFolder } from "./claude-memory-folder.js";
@@ -89,7 +89,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly idleTimer: ITimer;
   private readonly log: ILog | null;
   private readonly keys: ClaudeKeyServer;
-  private readonly keyHelper: ClaudeKeyHelperCommand = new ClaudeKeyHelperCommand(process.platform);
+  private readonly keyHelper: ClaudeKeyCommand = new ClaudeKeyCommand(process.platform);
   private readonly signInReader: ClaudeSignInReader = new ClaudeSignInReader();
   private readonly runs: Set<ClaudeRun> = new Set();
   private readonly chats: Set<ClaudeChat> = new Set();

@@ -11,11 +11,11 @@ import { dirname } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { Provider } from "@noldova/teamrun.protocol";
-import { type ClaudeKeyGrant, ClaudeKeyHelperCommand, ClaudeKeyServer } from "@noldova/teamrun.providers";
+import { type ClaudeKeyGrant, ClaudeKeyCommand, ClaudeKeyServer } from "@noldova/teamrun.providers";
 
 import { AddresslessServer } from "../../fixtures/addressless-server.fixture.js";
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
-import { HelperRun } from "../../fixtures/helper-run.fixture.js";
+import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { RefusingServer } from "../../fixtures/refusing-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -49,15 +49,15 @@ export class ClaudeKeyServerTests {
     using host = new ClaudeTestHost();
     using folder = new TemporaryDirectory();
     const keys = new ClaudeKeyServer(new NamedApiKeys(), folder.path);
-    const command = new ClaudeKeyHelperCommand(process.platform);
+    const command = new ClaudeKeyCommand(process.platform);
     const first = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider("acc-1").withApiKey("k1"));
     const second = await ClaudeKeyServerTests.grantAsync(keys, host.createProvider("acc-2").withApiKey("k2"));
 
-    const read = [await HelperRun.runAsync(command.commandOf(first)), await HelperRun.runAsync(command.commandOf(second))];
+    const read = [await KeyCommandRun.runAsync(command.commandOf(first)), await KeyCommandRun.runAsync(command.commandOf(second))];
     const tokenInFile = readFileSync(first.tokenFile, "utf8");
     const mode = statSync(first.tokenFile).mode & ClaudeKeyServerTests.PERMISSION_BITS;
     await keys.revokeAsync(first);
-    const afterRevoke = [await HelperRun.runAsync(command.commandOf(first)), await HelperRun.runAsync(command.commandOf(second))];
+    const afterRevoke = [await KeyCommandRun.runAsync(command.commandOf(first)), await KeyCommandRun.runAsync(command.commandOf(second))];
     await keys.revokeAsync(second);
 
     Assert.areEqual(JSON.stringify([`0|${NamedApiKeys.valueOf("k1")}`, `0|${NamedApiKeys.valueOf("k2")}`]), JSON.stringify(read));

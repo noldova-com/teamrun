@@ -11,22 +11,22 @@ import { get, type IncomingMessage } from "node:http";
 
 import "@noldova/context.core";
 
-import type { IClaudeKeyHelperHost } from "../../interfaces/i-claude-key-helper-host.js";
+import type { IClaudeKeyPrinterHost } from "../../interfaces/i-claude-key-printer-host.js";
 import { Resources } from "../../resources.js";
 
-export class ClaudeKeyHelper {
-  private readonly host: IClaudeKeyHelperHost;
+export class ClaudeKeyPrinter {
+  private readonly host: IClaudeKeyPrinterHost;
 
-  public constructor(host: IClaudeKeyHelperHost = process) {
+  public constructor(host: IClaudeKeyPrinterHost = process) {
     this.host = host;
   }
 
   public async runAsync(main: boolean, args: readonly string[]): Promise<void> {
     if (!main)
       return;
-    const key = args.length === 2 ? await ClaudeKeyHelper.readAsync(Number(args[0]), args[1]!).catch(() => null) : null;
+    const key = args.length === 2 ? await ClaudeKeyPrinter.readAsync(Number(args[0]), args[1]!).catch(() => null) : null;
     if (Object.isNull(key)) {
-      this.host.exit(Resources.claudeKeyHelperFailedExit);
+      this.host.exit(Resources.claudeKeyPrinterFailedExit);
       return;
     }
     this.host.stdout.write(key);

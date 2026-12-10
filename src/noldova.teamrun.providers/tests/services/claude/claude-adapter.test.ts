@@ -30,7 +30,7 @@ import { FakeClaudeQuery } from "../../fixtures/fake-claude-query.fixture.js";
 import { FailureStep } from "../../fixtures/failure-step.fixture.js";
 import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
-import { HelperRun } from "../../fixtures/helper-run.fixture.js";
+import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
@@ -2646,11 +2646,11 @@ export class ClaudeAdapterTests {
     await adapter.listModels(other);
     const otherListing = host.factory.lastOptions?.settings;
     const listingHelper = Object.isUndefined(listing) || Object.isString(listing) ? String.empty : String(listing.apiKeyHelper);
-    const afterListing = await HelperRun.runAsync(listingHelper);
+    const afterListing = await KeyCommandRun.runAsync(listingHelper);
     const settings = keyedTurn?.settings;
     const helper = Object.isUndefined(settings) || Object.isString(settings) ? String.empty : String(settings.apiKeyHelper);
     await adapter.shutdown();
-    const afterClose = await HelperRun.runAsync(helper);
+    const afterClose = await KeyCommandRun.runAsync(helper);
 
     const value = FixedApiKeys.value;
     Assert.areEqual(value, keyedCheck.identity?.organization);

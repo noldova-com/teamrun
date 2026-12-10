@@ -6,6 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ClaudeKeyHelper } from "./claude-key-helper.js";
+import { ClaudeKeyPrinter } from "./claude-key-printer.js";
 
-await new ClaudeKeyHelper().runAsync(import.meta.main, process.argv.slice(2));
+await new ClaudeKeyPrinter().runAsync(import.meta.main, process.argv.slice(2));
