@@ -276,6 +276,7 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.initialize();
     expect([...context.events].sort()).toEqual([
+      "teamrun.apiKeysChanged",
       "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.composerDefaultUpdated", "teamrun.conversationDeleted", "teamrun.conversationRewound", "teamrun.detailAppended", "teamrun.detailUpdated", "teamrun.messageCreated", "teamrun.messageSendAbandoned",
       "teamrun.messageSending", "teamrun.messageUpdated",

@@ -3066,7 +3066,7 @@ export class Resources {
   }
 
   public static formatProviderApiKeyHint(vendor: string): string {
-    return `An API key replaces the account it signed in with. Add ${vendor} keys under Settings, API keys.`;
+    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null): string {

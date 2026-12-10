@@ -717,7 +717,7 @@ describe("ProviderDialogComponent", () => {
     await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
       .toEqual([["", "Its own sign-in"], ["k1", "The API key Team"]]));
     expect(field(".nol-teamrun-provider-api-key-hint").textContent?.trim())
-      .toBe("An API key replaces the account it signed in with. Add Anthropic keys under Settings, API keys.");
+      .toBe("An API key replaces the provider's own sign-in. Add Anthropic keys under Settings, API keys.");
 
     select.valueChange.emit("k1");
     await settle();

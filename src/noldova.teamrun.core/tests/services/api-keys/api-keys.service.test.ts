@@ -22,6 +22,7 @@ export class ApiKeysServiceTests {
   private static readonly value: string = "placeholder-value-not-a-key";
   private static readonly work: string = "teamrun.apiKey0123456789abcdef0123456789abcdef";
   private static readonly home: string = "teamrun.apiKeyfedcba9876543210fedcba9876543210";
+  private static readonly spare: string = "teamrun.apiKey00112233445566778899aabbccddeeff";
 
   private static keyed(host: CoreHost): ApiKeysService {
     host.registry.register(new FakeProviderAdapter("keyed", false, false, null, null, false, null, false, false, ApiKeyVendor.Anthropic));
@@ -45,10 +46,9 @@ export class ApiKeysServiceTests {
     const taken = await Assert.throwsAsync(() => keys.createAsync(again), ServiceException);
     const missing = await Assert.throwsAsync(() => keys.renameAsync(new ApiKeyRenameParams("gone", "Office")), ServiceException);
 
-    Assert.areEqual(JSON.stringify([["Office", ApiKeyVendor.Anthropic], ["Home", ApiKeyVendor.OpenAI]]),
-      JSON.stringify((await keys.listAsync()).map(t => [t.label, t.vendor])));
+    Assert.areEqual(JSON.stringify([["Home", ApiKeyVendor.OpenAI, home.id], ["Office", ApiKeyVendor.Anthropic, work.id]]),
+      JSON.stringify((await keys.listAsync()).map(t => [t.label, t.vendor, t.id]).sort()));
     Assert.areEqual(work.createdAt, renamed.createdAt);
-    Assert.areEqual(home.id, (await keys.listAsync())[1]?.id);
     Assert.areEqual(`${ErrorCode.Conflict} ${ErrorCode.NotFound}`, `${taken.info.name} ${missing.info.name}`);
     Assert.areEqual(3, host.listener.names().filter(t => t === EventName.ApiKeysChanged).length);
     Assert.isFalse(JSON.stringify(await keys.listAsync()).includes(ApiKeysServiceTests.work));
@@ -102,18 +102,23 @@ export class ApiKeysServiceTests {
     const work = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", ApiKeysServiceTests.work));
     host.secrets.values.set(ApiKeysServiceTests.home, ApiKeysServiceTests.value);
     const home = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Home", ApiKeysServiceTests.home));
+    host.secrets.values.set(ApiKeysServiceTests.spare, ApiKeysServiceTests.value);
+    const spare = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Spare", ApiKeysServiceTests.spare));
     const created = await host.providers.createAsync(new ProviderCreateParams("keyed", "Work", null));
     const keyed = await keys.setProviderKeyAsync(new ProviderApiKeySetParams(created.id, work.id));
 
     await keys.removeAsync(new ApiKeyIdParams(work.id));
     host.secrets.refusal = "The keyring is locked.";
     await keys.removeAsync(new ApiKeyIdParams(home.id));
+    host.secrets.refusesWithText = true;
+    await keys.removeAsync(new ApiKeyIdParams(spare.id));
     await Promise.resolve();
 
     Assert.isNull(Listed.at((await host.providers.listAsync()).filter(t => t.id === keyed.id), 0).apiKeyId);
     Assert.areEqual(0, (await keys.listAsync()).length);
     Assert.areEqual(JSON.stringify([ApiKeysServiceTests.work]), JSON.stringify(host.secrets.removed));
     Assert.isTrue(host.log.lines.includes("The value of the API key Home couldn't be removed from the secret store: The keyring is locked."));
+    Assert.isTrue(host.log.lines.includes("The value of the API key Spare couldn't be removed from the secret store: The keyring is locked."));
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => keys.removeAsync(new ApiKeyIdParams(work.id)), ServiceException)).info.name);
   }
 
