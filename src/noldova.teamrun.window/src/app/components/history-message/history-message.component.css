@@ -59,9 +59,16 @@
   height: var(--nol-spinner);
 }
 
-.hand-off-note {
+.end-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-1);
   margin: var(--nol-message-block-gap) 0 calc(var(--nol-space-half) - (var(--nol-icon-button-target) - var(--nol-icon-button)) / 2 + var(--nol-icon-button-target));
   margin-inline-start: var(--nol-teamrun-gutter-inset);
+}
+
+.hand-off-note {
+  margin: 0;
 }
 
 .wake-note,

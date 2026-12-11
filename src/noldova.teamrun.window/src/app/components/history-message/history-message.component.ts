@@ -437,7 +437,8 @@ export class HistoryMessageComponent implements OnInit {
     if ((this.replyIndex() ?? 0) > 0)
       return false;
     const before = this.groups()?.shownBeforeOf(this.message()) ?? null;
-    return !Object.isNull(before) && !this.hasOwnHeader() && !before.details.some(t => this.formatter.isHandOffNote(t)) && HistoryMessageComponent.isSameRun(before, this.message())
+    return !Object.isNull(before) && !this.hasOwnHeader() && !before.details.some(t => this.formatter.isHandOffNote(t)) && !HistoryMessageComponent.endsAlone(before)
+      && HistoryMessageComponent.isSameRun(before, this.message())
       && this.authorOf(before).id === this.author().id;
   });
   protected readonly followers: Signal<readonly Message[]> = computed(() => this.groups()?.followersOf(this.message()) ?? []);
@@ -484,7 +485,12 @@ export class HistoryMessageComponent implements OnInit {
       .filter(t => this.formatter.isSustainNote(t))
       .map(t => ({ sequence: t.sequence, glyph: FormatterService.stopsSustain(t) ? Resources.usageStoppedGlyph : Resources.usageHandedOffGlyph, text: t.text,
         handover: FormatterService.stopsSustain(t) ? null : FormatterService.handoverOf(t) })));
-  protected readonly handOffNote: Signal<string | null> = computed(() => this.message().details.find(t => this.formatter.isHandOffNote(t))?.text ?? null);
+  protected readonly endNotes: Signal<readonly string[]> = computed(() => {
+    const details = this.message().details;
+    if (!this.isChatReply())
+      return details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text);
+    return this.isLastReply() ? details.filter(t => t.kind === DetailKind.Note || this.formatter.isHandOffNote(t)).map(t => t.text) : [];
+  });
   protected readonly steers: Signal<readonly Message[]> = computed(() => this.isPerson() ? [] : this.store.steersOf(this.message().id));
   protected readonly ownFlashStart: Signal<Date | null> = computed(() => Object.isNull(this.flashedSteerId()) ? this.flashStart() : null);
   private readonly otherChatSender: Signal<MessageSender | null> = computed(() => {
@@ -515,6 +521,11 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(received) || !received.isChatReply() ? null : received;
   });
   protected readonly isChatReply: Signal<boolean> = computed(() => !Object.isNull(this.chatReply()));
+  private readonly isLastReply: Signal<boolean> = computed(() => {
+    const index = this.replyIndex();
+    const replies = this.chatReply()?.replies ?? [];
+    return Object.isNull(index) || replies.findLastIndex(t => !Object.isNull(t.text)) === index;
+  });
   private readonly shownReplies: Signal<readonly WakeReply[]> = computed(() => {
     const replies = this.chatReply()?.replies ?? [];
     const index = this.replyIndex();
@@ -1006,6 +1017,11 @@ export class HistoryMessageComponent implements OnInit {
       default:
         return new Author(Resources.moduleId, name, MessageAuthorKind.System);
     }
+  }
+
+  private static endsAlone(message: Message): boolean {
+    const received = message.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(message) : null;
+    return !Object.isNull(received) && (!received.isChatReply() || message.details.some(t => t.kind === DetailKind.Note));
   }
 
   private static isSameRun(before: Message, message: Message): boolean {

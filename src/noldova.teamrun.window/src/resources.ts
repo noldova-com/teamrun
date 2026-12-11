@@ -677,7 +677,6 @@ export class Resources {
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
-  public static readonly foldedSlot: string = "folded";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";

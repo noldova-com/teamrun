@@ -335,6 +335,10 @@ LICENSE file in the root directory of this source tree.
     <nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="shown" />
   }
 </ng-template>
-@if (handOffNote(); as note) {
-  <p class="hand-off-note">{{ note }}</p>
+@if (endNotes().length > 0) {
+  <div class="end-notes">
+    @for (note of endNotes(); track $index) {
+      <p class="hand-off-note">{{ note }}</p>
+    }
+  </div>
 }
