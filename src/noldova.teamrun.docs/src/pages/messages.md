@@ -81,6 +81,7 @@ If the work never came back, the row reads **No reply from** *the chat* **›**,
 
 A message a teammate sends from another chat shows the same line, *the teammate* **from** *its chat* **›**.
 In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
+A send that was denied, failed or hasn't finished shows only its step, since nothing was sent.
 **Settings › TeamRun › Messages from other chats** decides whether all of them show folded to that line, the default, or open with their whole text; open or fold one with its **›**, by click or Enter, and it stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
