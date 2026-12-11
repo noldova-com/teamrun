@@ -31,14 +31,16 @@ export class RuntimeToolSession implements ITurnToolSession {
   private readonly timer: ITimer;
   private readonly record: (call: ToolCallRecord) => void;
   private readonly calls: ServedCalls;
+  private readonly opened: ((result: ToolResult) => void) | null;
 
   public constructor(session: ToolSession, openPage: ((signal: AbortSignal) => Promise<void>) | null = null, timer: ITimer = new NodeTimer(),
-    record: (call: ToolCallRecord) => void = () => undefined, calls: ServedCalls = new ServedCalls()) {
+    record: (call: ToolCallRecord) => void = () => undefined, calls: ServedCalls = new ServedCalls(), opened: ((result: ToolResult) => void) | null = null) {
     this.session = session;
     this.openPage = openPage;
     this.timer = timer;
     this.record = record;
     this.calls = calls;
+    this.opened = opened;
   }
 
   public get id(): string {
@@ -57,6 +59,8 @@ export class RuntimeToolSession implements ITurnToolSession {
     const result = await this.callAgainOnOpenPageAsync(name, input, signal, callId).finally(() => this.calls.close(callId));
     if (Resources.browserTools.includes(name))
       this.record(RuntimeToolSession.recordOf(name, input, result));
+    if (name === Resources.pullRequestCreateTool && !result.isFailure && !Object.isNull(this.opened))
+      this.opened(result);
     return result.isFailure ? RuntimeToolSession.fail(result) : RuntimeToolSession.answer(name, result);
   }
 

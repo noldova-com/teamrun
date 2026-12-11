@@ -1,0 +1,193 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+
+import { RuntimeRequestException } from "@noldova/desktop.window";
+import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostCheck, HostingNames, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
+import type { JsonValue } from "@noldova/context.json";
+
+import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
+import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
+import { UndecidedBranchPullRequest } from "../../fixtures/undecided-branch-pull-request.fixture";
+import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
+import { Wait } from "../../fixtures/wait.fixture";
+
+describe("PullRequestWatch", () => {
+  const method = "git-github.readBranchPullRequest";
+  const feature = new PullRequestBranch("github.com", "noldova-com/app", "feature");
+  const other = new PullRequestBranch("github.com", "noldova-com/site", "fix");
+  const third = new PullRequestBranch("github.com", "noldova-com/app", "next");
+  let context: FakeWindowPartContext;
+  let timer: ManualPullRequestTimer;
+  let watch: PullRequestWatch;
+  let state: ReferenceState;
+  let checks: readonly HostCheck[];
+  let failure: RuntimeRequestException | null;
+
+  beforeEach(() => {
+    state = ReferenceState.Open;
+    checks = [new HostCheck("build", CheckState.Succeeded, null)];
+    failure = null;
+    timer = new ManualPullRequestTimer();
+    context = new FakeWindowPartContext().answerModule(method, (parameters: JsonValue) => {
+      if (!Object.isNull(failure))
+        throw failure;
+      return BranchQuery.fromJson(parameters).branch === "feature" ? new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson()
+        : new BranchPullRequest(null, []).toJson();
+    });
+    watch = new PullRequestWatch(context, timer);
+  });
+
+  afterEach(() => {
+    watch.stop();
+  });
+
+  it("reads a branch once for every chat that follows it and asks for the pull request's own head, not the folder's", async () => {
+    const first = watch.follow(feature);
+    const second = watch.follow(feature);
+
+    await Wait.until(() => expect(first()?.pullRequest?.item.title).toBe("Change 7"));
+    expect(second()).toBe(first());
+    expect(context.requests.map(t => BranchQuery.fromJson(t.parameters).branch)).toEqual(["feature"]);
+    expect(context.requests[0]?.parameters).toEqual(new BranchQuery("github.com", "noldova-com/app", "feature", null).toJson());
+  });
+
+  it("reads again sooner while checks run, less often when open, rarely once merged, and slower when the window isn't focused", async () => {
+    checks = [new HostCheck("build", CheckState.Running, null)];
+    watch.follow(feature);
+    await Wait.until(() => expect(timer.waits).toEqual([60_000]));
+
+    checks = [new HostCheck("build", CheckState.Succeeded, null)];
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toEqual([60_000, 180_000]));
+
+    state = ReferenceState.Merged;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toEqual([60_000, 180_000, 1_800_000]));
+
+    state = ReferenceState.Open;
+    timer.focused = false;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toEqual([60_000, 180_000, 1_800_000, 720_000]));
+    expect(context.requestCount(method)).toBe(4);
+  });
+
+  it("reads a branch with no pull request every five minutes", async () => {
+    watch.follow(other);
+
+    await Wait.until(() => expect(timer.waits).toEqual([300_000]));
+  });
+
+  it("keeps the last pull request on a failed read and waits twice as long after each failure, up to half an hour", async () => {
+    const read = watch.follow(feature);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000]));
+
+    failure = PullRequestSamples.failure("offline");
+    timer.fire();
+    await Wait.until(() => expect(read()?.failure).toBe("Couldn't read the pull request of noldova-com/app feature: offline"));
+    expect(read()?.pullRequest?.item.title).toBe("Change 7");
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 360_000, 720_000]));
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.length).toBe(4));
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 360_000, 720_000, 1_440_000, 1_800_000]));
+
+    failure = null;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(180_000));
+    expect(read()?.failure).toBeNull();
+  });
+
+  it("holds every branch until GitHub's rate limit resets once one read finds it used up, sending nothing in the meantime", async () => {
+    watch.follow(feature);
+    watch.follow(other);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 300_000]));
+    failure = new RuntimeRequestException("Unavailable", "The rate limit is used up.", { [HostingNames.rateLimitedUntilDetail]: timer.time + 2_400_000 });
+
+    timer.fireFirst();
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 300_000, 2_400_000, 2_400_000]));
+    const held = watch.follow(third);
+    context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
+    expect(context.requestCount(method)).toBe(3);
+    expect(held()?.failure).toBe("Couldn't read the pull request of noldova-com/app next: The rate limit is used up.");
+
+    failure = null;
+    timer.time += 2_400_000;
+    timer.fire();
+    await Wait.until(() => expect(context.requestCount(method)).toBe(6));
+    await Wait.until(() => expect(held()?.failure).toBeNull());
+  });
+
+  it("shows an answer it can't read as a failed read", async () => {
+    context.answerModule(method, () => new UndecidedBranchPullRequest(7, ReferenceState.Open).toJson());
+    const read = watch.follow(feature);
+
+    await Wait.until(() => expect(read()?.failure).toContain("reviewDecision"));
+    expect(read()?.pullRequest).toBeNull();
+  });
+
+  it("passes on a failure that isn't a read's", async () => {
+    const failures = UnhandledRejections.catch();
+    try {
+      context.answerModule(method, () => Promise.reject(new TypeError("readBranchPullRequest is not a function")));
+      const read = watch.follow(feature);
+
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+      expect([read(), timer.pending]).toEqual([null, 0]);
+    }
+    finally {
+      failures.stop();
+    }
+  });
+
+  it("reads every branch again on sign-in, not while signing in, and stops once no chat follows", async () => {
+    watch.follow(feature);
+    watch.follow(other);
+    await Wait.until(() => expect(context.requestCount(method)).toBe(2));
+
+    context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
+    await Wait.until(() => expect(context.requestCount(method)).toBe(4));
+    context.emitModule("git-github.signInChanged", HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device",
+      Date.parse("2026-11-20T10:00:00.000Z"))).toJson());
+
+    watch.unfollow(feature);
+    watch.unfollow(other);
+    watch.unfollow(other);
+    expect(timer.pending).toBe(0);
+    watch.readAll();
+    expect(context.requestCount(method)).toBe(4);
+  });
+
+  it("drops a read that ends after no chat follows its branch any more", async () => {
+    const answer = new DeferredResponse();
+    context.answerModule(method, () => answer.promise);
+    const read = watch.follow(feature);
+    await Wait.until(() => expect(context.requestCount(method)).toBe(1));
+
+    watch.unfollow(feature);
+    answer.resolve(new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
+    await answer.promise;
+    expect([read(), timer.pending]).toEqual([null, 0]);
+  });
+
+  it("keeps one watch for each window until the window releases it", () => {
+    const shared = new FakeWindowPartContext();
+    PullRequestWatch.release(shared);
+    const first = PullRequestWatch.of(shared);
+
+    expect(PullRequestWatch.of(shared)).toBe(first);
+    PullRequestWatch.release(shared);
+    expect(PullRequestWatch.of(shared)).not.toBe(first);
+    PullRequestWatch.release(shared);
+  });
+});

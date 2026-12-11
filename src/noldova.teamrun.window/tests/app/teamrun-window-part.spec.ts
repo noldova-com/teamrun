@@ -28,6 +28,7 @@ import { ActivityViewComponent } from "../../src/app/components/activity-view/ac
 import { BackgroundTasksViewComponent } from "../../src/app/components/background-tasks-view/background-tasks-view.component";
 import { PagesViewComponent } from "../../src/app/components/pages/pages-view/pages-view.component";
 import { ChangesViewComponent } from "../../src/app/components/changes-view/changes-view.component";
+import { ChatChangesViewComponent } from "../../src/app/components/chat-changes-view/chat-changes-view.component";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { AbilitiesPageComponent } from "../../src/app/components/abilities-page/abilities-page.component";
 import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
@@ -103,7 +104,7 @@ describe("TeamRun's window part", () => {
     expect(context.lines).toEqual([]);
   });
 
-  it("places Explorer on the left; Background tasks, Pages, Plans and Sub-agents on the right, in an upper and a lower group; and Activity and Changes at the bottom. Each view is shown at first and unpadded, so its list scrolls to the pane's edges, and there is no view for Teammates, Providers or MCP servers", async () => {
+  it("places Explorer on the left; Background tasks, Pages, Changes, Plans and Sub-agents on the right, in an upper and a lower group; and Activity and Edited files at the bottom. Each view is shown at first and unpadded, so its list scrolls to the pane's edges, and there is no view for Teammates, Providers or MCP servers", async () => {
     const context = new RecordingWindowPartContext();
 
     await createPart().activateAsync(context);
@@ -112,14 +113,15 @@ describe("TeamRun's window part", () => {
       ["teamrun.projects", "Explorer", "folder_open", DockSide.Left, 0, 10, true],
       ["teamrun.backgroundTasks", "Background tasks", "pending_actions", DockSide.Right, 0, 10, true],
       ["teamrun.pages", "Pages", "web_asset", DockSide.Right, 0, 15, true],
+      ["teamrun.chatChanges", "Changes", "merge", DockSide.Right, 0, 20, true],
       ["teamrun.plan", "Plans", "checklist", DockSide.Right, 1, 10, true],
       ["teamrun.subAgents", "Sub-agents", "device_hub", DockSide.Right, 1, 20, true],
       ["teamrun.activity", "Activity", "list_alt", DockSide.Bottom, 0, 10, true],
-      ["teamrun.changes", "Changes", "difference", DockSide.Bottom, 0, 20, true]
+      ["teamrun.changes", "Edited files", "difference", DockSide.Bottom, 0, 20, true]
     ]);
-    expect(context.views.map(t => t.padding)).toEqual(Array.from({ length: 7 }, () => ContentPadding.None));
+    expect(context.views.map(t => t.padding)).toEqual(Array.from({ length: 8 }, () => ContentPadding.None));
     expect(await Promise.all(context.views.map(t => t.loadComponent())))
-      .toEqual([ProjectsViewComponent, BackgroundTasksViewComponent, PagesViewComponent, PlanViewComponent,
+      .toEqual([ProjectsViewComponent, BackgroundTasksViewComponent, PagesViewComponent, ChatChangesViewComponent, PlanViewComponent,
       SubAgentsViewComponent, ActivityViewComponent, ChangesViewComponent]);
   });
 

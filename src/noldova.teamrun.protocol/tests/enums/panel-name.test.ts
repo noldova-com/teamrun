@@ -16,6 +16,7 @@ export class PanelNameTests {
   public usesMemberNamesAsValues(): void {
     for (const [name, value] of Object.entries(PanelName))
       Assert.areEqual(name, value);
-    Assert.areEqual(JSON.stringify(["Teammates", "Providers", "Chat", "Projects", "Activity", "Changes", "Plan", "SubAgents", "BackgroundTasks", "Page"]), JSON.stringify(Object.values(PanelName)));
+    Assert.areEqual(JSON.stringify(["Teammates", "Providers", "Chat", "Projects", "Activity", "Changes", "EditedFiles", "Plan", "SubAgents", "BackgroundTasks",
+      "Page"]), JSON.stringify(Object.values(PanelName)));
   }
 }

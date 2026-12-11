@@ -1,0 +1,27 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (groups().length > 0) {
+  <span class="icons" role="img" [attr.aria-label]="label()" [nolPopoverTrigger]="cards" [nolPopoverOpenOn]="hover" [nolPopoverSide]="side">
+    @for (group of groups(); track group.state) {
+      <span class="group" [attr.data-state]="group.state">
+        <span class="icon" aria-hidden="true" [style.mask-image]="group.mask" [style.background-color]="group.color"></span>
+        @if (group.count > 1) {
+          <span class="count" aria-hidden="true">{{ group.count }}</span>
+        }
+      </span>
+    }
+  </span>
+}
+<ng-template #cards>
+  <div class="cards" nolPopover [label]="resources.chatPullRequestsCardsLabel">
+    @for (item of items(); track item.item.url) {
+      <nol-teamrun-pull-request-card [pullRequest]="item" />
+    }
+  </div>
+</ng-template>

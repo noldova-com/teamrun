@@ -1,0 +1,25 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { signal, type WritableSignal } from "@angular/core";
+
+import type { PullRequestBranch } from "./pull-request-branch";
+import type { PullRequestRead } from "./pull-request-read";
+
+export class PullRequestWatchEntry {
+  public readonly branch: PullRequestBranch;
+  public readonly read: WritableSignal<PullRequestRead | null> = signal(null);
+  public holders: number = 0;
+  public failures: number = 0;
+  public reading: number = 0;
+  public cancel: (() => void) | null = null;
+
+  public constructor(branch: PullRequestBranch) {
+    this.branch = branch;
+  }
+}

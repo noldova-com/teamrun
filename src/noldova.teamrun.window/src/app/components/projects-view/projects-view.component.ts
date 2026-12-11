@@ -47,6 +47,7 @@ import { OrganizationActions } from "../../services/organization-actions";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
 import { TimeFormatService } from "../../services/time-format.service";
+import { ChatPullRequestIconsComponent } from "../chat-pull-request-icons/chat-pull-request-icons.component";
 import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
 import { OrganizationTypeIconComponent } from "../organization-type-icon/organization-type-icon.component";
 import { RenameDialogComponent } from "../rename-dialog/rename-dialog.component";
@@ -55,8 +56,9 @@ import { TreeItemDirective } from "./tree-item.directive";
 
 @Component({
   selector: "nol-teamrun-projects-view",
-  imports: [CdkDrag, CdkDragHandle, CdkDropList, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent,
-    MenuTriggerDirective, NgTemplateOutlet, OrganizationTypeIconComponent, SectionHeaderActionDirective, SectionHeaderComponent, TeammateStatusComponent, TooltipDirective, TreeItemDirective],
+  imports: [CdkDrag, CdkDragHandle, CdkDropList, ChatPullRequestIconsComponent, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent,
+    MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, NgTemplateOutlet, OrganizationTypeIconComponent, SectionHeaderActionDirective,
+    SectionHeaderComponent, TeammateStatusComponent, TooltipDirective, TreeItemDirective],
   providers: [ChatStoreService.provider, ProjectsLayoutService.provider],
   templateUrl: "./projects-view.component.html",
   styleUrl: "./projects-view.component.css"
@@ -158,6 +160,10 @@ export class ProjectsViewComponent {
 
   protected chatsUnderTeammate(organizationId: string, teammateId: string): readonly Chat[] {
     return this.placedChats().get(ProjectsViewComponent.placeKeyOf(organizationId, OrganizationParent.teammate(teammateId))) ?? [];
+  }
+
+  protected chatIdsUnderTeammate(organizationId: string, teammateId: string): readonly string[] {
+    return this.chatsUnderTeammate(organizationId, teammateId).map(t => t.id);
   }
 
   protected chatOf(organizationId: string, teammate: Teammate): Chat | null {

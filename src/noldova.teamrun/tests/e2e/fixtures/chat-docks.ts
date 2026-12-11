@@ -38,7 +38,7 @@ export class ChatDocks {
   }
 
   public static terminalTabsOf(page: Page): Locator {
-    return ChatDocks.dockTabsOf(page).filter({ hasNotText: /Activity|Changes/ });
+    return ChatDocks.dockTabsOf(page).filter({ hasNotText: /Activity|Edited files/ });
   }
 
   public static viewTabOf(page: Page, key: string): Locator {

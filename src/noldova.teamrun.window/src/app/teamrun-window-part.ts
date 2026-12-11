@@ -36,6 +36,7 @@ import { BrowserAvailability } from "./services/browser-availability";
 import { ChatDetails } from "./services/chat-details";
 import { ChatGitRoots } from "./services/chat-git-roots";
 import { ChatPageAction } from "./services/chat-page-action";
+import { ChatPullRequests } from "./services/chat-pull-requests";
 import { ChatStoreService } from "./services/chat-store.service";
 import { ChatTerminals } from "./services/chat-terminals";
 import { ComputerUseBorder } from "./services/computer-use-border";
@@ -91,6 +92,9 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/background-tasks-view/background-tasks-view.component").then(t => t.BackgroundTasksViewComponent), ContentPadding.None, new ViewPlace(0, 10)));
     context.registerView(new ViewContribution(Resources.pagesViewName, Resources.pagesTitle, Resources.pagesViewIcon, DockSide.Right, true,
       () => Promise.resolve(PagesViewComponent), ContentPadding.None, new ViewPlace(0, 15)));
+    context.registerView(new ViewContribution(Resources.chatChangesViewName, Resources.chatChangesTitle, Resources.chatChangesViewIcon, DockSide.Right, true,
+      () => import("./components/chat-changes-view/chat-changes-view.component").then(t => t.ChatChangesViewComponent), ContentPadding.None,
+      new ViewPlace(0, 20)));
     context.registerView(new ViewContribution(Resources.planViewName, Resources.plansTitle, Resources.planViewIcon, DockSide.Right, true,
       () => import("./components/plan-view/plan-view.component").then(t => t.PlanViewComponent), ContentPadding.None, new ViewPlace(1, 10)));
     context.registerView(new ViewContribution(Resources.subAgentsViewName, Resources.subAgentsTitle, Resources.subAgentsViewIcon, DockSide.Right, true,
@@ -187,6 +191,7 @@ export class TeamRunWindowPart implements IWindowPart {
     if (!Object.isNull(this.activeContext)) {
       PanelRequests.release(this.activeContext);
       SubAgentsBadge.release(this.activeContext);
+      ChatPullRequests.release(this.activeContext);
       AbilitySettingsRows.release(this.activeContext);
       ComputerUseBorder.release(this.activeContext);
       BrowserAvailability.release(this.activeContext);

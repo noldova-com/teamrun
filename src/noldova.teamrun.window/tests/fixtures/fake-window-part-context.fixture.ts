@@ -83,6 +83,10 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
     return this.methods.filter(t => t === FakeWindowPartContext.qualify(method)).length;
   }
 
+  public requestCount(method: string): number {
+    return this.requests.filter(t => t.method === method).length;
+  }
+
   public parametersOf(method: MethodName): JsonValue | undefined {
     return this.requests.find(t => t.method === FakeWindowPartContext.qualify(method))?.parameters;
   }
