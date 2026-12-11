@@ -58,6 +58,8 @@ import type {
   ChatRewindScope,
   ChatSearchParams,
   ChatSearchResult,
+  CreatedPullRequest,
+  CreatedPullRequestList,
   ChatFindParams,
   ChatFolderAttachParams,
   ChatFindResult,
@@ -1464,6 +1466,19 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @returns The first such chat, or `null` when there is none.
    */
   findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null>;
+
+  /**
+   * Keeps a pull request a teammate opened in a chat through the GitHub module's tool, once per chat and page.
+   * @param pullRequest The pull request.
+   * @returns `true` when it is new, `false` when the chat already kept it.
+   */
+  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+
+  /**
+   * Lists every chat's kept pull requests, the newest first.
+   * @returns The pull requests.
+   */
+  listPullRequestsAsync(): Promise<CreatedPullRequestList>;
 
   /**
    * Renames a conversation and marks it edited.
@@ -3555,6 +3570,16 @@ export declare class Resources {
   public static readonly matchOrganizationChatTitles: string;
   /** Titles the change feed's payloads of those chats the same way. */
   public static readonly matchOrganizationChatTitlesInChanges: string;
+  /** The created pull requests migration's fixed id: `20261212090000_CreatedPullRequests`. */
+  public static readonly createdPullRequestsMigrationId: string;
+  /** The table of the pull requests teammates opened through the GitHub module's tool: one row per chat and page, with its `CreatedPullRequest` JSON. */
+  public static readonly createdPullRequestsTable: string;
+  /** Keeps a created pull request once per chat and page, leaving a kept one as it is. */
+  public static readonly insertCreatedPullRequest: string;
+  /** Reads every chat's created pull requests, the newest first. */
+  public static readonly selectCreatedPullRequests: string;
+  /** Forgets a deleted chat's created pull requests. */
+  public static readonly deleteCreatedPullRequests: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -9160,6 +9185,16 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
+  public recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+
+  /**
+   * @inheritdoc
+   */
+  public listPullRequestsAsync(): Promise<CreatedPullRequestList>;
+
+  /**
+   * @inheritdoc
+   */
   public createAsync(params: ChatCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
     members?: readonly string[]): Promise<Chat>;
 
@@ -13485,6 +13520,22 @@ export declare class PlanRepliesIndexMigration extends SqlMigration {
 
   /**
    * Creates the index.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Creates the `createdPullRequests` table: the pull requests teammates opened through the GitHub module's tool, one row per chat and
+ * page, removed with their chat.
+ */
+export declare class CreatedPullRequestsMigration extends SqlMigration {
+  /**
+   * Uses the fixed created pull requests migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
    */
   public override apply(builder: MigrationBuilder): void;
 }

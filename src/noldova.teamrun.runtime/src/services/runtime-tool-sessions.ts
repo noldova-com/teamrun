@@ -12,6 +12,7 @@ import { type ITimer, type ITurnToolSession, type ITurnToolSessions, type IWindo
 import { PanelName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import type { CreatedPullRequests } from "./created-pull-requests.js";
 import { RuntimeToolSession } from "./runtime-tool-session.js";
 import { ServedCalls } from "./served-calls.js";
 
@@ -22,24 +23,28 @@ export class RuntimeToolSessions implements ITurnToolSessions {
   private readonly windows: IWindowsService | null;
   private readonly timer: ITimer;
   private readonly calls: ServedCalls;
+  private readonly pullRequests: CreatedPullRequests | null;
 
   public constructor(tools: IToolsContext, approvedTools: readonly string[], endpoint: string | null = null,
-    windows: IWindowsService | null = null, timer: ITimer = new NodeTimer(), calls: ServedCalls = new ServedCalls()) {
+    windows: IWindowsService | null = null, timer: ITimer = new NodeTimer(), calls: ServedCalls = new ServedCalls(),
+    pullRequests: CreatedPullRequests | null = null) {
     this.tools = tools;
     this.approvedTools = [...approvedTools];
     this.endpoint = endpoint;
     this.windows = windows;
     this.timer = timer;
     this.calls = calls;
+    this.pullRequests = pullRequests;
   }
 
   public open(scope: string, chatId: string, workFolder: string, projectId: string | null, agentName: string,
     record: (call: ToolCallRecord) => void): ITurnToolSession {
     const windows = this.windows;
+    const pullRequests = this.pullRequests;
     return new RuntimeToolSession(this.tools.openSession(scope, RuntimeToolSessions.bindings(chatId, workFolder, projectId, agentName)),
       Object.isNull(windows) ? null : async signal => {
         await windows.requestAsync(PanelName.Page, chatId, true, chatId, signal);
-      }, this.timer, record, this.calls);
+      }, this.timer, record, this.calls, Object.isNull(pullRequests) ? null : result => void pullRequests.keepAsync(chatId, result));
   }
 
   private static bindings(chatId: string, workFolder: string, projectId: string | null, agentName: string): JsonObject {

@@ -35,6 +35,8 @@ import {
   ChatSearchHit,
   ChatSearchParams,
   ChatSearchResult,
+  CreatedPullRequest,
+  CreatedPullRequestList,
   DetailKind,
   ErrorCode,
   ForkedSession,
@@ -101,6 +103,16 @@ export class ChatsService implements IChatsService {
       return null;
 
     return this.read(record);
+  }
+
+  public async recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean> {
+    return await this.context.database.connection.executeAsync(new SqlQuery(Resources.insertCreatedPullRequest,
+      [pullRequest.chatId, pullRequest.url, JSON.stringify(pullRequest.toJson()), pullRequest.createdAt])) > 0;
+  }
+
+  public async listPullRequestsAsync(): Promise<CreatedPullRequestList> {
+    return new CreatedPullRequestList((await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectCreatedPullRequests, [])))
+      .map(t => CreatedPullRequest.fromJson(ChatsService.parse(t))));
   }
 
   public async findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null> {
@@ -391,6 +403,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteRunOutputs, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteBackgroundTasks, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteClearedPlans, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteCreatedPullRequests, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteChat, [chat.id]));
     await this.context.recordDeletionAsync(ChangeEntity.Chat, chat.id, transaction);
   }

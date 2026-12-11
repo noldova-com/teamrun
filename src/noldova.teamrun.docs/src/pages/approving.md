@@ -39,7 +39,7 @@ With it on, the activity line sits at the reply's top, and while the reply works
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
-The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files` with the lines added and removed, and the **Changes** panel lists them for the whole chat.
+The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
 Each file opens to its diff; **Enable word wrap** wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
@@ -52,7 +52,7 @@ A figure the provider doesn't report is left out; some providers report none, as
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
 
-## The Activity and Changes panels
+## The Activity and Edited files panels
 
 The **Activity** panel, in the bottom dock, lists the chat's replies, the newest last, each with who wrote it and when.
 A finished reply also shows its tokens in and out, how long it worked and its cost, where its provider reports them.
@@ -60,7 +60,7 @@ Under each reply, a line sums up its steps, such as `Ran 2 commands, edited 1 fi
 Choosing a reply shows it in the chat.
 A chat with no replies yet shows "No activity in this chat."
 
-The **Changes** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
+The **Edited files** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
 
 ## Plans and Plan first
 

@@ -252,6 +252,11 @@ export class Resources {
     `CREATE INDEX IX_messages_chatId_sequence_plans ON messages (chatId, sequence) WHERE ${Resources.formatHasPlanDetail(null)}`;
   public static readonly organizationChatTitlePrefix: string = "Organization · ";
   public static readonly organizationChatTitlesMigrationId: string = "20261211020000_OrganizationChatTitles";
+  public static readonly createdPullRequestsMigrationId: string = "20261212090000_CreatedPullRequests";
+  public static readonly createdPullRequestsTable: string = "createdPullRequests";
+  public static readonly insertCreatedPullRequest: string = "INSERT OR IGNORE INTO createdPullRequests (chatId, url, json, createdAt) VALUES (?, ?, ?, ?)";
+  public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
+  public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "

@@ -8,7 +8,7 @@
 
 import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { CheckState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
@@ -396,6 +396,41 @@ export class Resources {
   public static readonly teammateGitHubSignedOut: string = "Sign in to GitHub to see pull requests";
   public static readonly teammateNoPullRequests: string = "No open pull requests";
   public static readonly teammatePullRequestFolderLimit: number = 10;
+  public static readonly pullRequestCheckingReadInterval: number = 60_000;
+  public static readonly pullRequestOpenReadInterval: number = 180_000;
+  public static readonly pullRequestBranchReadInterval: number = 300_000;
+  public static readonly pullRequestSettledReadInterval: number = 1_800_000;
+  public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestUnfocusedFactor: number = 4;
+  public static readonly pullRequestCountSeparator: string = ", ";
+  public static readonly pullRequestFolderKeySeparator: string = "\n";
+  public static readonly chatPullRequestsCardsLabel: string = "Pull requests";
+  public static readonly pullRequestStateWords: Readonly<Record<ReferenceState, string>> = {
+    [ReferenceState.Open]: "open",
+    [ReferenceState.Draft]: "draft",
+    [ReferenceState.Merged]: "merged",
+    [ReferenceState.Closed]: "closed",
+    [ReferenceState.ClosedDone]: "closed",
+    [ReferenceState.ClosedNotPlanned]: "closed"
+  };
+  public static readonly pullRequestStateLabels: Readonly<Record<ReferenceState, string>> = {
+    [ReferenceState.Open]: "Open",
+    [ReferenceState.Draft]: "Draft",
+    [ReferenceState.Merged]: "Merged",
+    [ReferenceState.Closed]: "Closed",
+    [ReferenceState.ClosedDone]: "Closed",
+    [ReferenceState.ClosedNotPlanned]: "Closed"
+  };
+  public static readonly chatChangesViewName: string = "teamrun.chatChanges";
+  public static readonly chatChangesTitle: string = "Changes";
+  public static readonly chatChangesViewIcon: IconName = "merge";
+  public static readonly chatPullRequestsHeading: string = "Pull requests";
+  public static readonly chatUncommittedHeading: string = "Uncommitted";
+  public static readonly chatNoPullRequestsText: string = "This chat hasn't opened or touched a pull request.";
+  public static readonly chatNoRepositoriesText: string = "No Git repository in this chat's folders.";
+  public static readonly chatNoUncommittedText: string = "No uncommitted changes";
+  public static readonly chatLinesUnreadText: string = "Couldn't read the changes";
+  public static readonly chatPullRequestFailureSeparator: string = "\n";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -1037,7 +1072,7 @@ export class Resources {
   public static readonly outsideDocumentInstance: string = "outsideConnection";
   public static readonly outsideViewIcon: IconName = "hub";
   public static readonly changesViewName: string = "teamrun.changes";
-  public static readonly changesTitle: string = "Changes";
+  public static readonly changesTitle: string = "Edited files";
   public static readonly changesViewIcon: IconName = "difference";
   public static readonly activityViewName: string = "teamrun.activity";
   public static readonly activityTitle: string = "Activity";
@@ -1986,6 +2021,75 @@ export class Resources {
 
   public static formatTeammatePullRequestNumber(number: number): string {
     return `#${number}`;
+  }
+
+  public static formatChatPullRequestFoldersUnread(reason: string): string {
+    return `Couldn't read the folders this chat wrote in: ${reason}`;
+  }
+
+  public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
+    return `Couldn't read the pull request of ${path} ${branch}: ${reason}`;
+  }
+
+  public static formatChatRepositoryUnread(folder: string, reason: string): string {
+    return `Couldn't read the Git repository of ${folder}: ${reason}`;
+  }
+
+  public static formatChatBranchUnread(repository: string, reason: string): string {
+    return `Couldn't read the branch of ${repository}: ${reason}`;
+  }
+
+  public static formatChatPullRequestsModuleMissing(hasGit: boolean, hasGitHub: boolean): string {
+    return !hasGit && !hasGitHub ? "The Git and GitHub modules aren't installed, so pull requests don't show."
+      : `The ${hasGit ? "GitHub" : "Git"} module isn't installed, so pull requests don't show.`;
+  }
+
+  public static formatReviewDecisionMissing(url: string): string {
+    return `GitHub gave no review decision for ${url}.`;
+  }
+
+  public static formatPullRequestLookMissing(state: string): string {
+    return `The GitHub module has no look for a ${state} pull request.`;
+  }
+
+  public static formatCreatedPullRequestsUnread(reason: string): string {
+    return `Couldn't read the pull requests teammates opened: ${reason}`;
+  }
+
+  public static formatPullRequestCount(state: ReferenceState, count: number): string {
+    return Resources.formatCount(count, `${Resources.pullRequestStateWords[state]} pull request`, `${Resources.pullRequestStateWords[state]} pull requests`);
+  }
+
+  public static formatLineTotals(added: number, removed: number): string {
+    return `+${added} −${removed}`;
+  }
+
+  public static formatUncommittedTotals(files: number, added: number, removed: number): string {
+    return `${files === 1 ? "1 file" : `${files} files`}, ${Resources.formatLineTotals(added, removed)}`;
+  }
+
+  public static formatChatLinesUnread(folder: string, message: string): string {
+    return `Couldn't read the uncommitted changes in ${folder}: ${message}`;
+  }
+
+  public static formatPullRequestLine(number: number, title: string): string {
+    return `#${number} ${title}`;
+  }
+
+  public static formatCssUrl(address: string): string {
+    return `url("${address}")`;
+  }
+
+  public static formatLightDark(light: string, dark: string): string {
+    return `light-dark(${light}, ${dark})`;
+  }
+
+  public static formatPullRequestRepositoryKey(host: string, path: string): string {
+    return `${host}/${path}`;
+  }
+
+  public static formatPullRequestBranchKey(repository: string, branch: string): string {
+    return `${repository}:${branch}`;
   }
 
   public static formatTeammateArtifact(kind: string, title: string): string {

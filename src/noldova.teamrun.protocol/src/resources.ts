@@ -421,6 +421,10 @@ export class Resources {
   public static readonly refreshField: string = "refresh";
   public static readonly providerIdsField: string = "providerIds";
   public static readonly urlField: string = "url";
+  public static readonly hostField: string = "host";
+  public static readonly numberField: string = "number";
+  public static readonly branchField: string = "branch";
+  public static readonly pullRequestsField: string = "pullRequests";
   public static readonly requestedField: string = "requested";
   public static readonly observedField: string = "observed";
   public static readonly modelField: string = "model";
