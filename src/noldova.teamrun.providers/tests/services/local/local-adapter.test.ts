@@ -1189,6 +1189,9 @@ class LocalToolHost implements IMcpToolHost {
 }
 
 class LocalTurn implements AsyncDisposable {
+  private static readonly SHELL_MODULES: NodeJS.ProcessEnv = process.platform === "win32"
+    ? { PSModulePath: join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "Modules") } : {};
+
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
   public readonly models: TemporaryDirectory = new TemporaryDirectory();
   public readonly listener: RecordingTurnListener = new RecordingTurnListener();
@@ -1206,7 +1209,7 @@ class LocalTurn implements AsyncDisposable {
     const folders = Object.isNull(serverFolder) ? { NOLDOVA_MODELS_DIR: this.models.path }
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
     const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
-    this.adapter = new LocalAdapter({ ...environment, ...folders }, platform, command, Object.isNull(health) ? undefined : 600);
+    this.adapter = new LocalAdapter({ ...environment, ...LocalTurn.SHELL_MODULES, ...folders }, platform, command, Object.isNull(health) ? undefined : 600);
   }
 
   public get provider(): Provider {
