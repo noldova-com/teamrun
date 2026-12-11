@@ -63,7 +63,7 @@ LICENSE file in the root directory of this source tree.
         <span class="nol-setting-row-title">{{ resources.apiKeyVendorLabel }}</span>
       </div>
       <div class="nol-setting-row-control">
-        <nol-select class="nol-teamrun-api-key-vendor" [label]="resources.apiKeyVendorLabel" [options]="vendorOptions" [value]="vendor()"
+        <nol-select class="nol-teamrun-api-key-vendor" [label]="resources.apiKeyVendorLabel" [options]="vendorOptions()" [value]="vendorValue()"
           [disabled]="store.isBusy()" (valueChange)="chooseVendor($event)" />
       </div>
     </div>

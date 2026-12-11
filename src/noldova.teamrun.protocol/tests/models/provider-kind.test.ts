@@ -102,7 +102,7 @@ export class ProviderKindTests {
   @TestMethod
   public saysWhetherAProviderOfTheKindCanNameAModelServer(): void {
     const takes = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, null, true);
+      false, false, true, false, [], true);
 
     Assert.isTrue(ProviderKind.fromJson(ProviderKindTests.json).takesServerAddress);
     Assert.isFalse(ProviderKind.fromJson({ ...ProviderKindTests.json, takesServerAddress: undefined }).takesServerAddress);

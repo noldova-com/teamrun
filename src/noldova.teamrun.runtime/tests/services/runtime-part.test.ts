@@ -3246,7 +3246,7 @@ class MentioningAdapter implements IProviderAdapter {
 
 class ServerPathAdapter extends MentioningAdapter {
   public override readonly descriptor: ProviderKind = new ProviderKind(MentioningAdapter.id, "Server path provider", true, false, null, null, false, null,
-    false, null, false, null, null, false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true, false, true, false, null, true);
+    false, null, false, null, null, false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true, false, true, false, [], true);
 }
 
 class ChangingAdapter implements IProviderAdapter {

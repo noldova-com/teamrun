@@ -10,6 +10,7 @@ import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { ApiKey, ApiKeyCreateParams, ApiKeyIdParams, ApiKeyVendor, ErrorCode, EventName, MethodName } from "@noldova/teamrun.protocol";
+import { SelectOption } from "@noldova/ui.components.angular";
 
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { ApiKeysPage } from "../../../fixtures/api-keys-page.fixture";
@@ -76,6 +77,34 @@ describe("ApiKeysPageComponent", () => {
     await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual(["That reference is already a key's."]));
     expect([page.context.secretStore.values.size, page.context.secretStore.removed.length]).toEqual([0, 1]);
     expect(page.field(".nol-teamrun-api-key-label").value).toBe("Team");
+  });
+
+  it("offers only the vendors some provider type takes", async () => {
+    await page.openAsync();
+
+    expect(page.vendors().options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => t.title)).toEqual(["Anthropic", "OpenAI"]);
+  });
+
+  it("offers each vendor the provider types take once, in the vendors' order", async () => {
+    ChatStoreService.release(page.context);
+    page = new ApiKeysPage([], [], [ApiKeysPage.keyed(SampleData.codex, [ApiKeyVendor.XAi, ApiKeyVendor.Groq]),
+      ApiKeysPage.keyed(SampleData.claude, [ApiKeyVendor.Anthropic, ApiKeyVendor.Groq])]);
+    await page.openAsync();
+
+    expect(page.vendors().options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => t.title)).toEqual(["Anthropic", "Groq", "xAI"]);
+  });
+
+  it("offers no vendor and adds no key while no provider type takes one", async () => {
+    ChatStoreService.release(page.context);
+    page = new ApiKeysPage([work], [], [SampleData.claude, SampleData.codex]);
+    await page.openAsync();
+
+    await page.addAsync("Team", value);
+    await page.settleAsync();
+
+    expect(page.vendors().options()).toEqual([]);
+    expect(page.context.count(MethodName.ApiKeyCreate)).toBe(0);
+    expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["Work"]);
   });
 
   it("adds a key of the vendor chosen, and an Anthropic one for a choice it doesn't list", async () => {

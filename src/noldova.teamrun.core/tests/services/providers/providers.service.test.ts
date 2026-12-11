@@ -627,7 +627,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async forgetsTheSessionsOfAProviderMovedToAnotherServer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true);
+    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true);
     host.registry.register(adapter);
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       "http://127.0.0.1:11434"));
@@ -650,7 +650,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async dropsACheckOfAServerAddressChangedWhileItRan(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true);
+    const adapter = new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true);
     host.registry.register(adapter);
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       "http://127.0.0.1:11434"));

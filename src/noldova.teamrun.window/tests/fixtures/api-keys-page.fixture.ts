@@ -14,7 +14,16 @@ import "@noldova/context.core";
 import { type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
-import { ApiKey, ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, MethodName, type Provider } from "@noldova/teamrun.protocol";
+import {
+  ApiKey,
+  ApiKeyCreateParams,
+  ApiKeyIdParams,
+  ApiKeyRenameParams,
+  ApiKeyVendor,
+  MethodName,
+  type Provider,
+  ProviderKind
+} from "@noldova/teamrun.protocol";
 import { SelectComponent } from "@noldova/ui.components.angular";
 
 import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
@@ -33,14 +42,21 @@ export class ApiKeysPage {
   public unreadable: boolean = false;
   private host: ComponentFixture<ApiKeysPageComponent> | null = null;
 
-  public constructor(keys: readonly ApiKey[], providers: readonly Provider[]) {
+  public constructor(keys: readonly ApiKey[], providers: readonly Provider[],
+    kinds: readonly ProviderKind[] = [ApiKeysPage.keyed(SampleData.claude, [ApiKeyVendor.Anthropic]),
+      ApiKeysPage.keyed(SampleData.codex, [ApiKeyVendor.OpenAI])]) {
     this.keys = keys;
     this.context = SampleData.createContext()
+      .answer(MethodName.ProviderKindList, () => kinds.map(t => t.toJson()))
       .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
       .answer(MethodName.ApiKeyList, () => this.list())
       .answer(MethodName.ApiKeyCreate, t => this.create(t))
       .answer(MethodName.ApiKeyRename, t => this.rename(t))
       .answer(MethodName.ApiKeyRemove, t => this.remove(t));
+  }
+
+  public static keyed(kind: ProviderKind, vendors: readonly ApiKeyVendor[]): ProviderKind {
+    return ProviderKind.fromJson({ ...kind.toJson(), apiKeyVendors: [...vendors] });
   }
 
   public async openAsync(): Promise<void> {
@@ -91,6 +107,10 @@ export class ApiKeysPage {
 
   public sent(): string {
     return JSON.stringify(this.context.requests.map(t => t.parameters));
+  }
+
+  public async settleAsync(): Promise<void> {
+    await Required.of(this.host).whenStable();
   }
 
   public async addAsync(label: string, value: string): Promise<void> {
