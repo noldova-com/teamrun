@@ -2560,6 +2560,10 @@ export class Resources {
     return `The sign-out of ${kind} for ${Resources.formatLoggedProvider(providerId)} failed: ${failureKind}.`;
   }
 
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string {
+    return `Stopping the ${kind} programs of ${Resources.formatLoggedProvider(providerId)} after its change failed: ${failureKind}.`;
+  }
+
   public static formatSignInTimedOut(label: string): string {
     return `Signing in to "${label}" took more than five minutes, so it stopped. Sign in again to retry.`;
   }

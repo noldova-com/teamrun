@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues,
+import { ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, type SignInCheck, SessionTokens, SharedMcpFailureKind, SharedMcpValues,
   TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type Provider,
@@ -852,7 +852,7 @@ export class CodexAdapterTests {
       await adapter.checkSignIn(host.createProvider());
       const echoed = JsonReader.parse(String(listener.texts[0]));
       const servers = starter.started.map(t => t.arguments.slice(1).join(" "));
-      const keyedServer = "app-server -c cli_auth_credentials_store=\"ephemeral\" -c features.apps=false";
+      const keyedServer = `app-server ${Resources.codexKeyRouteArguments.join(" ")} -c features.apps=false`;
 
       Assert.areEqual(`${AuthStatus.LoggedIn} apiKey`, `${check.authStatus} ${check.identity?.authMethod}`);
       Assert.isNull(plan);
@@ -881,14 +881,168 @@ export class CodexAdapterTests {
         new AbortController().signal);
       const refused = await refusing.checkSignIn(host.createProvider().withApiKey("k1"));
 
-      Assert.areEqual(`${AuthStatus.Error} The key can't be read.`, `${unread.authStatus} ${unread.error}`);
-      Assert.areEqual(`${TurnOutcome.Failed} The key can't be read.`, `${failed.outcome} ${failed.error}`);
-      Assert.areEqual(AuthStatus.Error, refused.authStatus);
-      Assert.isTrue(refused.error?.includes("API key login is disabled. Use ChatGPT login instead.") ?? false, String(refused.error));
+      Assert.areEqual(`${AuthStatus.Error} ${Resources.codexKeyUnreadable}`, `${unread.authStatus} ${unread.error}`);
+      Assert.areEqual(`${TurnOutcome.Failed} ${Resources.codexKeyUnreadable}`, `${failed.outcome} ${failed.error}`);
+      Assert.areEqual(`${AuthStatus.Error} ${Resources.codexKeyLoginRefused}`, `${refused.authStatus} ${refused.error}`);
       Assert.areEqual(0, adapter.clientCount + refusing.clientCount);
     }
     finally {
       await Promise.all([adapter.shutdown(), refusing.shutdown()]);
+    }
+  }
+
+  @TestMethod
+  public async refusesAKeyedProviderWithoutAKeyStoreOrWithAnEmptyKeyBeforeCodexStartsAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const starter = new WatchingProcessStarter(() => undefined);
+    const storeless = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter), host.timings, host.versionReader,
+      undefined, undefined, null, null, undefined, undefined, host.idleTimer, null, null);
+    const keys = new NamedApiKeys();
+    keys.blank.add("k1");
+    const empty = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(starter));
+    try {
+      const checks = [await storeless.checkSignIn(host.createProvider().withApiKey("k1")), await empty.checkSignIn(host.createProvider().withApiKey("k1"))];
+
+      Assert.isTrue(checks.every(t => t.authStatus === AuthStatus.Error && t.error === Resources.codexKeyUnreadable), JSON.stringify(checks.map(t => t.error)));
+      Assert.isFalse(starter.started.some(t => t.arguments.includes("app-server")));
+    }
+    finally {
+      await Promise.all([storeless.shutdown(), empty.shutdown()]);
+    }
+  }
+
+  @TestMethod
+  public async refusesTheKeyBeforeItsLoginWhenManagedRequirementsOrSettingsSendItElsewhereOrCannotBeReadAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    const keyed = host.createProvider().withApiKey("k1");
+    const cases: [NodeJS.ProcessEnv, string][] = [
+      [{ TEAMRUN_FAKE_CODEX_REQUIREMENTS: JSON.stringify({ cliAuthCredentialsStore: "file" }) }, Resources.codexKeyRouteManaged],
+      [{ TEAMRUN_FAKE_CODEX_REQUIREMENTS: JSON.stringify({ modelProvider: "proxy" }) }, Resources.codexKeyRouteManaged],
+      [{ TEAMRUN_FAKE_CODEX_REQUIREMENTS: JSON.stringify({ allowedModelProviders: ["proxy"] }) }, Resources.codexKeyRouteManaged],
+      [{ TEAMRUN_FAKE_CODEX_MANAGED_CONFIG: JSON.stringify({ openai_base_url: "http://127.0.0.1:9/v1" }) },
+        Resources.formatCodexKeyRouteChanged("openai_base_url")],
+      [{ TEAMRUN_FAKE_CODEX_MANAGED_CONFIG: JSON.stringify({ cli_auth_credentials_store: "file" }) },
+        Resources.formatCodexKeyRouteChanged("cli_auth_credentials_store")],
+      [{ TEAMRUN_FAKE_CODEX_REQUIREMENTS: "fail" }, Resources.codexKeyRouteUnread]];
+    const errors: (string | null)[] = [];
+    for (const [environment] of cases) {
+      const adapter = CodexAdapterTests.keyedAdapter(host, keys, { ...host.environment, ...environment }, host.programs.wrap(host.starter));
+      try {
+        errors.push((await adapter.checkSignIn(keyed)).error);
+        Assert.areEqual(0, adapter.clientCount);
+      }
+      finally {
+        await adapter.shutdown();
+      }
+    }
+    const sent = existsSync(join(keyed.profileDir, "api-key-login"));
+    const stored = existsSync(join(keyed.profileDir, "auth.json"));
+    const pinned = CodexAdapterTests.keyedAdapter(host, keys, { ...host.environment,
+      TEAMRUN_FAKE_CODEX_CONFIG: JSON.stringify({ openai_base_url: "http://127.0.0.1:9/v1", cli_auth_credentials_store: "file", model_provider: "proxy" }) },
+      host.programs.wrap(host.starter));
+    let pinnedCheck: SignInCheck;
+    try {
+      pinnedCheck = await pinned.checkSignIn(keyed);
+    }
+    finally {
+      await pinned.shutdown();
+    }
+
+    Assert.areEqual(cases.map(([, message]) => message).join("|"), errors.join("|"));
+    Assert.isFalse(sent || stored);
+    Assert.areEqual(AuthStatus.LoggedIn, pinnedCheck.authStatus);
+    Assert.isFalse(existsSync(join(keyed.profileDir, "auth.json")));
+  }
+
+  @TestMethod
+  public async saysOnlyAFixedMessageWhenCodexRefusesTheKeyLoginOrStopsWithItInItsErrorOutputAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    const keyed = host.createProvider().withApiKey("k1");
+    const log = new RecordingLog();
+    const errors: (string | null)[] = [];
+    for (const mode of ["echo", "exit"]) {
+      const adapter = new CodexAdapter(host.command, { ...host.environment, TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: mode }, host.clientInfo,
+        host.programs.wrap(host.starter), host.timings, host.versionReader, undefined, undefined, null, log, undefined, undefined, host.idleTimer, null, keys);
+      try {
+        errors.push((await adapter.checkSignIn(keyed)).error);
+        const turn = await adapter.runTurn(host.createRequest("echo", keyed), new RecordingTurnListener(), new AbortController().signal);
+        errors.push(turn.error);
+      }
+      finally {
+        await adapter.shutdown();
+      }
+    }
+
+    Assert.areEqual([Resources.codexKeyLoginRefused, Resources.codexKeyLoginRefused, Resources.codexKeyLoginFailed, Resources.codexKeyLoginFailed].join("|"),
+      errors.join("|"));
+    Assert.isFalse([...errors, ...log.lines].some(t => String(t).includes(NamedApiKeys.valueOf("k1"))));
+  }
+
+  @TestMethod
+  public async keepsAKeyedAppServerWhoseStopFailedOnItsShutdownListUntilItExitsAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const starter = new RefusedStopStarter({ TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: "refuse", TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" });
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, log,
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+    try {
+      const check = await adapter.checkSignIn(host.createProvider().withApiKey("k1"));
+      await host.programs.endedAt(1);
+      await Wait.until(() => adapter.clientCount === 0, "The keyed app-server was not removed.");
+
+      Assert.areEqual(`${AuthStatus.Error} ${Resources.codexKeyedStopFailed}`, `${check.authStatus} ${check.error}`);
+      Assert.isTrue(log.lines.includes(Resources.formatCodexFailedStartStopFailed("Error")));
+    }
+    finally {
+      await adapter.shutdown().catch(() => undefined);
+    }
+  }
+
+  @TestMethod
+  public async stopsAKeyedProvidersAppServersWhenItIsReleasedAndStartsANewOneForItsNextUseAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    try {
+      await adapter.checkSignIn(keyed);
+      const before = adapter.clientCount;
+      await adapter.releaseProviderAsync(keyed);
+      await host.programs.endedAt(1);
+      const after = adapter.clientCount;
+      await adapter.releaseProviderAsync(host.createProvider());
+      const again = await adapter.checkSignIn(keyed);
+
+      Assert.areEqual("1 0", `${before} ${after}`);
+      Assert.areEqual(AuthStatus.LoggedIn, again.authStatus);
+      Assert.areEqual(2, host.programs.started.length);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async failsAKeyedTurnWhoseKeyLabelCannotBeReadBeforeItTakesAThreadAndRunsTheNextTurnAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    try {
+      keys.unlabeled.add("k1");
+      const failed = await adapter.runTurn(host.createRequest("echo", keyed), new RecordingTurnListener(), new AbortController().signal);
+      keys.unlabeled.delete("k1");
+      const listener = new RecordingTurnListener();
+      const next = await adapter.runTurn(host.createRequest("echo", keyed), listener, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Failed} The label can't be read.`, `${failed.outcome} ${failed.error}`);
+      Assert.isNull(failed.nativeSessionId);
+      Assert.areEqual(TurnOutcome.Completed, next.outcome);
+    }
+    finally {
+      await adapter.shutdown();
     }
   }
 

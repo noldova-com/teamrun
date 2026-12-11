@@ -25,4 +25,15 @@ export class CodexEnvironmentTests {
     Assert.areEqual("C:/default", shared["CODEX_HOME"]);
     Assert.isUndefined(shared["OPENAI_API_KEY"]);
   }
+
+  @TestMethod
+  public dropsApiKeysAndTheProfileVariableWhateverTheirCaseSinceWindowsReadsNamesInAnyCase(): void {
+    const base = { Path: "p", Openai_Api_Key: "secret", codex_api_key: "secret", Codex_Home: "C:/default" };
+
+    const profiled = CodexEnvironment.build(base, "C:/profile");
+
+    Assert.areEqual(JSON.stringify({ Path: "p", CODEX_HOME: "C:/profile" }), JSON.stringify(profiled));
+    Assert.isTrue(CodexEnvironment.withholds("openai_api_key"));
+    Assert.isFalse(CodexEnvironment.withholds("OPENAI_ORGANIZATION"));
+  }
 }

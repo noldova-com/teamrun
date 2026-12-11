@@ -4519,6 +4519,41 @@ export declare class Resources {
    * keychain.
    */
   public static readonly codexEphemeralCredentialsArgument: string;
+  /** The id of Codex's built-in OpenAI provider, the only one a provider running on an API key may use. */
+  public static readonly codexOpenAiProviderId: string;
+  /** OpenAI's API address, the only one a provider running on an API key may send requests to. */
+  public static readonly codexOpenAiBaseUrl: string;
+  /** The setting that moves the built-in OpenAI provider to another address. */
+  public static readonly codexOpenAiBaseUrlSetting: string;
+  /** The setting that chooses where Codex keeps its sign-in. */
+  public static readonly codexCredentialsStoreSetting: string;
+  /** The store that keeps the sign-in in the app-server's memory only. */
+  public static readonly codexEphemeralStore: string;
+  /**
+   * The `-c` settings an app-server running on an API key starts with: the built-in OpenAI provider, OpenAI's API address and the ephemeral
+   * store; they rank above the person's user and project settings.
+   */
+  public static readonly codexKeyRouteArguments: readonly string[];
+  /** The request that reads Codex's managed requirements, which rank above `-c` settings. */
+  public static readonly configRequirementsReadMethod: string;
+  public static readonly requirementsField: string;
+  public static readonly cliAuthCredentialsStoreField: string;
+  public static readonly modelProviderField: string;
+  public static readonly allowedModelProvidersField: string;
+  /** Why a provider that names an API key starts no Codex when there is no key store or the key can't be read or is blank. */
+  public static readonly codexKeyUnreadable: string;
+  /** Why no key is handed over when Codex's managed requirements choose another provider or another sign-in store. */
+  public static readonly codexKeyRouteManaged: string;
+  /** Why no key is handed over when Codex's requirements or settings can't be read. */
+  public static readonly codexKeyRouteUnread: string;
+  /** The fixed error when Codex refuses the API key sign-in, whatever its own message says. */
+  public static readonly codexKeyLoginRefused: string;
+  /** The fixed error when Codex stops or doesn't answer during the API key sign-in, without its error output. */
+  public static readonly codexKeyLoginFailed: string;
+  /** The error when an app-server whose API key sign-in failed can't be confirmed stopped; it stays on the shutdown list until it exits. */
+  public static readonly codexKeyedStopFailed: string;
+  /** Names the key in `formatCodexKeyRefused` when its label can't be found. */
+  public static readonly codexUnnamedKey: string;
   /** `codex logout`, which signs a provider running on an API key out of its own sign-in. */
   public static readonly codexLogoutArgument: string;
   /** The id of the model provider a Codex provider with a server address runs on, set with `-c` settings on its app-server's command line. */
@@ -8360,6 +8395,18 @@ export declare class Resources {
    */
   public static formatCodexKeyRefused(label: string): string;
   /**
+   * Why no key is handed over when Codex's effective settings, which managed settings can set above `-c` settings, choose another provider,
+   * address or sign-in store.
+   * @param setting The setting's name.
+   */
+  public static formatCodexKeyRouteChanged(setting: string): string;
+  /**
+   * The text of a failure in a turn running on an API key, with only Codex's error kind and HTTP status, never its own text.
+   * @param kind The error kind, or `null` when Codex gave none.
+   * @param status The HTTP status, or `null` when Codex gave none.
+   */
+  public static formatCodexKeyedFailure(kind: string | null, status: number | null): string;
+  /**
    * The turn error when Anthropic refuses the API key the provider runs on, naming its label and never its value.
    */
   public static formatClaudeKeyRefused(label: string): string;
@@ -10238,9 +10285,12 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @param serverProgram Picks the app-server each start runs, so the threads it creates stay out of the Codex app; when the picked program is a
    * download that fails to start, it is stopped and refused for the rest of the run, and `codex app-server` starts instead, unless the adapter
    * is shutting down. `null` by default, which runs `codex app-server`.
-   * @param apiKeys Reads the OpenAI API key a provider without a server address runs on. Its app-server starts with
-   * `codexEphemeralCredentialsArgument` and gets the key only in an `account/login/start` request on its input, never in its environment, on its
-   * command line or in a file, and a sign-out of such a provider runs `codex logout`, which signs its own sign-in out; none by default.
+   * @param apiKeys Reads the OpenAI API key a provider without a server address runs on; a provider that names a key starts no app-server when
+   * there is no key store or the key can't be read or is blank. Its app-server starts with `codexKeyRouteArguments`, and gets the key only in an
+   * `account/login/start` request on its input, never in its environment, on its command line or in a file, after `configRequirements/read`
+   * and `config/read` show the OpenAI provider, OpenAI's address and the ephemeral store; each keyed thread checks `config/read` again in its
+   * working folder. A failed sign-in gives a fixed message, and a sign-out of such a provider runs `codex logout`, which signs its own sign-in out;
+   * none by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings, versionReader: ExecutableVersionReader, timer?: ITimer, locate?: () => ProcessCommand | null,
     installation?: IProviderKindInstallation | null, log?: ILog | null, platform?: string, sweep?: IOrphanSweep, idleTimer?: ITimer, serverProgram?: CodexAppServerProgram | null,
@@ -10443,6 +10493,12 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @throws Error the first failure to stop an app-server, after it has tried to stop every one.
    */
   public shutdown(): Promise<void>;
+
+  /**
+   * Stops every app-server of the provider, idle, in use or still starting, so none keeps a key the provider no longer uses; its next use starts a new one.
+   * @param provider The provider as it was before its change.
+   */
+  public releaseProviderAsync(provider: Provider): Promise<void>;
 }
 
 /**

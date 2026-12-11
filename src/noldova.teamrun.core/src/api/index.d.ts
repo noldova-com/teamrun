@@ -754,6 +754,14 @@ export interface IProviderAdapter {
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
 
   /**
+   * Stops the programs the adapter keeps for one provider, including one still starting, so none outlives a credential the provider no longer
+   * uses; `ProvidersService` calls it after its key changes, it is turned off or deleted, or a keyed provider's profile or server address changes,
+   * and logs a failure by the provider's kind and id only.
+   * @param provider The provider as it was before the change.
+   */
+  releaseProviderAsync?(provider: Provider): Promise<void>;
+
+  /**
    * Stops the adapter's background processes.
    */
   shutdown(): Promise<void>;
@@ -6453,6 +6461,12 @@ export declare class Resources {
    * Composes the log line for a sign-in check that failed, with its kind, its provider and the failure's kind.
    */
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for an adapter that failed to stop a provider's programs after the provider changed, with its kind, its provider and the
+   * failure's kind.
+   */
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string;
 
   /**
    * Composes the log line for a found profile folder whose sign-in check failed, with its kind and the failure's kind only.
