@@ -361,6 +361,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The activity block keeps only the steps the person opened or folded by hand in the reply's `ReplyExpansion`, so a change of the switch moves every other failed step in the replies already shown, and a hand-set step keeps its state.
   The group also has Messages from other chats (`teamrun.otherChatMessages`, Folded or Open, Folded by default).
   It folds or opens a message another chat's teammate sends and a wake's quoted replies alike.
+  A message a teammate sends to its own chat, whose sender's chat is the message's chat, isn't from another chat: it shows open, under its teammate's name alone, whatever the setting.
   Both share one header line: the teammate's name, `from <chat>` as the link that opens that chat, and a chevron, at the message header's size, gap and colours.
   When that chat is the teammate's own Organization chat, the link names the teammate's place instead, `· <department>`, or `· <organization>` for a teammate in no department, from `OrganizationPlace` and the organizations `OrganizationCatalog` lists, so the line reads `FLAKES · Operations`.
   A sent message's line does the same for a message to only that chat's teammate, matched by the teammate ids the send's result names so a later rename keeps it, `To FLAKES · Operations`, and every other chat keeps its title.
