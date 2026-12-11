@@ -14,4 +14,8 @@ export class WakeReceived {
   public constructor(public readonly chatId: string | null, public readonly replies: readonly WakeReply[], public readonly end: string | null,
     public readonly task: WakeTask | null, public readonly chats: readonly WakeChat[] = [], public readonly count: number = 1) {
   }
+
+  public isChatReply(): boolean {
+    return !Object.isNull(this.chatId) && Object.isNull(this.task) && Object.isNull(this.end) && this.replies.some(t => !Object.isNull(t.text));
+  }
 }
