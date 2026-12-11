@@ -13,21 +13,25 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AuthStatus, Provider, ProviderModel } from "@noldova/teamrun.protocol";
 import { AntigravityAgent, AntigravityProfile, AntigravityQuestionReader, AntigravityServer, ExecutableNotFoundException, ExecutableSource, ProcessCommand, ProfileFolderException, Resources } from "@noldova/teamrun.providers";
 
+import { AntigravityToolsRecording } from "../../fixtures/antigravity-tools.recording.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class AntigravityAgentTests {
   @TestMethod
-  public readsTheServerAndToolFromItsMcpMetaAndNothingWithoutIt(): void {
+  public readsTheServerAndToolOfARecordedCallMcpToolCallFromItsInputAndNothingWithoutThem(): void {
     const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
-    const of = (meta: JsonValue | undefined): string =>
-      JSON.stringify(agent.mcpToolOf(JsonReader.fromValue(Object.isUndefined(meta) ? { toolCallId: "t" } : { toolCallId: "t", _meta: meta })));
+    const of = (input: JsonValue | undefined): string =>
+      JSON.stringify(agent.mcpToolOf(JsonReader.fromValue(Object.isUndefined(input) ? { toolCallId: "t" } : { toolCallId: "t", rawInput: input })));
+    const [called] = AntigravityToolsRecording.mcp;
+    const recorded = JsonReader.fromValue(called).readObject("params").readObject("update");
 
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats" }),
-      of({ mcp: { tool: "teamrun_list_chats", server: "teamrun" }, is_mcp_tool_call: true }));
-    for (const meta of [undefined, null, [], "mcp", { is_mcp_tool_call: true }, { mcp: null }, { mcp: [] }, { mcp: { tool: "teamrun_list_chats" } }])
-      Assert.areEqual("null", of(meta), JSON.stringify(meta));
+    Assert.areEqual(JSON.stringify({ server: "probe", tool: "echo" }), JSON.stringify(agent.mcpToolOf(recorded)));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats" }), of({ ServerName: "teamrun", ToolName: "teamrun_list_chats", Arguments: {} }));
+    for (const input of [undefined, null, [], "echo", { ServerName: "teamrun" }, { ToolName: "echo" }, { ServerName: " ", ToolName: "echo" },
+      { server: "teamrun", tool: "teamrun_list_chats" }])
+      Assert.areEqual("null", of(input), JSON.stringify(input));
   }
 
   @TestMethod

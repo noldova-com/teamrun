@@ -743,7 +743,8 @@ export class AcpTurnTests {
 
   @TestMethod
   public async namesTheFileARecordedAgentsCommandSendsItsOutputToWhereverTheAgentPutsTheCommand(): Promise<void> {
-    const antigravity = await AcpTurnTests.outputWritesOfAsync("Antigravity", AntigravitySubAgentRecording.ended, "2>/dev/null", "> found.txt 2>/dev/null", "call-3");
+    const antigravity = await AcpTurnTests.outputWritesOfAsync("Antigravity", AntigravitySubAgentRecording.ended, "ls -la /tmp/agy-full-0PXlKA",
+      "ls -la /tmp/agy-full-0PXlKA > found.txt", "call_15727954147890523247");
     const copilot = await AcpTurnTests.outputWritesOfAsync("Copilot", CopilotSubAgentEndsRecording.cancelled, "sleep 120", "sleep 120 > sleep.log 2>&1", "call-sleep");
     const grok = await AcpTurnTests.outputWritesOfAsync("Grok", GrokBackgroundTaskRecording.turn, "Write-Output 'background wait done'",
       "Write-Output 'background wait done'; Get-Date > wait.log", "CALL");

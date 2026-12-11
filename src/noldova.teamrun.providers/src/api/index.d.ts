@@ -3227,25 +3227,24 @@ export declare class Resources {
   public static readonly copilotCancelledField: string;
 
   /**
-   * The field of Antigravity's `invoke_subagent` input that lists the sub-agents it starts: `Subagents`.
+   * The field of Antigravity's `invoke_subagent` input that holds the sub-agent's task: `Prompt`.
    */
-  public static readonly antigravitySubagentsField: string;
+  public static readonly antigravityPromptField: string;
 
   /**
-   * The field of an Antigravity sub-agent that names its type: `TypeName`.
+   * The field of Antigravity's `invoke_subagent` input that names the sub-agent's type: `TypeName`.
    */
   public static readonly antigravityTypeNameField: string;
 
   /**
-   * The field of an Antigravity sub-agent that names its role, the row's description: `Role`.
+   * The field of Antigravity's `invoke_subagent` input that names the sub-agent's role, the row's description: `Role`.
    */
   public static readonly antigravityRoleField: string;
 
   /**
-   * The title of the tool call that Antigravity sends after `invoke_subagent` to start the sub-agent; it ends `failed` when the sub-agent couldn't start:
-   * `Running start_subagent`.
+   * The id of a call an Antigravity sub-agent makes, `<sub-agent id>:call_<n>`, whose first group is the sub-agent's id.
    */
-  public static readonly antigravityStartSubAgentTitle: string;
+  public static readonly antigravitySubAgentStepPattern: RegExp;
 
   /**
    * The kind of Copilot's `read_agent` tool call, which reads a background sub-agent's replies: `read`.
@@ -3736,7 +3735,7 @@ export declare class Resources {
   public static readonly diffRemovedPrefix: string;
   public static readonly diffAddedPrefix: string;
   public static readonly acpAllowOnce: string;
-  public static readonly antigravityQuestionIdPrefix: string;
+  public static readonly antigravityOtherSuffix: string;
   public static readonly acpRejectOnce: string;
   public static readonly acpSelected: string;
   public static readonly acpCancelled: string;
@@ -13273,29 +13272,28 @@ export declare class CursorQuestionReader implements IAcpQuestionReader {
 }
 
 /**
- * Reads Antigravity's questions, which its ACP server 1.3.0 asks through `session/request_permission`: a tool call with no kind, an id starting
- * `interaction_` and its question as the title, and one `allow_once` option per answer, named by it.
+ * Reads the questions of Google's Antigravity CLI, which its `ask_question` tool asks through an `elicitation/create` form: one field per question,
+ * with the question as its title and its choices as `oneOf` (`items.oneOf` for several at once), and beside each an optional `<field>_other` for the
+ * person's own words.
  */
 export declare class AntigravityQuestionReader implements IAcpQuestionReader {
-  /** `session/request_permission`. */
+  /** `elicitation/create`. */
   public readonly methods: readonly string[];
-  /** `session/request_permission`. */
+  /** `elicitation/create`. */
   public readonly nativeKind: string;
   /**
-   * Whether the request is a question: its tool call has no kind and an id starting `Resources.antigravityQuestionIdPrefix`, and it has
-   * options, every one `allow_once`, and it reads as a question; any other permission request, such as one for a command, one without a tool
-   * call or options, or one that doesn't read, isn't, so it keeps its permission card.
+   * Whether the request is such a form; any other form, such as one with a field that has no choices or a `_other` field with no question of its own,
+   * isn't, so the general elicitation path asks it.
    */
   public claims(params: JsonReader): boolean;
   /**
-   * The request's one question: its title as the text, with no header, and each option's name as a choice, without the person's own words,
-   * which Antigravity's answer has no place for; `null` when it doesn't read, such as a title or an option's id or name missing, or two
-   * options with the same name.
+   * The form's questions, each with its field's name as the id, no header, its title as the text and its choices, taking the person's own words when
+   * the form has its `_other` field; `null` when the request isn't such a form.
    */
   public read(params: JsonReader): readonly ApprovalQuestion[] | null;
   /**
-   * The answer to send: `selected` with the id of the option named by the chosen answer; `cancelled` for `null`, no choice or a choice
-   * Antigravity didn't offer.
+   * The answer to send: `accept` with each answered question's chosen choice values under its field, a list for several, and the person's own words
+   * under its `_other` field; `cancel` for `null` or no answer.
    */
   public reply(params: JsonReader, answers: readonly QuestionAnswer[] | null): JsonObject;
 }
@@ -15802,8 +15800,8 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readSignInMethod(initialized: JsonReader): string | null;
   public readEffort(session: JsonReader): string | null;
   /**
-   * Reads the server and tool from the tool call's `_meta.mcp`, `server` and `tool`, as Antigravity's ACP server 1.3.0 sends with a permission
-   * request for an MCP tool beside `is_mcp_tool_call`; `null` when the call has no such field.
+   * Reads the server and tool from the input of the CLI's `call_mcp_tool` call, `rawInput.ServerName` and `rawInput.ToolName`, as it sends them in the
+   * call and its permission request; `null` when the call has no such input.
    */
   public mcpToolOf(tool: JsonReader): AcpMcpTool | null;
   /**
@@ -17283,7 +17281,10 @@ export interface IAcpSubAgentKeeper {
  * parent's session, so its tool calls are the ones whose `_meta` names its `agentId`. A new id names a sub-agent only once exactly one Copilot sub-agent
  * could have made it: of those running when the id was first seen, the one no other id has named, also when it has ended since, since an ended sub-agent's
  * calls can still update. Until then that id's calls and approvals stay unnamed, and the session's text is a sub-agent's only while exactly one that isn't
- * in the background runs.
+ * in the background runs. For Antigravity, an `invoke_subagent` call of kind `other` whose input has a `TypeName` and a `Prompt` starts it, with that
+ * type and its `Role` as the description; the call completes at once while the sub-agent runs on in the parent's session until the turn ends, its calls
+ * and approvals with ids `<sub-agent id>:call_<n>`. A new sub-agent id names the earliest such sub-agent no id has named yet, since the CLI names neither
+ * in the other; with none left, its calls stay unnamed.
  */
 export declare class AcpSubAgents {
   /**
@@ -17293,7 +17294,7 @@ export declare class AcpSubAgents {
   public constructor(listener: ITurnListener, kindId: string);
 
   /**
-   * Whether a tool call is Grok's `spawn_subagent`, or, for the Copilot kind, Copilot's spawn.
+   * Whether a tool call is Grok's `spawn_subagent`, or, for the Copilot or Antigravity kind, that agent's spawn.
    * @param tool The tool call.
    * @param kindId The provider's kind.
    */
@@ -17305,9 +17306,12 @@ export declare class AcpSubAgents {
   public static requestingSessionOf(tool: JsonObject): string | null;
 
   /**
-   * The Copilot sub-agent a tool call's `_meta` names by its `agentId`, or `null` when it names none.
+   * The sub-agent a tool call belongs to: for the Antigravity kind, the `<sub-agent id>` its `<sub-agent id>:call_<n>` id starts with; else the Copilot
+   * sub-agent its `_meta` names by its `agentId`; `null` when it names none.
+   * @param tool The tool call.
+   * @param kindId The provider's kind.
    */
-  public static agentIdOf(tool: JsonObject): string | null;
+  public static agentIdOf(tool: JsonObject, kindId: string): string | null;
 
   /**
    * The card's summary for an OpenCode request to start a sub-agent, by the `subagent_type` of its input; null for another kind or request.
@@ -17401,17 +17405,10 @@ export declare class AcpSubAgents {
   /**
    * Starts a sub-agent the first time its spawn's tool call shows, and ends it when the spawn fails, Stopped when its spawn was denied, or when it completes,
    * unless the sub-agent runs in the background, whose spawn completes as soon as it starts. A Copilot spawn takes its input's `agent_type` as the type; a
-   * failed spawn's summary is its output's `message`, and a completed one's its `output` or else its `content`.
+   * failed spawn's summary is its output's `message`, and a completed one's its `output` or else its `content`. An Antigravity sub-agent ends with its
+   * turn instead, or when its spawn is denied or fails.
    */
   public noteToolAsync(toolCallId: string, itemId: string, tool: JsonObject, denied: boolean): Promise<void>;
-
-  /**
-   * Pairs each of Antigravity's `start_subagent` calls, by its call id, with the earliest running sub-agent no start call has taken yet, in the order
-   * they were spawned, and ends that sub-agent Failed when its call fails, with the call's output as the summary, since Antigravity sends no end of its
-   * own for a sub-agent and its turn ends `end_turn` either way. A repeated update of a call goes to the sub-agent it was paired with. Any other call,
-   * or one with no sub-agent to pair, is ignored.
-   */
-  public noteStartAsync(toolCallId: string, tool: JsonObject): Promise<void>;
 
   /**
    * Maps one of Grok's sub-agent updates; a spawn names the waiting sub-agent with its description, or the first waiting one.

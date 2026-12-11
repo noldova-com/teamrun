@@ -36,7 +36,7 @@ const model = { id: "model", name: "Model", category: "model", type: "select", c
   { group: "partners", name: "Partners", options: [{ value: "partner-large", name: "Partner Large" }] }
 ] };
 const platforms = [Resources.windowsPlatform, Resources.linuxPlatform, Resources.macPlatform];
-const [, mode] = AntigravitySessionModesRecording.sessionNew.configOptions;
+const [, , mode] = AntigravitySessionModesRecording.sessionNew.configOptions;
 
 class ServerOnPath {
   public readonly version: string;

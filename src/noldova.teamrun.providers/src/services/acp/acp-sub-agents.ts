@@ -23,7 +23,6 @@ export class AcpSubAgents {
   private readonly texts: Map<string, { readonly text: string; readonly run: number }> = new Map();
   private readonly inline: Set<string> = new Set();
   private readonly withTurn: Set<string> = new Set();
-  private readonly starts: Map<string, string> = new Map();
   private readonly candidates: Map<string, readonly string[]> = new Map();
   private readonly started: Map<string, string> = new Map();
   private readonly exact: Map<string, string> = new Map();
@@ -41,8 +40,11 @@ export class AcpSubAgents {
       || AcpSubAgents.isCopilotSpawn(tool, kindId) || !Object.isUndefined(AcpSubAgents.antigravitySubAgentOf(tool, kindId));
   }
 
-  public static agentIdOf(tool: JsonObject): string | null {
-    return AcpSubAgents.textOf(AcpSubAgents.fieldOf(tool[Resources.acpMetaField], Resources.copilotMetaField), Resources.copilotAgentIdField);
+  public static agentIdOf(tool: JsonObject, kindId: string): string | null {
+    const step = kindId === Resources.antigravityKindId ? AcpSubAgents.textOf(tool, Resources.acpToolCallIdField) : null;
+    const owner = Object.isNull(step) ? null : Resources.antigravitySubAgentStepPattern.exec(step);
+    const copilot = AcpSubAgents.fieldOf(tool[Resources.acpMetaField], Resources.copilotMetaField);
+    return Object.isNull(owner) ? AcpSubAgents.textOf(copilot, Resources.copilotAgentIdField) : owner[1]!;
   }
 
   public static requestingSessionOf(tool: JsonObject): string | null {
@@ -70,7 +72,7 @@ export class AcpSubAgents {
   }
 
   public ofTool(tool: JsonObject): IAcpSubAgent | null | undefined {
-    const agentId = AcpSubAgents.agentIdOf(tool);
+    const agentId = AcpSubAgents.agentIdOf(tool, this.kindId);
     if (Object.isNull(agentId))
       return undefined;
     return this.ofChild(agentId) ?? this.link(agentId);
@@ -148,8 +150,9 @@ export class AcpSubAgents {
     if (!entry.agent.isRunning)
       return;
     if (this.withTurn.has(toolCallId)) {
-      if (denied)
-        await this.endAsync(entry, { status: SubAgentStatus.Stopped });
+      if (denied || status === Resources.acpFailedStatus)
+        await this.endAsync(entry, { status: denied ? SubAgentStatus.Stopped : SubAgentStatus.Failed,
+          summary: AcpSubAgents.textOf(output, Resources.messageField) });
       return;
     }
     if (status === Resources.acpFailedStatus)
@@ -158,20 +161,6 @@ export class AcpSubAgents {
       await this.endAsync(entry, { status: SubAgentStatus.Completed, toolUses: AcpSubAgents.countOf(output, Resources.xaiToolCallsField),
         durationMs: AcpSubAgents.countOf(output, Resources.xaiDurationField),
         summary: AcpSubAgents.textOf(output, Resources.outputField) ?? AcpSubAgents.textOf(output, Resources.contentField) });
-  }
-
-  public async noteStartAsync(toolCallId: string, tool: JsonObject): Promise<void> {
-    if (tool[Resources.titleField] !== Resources.antigravityStartSubAgentTitle)
-      return;
-    const known = this.starts.get(toolCallId);
-    const paired = new Set(this.starts.values());
-    const entry = [...this.agents.values()].filter(t => this.withTurn.has(t.toolCallId))
-      .find(t => Object.isUndefined(known) ? t.agent.isRunning && !paired.has(t.toolCallId) : t.toolCallId === known);
-    if (Object.isUndefined(entry))
-      return;
-    this.starts.set(toolCallId, entry.toolCallId);
-    if (tool[Resources.statusField] === Resources.acpFailedStatus && entry.agent.isRunning)
-      await this.endAsync(entry, { status: SubAgentStatus.Failed, summary: AcpSubAgents.textOf(tool, Resources.acpRawOutputField) });
   }
 
   public async handleAsync(kind: string, update: JsonObject): Promise<void> {
@@ -312,6 +301,9 @@ export class AcpSubAgents {
   }
 
   private link(agentId: string): IAcpSubAgent | null {
+    const [waiting] = [...this.agents.values()].filter(t => t.agent.isRunning && this.withTurn.has(t.toolCallId) && Object.isNull(t.childSessionId));
+    if (!Object.isUndefined(waiting))
+      return this.bind(waiting, agentId);
     if (this.exact.size > 0 && [...this.started.values()].includes(agentId))
       return null;
     const candidates = this.candidates.get(agentId) ?? this.running().map(t => t.toolCallId);
@@ -394,8 +386,10 @@ export class AcpSubAgents {
   }
 
   private static antigravitySubAgentOf(tool: JsonObject, kindId: string): JsonValue | undefined {
-    const subAgents = AcpSubAgents.fieldOf(tool[Resources.acpRawInputField], Resources.antigravitySubagentsField);
-    return kindId === Resources.antigravityKindId && tool[Resources.kindField] === Resources.acpOtherKind && Array.isArray(subAgents) ? subAgents[0] : undefined;
+    const input = tool[Resources.acpRawInputField];
+    return kindId === Resources.antigravityKindId && tool[Resources.kindField] === Resources.acpOtherKind
+      && !Object.isNull(AcpSubAgents.textOf(input, Resources.antigravityTypeNameField)) && !Object.isNull(AcpSubAgents.textOf(input, Resources.antigravityPromptField))
+      ? input : undefined;
   }
 
   private static fieldOf(value: JsonValue | undefined, field: string): JsonValue | undefined {

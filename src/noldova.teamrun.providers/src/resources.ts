@@ -540,10 +540,10 @@ export class Resources {
   public static readonly copilotEventsField: string = "events";
   public static readonly copilotSubAgentStarted: string = "subagent.started";
   public static readonly copilotSubAgentCompleted: string = "subagent.completed";
-  public static readonly antigravitySubagentsField: string = "Subagents";
+  public static readonly antigravityPromptField: string = "Prompt";
   public static readonly antigravityTypeNameField: string = "TypeName";
   public static readonly antigravityRoleField: string = "Role";
-  public static readonly antigravityStartSubAgentTitle: string = "Running start_subagent";
+  public static readonly antigravitySubAgentStepPattern: RegExp = /^([^:\s]+):call_/u;
   public static readonly copilotTotalToolCallsField: string = "totalToolCalls";
   public static readonly copilotCancelledField: string = "cancelled";
   public static readonly copilotReadKind: string = "read";
@@ -685,7 +685,7 @@ export class Resources {
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffAddedPrefix: string = "+";
   public static readonly acpAllowOnce: string = "allow_once";
-  public static readonly antigravityQuestionIdPrefix: string = "interaction_";
+  public static readonly antigravityOtherSuffix: string = "_other";
   public static readonly acpRejectOnce: string = "reject_once";
   public static readonly acpSelected: string = "selected";
   public static readonly acpCancelled: string = "cancelled";
@@ -834,9 +834,8 @@ export class Resources {
   public static readonly antigravityProfileAbsolute: string = "The dedicated Antigravity profile must use an absolute path.";
   public static readonly antigravityProfileNotManaged: string = "Antigravity requires a dedicated TeamRun profile. Select an empty directory; an existing Antigravity setup will not be changed.";
   public static readonly antigravityProfileMarkerValue: string = "TeamRun Antigravity profile v1\n";
-  public static readonly antigravityMcpField: string = "mcp";
-  public static readonly antigravityMcpServerField: string = "server";
-  public static readonly antigravityMcpToolField: string = "tool";
+  public static readonly antigravityMcpServerField: string = "ServerName";
+  public static readonly antigravityMcpToolField: string = "ToolName";
   public static readonly antigravityTokenSegments: readonly string[] = ["antigravity-acp", "acp_token.json"];
   public static readonly antigravityModelsFile: string = ".teamrun-models.json";
   public static readonly antigravityModelsField: string = "models";
@@ -2927,7 +2926,7 @@ export class Resources {
   public static readonly grokQuestionsAbility: string = "x.ai/ask_user_question";
   public static readonly opencodeQuestionsAbility: string = "the way TeamRun connects to it passes on no questions";
   public static readonly cursorQuestionsAbility: string = "it has no question tool here; asked to use one, it says it has none";
-  public static readonly antigravityQuestionsAbility: string = "it asks through a permission request whose options are its answers, which TeamRun reads as its question";
+  public static readonly antigravityQuestionsAbility: string = "its ask_question tool asks through an ACP form, which TeamRun reads as its questions, choices and the person's own words";
   public static readonly piQuestionsAbility: string = "its extensions' dialogs; Pi itself asks in its reply's text";
   public static readonly fxQuestionsAbility: string = "its question tool works only in its own terminal window, and elsewhere tells its model to ask in its reply's text";
   public static readonly acpAgentQuestionsAbility: string = "when the agent uses elicitation";
@@ -2953,7 +2952,7 @@ export class Resources {
   public static readonly piPlanLimitsAbility: string = "it offers no plan-limit meters";
   public static readonly opencodeSubAgentRowsAbility: string = "it sends nothing to make rows from, since a sub-agent's task is a plain tool call";
   public static readonly cursorSubAgentRowsAbility: string = "TeamRun doesn't support this for it yet; TeamRun doesn't read the sub-agent details Cursor sends";
-  public static readonly antigravitySubAgentRowsAbility: string = "from its sub-agent tool call, while the sub-agent's steps come in with the main chat's";
+  public static readonly antigravitySubAgentRowsAbility: string = "from its invoke_subagent call, with the sub-agent's steps, which its ids name, nested in its row";
   public static readonly piSubAgentRowsAbility: string = "its own guide says it leaves out sub-agents";
   public static readonly copilotBackgroundSubAgentsAbility: string = "it holds its turn open until they end, and their results come back in that turn";
   public static readonly opencodeBackgroundSubAgentsAbility: string = "version 1.19.5 has them only behind an experimental setting, and the turn it then starts by itself comes with no start or end, so TeamRun could only guess when that reply ends";

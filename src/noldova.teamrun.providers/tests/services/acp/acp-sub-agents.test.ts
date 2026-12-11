@@ -447,94 +447,69 @@ export class AcpSubAgentsTests {
   }
 
   @TestMethod
-  public async showsAnAntigravitySubAgentRunningWithItsTypeAndRoleAndLeavesItsUnmarkedStepsAndTheSpawnsOwnEndToTheParent(): Promise<void> {
+  public async showsAnAntigravitySubAgentRunningWithItsTypeAndRoleAndItsStepsAndTheirAsksUnderItAndLeavesTheParentsWaitToTheParent(): Promise<void> {
     const listener = new RecordingTurnListener();
-    listener.decisions.push("allow", "allow", "allow");
+    listener.decisions.push("allow");
 
     await AcpSubAgentsTests.play(AntigravitySubAgentRecording.ended, listener, false, "Antigravity");
 
-    Assert.areEqual(JSON.stringify(new SubAgent("call-1", "research", "Codebase Researcher", null, SubAgentStatus.Running, false, null, null, null, null).toJson()),
+    const spawn = "call_5130878434616294013";
+    const step = "e70299ec-d1e6-4a05-b9f1-fb372129f357:call_15727954147890523247";
+    Assert.areEqual(JSON.stringify(new SubAgent(spawn, "research", "Directory Lister", null, SubAgentStatus.Running, false, 1, null, null, null).toJson()),
       JSON.stringify(AcpSubAgentsTests.rows(listener).at(-1)));
-    Assert.isFalse(AcpSubAgentsTests.rows(listener).some(t => t[Resources.statusField] !== SubAgentStatus.Running));
-    Assert.isFalse(listener.details.some(t => t.parentItemId === "antigravity-tool-call-1"));
-    Assert.isFalse(listener.details.some(t => t.text.includes("never executed") || JSON.stringify(t.payload ?? null).includes("never executed")));
+    Assert.isTrue(listener.details.some(t => t.parentItemId === `antigravity-tool-${spawn}` && t.providerItemId?.endsWith(step) === true));
+    const waited = "call_4784538804339346066";
+    Assert.isFalse(listener.details.some(t => t.parentItemId === `antigravity-tool-${spawn}` && t.providerItemId?.endsWith(waited) === true));
+    Assert.areEqual("Directory Lister", JsonReader.fromValue(listener.asks[0]?.payload).readString(Resources.subAgentField));
   }
 
   @TestMethod
   public async endsAnAntigravitySubAgentCompletedWithATurnThatEndedAndStoppedWithOneThatWasCancelled(): Promise<void> {
     const ended = new RecordingTurnListener();
-    ended.decisions.push("allow", "allow", "allow");
+    ended.decisions.push("allow");
     const cancelled = new RecordingTurnListener();
-    cancelled.decisions.push("allow", "allow", "allow", "allow");
+    cancelled.decisions.push("allow");
 
     await AcpSubAgentsTests.play(AntigravitySubAgentRecording.ended, ended, true, "Antigravity", AntigravitySubAgentRecording.endedStopReason);
-    await AcpSubAgentsTests.play(AntigravitySubAgentRecording.cancelled, cancelled, true, "Antigravity", AntigravitySubAgentRecording.cancelledStopReason);
+    await AcpSubAgentsTests.play(AntigravitySubAgentRecording.ended, cancelled, true, "Antigravity", "cancelled");
 
-    Assert.areEqual(JSON.stringify(new SubAgent("call-1", "research", "Codebase Researcher", null, SubAgentStatus.Completed, false, null, null, null, null).toJson()),
-      JSON.stringify(AcpSubAgentsTests.rows(ended).at(-1)));
-    Assert.areEqual(JSON.stringify(new SubAgent("call-1", "research", "Folder File Researcher", null, SubAgentStatus.Stopped, false, null, null, null, null).toJson()),
-      JSON.stringify(AcpSubAgentsTests.rows(cancelled).at(-1)));
+    Assert.areEqual([SubAgentStatus.Completed, SubAgentStatus.Stopped].join(","),
+      [ended, cancelled].map(t => AcpSubAgentsTests.rows(t).at(-1)?.[Resources.statusField]).join(","));
   }
 
   @TestMethod
-  public async stopsAnAntigravitySubAgentWhoseSpawnThePersonDeniedAtTheDenialThoughNothingElseComesBeforeTheTurnEnds(): Promise<void> {
-    const listener = new RecordingTurnListener();
-    listener.decisions.push("deny");
-    const spawn = AntigravitySubAgentRecording.ended.findIndex(t => t["id"] === "permission-0");
+  public async stopsAnAntigravitySubAgentWhoseSpawnThePersonDeniedAndFailsOneWhoseSpawnFailed(): Promise<void> {
+    const denied = new RecordingTurnListener();
+    denied.decisions.push("deny");
+    const failed = new RecordingTurnListener();
+    const spawn = AcpSubAgentsTests.antigravitySpawn("call-1", "research");
+    const asked = { id: "permission-0", method: "session/request_permission", params: { toolCall: { toolCallId: "call-1", kind: "other", status: "pending",
+      title: "Run invoke_subagent", rawInput: { Prompt: "say hi", Role: "Role call-1", TypeName: "research" } },
+      options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" }] } };
+    const failure = { method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId: "call-1", status: "failed",
+      rawOutput: { message: "Unknown sub-agent type" } } } };
 
-    await AcpSubAgentsTests.play(AntigravitySubAgentRecording.ended.slice(0, spawn + 1), listener, true, "Antigravity", AntigravitySubAgentRecording.endedStopReason);
+    await AcpSubAgentsTests.play([spawn, asked], denied, true, "Antigravity", "end_turn");
+    await AcpSubAgentsTests.play([spawn, failure], failed, true, "Antigravity", "end_turn");
 
-    Assert.areEqual([SubAgentStatus.Running, SubAgentStatus.Stopped].join(","), AcpSubAgentsTests.rows(listener).map(t => t[Resources.statusField]).join(","));
+    Assert.areEqual([SubAgentStatus.Running, SubAgentStatus.Stopped].join(","), AcpSubAgentsTests.rows(denied).map(t => t[Resources.statusField]).join(","));
+    Assert.areEqual(JSON.stringify(new SubAgent("call-1", "research", "Role call-1", null, SubAgentStatus.Failed, false, null, null, null,
+      "Unknown sub-agent type").toJson()),
+      JSON.stringify(AcpSubAgentsTests.rows(failed).at(-1)));
   }
 
   @TestMethod
-  public async endsAnAntigravitySubAgentFailedWhenItsStartCallFailsThoughItsTurnEndsWithEndTurn(): Promise<void> {
+  public async givesEachNewAntigravitySubAgentsStepsToTheOldestSpawnNotYetGivenAnyAndLeavesAStepWithNoSpawnLeftToTheParent(): Promise<void> {
     const listener = new RecordingTurnListener();
-    listener.decisions.push("allow");
+    const step = (agent: string, call: string): JsonObject => ({ method: "session/update", params: { update: { sessionUpdate: "tool_call",
+      toolCallId: `${agent}:${call}`, kind: "read", title: `Read ${call}`, status: "in_progress", rawInput: {} } } });
 
-    await AcpSubAgentsTests.play(AntigravitySubAgentRecording.failed, listener, true, "Antigravity", AntigravitySubAgentRecording.failedStopReason);
+    await AcpSubAgentsTests.play([AcpSubAgentsTests.antigravitySpawn("call-1", "research"), AcpSubAgentsTests.antigravitySpawn("call-2", "explore"),
+      step("agent-b", "call_1"), step("agent-a", "call_2"), step("agent-b", "call_3"), step("agent-c", "call_4")], listener, false, "Antigravity");
 
-    Assert.areEqual([SubAgentStatus.Running, SubAgentStatus.Failed].join(","), AcpSubAgentsTests.rows(listener).map(t => t[Resources.statusField]).join(","));
-    Assert.areEqual(JSON.stringify(new SubAgent("call-1", "no-such-agent-type-889", "Greeting Subagent", null, SubAgentStatus.Failed, false, null, null, null,
-      "Tool execution failed").toJson()), JSON.stringify(AcpSubAgentsTests.rows(listener).at(-1)));
-    Assert.isTrue(listener.details.some(t => t.providerItemId === "antigravity-tool-call-2" && t.text === "Running start_subagent"));
-  }
-
-  @TestMethod
-  public async leavesAFailedAntigravityStartCallWithNoSubAgentRunningAsItsStepAlone(): Promise<void> {
-    const listener = new RecordingTurnListener();
-    const start = AntigravitySubAgentRecording.failed.findIndex(t => AcpSubAgentsTests.updateOf(t)?.["title"] === "Running start_subagent");
-
-    await AcpSubAgentsTests.play(AntigravitySubAgentRecording.failed.slice(start), listener, true, "Antigravity", AntigravitySubAgentRecording.failedStopReason);
-
-    Assert.areEqual(0, AcpSubAgentsTests.rows(listener).length);
-    Assert.isTrue(listener.details.some(t => t.providerItemId === "antigravity-tool-call-2" && t.text === "Running start_subagent"));
-  }
-
-  @TestMethod
-  public async endsTheSubAgentEachAntigravityStartCallWasPairedWithByOrderWhenTwoSpawnsInterleave(): Promise<void> {
-    const listener = new RecordingTurnListener();
-    const [firstStarted, firstFailed] = AcpSubAgentsTests.antigravityStart("s-1", "failed", "Tool execution failed");
-    const [secondStarted, secondCompleted] = AcpSubAgentsTests.antigravityStart("s-2", "completed", "Read notes.txt");
-
-    await AcpSubAgentsTests.play([AcpSubAgentsTests.antigravitySpawn("call-1", "missing-type"), AcpSubAgentsTests.antigravitySpawn("call-2", "research"),
-      firstStarted, secondStarted, firstFailed, secondCompleted], listener, true, "Antigravity", "end_turn");
-
-    Assert.areEqual(JSON.stringify([["call-1", SubAgentStatus.Failed, "Tool execution failed"], ["call-2", SubAgentStatus.Completed, null]]),
-      JSON.stringify(["call-1", "call-2"].map(id => AcpSubAgentsTests.rows(listener).filter(t => t["toolUseId"] === id).at(-1))
-        .map(t => [t?.["toolUseId"], t?.[Resources.statusField], t?.[Resources.summaryField]])));
-  }
-
-  @TestMethod
-  public async leavesTheNextAntigravitySubAgentRunningWhenAFailedStartCallIsUpdatedAgain(): Promise<void> {
-    const listener = new RecordingTurnListener();
-    const [started, failed] = AcpSubAgentsTests.antigravityStart("s-1", "failed", "Tool execution failed");
-
-    await AcpSubAgentsTests.play([AcpSubAgentsTests.antigravitySpawn("call-1", "missing-type"), AcpSubAgentsTests.antigravitySpawn("call-2", "research"),
-      started, failed, failed], listener, false, "Antigravity");
-
-    Assert.areEqual(JSON.stringify([SubAgentStatus.Failed, SubAgentStatus.Running]),
-      JSON.stringify(["call-1", "call-2"].map(id => AcpSubAgentsTests.rows(listener).filter(t => t["toolUseId"] === id).at(-1)?.[Resources.statusField])));
+    Assert.areEqual(JSON.stringify([["call-1", 2], ["call-2", 1]]), JSON.stringify(["call-1", "call-2"]
+      .map(id => [id, AcpSubAgentsTests.rows(listener).filter(t => t["toolUseId"] === id).at(-1)?.["toolUses"]])));
+    Assert.isTrue(listener.details.some(t => Object.isNull(t.parentItemId) && t.providerItemId?.endsWith("agent-c:call_4") === true));
   }
 
   @TestMethod
@@ -546,7 +521,15 @@ export class AcpSubAgentsTests {
       { kind: "other", rawInput: { agent_type: "explore" } }, { kind: "other" }].map(t => AcpSubAgents.isSpawn(t, "copilot")).join(","));
     Assert.isFalse(AcpSubAgents.isSpawn({ kind: "other", rawInput: { agent_type: "explore", prompt: "Read." } }, "grok"));
     Assert.areEqual("agent-1,null,null,null", [{ _meta: { "github.com/copilot": { agentId: "agent-1" } } }, { _meta: { "github.com/copilot": { agentId: 1 } } },
-      { _meta: { "x.ai/tool": {} } }, {}].map(t => String(AcpSubAgents.agentIdOf(t))).join(","));
+      { _meta: { "x.ai/tool": {} } }, {}].map(t => String(AcpSubAgents.agentIdOf(t, "copilot"))).join(","));
+    Assert.areEqual("e70299ec-d1e6-4a05-b9f1-fb372129f357,null,null,null", [{ toolCallId: "e70299ec-d1e6-4a05-b9f1-fb372129f357:call_15727954147890523247" },
+      { toolCallId: "call_5130878434616294013" }, { toolCallId: ":call_1" }, { toolCallId: "a b:call_1" }]
+      .map(t => String(AcpSubAgents.agentIdOf(t, "antigravity"))).join(","));
+    Assert.isNull(AcpSubAgents.agentIdOf({ toolCallId: "e70299ec:call_1" }, "copilot"));
+    Assert.areEqual("true,false,false,false", [{ kind: "other", rawInput: { Prompt: "List files.", Role: "Lister", TypeName: "research" } },
+      { kind: "execute", rawInput: { Prompt: "List files.", TypeName: "research" } }, { kind: "other", rawInput: { Prompt: " ", TypeName: "research" } },
+      { kind: "other", rawInput: { Subagents: [{ Prompt: "List files.", TypeName: "research" }] } }]
+      .map(t => AcpSubAgents.isSpawn(t, "antigravity")).join(","));
     Assert.areEqual("child,null,null", [{ _meta: { "x.ai/requestingSessionId": "child" } }, { _meta: { "x.ai/requestingSessionId": 1 } }, { _meta: null }]
       .map(t => String(AcpSubAgents.requestingSessionOf(t))).join(","));
   }
@@ -865,13 +848,8 @@ export class AcpSubAgentsTests {
   }
 
   private static antigravitySpawn(toolCallId: string, type: string): JsonObject {
-    return { method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId, title: "Run invoke_subagent?", kind: "other", status: "pending",
-      rawInput: { Subagents: [{ Prompt: "say hi", Role: `Role ${toolCallId}`, TypeName: type }] } } } };
-  }
-
-  private static antigravityStart(toolCallId: string, status: string, output: string): [JsonObject, JsonObject] {
-    return [{ method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId, title: "Running start_subagent", kind: "other", status: "in_progress",
-      rawInput: {} } } }, { method: "session/update", params: { update: { sessionUpdate: "tool_call_update", toolCallId, status, rawOutput: output } } }];
+    return { method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId, name: "invoke_subagent", title: "Run invoke_subagent",
+      kind: "other", status: "in_progress", rawInput: { Prompt: "say hi", Role: `Role ${toolCallId}`, TypeName: type } } } };
   }
 
   private static readRecordingOf(provider: string): readonly JsonObject[] {

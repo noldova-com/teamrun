@@ -16,6 +16,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { FakeCopilotHeadless } from "./fake-copilot-headless.fixture.js";
 import { FakeTaskTree } from "./fake-task-tree.fixture.js";
 import { AntigravitySubAgentRecording } from "./antigravity-sub-agent.recording.js";
+import { AntigravityToolsRecording } from "./antigravity-tools.recording.js";
 import { CopilotBackgroundSubAgentsRecording } from "./copilot-background-sub-agents.recording.js";
 import { CopilotSubAgentsTogetherRecording } from "./copilot-sub-agents-together.recording.js";
 import { CursorModelOptionRecording } from "./cursor-model-option.recording.js";
@@ -770,9 +771,9 @@ export class FakeAcpAgent {
       }
       if (prompt === "antigravity-question") {
         this.approvalPrompt = id;
-        this.write({ jsonrpc: "2.0", id: "permission", method: "session/request_permission", params: { sessionId: this.sessionId,
-          toolCall: { toolCallId: "interaction_1", status: "pending", title: "Which colour do you prefer?", rawInput: {} },
-          options: [{ optionId: "1", name: "Red", kind: "allow_once" }, { optionId: "2", name: "Blue", kind: "allow_once" }] } });
+        const messages = AntigravityToolsRecording.question;
+        const asked = messages.findIndex(t => t["method"] === "elicitation/create");
+        this.replay([...messages.slice(0, asked), { ...messages[asked], id: "permission" }]);
         return;
       }
       if (prompt === "antigravity-sub-agent") {

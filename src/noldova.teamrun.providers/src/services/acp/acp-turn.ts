@@ -390,10 +390,10 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   public async onRequest(id: string, method: string, params: JsonReader): Promise<JsonValue> {
-    if (method === Resources.acpElicitationCreate)
-      return this.elicit(id, params);
     if (!Object.isNull(this.questions) && this.questions.methods.includes(method) && this.questions.claims(params))
       return this.askQuestions(id, params, this.questions);
+    if (method === Resources.acpElicitationCreate)
+      return this.elicit(id, params);
     if (!Object.isNull(this.plans) && this.plans.methods.includes(method))
       return this.reviewPlan(id, params, this.plans);
     if (!Object.isNull(this.toolGate) && this.toolGate.methods.includes(method))
@@ -405,7 +405,7 @@ export class AcpTurn implements IAcpClientListener {
     const tool = params.readObject(Resources.acpToolCallField);
     const requesting = AcpSubAgents.requestingSessionOf(tool.toJson());
     const asking = this.subAgents.ofChild(requesting) ?? this.subAgents.ofTool(tool.toJson());
-    const scope = asking?.childSessionId ?? AcpSubAgents.agentIdOf(tool.toJson());
+    const scope = asking?.childSessionId ?? AcpSubAgents.agentIdOf(tool.toJson(), this.kindId);
     if (!this.active && !Object.isNull(requesting ?? scope) && !this.subAgents.keepsChild(requesting))
       return { outcome: { outcome: Resources.acpCancelled } };
     const named = tool.readOptionalString(Resources.titleField);
@@ -671,7 +671,7 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private async recordToolAsync(update: JsonReader, parent: IAcpSubAgent | null = null): Promise<void> {
-    const unnamed = Object.isNull(parent) ? AcpSubAgents.agentIdOf(update.toJson()) : null;
+    const unnamed = Object.isNull(parent) ? AcpSubAgents.agentIdOf(update.toJson(), this.kindId) : null;
     const id = AcpTurn.keyOf(update.readNonBlankString(Resources.acpToolCallIdField), parent?.childSessionId ?? unnamed);
     const sent = AcpTurn.contentImageOf(update.toJson());
     if (!Object.isNull(sent))
@@ -694,7 +694,6 @@ export class AcpTurn implements IAcpClientListener {
       await this.subAgents.noteToolAsync(id, `${this.kindId}-tool-${id}`, merged, this.denied.has(id));
       return;
     }
-    await this.subAgents.noteStartAsync(id, merged);
     const reading = Object.isNull(parent) && Object.isNull(unnamed) ? AcpSubAgents.readAgentOf(merged, this.kindId) : null;
     if (!Object.isNull(reading))
       await this.readBackgroundAsync(id, reading, merged);
