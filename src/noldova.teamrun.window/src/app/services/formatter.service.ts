@@ -174,7 +174,7 @@ export class FormatterService {
         const status = t[ProtocolResources.statusField];
         const text = t[ProtocolResources.textField];
         return Object.isString(name) && FormatterService.isMessageStatus(status) ? [new WakeReply(name, status, Object.isString(text) ? text : null)] : [];
-      }), ended, null);
+      }), ended, null, [], FormatterService.countOf(payload[ProtocolResources.countField]));
   }
 
   public static wakeOriginOf(message: Message, held: (id: string) => Message | null): string | null {
@@ -918,6 +918,10 @@ export class FormatterService {
 
   private static payloadOf(detail: MessageDetail): JsonObject | null {
     return FormatterService.isJsonObject(detail.payload) ? detail.payload : null;
+  }
+
+  private static countOf(value: JsonValue | undefined): number {
+    return Object.isNumber(value) ? value : 1;
   }
 
   private static isJsonObject(value: JsonValue): value is JsonObject {

@@ -2190,8 +2190,11 @@ export class Resources {
     return Object.isNull(summary) ? `${ending}, without a summary.` : `${ending}:${Resources.lineSeparator}${Resources.formatWakeQuote(summary)}`;
   }
 
-  public static formatWakeLost(title: string, chatId: string): string {
-    return `${ProtocolResources.wakeLostOpening}${Resources.formatChatName(title, chatId)} ended, so no result came back and this chat wasn't woken.`;
+  public static formatWakeLost(title: string, chatId: string, count: number = 1): string {
+    if (count === 1)
+      return `${ProtocolResources.wakeLostOpening}${Resources.formatChatName(title, chatId)} ended, so no result came back and this chat wasn't woken.`;
+    return `TeamRun restarted before the ${count} pieces of work you sent to chat ${Resources.formatChatName(title, chatId)} ended, so no results came back `
+      + "and this chat wasn't woken.";
   }
 
   public static formatWakesLost(lines: readonly string[]): string {
@@ -2200,7 +2203,7 @@ export class Resources {
   }
 
   public static formatLostChatLine(title: string, chatId: string, count: number): string {
-    const work = count === 1 ? "the work" : `all ${count} pieces of work`;
+    const work = count === 1 ? "the work" : `the ${count} pieces of work`;
     return `- chat ${Resources.formatChatName(title, chatId)}: TeamRun restarted before ${work} you sent there ended.`;
   }
 
@@ -2236,8 +2239,11 @@ export class Resources {
     return `${ProtocolResources.wakeSubAgentLostOpening}${subAgentId} ended, so no result came back and this chat wasn't woken.`;
   }
 
-  public static formatWakeChatDeleted(chatId: string): string {
-    return `${ProtocolResources.wakeChatDeletedOpening}${chatId} that you sent work to was deleted before its result came back, so this chat wasn't woken.`;
+  public static formatWakeChatDeleted(chatId: string, count: number = 1): string {
+    if (count === 1)
+      return `${ProtocolResources.wakeChatDeletedOpening}${chatId} that you sent work to was deleted before its result came back, so this chat wasn't woken.`;
+    return `${ProtocolResources.wakeChatDeletedOpening}${chatId} that you sent ${count} pieces of work to was deleted before their results came back, `
+      + "so this chat wasn't woken.";
   }
 
   public static formatWakeProviderRefused(reason: string): string {

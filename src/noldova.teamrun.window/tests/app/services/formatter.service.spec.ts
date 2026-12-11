@@ -109,6 +109,8 @@ describe("FormatterService", () => {
     };
 
     expect(read(wake({ wakeChatId: "c2", wakeReplies: [], wakeEnd: "lost" }, null))).toEqual(["c2", 0, "lost"]);
+    expect([FormatterService.wakeReceivedOf(wake({ wakeChatId: "c2", wakeReplies: [], wakeEnd: "lost" }, null))?.count,
+      FormatterService.wakeReceivedOf(wake({ wakeChatId: "c2", count: 2, wakeReplies: [], wakeEnd: "lost" }, null))?.count]).toEqual([1, 2]);
     expect(read(wake({ wakeChatId: "c2", wakeReplies: [], wakeEnd: 1 }, null))).toEqual(["c2", 0, null]);
     expect(read(wake({}, new MessageSender("c2", "bob", "Bob")))).toEqual(["c2", 0, null]);
     expect(read(wake({}, new MessageSender("c2", null, "TeamRun"),

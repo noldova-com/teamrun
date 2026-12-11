@@ -1619,21 +1619,27 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         return null;
       const chats: JsonObject[] = [];
       const lines: string[] = [];
+      const texts: string[] = [];
       for (const watchedChatId of new Set(lost.map(t => t.watchedChatId))) {
         const count = lost.filter(t => t.watchedChatId === watchedChatId).length;
         const watched = await this.chats.findAsync(watchedChatId, transaction);
         chats.push({ [ProtocolResources.wakeChatField]: watchedChatId, [ProtocolResources.countField]: count,
           [ProtocolResources.wakeEndField]: Object.isNull(watched) ? ProtocolResources.wakeChatDeletedEnd : ProtocolResources.wakeLostEnd });
         lines.push(Object.isNull(watched) ? Resources.formatDeletedChatLine(watchedChatId) : Resources.formatLostChatLine(watched.title, watchedChatId, count));
+        texts.push(Object.isNull(watched) ? Resources.formatWakeChatDeleted(watchedChatId, count)
+          : Resources.formatWakeLost(watched.title, watchedChatId, count));
       }
-      const text = Resources.formatWakesLost(lines);
+      const alone = chats.length === 1;
+      const text = alone ? texts.join(Resources.lineSeparator) : Resources.formatWakesLost(lines);
+      const view = alone ? { ...chats.at(0), [ProtocolResources.wakeRepliesField]: [] }
+        : { [ProtocolResources.wakeChatsField]: chats, [ProtocolResources.wakeEndField]: ProtocolResources.wakeLostEnd };
       const now = new Date().toISOString();
       const sequence = await this.messages.nextSequenceAsync(chat.id, transaction);
       const message = new Message(Guid.createVersion7().toString(), chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Text, text, {
-          source: ProtocolResources.chatWakeSource, [Resources.wakeIdField]: first.id, [Resources.wakeSourceMessageField]: first.sourceMessageId,
-          [ProtocolResources.wakeChatsField]: chats, [ProtocolResources.wakeEndField]: ProtocolResources.wakeLostEnd
-        }, now)], null, now, null, now, [], null, null, [], new MessageSender(chat.id, null, Resources.wakeSenderName));
+          source: ProtocolResources.chatWakeSource, [Resources.wakeIdField]: first.id, [Resources.wakeSourceMessageField]: first.sourceMessageId, ...view
+        }, now)], null, now, null, now, [], null, null, [],
+        alone ? await this.wakeSenderOfAsync(first, transaction) : new MessageSender(chat.id, null, Resources.wakeSenderName));
       await this.messages.insertAsync(message, transaction);
       const settled: ChatWake[] = [];
       for (const wake of lost) {

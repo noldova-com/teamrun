@@ -2253,6 +2253,10 @@ export class Resources {
     return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.senderChatGone : Resources.formatSenderChat(title)}`;
   }
 
+  public static formatWakeLostReplies(count: number): string {
+    return `TeamRun restarted before its ${count} replies.`;
+  }
+
   public static formatNoReplyChats(count: number): string {
     return `No reply from ${count} chats`;
   }

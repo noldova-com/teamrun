@@ -89,6 +89,15 @@ describe("WakeLineComponent", () => {
         `${Resources.wakeChatGone} ${Resources.formatWakeChatNote(1, true)}`], "c1"]);
   });
 
+  it("names the one chat a restart cut several replies from on today's line and says how many it cut", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [], ProtocolResources.wakeLostEnd, null, [], 2));
+    await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
+    await part.toggleAsync();
+
+    expect([part.text(".wake-toggle"), part.texts(".wake-reply-text"), part.root.querySelector(".wake-chats")])
+      .toEqual([Resources.wakeNoReplyName, ["TeamRun restarted before its 2 replies."], null]);
+  });
+
   it("says how many replies a restart cut in each chat it folds, and that a deleted one was deleted", () => {
     expect([Resources.formatNoReplyChats(9), Resources.formatWakeChatNote(1, false), Resources.formatWakeChatNote(3, false),
       Resources.formatWakeChatNote(2, true)]).toEqual(["No reply from 9 chats", "TeamRun restarted before it replied.",

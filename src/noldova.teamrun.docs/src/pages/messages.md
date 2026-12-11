@@ -78,7 +78,8 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
 When it does, the asking chat shows a row such as *Bob* **from** *the other chat's title* **›**: open it to see the replies, or choose **from** *the chat* to go there.
 If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
-When a restart cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
+When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
+When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
 
 A message a teammate sends from another chat shows the same line, *the teammate* **from** *its chat* **›**.
 A message a teammate sends to its own chat shows open, like the chat's other messages.

@@ -69,7 +69,9 @@ export class WakeLineComponent {
       return Resources.wakeChatDeletedText;
     if (end !== ProtocolResources.wakeLostEnd)
       return null;
-    return Object.isNull(task) ? Resources.wakeLostText : task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
+    if (Object.isNull(task))
+      return this.received().count === 1 ? Resources.wakeLostText : Resources.formatWakeLostReplies(this.received().count);
+    return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
   });
   protected readonly label: Signal<string> = computed(() => {
     const { chatId, chats, end, task } = this.received();
