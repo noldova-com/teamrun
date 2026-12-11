@@ -16,6 +16,7 @@ import type { LinkedFile } from "@noldova/teamrun.protocol";
 import { FolderState } from "../../enums/folder-state.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import type { FolderCheckTimings } from "../../models/folder-check-timings.js";
+import { LinkedFileTurn } from "../../models/linked-file-turn.js";
 import { Resources } from "../../resources.js";
 import { LinkedFileHead } from "./linked-file-head.js";
 
@@ -84,16 +85,23 @@ export class FolderProbe {
   public async readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null> {
     if (this.linkedStuck >= Resources.maximumLinkedFolderChecks)
       return null;
-    if (!this.takeLinkedTurn())
-      await this.waitLinkedTurnAsync();
-    const read = this.readFileAsync(path, within).catch(() => null).finally(() => this.passLinkedTurn());
-    const file = await this.withinAsync<LinkedFile | null | undefined>(read, this.timings.deadline, undefined);
+    const turn = new LinkedFileTurn();
+    const check = this.takeLinkedTurn() ? this.startLinkedFileRead(turn, path, within) : this.waitLinkedTurnAsync().then(() => {
+      if (!turn.isLate)
+        return this.startLinkedFileRead(turn, path, within);
+      this.passLinkedTurn();
+      return null;
+    });
+    const file = await this.withinAsync<LinkedFile | null | undefined>(check, this.timings.deadline, undefined);
     if (!Object.isUndefined(file))
       return file;
-    this.linkedStuck += 1;
-    void read.finally(() => {
-      this.linkedStuck -= 1;
-    });
+    turn.isLate = true;
+    if (!Object.isNull(turn.read)) {
+      this.linkedStuck += 1;
+      void turn.read.finally(() => {
+        this.linkedStuck -= 1;
+      });
+    }
     return null;
   }
 
@@ -114,6 +122,11 @@ export class FolderProbe {
         return FolderState.Missing;
     }
     return current === root ? this.readAsync(root) : FolderState.Present;
+  }
+
+  private startLinkedFileRead(turn: LinkedFileTurn, path: string, within: string): Promise<LinkedFile | null> {
+    turn.read = this.readFileAsync(path, within).catch(() => null).finally(() => this.passLinkedTurn());
+    return turn.read;
   }
 
   private takeLinkedTurn(): boolean {

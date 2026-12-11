@@ -84,11 +84,16 @@ describe("ChatFileReferences", () => {
     expect([found?.()?.location, found?.()?.locationHref, found?.()?.locationTooltip, read]).toEqual(["repo/100%", null, null, ["D:\\repo\\100%/notes.md"]]);
   });
 
-  it("leaves a web address to the other sources and a file Core can't read as a plain link", async () => {
+  it("leaves a web address to the other sources and a file Core can't read as a plain link, and reads it again for a message shown anew", async () => {
     const found = files.find("gone.md");
     await store.readLinkedFileAsync("c1", "D:\\repo\\gone.md");
+    const reads = context.requests.filter(t => t.method === "teamrun.linkedFileRead").length;
+    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("gone.md", "repo", "# Back", "2026-12-09T15:30:00.000Z").toJson());
+    const again = new ChatFileReferences(store, "c1", root).find("gone.md");
+    await Wait.until(() => expect(again?.()).not.toBeNull());
 
-    expect([files.find("https://example.com/a.md"), found?.(), context.requests.filter(t => t.method === "teamrun.linkedFileRead").length])
-      .toEqual([null, null, 1]);
+    const readsAgain = context.requests.filter(t => t.method === "teamrun.linkedFileRead").length;
+
+    expect([files.find("https://example.com/a.md"), found?.(), reads, again?.()?.title, readsAgain]).toEqual([null, null, 1, "gone.md", 2]);
   });
 });

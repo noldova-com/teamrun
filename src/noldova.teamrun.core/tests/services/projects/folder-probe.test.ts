@@ -267,6 +267,29 @@ export class FolderProbeTests {
   }
 
   @TestMethod
+  public async answersNullAtTheDeadlineForAFileReadWaitingBehindTwoHeldReadsAndPassesOnItsLateTurnUnread(): Promise<void> {
+    const reads = new HeldLinkedFileReads();
+    const timer = new ManualTimer();
+    const probe = FolderProbeTests.createReading(reads, timer);
+
+    const held = [probe.readLinkedFileAsync("/app/a.md", "/app"), probe.readLinkedFileAsync("/app/b.md", "/app")];
+    await FolderProbeTests.settle();
+    const waiting = probe.readLinkedFileAsync("/app/c.md", "/app");
+    await FolderProbeTests.settle();
+    timer.advance(1_000);
+    const late = await Promise.all([...held, waiting]);
+    reads.release("/app/a.md", null);
+    await FolderProbeTests.settle();
+    const next = probe.readLinkedFileAsync("/app/d.md", "/app");
+    await FolderProbeTests.settle();
+    reads.release("/app/d.md", null);
+
+    Assert.areEqual("null,null,null", late.map(t => String(t)).join());
+    Assert.areEqual("/app/a.md,/app/b.md,/app/d.md", reads.paths.join());
+    Assert.isNull(await next);
+  }
+
+  @TestMethod
   public async endsAListingsWaitWithItsChecksOrOnceTheListWaitPasses(): Promise<void> {
     const timer = new ManualTimer();
     const probe = FolderProbeTests.create(new HeldFolderStat(), timer);

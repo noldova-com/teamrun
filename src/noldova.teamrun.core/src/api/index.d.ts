@@ -8879,7 +8879,7 @@ export declare class FolderProbe {
 
   /**
    * Reads the head of a file a message links to, sharing the limit of `checkLinkedAsync`: at most
-   * `Resources.maximumLinkedFolderChecks` linked reads run at once, a read waits its turn, and while that many
+   * `Resources.maximumLinkedFolderChecks` linked reads run at once, a read waits its turn within its deadline, and while that many
    * reads have passed their deadline unanswered, a read of another file answers `null` at once and starts none.
    * @param path The file's path.
    * @param within The folder the file lies in: each entry from it to the file is read without following a symbolic link, and a

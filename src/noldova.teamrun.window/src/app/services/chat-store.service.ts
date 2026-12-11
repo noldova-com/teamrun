@@ -584,7 +584,10 @@ export class ChatStoreService {
     const cached = files.get(path);
     if (!Object.isUndefined(cached))
       return cached;
-    const read = this.request(MethodName.LinkedFileRead, new LinkedFileReadParams(chatId, path).toJson()).then(t => LinkedFile.fromJson(t), () => null);
+    const read = this.request(MethodName.LinkedFileRead, new LinkedFileReadParams(chatId, path).toJson()).then(t => LinkedFile.fromJson(t), () => {
+      files.delete(path);
+      return null;
+    });
     this.linkedFiles.set(chatId, files.set(path, read));
     return read;
   }
