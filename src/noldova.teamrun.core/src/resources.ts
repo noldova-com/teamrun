@@ -247,6 +247,9 @@ export class Resources {
     `CREATE INDEX IX_messages_chatId_sequence_subAgents ON messages (chatId, sequence) WHERE ${Resources.formatHasSubAgent(null)}`;
   public static readonly createWrittenRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_written ON messages (chatId, sequence) WHERE ${Resources.formatHasWrites(null)}`;
+  public static readonly planRepliesIndexMigrationId: string = "20261211150000_PlanRepliesIndex";
+  public static readonly createPlanRepliesIndex: string =
+    `CREATE INDEX IX_messages_chatId_sequence_plans ON messages (chatId, sequence) WHERE ${Resources.formatHasPlanDetail(null)}`;
   public static readonly organizationChatTitlePrefix: string = "Organization · ";
   public static readonly organizationChatTitlesMigrationId: string = "20261211020000_OrganizationChatTitles";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
@@ -1224,12 +1227,12 @@ export class Resources {
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
-  private static readonly planReplyPredicate: string = `(CASE WHEN ${Resources.formatHasPlan("m")}`
-    + ` THEN NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')",
-      "json_extract(m.json, '$.provenance.providerId')")}))`
+  private static readonly planReplyPredicate: string = `(${Resources.formatHasPlanDetail("m")} AND ${Resources.formatHasPlan("m")}`
+    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence",
+      "json_extract(m.json, '$.teammateId')", "json_extract(m.json, '$.provenance.providerId')")}))`
     + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
-    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`
-    + " ELSE 0 END)";
+    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
+    + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
@@ -1735,6 +1738,11 @@ export class Resources {
   public static formatHasSubAgent(row: string | null): string {
     const prefix = Object.isNull(row) ? "" : `${row}.`;
     return `instr(${prefix}json, '"kind":"${DetailKind.SubAgent}"') > 0`;
+  }
+
+  public static formatHasPlanDetail(row: string | null): string {
+    const prefix = Object.isNull(row) ? "" : `${row}.`;
+    return `instr(${prefix}json, '"kind":"${DetailKind.Plan}"') > 0`;
   }
 
   public static formatHasWrites(row: string | null): string {
@@ -2825,7 +2833,7 @@ export class Resources {
     return `SELECT 1 FROM messages n WHERE n.chatId = ${chatId} AND n.sequence > ${sequence} AND json_extract(n.json, '$.author') = '${MessageAuthor.Provider}' `
       + `AND json_extract(n.json, '$.teammateId') IS ${teammateId} `
       + `AND (json_extract(n.json, '$.teammateId') IS NOT NULL OR json_extract(n.json, '$.provenance.providerId') IS ${providerId}) `
-      + `AND ${Resources.formatHasPlan("n")} LIMIT 1`;
+      + `AND ${Resources.formatHasPlanDetail("n")} AND ${Resources.formatHasPlan("n")} LIMIT 1`;
   }
 
   private static otherChatsMessagesNote(): string {
