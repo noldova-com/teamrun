@@ -6,6 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ClaudePolicyReader } from "./claude-policy-reader.js";
+import { ClaudePolicyReader } from "./claude-policy.reader.js";
 
 await new ClaudePolicyReader().runAsync(import.meta.main);
