@@ -2249,6 +2249,9 @@ export class Resources {
   public static readonly cursorMacPlatform: string = "darwin";
   public static readonly cursorOneAccountPerMac: string =
     "Cursor keeps its sign-in in this Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac.";
+  public static readonly antigravityOneAccountPerComputer: string =
+    "The Antigravity CLI keeps its sign-in in this computer's keychain, which every Antigravity profile and your own agy share, so TeamRun takes one Antigravity "
+    + "provider per computer.";
   public static readonly fxKindId: string = "fx";
   public static readonly fxDisplayName: string = "fx";
   public static readonly fxExecutableName: string = "fx";
@@ -3046,6 +3049,8 @@ export class Resources {
   public static readonly acpAgentSignOutAbility: string = "when it offers logout";
   public static readonly copilotSeveralAccountsAbility: string = "a profile each";
   public static readonly cursorSeveralAccountsAbility: string = "a profile each";
+  public static readonly antigravitySeveralAccountsAbility: string =
+    "one account per computer: the CLI keeps its sign-in in the computer's keychain, shared by every profile";
   public static readonly cursorMacSeveralAccountsAbility: string =
     "it keeps its sign-in in the Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac";
   public static readonly acpListedCommandsAbility: string = "sent alone when it lists them; any other is answered with its list";

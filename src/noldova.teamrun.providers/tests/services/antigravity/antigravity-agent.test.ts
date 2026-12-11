@@ -288,6 +288,7 @@ export class AntigravityAgentTests {
         .launch(provider.withBinaryPath("/elsewhere/agy")), Error).message);
     Assert.areEqual(JSON.stringify([chosen, null]), JSON.stringify(asked));
     Assert.isTrue(agent.descriptor.choosesServerPath);
+    Assert.areEqual(Resources.antigravityOneAccountPerComputer, agent.descriptor.singleAccount);
   }
 
   @TestMethod

@@ -93,7 +93,7 @@ export class AntigravityAgent implements IAcpAgent {
     tempRoot: string, log: ILog | null = null) {
     this.descriptor = new ProviderKind(Resources.antigravityKindId, Resources.antigravityDisplayName, true, true, null,
       new ProviderProfile(Resources.antigravityHomeVariable, null, defaultProfileDirectory),
-      true, null, false, null, false, null, ProviderAbilityTable.antigravity, false, false,
+      true, null, false, Resources.antigravityOneAccountPerComputer, false, null, ProviderAbilityTable.antigravity, false, false,
       { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true);
     this.locate = locate;
     this.platform = platform;
