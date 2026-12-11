@@ -253,7 +253,7 @@ LICENSE file in the root directory of this source tree.
   } @else if (store.isAwaitingApproval(conversationId)) {
     <span class="nol-teamrun-waiting material-symbols-rounded" role="img" [attr.aria-label]="resources.awaitingApprovalLabel">{{ resources.awaitingApprovalGlyph }}</span>
   } @else if (store.isWorking(conversationId)) {
-    <span class="nol-teamrun-working" role="img" [attr.aria-label]="resources.workingLabel"><nol-spinner /></span>
+    <span class="nol-teamrun-working" role="img" [attr.aria-label]="resources.workingLabel"><nol-teamrun-teammate-status aria-hidden="true" [status]="workingStatus" [labelled]="false" /></span>
   }
 </ng-template>
 

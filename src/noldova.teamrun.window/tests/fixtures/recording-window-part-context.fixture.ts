@@ -101,6 +101,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public readonly inAppBrowsers: IInAppBrowser[] = [];
   public readonly updates: UpdatedDocument[] = [];
   public readonly workingMarks: WorkingMark[] = [];
+  public readonly waitingMarks: WorkingMark[] = [];
   public readonly links: string[] = [];
   public readonly linkGestures: (LinkGesture | undefined)[] = [];
   public readonly linkPlaces: (LinkPlace | undefined)[] = [];
@@ -332,8 +333,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     };
   }
 
-  public markWaiting(_name: string, _instance?: string): () => void {
-    throw new Error("The fixture marks nothing waiting.");
+  public markWaiting(name: string, instance?: string): () => void {
+    const mark = new WorkingMark(name, instance);
+    this.waitingMarks.push(mark);
+    return () => {
+      const index = this.waitingMarks.indexOf(mark);
+      if (index >= 0)
+        this.waitingMarks.splice(index, 1);
+    };
   }
 
   public isAllowed(_name: string): boolean {

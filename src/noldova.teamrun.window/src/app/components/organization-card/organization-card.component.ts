@@ -9,7 +9,7 @@
 import { Component, computed, effect, inject, type InputSignal, input, output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { type Chat, type Department, OrganizationParent, type Project, type Teammate, type TeammateLastReply } from "@noldova/teamrun.protocol";
+import { type Chat, type Department, MessageStatus, OrganizationParent, type Project, type Teammate, type TeammateLastReply } from "@noldova/teamrun.protocol";
 import { DialogService, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
   MeterComponent, PopoverTriggerDirective, SelectComponent, SelectOption } from "@noldova/ui.components.angular";
 
@@ -83,9 +83,11 @@ export class OrganizationCardComponent {
     const teammateId = this.teammate().id;
     const [first, ...others] = this.statuses.activitiesOf(teammateId)();
     if (Object.isUndefined(first))
-      return new OrganizationCardNow(Resources.organizationNowIdleIcon, this.statuses.statusOf(teammateId)() === TeammateStatus.Stopped
+      return new OrganizationCardNow(Resources.organizationNowIdleIcon, null, this.statuses.statusOf(teammateId)() === TeammateStatus.Stopped
         ? Resources.teammateStatusLabels[TeammateStatus.Stopped] : Resources.organizationNothingRunning, null);
-    return new OrganizationCardNow(Resources.organizationNowRunningIcon, this.store.conversation(first.chatId)?.title ?? Resources.organizationNowReplying,
+    const status = first.status === MessageStatus.AwaitingApproval || this.statuses.statusOf(teammateId)() === TeammateStatus.WaitingForYou
+      ? TeammateStatus.WaitingForYou : TeammateStatus.Working;
+    return new OrganizationCardNow(null, status, this.store.conversation(first.chatId)?.title ?? Resources.organizationNowReplying,
       Resources.formatOrganizationNowFor(this.time() - Date.parse(first.startedAt), others.length));
   });
 

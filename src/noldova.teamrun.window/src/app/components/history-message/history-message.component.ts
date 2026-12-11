@@ -67,7 +67,6 @@ import {
   type ShellRun,
   ShellRunOutputDirective,
   type ShellRunState,
-  SpinnerComponent,
   ToolCallOutputState,
   TooltipDirective
 } from "@noldova/ui.components.angular";
@@ -75,6 +74,7 @@ import {
 import { ChatAction } from "../../enums/chat-action";
 import { ReplyActivity } from "../../enums/reply-activity";
 import { SegmentKind } from "../../enums/segment-kind";
+import { TeammateStatus } from "../../enums/teammate-status";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
 import { LinkCard } from "../../models/link-card";
@@ -132,6 +132,7 @@ import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.comp
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
+import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
 
@@ -141,7 +142,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
     ActivityBlockComponent, ButtonComponent, ChipComponent, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent, InlineTerminalComponent,
     LinkReferenceCardComponent, MessageActionDirective, MessageComponent, MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
-    ShellRunOutputDirective, SpinnerComponent, TooltipDirective, WakeLineComponent
+    ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, WakeLineComponent
   ],
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ReplyLinksService],
   host: { "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "(focusin)": "followApproval()" },
@@ -430,6 +431,10 @@ export class HistoryMessageComponent implements OnInit {
   private readonly runningMember: Signal<Message | null> = computed(() => this.isActive() ? this.message()
     : [this.lineHead(), ...this.lineFollowers()].findLast(t => t.id !== this.message().id && this.formatter.isActive(t)) ?? null);
   protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
+  protected readonly activityStatus: Signal<TeammateStatus> = computed(() => {
+    const member = this.runningMember();
+    return !Object.isNull(member) && member.status === MessageStatus.AwaitingApproval ? TeammateStatus.WaitingForYou : TeammateStatus.Working;
+  });
   protected readonly activityLabel: Signal<string> = computed(() => {
     const message = this.lineHead();
     const live = this.formatter.liveOf(message, this.lineFollowers());

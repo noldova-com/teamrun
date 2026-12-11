@@ -23,6 +23,8 @@ import { EmbeddedTerminal, TerminalStartFolder } from "@noldova/terminal.window"
 
 import { Resources } from "../resources";
 import { PagesViewComponent } from "./components/pages/pages-view/pages-view.component";
+import { ViewPlace } from "./models/view-place";
+import { WorkDotDocument } from "./models/work-dot-document";
 import { AbilitySettingsRows } from "./services/ability-settings-rows";
 import { BackgroundTaskStoreService } from "./services/background-task-store.service";
 import { OrganizationCatalog } from "./services/organization-catalog";
@@ -85,22 +87,22 @@ export class TeamRunWindowPart implements IWindowPart {
       (starter, kept) => new InlineTerminals(starter, EmbeddedTerminal.open, kept));
     this.chatTerminals = terminals;
     context.registerView(new ViewContribution(Resources.projectsViewName, Resources.explorerTitle, Resources.projectsViewIcon, DockSide.Left, true,
-      () => import("./components/projects-view/projects-view.component").then(t => t.ProjectsViewComponent), ContentPadding.None, { defaultGroup: 0, defaultOrder: 10 }));
+      () => import("./components/projects-view/projects-view.component").then(t => t.ProjectsViewComponent), ContentPadding.None, new ViewPlace(0, 10)));
     context.registerView(new ViewContribution(Resources.backgroundTasksViewName, Resources.backgroundTasksTitle, Resources.backgroundTasksViewIcon, DockSide.Right, true,
-      () => import("./components/background-tasks-view/background-tasks-view.component").then(t => t.BackgroundTasksViewComponent), ContentPadding.None, { defaultGroup: 0, defaultOrder: 10 }));
+      () => import("./components/background-tasks-view/background-tasks-view.component").then(t => t.BackgroundTasksViewComponent), ContentPadding.None, new ViewPlace(0, 10)));
     context.registerView(new ViewContribution(Resources.pagesViewName, Resources.pagesTitle, Resources.pagesViewIcon, DockSide.Right, true,
-      () => Promise.resolve(PagesViewComponent), ContentPadding.None, { defaultGroup: 0, defaultOrder: 15 }));
+      () => Promise.resolve(PagesViewComponent), ContentPadding.None, new ViewPlace(0, 15)));
     context.registerView(new ViewContribution(Resources.chatChangesViewName, Resources.chatChangesTitle, Resources.chatChangesViewIcon, DockSide.Right, true,
       () => import("./components/chat-changes-view/chat-changes-view.component").then(t => t.ChatChangesViewComponent), ContentPadding.None,
-      { defaultGroup: 0, defaultOrder: 20 }));
+      new ViewPlace(0, 20)));
     context.registerView(new ViewContribution(Resources.planViewName, Resources.plansTitle, Resources.planViewIcon, DockSide.Right, true,
-      () => import("./components/plan-view/plan-view.component").then(t => t.PlanViewComponent), ContentPadding.None, { defaultGroup: 1, defaultOrder: 10 }));
+      () => import("./components/plan-view/plan-view.component").then(t => t.PlanViewComponent), ContentPadding.None, new ViewPlace(1, 10)));
     context.registerView(new ViewContribution(Resources.subAgentsViewName, Resources.subAgentsTitle, Resources.subAgentsViewIcon, DockSide.Right, true,
-      () => import("./components/sub-agents-view/sub-agents-view.component").then(t => t.SubAgentsViewComponent), ContentPadding.None, { defaultGroup: 1, defaultOrder: 20 }));
+      () => import("./components/sub-agents-view/sub-agents-view.component").then(t => t.SubAgentsViewComponent), ContentPadding.None, new ViewPlace(1, 20)));
     context.registerView(new ViewContribution(Resources.activityViewName, Resources.activityTitle, Resources.activityViewIcon, DockSide.Bottom, true,
-      () => import("./components/activity-view/activity-view.component").then(t => t.ActivityViewComponent), ContentPadding.None, { defaultGroup: 0, defaultOrder: 10 }));
+      () => import("./components/activity-view/activity-view.component").then(t => t.ActivityViewComponent), ContentPadding.None, new ViewPlace(0, 10)));
     context.registerView(new ViewContribution(Resources.changesViewName, Resources.changesTitle, Resources.changesViewIcon, DockSide.Bottom, true,
-      () => import("./components/changes-view/changes-view.component").then(t => t.ChangesViewComponent), ContentPadding.None, { defaultGroup: 0, defaultOrder: 20 }));
+      () => import("./components/changes-view/changes-view.component").then(t => t.ChangesViewComponent), ContentPadding.None, new ViewPlace(0, 20)));
     context.registerCommand(new CommandContribution(Resources.showOrganizationCommand, Resources.showOrganizationTitle, Resources.organizationViewIcon, null, async () => {
       const catalog = OrganizationCatalog.of(context);
       const organization = await catalog.firstAsync();
@@ -137,7 +139,8 @@ export class TeamRunWindowPart implements IWindowPart {
     ChatPageAction.register(context, store);
     for (const source of TeamRunSearchSources.of(context))
       context.registerSearchSource(source);
-    context.registerDocument(new DocumentContribution(Resources.conversationDocumentName, () => import("./components/conversation/conversation.component").then(t => t.ConversationComponent), ContentPadding.None));
+    context.registerDocument(new DocumentContribution(Resources.conversationDocumentName, () => import("./components/conversation/conversation.component").then(t => t.ConversationComponent),
+      ContentPadding.None, new WorkDotDocument()));
     context.registerDocument(new DocumentContribution(Resources.imageDocumentName, () => import("./components/image-document/image-document.component").then(t => t.ImageDocumentComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.organizationDocumentName,
       () => import("./components/organization-view/organization-view.component").then(t => t.OrganizationViewComponent), ContentPadding.None));

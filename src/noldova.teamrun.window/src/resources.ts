@@ -1456,7 +1456,6 @@ export class Resources {
   public static readonly organizationDeleteIcon: IconName = "delete";
   public static readonly organizationRemoveIcon: IconName = "person_remove";
   public static readonly organizationLeaveUnitIcon: IconName = "group_remove";
-  public static readonly organizationNowRunningIcon: IconName = "progress_activity";
   public static readonly organizationNowIdleIcon: IconName = "pause_circle";
   public static readonly organizationNothingRunning: string = "Nothing running";
   public static readonly organizationNowReplying: string = "Replying";
