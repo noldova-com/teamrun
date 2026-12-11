@@ -31,7 +31,8 @@ export class HostedMigrationsTests {
       "20261122090000-teammatelastreplies", "20261123090000-teammateplacements", "20261124090000-organizationmessagesdrop", "20261124090000-organizations",
       "20261125090000-uniqueindexnames", "20261126090000-nodetypes", "20261205090000-clearedplans", "20261205130000-placementnameorder",
       "20261210090000-apikeys",
-      "20261210210000-replypanelindexes"
+      "20261210210000-replypanelindexes",
+      "20261211020000-organizationchattitles"
     ].join(","), HostedMigrations.all.map(t => t.id).join(","));
     Assert.isTrue(HostedMigrations.all.every(t => t.statements.length > 0));
   }
