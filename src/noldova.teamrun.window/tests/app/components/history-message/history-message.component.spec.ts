@@ -105,6 +105,7 @@ import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { KeyboardFocus } from "../../../fixtures/keyboard-focus.fixture";
 import { RightClick } from "../../../fixtures/right-click.fixture";
 import { MentionCase } from "../../../fixtures/mention-case.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
@@ -6253,6 +6254,29 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
       Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a")).click();
       await Wait.until(() => expect(context.links).toEqual([pullUrl]));
+    });
+
+    it("opens no hover card from the chip of an item's or a file's link whose card shows under the message, and opens one from a chip in a longer reply",
+      async () => {
+      const hovered = "nol-link-reference-card:not(.nol-link-reference-card-in-message)";
+      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      render(reply(pullUrl));
+      await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
+      KeyboardFocus.on(Required.of(chips()[0]));
+      const onItem = [document.activeElement === chips()[0], document.querySelectorAll(hovered).length];
+      fixture.destroy();
+      render(reply("[the architecture](documents/ARCHITECTURE.md)"));
+      await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
+      KeyboardFocus.on(Required.of(chips()[0]));
+      const onFile = [document.activeElement === chips()[0], document.querySelectorAll(hovered).length];
+      fixture.destroy();
+      render(reply());
+      await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
+
+      KeyboardFocus.on(Required.of(chips()[0]));
+
+      await Wait.until(() => expect(document.querySelectorAll(hovered)).toHaveLength(1));
+      expect([onItem, onFile]).toEqual([[true, 0], [true, 0]]);
     });
 
     it("hands a card's link of a Git host's own to Git with the chat's folder, and to the window in a chat without one", async () => {

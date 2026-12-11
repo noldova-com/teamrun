@@ -7,9 +7,10 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="message().id" [labelId]="labelId()" [layout]="gutter" [continuation]="grouped()" [flashStart]="ownFlashStart()"
-  [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()" [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="references()" (linkOpen)="openLink($event)"
-  (linkMenu)="openFileMenu($event)" [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)"
-  (filePathsChange)="markFolders($event)" (attachmentOpen)="openAttachment($event)" (shellRun)="runShell($event)"
+  [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()"
+  [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)"
+  [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)"
+  (attachmentOpen)="openAttachment($event)" (shellRun)="runShell($event)"
   [shellRunOutputs]="bodyRunOutputs()" [shellRunStates]="bodyRunStates()">
   <ng-template nolShellRunOutput let-block>
     <nol-teamrun-inline-terminal [owner]="terminalOwner()" [messageId]="message().id" [site]="resources.runBodySite" [block]="block" />

@@ -113,6 +113,7 @@ import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatFileReferences } from "../../services/chat-file-references";
+import { ShownCardReferences } from "../../services/shown-card-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
@@ -497,6 +498,19 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
   protected readonly isReadingRest: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive() && this.message().hasEarlierDetails);
   protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
+  private readonly onlyLinkUrl: Signal<string | null> = computed(() => {
+    const text = this.copyTextOf(this.message()).trim();
+    if (Resources.webAddressPattern.test(text))
+      return text;
+    const link = Resources.onlyMarkdownLinkPattern.exec(text);
+    return Object.isNull(link) ? null : String(link[2]);
+  });
+  protected readonly bodyReferences: Signal<ILinkReferenceSource | null> = computed(() => {
+    const references = this.references();
+    const card = this.linkCard();
+    const url = this.onlyLinkUrl();
+    return Object.isNull(references) || Object.isNull(card) || Object.isNull(url) ? references : new ShownCardReferences(references, url, card.reference);
+  });
   private readonly onlyLinkRead: Signal<Signal<LinkReference | null> | null> = computed(() => {
     const text = this.copyTextOf(this.message()).trim();
     const references = this.references();
