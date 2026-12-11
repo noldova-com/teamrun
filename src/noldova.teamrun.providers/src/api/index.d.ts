@@ -2136,13 +2136,8 @@ export declare class AcpRegistry {
    * The id, or the position when it has none, of each entry left out because it couldn't be read.
    */
   public readonly skipped: readonly string[];
-  /**
-   * The valid entries of providers TeamRun runs itself, `Resources.acpRegistryOwnProviderIds`, which stay out of `agents` and in `skipped`; TeamRun
-   * reads Antigravity's latest server from its entry.
-   */
-  public readonly providers: readonly AcpRegistryAgent[];
 
-  public constructor(agents: readonly AcpRegistryAgent[], skipped?: readonly string[], providers?: readonly AcpRegistryAgent[]);
+  public constructor(agents: readonly AcpRegistryAgent[], skipped?: readonly string[]);
 
   /**
    * Reads the registry's `registry.json`, leaving out each entry that isn't a valid agent and keeping the first entry of an id listed twice.
@@ -2154,11 +2149,6 @@ export declare class AcpRegistry {
    * The agent with the id, or `null` when the registry lists none.
    */
   public find(id: string): AcpRegistryAgent | null;
-
-  /**
-   * The entry of a provider TeamRun runs itself with the id, or `null` when the registry lists no valid one.
-   */
-  public findProvider(id: string): AcpRegistryAgent | null;
 }
 
 /**
@@ -2198,9 +2188,9 @@ export declare class AcpRegistryAgent {
   /**
    * Reads one entry of the registry's `agents`, ignoring platform keys the registry doesn't define.
    * @throws Error when the id isn't usable, starts with `local-`, which local commands' kinds use, or is a Windows device name such as `con`; when it
-   * is in `Resources.acpRegistryOwnProviderIds`, a provider TeamRun runs itself, unless `isProvider`; or when the version or a distribution isn't valid.
+   * is in `Resources.acpRegistryOwnProviderIds`, a provider TeamRun runs itself; or when the version or a distribution isn't valid.
    */
-  public static fromJson(reader: JsonReader, isProvider?: boolean): AcpRegistryAgent;
+  public static fromJson(reader: JsonReader): AcpRegistryAgent;
 
   /**
    * Whether an id can name a kind: a lowercase letter, then lowercase letters, digits and hyphens, at most `Resources.acpRegistryIdMaxLength` in all.
@@ -2783,6 +2773,8 @@ export declare class Resources {
   public static readonly acpMcpServersField: string;
   public static readonly acpSessionSetConfigOption: string;
   public static readonly acpSessionClose: string;
+  /** The ACP method that lists an agent's sessions, which Antigravity refuses with `-32000` while it is signed out: `session/list`. */
+  public static readonly acpSessionList: string;
   public static readonly acpConfigOptionsField: string;
   public static readonly acpSelectType: string;
   public static readonly acpCategoryField: string;
@@ -2798,10 +2790,6 @@ export declare class Resources {
   public static readonly modeParameterName: string;
   public static readonly onValueParameterName: string;
   public static readonly offValueParameterName: string;
-  /** An Antigravity choice id that names a level: the base, then `-high`, `-medium` or `-low`. */
-  public static readonly antigravityLevelIdPattern: RegExp;
-  /** An Antigravity choice name that names a level: the base name, then ` (High)`, ` (Medium)` or ` (Low)`. */
-  public static readonly antigravityLevelNamePattern: RegExp;
   /** The level name of a plain choice that joins the model its levels share an id and name with. */
   public static readonly acpDefaultLevelName: string;
   public static readonly acpLevelNamePattern: RegExp;
@@ -3227,25 +3215,29 @@ export declare class Resources {
   public static readonly copilotCancelledField: string;
 
   /**
-   * The field of Antigravity's `invoke_subagent` input that lists the sub-agents it starts: `Subagents`.
+   * The name of Antigravity's tool call that starts a sub-agent: `invoke_subagent`.
    */
-  public static readonly antigravitySubagentsField: string;
+  public static readonly antigravitySubAgentToolName: string;
 
   /**
-   * The field of an Antigravity sub-agent that names its type: `TypeName`.
+   * The field of Antigravity's `invoke_subagent` input that holds the sub-agent's task: `Prompt`.
+   */
+  public static readonly antigravityPromptField: string;
+
+  /**
+   * The field of Antigravity's `invoke_subagent` input that names the sub-agent's type: `TypeName`.
    */
   public static readonly antigravityTypeNameField: string;
 
   /**
-   * The field of an Antigravity sub-agent that names its role, the row's description: `Role`.
+   * The field of Antigravity's `invoke_subagent` input that names its role, the row's description: `Role`.
    */
   public static readonly antigravityRoleField: string;
 
   /**
-   * The title of the tool call that Antigravity sends after `invoke_subagent` to start the sub-agent; it ends `failed` when the sub-agent couldn't start:
-   * `Running start_subagent`.
+   * The start of the call id of a step a sub-agent of Antigravity takes: the sub-agent's id, then `:`. The first group is the id.
    */
-  public static readonly antigravityStartSubAgentTitle: string;
+  public static readonly antigravitySubAgentStepPattern: RegExp;
 
   /**
    * The kind of Copilot's `read_agent` tool call, which reads a background sub-agent's replies: `read`.
@@ -3702,6 +3694,8 @@ export declare class Resources {
   public static readonly acpBooleanType: string;
   public static readonly acpNumberType: string;
   public static readonly acpIntegerType: string;
+  public static readonly acpStringType: string;
+  public static readonly acpOtherSuffix: string;
   public static readonly acpActionField: string;
   public static readonly acpAcceptAction: string;
   public static readonly acpDeclineAction: string;
@@ -3736,7 +3730,6 @@ export declare class Resources {
   public static readonly diffRemovedPrefix: string;
   public static readonly diffAddedPrefix: string;
   public static readonly acpAllowOnce: string;
-  public static readonly antigravityQuestionIdPrefix: string;
   public static readonly acpRejectOnce: string;
   public static readonly acpSelected: string;
   public static readonly acpCancelled: string;
@@ -3904,24 +3897,51 @@ export declare class Resources {
   public static readonly antigravityKindId: string;
   public static readonly antigravityDisplayName: string;
   public static readonly antigravityToolTitle: string;
-  /** What an Antigravity server's version must look like, `<major>.<minor>.<patch>`, before it is compared. */
+  /** What an Antigravity CLI's version must look like, `<major>.<minor>.<patch>`, before it is compared. */
   public static readonly antigravityVersionPattern: RegExp;
-  /** The oldest Antigravity server TeamRun accepts; any newer one is accepted too. */
+  /** The oldest Antigravity CLI TeamRun accepts, `1.5.28`; any newer one is accepted too. */
   public static readonly antigravityMinimumVersion: string;
-  /** Antigravity's entry in the ACP registry, which names its latest server and each build's address and SHA-256. */
-  public static readonly antigravityRegistryId: string;
   public static readonly antigravityAuthMethod: string;
+  /** The Antigravity CLI's command that runs its ACP server over stdio: `acp`. */
+  public static readonly antigravityAcpArgument: string;
+  /** The Antigravity CLI's option naming the folder it keeps its settings, chats and rules in, a TeamRun profile: `--gemini-dir`. */
+  public static readonly antigravityGeminiDirArgument: string;
+  /** The Antigravity CLI's option that approves every tool, which starts its YOLO mode: `--dangerously-skip-permissions`. */
+  public static readonly antigravityUnrestrictedArgument: string;
+  /** The name of Antigravity's tool call that calls a tool of an MCP server: `call_mcp_tool`. */
+  public static readonly antigravityMcpToolName: string;
+  /** The field of a `call_mcp_tool` input that names the MCP server: `ServerName`. */
+  public static readonly antigravityMcpServerField: string;
+  /** The field of a `call_mcp_tool` input that names the server's tool: `ToolName`. */
+  public static readonly antigravityMcpToolField: string;
+  public static readonly antigravityMcpArgumentsField: string;
+  /** The Antigravity CLI's program name outside Windows, `agy`, on `PATH`, in `~/.local/bin` and in TeamRun's version folders. */
   public static readonly antigravityExecutableName: string;
+  /** The Antigravity CLI's program name on Windows, `agy.exe`. */
   public static readonly antigravityWindowsExecutableName: string;
-  public static readonly antigravityHarnessName: string;
-  public static readonly antigravityWindowsHarnessName: string;
-  public static readonly antigravityLinuxArguments: readonly string[];
+  /** Where Google's installer puts the Antigravity CLI on Windows, under `%LOCALAPPDATA%`: `agy\bin`. */
+  public static readonly antigravityWindowsInstallSegments: readonly string[];
+  /** The folder of Google's update feed for the Antigravity CLI, which holds one manifest per computer, `<key>.json`. */
+  public static readonly antigravityFeedAddress: string;
+  public static readonly antigravityManifestExtension: string;
+  /** The feed's key for each `<platform>-<architecture>`, as Node names them, such as `darwin_amd64` for `darwin-x64`. */
+  public static readonly antigravityFeedTargets: ReadonlyMap<string, string>;
+  /** What the feed's key of a Linux computer with musl's C library ends with: `_musl`. */
+  public static readonly antigravityMuslSuffix: string;
+  public static readonly antigravityVersionField: string;
+  public static readonly antigravityUrlField: string;
+  public static readonly antigravitySha512Field: string;
+  /** The one file the Antigravity CLI's `.tar.gz` holds, its program: `antigravity`. */
+  public static readonly antigravityArchiveMember: string;
+  /** What the Antigravity CLI's download outside Windows ends with: `.tar.gz`. On Windows it is the program itself, ending `.exe`. */
+  public static readonly antigravityArchiveExtension: string;
   public static readonly antigravityNotFound: string;
   public static readonly antigravitySignInUnavailable: string;
+  /** How to sign Antigravity in: its sign-in belongs to the computer's account, so it is the same for every profile. */
+  public static readonly antigravitySignIn: string;
   public static readonly antigravityProfileAbsolute: string;
   public static readonly antigravityProfileNotManaged: string;
   public static readonly antigravityProfileMarkerValue: string;
-  public static readonly antigravityTokenSegments: readonly string[];
   public static readonly antigravityModelsFile: string;
   public static readonly antigravityModelsField: string;
   public static readonly antigravityTempKeyLength: number;
@@ -3937,11 +3957,8 @@ export declare class Resources {
   public static readonly antigravityManualRule: RegExp;
   public static readonly antigravityPersonFolders: readonly (readonly string[])[];
   public static readonly antigravityHiddenHomeFolder: string;
-  public static readonly antigravitySignInFolder: string;
   public static readonly antigravityNotALink: string;
-  public static readonly antigravityFileStorageVariable: string;
-  public static readonly antigravityHarnessVariable: string;
-  /** Why Antigravity takes no shared MCP server: Antigravity 1.3.0 writes a session's servers, with their values, into its conversation database. */
+  /** Why Antigravity takes no shared MCP server: its old ACP server 1.3.0 wrote a session's servers, with their values, into its conversation database. */
   public static readonly antigravitySharedServersKept: string;
   /** `antigravitySharedServersKept` in a few words, `would keep it in its files`. */
   public static readonly antigravitySharedServersKeptShort: string;
@@ -3952,11 +3969,12 @@ export declare class Resources {
   /** `formatSharedMcpUnconfirmed` in a few words, `not confirmed yet`. */
   public static readonly sharedMcpUnconfirmedShort: string;
   public static readonly antigravityExcludedEnvironment: RegExp;
-  /** The only origin, with `antigravityDownloadPath`, TeamRun downloads Antigravity's server from, whatever the registry lists. */
+  /** The only origin, with `antigravityDownloadPath`, TeamRun downloads the Antigravity CLI from, whatever the feed lists: `https://storage.googleapis.com/`. */
   public static readonly antigravityDownloadOrigin: string;
+  /** The folder of Google's Antigravity CLI downloads: `/antigravity-public/antigravity-cli/`. */
   public static readonly antigravityDownloadPath: string;
   public static readonly antigravityNoRelease: string;
-  public static readonly antigravityNoUnzip: string;
+  public static readonly antigravityNoTar: string;
   /**
    * The start of a staging folder's name, TeamRun's own, which an install removes when an earlier one left it behind; another tool's `.staging-` folders are kept.
    */
@@ -3964,10 +3982,6 @@ export declare class Resources {
   public static readonly antigravityArchiveName: string;
   public static readonly antigravityMemberMismatch: string;
   public static readonly macPlatform: string;
-  public static readonly x64Architecture: string;
-  public static readonly codesignArguments: readonly string[];
-  public static readonly antigravityEntitlementsName: string;
-  public static readonly antigravityEntitlements: string;
   public static readonly acceptEncodingHeader: string;
   public static readonly identityEncoding: string;
   public static readonly executableMode: number;
@@ -4008,7 +4022,6 @@ export declare class Resources {
   public static readonly zipUnixHost: number;
   public static readonly fileTypeMask: number;
   public static readonly symbolicLinkType: number;
-  public static readonly antigravityArchiveUnsafe: string;
   public static readonly unzipExecutableName: string;
   public static readonly unzipWindowsExecutableName: string;
   public static readonly tarWindowsExecutableName: string;
@@ -4104,8 +4117,8 @@ export declare class Resources {
   public static readonly windowsTempVariables: readonly string[];
   public static readonly posixTempVariables: readonly string[];
   public static readonly sha256Algorithm: string;
+  public static readonly sha512Algorithm: string;
   public static readonly hexEncoding: "hex";
-  public static readonly pythonUnbufferedVariable: string;
   public static readonly codexExecutableName: string;
   public static readonly codexWindowsExecutableName: string;
   public static readonly codexWindowsShimName: string;
@@ -4168,6 +4181,8 @@ export declare class Resources {
    * A SHA-256 digest in lowercase hexadecimal.
    */
   public static readonly sha256Pattern: RegExp;
+  /** A SHA-512 digest in lowercase hexadecimal. */
+  public static readonly sha512Pattern: RegExp;
   public static readonly claudeSubscribeUrl: string;
   /**
    * Where Codex's installers read the latest release, in order: its release site's channel, then its GitHub releases.
@@ -5553,13 +5568,28 @@ export declare class Resources {
   public static readonly antigravityDefaultModeName: string;
   /** What `antigravityDefaultMode` allows. */
   public static readonly antigravityDefaultModeDescription: string;
-  /** The value of Antigravity's `mode` option for its Auto Edit mode. */
-  public static readonly antigravityAutoEditMode: string;
-  /** The name of `antigravityAutoEditMode`: Auto Edit. */
-  public static readonly antigravityAutoEditModeName: string;
-  /** What `antigravityAutoEditMode` allows. */
-  public static readonly antigravityAutoEditModeDescription: string;
-  /** The value of Antigravity's `mode` option for its YOLO mode, listed as unrestricted and run once the person confirmed it. */
+  /** The id of Antigravity's Accept edits mode. */
+  public static readonly antigravityAcceptEditsMode: string;
+  /** The name of `antigravityAcceptEditsMode`: Accept edits. */
+  public static readonly antigravityAcceptEditsModeName: string;
+  /** What `antigravityAcceptEditsMode` allows. */
+  public static readonly antigravityAcceptEditsModeDescription: string;
+  /** The id of Antigravity's Auto mode. */
+  public static readonly antigravityAutoMode: string;
+  /** The name of `antigravityAutoMode`: Auto. */
+  public static readonly antigravityAutoModeName: string;
+  /** What `antigravityAutoMode` allows. */
+  public static readonly antigravityAutoModeDescription: string;
+  /** The id of Antigravity's Plan mode, the mode a plan-first turn runs in. */
+  public static readonly antigravityPlanMode: string;
+  /** The name of `antigravityPlanMode`: Plan. */
+  public static readonly antigravityPlanModeName: string;
+  /** What `antigravityPlanMode` does. */
+  public static readonly antigravityPlanModeDescription: string;
+  /**
+   * TeamRun's id for Antigravity's YOLO mode, listed as unrestricted and run once the person confirmed it. Antigravity lists no such mode: TeamRun
+   * starts it with `antigravityUnrestrictedArgument` and runs the session in its Default mode.
+   */
   public static readonly antigravityYoloMode: string;
   /** The name of `antigravityYoloMode`: YOLO. */
   public static readonly antigravityYoloModeName: string;
@@ -5725,6 +5755,8 @@ export declare class Resources {
   public static readonly cursorMacPlatform: string;
   /** Why a Mac takes one Cursor provider: Cursor keeps its sign-in in the keychain, which every profile shares. */
   public static readonly cursorOneAccountPerMac: string;
+  /** Why a computer takes one Antigravity provider: the CLI keeps its sign-in in the keychain, which every profile and the person's own `agy` share. */
+  public static readonly antigravityOneAccountPerComputer: string;
   public static readonly fxKindId: string;
   public static readonly fxDisplayName: string;
   public static readonly fxExecutableName: string;
@@ -6996,33 +7028,37 @@ export declare class Resources {
   public static formatCopilotStopped(reason: string): string;
 
   /**
-   * Explains that a provider's chosen Antigravity server, or its harness, isn't at the path it names.
+   * Explains that a provider's chosen Antigravity CLI isn't at the path it names, or can't run there.
    */
   public static formatAntigravityChosenNotFound(path: string): string;
 
   /**
-   * Explains that an Antigravity server is older than `antigravityMinimumVersion`, or named no version.
+   * Explains that an Antigravity CLI is older than `antigravityMinimumVersion`, or named no version.
    */
   public static formatAntigravityUnsupported(version: string | null): string;
 
   /**
-   * Explains why the Antigravity server found on `PATH` doesn't count as installed: it is older than `antigravityMinimumVersion`, or named none.
+   * Explains why the person's own Antigravity CLI, on `PATH` or in Google's installer's folder, doesn't count as installed: it is older than
+   * `antigravityMinimumVersion`, or named none.
    */
   public static formatAntigravityPathUnsupported(path: string, version: string | null): string;
 
-  /** Explains that the ACP registry couldn't be read for Antigravity's latest server, with the reason. */
-  public static formatAntigravityRegistryFailed(reason: string): string;
+  /** Explains that Google's update feed couldn't be reached or read for the latest Antigravity CLI, with the reason. */
+  public static formatAntigravityFeedFailed(reason: string): string;
 
-  /** Explains that the ACP registry lists no Antigravity server, or one older than the minimum or of no version. */
-  public static formatAntigravityRegistryUnusable(version: string | null): string;
+  /** Explains that Google's update feed answered with an HTTP status other than success. */
+  public static formatAntigravityFeedStatus(status: number): string;
 
-  /** Explains that the ACP registry lists no build with a SHA-256 for this computer. */
-  public static formatAntigravityRegistryNoBuild(version: string): string;
+  /** Explains that Google's update feed lists a version TeamRun doesn't accept. */
+  public static formatAntigravityFeedUnusable(version: string): string;
 
-  /** Explains that the ACP registry points the server at an address outside Google's release folder, which TeamRun refuses. */
+  /** Explains that Google's update feed lists no SHA-512, or one that isn't 128 lowercase hexadecimal digits. */
+  public static formatAntigravityFeedNoChecksum(version: string): string;
+
+  /** Explains that Google's update feed points the CLI at an address outside Google's download folder, which TeamRun refuses. */
   public static formatAntigravityAddressRefused(version: string, address: string): string;
 
-  /** The notice a failed check for a newer server leaves on Antigravity's row, with the reason. */
+  /** The notice a failed check for a newer CLI leaves on Antigravity's row, with the reason. */
   public static formatAntigravityCheckFailed(reason: string): string;
 
   /**
@@ -7036,17 +7072,12 @@ export declare class Resources {
   public static formatAntigravityUnpackFailed(exitCode: number | null): string;
 
   /**
-   * Explains that re-signing the server on an Intel Mac failed, with codesign's exit code, or that codesign could not run or finish (`null`).
-   */
-  public static formatAntigravitySignFailed(exitCode: number | null): string;
-
-  /**
    * Explains that a tool's download answered with an HTTP status other than a body to read.
    */
   public static formatDownloadFailed(name: string, status: number): string;
 
   /**
-   * Explains that a tool's download failed its size or SHA-256 check.
+   * Explains that a tool's download failed its size or checksum check: SHA-256, or SHA-512 where the maker publishes that.
    */
   public static formatAcpAgentArchiveInsecure(name: string): string;
   public static formatDownloadInsecure(name: string): string;
@@ -7353,11 +7384,7 @@ export declare class Resources {
    */
   public static formatGrokShadowed(version: string, directory: string, path: string, found: string | null): string;
 
-  /**
-   * Explains the Google sign-in the dedicated profile needs.
-   */
   public static formatAntigravityNotLinked(path: string, target: string, error: string): string;
-  public static formatAntigravitySignIn(directory: string): string;
 
   /**
    * Describes a turn whose model the provider doesn't offer, and how to choose another, in the app's own words.
@@ -8496,6 +8523,7 @@ export declare class Resources {
   public static readonly copilotBackgroundSubAgentsAbility: string;
   public static readonly opencodeBackgroundSubAgentsAbility: string;
   public static readonly cursorBackgroundSubAgentsAbility: string;
+  public static readonly antigravityStopSubAgentAbility: string;
   public static readonly antigravityBackgroundSubAgentsAbility: string;
   public static readonly piBackgroundSubAgentsAbility: string;
   public static readonly acpAgentBackgroundSubAgentsAbility: string;
@@ -8569,6 +8597,7 @@ export declare class Resources {
   public static readonly acpAgentSignOutAbility: string;
   public static readonly copilotSeveralAccountsAbility: string;
   public static readonly cursorSeveralAccountsAbility: string;
+  public static readonly antigravitySeveralAccountsAbility: string;
   public static readonly cursorMacSeveralAccountsAbility: string;
   public static readonly acpListedCommandsAbility: string;
   public static readonly acpCommandsItListsAbility: string;
@@ -11204,25 +11233,27 @@ export declare class ExecutableLocator {
   public copilotInstallDirectory(windowsDirectory: string): string;
 
   /**
-   * Finds the Antigravity ACP server TeamRun installed, in the pinned version's folder under the install folder, with its harness beside it.
+   * Finds the Antigravity CLI TeamRun installed, `agy`, or `agy.exe` on Windows, in the newest accepted version's folder under the install folder.
    * @param installDirectory The folder TeamRun installs Antigravity versions into.
-   * @returns The server, or `null` when it or its harness is missing.
+   * @returns The program, marked `Managed`, or `null` when no version folder holds it.
    */
   public locateAntigravity(installDirectory: string): LocatedExecutable | null;
 
   /**
-   * Finds the Antigravity server a provider runs, with the command that starts it and its harness's path: the chosen path when one is given,
-   * else TeamRun's installed copy as `locateAntigravity` finds it, else the first `PATH` folder holding the server with its harness beside it.
-   * @param installDirectory Where TeamRun installs the server.
-   * @param chosen The provider's chosen server path, or `null`, the default, for none; a chosen path is never replaced by another server.
-   * @returns The server, or `null` when it or its harness is missing.
+   * Finds the person's own Antigravity CLI: the first `PATH` folder holding a runnable `agy`, or `agy.exe` on Windows, marked `Path`, else the one
+   * Google's installer puts in `~/.local/bin`, or on Windows in `%LOCALAPPDATA%\agy\bin`, marked `LocalBin`.
+   * @returns The program, or `null` when neither is there; a folder or, outside Windows, a file that can't be run doesn't count.
    */
-  public locateAntigravityServer(installDirectory: string, chosen?: string | null): AntigravityServer | null;
+  public locateOwnAntigravity(): LocatedExecutable | null;
 
   /**
-   * Returns the path of the harness that sits beside the Antigravity server.
+   * Lists the Antigravity CLIs a launch may run, each with the command that starts it with no arguments. `AntigravityServerChoice` picks among them.
+   * @param installDirectory Where TeamRun installs the CLI.
+   * @param chosen The provider's chosen path, or `null`, the default, for none.
+   * @returns With a chosen path, only it, marked `Override`, or nothing when it isn't a runnable file; a chosen path is never replaced by another.
+   * Otherwise the person's own CLI as `locateOwnAntigravity` finds it, then TeamRun's as `locateAntigravity` finds it, leaving out either that is missing.
    */
-  public antigravityHarness(server: string): string;
+  public locateAntigravityServers(installDirectory: string, chosen?: string | null): readonly AntigravityServer[];
 
   /**
    * Finds the program that unpacks a zip archive: `unzip` on PATH, or on Windows `unzip.exe` on PATH and then Windows' own `tar.exe` in
@@ -13284,34 +13315,6 @@ export declare class CursorQuestionReader implements IAcpQuestionReader {
 }
 
 /**
- * Reads Antigravity's questions, which its ACP server 1.3.0 asks through `session/request_permission`: a tool call with no kind, an id starting
- * `interaction_` and its question as the title, and one `allow_once` option per answer, named by it.
- */
-export declare class AntigravityQuestionReader implements IAcpQuestionReader {
-  /** `session/request_permission`. */
-  public readonly methods: readonly string[];
-  /** `session/request_permission`. */
-  public readonly nativeKind: string;
-  /**
-   * Whether the request is a question: its tool call has no kind and an id starting `Resources.antigravityQuestionIdPrefix`, and it has
-   * options, every one `allow_once`, and it reads as a question; any other permission request, such as one for a command, one without a tool
-   * call or options, or one that doesn't read, isn't, so it keeps its permission card.
-   */
-  public claims(params: JsonReader): boolean;
-  /**
-   * The request's one question: its title as the text, with no header, and each option's name as a choice, without the person's own words,
-   * which Antigravity's answer has no place for; `null` when it doesn't read, such as a title or an option's id or name missing, or two
-   * options with the same name.
-   */
-  public read(params: JsonReader): readonly ApprovalQuestion[] | null;
-  /**
-   * The answer to send: `selected` with the id of the option named by the chosen answer; `cancelled` for `null`, no choice or a choice
-   * Antigravity didn't offer.
-   */
-  public reply(params: JsonReader, answers: readonly QuestionAnswer[] | null): JsonObject;
-}
-
-/**
  * A dedicated TeamRun profile for Cursor: `CURSOR_CONFIG_DIR` is the profile folder, and `Resources.cursorSignInVariables` places Cursor's data
  * folder inside it, and its XDG config folder on Linux or its app-data folder on Windows.
  */
@@ -13881,6 +13884,11 @@ export interface IAcpAgent {
    */
   readonly authenticates: boolean;
   /**
+   * The method that tells whether an agent that keeps its own sign-in is signed in, asked with no parameters: an answer means signed in and
+   * `-32000` means signed out. When absent, a `session/new` in the client's folder tells.
+   */
+  readonly signInProbe?: string | null;
+  /**
    * Whether the turn's effort goes on the command line, so a session that offers no `thought_level` option still takes it.
    */
   readonly effortAtLaunch: boolean;
@@ -14179,11 +14187,6 @@ export interface IAcpAgent {
    * @returns The error to fail the turn with, or `null` when the chunk is ordinary text.
    */
   readRefusal?(text: string): Error | null;
-
-  /**
-   * Clears what the agent's sign-in check reads, after the server answered ACP's `logout`.
-   */
-  forgetSignIn?(provider: Provider): void;
 
   /**
    * Readies a new provider's empty profile folder before its sign-in terminal can open, as the agent's first launch would.
@@ -14666,11 +14669,13 @@ export declare class AcpMcpTool {
   public readonly server: string;
   /** The tool's name on that server. */
   public readonly tool: string;
+  /** The call's arguments when the agent wraps them beside the server and tool, as Antigravity's `Arguments`; `null` when the call's raw input is them. */
+  public readonly input: JsonValue | null;
 
   /**
    * @throws ArgumentException when a part is blank.
    */
-  public constructor(server: string, tool: string);
+  public constructor(server: string, tool: string, input?: JsonValue | null);
 
   /**
    * Returns the server and tool, or `null` unless both are strings that aren't blank.
@@ -14679,9 +14684,10 @@ export declare class AcpMcpTool {
 
   /**
    * Reads the server and tool from the object found by following `path`'s fields from a permission request's tool call, or `null`
-   * when a field on the way is missing, `null` or not an object, or when either part isn't a string that isn't blank.
+   * when a field on the way is missing, `null` or not an object, or when either part isn't a string that isn't blank. With `input`, the
+   * arguments are that field of the same object, `{}` when it is missing.
    */
-  public static read(call: JsonReader, path: readonly string[], server: string, tool: string): AcpMcpTool | null;
+  public static read(call: JsonReader, path: readonly string[], server: string, tool: string, input?: string | null): AcpMcpTool | null;
 }
 
 /**
@@ -14778,8 +14784,12 @@ export declare class AcpField {
    */
   public readonly values: readonly string[];
   public readonly question: ApprovalQuestion;
+  /**
+   * The name of the form's free string `<name>_other` folded into this choice field as the person's own words, or `null`.
+   */
+  public readonly other: string | null;
 
-  public constructor(type: string, values: readonly string[], question: ApprovalQuestion);
+  public constructor(type: string, values: readonly string[], question: ApprovalQuestion, other: string | null);
 
   /**
    * Reads one property of a form's `requestedSchema`; the question is the property's name, headed by its
@@ -14787,6 +14797,19 @@ export declare class AcpField {
    * @throws Exception when the property has no type, or when its choices don't make a question.
    */
   public static read(name: string, field: JsonReader, message: string): AcpField;
+
+  /**
+   * Folds each free string field `<name>_other` into the choice field `<name>` beside it, as Antigravity's CLI asks: the choice
+   * field's question takes the person's own words and is worded by its title, and the string field is not asked.
+   */
+  public static fold(fields: readonly AcpField[]): readonly AcpField[];
+
+  /**
+   * Returns an answer as the form's content for this field: its value under the field's name, and with a folded `_other`
+   * field, the chosen value only when a choice was picked and the person's own words under the `_other` name.
+   * @returns The content, or `undefined` when the answer is not a value of the field.
+   */
+  public contentOf(answer: QuestionAnswer): JsonObject | undefined;
 
   /**
    * Returns an answer as the field's value: the chosen choice's value, every chosen value for an array, `true`
@@ -15713,10 +15736,10 @@ export declare class FxUsageReader implements IAcpUsageReader {
 }
 
 /**
- * The Antigravity part of the shared ACP adapter: Google's ACP server in the pinned version 1.3.0, a dedicated profile per provider whose
- * folder is the server's `GEMINI_HOME` with the sign-in token in a file there, `oauth-personal` sign-in, the `model` config option and no
- * effort, `session/resume`, inline images and other files by path. A model listing signs in with a `BROWSER` that opens nothing, and on Windows,
- * which has no such browser, doesn't sign in.
+ * The Antigravity part of the shared ACP adapter: Google's Antigravity CLI, unchanged, as `agy acp`, with a dedicated profile per provider as its
+ * `--gemini-dir`. The CLI keeps its own sign-in, which TeamRun never reads; `session/list` says whether it is signed in, and `oauth-personal`
+ * signs in. Its modes are Default, Accept edits, Auto and Plan, with TeamRun's YOLO as a launch flag; its models' levels come from the
+ * `thought_level` option; questions arrive as `elicitation/create`, MCP calls as `call_mcp_tool` and sub-agents as `invoke_subagent`.
  */
 export declare class AntigravityAgent implements IAcpAgent {
   public readonly descriptor: ProviderKind;
@@ -15729,7 +15752,8 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly usage: IAcpUsageReader | null;
   public readonly account: IAcpAccountReader | null;
   public readonly toDos: IAcpToDoReader | null;
-  public readonly questions: IAcpQuestionReader;
+  /** `null`: Antigravity asks its questions as `elicitation/create` forms, which every ACP turn reads. */
+  public readonly questions: IAcpQuestionReader | null;
   public readonly authMeta: JsonObject | null;
   public readonly initializeMeta: JsonObject | null;
   public readonly stopReasons: readonly string[];
@@ -15739,7 +15763,10 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly signInUnavailable: string;
   public readonly signOut: IAcpSignOutReader | null;
   public readonly logsOut: boolean;
+  /** `false`: the Antigravity CLI keeps its own sign-in, in the computer's keychain, so TeamRun never calls `authenticate` before a session. */
   public readonly authenticates: boolean;
+  /** `session/list`, which Antigravity answers when signed in and refuses with `-32000` when not. */
+  public readonly signInProbe: string;
   public readonly effortAtLaunch: boolean;
   public readonly modelAtLaunch: boolean;
   public readonly fallbackModels: readonly string[];
@@ -15756,17 +15783,20 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly defaultMode: string | null;
   /** The mode an isolated session, a title's or a handover summary's, starts in: Antigravity's Default mode, which asks before file edits and commands. */
   public readonly isolatedMode: string;
+  /** Antigravity's Plan mode, which a plan-first turn runs in. */
+  public readonly planMode: string;
   public readonly permissionSwitch: AcpPermissionSwitch | null;
-  public readonly launchMode: string | null;
+  /** TeamRun's YOLO mode, which `launch` starts with `--dangerously-skip-permissions` while the session stays in Antigravity's Default mode. */
+  public readonly launchMode: string;
   /**
    * Keeps the models a fresh session names in the profile's `.teamrun-models.json`, so the provider's listing reads them after a restart.
    */
   public readonly turnModels: IAcpModelStore;
 
   /**
-   * @param locate Finds the server and its harness for a launch, given the provider's chosen path or `null` for none, or `null` when they
-   * aren't there; called at each launch, so a server installed while TeamRun runs is found, and each provider runs the server it chose.
-   * @param platform The platform, which picks the temporary-folder variables and, on Linux, the server's `--uid=` argument.
+   * @param locate Finds the Antigravity CLI for a launch, given the provider's chosen path or `null` for none, or `null` when it isn't there;
+   * called at each launch, so a CLI installed while TeamRun runs is found, and each provider runs the CLI it chose.
+   * @param platform The platform, which picks the temporary-folder variables.
    * @param defaultProfileDirectory The profile of the provider-less teammate.
    * @param tempRoot The folder each profile's private temporary folder sits in, with a short name, since the server unpacks deep paths there.
    * @param log Where a link into the profile that fails is noted; none by default.
@@ -15775,10 +15805,11 @@ export declare class AntigravityAgent implements IAcpAgent {
     tempRoot: string, log?: ILog | null);
 
   /**
-   * Starts in the profile's folder. The first launch of the agent clears its temporary root, where a server stopped by force leaves what it
-   * unpacked. A chat turn runs with `GEMINI_HOME` at the profile, where the person's skill folders, from the home that environment names, are
-   * linked with `AntigravityProfile.linkPersonFiles`, and each link that fails is noted in the log without failing the launch; any other launch,
-   * such as a title session, a model list or a sign-in, runs with `GEMINI_HOME` at the profile's hidden home, which holds none of them.
+   * Runs the Antigravity CLI unchanged as `agy acp --gemini-dir <folder>`, adding `--dangerously-skip-permissions` only for TeamRun's YOLO mode, and
+   * starts in the profile's folder. The first launch of the agent clears its temporary root. A chat turn runs with `--gemini-dir` at the profile,
+   * where the person's skill folders, from the home that environment names, are linked with `AntigravityProfile.linkPersonFiles`, and each link
+   * that fails is noted in the log without failing the launch; any other launch, such as a title session, a model list or a sign-in, runs with
+   * `--gemini-dir` at the profile's hidden home, which holds none of them.
    * @param environment The environment the server's own is built from; `baseEnvironment` by default.
    * @param chatTurn Whether the launch is for a chat turn the person runs; `false` by default.
    * @throws Error when the server isn't installed, the profile isn't a TeamRun-managed one, or the hidden home can't be prepared.
@@ -15787,15 +15818,9 @@ export declare class AntigravityAgent implements IAcpAgent {
     environment?: NodeJS.ProcessEnv, chatTurn?: boolean): AcpLaunch;
 
   /**
-   * Whether the provider's profile holds Antigravity's token file. Without it the server would start a browser sign-in of its own, so only
-   * a sign-in starts it then.
+   * @returns `null`: only Antigravity knows whether it is signed in, which `signInProbe` asks. TeamRun never reads its credentials.
    */
-  public isSignedIn(provider: Provider | null): boolean;
-
-  /**
-   * Removes the token file `isSignedIn` reads, after the server answered ACP's `logout`.
-   */
-  public forgetSignIn(provider: Provider): void;
+  public isSignedIn(provider: Provider | null): boolean | null;
 
   /**
    * @returns `null`: Antigravity names its models in the session's config options.
@@ -15813,27 +15838,25 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readSignInMethod(initialized: JsonReader): string | null;
   public readEffort(session: JsonReader): string | null;
   /**
-   * Reads the server and tool from the tool call's `_meta.mcp`, `server` and `tool`, as Antigravity's ACP server 1.3.0 sends with a permission
-   * request for an MCP tool beside `is_mcp_tool_call`; `null` when the call has no such field.
+   * Reads the server and tool of a `call_mcp_tool` call from its input's `ServerName` and `ToolName`; `null` for any other call.
    */
   public mcpToolOf(tool: JsonReader): AcpMcpTool | null;
   /**
-   * Places a flat choice whose id ends `-high`, `-medium` or `-low` and whose name ends `(High)`, `(Medium)` or `(Low)`, with the same level,
-   * as that level of the model named by the rest of its id and name; any other choice stays its own model.
+   * @returns `null`: Antigravity lists each model once, with its levels in its `thought_level` option.
    */
   public memberOf(value: string, name: string): AcpModelMember | null;
   public sessionMeta(): JsonObject | null;
 
   /**
-   * Refuses every version but the pinned 1.3.0.
+   * Refuses a version older than `Resources.antigravityMinimumVersion`, or one that doesn't read.
    */
   public formatUnsupported(version: string | null): string | null;
   public formatSignIn(provider: Provider | null): string;
   public formatStopped(reason: string): string;
 
   /**
-   * Reads the person's and the project's Antigravity files with `AntigravityInstructions`, `GEMINI.md` among them, since Antigravity 1.3.0 reads
-   * none of them over ACP.
+   * Reads the person's and the project's Antigravity files with `AntigravityInstructions`, `GEMINI.md` among them, since the CLI runs with
+   * its `--gemini-dir` in the TeamRun profile, away from the person's own.
    * @param environment The environment the launch was built from, the person's.
    * @param workingDirectory The turn's folder, or `null` for none, which it is by default.
    */
@@ -15857,58 +15880,72 @@ export declare class ZipDirectory {
 }
 
 /**
- * A build of Google's Antigravity ACP server: its version, where it downloads from, the archive's SHA-256, and the server's and harness's names.
+ * A build of Google's Antigravity CLI from its update feed: its version, where it downloads from, the download's SHA-512, and the program's name.
  */
 export declare class AntigravityRelease {
   public readonly version: string;
   public readonly url: string;
-  public readonly sha256: string;
-  public readonly executableName: string;
-  public readonly harnessName: string;
+  /**
+   * The download's SHA-512 in lowercase hexadecimal: of the `.tar.gz` outside Windows, of the program itself on Windows.
+   */
+  public readonly sha512: string;
+  /**
+   * The program's name in its version folder: `agy`, or `agy.exe` on Windows.
+   */
+  public readonly programName: string;
 
-  public constructor(version: string, url: string, sha256: string, executableName: string, harnessName: string);
-
-  /** The server's file name on a platform, as Node names it. */
-  public static executableNameOf(platform: string): string;
-
-  /** The harness's file name on a platform, as Node names it. */
-  public static harnessNameOf(platform: string): string;
+  public constructor(version: string, url: string, sha512: string, programName: string);
 
   /**
-   * Returns whether TeamRun accepts a server's version: a `<major>.<minor>.<patch>` of `Resources.antigravityMinimumVersion` or newer.
+   * The program's file name on a platform, as Node names it: `agy`, or `agy.exe` on `win32`.
+   */
+  public static programNameOf(platform: string): string;
+
+  /**
+   * Returns whether TeamRun accepts a CLI's version: a `<major>.<minor>.<patch>` of `Resources.antigravityMinimumVersion` or newer.
    */
   public static accepts(version: string | null): boolean;
 
   /**
-   * Returns whether an address is an HTTPS one in Google's release folder, `https://dl.google.com/agy-extensions/releases/`, of a `.zip`, with no
-   * credentials, query or fragment.
+   * Returns whether an address is an HTTPS one in Google's download folder, `https://storage.googleapis.com/antigravity-public/antigravity-cli/`,
+   * with no credentials, query or fragment, ending `.exe` on `win32` and `.tar.gz` on any other platform.
    */
-  public static isGoogleAddress(url: string): boolean;
+  public static isGoogleAddress(url: string, platform: string): boolean;
 
   /**
-   * Returns the newest accepted version whose folder in an install folder holds both the server and the harness, or `null` when none does.
+   * Returns the newest accepted version whose folder in an install folder holds the program, or `null` when none does.
    */
   public static installedVersion(directory: string, platform: string): string | null;
 }
 
 /**
- * Reads Antigravity's latest server for this computer from the ACP registry's `antigravity-acp` entry: its version, which must be accepted, and the
- * build's address, which must be Google's (`AntigravityRelease.isGoogleAddress`), and SHA-256.
+ * Reads the latest Antigravity CLI for this computer from the manifest Google's update feed keeps for it, as Google's installer does: its version,
+ * which must be accepted, its SHA-512, which must be 128 lowercase hexadecimal digits, and its address, which must be Google's
+ * (`AntigravityRelease.isGoogleAddress`).
  */
 export declare class AntigravityReleaseChannel {
   /**
-   * @param read Reads the registry, as `AcpRegistrySource.readAsync` does; a listing with a `failure` counts as unread.
-   * @param target The registry's name for this computer, as `AcpRegistryAgent.targetOf` gives it.
+   * @param address The manifest's address, `Resources.antigravityFeedAddress` followed by the computer's key and `.json`.
+   * @param platform The platform, as Node names it, which decides the program's name and the address's ending.
+   * @param timeout How long reading the manifest may take, in milliseconds.
    */
-  public constructor(read: () => Promise<AcpRegistryListing>, target: string, platform: string);
+  public constructor(address: string, platform: string, timeout: number);
 
   /**
-   * The reader of this computer's latest server, or `null` when the registry names no target for its system and processor.
+   * The reader of this computer's latest CLI, or `null` when the feed has no key for its system and processor.
+   * @param feed The feed's manifest folder, usually `Resources.antigravityFeedAddress`.
+   * @param isMusl Whether this Linux computer uses musl's C library, as `ClaudeInstaller.targetOf` takes it.
    */
-  public static readerFor(read: () => Promise<AcpRegistryListing>, platform: NodeJS.Platform, architecture: string): (() => Promise<AntigravityRelease>) | null;
+  public static readerFor(feed: string, platform: string, architecture: string, isMusl: boolean, timeout: number): (() => Promise<AntigravityRelease>) | null;
 
   /**
-   * @throws ReleaseSourceException with the reason when the registry can't be read, lists no usable server or build, or points it elsewhere.
+   * The feed's key for a computer, such as `darwin_arm64`, `linux_amd64_musl` or `windows_amd64`, or `null` for a platform or processor it has no build for.
+   */
+  public static keyOf(platform: string, architecture: string, isMusl: boolean): string | null;
+
+  /**
+   * @throws ReleaseSourceException with the reason when the manifest can't be reached or read, or lists an unaccepted version, no valid SHA-512,
+   * or an address outside Google's download folder.
    */
   public readAsync(): Promise<AntigravityRelease>;
 }
@@ -16085,64 +16122,93 @@ export declare class CursorInstaller implements IProviderKindInstallation {
 }
 
 /**
- * Antigravity's installation as Core sees it: TeamRun's own install, or else a compatible server on `PATH` with its harness beside it.
- * While TeamRun's own copy isn't installed, `readVersions` starts the server on `PATH` once to read its version from `initialize`, and again only
- * when that file changes; a 1.3.x server counts as installed and names its path, and any other version leaves the kind not installed, saying why.
+ * Picks the Antigravity CLI a launch runs, and keeps the version read from the person's own CLI: a chosen path alone; else the person's own CLI
+ * while its version is known to be accepted, TeamRun's while it isn't, and the person's own when TeamRun's isn't installed.
+ * The version is kept with the CLI's path and modification time, and read again once either changes or the file is gone.
+ */
+export declare class AntigravityServerChoice {
+  /**
+   * @param find Lists the CLIs a launch may run, as `ExecutableLocator.locateAntigravityServers` does: the chosen one alone, else the person's own,
+   * whose `source` isn't `Managed`, and TeamRun's, whose `source` is.
+   */
+  public constructor(find: (chosen: string | null) => readonly AntigravityServer[]);
+
+  /**
+   * The CLI a launch runs, as `AntigravityAgent` takes it; within `readAsync`'s version read alone, the person's own, so that the read starts it, while
+   * every other launch in the meantime gets the choice it gets outside a read.
+   * @param chosen The provider's chosen path, or `null` for none.
+   * @returns The CLI, or `null` when none is there.
+   */
+  public locate(chosen: string | null): AntigravityServer | null;
+
+  /**
+   * What was read of the person's own CLI, while it is still the one found and its file hasn't changed since; `null` otherwise.
+   */
+  public current(): FoundServer | null;
+
+  /**
+   * Reads the person's own CLI's version once, and again only when the CLI found or its file changes.
+   * @param readVersion Starts the CLI `locate(null)` gives and reads its version; a failure reads as no version.
+   * @returns What was read, or `null` when the person has no CLI of their own.
+   */
+  public readAsync(readVersion: () => Promise<string | null>): Promise<FoundServer | null>;
+}
+
+/**
+ * Antigravity's installation as Core sees it: TeamRun's own install, or the person's own Antigravity CLI, on `PATH` or in Google's installer's folder,
+ * which comes first once it reads as accepted. `readVersions` starts the person's own CLI once to read its version from `initialize`, and again only
+ * when that file changes; an accepted version counts as installed and names its path, and any other leaves the kind not installed, saying why, unless
+ * TeamRun's own copy is installed, which then runs.
  */
 export declare class AntigravityInstallation implements IProviderKindInstallation {
   public get unavailable(): string | null;
   public get missingTool(): string | null;
   /**
-   * `true` when TeamRun's own copy is installed or the server on `PATH` was read as compatible and hasn't changed since.
+   * `true` when TeamRun's own copy is installed or the person's own CLI was read as accepted and hasn't changed since.
    */
   public get isInstalled(): boolean;
   /**
-   * The compatible server on `PATH` while it counts as installed; `null` otherwise.
+   * The person's own CLI while it reads as accepted, which is then the one that runs; `null` otherwise.
    */
   public get foundPath(): string | null;
   /**
-   * Why the server read on `PATH` doesn't count as installed; `null` when none was read, it is compatible, or TeamRun's own copy is installed.
+   * Why the person's own CLI doesn't count as installed; `null` when none was read, it is accepted, or TeamRun's own copy is installed.
    */
   public get notInstalledReason(): string | null;
 
   /**
    * @param installer TeamRun's own install, usually an `AntigravityInstaller`.
-   * @param locate Finds the server a launch with no chosen path runs, as `AntigravityAgent` takes it; only one whose `source` is `Path` is read.
-   * @param readVersion Starts that server and reads its version, as `AcpAdapter.readServerVersion` does; a failure reads as no version.
+   * @param choice The choice `AntigravityAgent` locates through, which keeps the person's own CLI's version.
+   * @param readVersion Starts the CLI and reads its version, as `AcpAdapter.readServerVersion` does; a failure reads as no version.
    */
-  public constructor(installer: IProviderKindInstallation, locate: (chosen: string | null) => AntigravityServer | null,
-    readVersion: () => Promise<string | null>);
+  public constructor(installer: IProviderKindInstallation, choice: AntigravityServerChoice, readVersion: () => Promise<string | null>);
 
   /**
-   * TeamRun's own versions, read with `checksLatest`, with the server on `PATH` as the installed one while it is compatible.
+   * The person's own CLI's version, and no latest, since it updates itself, while it is accepted; else TeamRun's own versions, read with `checksLatest`.
    */
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
   public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit: () => void): Promise<string>;
 }
 
 /**
- * Installs the latest Antigravity server the release channel names into its version's folder: it downloads the archive, checks its size against
- * what the server sends and its SHA-256 while it streams, stops past 1 GiB, checks that no entry leaves its folder, unpacks it with the system's
- * unzip, checks that the server and harness are there, makes them executable, moves them into place in one rename, and removes older versions' folders.
- * On an Intel Mac it first re-signs its own copy of the server ad hoc, keeping the hardened runtime and adding only
- * `com.apple.security.cs.allow-unsigned-executable-memory`, which the server's libffi needs to start there.
- * Nothing is left behind when a step fails or the install is cancelled; the signal stops the download, the unpack and the re-sign, and is checked
- * before each of them and before the rename.
+ * Installs the latest Antigravity CLI Google's update feed names into its version's folder, unchanged, as Google ships it: nothing is re-signed or
+ * modified. It downloads the file with redirects refused, checks its SHA-512 once it ends and stops past 1 GiB. On Windows the download is the program,
+ * saved as `agy.exe`; elsewhere it is a `.tar.gz` from which the system's tar extracts only its `antigravity` member, which must be a file, renamed `agy`
+ * and made executable. The version's folder moves into place in one rename, and older versions' folders are removed.
+ * Nothing is left behind when a step fails or the install is cancelled; the signal stops the download and the unpack, and is checked after the
+ * download and before the rename.
  */
 export declare class AntigravityInstaller implements IProviderKindInstallation {
   /**
-   * @param readRelease Reads the latest build for this computer, as `AntigravityReleaseChannel.readAsync` does, or `null` when the registry names no
-   * target for this computer.
+   * @param readRelease Reads the latest build for this computer, as `AntigravityReleaseChannel.readAsync` does, or `null` when the feed has no key
+   * for this computer.
    * @param installDirectory The folder version folders go in.
-   * @param extractor The program `ExecutableLocator.locateUnzip` found, or `null`.
-   * @param platform The platform, which decides whether the files are made executable and, with the architecture, whether the server is re-signed.
-   * @param architecture The architecture, as Node names it; the server is re-signed only on `darwin` `x64`.
-   * @param codesign The command that re-signs the server, usually `/usr/bin/codesign`; its arguments come after the command's own.
+   * @param extractor The program `ExecutableLocator.locateTar` found, or `null`; Windows needs none.
+   * @param platform The platform, which decides whether the download is the program or an archive to unpack.
    * @param unpackTimeout How long unpacking may take, in milliseconds.
-   * @param signTimeout How long re-signing may take, in milliseconds.
    */
   public constructor(readRelease: (() => Promise<AntigravityRelease>) | null, installDirectory: string, extractor: LocatedExecutable | null,
-    platform: string, architecture: string, codesign: ProcessCommand, runner: CommandRunner, unpackTimeout: number, signTimeout: number);
+    platform: string, runner: CommandRunner, unpackTimeout: number);
 
   /**
    * The one-line reason this computer can't install Antigravity, or `null` when it can.
@@ -16150,12 +16216,12 @@ export declare class AntigravityInstaller implements IProviderKindInstallation {
   public readonly unavailable: string | null;
 
   /**
-   * `Resources.unzipExecutableName` when this computer has a build but no unzip, otherwise `null`.
+   * `Resources.tarCommandName` when this computer, outside Windows, has a build but no tar, otherwise `null`.
    */
   public readonly missingTool: string | null;
 
   /**
-   * Whether an accepted version's folder holds both the server and the harness.
+   * Whether an accepted version's folder holds the program.
    */
   public readonly isInstalled: boolean;
 
@@ -16166,13 +16232,13 @@ export declare class AntigravityInstaller implements IProviderKindInstallation {
   public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
 
   /**
-   * Installs the server, or finds it already installed.
+   * Installs the CLI, or finds it already installed.
    * @param progress Called with the bytes received so far and the size the server sends.
-   * @returns The server's path.
+   * @returns The program's path, `<install folder>/<version>/agy`, or `agy.exe` on Windows.
    * Leftover staging folders from an earlier install that stopped are removed first.
-   * @throws Error with the reason when the computer can't install it, the version folder is incomplete, the download fails its checks, an entry
-   * would leave its folder, or unpacking, or re-signing on an Intel Mac, fails or doesn't finish within its own time limit; with
-   * `Resources.formatInstallCancelled` when the signal is aborted, whichever step it stopped.
+   * @throws Error with the reason when the computer can't install it, the version folder is incomplete, the download fails its checks, unpacking
+   * fails or doesn't finish within its time limit, or the archive holds no `antigravity` file; with `Resources.formatInstallCancelled` when the
+   * signal is aborted, whichever step it stopped.
    */
   public install(progress: (received: number, total: number) => void, signal: AbortSignal): Promise<string>;
 }
@@ -16183,15 +16249,21 @@ export declare class AntigravityInstaller implements IProviderKindInstallation {
 export declare class ReleaseFile {
   public readonly url: string;
   /**
-   * The file's SHA-256 in lowercase hexadecimal, or `null` when none is listed: the download then has to stay on HTTPS, or on this computer's loopback, to its end.
+   * The file's SHA-256 in lowercase hexadecimal, or `null` when none is listed: without a `sha512` either, the download then has to stay on HTTPS, or on
+   * this computer's loopback, to its end.
    */
   public readonly sha256: string | null;
   /**
    * The file's size in bytes, or `null` when the release publishes none.
    */
   public readonly bytes: number | null;
+  /**
+   * The file's SHA-512 in lowercase hexadecimal, or `null`, the default, when none is listed; when listed it is checked in place of `sha256`, and
+   * the download counts as checksummed as with a `sha256`.
+   */
+  public readonly sha512: string | null;
 
-  public constructor(url: string, sha256: string | null, bytes: number | null);
+  public constructor(url: string, sha256: string | null, bytes: number | null, sha512?: string | null);
 }
 
 /**
@@ -16296,7 +16368,8 @@ export declare class UpdateHints {
 
 export declare class ReleaseDownload {
   /**
-   * Downloads the file to a path no file is at yet, uncompressed, checking its size while it streams and its SHA-256 once it ends.
+   * Downloads the file to a path no file is at yet, uncompressed, checking its size while it streams and its SHA-256, or its SHA-512 when it lists one,
+   * once it ends.
    * It creates the file before it asks the server, and on any failure it closes and removes the file, retrying the removal, before it settles.
    * @param name The tool's name, for the failures' reasons.
    * @param progress Called with the bytes received so far and the file's size: its published one, else the server's, else what was received.
@@ -16824,35 +16897,50 @@ export declare class CopilotInstaller implements IProviderKindInstallation {
  */
 export declare class AntigravityAdapter extends AcpAdapter {
   /**
-   * The given installation as an `AntigravityInstallation`, which also counts a compatible server on `PATH` as installed.
+   * The given installation as an `AntigravityInstallation`, which also counts the person's own accepted Antigravity CLI as installed.
    */
   public readonly installation: IProviderKindInstallation;
 
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`.
-   * @param locate Finds the installed server at each launch, as `AntigravityAgent` takes it.
-   * @param installation How TeamRun installs the server, usually an `AntigravityInstaller`.
+   * @param locate Lists the CLIs a launch may run, as `ExecutableLocator.locateAntigravityServers` does; an `AntigravityServerChoice` picks among them
+   * at each launch.
+   * @param installation How TeamRun installs the CLI, usually an `AntigravityInstaller`.
    */
-  public constructor(locate: (chosen: string | null) => AntigravityServer | null, installation: IProviderKindInstallation, platform: string, environment: NodeJS.ProcessEnv,
-    defaultProfileDirectory: string, tempRoot: string, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings,
-    timer?: ITimer, log?: ILog | null);
+  public constructor(locate: (chosen: string | null) => readonly AntigravityServer[], installation: IProviderKindInstallation, platform: string,
+    environment: NodeJS.ProcessEnv, defaultProfileDirectory: string, tempRoot: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
+    timings: ProviderTimings, timer?: ITimer, log?: ILog | null);
 }
 
 /**
- * The Antigravity server a launch runs: the command that starts it, the harness beside it, and where it was found.
+ * The Antigravity CLI a launch may run: the command that starts it, with no arguments, and where it was found.
  */
 export declare class AntigravityServer {
   public readonly command: ProcessCommand;
-  public readonly harnessPath: string;
   /**
-   * `Override` for the provider's chosen path, `Managed` for TeamRun's own copy, `Path` for one found on `PATH`.
+   * `Override` for the provider's chosen path, `Managed` for TeamRun's own copy, `Path` for one found on `PATH`, `LocalBin` for one in the folder
+   * Google's installer uses.
    */
   public readonly source: ExecutableSource;
 
+  public constructor(command: ProcessCommand, source: ExecutableSource);
+}
+
+/**
+ * What was read of a program found outside TeamRun's own install: its path, its file's modification time when it was read, and its version.
+ */
+export declare class FoundServer {
+  public readonly path: string;
   /**
-   * @param source Where the server was found; `Managed` by default.
+   * The file's modification time in milliseconds when its version was read, or `NaN` when it couldn't be read.
    */
-  public constructor(command: ProcessCommand, harnessPath: string, source?: ExecutableSource);
+  public readonly stamp: number;
+  /**
+   * The version it named, or `null` when it named none or couldn't be read.
+   */
+  public readonly version: string | null;
+
+  public constructor(path: string, stamp: number, version: string | null);
 }
 
 /**
@@ -16868,8 +16956,8 @@ export declare class AntigravityProfile {
    */
   public readonly tempDirectory: string;
   /**
-   * The `GEMINI_HOME` of a launch for no chat turn, such as a title session, a model list or a sign-in: a folder in the profile that holds only a link
-   * to the profile's `antigravity-acp`, so it shares the sign-in and the sessions but none of the person's skills.
+   * The `--gemini-dir` of a launch for no chat turn, such as a title session, a model list or a sign-in: a folder in the profile that holds none of
+   * the person's skills.
    */
   public readonly hiddenHome: string;
 
@@ -16894,22 +16982,10 @@ export declare class AntigravityProfile {
   public linkPersonFiles(personHome: string): readonly string[];
 
   /**
-   * Makes the profile's `antigravity-acp` and links it into the hidden home, by a junction on Windows and a symbolic link elsewhere, keeping a link
-   * already there.
+   * Makes the profile's hidden home, a folder that holds none of the person's files.
    * @returns The hidden home.
-   * @throws Error When something other than a link or an empty folder is in the link's place, or the link fails.
    */
   public prepareHiddenHome(): string;
-
-  /**
-   * `true` when the server's sign-in token file exists in the profile; the file is never read.
-   */
-  public hasToken(): boolean;
-
-  /**
-   * Removes Antigravity's token file, which `hasToken` reads, from the TeamRun profile.
-   */
-  public forgetToken(): void;
 
   /**
    * Reads the models kept in `.teamrun-models.json`, or `null` when the file is missing or isn't a list of models.
@@ -16942,10 +17018,9 @@ export declare class AntigravityModelStore implements IAcpModelStore {
  */
 export declare class AntigravityEnvironment {
   /**
-   * Drops credential-like, Google, Gemini, Antigravity, browser and temporary-folder variables, then points `GEMINI_HOME` at the home given,
-   * the profile or its hidden home, forces the token into a file there, names the harness, and points the temporary folder at the profile's own.
+   * Drops credential-like, Google, Gemini, Antigravity, browser and temporary-folder variables, then points the temporary folder at the profile's own.
    */
-  public static build(platform: string, base: NodeJS.ProcessEnv, profile: AntigravityProfile, home: string, harnessPath: string): NodeJS.ProcessEnv;
+  public static build(platform: string, base: NodeJS.ProcessEnv, profile: AntigravityProfile): NodeJS.ProcessEnv;
 }
 
 /**
@@ -16984,11 +17059,6 @@ export declare class ManagedProfile {
    * @throws Error when the folder has files but no marker, or another marker.
    */
   public prepare(): void;
-
-  /**
-   * Removes one file under the folder, after checking the folder is TeamRun's; a missing file is no failure.
-   */
-  public removeFile(segments: readonly string[]): void;
 
   /**
    * Replaces one file in the folder through a temporary file, readable only by its owner.
@@ -17304,7 +17374,8 @@ export declare class AcpSubAgents {
   public constructor(listener: ITurnListener, kindId: string);
 
   /**
-   * Whether a tool call is Grok's `spawn_subagent`, or, for the Copilot kind, Copilot's spawn.
+   * Whether a tool call is Grok's `spawn_subagent`, or, for the Copilot kind, Copilot's spawn, or, for the Antigravity kind, an `invoke_subagent`
+   * call of kind `other` whose input has a `Prompt`.
    * @param tool The tool call.
    * @param kindId The provider's kind.
    */
@@ -17345,8 +17416,9 @@ export declare class AcpSubAgents {
   public ofChild(sessionId: string | null): IAcpSubAgent | undefined;
 
   /**
-   * The Copilot sub-agent a tool call's `agentId` names, linking a new id once exactly one sub-agent could have made it; `null` while it
-   * names a sub-agent that can't be told yet, or `undefined` when the call names none.
+   * The Copilot sub-agent a tool call's `agentId` names, or the Antigravity sub-agent whose id starts the call's id, as in `<id>:call_…`, linking a
+   * new id once exactly one sub-agent could have made it; `null` while it names a sub-agent that can't be told yet, or `undefined` when the call
+   * names none.
    */
   public ofTool(tool: JsonObject): IAcpSubAgent | null | undefined;
 
@@ -17412,17 +17484,11 @@ export declare class AcpSubAgents {
   /**
    * Starts a sub-agent the first time its spawn's tool call shows, and ends it when the spawn fails, Stopped when its spawn was denied, or when it completes,
    * unless the sub-agent runs in the background, whose spawn completes as soon as it starts. A Copilot spawn takes its input's `agent_type` as the type; a
-   * failed spawn's summary is its output's `message`, and a completed one's its `output` or else its `content`.
+   * failed spawn's summary is its output's `message`, and a completed one's its `output` or else its `content`. An Antigravity `invoke_subagent` call, which
+   * completes as soon as its sub-agent starts, takes its input's `TypeName` as the type and `Role` as the description, ends its sub-agent Failed with its
+   * output as the summary only when it fails, and otherwise leaves it running until the turn ends.
    */
   public noteToolAsync(toolCallId: string, itemId: string, tool: JsonObject, denied: boolean): Promise<void>;
-
-  /**
-   * Pairs each of Antigravity's `start_subagent` calls, by its call id, with the earliest running sub-agent no start call has taken yet, in the order
-   * they were spawned, and ends that sub-agent Failed when its call fails, with the call's output as the summary, since Antigravity sends no end of its
-   * own for a sub-agent and its turn ends `end_turn` either way. A repeated update of a call goes to the sub-agent it was paired with. Any other call,
-   * or one with no sub-agent to pair, is ignored.
-   */
-  public noteStartAsync(toolCallId: string, tool: JsonObject): Promise<void>;
 
   /**
    * Maps one of Grok's sub-agent updates; a spawn names the waiting sub-agent with its description, or the first waiting one.
@@ -17449,7 +17515,7 @@ export declare class AcpSubAgents {
 
   /**
    * Ends each running sub-agent that ends with its turn, such as Antigravity's, as Completed, for a turn that ended with `end_turn`: Antigravity sends no end
-   * of its own, so the turn's end is the only one there is, unless its start call failed first.
+   * of its own, so the turn's end is the only one there is, unless its `invoke_subagent` call failed first.
    */
   public endWithTurnAsync(): Promise<void>;
 

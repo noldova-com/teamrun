@@ -15,14 +15,18 @@ import type { ProviderTimings } from "../../models/provider-timings.js";
 import { AcpAdapter } from "../acp/acp-adapter.js";
 import { AntigravityAgent } from "./antigravity-agent.js";
 import { AntigravityInstallation } from "./antigravity-installation.js";
+import { AntigravityServerChoice } from "./antigravity-server-choice.js";
 
 export class AntigravityAdapter extends AcpAdapter {
   public readonly installation: IProviderKindInstallation;
 
-  public constructor(locate: (chosen: string | null) => AntigravityServer | null, installation: IProviderKindInstallation, platform: string, environment: NodeJS.ProcessEnv,
-    defaultProfileDirectory: string, tempRoot: string, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings,
-    timer: ITimer = new NodeTimer(), log: ILog | null = null) {
-    super(new AntigravityAgent(locate, platform, environment, defaultProfileDirectory, tempRoot, log), clientInfo, starter, timings, timer, null, log);
-    this.installation = new AntigravityInstallation(installation, locate, () => this.readServerVersion());
+  public constructor(locate: (chosen: string | null) => readonly AntigravityServer[], installation: IProviderKindInstallation, platform: string,
+    environment: NodeJS.ProcessEnv, defaultProfileDirectory: string, tempRoot: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
+    timings: ProviderTimings, timer: ITimer = new NodeTimer(), log: ILog | null = null) {
+    const choice = new AntigravityServerChoice(locate);
+    super(new AntigravityAgent(choice.locate.bind(choice), platform, environment, defaultProfileDirectory, tempRoot, log), clientInfo, starter, timings, timer,
+      null, log);
+
+    this.installation = new AntigravityInstallation(installation, choice, () => this.readServerVersion());
   }
 }

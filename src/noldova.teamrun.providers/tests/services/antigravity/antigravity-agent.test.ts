@@ -6,12 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AuthStatus, Provider, ProviderModel } from "@noldova/teamrun.protocol";
-import { AntigravityAgent, AntigravityProfile, AntigravityQuestionReader, AntigravityServer, ExecutableNotFoundException, ExecutableSource, ProcessCommand, ProfileFolderException, Resources } from "@noldova/teamrun.providers";
+import { AuthStatus, Provider, ProviderModel, RequestedSettings } from "@noldova/teamrun.protocol";
+import { AntigravityAgent, AntigravityProfile, AntigravityServer, ExecutableNotFoundException, ExecutableSource, ProcessCommand, Resources }
+  from "@noldova/teamrun.providers";
 
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -19,15 +20,33 @@ import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.j
 @TestClass
 export class AntigravityAgentTests {
   @TestMethod
-  public readsTheServerAndToolFromItsMcpMetaAndNothingWithoutIt(): void {
+  public readsTheServerAndToolOfACallMcpToolCallFromItsRawInputAndNothingForAnyOtherCallOrAMissingOrBlankName(): void {
     const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
-    const of = (meta: JsonValue | undefined): string =>
-      JSON.stringify(agent.mcpToolOf(JsonReader.fromValue(Object.isUndefined(meta) ? { toolCallId: "t" } : { toolCallId: "t", _meta: meta })));
+    const input: JsonObject = { Arguments: { text: "hi" }, ServerName: "probe", ToolName: "echo" };
+    const recorded: JsonObject = { toolCallId: "call_7091828408544384224", name: "call_mcp_tool", kind: "execute", title: "MCP Tool echo", rawInput: input };
+    const refused: readonly JsonObject[] = [
+      { toolCallId: "call_7091828408544384224", kind: "execute", title: "MCP Tool echo", rawInput: input },
+      { toolCallId: "call_7091828408544384224", name: "call_mcp_tool", kind: "execute", title: "MCP Tool echo" },
+      { ...recorded, name: "run_command" }, { ...recorded, name: null }, { ...recorded, name: "CALL_MCP_TOOL" }, { ...recorded, name: 5 },
+      { ...recorded, rawInput: null }, { ...recorded, rawInput: [] }, { ...recorded, rawInput: "probe" }, { ...recorded, rawInput: { ToolName: "echo" } },
+      { ...recorded, rawInput: { ServerName: "probe" } }, { ...recorded, rawInput: { ServerName: " ", ToolName: "echo" } },
+      { ...recorded, rawInput: { ServerName: "probe", ToolName: "" } }, { ...recorded, rawInput: { ServerName: 5, ToolName: "echo" } },
+      { ...recorded, rawInput: { ServerName: "probe", ToolName: null } },
+      { ...recorded, name: "run_command", _meta: { mcp: { server: "probe", tool: "echo" } } }];
 
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats" }),
-      of({ mcp: { tool: "teamrun_list_chats", server: "teamrun" }, is_mcp_tool_call: true }));
-    for (const meta of [undefined, null, [], "mcp", { is_mcp_tool_call: true }, { mcp: null }, { mcp: [] }, { mcp: { tool: "teamrun_list_chats" } }])
-      Assert.areEqual("null", of(meta), JSON.stringify(meta));
+    Assert.areEqual(JSON.stringify({ server: "probe", tool: "echo", input: { text: "hi" } }), AntigravityAgentTests.mcpTool(agent, recorded));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats", input: {} }), AntigravityAgentTests.mcpTool(agent,
+      { ...recorded, rawInput: { ServerName: "teamrun", ToolName: "teamrun_list_chats" } }));
+    for (const call of refused)
+      Assert.areEqual("null", AntigravityAgentTests.mcpTool(agent, call), JSON.stringify(call));
+  }
+
+  @TestMethod
+  public readsNoModelLevelFromAnOptionValueBecauseItsLevelsComeFromItsThoughtLevelOption(): void {
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
+    Assert.isNull(agent.memberOf("gemini-3-pro-high", "Gemini 3 Pro (High)"));
+    Assert.isNull(agent.memberOf("gemini-3-flash", "Gemini 3 Flash"));
+    Assert.isNull(agent.memberOf("", ""));
   }
 
   @TestMethod
@@ -36,8 +55,8 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
-  public readsItsQuestionsWithAntigravitysQuestionReader(): void {
-    Assert.isInstanceOf(new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").questions, AntigravityQuestionReader);
+  public leavesItsQuestionsToTheElicitationFormsEveryAcpTurnReads(): void {
+    Assert.isNull(new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").questions);
   }
 
   @TestMethod
@@ -48,11 +67,31 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
+  public offersItsDefaultAcceptEditsAutoPlanAndYoloModesWithYoloTheUnrestrictedModeItStartsWithItsSkipPermissionsFlag(): void {
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
+
+    Assert.areEqual(JSON.stringify([
+      [Resources.antigravityDefaultMode, Resources.antigravityDefaultModeName, Resources.antigravityDefaultModeDescription, false, false, false, true],
+      [Resources.antigravityAcceptEditsMode, Resources.antigravityAcceptEditsModeName, Resources.antigravityAcceptEditsModeDescription, false, false, true,
+        false],
+      [Resources.antigravityAutoMode, Resources.antigravityAutoModeName, Resources.antigravityAutoModeDescription, false, false, true, false],
+      [Resources.antigravityPlanMode, Resources.antigravityPlanModeName, Resources.antigravityPlanModeDescription, false, false, false, true],
+      [Resources.antigravityYoloMode, Resources.antigravityYoloModeName, Resources.antigravityYoloModeDescription, true, false, false, false]]),
+    JSON.stringify(agent.modes.map(t => [t.id, t.name, t.description, t.unrestricted, t.readOnly, t.editsUnasked, t.asksBeforeEdits])));
+    Assert.areEqual("default,accept-edits,auto,plan,yolo", agent.modes.map(t => t.id).join(","));
+    Assert.areEqual("plan:yolo:default", [agent.planMode, agent.launchMode, agent.defaultMode].join(":"));
+    Assert.areEqual(Resources.antigravityPlanMode, agent.planMode);
+    Assert.areEqual(Resources.antigravityYoloMode, agent.launchMode);
+    Assert.isNull(agent.permissionSwitch);
+  }
+
+  @TestMethod
   public worksWithTheMinimumServerOrAnyNewerOneOnly(): void {
     const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
-    for (const version of ["1.3.0", "1.3.1", "1.3.12", "1.4.0", "1.5.2", "2.3.0", "11.3.0"])
+    Assert.areEqual("1.5.28", Resources.antigravityMinimumVersion);
+    for (const version of ["1.5.28", "1.5.29", "1.5.100", "1.6.0", "2.0.0", "11.5.28"])
       Assert.isNull(agent.formatUnsupported(version), version);
-    for (const version of ["1.2.9", "0.3.0", "1.3", "1.3.0-beta", null])
+    for (const version of ["1.5.27", "1.5.9", "1.4.99", "1.3.0", "0.9.9", "1.5", "1.5.28-beta", "v1.5.28", "", null])
       Assert.areEqual(Resources.formatAntigravityUnsupported(version), agent.formatUnsupported(version), String(version));
     Assert.isTrue(agent.formatUnsupported(null)!.includes("of an unknown version"));
   }
@@ -64,7 +103,8 @@ export class AntigravityAgentTests {
     const provider = AntigravityAgentTests.provider(directory.resolve("work"));
     for (const profile of [directory.resolve("default"), directory.resolve("work")])
       new AntigravityProfile(profile, directory.resolve("tmp")).prepare();
-    const models = [new ProviderModel("gemini-pro", "Gemini Pro", "", [], true, null, true), new ProviderModel("partner-large", "Partner Large", "", [], false, null, true)];
+    const models = [new ProviderModel("gemini-pro", "Gemini Pro", "", [], true, null, true),
+      new ProviderModel("partner-large", "Partner Large", "", [], false, null, true)];
     const file = join(directory.resolve("work"), ".teamrun-models.json");
 
     agent.turnModels.keep(provider, models);
@@ -84,60 +124,96 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
-  public forgetsOnlyTheSignedOutProfilesTokenAndLeavesAFolderTeamRunDoesntManage(): void {
-    using directory = new TemporaryDirectory();
-    const agent = new AntigravityAgent(() => null, "linux", {}, directory.resolve("default"), directory.resolve("tmp"));
-    const token = (profile: string): string => join(profile, ...Resources.antigravityTokenSegments);
-    for (const profile of [directory.resolve("default"), directory.resolve("work"), directory.resolve("own")]) {
-      mkdirSync(dirname(token(profile)), { recursive: true });
-      writeFileSync(token(profile), "");
-    }
-    for (const profile of [directory.resolve("default"), directory.resolve("work")])
-      writeFileSync(join(profile, Resources.profileMarker), Resources.antigravityProfileMarkerValue);
-    const work = AntigravityAgentTests.provider(directory.resolve("work"));
+  public leavesTheSignInCheckToItsSessionListAndSignsInTheSameWayForEveryProfile(): void {
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
 
-    agent.forgetSignIn(work);
-    const afterWork = [agent.isSignedIn(work), agent.isSignedIn(null)].join(",");
-    agent.forgetSignIn(work);
-    const refused = Assert.throws(() => agent.forgetSignIn(AntigravityAgentTests.provider(directory.resolve("own"))), Error);
-
-    Assert.areEqual("false,true", afterWork);
-    Assert.areEqual(Resources.antigravityProfileNotManaged, refused.message);
-    Assert.isTrue(existsSync(token(directory.resolve("own"))));
-    Assert.isTrue(existsSync(join(directory.resolve("work"), Resources.profileMarker)));
+    Assert.isFalse(agent.authenticates);
+    Assert.areEqual("session/list", agent.signInProbe);
+    Assert.areEqual(Resources.acpSessionList, agent.signInProbe);
+    Assert.isNull(agent.isSignedIn(null));
+    Assert.isNull(agent.isSignedIn(AntigravityAgentTests.provider("/data/profiles/antigravity/a1")));
+    Assert.areEqual(Resources.antigravitySignIn, agent.formatSignIn(null));
+    Assert.areEqual(Resources.antigravitySignIn, agent.formatSignIn(AntigravityAgentTests.provider("/data/profiles/antigravity/a1")));
+    Assert.isFalse("forgetSignIn" in agent);
   }
 
   @TestMethod
-  public startsTheServerInTheProvidersProfileWithItsOwnHomeTokenFileHarnessAndTemporaryFolder(): void {
+  public leavesCredentialLookingFilesInTheProfileUnchangedAndInPlaceWhenItLaunchesOrChecksTheSignIn(): void {
     using directory = new TemporaryDirectory();
     const profile = directory.resolve("profile");
+    const hidden = join(profile, ".teamrun-hidden-home");
+    const files = [join(profile, "antigravity-acp", "acp_token.json"), join(profile, "oauth_creds.json")];
+    const written = new Date("2026-01-02T03:04:05.000Z");
+    AntigravityAgentTests.manage(profile);
+    for (const file of files) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, `{"access_token":"fixture-${files.indexOf(file)}"}`);
+      utimesSync(file, written, written);
+    }
+    const before = files.map(t => readFileSync(t, "utf8")).join("|");
+    const agent = AntigravityAgentTests.agent(directory, directory.resolve("person", ".gemini"), new RecordingLog());
+
+    const signedIn = [agent.isSignedIn(AntigravityAgentTests.provider(profile)), agent.isSignedIn(null)];
+    agent.launch(AntigravityAgentTests.provider(profile));
+    AntigravityAgentTests.chat(agent, profile);
+    agent.launch(AntigravityAgentTests.provider(profile), new RequestedSettings("antigravity", null, null, null, Resources.antigravityYoloMode));
+
+    Assert.areEqual(JSON.stringify([null, null]), JSON.stringify(signedIn));
+    Assert.areEqual(before, files.map(t => readFileSync(t, "utf8")).join("|"));
+    Assert.areEqual(JSON.stringify([written.getTime(), written.getTime()]), JSON.stringify(files.map(t => statSync(t).mtimeMs)));
+    Assert.areEqual(0, readdirSync(hidden).length, readdirSync(hidden).join(","));
+  }
+
+  @TestMethod
+  public startsTheCliUnchangedAsAnAcpServerOverTheProvidersProfileWithoutCredentialVariablesAndWithItsOwnTemporaryFolder(): void {
+    using directory = new TemporaryDirectory();
+    const profile = directory.resolve("profile");
+    const hidden = join(profile, ".teamrun-hidden-home");
     const tempRoot = directory.resolve("tmp");
-    AntigravityAgentTests.signIn(profile);
-    const base = { PATH: "/bin", HOME: "/people/person-1", GEMINI_API_KEY: "fixture", GOOGLE_CLOUD_PROJECT: "p", GEMINI_HOME: "/people/person-1/.gemini", AGY_ACP_ENABLE_OAUTH: "1",
-      ANTIGRAVITY_HARNESS_PATH: "/x", BROWSER: "firefox", TMPDIR: "/tmp", TEMP: "C:/Temp", GITHUB_TOKEN: "fixture", ELECTRON_RUN_AS_NODE: "1", DB_PASS: "db",
-      MYSQL_PWD: "mysql", SESSION_COOKIE: "cookie", API_JWT: "jwt", MY_BEARER: "bearer", OPENAI_API_KEY: "openai", AWS_PROFILE: "aws" };
-    const server = new ProcessCommand("/data/providers/antigravity/1.3.0/agy_acp_server.par", []);
-    const linux = new AntigravityAgent(() => new AntigravityServer(server, "/data/providers/antigravity/1.3.0/localharness_external"), "linux", base, "/data/default", tempRoot)
+    const base = { PATH: "/bin", HOME: "/people/person-1", GEMINI_API_KEY: "fixture", GOOGLE_CLOUD_PROJECT: "p", GEMINI_HOME: "/people/person-1/.gemini",
+      AGY_ACP_ENABLE_OAUTH: "1", ANTIGRAVITY_HARNESS_PATH: "/x", AGY_ACP_FORCE_FILE_STORAGE: "1", PYTHONUNBUFFERED: "1", BROWSER: "firefox", TMPDIR: "/tmp",
+      TEMP: "C:/Temp", TMP: "C:/Tmp", GITHUB_TOKEN: "fixture", ELECTRON_RUN_AS_NODE: "1", DB_PASS: "db", MYSQL_PWD: "mysql", SESSION_COOKIE: "cookie",
+      API_JWT: "jwt", MY_BEARER: "bearer", OPENAI_API_KEY: "openai", AWS_PROFILE: "aws", GOOGLE_APPLICATION_CREDENTIALS: "/people/person-1/key.json" };
+    const server = new ProcessCommand("/data/providers/antigravity/1.5.28/agy", []);
+    const linux = new AntigravityAgent(() => new AntigravityServer(server, ExecutableSource.Managed), "linux", base, "/data/default", tempRoot)
       .launch(AntigravityAgentTests.provider(profile), null, null, null, base, true);
     const temporary = new AntigravityProfile(profile, tempRoot).tempDirectory;
     Assert.areEqual(server.executable, linux.command.executable);
-    Assert.areEqual("--uid=", linux.command.arguments.join(" "));
+    Assert.areEqual(JSON.stringify(["acp", "--gemini-dir", profile]), JSON.stringify(linux.command.arguments));
     Assert.areEqual(profile, linux.directory);
-    Assert.areEqual(JSON.stringify({
-      PATH: "/bin", HOME: "/people/person-1", GEMINI_HOME: profile, AGY_ACP_FORCE_FILE_STORAGE: "1", ANTIGRAVITY_HARNESS_PATH: "/data/providers/antigravity/1.3.0/localharness_external",
-      PYTHONUNBUFFERED: "1", TMPDIR: temporary
-    }), JSON.stringify(linux.environment));
+    Assert.areEqual(JSON.stringify({ PATH: "/bin", HOME: "/people/person-1", TMPDIR: temporary }), JSON.stringify(linux.environment));
     Assert.areEqual(tempRoot, dirname(temporary));
     Assert.areEqual(12, temporary.slice(tempRoot.length + 1).length);
     Assert.isTrue(existsSync(temporary));
-    const windows = new AntigravityAgent(() => new AntigravityServer(server, "C:/agy/localharness_external.exe"), "win32", base, "/data/default", tempRoot)
+    const windows = new AntigravityAgent(() => new AntigravityServer(server, ExecutableSource.Path), "win32", base, "/data/default", tempRoot)
       .launch(AntigravityAgentTests.provider(profile));
-    Assert.areEqual(0, windows.command.arguments.length);
-    Assert.areEqual(join(profile, ".teamrun-hidden-home"), windows.environment["GEMINI_HOME"]);
-    Assert.areEqual(temporary, windows.environment["TEMP"]);
-    Assert.areEqual(temporary, windows.environment["TMP"]);
+    Assert.areEqual(JSON.stringify(["acp", "--gemini-dir", hidden]), JSON.stringify(windows.command.arguments));
+    Assert.areEqual(JSON.stringify({ PATH: "/bin", HOME: "/people/person-1", TEMP: temporary, TMP: temporary }), JSON.stringify(windows.environment));
     Assert.isUndefined(windows.environment["TMPDIR"]);
+    Assert.isUndefined(windows.environment[Resources.antigravityHomeVariable]);
     Assert.areNotEqual(temporary, new AntigravityProfile(directory.resolve("other"), tempRoot).tempDirectory);
+  }
+
+  @TestMethod
+  public skipsItsPermissionsOnlyWhenTheTurnAsksForItsYoloLaunchModeAndKeepsAnyArgumentsTheFoundCommandAlreadyHas(): void {
+    using directory = new TemporaryDirectory();
+    const profile = directory.resolve("profile");
+    const hidden = join(profile, ".teamrun-hidden-home");
+    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/run.cmd", ["/c", "agy"]), ExecutableSource.LocalBin), "darwin",
+      { HOME: directory.resolve("person"), USERPROFILE: directory.resolve("person") }, directory.resolve("default"), directory.resolve("tmp"));
+    const provider = AntigravityAgentTests.provider(profile);
+
+    const unrestricted = agent.launch(provider, new RequestedSettings("antigravity", null, null, null, Resources.antigravityYoloMode));
+    const chat = agent.launch(provider, new RequestedSettings("antigravity", "gemini-3-pro", "high", null, "yolo"), null, null, agent.baseEnvironment, true);
+
+    Assert.areEqual(JSON.stringify(["/c", "agy", "acp", "--gemini-dir", hidden, "--dangerously-skip-permissions"]),
+      JSON.stringify(unrestricted.command.arguments));
+    Assert.areEqual(JSON.stringify(["/c", "agy", "acp", "--gemini-dir", profile, Resources.antigravityUnrestrictedArgument]),
+      JSON.stringify(chat.command.arguments));
+    for (const mode of [null, Resources.antigravityDefaultMode, "accept-edits", "auto", Resources.antigravityPlanMode, "YOLO"])
+      Assert.areEqual(JSON.stringify(["/c", "agy", "acp", "--gemini-dir", hidden]),
+        JSON.stringify(agent.launch(provider, new RequestedSettings("antigravity", null, null, null, mode)).command.arguments), String(mode));
+    Assert.areEqual(JSON.stringify(["/c", "agy", "acp", "--gemini-dir", hidden]), JSON.stringify(agent.launch(provider, null).command.arguments));
   }
 
   @TestMethod
@@ -146,13 +222,12 @@ export class AntigravityAgentTests {
     const profile = directory.resolve("profile");
     const tempRoot = directory.resolve("tmp");
     const left = join(tempRoot, "left-by-a-stopped-server", "payload.bin");
-    AntigravityAgentTests.signIn(profile);
     mkdirSync(dirname(left), { recursive: true });
     writeFileSync(left, "x");
     Assert.throws(() => new AntigravityAgent(() => null, "darwin", {}, profile, tempRoot).launch(null), Error);
     Assert.isTrue(existsSync(left));
-    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy_acp_server.par", []), "/agy/localharness_external"), "darwin", {},
-      profile, tempRoot);
+    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy", []), ExecutableSource.Managed), "darwin", {}, profile,
+      tempRoot);
 
     agent.launch(null);
     Assert.isFalse(existsSync(left));
@@ -167,30 +242,26 @@ export class AntigravityAgentTests {
   public usesTheDefaultProfileForTheTeammateWithoutAProvider(): void {
     using directory = new TemporaryDirectory();
     const profile = directory.resolve("default");
-    AntigravityAgentTests.signIn(profile);
-    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy_acp_server.par", []), "/agy/localharness_external"), "darwin", {}, profile,
+    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy", []), ExecutableSource.Managed), "darwin", {}, profile,
       directory.resolve("tmp"));
     const launch = agent.launch(null);
     Assert.areEqual(profile, launch.directory);
-    Assert.areEqual(0, launch.command.arguments.length);
-    Assert.areEqual(Resources.formatAntigravitySignIn(profile), agent.formatSignIn(null));
+    Assert.areEqual(JSON.stringify(["acp", "--gemini-dir", join(profile, ".teamrun-hidden-home")]), JSON.stringify(launch.command.arguments));
+    Assert.isTrue(existsSync(join(profile, ".teamrun-managed-profile")));
   }
 
   @TestMethod
-  public refusesToStartWithoutTheServerOrAProfileTeamRunManagesAndKnowsASignInByItsTokenFile(): void {
+  public refusesToStartWithoutTheServerOrInAFolderTeamRunDoesntManageAndMakesAFreshProfileItsOwn(): void {
     using directory = new TemporaryDirectory();
-    const server = new ProcessCommand("/agy/agy_acp_server.par", []);
+    const server = new ProcessCommand("/agy/agy", []);
     Assert.areEqual(Resources.antigravityNotFound,
       Assert.throws(() => new AntigravityAgent(() => null, "linux", {}, directory.resolve("default"), directory.resolve("tmp")).launch(null), Error).message);
     const fresh = directory.resolve("fresh");
-    const agent = new AntigravityAgent(() => new AntigravityServer(server, "/agy/localharness_external"), "linux", {}, directory.resolve("default"), directory.resolve("tmp"));
-    Assert.isFalse(agent.isSignedIn(AntigravityAgentTests.provider(fresh)));
+    const agent = new AntigravityAgent(() => new AntigravityServer(server, ExecutableSource.Path), "linux", {}, directory.resolve("default"),
+      directory.resolve("tmp"));
     Assert.areEqual(fresh, agent.launch(AntigravityAgentTests.provider(fresh)).directory);
-    Assert.isTrue(existsSync(join(fresh, ".teamrun-managed-profile")));
-    Assert.isFalse(new AntigravityProfile(fresh, directory.resolve("tmp")).hasToken());
-    AntigravityAgentTests.signIn(fresh);
-    Assert.isTrue(agent.isSignedIn(AntigravityAgentTests.provider(fresh)));
-    Assert.isFalse(agent.isSignedIn(null));
+    Assert.areEqual(JSON.stringify([".teamrun-hidden-home", ".teamrun-managed-profile"]), JSON.stringify(readdirSync(fresh).sort()));
+    Assert.areEqual(Resources.antigravityProfileMarkerValue, readFileSync(join(fresh, ".teamrun-managed-profile"), "utf8"));
     const existing = directory.resolve("existing");
     mkdirSync(existing);
     writeFileSync(join(existing, "settings.json"), "{}");
@@ -201,8 +272,8 @@ export class AntigravityAgentTests {
   public runsTheServerItsProviderChoseAndSaysSoWhenItIsMissing(): void {
     using directory = new TemporaryDirectory();
     const asked: (string | null)[] = [];
-    const chosen = "/opt/agy/agy_acp_server";
-    const server = new AntigravityServer(new ProcessCommand(chosen, []), "/opt/agy/localharness_external", ExecutableSource.Override);
+    const chosen = "/opt/agy/agy";
+    const server = new AntigravityServer(new ProcessCommand(chosen, []), ExecutableSource.Override);
     const agent = new AntigravityAgent(t => {
       asked.push(t);
       return Object.isNull(t) ? null : server;
@@ -217,12 +288,13 @@ export class AntigravityAgentTests {
         .launch(provider.withBinaryPath("/elsewhere/agy")), Error).message);
     Assert.areEqual(JSON.stringify([chosen, null]), JSON.stringify(asked));
     Assert.isTrue(agent.descriptor.choosesServerPath);
+    Assert.areEqual(Resources.antigravityOneAccountPerComputer, agent.descriptor.singleAccount);
   }
 
   @TestMethod
   public readsItsVersionFromAgentInfoAndLeavesModelsAndEffortToTheSession(): void {
     const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
-    Assert.areEqual("1.3.0", agent.readVersion(JsonReader.fromValue({ agentInfo: { name: "antigravity-acp", version: "1.3.0" } })));
+    Assert.areEqual("1.5.28", agent.readVersion(JsonReader.fromValue({ agentInfo: { name: "antigravity", version: "1.5.28" } })));
     Assert.isNull(agent.readVersion(JsonReader.fromValue({ agentInfo: null })));
     Assert.isNull(agent.readVersion(JsonReader.fromValue({})));
     const initialized = JsonReader.fromValue({ authMethods: [{ id: "oauth-personal", name: "Google" }] });
@@ -237,16 +309,17 @@ export class AntigravityAgentTests {
     Assert.isFalse(agent.sendsResourceLinks);
     Assert.areEqual("antigravity:Antigravity:true:true:false:true", [agent.descriptor.id, agent.descriptor.displayName, agent.descriptor.supportsResume,
       agent.descriptor.supportsSignInCheck, agent.descriptor.supportsFork, agent.descriptor.supportsSignIn].join(":"));
-    Assert.areEqual(JSON.stringify({ variable: "GEMINI_HOME", signInCommand: null, usualFolder: "/data/default", toolCommand: null, signInVariables: {}, signInValues: {}, personFolders: [] }),
+    Assert.areEqual(JSON.stringify({ variable: "GEMINI_HOME", signInCommand: null, usualFolder: "/data/default", toolCommand: null, signInVariables: {},
+      signInValues: {}, personFolders: [] }),
       JSON.stringify(agent.descriptor.profile?.toJson()));
     Assert.areEqual(`0 ${Resources.profileMarker}`, `${agent.profileSearch.folders.length} ${agent.profileSearch.entries.join()}`);
-    Assert.areEqual(`${agent.descriptor.displayName} can't switch on its own MCP servers here: ${Resources.antigravityOwnServersSwitchAbility}.`, agent.descriptor.ownMcpServersUnavailable);
+    Assert.areEqual(`${agent.descriptor.displayName} can't switch on its own MCP servers here: ${Resources.antigravityOwnServersSwitchAbility}.`,
+      agent.descriptor.ownMcpServersUnavailable);
     Assert.areEqual("Antigravity tool", agent.toolTitle);
     Assert.areEqual(Resources.antigravitySignInUnavailable, agent.signInUnavailable);
     Assert.areEqual("true:null:null:true", [agent.descriptor.supportsSignOut, agent.descriptor.signOutCommand ?? "null", agent.signOut ?? "null", agent.logsOut]
       .join(":"));
     Assert.areEqual("Antigravity stopped before completing the turn: refusal.", agent.formatStopped("refusal"));
-    Assert.isTrue(agent.formatSignIn(AntigravityAgentTests.provider("/data/profiles/antigravity/a1")).includes("/data/profiles/antigravity/a1"));
   }
 
   @TestMethod
@@ -254,19 +327,18 @@ export class AntigravityAgentTests {
     using directory = new TemporaryDirectory();
     const profile = directory.resolve("profile");
     const gemini = directory.resolve("person", ".gemini");
-    AntigravityAgentTests.signIn(profile);
     mkdirSync(gemini, { recursive: true });
     writeFileSync(join(gemini, "GEMINI.md"), "person-rule-fixture");
     writeFileSync(join(gemini, "settings.json"), "{\"mcpServers\":{\"person-server-fixture\":{}},\"hooks\":{\"person-hook-fixture\":[]}}");
-    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy_acp_server.par", []), "/agy/localharness_external"), "linux",
+    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy", []), ExecutableSource.Managed), "linux",
       { HOME: directory.resolve("person"), GEMINI_HOME: gemini }, directory.resolve("default"), directory.resolve("tmp"));
 
     const launch = agent.launch(AntigravityAgentTests.provider(profile), null, null, null, agent.baseEnvironment, true);
     const instructions = agent.readHomeInstructions(agent.baseEnvironment) ?? "";
 
     Assert.isTrue(instructions.includes(`Contents of ${join(gemini, "GEMINI.md")}:\n\nperson-rule-fixture`));
-    Assert.areEqual(JSON.stringify({ home: profile, settings: false, server: false }), JSON.stringify({
-      home: launch.environment[Resources.antigravityHomeVariable], settings: existsSync(join(profile, "settings.json")), server: instructions.includes("person-server-fixture") }));
+    Assert.areEqual(JSON.stringify({ home: ["acp", "--gemini-dir", profile], settings: false, server: false }), JSON.stringify({
+      home: launch.command.arguments, settings: existsSync(join(profile, "settings.json")), server: instructions.includes("person-server-fixture") }));
   }
 
   @TestMethod
@@ -278,7 +350,7 @@ export class AntigravityAgentTests {
     mkdirSync(passed, { recursive: true });
     writeFileSync(join(built, "GEMINI.md"), "built-rule-fixture");
     writeFileSync(join(passed, "GEMINI.md"), "passed-rule-fixture");
-    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy_acp_server.par", []), "/agy/localharness_external"), "linux",
+    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy", []), ExecutableSource.Managed), "linux",
       { HOME: directory.resolve("person"), GEMINI_HOME: built }, directory.resolve("default"), directory.resolve("tmp"));
 
     const instructions = agent.readHomeInstructions({ HOME: directory.resolve("person"), GEMINI_HOME: passed }) ?? "";
@@ -292,7 +364,6 @@ export class AntigravityAgentTests {
     using directory = new TemporaryDirectory();
     const profile = directory.resolve("profile");
     const gemini = directory.resolve("person", ".gemini");
-    AntigravityAgentTests.signIn(profile);
     mkdirSync(join(gemini, "config", "skills", "review"), { recursive: true });
     mkdirSync(join(gemini, "antigravity-cli", "skills", "deploy"), { recursive: true });
     writeFileSync(join(gemini, "config", "skills", "review", "SKILL.md"), "review-skill-fixture");
@@ -304,7 +375,8 @@ export class AntigravityAgentTests {
 
     Assert.areEqual(JSON.stringify([true, true, "review-skill-fixture", "deploy-skill-fixture"]), JSON.stringify([
       lstatSync(join(profile, "config", "skills")).isSymbolicLink(), lstatSync(join(profile, "antigravity-cli", "skills")).isSymbolicLink(),
-      readFileSync(join(profile, "config", "skills", "review", "SKILL.md"), "utf8"), readFileSync(join(profile, "antigravity-cli", "skills", "deploy", "SKILL.md"), "utf8")]));
+      readFileSync(join(profile, "config", "skills", "review", "SKILL.md"), "utf8"),
+      readFileSync(join(profile, "antigravity-cli", "skills", "deploy", "SKILL.md"), "utf8")]));
     Assert.areEqual(before, AntigravityAgentTests.listing(gemini));
     Assert.areEqual(0, log.lines.length, log.lines.join(" | "));
   }
@@ -316,7 +388,6 @@ export class AntigravityAgentTests {
       const profile = directory.resolve("profile");
       const gemini = directory.resolve("person", ".gemini");
       const work = directory.resolve("work");
-      AntigravityAgentTests.signIn(profile);
       mkdirSync(join(gemini, "config", "skills"), { recursive: true });
       mkdirSync(join(work, ".agents", "skills", "local"), { recursive: true });
       writeFileSync(join(gemini, "GEMINI.md"), "person-gemini-fixture");
@@ -329,7 +400,7 @@ export class AntigravityAgentTests {
       const instructions = agent.readHomeInstructions(agent.baseEnvironment, work) ?? "";
 
       Assert.areEqual(JSON.stringify({ skills: realpathSync(join(gemini, "config", "skills")), notes: 0, gemini: true, agents: true, project: true,
-        profile: [".teamrun-managed-profile", "antigravity-acp", "config"] }), JSON.stringify({ skills: realpathSync(join(profile, "config", "skills")),
+        profile: [".teamrun-managed-profile", "config"] }), JSON.stringify({ skills: realpathSync(join(profile, "config", "skills")),
         notes: log.lines.length, gemini: instructions.includes("person-gemini-fixture"), agents: instructions.includes("person-agents-fixture"),
         project: instructions.includes("project-gemini-fixture"), profile: readdirSync(profile).sort() }), `${platform}: ${log.lines.join(" | ")}`);
     }
@@ -341,7 +412,6 @@ export class AntigravityAgentTests {
     const profile = directory.resolve("profile");
     const first = directory.resolve("first", ".gemini");
     const second = directory.resolve("second", ".gemini");
-    AntigravityAgentTests.signIn(profile);
     mkdirSync(join(first, "config", "skills"), { recursive: true });
     mkdirSync(join(first, "antigravity-cli", "skills"), { recursive: true });
     mkdirSync(join(second, "antigravity-cli", "skills"), { recursive: true });
@@ -352,7 +422,8 @@ export class AntigravityAgentTests {
     const linked = [realpathSync(join(profile, "config", "skills")), realpathSync(join(profile, "antigravity-cli", "skills"))];
     AntigravityAgentTests.chat(agent, profile, null, { HOME: directory.resolve("second"), USERPROFILE: directory.resolve("second"), GEMINI_HOME: second });
 
-    Assert.areEqual(JSON.stringify([realpathSync(join(first, "config", "skills")), realpathSync(join(first, "antigravity-cli", "skills"))]), JSON.stringify(linked));
+    Assert.areEqual(JSON.stringify([realpathSync(join(first, "config", "skills")), realpathSync(join(first, "antigravity-cli", "skills"))]),
+      JSON.stringify(linked));
     Assert.areEqual(JSON.stringify([false, realpathSync(join(second, "antigravity-cli", "skills"))]),
       JSON.stringify([existsSync(join(profile, "config", "skills")), realpathSync(join(profile, "antigravity-cli", "skills"))]));
     Assert.isTrue(existsSync(join(first, "config", "skills")));
@@ -364,7 +435,7 @@ export class AntigravityAgentTests {
     using directory = new TemporaryDirectory();
     const profile = directory.resolve("profile");
     const gemini = directory.resolve("person", ".gemini");
-    AntigravityAgentTests.signIn(profile);
+    AntigravityAgentTests.manage(profile);
     mkdirSync(join(gemini, "config", "skills"), { recursive: true });
     mkdirSync(join(gemini, "antigravity-cli", "skills"), { recursive: true });
     writeFileSync(join(gemini, "GEMINI.md"), "person-gemini-fixture");
@@ -386,12 +457,11 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
-  public runsAnyLaunchButAChatTurnInAHiddenHomeThatSharesTheSignInButNoneOfThePersonsSkills(): void {
+  public runsAnyLaunchButAChatTurnOverAnEmptyHiddenHomeWithNoneOfThePersonsSkills(): void {
     using directory = new TemporaryDirectory();
     const profile = directory.resolve("profile");
     const gemini = directory.resolve("person", ".gemini");
     const hidden = join(profile, ".teamrun-hidden-home");
-    AntigravityAgentTests.signIn(profile);
     mkdirSync(join(gemini, "config", "skills", "review"), { recursive: true });
     const log = new RecordingLog();
     const agent = AntigravityAgentTests.agent(directory, gemini, log);
@@ -401,34 +471,36 @@ export class AntigravityAgentTests {
     AntigravityAgentTests.chat(agent, profile);
     const title = agent.launch(AntigravityAgentTests.provider(profile));
 
-    Assert.areEqual(JSON.stringify([hidden, hidden, false, ["antigravity-acp"], true, true, true, profile]), JSON.stringify([first.environment["GEMINI_HOME"],
-      title.environment["GEMINI_HOME"], skipped, readdirSync(hidden), lstatSync(join(hidden, "antigravity-acp")).isSymbolicLink(),
-      existsSync(join(hidden, "antigravity-acp", "acp_token.json")), existsSync(join(profile, "config", "skills", "review")), title.directory]));
+    Assert.areEqual(JSON.stringify([hidden, hidden, false, [], true, profile]), JSON.stringify([first.command.arguments[2], title.command.arguments[2], skipped,
+      readdirSync(hidden), existsSync(join(profile, "config", "skills", "review")), title.directory]));
+    Assert.areEqual(JSON.stringify(["acp", "--gemini-dir", hidden]), JSON.stringify(title.command.arguments));
     Assert.areEqual(0, log.lines.length, log.lines.join(" | "));
   }
 
   @TestMethod
-  public makesTheSignInFolderForAHiddenLaunchBeforeASignInAndRefusesOneWithSomethingElseInTheLinksPlace(): void {
+  public makesTheHiddenHomeForAFreshProfileAndKeepsWhatTheCliLeftInItOnTheNextLaunch(): void {
     using directory = new TemporaryDirectory();
     const fresh = directory.resolve("fresh");
-    const blocked = directory.resolve("blocked");
+    const hidden = join(fresh, ".teamrun-hidden-home");
     const agent = AntigravityAgentTests.agent(directory, directory.resolve("person", ".gemini"), new RecordingLog());
-    AntigravityAgentTests.signIn(blocked);
-    mkdirSync(join(blocked, ".teamrun-hidden-home", "antigravity-acp", "own"), { recursive: true });
 
     agent.launch(AntigravityAgentTests.provider(fresh));
-    writeFileSync(join(fresh, ".teamrun-hidden-home", "antigravity-acp", "acp_token.json"), "");
+    const made = [lstatSync(hidden).isDirectory(), readdirSync(hidden).length];
+    mkdirSync(join(hidden, "antigravity-cli", "conversations"), { recursive: true });
+    writeFileSync(join(hidden, "antigravity-cli", "conversations", "c-1.pb"), "left-by-the-cli");
+    const again = agent.launch(AntigravityAgentTests.provider(fresh));
 
-    Assert.isTrue(new AntigravityProfile(fresh, directory.resolve("tmp")).hasToken());
-    Assert.areEqual(Resources.antigravityNotALink, Assert.throws(() => agent.launch(AntigravityAgentTests.provider(blocked)), ProfileFolderException).message);
-    Assert.isTrue(existsSync(join(blocked, ".teamrun-hidden-home", "antigravity-acp", "own")));
+    Assert.areEqual(JSON.stringify([true, 0]), JSON.stringify(made));
+    Assert.areEqual(hidden, new AntigravityProfile(fresh, directory.resolve("tmp")).hiddenHome);
+    Assert.areEqual(JSON.stringify(["acp", "--gemini-dir", hidden]), JSON.stringify(again.command.arguments));
+    Assert.areEqual("left-by-the-cli", readFileSync(join(hidden, "antigravity-cli", "conversations", "c-1.pb"), "utf8"));
   }
 
   @TestMethod
   public linksNothingWhenThePersonsGeminiHomeIsTheProfileItself(): void {
     using directory = new TemporaryDirectory();
     const profile = directory.resolve("profile");
-    AntigravityAgentTests.signIn(profile);
+    AntigravityAgentTests.manage(profile);
     mkdirSync(join(profile, "config", "skills"), { recursive: true });
     const log = new RecordingLog();
 
@@ -439,8 +511,9 @@ export class AntigravityAgentTests {
   }
 
   private static agent(directory: TemporaryDirectory, gemini: string, log: RecordingLog, platform: string = process.platform): AntigravityAgent {
-    return new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy_acp_server.par", []), "/agy/localharness_external"), platform,
-      { HOME: directory.resolve("person"), USERPROFILE: directory.resolve("person"), GEMINI_HOME: gemini }, directory.resolve("default"), directory.resolve("tmp"), log);
+    return new AntigravityAgent(() => new AntigravityServer(new ProcessCommand("/agy/agy", []), ExecutableSource.Managed), platform,
+      { HOME: directory.resolve("person"), USERPROFILE: directory.resolve("person"), GEMINI_HOME: gemini }, directory.resolve("default"),
+      directory.resolve("tmp"), log);
   }
 
   private static chat(agent: AntigravityAgent, profile: string, work: string | null = null, environment: NodeJS.ProcessEnv = agent.baseEnvironment): void {
@@ -451,11 +524,13 @@ export class AntigravityAgentTests {
     return JSON.stringify(readdirSync(folder, { recursive: true }).map(String).sort());
   }
 
-  private static signIn(profile: string): void {
-    const token = join(profile, "antigravity-acp", "acp_token.json");
-    mkdirSync(dirname(token), { recursive: true });
+  private static manage(profile: string): void {
+    mkdirSync(profile, { recursive: true });
     writeFileSync(join(profile, ".teamrun-managed-profile"), Resources.antigravityProfileMarkerValue);
-    writeFileSync(token, "");
+  }
+
+  private static mcpTool(agent: AntigravityAgent, call: JsonValue): string {
+    return JSON.stringify(agent.mcpToolOf(JsonReader.fromValue(call)));
   }
 
   private static provider(directory: string): Provider {

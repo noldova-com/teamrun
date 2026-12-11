@@ -28,8 +28,6 @@ export class Resources {
   public static readonly antigravityProfileSegments: readonly string[] = ["profiles", "antigravity", "default"];
   public static readonly antigravityInstallSegments: readonly string[] = ["providers", "antigravity"];
   public static readonly antigravityUnpackTimeout: number = 600_000;
-  public static readonly antigravitySignTimeout: number = 60_000;
-  public static readonly codesignPath: string = "/usr/bin/codesign";
   public static readonly claudeInstallSegments: readonly string[] = ["providers", "claude"];
   public static readonly claudeKeySegments: readonly string[] = ["keys", "claude"];
   public static readonly copilotInstallSegments: readonly string[] = ["providers", "copilot"];
