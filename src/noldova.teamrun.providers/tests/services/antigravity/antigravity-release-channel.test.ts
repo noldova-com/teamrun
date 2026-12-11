@@ -36,17 +36,24 @@ export class AntigravityReleaseChannelTests {
 
   @TestMethod
   public namesTheFeedsKeyForEachComputerItHasABuildForAndNoOther(): void {
-    const cases: readonly [string, string, boolean, string | null][] = [
-      ["darwin", "x64", false, "darwin_amd64"], ["darwin", "arm64", true, "darwin_arm64"], ["linux", "x64", false, "linux_amd64"],
-      ["linux", "arm64", false, "linux_arm64"], ["linux", "x64", true, "linux_amd64_musl"], ["linux", "arm64", true, "linux_arm64_musl"],
-      ["win32", "x64", false, "windows_amd64"], ["win32", "arm64", true, "windows_arm64"], ["linux", "mips", false, null], ["aix", "x64", false, null],
-      ["freebsd", "x64", true, null]
+    const cases: readonly FeedKeyCase[] = [
+      new FeedKeyCase("macOS x64", "darwin", "x64", false, "darwin_amd64"),
+      new FeedKeyCase("macOS arm64, musl ignored", "darwin", "arm64", true, "darwin_arm64"),
+      new FeedKeyCase("Linux x64", "linux", "x64", false, "linux_amd64"),
+      new FeedKeyCase("Linux arm64", "linux", "arm64", false, "linux_arm64"),
+      new FeedKeyCase("Linux x64 musl", "linux", "x64", true, "linux_amd64_musl"),
+      new FeedKeyCase("Linux arm64 musl", "linux", "arm64", true, "linux_arm64_musl"),
+      new FeedKeyCase("Windows x64", "win32", "x64", false, "windows_amd64"),
+      new FeedKeyCase("Windows arm64, musl ignored", "win32", "arm64", true, "windows_arm64"),
+      new FeedKeyCase("Linux on another architecture", "linux", "mips", false, null),
+      new FeedKeyCase("another platform", "aix", "x64", false, null),
+      new FeedKeyCase("another platform with musl", "freebsd", "x64", true, null)
     ];
 
-    for (const [platform, architecture, isMusl, key] of cases) {
-      Assert.areEqual(key, AntigravityReleaseChannel.keyOf(platform, architecture, isMusl), `${platform} ${architecture} ${isMusl}`);
-      const reader = AntigravityReleaseChannel.readerFor(Resources.antigravityFeedAddress, platform, architecture, isMusl, 1);
-      Assert.areEqual(!Object.isNull(key), !Object.isNull(reader), `${platform} ${architecture} ${isMusl}`);
+    for (const test of cases) {
+      Assert.areEqual(test.key, AntigravityReleaseChannel.keyOf(test.platform, test.architecture, test.isMusl), test.name);
+      const reader = AntigravityReleaseChannel.readerFor(Resources.antigravityFeedAddress, test.platform, test.architecture, test.isMusl, 1);
+      Assert.areEqual(!Object.isNull(test.key), !Object.isNull(reader), test.name);
     }
     Assert.areEqual("https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/", Resources.antigravityFeedAddress);
   }
@@ -63,28 +70,31 @@ export class AntigravityReleaseChannelTests {
       .serve("/short-sha.json", AntigravityReleaseChannelTests.manifest("1.5.28", ARCHIVE, "a".repeat(64)))
       .serve("/elsewhere.json", AntigravityReleaseChannelTests.manifest("1.5.28", "https://example.com/antigravity-public/antigravity-cli/a.tar.gz", SHA512))
       .serve("/exe.json", AntigravityReleaseChannelTests.manifest("1.5.28", PROGRAM, SHA512));
-    const cases: readonly [string, string, string | null][] = [
-      ["/missing.json", "linux", Resources.formatAntigravityFeedStatus(404)],
-      ["/not-json.json", "linux", null],
-      ["/no-version.json", "linux", null],
-      ["/no-url.json", "linux", null],
-      ["/old.json", "linux", Resources.formatAntigravityFeedUnusable("1.5.27")],
-      ["/no-sha.json", "linux", Resources.formatAntigravityFeedNoChecksum("1.5.28")],
-      ["/upper-sha.json", "linux", Resources.formatAntigravityFeedNoChecksum("1.5.28")],
-      ["/short-sha.json", "linux", Resources.formatAntigravityFeedNoChecksum("1.5.28")],
-      ["/elsewhere.json", "linux", Resources.formatAntigravityAddressRefused("1.5.28", "https://example.com/antigravity-public/antigravity-cli/a.tar.gz")],
-      ["/exe.json", "linux", Resources.formatAntigravityAddressRefused("1.5.28", PROGRAM)],
-      ["/old.json", "win32", Resources.formatAntigravityFeedUnusable("1.5.27")],
-      ["/no-sha.json", "win32", Resources.formatAntigravityFeedNoChecksum("1.5.28")]
+    const cases: readonly RefusedFeedCase[] = [
+      new RefusedFeedCase("missing", "/missing.json", "linux", Resources.formatAntigravityFeedStatus(404)),
+      new RefusedFeedCase("not JSON", "/not-json.json", "linux", null),
+      new RefusedFeedCase("no version", "/no-version.json", "linux", null),
+      new RefusedFeedCase("no address", "/no-url.json", "linux", null),
+      new RefusedFeedCase("older", "/old.json", "linux", Resources.formatAntigravityFeedUnusable("1.5.27")),
+      new RefusedFeedCase("no sha512", "/no-sha.json", "linux", Resources.formatAntigravityFeedNoChecksum("1.5.28")),
+      new RefusedFeedCase("upper-case sha512", "/upper-sha.json", "linux", Resources.formatAntigravityFeedNoChecksum("1.5.28")),
+      new RefusedFeedCase("short sha512", "/short-sha.json", "linux", Resources.formatAntigravityFeedNoChecksum("1.5.28")),
+      new RefusedFeedCase("address elsewhere", "/elsewhere.json", "linux",
+        Resources.formatAntigravityAddressRefused("1.5.28", "https://example.com/antigravity-public/antigravity-cli/a.tar.gz")),
+      new RefusedFeedCase("Windows build on Linux", "/exe.json", "linux", Resources.formatAntigravityAddressRefused("1.5.28", PROGRAM)),
+      new RefusedFeedCase("older on Windows", "/old.json", "win32", Resources.formatAntigravityFeedUnusable("1.5.27")),
+      new RefusedFeedCase("no sha512 on Windows", "/no-sha.json", "win32", Resources.formatAntigravityFeedNoChecksum("1.5.28"))
     ];
 
-    for (const [path, platform, reason] of cases) {
-      const failure = await Assert.throwsAsync(() => new AntigravityReleaseChannel(server.url(path), platform, 10_000).readAsync(), ReleaseSourceException);
+    for (const test of cases) {
+      const failure = await Assert.throwsAsync(() => new AntigravityReleaseChannel(server.url(test.path), test.platform, 10_000).readAsync(),
+        ReleaseSourceException);
 
-      if (Object.isNull(reason))
-        Assert.isTrue(failure.message.startsWith("TeamRun couldn't read the latest Antigravity CLI from Google's update feed: "), `${path} ${failure.message}`);
+      if (Object.isNull(test.reason))
+        Assert.isTrue(failure.message.startsWith("TeamRun couldn't read the latest Antigravity CLI from Google's update feed: "),
+          `${test.name} ${failure.message}`);
       else
-        Assert.areEqual(reason, failure.message, `${path} ${platform}`);
+        Assert.areEqual(test.reason, failure.message, test.name);
     }
   }
 
@@ -108,30 +118,75 @@ export class AntigravityReleaseChannelTests {
   @TestMethod
   public takesOnlyAnHttpsDownloadInGooglesCliFolderEndingAsThePlatformsBuildDoes(): void {
     const folder = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.28-5974023193100288";
-    const cases: readonly [string, string, boolean][] = [
-      [ARCHIVE, "darwin", true],
-      [`${folder}/linux-arm64/cli_linux_arm64.tar.gz`, "linux", true],
-      [PROGRAM, "win32", true],
-      [PROGRAM, "linux", false],
-      [ARCHIVE, "win32", false],
-      ["http://storage.googleapis.com/antigravity-public/antigravity-cli/a.tar.gz", "linux", false],
-      ["https://storage.googleapis.com.example.com/antigravity-public/antigravity-cli/a.tar.gz", "linux", false],
-      ["https://storage.googleapis.com:8443/antigravity-public/antigravity-cli/a.tar.gz", "linux", false],
-      ["https://storage.googleapis.com/antigravity-public/other/a.tar.gz", "linux", false],
-      ["https://storage.googleapis.com/antigravity-public/antigravity-cli/../other/a.tar.gz", "linux", false],
-      [`${folder}/a.tar.gz?x=1`, "linux", false],
-      [`${folder}/a.tar.gz#x`, "linux", false],
-      ["https://user@storage.googleapis.com/antigravity-public/antigravity-cli/a.tar.gz", "linux", false],
-      ["https://:secret@storage.googleapis.com/antigravity-public/antigravity-cli/a.tar.gz", "linux", false],
-      [`${folder}/a.zip`, "linux", false],
-      ["not an address", "linux", false]
+    const download = "storage.googleapis.com/antigravity-public/antigravity-cli/a.tar.gz";
+    const cases: readonly GoogleAddressCase[] = [
+      new GoogleAddressCase("macOS archive", ARCHIVE, "darwin", true),
+      new GoogleAddressCase("Linux archive", `${folder}/linux-arm64/cli_linux_arm64.tar.gz`, "linux", true),
+      new GoogleAddressCase("Windows program", PROGRAM, "win32", true),
+      new GoogleAddressCase("Windows program on Linux", PROGRAM, "linux", false),
+      new GoogleAddressCase("archive on Windows", ARCHIVE, "win32", false),
+      new GoogleAddressCase("plain HTTP", "http://storage.googleapis.com/antigravity-public/antigravity-cli/a.tar.gz", "linux", false),
+      new GoogleAddressCase("another host", "https://storage.googleapis.com.example.com/antigravity-public/antigravity-cli/a.tar.gz", "linux", false),
+      new GoogleAddressCase("another port", "https://storage.googleapis.com:8443/antigravity-public/antigravity-cli/a.tar.gz", "linux", false),
+      new GoogleAddressCase("another folder", "https://storage.googleapis.com/antigravity-public/other/a.tar.gz", "linux", false),
+      new GoogleAddressCase("a folder up", "https://storage.googleapis.com/antigravity-public/antigravity-cli/../other/a.tar.gz", "linux", false),
+      new GoogleAddressCase("a query", `${folder}/a.tar.gz?x=1`, "linux", false),
+      new GoogleAddressCase("a fragment", `${folder}/a.tar.gz#x`, "linux", false),
+      new GoogleAddressCase("a user", `https://user@${download}`, "linux", false),
+      new GoogleAddressCase("a password", `https://:secret@${download}`, "linux", false),
+      new GoogleAddressCase("another ending", `${folder}/a.zip`, "linux", false),
+      new GoogleAddressCase("not an address", "not an address", "linux", false)
     ];
 
-    for (const [url, platform, taken] of cases)
-      Assert.areEqual(taken, AntigravityRelease.isGoogleAddress(url, platform), `${url} ${platform}`);
+    for (const test of cases)
+      Assert.areEqual(test.taken, AntigravityRelease.isGoogleAddress(test.url, test.platform), test.name);
   }
 
   private static manifest(version: string, url: string, sha512: string): Buffer {
     return Buffer.from(JSON.stringify({ version, url, sha512 }));
+  }
+}
+
+class FeedKeyCase {
+  public readonly name: string;
+  public readonly platform: string;
+  public readonly architecture: string;
+  public readonly isMusl: boolean;
+  public readonly key: string | null;
+
+  public constructor(name: string, platform: string, architecture: string, isMusl: boolean, key: string | null) {
+    this.name = name;
+    this.platform = platform;
+    this.architecture = architecture;
+    this.isMusl = isMusl;
+    this.key = key;
+  }
+}
+
+class RefusedFeedCase {
+  public readonly name: string;
+  public readonly path: string;
+  public readonly platform: string;
+  public readonly reason: string | null;
+
+  public constructor(name: string, path: string, platform: string, reason: string | null) {
+    this.name = name;
+    this.path = path;
+    this.platform = platform;
+    this.reason = reason;
+  }
+}
+
+class GoogleAddressCase {
+  public readonly name: string;
+  public readonly url: string;
+  public readonly platform: string;
+  public readonly taken: boolean;
+
+  public constructor(name: string, url: string, platform: string, taken: boolean) {
+    this.name = name;
+    this.url = url;
+    this.platform = platform;
+    this.taken = taken;
   }
 }

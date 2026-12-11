@@ -78,22 +78,22 @@ export class AntigravityInstallerTests {
     using directory = new TemporaryDirectory();
     using tools = new TemporaryDirectory();
     await using server = (await LocalHttpServer.start()).serve("/agy.exe", windowsProgram);
-    const cases: readonly [string, LocatedExecutable | null][] = [["no-tar", null], ["tar", FakeTar.create(tools.path)]];
+    const cases: readonly WindowsSaveCase[] = [new WindowsSaveCase("no-tar", null), new WindowsSaveCase("tar", FakeTar.create(tools.path))];
 
-    for (const [name, extractor] of cases) {
+    for (const test of cases) {
       const starter = new WatchingProcessStarter(() => undefined);
       const installer = AntigravityInstallerTests.installer(AntigravityInstallerTests.release(server.url("/agy.exe"), windowsSha512, "agy.exe"),
-        directory.resolve(name), extractor, "win32", starter);
-      Assert.isNull(installer.unavailable, name);
-      Assert.isNull(installer.missingTool, name);
+        directory.resolve(test.name), test.extractor, "win32", starter);
+      Assert.isNull(installer.unavailable, test.name);
+      Assert.isNull(installer.missingTool, test.name);
 
       const path = await installer.install(() => undefined, new AbortController().signal);
 
-      Assert.areEqual(join(directory.resolve(name), "1.5.28", "agy.exe"), path, name);
-      Assert.areEqual("windows program", readFileSync(path, "utf8"), name);
-      Assert.areEqual("agy.exe", readdirSync(join(directory.resolve(name), "1.5.28")).join(","), name);
-      Assert.areEqual(0, starter.started.length, name);
-      Assert.isTrue(installer.isInstalled, name);
+      Assert.areEqual(join(directory.resolve(test.name), "1.5.28", "agy.exe"), path, test.name);
+      Assert.areEqual("windows program", readFileSync(path, "utf8"), test.name);
+      Assert.areEqual("agy.exe", readdirSync(join(directory.resolve(test.name), "1.5.28")).join(","), test.name);
+      Assert.areEqual(0, starter.started.length, test.name);
+      Assert.isTrue(installer.isInstalled, test.name);
     }
   }
 
@@ -108,21 +108,25 @@ export class AntigravityInstallerTests {
     const linked = FakeTar.archive({ antigravity: `->${process.platform === "win32" ? tools.path : tools.resolve("elsewhere")}` });
     await using server = (await LocalHttpServer.start()).serve("/agy.tar.gz", archive).serve("/empty", Buffer.alloc(0), 204)
       .serve("/other.tar.gz", other).serve("/folder.tar.gz", folder).serve("/linked.tar.gz", linked);
-    const cases: readonly [AntigravityRelease, string][] = [
-      [AntigravityInstallerTests.release(server.url("/agy.tar.gz"), "0".repeat(128)), Resources.formatDownloadMismatch("Antigravity")],
-      [AntigravityInstallerTests.release(server.url("/agy.tar.gz"), createHash("sha256").update(archive).digest("hex")),
-        Resources.formatDownloadMismatch("Antigravity")],
-      [AntigravityInstallerTests.release(server.url("/missing")), Resources.formatDownloadFailed("Antigravity", 404)],
-      [AntigravityInstallerTests.release(server.url("/empty")), Resources.formatDownloadFailed("Antigravity", 204)],
-      [AntigravityInstallerTests.release(server.url("/other.tar.gz"), createHash("sha512").update(other).digest("hex")), Resources.antigravityMemberMismatch],
-      [AntigravityInstallerTests.release(server.url("/folder.tar.gz"), createHash("sha512").update(folder).digest("hex")), Resources.antigravityMemberMismatch],
-      [AntigravityInstallerTests.release(server.url("/linked.tar.gz"), createHash("sha512").update(linked).digest("hex")), Resources.antigravityMemberMismatch]
+    const cases: readonly RefusedDownloadCase[] = [
+      new RefusedDownloadCase("wrong sha512", AntigravityInstallerTests.release(server.url("/agy.tar.gz"), "0".repeat(128)),
+        Resources.formatDownloadMismatch("Antigravity")),
+      new RefusedDownloadCase("sha256 in place of sha512", AntigravityInstallerTests.release(server.url("/agy.tar.gz"),
+        createHash("sha256").update(archive).digest("hex")), Resources.formatDownloadMismatch("Antigravity")),
+      new RefusedDownloadCase("missing", AntigravityInstallerTests.release(server.url("/missing")), Resources.formatDownloadFailed("Antigravity", 404)),
+      new RefusedDownloadCase("empty", AntigravityInstallerTests.release(server.url("/empty")), Resources.formatDownloadFailed("Antigravity", 204)),
+      new RefusedDownloadCase("program in another folder", AntigravityInstallerTests.release(server.url("/other.tar.gz"),
+        createHash("sha512").update(other).digest("hex")), Resources.antigravityMemberMismatch),
+      new RefusedDownloadCase("program as a folder", AntigravityInstallerTests.release(server.url("/folder.tar.gz"),
+        createHash("sha512").update(folder).digest("hex")), Resources.antigravityMemberMismatch),
+      new RefusedDownloadCase("program as a link", AntigravityInstallerTests.release(server.url("/linked.tar.gz"),
+        createHash("sha512").update(linked).digest("hex")), Resources.antigravityMemberMismatch)
     ];
-    for (const [index, [release, message]] of cases.entries()) {
-      const failure = await Assert.throwsAsync(() => AntigravityInstallerTests.installer(release, directory.path, extractor).install(() => undefined,
+    for (const test of cases) {
+      const failure = await Assert.throwsAsync(() => AntigravityInstallerTests.installer(test.release, directory.path, extractor).install(() => undefined,
         new AbortController().signal), Error);
-      Assert.areEqual(message, failure.message, String(index));
-      Assert.areEqual(0, readdirSync(directory.path).length, String(index));
+      Assert.areEqual(test.message, failure.message, test.name);
+      Assert.areEqual(0, readdirSync(directory.path).length, test.name);
     }
     Assert.areEqual("The Antigravity download holds no antigravity program. Nothing was installed.", Resources.antigravityMemberMismatch);
   }
@@ -178,11 +182,22 @@ export class AntigravityInstallerTests {
 
   @TestMethod
   public acceptsTheMinimumCliAndAnyNewerOneAndRefusesAnOlderOrUnknownOne(): void {
-    const cases: readonly [string | null, boolean][] = [["1.5.28", true], ["1.5.29", true], ["1.6.0", true], ["2.0.0", true], ["1.5.27", false],
-      ["1.3.0", false], ["0.9.9", false], [null, false], ["1.5", false], ["latest", false], ["1.5.28-beta", false]];
+    const cases: readonly AcceptedVersionCase[] = [
+      new AcceptedVersionCase("the minimum", "1.5.28", true),
+      new AcceptedVersionCase("a newer patch", "1.5.29", true),
+      new AcceptedVersionCase("a newer minor", "1.6.0", true),
+      new AcceptedVersionCase("a newer major", "2.0.0", true),
+      new AcceptedVersionCase("an older patch", "1.5.27", false),
+      new AcceptedVersionCase("an older minor", "1.3.0", false),
+      new AcceptedVersionCase("an older major", "0.9.9", false),
+      new AcceptedVersionCase("no version", null, false),
+      new AcceptedVersionCase("two parts", "1.5", false),
+      new AcceptedVersionCase("a word", "latest", false),
+      new AcceptedVersionCase("a prerelease", "1.5.28-beta", false)
+    ];
 
-    for (const [version, accepted] of cases)
-      Assert.areEqual(accepted, AntigravityRelease.accepts(version), String(version));
+    for (const test of cases)
+      Assert.areEqual(test.accepted, AntigravityRelease.accepts(test.version), test.name);
     Assert.areEqual("agy.exe agy agy", [AntigravityRelease.programNameOf("win32"), AntigravityRelease.programNameOf("darwin"),
       AntigravityRelease.programNameOf("linux")].join(" "));
   }
@@ -261,33 +276,33 @@ export class AntigravityInstallerTests {
     const sleepingTar = new LocatedExecutable(process.execPath, ExecutableSource.Path, ["-e", AntigravityInstallerTests.SLEEP, "--"]);
     await using server = (await LocalHttpServer.start()).serve("/agy.tar.gz", archive);
     const release = AntigravityInstallerTests.release(server.url("/agy.tar.gz"));
-    const cases: readonly [string, LocatedExecutable, "start" | "close" | null, number][] = [
-      ["after the download", extractor, null, 0],
-      ["while unpacking", sleepingTar, "start", 1],
-      ["before the rename", extractor, "close", 1]
+    const cases: readonly CancelStepCase[] = [
+      new CancelStepCase("after the download", extractor, null, 0),
+      new CancelStepCase("while unpacking", sleepingTar, "start", 1),
+      new CancelStepCase("before the rename", extractor, "close", 1)
     ];
 
-    await Promise.all(cases.map(async ([step, tar, when, started]) => {
+    await Promise.all(cases.map(async test => {
       const controller = new AbortController();
       const starter = new WatchingProcessStarter((_command, child) => {
-        if (when === "start")
+        if (test.when === "start")
           controller.abort();
-        else if (when === "close")
+        else if (test.when === "close")
           child.once("close", () => controller.abort());
       });
-      const folder = directory.resolve(step.replaceAll(" ", "-"));
-      const installer = AntigravityInstallerTests.installer(release, folder, tar, "darwin", starter);
+      const folder = directory.resolve(test.name.replaceAll(" ", "-"));
+      const installer = AntigravityInstallerTests.installer(release, folder, test.tar, "darwin", starter);
       const progress = (received: number, total: number): void => {
-        if (Object.isNull(when) && received === total)
+        if (Object.isNull(test.when) && received === total)
           controller.abort();
       };
 
       const failure = await Assert.throwsAsync(() => installer.install(progress, controller.signal), InstallCancelledException);
 
-      Assert.areEqual(Resources.formatInstallCancelled("Antigravity"), failure.message, step);
-      Assert.areEqual(started, starter.started.length, step);
-      Assert.areEqual(0, readdirSync(folder).length, step);
-      Assert.isFalse(installer.isInstalled, step);
+      Assert.areEqual(Resources.formatInstallCancelled("Antigravity"), failure.message, test.name);
+      Assert.areEqual(test.started, starter.started.length, test.name);
+      Assert.areEqual(0, readdirSync(folder).length, test.name);
+      Assert.isFalse(installer.isInstalled, test.name);
     }));
   }
 
@@ -318,5 +333,53 @@ export class AntigravityInstallerTests {
     unpackTimeout: number = 60000): AntigravityInstaller {
     return new AntigravityInstaller(release instanceof AntigravityRelease ? () => Promise.resolve(release) : release, directory, extractor, platform,
       new CommandRunner(starter), unpackTimeout);
+  }
+}
+
+class WindowsSaveCase {
+  public readonly name: string;
+  public readonly extractor: LocatedExecutable | null;
+
+  public constructor(name: string, extractor: LocatedExecutable | null) {
+    this.name = name;
+    this.extractor = extractor;
+  }
+}
+
+class RefusedDownloadCase {
+  public readonly name: string;
+  public readonly release: AntigravityRelease;
+  public readonly message: string;
+
+  public constructor(name: string, release: AntigravityRelease, message: string) {
+    this.name = name;
+    this.release = release;
+    this.message = message;
+  }
+}
+
+class AcceptedVersionCase {
+  public readonly name: string;
+  public readonly version: string | null;
+  public readonly accepted: boolean;
+
+  public constructor(name: string, version: string | null, accepted: boolean) {
+    this.name = name;
+    this.version = version;
+    this.accepted = accepted;
+  }
+}
+
+class CancelStepCase {
+  public readonly name: string;
+  public readonly tar: LocatedExecutable;
+  public readonly when: "start" | "close" | null;
+  public readonly started: number;
+
+  public constructor(name: string, tar: LocatedExecutable, when: "start" | "close" | null, started: number) {
+    this.name = name;
+    this.tar = tar;
+    this.when = when;
+    this.started = started;
   }
 }
