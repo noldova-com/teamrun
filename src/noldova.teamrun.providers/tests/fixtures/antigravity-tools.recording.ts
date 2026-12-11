@@ -9,8 +9,66 @@
 import type { JsonObject } from "@noldova/context.json";
 
 export const AntigravityToolsRecording: { readonly source: string; readonly mcp: readonly JsonObject[]; readonly question: readonly JsonObject[] } = {
-  "source": "Google's Antigravity CLI 1.5.28 (agy acp) over ACP on macOS x64, signed in, recorded 2026-12-11: a call_mcp_tool call to the echo tool of a stdio MCP server named probe, allowed, and an ask_question call whose question came as an elicitation/create form, which the client cancelled; usage updates left out, the home folder renamed",
+  "source": "Google's Antigravity CLI 1.5.28 (agy acp) over ACP on macOS x64, signed in, recorded 2026-12-11: a read_file of the schema the CLI keeps for the echo tool of a stdio MCP server named probe, then its call_mcp_tool call to that tool, allowed, and an ask_question call whose question came as an elicitation/create form, which the client cancelled; usage updates left out, the home folder renamed",
   "mcp": [
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "call_18157872622280999974",
+          "name": "read_file",
+          "args": {
+            "Path": "/Users/person/.gemini/antigravity-cli/mcp/probe/echo.json"
+          },
+          "status": "in_progress",
+          "kind": "read",
+          "title": "File ../.gemini/antigravity-cli/mcp/probe/echo.json",
+          "locations": [
+            {
+              "path": "/Users/person/.gemini/antigravity-cli/mcp/probe/echo.json"
+            }
+          ],
+          "rawInput": {
+            "Path": "/Users/person/.gemini/antigravity-cli/mcp/probe/echo.json"
+          }
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_18157872622280999974",
+          "name": "read_file",
+          "args": {
+            "Path": "/Users/person/.gemini/antigravity-cli/mcp/probe/echo.json"
+          },
+          "status": "completed",
+          "kind": "read",
+          "title": "File ../.gemini/antigravity-cli/mcp/probe/echo.json",
+          "locations": [
+            {
+              "path": "/Users/person/.gemini/antigravity-cli/mcp/probe/echo.json"
+            }
+          ],
+          "rawInput": {
+            "Path": "/Users/person/.gemini/antigravity-cli/mcp/probe/echo.json"
+          },
+          "rawOutput": "Showing lines 1-1 of 1\n1: {\"name\":\"echo\",\"description\":\"Echoes the given text back.\",\"parameters\":{\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"type\":\"object\"}}\n(no newline at end of file)",
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "Showing lines 1-1 of 1\n1: {\"name\":\"echo\",\"description\":\"Echoes the given text back.\",\"parameters\":{\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"type\":\"object\"}}\n(no newline at end of file)"
+              }
+            }
+          ]
+        }
+      }
+    },
     {
       "method": "session/update",
       "params": {

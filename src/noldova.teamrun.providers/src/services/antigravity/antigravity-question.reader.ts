@@ -24,7 +24,7 @@ export class AntigravityQuestionReader implements IAcpQuestionReader {
 
   public read(params: JsonReader): readonly ApprovalQuestion[] | null {
     const fields = AntigravityQuestionReader.readFields(params);
-    return Object.isNull(fields) ? null : fields.map(t => new ApprovalQuestion(t.question.id, String.empty, t.question.text, t.question.options, t.question.multiple,
+    return Object.isNull(fields) ? null : fields.map(t => new ApprovalQuestion(t.question.id, String.empty, t.question.header, t.question.options, t.question.multiple,
       AntigravityQuestionReader.hasOther(params, t.question.id), false));
   }
 

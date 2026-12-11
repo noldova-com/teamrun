@@ -688,7 +688,7 @@ export class AntigravityAdapterTests {
           [ProviderAbility.GeneratedImages]: "generated-image", [ProviderAbility.PermissionCards]: "approve", [ProviderAbility.SteerTurn]: "cancel" }),
         ...turns.subAgents("antigravity-sub-agent"),
         [ProviderAbility.ApprovedTools]: () => turns.runsApprovedToolAsync({ title: TurnAbilityProbes.approvedTool,
-          _meta: { mcp: { server: "teamrun", tool: TurnAbilityProbes.approvedTool } } }, true)
+          rawInput: { ServerName: "teamrun", ToolName: TurnAbilityProbes.approvedTool, Arguments: {} } }, true)
       });
     }
     finally {

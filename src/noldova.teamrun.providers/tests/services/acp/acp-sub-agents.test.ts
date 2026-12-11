@@ -13,6 +13,7 @@ import { ApprovalKind, AuthStatus, BackgroundTaskStatus, DetailKind, ObservedSet
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { AcpSubAgents, AcpTurn, NodeProcessStarter, Resources, UsageValues } from "@noldova/teamrun.providers";
 import { AntigravitySubAgentRecording } from "../../fixtures/antigravity-sub-agent.recording.js";
+import { AntigravityToolsRecording } from "../../fixtures/antigravity-tools.recording.js";
 import { CopilotSubAgentEndsRecording } from "../../fixtures/copilot-sub-agent-ends.recording.js";
 import { CopilotSubAgentRecording } from "../../fixtures/copilot-sub-agent.recording.js";
 import { FakeTaskTree } from "../../fixtures/fake-task-tree.fixture.js";
@@ -385,7 +386,7 @@ export class AcpSubAgentsTests {
   @TestMethod
   @TestData("Grok", "allow-once", "txt|true")
   @TestData("Copilot", "allow", "txt|null")
-  @TestData("Antigravity", "allow", "txt|null")
+  @TestData("Antigravity", "allow", "json|null")
   public async namesTheLanguageOfTheFileARecordedReadCallReadsAndMarksGroksNumberedOutput(provider: string, decision: string, expected: string): Promise<void> {
     const listener = new RecordingTurnListener();
     listener.decisions.push(decision, decision, decision);
@@ -853,7 +854,7 @@ export class AcpSubAgentsTests {
   }
 
   private static readRecordingOf(provider: string): readonly JsonObject[] {
-    return provider === "Grok" ? GrokSubAgentRecording.completed : provider === "Copilot" ? CopilotSubAgentRecording.completed : AntigravitySubAgentRecording.ended;
+    return provider === "Grok" ? GrokSubAgentRecording.completed : provider === "Copilot" ? CopilotSubAgentRecording.completed : AntigravityToolsRecording.mcp;
   }
 
   private static updateOf(message: JsonObject): JsonObject | undefined {

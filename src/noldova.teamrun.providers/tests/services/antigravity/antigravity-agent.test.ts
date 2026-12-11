@@ -24,8 +24,10 @@ export class AntigravityAgentTests {
     const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
     const of = (input: JsonValue | undefined): string =>
       JSON.stringify(agent.mcpToolOf(JsonReader.fromValue(Object.isUndefined(input) ? { toolCallId: "t" } : { toolCallId: "t", rawInput: input })));
-    const [called] = AntigravityToolsRecording.mcp;
-    const recorded = JsonReader.fromValue(called).readObject("params").readObject("update");
+    const recorded = AntigravityToolsRecording.mcp.map(t => JsonReader.fromValue(t).readObject("params"))
+      .filter(t => t.hasField("update")).map(t => t.readObject("update")).find(t => t.readOptionalString("name") === "call_mcp_tool");
+    if (recorded === undefined)
+      throw new Error("The recording calls no MCP tool.");
 
     Assert.areEqual(JSON.stringify({ server: "probe", tool: "echo" }), JSON.stringify(agent.mcpToolOf(recorded)));
     Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats" }), of({ ServerName: "teamrun", ToolName: "teamrun_list_chats", Arguments: {} }));
