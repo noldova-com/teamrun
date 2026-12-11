@@ -28,6 +28,9 @@ test("a message that's only a link to a pull request or an issue shows its card 
   async ({ app }, testInfo) => {
   const log = path.join(app.work, "github.log");
   const page = await app.openChatAsync({ TEAMRUN_GITHUB_DOUBLE_CODE: USER_CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log }, [DOUBLE]);
+  await app.electronApp.evaluate(({ shell }) => {
+    shell.openExternal = (): Promise<void> => Promise.resolve();
+  });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await TeamRunApp.chooseSettingsPageAsync(page, "Accounts and hosts");
   await page.locator(GITHUB_CARD).getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 30_000 });
