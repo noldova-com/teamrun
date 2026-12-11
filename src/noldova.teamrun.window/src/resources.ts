@@ -60,7 +60,6 @@ export class Resources {
   public static readonly errorArgumentsField: string = "arguments";
   public static readonly modelCatalogLifetime: number = 300_000;
   public static readonly draftSaveInterval: number = 500;
-  public static readonly senderRunGap: number = 300_000;
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
@@ -194,6 +193,12 @@ export class Resources {
   public static readonly defaultShowWakeReason: boolean = false;
   public static readonly otherChatMessagesSetting: string = "teamrun.otherChatMessages";
   public static readonly otherChatMessagesOpen: string = "Open";
+  public static readonly groupMinutesSetting: string = "teamrun.groupMinutes";
+  public static readonly defaultGroupMinutes: number = 10;
+  public static readonly messageFooterSetting: string = "teamrun.messageFooter";
+  public static readonly messageFooterAlways: string = "Always";
+  public static readonly minuteLength: number = 60_000;
+  public static readonly hangingHistoryWidth: number = 65;
   public static readonly defaultShowTokenCounts: boolean = false;
   public static readonly defaultShowLastTextOnly: boolean = false;
   public static readonly defaultOpenFailedSteps: boolean = false;
@@ -687,7 +692,6 @@ export class Resources {
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
-  public static readonly foldedSlot: string = "folded";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
@@ -801,6 +805,8 @@ export class Resources {
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
   public static readonly wakeMessageWord: string = "Message";
+  public static readonly replyTag: string = "reply";
+  public static readonly replyKeySeparator: string = "#";
   public static readonly sentChatGone: string = "in a deleted chat";
   public static readonly sentToggleChatGone: string = "to a deleted chat";
   public static readonly sentTeammateName: string = "a teammate";
@@ -2364,6 +2370,10 @@ export class Resources {
 
   public static formatSenderToggleLabel(title: string | null): string {
     return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.senderChatGone : Resources.formatSenderChat(title)}`;
+  }
+
+  public static formatOpenSenderChat(title: string): string {
+    return `Open ${title}`;
   }
 
   public static formatWakeLostReplies(count: number): string {
