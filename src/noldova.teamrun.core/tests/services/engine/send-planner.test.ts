@@ -217,6 +217,8 @@ export class SendPlannerTests {
     const first = await host.createChatAsync(project, "Release plan");
     const second = await host.createChatAsync(project, "Fixes");
     const provider = await host.createProviderAsync("fake", "Fixes");
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(null, new RequestedSettings("fake", "m2", "high"), provider.id)));
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
@@ -440,6 +442,7 @@ export class SendPlannerTests {
     const [alice] = await SendPlannerTests.teamAsync(host, "Alice");
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
+    host.adapter.asksBeforeEditsModes = ["default"];
     host.adapter.unrestrictedModes = ["bypass"];
     const during: Promise<unknown>[] = [];
     host.adapter.afterDetails = async () => {
@@ -535,6 +538,7 @@ export class SendPlannerTests {
     const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
+    host.adapter.asksBeforeEditsModes = ["default"];
     host.adapter.unrestrictedModes = ["bypass"];
     const turns = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const check = Promise.withResolvers<void>();
@@ -570,6 +574,7 @@ export class SendPlannerTests {
     const [alice] = await SendPlannerTests.teamAsync(host, "Alice");
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
+    host.adapter.asksBeforeEditsModes = ["default"];
     host.adapter.unrestrictedModes = ["bypass"];
     const turns = Promise.withResolvers<void>();
     const check = Promise.withResolvers<void>();

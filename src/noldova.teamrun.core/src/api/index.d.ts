@@ -3170,6 +3170,11 @@ export declare class Resources {
    */
   public static formatHandOffModeUnlisted(mode: string): string;
   /**
+   * The name a hand-off's card gives a chat's default teammate, which has no name of its own, as a sender or as the teammate it starts.
+   * @param kind The provider kind of the default teammate's reply.
+   */
+  public static formatHandOffDefaultTeammate(kind: string): string;
+  /**
    * The title of the card a hand-off shows before it starts a teammate in a mode that allows more than the sender's.
    * @param name The teammate the hand-off starts.
    * @param mode The name of that teammate's mode.

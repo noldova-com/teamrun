@@ -2070,8 +2070,13 @@ export class Resources {
     return `Start ${name} in ${mode}, a mode that allows more than the hand-off's sender`;
   }
 
+  public static formatHandOffDefaultTeammate(kind: string): string {
+    return `the default teammate (${kind})`;
+  }
+
   public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string {
-    return `${name} didn't start: you didn't allow a hand-off from ${sender}, in ${senderMode}, to start it in ${mode}, which allows more.`;
+    const shown = `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+    return `${shown} didn't start: you didn't allow a hand-off from ${sender}, in ${senderMode}, to start it in ${mode}, which allows more.`;
   }
 
   public static formatChatName(title: string, chatId: string): string {
