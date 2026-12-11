@@ -45,10 +45,14 @@ export class AcpModelChoicesTests {
 
   @TestMethod
   public offersTheAntigravityClisRecordedModelOnceWithItsThinkingLevelsExtraAmongThemAndTheSessionsLevel(): void {
-    const [model, levels] = AcpConfigOption.readAll(JsonReader.fromValue(AntigravityCliRecording.sessionNew))!;
-    const models = new AcpModelChoices(model!, (value, name) => LevelSuffixMembers.memberOf(value, name)).models(true, levels);
+    const options = AcpConfigOption.readAll(JsonReader.fromValue(AntigravityCliRecording.sessionNew));
+    Assert.isNotNull(options);
+    const [model, levels] = options;
+    Assert.isDefined(model);
+    Assert.isDefined(levels);
+    const models = new AcpModelChoices(model, (value, name) => LevelSuffixMembers.memberOf(value, name)).models(true, levels);
 
-    Assert.areEqual("thought_level", levels!.id);
+    Assert.areEqual("thought_level", levels.id);
     Assert.areEqual("gemini-4-hydrogen:Gemini 4 Hydrogen:low,medium,high,xhigh:high:null:true", AcpModelChoicesTests.describe(models));
     Assert.areEqual("Low,Medium,High,Extra", Object.values(models[0]!.effortNames).join(","));
   }
