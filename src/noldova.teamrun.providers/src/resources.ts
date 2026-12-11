@@ -1344,6 +1344,8 @@ export class Resources {
   public static readonly claudeMcpServersField: string = "mcpServers";
   public static readonly ownMcpServersField: string = "mcpServers";
   public static readonly ownMcpFile: string = "mcp.json";
+  public static readonly gitFolderName: string = ".git";
+  public static readonly fxProjectMcpFile: string = ".mcp.json";
   public static readonly claudeProjectsField: string = "projects";
   public static readonly claudeProjectsFolder: string = "projects";
   public static readonly claudeMemoryFolder: string = "memory";

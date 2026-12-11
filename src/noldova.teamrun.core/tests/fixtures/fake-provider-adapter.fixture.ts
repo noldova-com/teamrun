@@ -89,6 +89,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public backgroundSubAgentsNote?: string | null;
   public planMode: string | null = null;
   public startsNoOwnServers: boolean = false;
+  public readOnlyRefusesOwnServerTools: boolean = false;
+  public listsProjectMcpServers: boolean = false;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
@@ -131,7 +133,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public sharedServerUnavailable?: (server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null) => SharedMcpRefusal | null;
   public sharedServerNamespaceOf?: (name: string) => string;
   public savedSecretsUnavailable?: (server: SharedMcpServerDefinition) => SharedMcpRefusal | null;
-  public listOwnMcpServers?: (provider: Provider | null) => Promise<readonly OwnMcpServer[] | null>;
+  public listOwnMcpServers?: (provider: Provider | null, folders?: readonly string[]) => Promise<readonly OwnMcpServer[] | null>;
   public prepareProfile?: (provider: Provider) => void;
   public signOut?: (provider: Provider) => Promise<void>;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;

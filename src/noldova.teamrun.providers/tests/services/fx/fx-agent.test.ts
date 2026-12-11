@@ -7,7 +7,7 @@
  */
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ExecutableNotFoundException, FxAgent, FxUsageReader, ProcessCommand, Resources } from "@noldova/teamrun.providers";
@@ -98,5 +98,29 @@ export class FxAgentTests {
     Assert.areEqual(JSON.stringify([{ name: "docs", state: "Configured" }]),
       JSON.stringify((await new FxAgent(null, { HOME: home, FX_HOME: fxHome }, undefined, "linux").listOwnMcpServers(null)).map(t => t.toJson())));
     Assert.areEqual(0, (await new FxAgent(null, { HOME: fxHome }, undefined, "linux").listOwnMcpServers(null)).length);
+  }
+
+  @TestMethod
+  public async listsTheProjectServersOfEachFolderAndTheFoldersAboveItUpToItsRepositorysRoot(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const home = directory.resolve("home");
+    const repository = directory.resolve("repository");
+    const work = join(repository, "src");
+    mkdirSync(join(repository, ".git"), { recursive: true });
+    FxAgentTests.writeServer(join(home, ".fx", "mcp.json"), "own");
+    FxAgentTests.writeServer(join(repository, ".mcp.json"), "inRepository");
+    FxAgentTests.writeServer(join(work, ".mcp.json"), "inWork");
+    FxAgentTests.writeServer(join(directory.path, ".mcp.json"), "aboveRoot");
+    const agent = new FxAgent(null, { HOME: home }, undefined, "linux");
+
+    const listed = (await agent.listOwnMcpServers(null, [work])).map(t => t.name);
+
+    Assert.areEqual("own,inWork,inRepository", listed.join());
+    Assert.isTrue(agent.listsProjectMcpServers);
+  }
+
+  private static writeServer(file: string, name: string): void {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ mcpServers: { [name]: { command: name } } }));
   }
 }

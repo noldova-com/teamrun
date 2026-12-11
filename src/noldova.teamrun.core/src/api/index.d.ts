@@ -550,6 +550,19 @@ export interface IProviderAdapter {
   readonly startsNoOwnServers?: boolean;
 
   /**
+   * `true` on an adapter whose read-only mode itself refuses every tool of the person's own MCP servers, as Pi's extension does, so a read-only
+   * run on it starts whatever its own servers' list holds; absent or `false` otherwise.
+   */
+  readonly readOnlyRefusesOwnServerTools?: boolean;
+
+  /**
+   * `true` on an adapter whose `listOwnMcpServers`, given a run's folders, also lists every project server file its kind loads from them, at the
+   * places the kind documents, so an empty list lets a read-only run start; absent or `false` when a project could add a server the list doesn't
+   * show, and then a read-only run on a kind that can't turn its own servers off is refused.
+   */
+  readonly listsProjectMcpServers?: boolean;
+
+  /**
    * Whether the adapter gives its turns TeamRun's tools when the engine serves them. A turn's instructions name the tools only then, and name the command line otherwise;
    * absent or `false` for an adapter that doesn't.
    */
@@ -692,10 +705,12 @@ export interface IProviderAdapter {
    * `teamrun`; reading them never starts a server, runs a hook or connects anything of the person's. Absent for a kind
    * that offers no list.
    * @param provider The provider, or `null` for the provider's default profile.
+   * @param folders The run's working folder and its extra folders, whose project server files an adapter that `listsProjectMcpServers` also
+   * lists; absent or empty for the person's own servers alone, as the Providers page lists them.
    * @returns The servers, in the configuration's order, or `null` when the kind offers no list after all.
    * @throws Error when the provider's configuration or list can't be read.
    */
-  listOwnMcpServers?(provider: Provider | null): Promise<readonly OwnMcpServer[] | null>;
+  listOwnMcpServers?(provider: Provider | null, folders?: readonly string[]): Promise<readonly OwnMcpServer[] | null>;
 
   /**
    * Forks a native session through one of its turns into a new session that holds the history up
@@ -5575,8 +5590,17 @@ export declare class Resources {
   public static formatReadOnlyModeRefused(tool: string, mode: string): string;
 
   /**
-   * The refusal of a read-only turn, Helper or Explorer on a provider whose own MCP servers can't be turned off for a run while it has some, or
-   * while they can't be listed: those servers could change things outside TeamRun.
+   * The refusal of a read-only turn, Helper or Explorer on a provider whose own MCP servers can't be turned off for a run while its list, project
+   * server files included, has some or can't be read: those servers could change things outside TeamRun, so it says to turn them off or use a
+   * work mode.
+   * @param provider The provider's display name.
+   * @param reason Why the provider can't turn its own servers off, as its ability table gives it, or `null` for none.
+   */
+  public static formatReadOnlyOwnServersRunning(provider: string, reason: string | null): string;
+
+  /**
+   * The refusal of a read-only turn, Helper or Explorer on a provider whose own MCP servers can't be turned off for a run and whose list can't
+   * show every server a project adds: those servers could change things outside TeamRun, so it points to a work mode or another provider.
    * @param provider The provider's display name.
    * @param reason Why the provider can't turn its own servers off, as its ability table gives it, or `null` for none.
    */
@@ -14456,12 +14480,14 @@ export declare class ReadOnlyLaunch {
    * Why a read-only run can't start on a provider whose launch can't turn its own MCP servers off.
    * @param adapter The adapter of the provider's kind.
    * @param provider The run's provider, or `null` for the kind's usual one.
-   * @returns `null` when the adapter's `startsNoOwnServers` says it starts none, its kind's table says it turns them off for a run, an untabled
-   * kind has no reason against it, or its own servers' list reads empty; otherwise the refusal, also when it lists none, its list reads `null` or
-   * its reader throws an `Exception`.
+   * @param folders The run's working folder and its extra folders, whose project server files the list reads.
+   * @returns `null` when the adapter's `startsNoOwnServers` or `readOnlyRefusesOwnServerTools` says so, its kind's table says it turns them off
+   * for a run, an untabled kind has no reason against it, or an adapter that `listsProjectMcpServers` lists none in the folders. Otherwise
+   * `formatReadOnlyOwnServersRunning` while that list has some, reads `null` or its reader throws an `Exception`, and
+   * `formatReadOnlyOwnServersRefused` for a kind whose list leaves out a project's server files or that offers none.
    * @throws Error, as it came, when the list's reader fails with anything but an `Exception`.
    */
-  public static refusalAsync(adapter: IProviderAdapter, provider: Provider | null): Promise<string | null>;
+  public static refusalAsync(adapter: IProviderAdapter, provider: Provider | null, folders: readonly string[]): Promise<string | null>;
 }
 
 /**

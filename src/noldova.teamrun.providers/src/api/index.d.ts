@@ -13013,6 +13013,8 @@ export declare class PiAdapter implements IProviderAdapter {
   public readonly takesTeamRunTools: boolean;
   /** `null`: Pi has no sub-agents of its own. */
   public readonly backgroundSubAgentsNote: string | null;
+  /** `true`: its Read only mode refuses every tool of Pi's own MCP servers through TeamRun's extension, so a read-only run starts on it. */
+  public readonly readOnlyRefusesOwnServerTools: boolean;
 
   /**
    * Creates the adapter.
@@ -14048,6 +14050,11 @@ export interface IAcpAgent {
    * run as the person set them up.
    */
   readonly startsNoOwnServers?: boolean;
+  /**
+   * `true` for an agent whose `listOwnMcpServers`, given a run's folders, also lists every project server file the agent documents loading from
+   * them; absent or `false` when a project could add a server the list doesn't show.
+   */
+  readonly listsProjectMcpServers?: boolean;
 
   /**
    * The tool through which the agent calls every MCP tool, as Grok's `use_tool`, so TeamRun refuses such a call to anything but its own tools;
@@ -14155,9 +14162,11 @@ export interface IAcpAgent {
    * Lists the agent's own MCP servers from its files, without `teamrun`; absent for an agent whose own servers TeamRun doesn't
    * read from files.
    * @param provider The provider, or `null` for the default profile.
+   * @param folders A run's working folder and its extra folders, whose project server files an agent that `listsProjectMcpServers` also lists;
+   * absent or empty for the person's own servers alone.
    * @returns The servers.
    */
-  listOwnMcpServers?(provider: Provider | null): Promise<readonly OwnMcpServer[]>;
+  listOwnMcpServers?(provider: Provider | null, folders?: readonly string[]): Promise<readonly OwnMcpServer[]>;
 
   /**
    * Reads which MCP servers the agent blocked, from the agent's own log: TeamRun's for the line the adapter writes when its wait for
@@ -14881,6 +14890,11 @@ export declare class AcpAdapter implements IProviderAdapter {
    * Whether the agent's `startsNoOwnServers` is `true`; `false` when it is absent.
    */
   public readonly startsNoOwnServers: boolean;
+  /**
+   * Whether the agent's `listsProjectMcpServers` is `true` and it lists from its files; `false` for an agent that lists through its own method,
+   * which reads no project files TeamRun can name.
+   */
+  public readonly listsProjectMcpServers: boolean;
 
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`.
@@ -14946,10 +14960,11 @@ export declare class AcpAdapter implements IProviderAdapter {
    * Lists the agent's own MCP servers: through the agent's extension method when it has one, from a client that starts no
    * session, or from the agent's files.
    * @param provider The provider, or `null` for the default profile.
+   * @param folders A run's working folder and its extra folders, passed on to the agent's files list; none by default.
    * @returns The servers, or `null` when the agent offers no list, or answers `-32601` to each of its methods.
    * @throws Error when the agent can't sign in without the person, or its list fails or can't be read.
    */
-  public listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[] | null>;
+  public listOwnMcpServers(provider: Provider | null, folders?: readonly string[]): Promise<readonly OwnMcpServer[] | null>;
 
   /**
    * Checks only the agent's own noninteractive sign-in, or for an agent TeamRun doesn't authenticate, whether a `session/new` is refused
@@ -15514,6 +15529,8 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `true`: its list reads the project server files it loads from a run's folders. */
+  public readonly listsProjectMcpServers: boolean;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -15608,8 +15625,12 @@ export declare class CursorAgent implements IAcpAgent {
   public sessionMeta(): JsonObject | null;
   /** Returns `null`: Cursor's `initialize` names no version. */
   public formatUnsupported(version: string | null): string | null;
-  /** Lists the servers in `~/.cursor/mcp.json`, which Cursor reads for every profile whatever `CURSOR_CONFIG_DIR` says. */
-  public listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]>;
+  /**
+   * Lists the servers in `~/.cursor/mcp.json`, which Cursor reads for every profile whatever `CURSOR_CONFIG_DIR` says, then those in
+   * `.cursor/mcp.json` in each given folder and every folder above it up to its repository's root, or the file system's root outside one.
+   * @param folders A run's working folder and its extra folders; none by default, for the person's own file alone.
+   */
+  public listOwnMcpServers(provider: Provider | null, folders?: readonly string[]): Promise<readonly OwnMcpServer[]>;
   public formatSignIn(provider: Provider | null): string;
   public formatStopped(reason: string): string;
 }
@@ -15670,6 +15691,8 @@ export declare class FxAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `true`: its list reads the project server files it loads from a run's folders. */
+  public readonly listsProjectMcpServers: boolean;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -15734,8 +15757,12 @@ export declare class FxAgent implements IAcpAgent {
   public sessionMeta(): JsonObject | null;
   /** Returns `null`: every fx version that runs `fx acp` is taken. */
   public formatUnsupported(version: string | null): string | null;
-  /** Lists the servers in `~/.fx/mcp.json`, which fx reads whatever `FX_HOME` says. */
-  public listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]>;
+  /**
+   * Lists the servers in `~/.fx/mcp.json`, which fx reads whatever `FX_HOME` says, then those in a project's `.mcp.json` in each given folder and
+   * every folder above it up to its repository's root, or the file system's root outside one.
+   * @param folders A run's working folder and its extra folders; none by default, for the person's own file alone.
+   */
+  public listOwnMcpServers(provider: Provider | null, folders?: readonly string[]): Promise<readonly OwnMcpServer[]>;
   public formatSignIn(provider: Provider | null): string;
   public formatStopped(reason: string): string;
 }

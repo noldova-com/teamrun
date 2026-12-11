@@ -141,6 +141,10 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.startsNoOwnServers === true;
   }
 
+  public get listsProjectMcpServers(): boolean {
+    return Object.isUndefined(this.agent.ownMcpServers) && this.agent.listsProjectMcpServers === true;
+  }
+
   public sharedServerUnavailable(server: SharedMcpServerDefinition, provider: Provider | null = null, workingDirectory: string | null = null)
     : SharedMcpRefusal | null {
     return AcpAdapter.launch.refusalOf(server, this.descriptor.displayName)
@@ -621,11 +625,11 @@ export class AcpAdapter implements IProviderAdapter {
     }
   }
 
-  public async listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[] | null> {
+  public async listOwnMcpServers(provider: Provider | null, folders: readonly string[] = []): Promise<readonly OwnMcpServer[] | null> {
     const reader = this.agent.ownMcpServers;
     if (!Object.isUndefined(reader))
       return await this.requestOwnMcpServers(provider, reader);
-    return await this.agent.listOwnMcpServers?.(provider) ?? null;
+    return await this.agent.listOwnMcpServers?.(provider, folders) ?? null;
   }
 
   public async readPlanUsage(provider: Provider | null): Promise<PlanReading | null> {

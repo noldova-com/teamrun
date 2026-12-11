@@ -344,22 +344,18 @@ export class ReplyTurnsTests {
   }
 
   @TestMethod
-  public async answersAReadOnlyReplyOnAProviderThatCantTurnItsOwnServersOffWhileItHasSomeAndStartsItOnceItHasNone(): Promise<void> {
+  public async answersAReadOnlyReplyOnAProviderThatCantTurnItsOwnServersOffEvenWithAnEmptyListAndStartsItInAWorkMode(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const stuck = new FakeProviderAdapter("stuck", false, false, null, "it always runs them");
     stuck.modeIds = ["ask", "plan"];
     stuck.readOnlyModes = ["plan"];
-    const files = [new OwnMcpServer("files", OwnMcpServerState.Enabled)];
-    const lists: (readonly OwnMcpServer[] | null)[] = [files, null, files, []];
-    let owned: readonly OwnMcpServer[] | null = null;
-    stuck.listOwnMcpServers = () => Promise.resolve(owned);
+    stuck.listOwnMcpServers = () => Promise.resolve([]);
     host.registry.register(stuck);
     const provider = await host.createProviderAsync("stuck", "Stuck");
     const chat = await host.createChatAsync();
     const replies: MessageSendResult[] = [];
 
-    for (const [index, mode] of ["plan", "plan", "ask", "plan"].entries()) {
-      owned = lists[index] ?? null;
+    for (const mode of ["plan", "ask"]) {
       replies.push(await host.engine.sendAsync(new MessageSendParams(chat.id, mode, new RequestedSettings("stuck", null, null, null, mode), provider.id)));
       await host.engine.waitForIdle();
     }
@@ -367,8 +363,40 @@ export class ReplyTurnsTests {
     const refusal = Resources.formatReadOnlyOwnServersRefused("Fake provider", "Fake provider always runs them");
     const texts = await Promise.all(replies.map(async t => (await ReplyTurnsTests.messageAsync(host, Listed.at(t.replies, 0).id)).details
       .filter(u => u.kind === DetailKind.Note).map(u => u.text).join()));
-    Assert.areEqual(JSON.stringify([refusal, refusal]), JSON.stringify(texts.slice(0, 2)));
-    Assert.areEqual("ask,plan", stuck.requests.filter(t => !t.isolated).map(t => String(t.requested.mode)).join(","));
+    Assert.areEqual(JSON.stringify([refusal, ""]), JSON.stringify(texts));
+    Assert.areEqual("ask", stuck.requests.filter(t => !t.isolated).map(t => String(t.requested.mode)).join(","));
+  }
+
+  @TestMethod
+  public async startsAReadOnlyReplyOnAKindWhoseListReadsTheFoldersProjectFilesWhileItHasNoneAndAnswersItOnceItHasSome(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cell = AbilityCell.notBuilt("TeamRun doesn't support this for it yet");
+    const listing = FakeProviderAdapter.withOwnServersSwitch("listing", cell);
+    listing.modeIds = ["ask", "plan"];
+    listing.readOnlyModes = ["plan"];
+    listing.listsProjectMcpServers = true;
+    const answers: (readonly OwnMcpServer[])[] = [[], [new OwnMcpServer("files", OwnMcpServerState.Configured)]];
+    const folders: string[] = [];
+    listing.listOwnMcpServers = (_provider, listed) => {
+      folders.push(Listed.at(listed ?? [], 0));
+      return Promise.resolve(answers.shift() ?? []);
+    };
+    host.registry.register(listing);
+    const provider = await host.createProviderAsync("listing", "Listing");
+    const chat = await host.createChatAsync();
+    const replies: MessageSendResult[] = [];
+
+    for (const text of ["first", "second"]) {
+      replies.push(await host.engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("listing", null, null, null, "plan"), provider.id)));
+      await host.engine.waitForIdle();
+    }
+
+    const texts = await Promise.all(replies.map(async t => (await ReplyTurnsTests.messageAsync(host, Listed.at(t.replies, 0).id)).details
+      .filter(u => u.kind === DetailKind.Note).map(u => u.text).join()));
+    const started = listing.requests.filter(t => !t.isolated);
+    Assert.areEqual(JSON.stringify(["", Resources.formatReadOnlyOwnServersRunning("Fake provider", cell.reasonFor("Fake provider"))]), JSON.stringify(texts));
+    Assert.areEqual(1, started.length);
+    Assert.areEqual(JSON.stringify([Listed.at(started, 0).workingDirectory, Listed.at(started, 0).workingDirectory]), JSON.stringify(folders));
   }
 
   @TestMethod
@@ -376,7 +404,7 @@ export class ReplyTurnsTests {
     await using host = await CoreHost.createAsync();
     const cell = AbilityCell.notBuilt("TeamRun doesn't support this for it yet");
     const listing = FakeProviderAdapter.withOwnServersSwitch("listing", cell);
-    listing.listOwnMcpServers = () => Promise.resolve([new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
+    listing.listOwnMcpServers = () => Promise.resolve([]);
     const unlisted = FakeProviderAdapter.withOwnServersSwitch("unlisted", cell);
     const quiet = FakeProviderAdapter.withOwnServersSwitch("quiet", cell);
     quiet.startsNoOwnServers = true;

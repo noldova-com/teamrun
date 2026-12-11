@@ -1994,10 +1994,16 @@ export class Resources {
     return `${tool} can change things, and this chat runs in ${mode}, which changes nothing, so TeamRun refused it. Choose another mode to use it.`;
   }
 
+  public static formatReadOnlyOwnServersRunning(provider: string, reason: string | null): string {
+    const why = Object.isNull(reason) ? String.empty : `: ${reason}`;
+    return `${provider} can't work read-only here, because its own MCP servers can't be turned off for a run${why}. They can change things outside TeamRun, `
+      + `so TeamRun didn't start it. Turn them off in ${provider}'s own settings and in the folders' project server files, or use a work mode.`;
+  }
+
   public static formatReadOnlyOwnServersRefused(provider: string, reason: string | null): string {
     const why = Object.isNull(reason) ? String.empty : `: ${reason}`;
     return `${provider} can't work read-only here, because its own MCP servers can't be turned off for a run${why}. They can change things outside TeamRun, `
-      + `so TeamRun didn't start it. Turn them off in ${provider}'s own settings, or use a work mode.`;
+      + `so TeamRun didn't start it. Use a work mode, or another provider for read-only work.`;
   }
 
   public static formatPermissionWithoutTurn(module: string, action: string): string {

@@ -1511,35 +1511,36 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  public async refusesAHelperOfAReadOnlyTurnAndAnExplorerOnAKindWhoseOwnServersSwitchIsntBuiltOnceItListsSome(): Promise<void> {
+  public async refusesAnExplorerOnAKindWhoseOwnServersSwitchIsntBuiltEvenWithAnEmptyListAndStartsAHelperInAWorkMode(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const cell = AbilityCell.notBuilt("TeamRun doesn't support this for it yet");
     const unbuilt = FakeProviderAdapter.withOwnServersSwitch("unbuilt", cell);
     unbuilt.modeIds = ["ask", "read"];
     unbuilt.readOnlyModes = ["read"];
     unbuilt.explorerMode = "read";
-    const lists: (readonly OwnMcpServer[])[] = [[]];
-    unbuilt.listOwnMcpServers = () => Promise.resolve(lists.shift() ?? [new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
+    unbuilt.listOwnMcpServers = () => Promise.resolve([]);
     host.registry.register(unbuilt);
     const provider = await host.createProviderAsync("unbuilt", "Unbuilt");
     const chat = await host.createChatAsync();
     const refusals: ServiceException[] = [];
+    const types: (string | null)[] = [];
     unbuilt.holdTurn = async request => {
       const token = SenderEnvironment.read(request.environment);
       if (Object.isNull(token))
         return;
       refusals.push(await Assert.throwsAsync(() => host.engine.startSubAgentAsync(new SubAgentStartParams(token, "explorer", "Find", "Look.")), ServiceException));
-      refusals.push(await Assert.throwsAsync(() => host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check", "Check it.")),
-        ServiceException));
+      types.push((await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check", "Check it."))).type);
+      for (let left = 1; left > 0;)
+        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
     };
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "read", new RequestedSettings("unbuilt", null, null, null, "read"), provider.id));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "ask", new RequestedSettings("unbuilt", null, null, null, "ask"), provider.id));
     await host.engine.waitForIdle();
 
-    const refusal = Resources.formatReadOnlyOwnServersRefused("Fake provider", cell.reasonFor("Fake provider"));
-    Assert.areEqual(JSON.stringify([[ErrorCode.InvalidParams, refusal], [ErrorCode.InvalidParams, refusal]]),
+    Assert.areEqual(JSON.stringify([[ErrorCode.InvalidParams, Resources.formatReadOnlyOwnServersRefused("Fake provider", cell.reasonFor("Fake provider"))]]),
       JSON.stringify(refusals.map(t => [t.info.name, t.message])));
-    Assert.areEqual("read", unbuilt.requests.filter(t => !t.isolated).map(t => t.prompt).join());
+    Assert.areEqual(JSON.stringify([Resources.helperType]), JSON.stringify(types));
+    Assert.areEqual("Check it.", unbuilt.requests.filter(t => ["Check it.", "Look."].includes(t.prompt)).map(t => t.prompt).join());
   }
 
   @TestMethod

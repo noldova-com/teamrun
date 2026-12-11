@@ -68,8 +68,8 @@ export class PiAdapterTests {
     Assert.areEqual(Resources.piSignInUnavailable, signIn.message);
     Assert.areEqual(JSON.stringify([["ask", false, false], ["read-only", false, true], ["allow-all", true, false]]),
       JSON.stringify(adapter.modes.map(t => [t.id, t.unrestricted, t.readOnly])));
-    Assert.areEqual(JSON.stringify(["ask", "read-only", null, null]), JSON.stringify([adapter.defaultMode, adapter.explorerMode, adapter.planMode,
-      adapter.backgroundSubAgentsNote]));
+    Assert.areEqual(JSON.stringify(["ask", "read-only", null, null, true]), JSON.stringify([adapter.defaultMode, adapter.explorerMode, adapter.planMode,
+      adapter.backgroundSubAgentsNote, adapter.readOnlyRefusesOwnServerTools]));
     Assert.areEqual(`${adapter.descriptor.displayName} can't switch on its own MCP servers here: ${Resources.piOwnServersSwitchAbility}.`, adapter.descriptor.ownMcpServersUnavailable);
     const withheld = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [ProtocolResources.senderTokenVariable], null, [], null);
     const ownVariable = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example.com/mcp", [new SharedMcpHeader("X-Key", "teamrun_pi_tools_token")], null);

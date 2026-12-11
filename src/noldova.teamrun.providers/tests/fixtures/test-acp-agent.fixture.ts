@@ -73,6 +73,7 @@ export class TestAcpAgent implements IAcpAgent {
   public defaultMode: string | null = null;
   public planMode: string | null = null;
   public startsNoOwnServers?: boolean;
+  public listsProjectMcpServers?: boolean;
   public takesUnlistedModes: boolean = false;
   public plans: IAcpPlanReader | null = null;
   public permissionSwitch: AcpPermissionSwitch | null = null;

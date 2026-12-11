@@ -71,6 +71,7 @@ export class CursorAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null = null;
   public readonly followsTasks: boolean = false;
   public readonly backgroundSubAgentsNote: string | null = Resources.acpBackgroundSubAgentsNote;
+  public readonly listsProjectMcpServers: boolean = true;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = false;
   public readonly usage: IAcpUsageReader | null = null;
@@ -173,8 +174,9 @@ export class CursorAgent implements IAcpAgent {
     return null;
   }
 
-  public listOwnMcpServers(_provider: Provider | null): Promise<readonly OwnMcpServer[]> {
-    return OwnMcpServersFile.listInAsync(join(UsualFolder.home(this.baseEnvironment, this.platform), Resources.cursorPersonFolderName, Resources.ownMcpFile));
+  public async listOwnMcpServers(_provider: Provider | null, folders: readonly string[] = []): Promise<readonly OwnMcpServer[]> {
+    return [...await OwnMcpServersFile.listInAsync(join(UsualFolder.home(this.baseEnvironment, this.platform), Resources.cursorPersonFolderName, Resources.ownMcpFile)),
+      ...await OwnMcpServersFile.listInProjectsAsync(folders, [Resources.cursorPersonFolderName, Resources.ownMcpFile])];
   }
 
   public formatSignIn(provider: Provider | null): string {

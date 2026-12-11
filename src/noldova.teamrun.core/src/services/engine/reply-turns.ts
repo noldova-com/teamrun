@@ -154,7 +154,8 @@ export class ReplyTurns {
       const early = posted?.details.at(-1)?.sequence ?? null;
       const known = asked.get(requested);
       const handOffRefusal = Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known;
-      const serversRefusal = readOnly && !compacts ? await ReadOnlyLaunch.refusalAsync(adapter, item.provider) : null;
+      const serversRefusal = readOnly && !compacts
+        ? await ReadOnlyLaunch.refusalAsync(adapter, item.provider, [folder.path, ...await this.extraFoldersOfAsync(chat, folder.path)]) : null;
       if (!Object.isNull(handOffRefusal))
         await (item.run.isCancelled ? run.endStoppedAsync() : run.answerAsync(handOffRefusal, moved, early));
       else if (!Object.isNull(refusal))

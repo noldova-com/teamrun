@@ -35,28 +35,30 @@ export class ReadOnlyLaunch {
     return readOnly ? new LaunchServers(ReadOnlyLaunch.providerOf(provider), SharedMcpSelection.none) : new LaunchServers(provider, await selectAsync(provider));
   }
 
-  public static async refusalAsync(adapter: IProviderAdapter, provider: Provider | null): Promise<string | null> {
+  public static async refusalAsync(adapter: IProviderAdapter, provider: Provider | null, folders: readonly string[]): Promise<string | null> {
     const descriptor = adapter.descriptor;
     const cell = descriptor.abilities?.cellOf(ProviderAbility.OwnServersSwitch) ?? null;
-    if (adapter.startsNoOwnServers === true || cell?.answer === AbilityAnswer.Works
+    if (adapter.startsNoOwnServers === true || adapter.readOnlyRefusesOwnServerTools === true || cell?.answer === AbilityAnswer.Works
       || (Object.isNull(cell) && Object.isNull(descriptor.ownMcpServersUnavailable)))
       return null;
-    const list = adapter.listOwnMcpServers;
-    if (!Object.isUndefined(list) && (await ReadOnlyLaunch.ownServersOfAsync(list.bind(adapter), provider))?.length === 0)
-      return null;
     const reason = Object.isNull(cell) ? descriptor.ownMcpServersUnavailable : cell.reasonFor(descriptor.displayName);
-    return Resources.formatReadOnlyOwnServersRefused(descriptor.displayName, reason);
+    const list = adapter.listOwnMcpServers;
+    if (adapter.listsProjectMcpServers !== true || Object.isUndefined(list))
+      return Resources.formatReadOnlyOwnServersRefused(descriptor.displayName, reason);
+    const servers = await ReadOnlyLaunch.ownServersOfAsync(list.bind(adapter), provider, folders);
+    return servers?.length === 0 ? null : Resources.formatReadOnlyOwnServersRunning(descriptor.displayName, reason);
   }
 
   private static providerOf(provider: Provider | null): Provider | null {
     return Object.isNull(provider) || !provider.ownMcpServers ? provider : provider.withOwnMcpServers(false);
   }
 
-  private static async ownServersOfAsync(list: NonNullable<IProviderAdapter["listOwnMcpServers"]>, provider: Provider | null)
+  private static async ownServersOfAsync(list: NonNullable<IProviderAdapter["listOwnMcpServers"]>, provider: Provider | null, folders: readonly string[])
     : Promise<readonly OwnMcpServer[] | null> {
     try {
-      return await list(provider);
-    } catch (error) {
+      return await list(provider, folders);
+    }
+    catch (error) {
       if (error instanceof Exception)
         return null;
       throw error;

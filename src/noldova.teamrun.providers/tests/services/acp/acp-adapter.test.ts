@@ -160,6 +160,29 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async passesARunsFoldersToItsAgentsFilesListAndListsProjectServersOnlyWhenThatAgentSaysSoAndHasNoListMethod(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, host.environment, host.directory.path);
+    const adapter = host.createAcpAdapter(agent);
+    const folders: string[] = [];
+    Object.assign(agent, { listOwnMcpServers: (_provider: unknown, listed: readonly string[] = []) => {
+      folders.push(...listed);
+      return Promise.resolve([]);
+    } });
+
+    const answers = [adapter.listsProjectMcpServers];
+    agent.listsProjectMcpServers = true;
+    answers.push(adapter.listsProjectMcpServers);
+    const listed = await adapter.listOwnMcpServers(null, ["/work", "/extra"]);
+    Object.assign(agent, { ownMcpServers: {} });
+    answers.push(adapter.listsProjectMcpServers);
+
+    Assert.areEqual("false,true,false", answers.join(","));
+    Assert.areEqual(0, listed?.length);
+    Assert.areEqual("/work,/extra", folders.join());
+  }
+
+  @TestMethod
   public async refusesWhatATitleSessionAsksAndFindsNoTitleInAFailedOne(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter();

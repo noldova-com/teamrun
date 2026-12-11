@@ -108,11 +108,12 @@ export class ChildRuns {
     const adapter = this.registry.get(started.kind);
     const requested = isExplorer ? ChildRuns.explorerRequested(started, adapter) : started;
     const readOnly = isExplorer || ReadOnlyLaunch.isReadOnly(started, adapter);
-    const refusal = readOnly ? await ReadOnlyLaunch.refusalAsync(adapter, turn.provider) : null;
-    if (!Object.isNull(refusal))
-      throw new ServiceException(ErrorCode.InvalidParams, refusal, [started.kind]);
     const chat = await this.requireChatAsync(turn.message.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
+    const refusal = readOnly
+      ? await ReadOnlyLaunch.refusalAsync(adapter, turn.provider, [folder.path, ...await this.extraFoldersOfAsync(chat, folder.path)]) : null;
+    if (!Object.isNull(refusal))
+      throw new ServiceException(ErrorCode.InvalidParams, refusal, [started.kind]);
     if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
     if (this.subAgentsOf(turn, []).filter(t => t.current.isRunning).length >= Resources.subAgentLimit)

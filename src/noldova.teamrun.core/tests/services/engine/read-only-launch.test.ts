@@ -94,49 +94,59 @@ export class ReadOnlyLaunchTests {
   }
 
   @TestMethod
-  public async refusesAKindWhoseLaunchCantTurnItsOwnServersOffWhileItsListHasSomeReadsNullFailsOrIsMissing(): Promise<void> {
+  public async refusesAKindThatCantTurnItsOwnServersOffWhileItsListWithProjectFilesHasSomeReadsNullOrFails(): Promise<void> {
     const cell = AbilityCell.notBuilt("TeamRun doesn't support this for it yet");
     const unbuilt = FakeProviderAdapter.withOwnServersSwitch("unbuilt", cell);
+    unbuilt.listsProjectMcpServers = true;
     const answers: (readonly OwnMcpServer[] | null)[] = [[new OwnMcpServer("files", OwnMcpServerState.Enabled)], null, []];
-    const listed: (Provider | null)[] = [];
-    unbuilt.listOwnMcpServers = provider => {
-      listed.push(provider);
+    const listed: string[] = [];
+    unbuilt.listOwnMcpServers = (provider, folders) => {
+      listed.push(`${provider?.id ?? "none"}:${(folders ?? []).join("+")}`);
       const answer = answers.shift();
       return Object.isUndefined(answer) ? Promise.reject(new TimeoutException("unreadable")) : Promise.resolve(answer);
     };
-    const stuck = new FakeProviderAdapter("stuck", false, false, null, "it always runs them");
-    stuck.listOwnMcpServers = () => Promise.resolve([new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
-    const unlisted = new FakeProviderAdapter("unlisted", false, false, null, "it always runs them");
-    const untabled = new FakeProviderAdapter("untabled");
-    untabled.descriptor = new ProviderKind("untabled", "Untabled", true, false, null, null, false, null, false, null, false, null, null, false, false,
-      { resume: false, fork: false, ownMcpServersUnavailable: "Untabled can't switch them." });
-    const refusal = Resources.formatReadOnlyOwnServersRefused("Fake provider", cell.reasonFor("Fake provider"));
-    const always = Resources.formatReadOnlyOwnServersRefused("Fake provider", "Fake provider always runs them");
+    const running = Resources.formatReadOnlyOwnServersRunning("Fake provider", cell.reasonFor("Fake provider"));
 
     const refusals: (string | null)[] = [];
     for (let step = 0; step < 4; step++)
-      refusals.push(await ReadOnlyLaunch.refusalAsync(unbuilt, step === 0 ? null : ReadOnlyLaunchTests.provider));
-    const others = await Promise.all([stuck, unlisted, untabled].map(t => ReadOnlyLaunch.refusalAsync(t, ReadOnlyLaunchTests.provider)));
+      refusals.push(await ReadOnlyLaunch.refusalAsync(unbuilt, step === 0 ? null : ReadOnlyLaunchTests.provider, ["/work", "/extra"]));
 
-    Assert.areEqual(JSON.stringify([refusal, refusal, null, refusal]), JSON.stringify(refusals));
-    Assert.areEqual(JSON.stringify([null, "p1", "p1", "p1"]), JSON.stringify(listed.map(t => t?.id ?? null)));
-    Assert.areEqual(JSON.stringify([always, always, Resources.formatReadOnlyOwnServersRefused("Untabled", "Untabled can't switch them.")]),
-      JSON.stringify(others));
+    Assert.areEqual(JSON.stringify([running, running, null, running]), JSON.stringify(refusals));
+    Assert.areEqual("none:/work+/extra,p1:/work+/extra,p1:/work+/extra,p1:/work+/extra", listed.join());
   }
 
   @TestMethod
-  public async startsAKindThatTurnsItsOwnServersOffOrStartsNoneOrAnUntabledOneWithNoReasonAgainstWhateverItLists(): Promise<void> {
+  public async refusesAKindWhoseListLeavesOutProjectFilesOrThatOffersNoneWhateverItHolds(): Promise<void> {
+    const stuck = new FakeProviderAdapter("stuck", false, false, null, "it always runs them");
+    stuck.listOwnMcpServers = () => Promise.resolve([]);
+    const unlisted = new FakeProviderAdapter("unlisted", false, false, null, "it always runs them");
+    unlisted.listsProjectMcpServers = true;
+    const untabled = new FakeProviderAdapter("untabled");
+    untabled.descriptor = new ProviderKind("untabled", "Untabled", true, false, null, null, false, null, false, null, false, null, null, false, false,
+      { resume: false, fork: false, ownMcpServersUnavailable: "Untabled can't switch them." });
+    untabled.listsProjectMcpServers = true;
+    untabled.listOwnMcpServers = () => Promise.resolve(null);
+    const always = Resources.formatReadOnlyOwnServersRefused("Fake provider", "Fake provider always runs them");
+
+    const refusals = await Promise.all([stuck, unlisted, untabled].map(t => ReadOnlyLaunch.refusalAsync(t, ReadOnlyLaunchTests.provider, ["/work"])));
+
+    Assert.areEqual(JSON.stringify([always, always, Resources.formatReadOnlyOwnServersRunning("Untabled", "Untabled can't switch them.")]),
+      JSON.stringify(refusals));
+  }
+
+  @TestMethod
+  public async startsAKindThatTurnsItsOwnServersOffStartsNoneRefusesTheirToolsReadOnlyOrIsUntabledWithNoReasonWhateverItLists(): Promise<void> {
     const switches = new FakeProviderAdapter("switches");
     const none = new FakeProviderAdapter("none", false, false, null, "it has no servers of its own");
     none.startsNoOwnServers = true;
+    const guarded = new FakeProviderAdapter("guarded", false, false, null, "they run as you set them up");
+    guarded.readOnlyRefusesOwnServerTools = true;
     const untabled = new FakeProviderAdapter("untabled");
     untabled.descriptor = new ProviderKind("untabled", "Untabled", true, false, null);
-    for (const adapter of [switches, none, untabled])
+    for (const adapter of [switches, none, guarded, untabled])
       adapter.listOwnMcpServers = () => Promise.resolve([new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
-    const unlistedNone = new FakeProviderAdapter("quiet", false, false, null, "it has no servers of its own");
-    unlistedNone.startsNoOwnServers = true;
 
-    const refusals = await Promise.all([switches, none, untabled, unlistedNone].map(t => ReadOnlyLaunch.refusalAsync(t, ReadOnlyLaunchTests.provider)));
+    const refusals = await Promise.all([switches, none, guarded, untabled].map(t => ReadOnlyLaunch.refusalAsync(t, ReadOnlyLaunchTests.provider, ["/work"])));
 
     Assert.areEqual(JSON.stringify([null, null, null, null]), JSON.stringify(refusals));
   }
@@ -144,10 +154,11 @@ export class ReadOnlyLaunchTests {
   @TestMethod
   public async letsAFailureOfItsOwnServersReaderThatIsntAnExceptionSurface(): Promise<void> {
     const unbuilt = FakeProviderAdapter.withOwnServersSwitch("unbuilt", AbilityCell.notBuilt("TeamRun doesn't support this for it yet"));
+    unbuilt.listsProjectMcpServers = true;
     const broken = new TypeError("list is not a function");
     unbuilt.listOwnMcpServers = () => Promise.reject(broken);
 
-    const thrown = await Assert.throwsAsync(() => ReadOnlyLaunch.refusalAsync(unbuilt, ReadOnlyLaunchTests.provider), TypeError);
+    const thrown = await Assert.throwsAsync(() => ReadOnlyLaunch.refusalAsync(unbuilt, ReadOnlyLaunchTests.provider, ["/work"]), TypeError);
 
     Assert.isTrue(thrown === broken);
   }
@@ -155,10 +166,13 @@ export class ReadOnlyLaunchTests {
   @TestMethod
   public namesTheReasonInARefusalOnlyWhenThereIsOne(): void {
     Assert.areEqual("Grok can't work read-only here, because its own MCP servers can't be turned off for a run: Grok runs them. They can change things "
-      + "outside TeamRun, so TeamRun didn't start it. Turn them off in Grok's own settings, or use a work mode.",
+      + "outside TeamRun, so TeamRun didn't start it. Turn them off in Grok's own settings and in the folders' project server files, or use a work mode.",
+    Resources.formatReadOnlyOwnServersRunning("Grok", "Grok runs them"));
+    Assert.areEqual("Grok can't work read-only here, because its own MCP servers can't be turned off for a run: Grok runs them. They can change things "
+      + "outside TeamRun, so TeamRun didn't start it. Use a work mode, or another provider for read-only work.",
     Resources.formatReadOnlyOwnServersRefused("Grok", "Grok runs them"));
     Assert.areEqual("Grok can't work read-only here, because its own MCP servers can't be turned off for a run. They can change things "
-      + "outside TeamRun, so TeamRun didn't start it. Turn them off in Grok's own settings, or use a work mode.",
+      + "outside TeamRun, so TeamRun didn't start it. Use a work mode, or another provider for read-only work.",
     Resources.formatReadOnlyOwnServersRefused("Grok", null));
   }
 }
