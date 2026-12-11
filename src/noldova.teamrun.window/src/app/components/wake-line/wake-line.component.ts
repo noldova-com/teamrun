@@ -18,6 +18,7 @@ import { ChatLinks } from "../../models/chat-links";
 import { ChatDetails } from "../../services/chat-details";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { MessageControlState } from "../../models/message-control-state";
+import type { WakeChat } from "../../models/wake-chat";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -61,17 +62,23 @@ export class WakeLineComponent {
     return this.state() ?? this.store.messageControlsOf(message.chatId, message.id) ?? this.fallback;
   });
   protected readonly endText: Signal<string | null> = computed(() => {
-    const { end, task } = this.received();
+    const { chats, end, task } = this.received();
+    if (chats.length > 0)
+      return null;
     if (end === ProtocolResources.wakeChatDeletedEnd)
       return Resources.wakeChatDeletedText;
     if (end !== ProtocolResources.wakeLostEnd)
       return null;
-    return Object.isNull(task) ? Resources.wakeLostText : task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
+    if (Object.isNull(task))
+      return this.received().count === 1 ? Resources.wakeLostText : Resources.formatWakeLostReplies(this.received().count);
+    return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandLostText : Resources.wakeTaskLostText;
   });
   protected readonly label: Signal<string> = computed(() => {
-    const { chatId, end, task } = this.received();
+    const { chatId, chats, end, task } = this.received();
     if (!Object.isNull(task))
       return Resources.formatTaskWakeLabel(task.kind, task.name, task.ending);
+    if (chats.length > 0)
+      return Resources.formatNoReplyChats(chats.length);
     if (Object.isNull(chatId))
       return Resources.wakeOldTaskLabel;
     const names = [...new Set(this.received().replies.map(t => t.name))];
@@ -94,8 +101,8 @@ export class WakeLineComponent {
     return task.kind === ProtocolResources.wakeCommandTask ? Resources.wakeCommandOutputLabel : Resources.wakeSubAgentResultLabel;
   });
   protected readonly expandable: Signal<boolean> = computed(() => {
-    const { replies, task } = this.received();
-    return replies.length > 0 || !Object.isNull(this.endText()) || !Object.isNull(task?.text ?? null);
+    const { chats, replies, task } = this.received();
+    return replies.length > 0 || chats.length > 0 || !Object.isNull(this.endText()) || !Object.isNull(task?.text ?? null);
   });
   protected readonly notes: Signal<readonly string[]> = computed(() => {
     const message = this.message();
@@ -117,6 +124,14 @@ export class WakeLineComponent {
 
   protected toggle(): void {
     this.controls().wakeChoice.set(!this.isOpen());
+  }
+
+  protected chatOf(chatId: string): Chat | null {
+    return this.store.conversation(chatId);
+  }
+
+  protected noteOf(lost: WakeChat): string {
+    return Resources.formatWakeChatNote(lost.count, lost.end === ProtocolResources.wakeChatDeletedEnd);
   }
 
   protected open(chat: Chat): void {

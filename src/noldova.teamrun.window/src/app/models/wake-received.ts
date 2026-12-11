@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { WakeChat } from "./wake-chat";
 import type { WakeReply } from "./wake-reply";
 import type { WakeTask } from "./wake-task";
 
 export class WakeReceived {
   public constructor(public readonly chatId: string | null, public readonly replies: readonly WakeReply[], public readonly end: string | null,
-    public readonly task: WakeTask | null) {
+    public readonly task: WakeTask | null, public readonly chats: readonly WakeChat[] = [], public readonly count: number = 1) {
   }
 }

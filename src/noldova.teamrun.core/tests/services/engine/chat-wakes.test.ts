@@ -815,18 +815,155 @@ export class ChatWakesTests {
       JSON.stringify([wake.details[0]?.text, wake.sender?.chatId, wake.sender?.name, reply.inReplyTo, reply.status]));
     Assert.isTrue(Listed.at(host.adapter.requests, 2).prompt.includes("From TeamRun: Bob finished."), Listed.at(host.adapter.requests, 2).prompt);
     Assert.areEqual(JSON.stringify([
-      `TeamRun restarted before the work you sent to chat "Fixes" (${fixes.id}) ended, so no result came back and this chat wasn't woken.`,
-      "TeamRun restarted before your sub-agent agent-1 ended, so no result came back and this chat wasn't woken.",
-      "The chat gone-chat that you sent work to was deleted before its result came back, so this chat wasn't woken."
+      [
+        "2 chats you sent work to sent no result back, so this chat wasn't woken by them:",
+        `- chat "Fixes" (${fixes.id}): TeamRun restarted before the work you sent there ended.`,
+        "- chat gone-chat: it was deleted before its result came back."
+      ].join("\n"),
+      "TeamRun restarted before your sub-agent agent-1 ended, so no result came back and this chat wasn't woken."
     ]), JSON.stringify((await ChatWakesTests.chatAsync(host, lost.id)).slice(2).map(t => t.details.map(u => u.text).join("|"))));
     Assert.areEqual(JSON.stringify([
-      { source: "chatWake", wakeId: "w2", wakeSourceMessageId: noted.id, wakeChatId: fixes.id, wakeReplies: [], wakeEnd: "lost" },
-      { source: "chatWake", wakeId: "w3", wakeSourceMessageId: noted.id },
-      { source: "chatWake", wakeId: "w4", wakeSourceMessageId: noted.id, wakeChatId: "gone-chat", wakeReplies: [], wakeEnd: "chatDeleted" }
+      {
+        source: "chatWake", wakeId: "w2", wakeSourceMessageId: noted.id,
+        wakeChats: [{ wakeChatId: fixes.id, count: 1, wakeEnd: "lost" }, { wakeChatId: "gone-chat", count: 1, wakeEnd: "chatDeleted" }], wakeEnd: "lost"
+      },
+      { source: "chatWake", wakeId: "w3", wakeSourceMessageId: noted.id }
     ]), JSON.stringify((await ChatWakesTests.chatAsync(host, lost.id)).slice(2).map(t => t.details[0]?.payload)));
+    const folded = Listed.at(await ChatWakesTests.chatAsync(host, lost.id), 2);
+    Assert.areEqual(JSON.stringify([lost.id, null, "TeamRun"]), JSON.stringify([folded.sender?.chatId, folded.sender?.teammateId, folded.sender?.name]));
     Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The chat wake w5 couldn't be read, so it was skipped: ")).length, host.log.lines.join("\n"));
     Assert.areEqual(3, host.adapter.requests.length);
     Assert.areEqual("Delivered,Undeliverable,Undeliverable,Undeliverable,Waiting", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async foldsTheRepliesARestartCutForOneChatIntoOneLineCountingEachChatOnceAndLeavesALoneOneAsItWas(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const lead = await host.createChatAsync(project, "Lead");
+    const solo = await host.createChatAsync(project, "Solo");
+    const fixes = await host.createChatAsync(project, "Fixes");
+    const docs = await host.createChatAsync(project, "Docs");
+    const asked = await ChatWakesTests.askDefault(host, lead.id);
+    const alone = await ChatWakesTests.askDefault(host, solo.id);
+    await ChatWakesTests.insertAsync(host, "w1", "Reply", lead.id, asked.id, fixes.id, ["r1"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "w2", "Reply", lead.id, asked.id, docs.id, ["r2"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "w3", "Reply", lead.id, asked.id, fixes.id, ["r3"], "Waiting", null, 1, 2);
+    await ChatWakesTests.insertAsync(host, "w4", "Reply", solo.id, alone.id, docs.id, ["r4"], "Waiting", null, null);
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+    await host.engine.sendAsync(new MessageSendParams(lead.id, "Go on", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+
+    const text = [
+      "2 chats you sent work to sent no result back, so this chat wasn't woken by them:",
+      `- chat "Fixes" (${fixes.id}): TeamRun restarted before the 2 pieces of work you sent there ended.`,
+      `- chat "Docs" (${docs.id}): TeamRun restarted before the work you sent there ended.`
+    ].join("\n");
+    const folded = Listed.at(await ChatWakesTests.chatAsync(host, lead.id), 2);
+    Assert.areEqual(JSON.stringify([text, {
+      source: "chatWake", wakeId: "w1", wakeSourceMessageId: asked.id,
+      wakeChats: [{ wakeChatId: fixes.id, count: 2, wakeEnd: "lost" }, { wakeChatId: docs.id, count: 1, wakeEnd: "lost" }], wakeEnd: "lost"
+    }]), JSON.stringify([folded.details[0]?.text, folded.details[0]?.payload]));
+    Assert.isTrue(Listed.at(host.adapter.requests, 2).prompt.includes(`From TeamRun: ${text}`), Listed.at(host.adapter.requests, 2).prompt);
+    Assert.areEqual(JSON.stringify([
+      `TeamRun restarted before the work you sent to chat "Docs" (${docs.id}) ended, so no result came back and this chat wasn't woken.`,
+      { source: "chatWake", wakeId: "w4", wakeSourceMessageId: alone.id, wakeChatId: docs.id, wakeReplies: [], wakeEnd: "lost" }
+    ]), JSON.stringify([Listed.at(await ChatWakesTests.chatAsync(host, solo.id), 2).details[0]?.text,
+      Listed.at(await ChatWakesTests.chatAsync(host, solo.id), 2).details[0]?.payload]));
+    Assert.areEqual(3, (await ChatWakesTests.chatAsync(host, solo.id)).length);
+    Assert.areEqual("Undeliverable,Undeliverable,Undeliverable,Undeliverable", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async writesOneLineNamingTheChatWhenAllTheRepliesARestartCutComeFromOneChatCountingThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const lead = await host.createChatAsync(project, "Lead");
+    const other = await host.createChatAsync(project, "Other");
+    const fixes = await host.createChatAsync(project, "Fixes");
+    const asked = await ChatWakesTests.askDefault(host, lead.id);
+    const noted = await ChatWakesTests.askDefault(host, other.id);
+    await ChatWakesTests.insertAsync(host, "w1", "Reply", lead.id, asked.id, fixes.id, ["r1"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "w2", "Reply", lead.id, asked.id, fixes.id, ["r2"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "w3", "Reply", other.id, noted.id, "gone-chat", ["r3"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "w4", "Reply", other.id, noted.id, "gone-chat", ["r4"], "Waiting", null, null);
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+
+    const [lost, deleted] = [(await ChatWakesTests.chatAsync(host, lead.id)).slice(2), (await ChatWakesTests.chatAsync(host, other.id)).slice(2)];
+    Assert.areEqual(JSON.stringify([
+      [`TeamRun restarted before the 2 pieces of work you sent to chat "Fixes" (${fixes.id}) ended, so no results came back and this chat wasn't woken.`, {
+        source: "chatWake", wakeId: "w1", wakeSourceMessageId: asked.id, wakeChatId: fixes.id, count: 2, wakeEnd: "lost", wakeReplies: []
+      }, fixes.id],
+      ["The chat gone-chat that you sent 2 pieces of work to was deleted before their results came back, so this chat wasn't woken.", {
+        source: "chatWake", wakeId: "w3", wakeSourceMessageId: noted.id, wakeChatId: "gone-chat", count: 2, wakeEnd: "chatDeleted", wakeReplies: []
+      }, "gone-chat"]
+    ]), JSON.stringify([...lost, ...deleted].map(t => [t.details[0]?.text, t.details[0]?.payload, t.sender?.chatId])));
+    Assert.areEqual("Undeliverable,Undeliverable,Undeliverable,Undeliverable", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async notesALoneReplyARestartFindsItsChatDeletedForAsItWas(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const lone = await host.createChatAsync(project, "Lone");
+    const asked = await ChatWakesTests.askDefault(host, lone.id);
+    await ChatWakesTests.insertAsync(host, "w1", "Reply", lone.id, asked.id, "gone-chat", ["r1"], "Waiting", null, null);
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+
+    const noted = Listed.at(await ChatWakesTests.chatAsync(host, lone.id), 2);
+    Assert.areEqual(JSON.stringify([
+      "The chat gone-chat that you sent work to was deleted before its result came back, so this chat wasn't woken.",
+      { source: "chatWake", wakeId: "w1", wakeSourceMessageId: asked.id, wakeChatId: "gone-chat", wakeReplies: [], wakeEnd: "chatDeleted" }
+    ]), JSON.stringify([noted.details[0]?.text, noted.details[0]?.payload]));
+  }
+
+  @TestMethod
+  public async wakesTheChatThatWaitsOnAFoldedChatOnceTheFoldSettlesItsWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const top = await host.createChatAsync(project, "Top");
+    const lead = await host.createChatAsync(project, "Lead");
+    const fixes = await host.createChatAsync(project, "Fixes");
+    const above = await ChatWakesTests.askDefault(host, top.id);
+    const asked = await ChatWakesTests.askDefault(host, lead.id);
+    await ChatWakesTests.insertAsync(host, "b1", "Reply", lead.id, asked.id, fixes.id, ["r1"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "b2", "Reply", lead.id, asked.id, fixes.id, ["r2"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "c1", "Reply", top.id, above.id, lead.id, [asked.id], "Waiting", null, null);
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+
+    const woken = Listed.at(await ChatWakesTests.chatAsync(host, top.id), 2);
+    Assert.areEqual(JSON.stringify([`The work you sent to chat "Lead" (${lead.id}) has ended.`, lead.id]),
+      JSON.stringify([woken.details[0]?.text.split("\n")[0], woken.sender?.chatId]));
+    Assert.areEqual("Undeliverable,Undeliverable,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async foldsOnlyTheRepliesARestartCutThatStillWaitAndWritesNothingWhenAnEarlierWakeSettledThemAll(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const lead = await host.createChatAsync(project, "Lead");
+    const docs = await host.createChatAsync(project, "Docs");
+    const fixes = await host.createChatAsync(project, "Fixes");
+    const asked = await ChatWakesTests.askDefault(host, lead.id);
+    const handed = await ChatWakesTests.askDefault(host, docs.id);
+    await ChatWakesTests.insertAsync(host, "a1", "Reply", docs.id, handed.id, fixes.id, ["r1"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "b1", "Reply", lead.id, asked.id, docs.id, [handed.id], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "b2", "Reply", lead.id, asked.id, docs.id, [handed.id], "Waiting", null, null);
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+
+    const texts = (await ChatWakesTests.chatAsync(host, lead.id)).map(t => t.details[0]?.text ?? String.empty);
+    Assert.isFalse(texts.some(t => t.includes("sent no result back")), texts.join("\n---\n"));
+    Assert.areEqual("Undeliverable,Delivered,Delivered", await ChatWakesTests.statesAsync(host));
   }
 
   @TestMethod
@@ -1589,8 +1726,8 @@ export class ChatWakesTests {
   }
 
   private static async insertAsync(host: CoreHost, id: string, kind: string, chatId: string, sourceMessageId: string, watchedChatId: string,
-    watchedIds: readonly string[], state: string, text: string | null, hop: number | null): Promise<void> {
-    const json = { id, kind, chatId, sourceMessageId, watchedChatId, watchedIds, state, text, hop, createdAt: "t" };
+    watchedIds: readonly string[], state: string, text: string | null, hop: number | null, turns: number | null = null): Promise<void> {
+    const json = { id, kind, chatId, sourceMessageId, watchedChatId, watchedIds, state, text, hop, createdAt: "t", turns };
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, 't')",
       [id, chatId, state, JSON.stringify(json)]));
   }
