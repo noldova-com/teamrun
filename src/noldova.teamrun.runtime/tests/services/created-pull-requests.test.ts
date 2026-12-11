@@ -94,13 +94,15 @@ export class CreatedPullRequestsTests {
   }
 
   @TestMethod
-  public async passesOnAFailureThatIsntTheDatabases(): Promise<void> {
+  public async passesOnAFailureThatIsntAnUnreadAnswerOrTheDatabases(): Promise<void> {
     const store = new KeptPullRequests();
     const log = new RecordingLog();
     const keeper = new CreatedPullRequests(store, new PublishedEvents(), log);
     store.failure = new TypeError("recordPullRequestAsync is not a function");
 
     await Assert.throwsAsync(() => keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)])), TypeError);
+    const stopped = new CreatedPullRequests(new KeptPullRequests(), new PublishedEvents(), log, CreatedPullRequestsTests.stoppedClock);
+    await Assert.throwsAsync(() => stopped.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)])), TypeError);
     Assert.areEqual(0, log.lines.length);
   }
 
@@ -129,5 +131,9 @@ export class CreatedPullRequestsTests {
 
   private static at(): Date {
     return new Date("2026-12-11T08:00:00.000Z");
+  }
+
+  private static stoppedClock(): Date {
+    throw new TypeError("The clock stopped.");
   }
 }
