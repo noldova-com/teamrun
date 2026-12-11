@@ -309,6 +309,7 @@ export class Resources {
   public static readonly currentSegmentsPattern: RegExp = /\/(?:\.\/)+/g;
   public static readonly trailingSeparatorsPattern: RegExp = /[\\/]+$/;
   public static readonly protocolVersion: string = "__PROTOCOL_VERSION__";
+  public static readonly claudeKeyDescriptorVersion: string = "2.1.300";
 
   public static readonly versionSeparator: string = ".";
   public static readonly versionTextPattern: RegExp = /^[0-9]+\.[0-9]+$/;

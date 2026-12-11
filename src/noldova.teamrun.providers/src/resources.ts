@@ -1396,6 +1396,19 @@ export class Resources {
   public static readonly processSecretBreak: string =
     "A program reads its secret up to the first line break, so the secret can't hold a line break or a null character.";
   public static readonly hiddenProcessSecret: string = "[secret]";
+  public static readonly claudeKeyDescriptorVersion: string = ProtocolResources.claudeKeyDescriptorVersion;
+  public static readonly anthropicApiAddress: string = "https://api.anthropic.com";
+  public static readonly claudeManagedSource: string = "managed";
+  public static readonly claudeManagedRoute: string = "Claude Code's managed settings set where API requests go or which key they use, "
+    + "so TeamRun didn't hand Claude Code the provider's API key.";
+  public static readonly claudeManagedRouteUnread: string = "TeamRun couldn't read Claude Code's managed settings, "
+    + "so it didn't hand Claude Code the provider's API key.";
+  public static readonly secretMaskBase: number = 257;
+  public static readonly secretMaskModulus: number = 1_000_000_007;
+  public static readonly processSecretSpent: string = "The program's secret was already handed to a process, so it can't be handed over again.";
+  public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";
+  public static readonly apiKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store. "
+    + "Check the key in Settings, API keys.";
   public static readonly claudeKeyTokenBytes: number = 32;
   public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
   public static readonly claudeKeyTokenFile: string = "token";
@@ -2547,6 +2560,9 @@ export class Resources {
     "ANTHROPIC_BEDROCK_MANTLE_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_AWS_BASE_URL",
     "ANTHROPIC_GOOGLE_CLOUD_BASE_URL", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_AUTH_TOKEN", "ANTHROPIC_AWS_API_KEY",
     "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"];
+  public static readonly claudeKeyRoute: Readonly<Record<string, string>> = Object.fromEntries([
+    ...Resources.claudeServerClearedVariables.map(t => [t, String.empty]), [Resources.claudeBaseUrlVariable, Resources.anthropicApiAddress],
+    [Resources.claudeAuthTokenVariable, String.empty], [Resources.claudeApiKeyVariable, String.empty]]);
   public static readonly claudeMaxContextTokensVariable: string = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
   public static readonly claudeServerModelVariables: readonly string[] = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];

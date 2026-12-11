@@ -11,7 +11,8 @@ import path from "node:path";
 import { type IRuntimePartContext, type OwnedProcess, ProcessRequest, SecretInput } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { type IProcessStarter, type ProcessCommand, SharedMcpLauncher, StartedProcess } from "@noldova/teamrun.providers";
+import { type IProcessStarter, InvalidOperationException, type ProcessCommand, Resources as ProvidersResources, SharedMcpLauncher, StartedProcess }
+  from "@noldova/teamrun.providers";
 
 import { ProcessNotStartedException } from "../exceptions/process-not-started.exception.js";
 import { Resources } from "../resources.js";
@@ -27,12 +28,17 @@ export class RuntimeProcessStarter implements IProcessStarter {
     this.platform = platform;
   }
 
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal: AbortSignal | null = null): StartedProcess {
     const variables = RuntimeProcessStarter.toVariables(SharedMcpLauncher.environmentToStart(this.platform, environment));
-    const secret = Object.isNull(command.secret) ? null : new SecretInput(command.secret.reveal());
-    const request = new ProcessRequest(command.executable, command.arguments, directory ?? this.workFolder, variables, [], undefined, command.isVerbatim,
-      secret);
     const started = new StartedProcess();
+    const value = Object.isNull(command.secret) ? null : command.secret.take();
+    if (!Object.isNull(command.secret) && Object.isNull(value)) {
+      queueMicrotask(() => RuntimeProcessStarter.refuse(started, new InvalidOperationException(ProvidersResources.processSecretSpent)));
+      return started;
+    }
+    const secret = Object.isNull(value) ? null : new SecretInput(value);
+    const request = new ProcessRequest(command.executable, command.arguments, directory ?? this.workFolder, variables, [],
+      Object.isNull(signal) ? undefined : signal, command.isVerbatim, secret);
     this.context.startProcessAsync(request).then(
       owned => RuntimeProcessStarter.attach(started, owned),
       (error: unknown) => {

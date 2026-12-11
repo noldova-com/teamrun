@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import type { ProcessSecret } from "../../models/process-secret.js";
+import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { Resources } from "../../resources.js";
 import { SharedMcpLauncher } from "../mcp/shared-mcp-launcher.js";
 import type { ProcessTerminator } from "./process-terminator.js";
@@ -26,7 +27,7 @@ export class NodeProcessStarter implements IProcessStarter {
     this.terminator = terminator;
   }
 
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal: AbortSignal | null = null): StartedProcess {
     const started = new StartedProcess();
     const child = spawn(command.executable, command.arguments, {
       ...(Object.isNull(directory) ? {} : { cwd: directory }),
@@ -36,7 +37,7 @@ export class NodeProcessStarter implements IProcessStarter {
       windowsHide: true,
       windowsVerbatimArguments: command.isVerbatim
     });
-    child.once(Resources.spawnEvent, () => this.attach(started, child, command.secret));
+    child.once(Resources.spawnEvent, () => this.attach(started, child, command.secret, signal));
     child.on(Resources.errorEvent, (error: Error) => started.fail(error));
     child.once(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => started.end(code, signal));
 
@@ -47,22 +48,46 @@ export class NodeProcessStarter implements IProcessStarter {
     return Promise.resolve(own);
   }
 
-  private attach(started: StartedProcess, child: ChildProcess, secret: ProcessSecret | null): void {
-    NodeProcessStarter.hand(child, secret);
+  private attach(started: StartedProcess, child: ChildProcess, secret: ProcessSecret | null, signal: AbortSignal | null): void {
+    if (Object.isNull(secret)) {
+      this.announce(started, child);
+      return;
+    }
+    const pipe = child.stdio[Resources.processSecretDescriptor];
+    if (NodeProcessStarter.isAborted(signal) || !(pipe instanceof Writable)) {
+      this.refuse(started, child, Resources.processSecretUndelivered);
+      return;
+    }
+    const value = secret.take();
+    if (Object.isNull(value)) {
+      this.refuse(started, child, Resources.processSecretSpent);
+      return;
+    }
+    pipe.on(Resources.errorEvent, NodeProcessStarter.ignore);
+    pipe.end(`${value}${Resources.lineSeparator}`, (error?: Error | null) => {
+      if (!Object.isNullOrUndefined(error) || NodeProcessStarter.isAborted(signal))
+        this.refuse(started, child, Resources.processSecretUndelivered);
+      else
+        this.announce(started, child);
+    });
+  }
+
+  private static isAborted(signal: AbortSignal | null): boolean {
+    return !Object.isNull(signal) && signal.aborted;
+  }
+
+  private static ignore(): void {
+    return;
+  }
+
+  private announce(started: StartedProcess, child: ChildProcess): void {
     const { stdin, stdout, stderr } = child;
     if (!Object.isNull(stdin) && !Object.isNull(stdout) && !Object.isNull(stderr))
       started.attach(Number(child.pid), stdin, stdout, stderr, () => this.terminator.terminate(child));
   }
 
-  private static hand(child: ChildProcess, secret: ProcessSecret | null): void {
-    const pipe = child.stdio[Resources.processSecretDescriptor];
-    if (Object.isNull(secret) || !(pipe instanceof Writable))
-      return;
-    pipe.on(Resources.errorEvent, NodeProcessStarter.ignore);
-    pipe.end(`${secret.reveal()}${Resources.lineSeparator}`);
-  }
-
-  private static ignore(): void {
-    return;
+  private refuse(started: StartedProcess, child: ChildProcess, reason: string): void {
+    void this.terminator.terminate(child).catch(() => undefined);
+    started.fail(new InvalidOperationException(reason));
   }
 }

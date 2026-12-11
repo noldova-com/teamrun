@@ -29,7 +29,7 @@ export class ProvidersApiTests {
       "GrokImageReader", "GrokMcpBlockReader", "GrokModelListReader", "GrokQuestionReader", "GrokPlanReader", "ImageDataReader", "SavedImageFile", "ScratchFolder", "SavedImage", "CommandOutputDecoder", "ShellCommandReader", "TaskOutputFollower", "TaskOutputReader", "CommandTitleReader",
       "ShellDialect", "CommandKind", "CommandFlags", "CommandOptions", "CmdletParameters", "CmdletCall", "ShellRedirect", "ShellToken", "ShellTokenKind", "ShellTokenReader", "WriteKind", "WriteTargetReader", "WriteTargets",
       "InstallHeldException", "InvalidOperationException", "ModelUnavailableException", "JsonRpcError", "ListedProcess", "LocatedExecutable", "NodeProcessStarter", "PendingRequest", "ProcessCommand",
-      "ProcessSecret",
+      "ProcessSecret", "SecretMask",
       "PowershellSession", "ProcessExit", "ProcessOrigin", "ProcessTerminator", "ProcessTree", "ProviderAbilityTable", "ProviderTimings", "ReadOnlyMcpTools", "Resources", "ServedToolNames", "SharedMcpLaunch", "SharedMcpLauncher", "SharedMcpCommand", "StartedProcess", "TailBuffer", "ThreadStartResult", "TokenTotals", "UsageValues", "PlanDetails",
       "TerminalSecrets", "TerminalSignIn", "TerminalToolCall", "TerminalToolReader", "TerminalToolResult", "UnsupportedServerRequestException", "UsualFolder",
       "ZipDirectory",

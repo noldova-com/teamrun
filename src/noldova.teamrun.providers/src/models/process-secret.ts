@@ -14,18 +14,28 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { Resources } from "../resources.js";
 
 export class ProcessSecret {
-  private readonly read: () => string;
+  private value: string | null;
 
   public constructor(value: string) {
     ArgumentException.throwIfNullOrWhitespace(value, Resources.valueParameterName);
     if (Resources.processSecretBreakPattern.test(value))
       throw new ArgumentException(Resources.processSecretBreak, Resources.valueParameterName);
 
-    this.read = (): string => value;
+    this.value = value;
   }
 
-  public reveal(): string {
-    return this.read();
+  public get isSpent(): boolean {
+    return Object.isNull(this.value);
+  }
+
+  public take(): string | null {
+    const value = this.value;
+    this.value = null;
+    return value;
+  }
+
+  public revoke(): void {
+    this.value = null;
   }
 
   public toJSON(): string {

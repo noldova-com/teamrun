@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRunner, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator } from "@noldova/teamrun.providers";
+import { CommandRunner, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator, Resources } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -83,39 +83,66 @@ export class NodeProcessStarterTests {
   }
 
   @TestMethod
-  public async writesTheCommandsSecretOnDescriptorThreeOnceAndOutsideTheProgramsArgumentsAndEnvironment(): Promise<void> {
-    const script = "const fs = require('node:fs'); process.stdout.write(JSON.stringify([fs.readFileSync(3, 'utf8'), process.argv.slice(1), process.env]));";
+  public async writesTheCommandsSecretOnDescriptorThreeBeforeTheStartAndOutsideTheProgramsArgumentsAndEnvironment(): Promise<void> {
+    const script = "const fs = require('node:fs'); const read = fs.readFileSync(3, 'utf8'); process.stdout.write([read === 'sk-fd-three\\n', "
+      + "process.argv.join(' ').includes('sk-fd-three'), Object.values(process.env).some(t => String(t).includes('sk-fd-three'))].join('|'));";
     const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
+    const secret = new ProcessSecret("sk-fd-three");
 
-    const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(new ProcessSecret("sk-fd-three")), process.env, null);
+    const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(secret), NodeProcessStarterTests.minimalEnvironment(), null);
     let read = "";
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => read += chunk);
     child.stderr.resume();
+    await once(child, "spawn");
+    const spentAtStart = secret.isSpent;
     const [code] = await once(child, "close");
 
     Assert.areEqual(0, code);
-    Assert.isTrue(read.startsWith(JSON.stringify(["sk-fd-three\n"]).slice(0, -1)), read);
-    Assert.areEqual(1, read.split("sk-fd-three").length - 1, read);
+    Assert.isTrue(spentAtStart);
+    Assert.areEqual("true|false|false", read);
   }
 
   @TestMethod
-  public async letsAProgramCloseItsSecretUnreadWithoutFailingTheStart(): Promise<void> {
-    const script = "require('node:fs').closeSync(3); process.stdout.write('closed');";
+  public async stopsAProgramThatClosesItsSecretUnreadAndSaysSoWithoutTheSecret(): Promise<void> {
+    const script = "require('node:fs').closeSync(3); setTimeout(() => undefined, 30000);";
     const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
 
-    const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(new ProcessSecret("k".repeat(8_000_000))), process.env, null);
-    let read = "";
-    let failure: unknown = null;
-    child.on("error", (error: unknown) => failure = error);
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => read += chunk);
+    const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(new ProcessSecret("k".repeat(8_000_000))),
+      NodeProcessStarterTests.minimalEnvironment(), null);
+    child.stdout.resume();
     child.stderr.resume();
-    const [code] = await once(child, "close");
+    const [error] = await once(child, "error");
+    await once(child, "close");
 
-    Assert.areEqual(0, code);
-    Assert.areEqual("closed", read);
-    Assert.isNull(failure);
+    Assert.isInstanceOf(error, Error);
+    Assert.areEqual(Resources.processSecretUndelivered, error.message);
+    Assert.isUndefined(child.pid);
+  }
+
+  @TestMethod
+  public async refusesASpentSecretAndAStartWhoseLaunchWasAbortedAndStopsTheProgram(): Promise<void> {
+    const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
+    const spent = new ProcessSecret("sk-spent");
+    spent.take();
+    const aborted = new AbortController();
+    aborted.abort();
+    const unread = new ProcessSecret("sk-aborted");
+    const script = "setTimeout(() => undefined, 30000);";
+
+    const first = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(spent), NodeProcessStarterTests.minimalEnvironment(), null);
+    const [spentError] = await once(first, "error");
+    await once(first, "close");
+    const second = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(unread), NodeProcessStarterTests.minimalEnvironment(), null,
+      aborted.signal);
+    const [abortedError] = await once(second, "error");
+    await once(second, "close");
+
+    Assert.isInstanceOf(spentError, Error);
+    Assert.isInstanceOf(abortedError, Error);
+    Assert.areEqual(Resources.processSecretSpent, spentError.message);
+    Assert.areEqual(Resources.processSecretUndelivered, abortedError.message);
+    Assert.isFalse(unread.isSpent);
   }
 
   @TestMethod
@@ -128,5 +155,9 @@ export class NodeProcessStarterTests {
 
     Assert.isInstanceOf(error, Error);
     Assert.isUndefined(child.pid);
+  }
+
+  private static minimalEnvironment(): NodeJS.ProcessEnv {
+    return { PATH: process.env["PATH"], SystemRoot: process.env["SystemRoot"] };
   }
 }

@@ -2555,6 +2555,11 @@ export declare class Resources {
    */
   public static readonly protocolVersion: string;
   /**
+   * The first Claude Code version that reads its API key on file descriptor 3, for the provider adapter and the window's note that a key goes through
+   * the helper below it.
+   */
+  public static readonly claudeKeyDescriptorVersion: string;
+  /**
    * Separator between the parts of a protocol version: `.`.
    */
   public static readonly versionSeparator: string;

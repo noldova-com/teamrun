@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 
+import type { Settings } from "@anthropic-ai/claude-agent-sdk";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ClaudeKeyHandoff, ClaudeKeyHandoffs } from "@noldova/teamrun.providers";
+import { ClaudeKeyHandoff, ClaudeKeyHandoffs, ClaudeKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
@@ -20,29 +20,36 @@ import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.j
 
 @TestClass
 export class ClaudeKeyHandoffsTests {
+  private static readonly MARKER: string = "marker-diagnostic-837";
+
   @TestMethod
-  public async handsTheKeyOnDescriptorThreeOutsideWindowsWithTheVariableThatNamesItAndNoHelper(): Promise<void> {
+  public async handsTheKeyOnDescriptorThreeFromTheGatedVersionWithThePinnedRouteAndNoHelper(): Promise<void> {
     using host = new ClaudeTestHost();
     using folder = new TemporaryDirectory();
-    const handoffs = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("keys"), "linux");
+    const handoffs = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("keys"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged);
 
-    const handoff = await handoffs.handOffAsync(host.createProvider().withApiKey("k1"));
+    const handoff = await handoffs.handOffAsync(host.createProvider().withApiKey("k1"), Resources.claudeKeyDescriptorVersion);
+    const value = Object.isNull(handoff.secret) ? null : handoff.secret.take();
     await handoffs.revokeAsync(handoff);
 
-    Assert.areEqual(FixedApiKeys.value, handoff.secret?.reveal());
+    Assert.areEqual(FixedApiKeys.value, value);
     Assert.areEqual(JSON.stringify({ CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR: "3" }), JSON.stringify(handoff.environment));
+    Assert.areEqual("https://api.anthropic.com|||", [handoff.settingsEnvironment["ANTHROPIC_BASE_URL"], handoff.settingsEnvironment["ANTHROPIC_AUTH_TOKEN"],
+      handoff.settingsEnvironment["ANTHROPIC_API_KEY"], handoff.settingsEnvironment["CLAUDE_CODE_USE_BEDROCK"]].join("|"));
     Assert.isNull(handoff.grant);
-    Assert.areEqual("{}", JSON.stringify(handoff.settings));
+    Assert.isUndefined(handoff.flagSettings.apiKeyHelper);
+    Assert.areEqual("[secret] and more", handoff.hide(`${FixedApiKeys.value} and more`));
     Assert.isFalse(existsSync(folder.resolve("keys")));
   }
 
   @TestMethod
-  public async grantsTheKeyThroughTheHelperOnWindowsUntilTheHandoffIsRevoked(): Promise<void> {
+  public async usesTheHelperOnWindowsBelowTheGateAndForAnUnreadVersionUntilTheHandoffIsRevoked(): Promise<void> {
     using host = new ClaudeTestHost();
     using folder = new TemporaryDirectory();
-    const handoffs = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("keys"), "win32");
+    const handoffs = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("keys"), process.platform, undefined, undefined,
+      ClaudeKeyHandoffsTests.noManaged);
 
-    const handoff = await handoffs.handOffAsync(host.createProvider().withApiKey("k1"));
+    const handoff = await handoffs.handOffAsync(host.createProvider().withApiKey("k1"), "2.0.0");
     const helper = String(handoff.settings.apiKeyHelper);
     const before = await KeyCommandRun.runAsync(helper);
     const tokenFolder = Object.isNull(handoff.grant) ? String.empty : dirname(handoff.grant.tokenFile);
@@ -51,36 +58,112 @@ export class ClaudeKeyHandoffsTests {
 
     Assert.areEqual(`0|${FixedApiKeys.value}`, before);
     Assert.areEqual("1|", after);
-    Assert.isTrue(helper.includes("print-claude-key.js"));
     Assert.isNull(handoff.secret);
+    Assert.areEqual(helper, handoff.flagSettings.apiKeyHelper);
+    Assert.areEqual("https://api.anthropic.com", handoff.settingsEnvironment["ANTHROPIC_BASE_URL"]);
+    Assert.areEqual(JSON.stringify(handoff.settingsEnvironment), JSON.stringify(handoff.flagSettings.env));
     Assert.areEqual("{}", JSON.stringify(handoff.environment));
     Assert.isFalse(existsSync(tokenFolder));
+    Assert.isFalse(ClaudeKeyHandoffs.readsDescriptor("linux", null));
+    Assert.isFalse(ClaudeKeyHandoffs.readsDescriptor("linux", "not a version"));
+    Assert.isFalse(ClaudeKeyHandoffs.readsDescriptor("win32", "99.0.0"));
+    Assert.isTrue(ClaudeKeyHandoffs.readsDescriptor("darwin", "99.0.0"));
   }
 
   @TestMethod
-  public async handsNothingOverWithoutKeysAProviderOrAKeyOnEitherRoute(): Promise<void> {
+  public async writesTheHelperCommandForTheChosenPlatform(): Promise<void> {
     using host = new ClaudeTestHost();
     using folder = new TemporaryDirectory();
-    const handoffs: ClaudeKeyHandoff[] = [];
-    for (const platform of ["linux", "win32"]) {
-      const keyed = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve(platform), platform);
-      handoffs.push(await new ClaudeKeyHandoffs(null, folder.resolve(platform), platform).handOffAsync(host.createProvider().withApiKey("k1")),
-        await keyed.handOffAsync(null), await keyed.handOffAsync(host.createProvider()));
+    const handoffs = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("keys"), "win32", undefined, undefined, ClaudeKeyHandoffsTests.noManaged);
+
+    const handoff = await handoffs.handOffAsync(host.createProvider().withApiKey("k1"), "99.0.0");
+    await handoffs.revokeAsync(handoff);
+
+    Assert.isTrue(String(handoff.settings.apiKeyHelper).startsWith("set ELECTRON_RUN_AS_NODE=1&& \""), String(handoff.settings.apiKeyHelper));
+    Assert.isNull(handoff.secret);
+  }
+
+  @TestMethod
+  public async handsNothingOverForAProviderWithoutAKeyOrWithoutAProvider(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using folder = new TemporaryDirectory();
+    const handoffs = new ClaudeKeyHandoffs(null, folder.resolve("keys"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged);
+
+    const handoffList = [await handoffs.handOffAsync(null, "99.0.0"), await handoffs.handOffAsync(host.createProvider(), "99.0.0")];
+
+    Assert.isTrue(handoffList.every(t => t === ClaudeKeyHandoff.none));
+    Assert.isFalse(ClaudeKeyHandoff.none.isKeyed);
+    Assert.areEqual("text", ClaudeKeyHandoff.none.hide("text"));
+  }
+
+  @TestMethod
+  public async refusesAKeyedProviderWhoseKeyCannotBeReadWithAFixedMessageOnEitherRoute(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using folder = new TemporaryDirectory();
+    const keyed = host.createProvider().withApiKey("k1");
+    const failing = new FixedApiKeys(new Error(`The store said ${ClaudeKeyHandoffsTests.MARKER}.`));
+    const routes = [
+      new ClaudeKeyHandoffs(null, folder.resolve("none"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
+      new ClaudeKeyHandoffs(new FixedApiKeys(null, null), folder.resolve("empty"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
+      new ClaudeKeyHandoffs(failing, folder.resolve("failing"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
+      new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("server"), "win32", new ClaudeKeyServer(failing, folder.resolve("server")), undefined,
+        ClaudeKeyHandoffsTests.noManaged)
+    ];
+
+    const messages: string[] = [];
+    for (const route of routes)
+      messages.push((await Assert.throwsAsync(() => route.handOffAsync(keyed, "99.0.0"), InvalidOperationException)).message);
+
+    Assert.isTrue(messages.every(t => t === Resources.apiKeyUnreadable), JSON.stringify(messages));
+    Assert.isFalse(messages.join().includes(ClaudeKeyHandoffsTests.MARKER));
+  }
+
+  @TestMethod
+  public async refusesTheKeyWhenManagedSettingsRerouteItOrCannotBeRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using folder = new TemporaryDirectory();
+    const keyed = host.createProvider().withApiKey("k1");
+    const rerouted = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("a"), "linux", undefined, undefined,
+      () => Promise.resolve([{ env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" } }]));
+    const unread = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("b"), "linux", undefined, undefined,
+      () => Promise.reject(new Error(ClaudeKeyHandoffsTests.MARKER)));
+
+    const reroutedError = await Assert.throwsAsync(() => rerouted.handOffAsync(keyed, "99.0.0"), InvalidOperationException);
+    const unreadError = await Assert.throwsAsync(() => unread.handOffAsync(keyed, "99.0.0"), InvalidOperationException);
+
+    Assert.areEqual(Resources.claudeManagedRoute, reroutedError.message);
+    Assert.areEqual(Resources.claudeManagedRouteUnread, unreadError.message);
+    Assert.isTrue(ClaudeKeyHandoffs.reroutes({ apiKeyHelper: "echo other" }));
+    Assert.isTrue(ClaudeKeyHandoffs.reroutes({ env: { ANTHROPIC_AUTH_TOKEN: "other" } }));
+    Assert.isFalse(ClaudeKeyHandoffs.reroutes({ env: { ANTHROPIC_BASE_URL: "https://api.anthropic.com", OTHER: "1" } }));
+    Assert.isFalse(ClaudeKeyHandoffs.reroutes({ model: "opus" }));
+  }
+
+  @TestMethod
+  public async revokingAnUnusedHandoffSpendsItsSecret(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using folder = new TemporaryDirectory();
+    const handoffs = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("keys"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged);
+
+    const handoff = await handoffs.handOffAsync(host.createProvider().withApiKey("k1"), "99.0.0");
+    await handoffs.revokeAsync(handoff);
+
+    const secret = handoff.secret;
+    Assert.isFalse(Object.isNull(secret));
+    if (!Object.isNull(secret)) {
+      Assert.isTrue(secret.isSpent);
+      Assert.isNull(secret.take());
     }
-
-    Assert.isTrue(handoffs.every(t => t === ClaudeKeyHandoff.none));
-    Assert.isNull(ClaudeKeyHandoff.none.secret);
-    Assert.isNull(ClaudeKeyHandoff.none.grant);
   }
 
   @TestMethod
-  public async letsAFailedReadThrowAndHandsNothingOver(): Promise<void> {
-    using host = new ClaudeTestHost();
-    using folder = new TemporaryDirectory();
-    const handoffs = new ClaudeKeyHandoffs(new FixedApiKeys(new Error("The key isn't in the store.")), folder.resolve("keys"), "linux");
+  public async readsTheManagedTierThroughTheAgentSdk(): Promise<void> {
+    const managed = await ClaudeKeyHandoffs.readManagedAsync();
 
-    const error = await Assert.throwsAsync(() => handoffs.handOffAsync(host.createProvider().withApiKey("k1")), Error);
+    Assert.isTrue(Array.isArray(managed));
+  }
 
-    Assert.areEqual("The key isn't in the store.", error.message);
+  private static noManaged(): Promise<readonly Settings[]> {
+    return Promise.resolve([]);
   }
 }

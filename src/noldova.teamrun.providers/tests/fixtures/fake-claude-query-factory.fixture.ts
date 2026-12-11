@@ -18,6 +18,7 @@ export class FakeClaudeQueryFactory implements IClaudeQueryFactory {
   public readonly optionsList: Options[] = [];
   public readonly origins: ProcessOrigin[] = [];
   public readonly secrets: (ProcessSecret | null)[] = [];
+  public readonly delivered: (string | null)[] = [];
   public next: FakeClaudeQuery = new FakeClaudeQuery([]);
   public readonly queued: FakeClaudeQuery[] = [];
   public repeat: (() => FakeClaudeQuery) | null = null;
@@ -40,6 +41,7 @@ export class FakeClaudeQueryFactory implements IClaudeQueryFactory {
     this.optionsList.push(options);
     this.origins.push(origin);
     this.secrets.push(secret);
+    this.delivered.push(Object.isNull(secret) ? null : secret.take());
     if (!Object.isNull(this.startError))
       throw this.startError;
     this.next = this.queued.shift() ?? new FakeClaudeQuery([]);

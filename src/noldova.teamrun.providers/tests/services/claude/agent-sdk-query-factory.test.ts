@@ -71,6 +71,7 @@ export class AgentSdkQueryFactoryTests {
     Assert.isTrue(errors.join("").includes("The fake only knows --version and auth status."), errors.join(""));
     Assert.areEqual(origin, starter.started[0]?.origin);
     Assert.areEqual(secret, starter.started[0]?.secret);
+    Assert.isInstanceOf(starter.signals[0], AbortSignal);
   }
 
   @TestMethod

@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import { inspect } from "node:util";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -16,13 +15,29 @@ import { ProcessSecret } from "@noldova/teamrun.providers";
 @TestClass
 export class ProcessSecretTests {
   @TestMethod
-  public revealsItsValueAndHidesItFromJsonAndInspection(): void {
+  public givesItsValueOnceAndHidesItFromJsonAndInspection(): void {
     const secret = new ProcessSecret("sk-hidden");
+    const shown = `${JSON.stringify({ secret })}${inspect(secret)}${inspect({ secret })}`;
 
-    Assert.areEqual("sk-hidden", secret.reveal());
+    const first = secret.take();
+    const second = secret.take();
+
+    Assert.areEqual("sk-hidden", first);
+    Assert.isNull(second);
+    Assert.isTrue(secret.isSpent);
     Assert.areEqual(JSON.stringify({ secret: "[secret]" }), JSON.stringify({ secret }));
     Assert.areEqual("[secret]", inspect(secret));
-    Assert.isFalse(`${inspect({ secret })}${JSON.stringify(secret)}`.includes("sk-hidden"));
+    Assert.isFalse(shown.includes("sk-hidden"));
+  }
+
+  @TestMethod
+  public givesNothingOnceRevoked(): void {
+    const secret = new ProcessSecret("sk-revoked");
+
+    secret.revoke();
+
+    Assert.isTrue(secret.isSpent);
+    Assert.isNull(secret.take());
   }
 
   @TestMethod

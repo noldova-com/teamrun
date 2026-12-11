@@ -31,7 +31,8 @@ export class AgentSdkQueryFactory implements IClaudeQueryFactory {
   }
 
   private spawn(options: SpawnOptions, stderr: ((data: string) => void) | undefined, origin: ProcessOrigin, secret: ProcessSecret | null): SpawnedProcess {
-    const child = this.starter.start(new ProcessCommand(options.command, options.args, origin).withSecret(secret), options.env, options.cwd ?? null);
+    const child = this.starter.start(new ProcessCommand(options.command, options.args, origin).withSecret(secret), options.env,
+      options.cwd ?? null, options.signal);
     child.stderr.setEncoding(Resources.utf8Encoding);
     child.stderr.on(Resources.dataEvent, (chunk: string) => stderr?.(chunk));
 

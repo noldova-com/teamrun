@@ -127,6 +127,7 @@ export { ReleaseFile } from "../models/release-file.js";
 export { PendingRequest } from "../models/pending-request.js";
 export { ProcessCommand } from "../models/process-command.js";
 export { ProcessSecret } from "../models/process-secret.js";
+export { SecretMask } from "../models/secret-mask.js";
 export { ProcessExit } from "../models/process-exit.js";
 export { ProcessOrigin } from "../models/process-origin.js";
 export { ProviderAbilityTable } from "../models/provider-ability-table.js";

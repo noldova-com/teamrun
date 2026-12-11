@@ -20,6 +20,7 @@ import { InvalidOperationException } from "../../exceptions/invalid-operation.ex
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { EndedClaudeTask } from "../../models/ended-claude-task.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
+import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { Resources } from "../../resources.js";
 import { Deadline } from "../deadline.js";
 import { DeltaStream } from "../delta-stream.js";
@@ -39,6 +40,7 @@ export class ClaudeChat {
   public readonly input: ClaudeInput = new ClaudeInput();
   public readonly abort: AbortController = new AbortController();
   public readonly stderr: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
+  private keyHandoff: ClaudeKeyHandoff = ClaudeKeyHandoff.none;
   public readonly terminalSecrets: TerminalSecrets = new TerminalSecrets();
   public readonly tasks: ClaudeTasks;
   public readonly plan: ClaudePlan;
@@ -917,9 +919,14 @@ export class ClaudeChat {
     this.graceTimer = null;
   }
 
+  public keepKeyHandoff(handoff: ClaudeKeyHandoff): void {
+    this.keyHandoff = handoff;
+  }
+
   private describe(error: unknown): string {
     const description = FailureDescriber.describe(error);
     const stderr = this.stderr;
-    return stderr.isEmpty ? description : `${description}${Resources.lineSeparator}${Resources.stderrHeading}${Resources.lineSeparator}${stderr.toString()}`;
+    return this.keyHandoff.hide(stderr.isEmpty ? description
+      : `${description}${Resources.lineSeparator}${Resources.stderrHeading}${Resources.lineSeparator}${stderr.toString()}`);
   }
 }

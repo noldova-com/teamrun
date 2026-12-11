@@ -1218,6 +1218,9 @@ export class Resources {
   public static readonly inlineTerminalComposerKeyCode: string = "Backquote";
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly windowsPlatformPrefix: string = "Win";
+  public static readonly claudeKind: string = "claude";
+  public static readonly dottedVersionPattern: RegExp = /\d+(?:\.\d+)*/u;
+  public static readonly versionSeparator: string = ".";
   public static readonly windowsProviderShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.PowerShell, TerminalShellKind.CommandPrompt];
   public static readonly macPlatformPrefix: string = "Mac";
   public static readonly macPlatform: string = "darwin";
@@ -3280,8 +3283,10 @@ export class Resources {
     return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
   }
 
-  public static formatProviderApiKeyInUse(label: string | null): string {
-    return Object.isNull(label) ? "Runs on an API key" : `Runs on the API key ${label}`;
+  public static formatProviderApiKeyInUse(label: string | null, throughHelper: boolean = false): string {
+    const named = Object.isNull(label) ? "Runs on an API key" : `Runs on the API key ${label}`;
+    return throughHelper ? `${named}, through TeamRun's key helper. Update Claude Code to ${ProtocolResources.claudeKeyDescriptorVersion} `
+      + "or later so it reads the key once when it starts." : named;
   }
 
   public static formatApiKeyDescription(vendor: string, used: string): string {

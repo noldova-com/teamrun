@@ -14,15 +14,22 @@ export class FixedApiKeys implements IProviderApiKeys {
   public static readonly value: string = "placeholder-value-not-a-key";
   public static readonly label: string = "Work key";
   public readonly failure: Error | null;
+  public readonly stored: string | null;
+  public beforeRead: (() => Promise<void>) | null = null;
 
-  public constructor(failure: Error | null = null) {
+  public constructor(failure: Error | null = null, stored: string | null = FixedApiKeys.value) {
     this.failure = failure;
+    this.stored = stored;
   }
 
-  public readAsync(provider: Provider): Promise<string | null> {
+  public async readAsync(provider: Provider): Promise<string | null> {
     if (Object.isNull(provider.apiKeyId))
-      return Promise.resolve(null);
-    return Object.isNull(this.failure) ? Promise.resolve(FixedApiKeys.value) : Promise.reject(this.failure);
+      return null;
+    if (!Object.isNull(this.beforeRead))
+      await this.beforeRead();
+    if (!Object.isNull(this.failure))
+      throw this.failure;
+    return this.stored;
   }
 
   public readLabelAsync(provider: Provider): Promise<string | null> {

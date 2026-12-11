@@ -1124,9 +1124,10 @@ export interface IProcessStarter {
    * @param command How to run the program.
    * @param environment The program's environment.
    * @param directory The program's working directory, or `null` for the host's choice.
+   * @param signal Stops the program when aborted, and refuses to hand over its secret once aborted; `null` for none.
    * @returns The process, whose streams take and give data before the program has started.
    */
-  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess;
+  start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
 
   /**
    * Reads the environment a provider's program builds its own from when it starts now, read again for each start so that a variable set
@@ -1788,7 +1789,7 @@ export declare class ProcessCommand {
 
 /**
  * A secret a process reads on file descriptor 3, such as Claude Code's API key: it shows as `[secret]` in JSON and when inspected, so it reaches
- * no log, and only `reveal` gives its value.
+ * no log, and `take` gives its value once, so one handoff starts one process.
  */
 export declare class ProcessSecret {
   /**
@@ -1798,11 +1799,17 @@ export declare class ProcessSecret {
    */
   public constructor(value: string);
 
+  /** Whether the value was taken or revoked. */
+  public get isSpent(): boolean;
+
   /**
-   * Gives the secret's value, for the starter that writes it to the process.
-   * @returns The value.
+   * Gives the secret's value once, for the starter that writes it to the process, and forgets it.
+   * @returns The value, or `null` once taken or revoked.
    */
-  public reveal(): string;
+  public take(): string | null;
+
+  /** Forgets the value without giving it, so a process that never started can't be handed it later. */
+  public revoke(): void;
 
   /**
    * Hides the value from JSON.
@@ -3532,6 +3539,25 @@ export declare class Resources {
    * backend or hands the server a credential of the person's.
    */
   public static readonly claudeServerClearedVariables: readonly string[];
+  /**
+   * The route a keyed Claude Code process is pinned to in its flag settings: Anthropic's API address, and the cleared variables, the auth token and
+   * the API key set empty, so no lower settings tier sends the key elsewhere.
+   */
+  public static readonly claudeKeyRoute: Readonly<Record<string, string>>;
+  /** The first Claude Code version that reads its key on file descriptor 3; below it the key goes through the helper. */
+  public static readonly claudeKeyDescriptorVersion: string;
+  /** Why a keyed provider starts nothing when its key can't be read; fixed, so no store error reaches the chat. */
+  public static readonly apiKeyUnreadable: string;
+  /** Why a starter refuses a secret already handed over. */
+  public static readonly processSecretSpent: string;
+  /** Why a starter stops a program whose secret it couldn't write, or whose start was aborted before it was written. */
+  public static readonly processSecretUndelivered: string;
+  /** How a secret shows in JSON, when inspected, and where `SecretMask` hides it: `[secret]`. */
+  public static readonly hiddenProcessSecret: string;
+  /** Why no key is handed over when Claude Code's managed settings set an `apiKeyHelper` or another value for a variable of `claudeKeyRoute`. */
+  public static readonly claudeManagedRoute: string;
+  /** Why no key is handed over when Claude Code's managed settings can't be read. */
+  public static readonly claudeManagedRouteUnread: string;
   /**
    * The variable that tells Claude Code the window of a model it doesn't know: on a model server, the context the person chose or else the one the
    * server reports, so auto-compact keeps the chat within it even below `claudeAutoCompactWindowMinimum`, which only bounds the auto-compact window.
@@ -9066,32 +9092,73 @@ export declare class ClaudeKeyGrant {
 }
 
 /**
- * How one Claude Code process gets its provider's API key: on Windows a `ClaudeKeyGrant` and the `apiKeyHelper` settings that use it, elsewhere
- * the key as a secret on file descriptor 3 and the `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` variable that names it; `none` for a process without a key.
+ * How one Claude Code process gets its provider's API key: on Windows and below `Resources.claudeKeyDescriptorVersion` a `ClaudeKeyGrant` and the
+ * `apiKeyHelper` settings that use it, elsewhere the key as a secret on file descriptor 3 and the `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` variable
+ * that names it; either way with `Resources.claudeKeyRoute` pinned in the flag settings, so no user, project or local setting sends the key elsewhere;
+ * `none` for a process without a key.
  */
 export declare class ClaudeKeyHandoff {
   /** The handoff for a process without a key. */
   public static readonly none: ClaudeKeyHandoff;
-  /** The key server's grant on Windows; `null` elsewhere. */
+  /** The key server's grant on the helper route; `null` on file descriptor 3. */
   public readonly grant: ClaudeKeyGrant | null;
-  /** The key, for file descriptor 3 outside Windows; `null` on Windows. */
+  /** The key, for file descriptor 3; `null` on the helper route. */
   public readonly secret: ProcessSecret | null;
-  /** The settings Claude Code gets: `apiKeyHelper` on Windows, none elsewhere. */
+  /** The settings Claude Code gets: `apiKeyHelper` on the helper route, none on file descriptor 3. */
   public readonly settings: Settings;
-  /** The variables added to Claude Code's environment: `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` outside Windows, none on Windows. */
+  /** The variables pinned in Claude Code's flag settings: `Resources.claudeKeyRoute` for a keyed process, none otherwise. */
+  public readonly settingsEnvironment: Readonly<Record<string, string>>;
+  /** The variables added to Claude Code's environment: `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` on file descriptor 3, none otherwise. */
   public readonly environment: Readonly<Record<string, string>>;
+  /** Finds the key in text, without keeping it; `null` for a process without a key. */
+  public readonly mask: SecretMask | null;
   /**
    * @param grant The key server's grant.
    * @param secret The key for file descriptor 3.
    * @param settings The settings Claude Code gets.
+   * @param settingsEnvironment The variables pinned in the flag settings.
    * @param environment The variables added to Claude Code's environment.
+   * @param mask Finds the key in text.
    */
-  public constructor(grant: ClaudeKeyGrant | null, secret: ProcessSecret | null, settings: Settings, environment: Readonly<Record<string, string>>);
+  public constructor(grant: ClaudeKeyGrant | null, secret: ProcessSecret | null, settings: Settings, settingsEnvironment: Readonly<Record<string, string>>,
+    environment: Readonly<Record<string, string>>, mask: SecretMask | null);
+
+  /** Whether the process gets a key. */
+  public get isKeyed(): boolean;
+
+  /** The settings passed with `--settings`: `settings` with `settingsEnvironment` as their `env`. */
+  public get flagSettings(): Settings;
+
+  /**
+   * Hides the key in text the process wrote, such as its error output or its sign-in status.
+   * @param text The text.
+   * @returns The text with each copy of the key shown as `[secret]`.
+   */
+  public hide(text: string): string;
 }
 
 /**
- * Hands a provider's API key to one Claude Code process: on Windows through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`, since
- * Noldova Desktop refuses a secret input there; elsewhere as a secret on file descriptor 3, read once when the process starts.
+ * Finds a secret in text by a rolling hash and a SHA-256 digest of its length's windows, so it hides the secret without keeping its value.
+ */
+export declare class SecretMask {
+  /**
+   * Initializes the mask.
+   * @param secret The secret; only its length, rolling hash and digest are kept.
+   */
+  public constructor(secret: string);
+
+  /**
+   * Hides each copy of the secret in the text.
+   * @param text The text.
+   * @returns The text with each copy shown as `[secret]`.
+   */
+  public hide(text: string): string;
+}
+
+/**
+ * Hands a provider's API key to one Claude Code process: on Windows, and for a Claude Code below `Resources.claudeKeyDescriptorVersion` or whose
+ * version is unread, through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`; elsewhere as a secret on file descriptor 3, read once when
+ * the process starts. It refuses the key when Claude Code's managed settings reroute it, and when the key can't be read.
  */
 export declare class ClaudeKeyHandoffs {
   /**
@@ -9099,19 +9166,44 @@ export declare class ClaudeKeyHandoffs {
    * @param folder Where the key server keeps its token folders on Windows.
    * @param platform The platform whose route the key takes; this process's by default.
    * @param server The key server; a new one over `apiKeys` and `folder` by default.
-   * @param command Writes the `apiKeyHelper` command; one for this process's platform by default.
+   * @param command Writes the `apiKeyHelper` command; one for `platform` by default.
+   * @param readManaged Reads Claude Code's managed settings; `readManagedAsync` by default.
    */
-  public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ClaudeKeyServer, command?: ClaudeKeyCommand);
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ClaudeKeyServer, command?: ClaudeKeyCommand,
+    readManaged?: () => Promise<readonly Settings[]>);
 
   /**
-   * Reads the provider's key and hands it over by the platform's route; a failed read throws, and nothing is handed over.
+   * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
+   * @returns The managed settings, each source's own.
+   */
+  public static readManagedAsync(): Promise<readonly Settings[]>;
+
+  /**
+   * Tells whether settings send the key elsewhere: an `apiKeyHelper`, or a variable of `Resources.claudeKeyRoute` set to another value.
+   * @param settings The settings.
+   * @returns Whether they reroute the key.
+   */
+  public static reroutes(settings: Settings): boolean;
+
+  /**
+   * Tells whether a Claude Code reads its key on file descriptor 3: never on Windows, and from `Resources.claudeKeyDescriptorVersion` on elsewhere.
+   * @param platform The platform.
+   * @param version Claude Code's version output; `null` when unread.
+   * @returns Whether the key goes on file descriptor 3.
+   */
+  public static readsDescriptor(platform: string, version: string | null): boolean;
+
+  /**
+   * Reads the provider's key and hands it over by its route; nothing is handed over when the managed settings reroute the key or can't be read, or
+   * when the key can't be read, and each throws an `InvalidOperationException` with a fixed message.
    * @param provider The provider whose key the process gets; `null` for none.
-   * @returns The handoff, or `ClaudeKeyHandoff.none` when there are no API keys, no provider or the provider has no key.
+   * @param version Claude Code's version output; `null` when unread, which takes the helper route.
+   * @returns The handoff, or `ClaudeKeyHandoff.none` when the provider is `null` or has no key.
    */
-  public handOffAsync(provider: Provider | null): Promise<ClaudeKeyHandoff>;
+  public handOffAsync(provider: Provider | null, version: string | null): Promise<ClaudeKeyHandoff>;
 
   /**
-   * Revokes the handoff's grant, if it has one; called when its process ends.
+   * Revokes the handoff's secret and grant; called when its process ends or never starts.
    * @param handoff The handoff.
    */
   public revokeAsync(handoff: ClaudeKeyHandoff): Promise<void>;
@@ -9820,6 +9912,12 @@ export declare class ClaudeChat {
    * @param mode The permission mode the query was started in.
    */
   public attach(query: IClaudeQuery, mode: PermissionMode): void;
+
+  /**
+   * Keeps the key handoff of the chat's process, so its error output shows the key as `[secret]`.
+   * @param handoff The handoff.
+   */
+  public keepKeyHandoff(handoff: ClaudeKeyHandoff): void;
 
   /**
    * Gives the session's `/` command names, aliases among them: the Agent SDK's initialize list until the session's `system/init` names its
@@ -12095,9 +12193,10 @@ export declare class NodeProcessStarter implements IProcessStarter {
    * @param command How to run the program.
    * @param environment The program's environment, as `SharedMcpLauncher.environmentToStart` gives it for this platform.
    * @param directory The program's working directory, or `null` for this process's.
+   * @param signal Stops the program when aborted; a secret is refused once it is, or when it can't be written, and the program is stopped.
    * @returns The process.
    */
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess;
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
 
   /**
    * Gives back the environment TeamRun started with, since this process has no other.

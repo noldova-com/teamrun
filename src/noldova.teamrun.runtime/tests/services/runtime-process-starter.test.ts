@@ -12,7 +12,8 @@ import { PassThrough } from "node:stream";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { SecretInput } from "@noldova/desktop.runtime";
-import { AcpClient, AgentSdkQueryFactory, ProcessCommand, ProcessOrigin, ProcessSecret, ProviderTimings } from "@noldova/teamrun.providers";
+import { AcpClient, AgentSdkQueryFactory, ProcessCommand, ProcessOrigin, ProcessSecret, ProviderTimings, Resources as ProvidersResources }
+  from "@noldova/teamrun.providers";
 import { ProcessNotStartedException, RuntimeProcessStarter } from "@noldova/teamrun.runtime";
 
 import { FakeOwnedProcess } from "../fixtures/fake-owned-process.fixture.js";
@@ -62,13 +63,34 @@ export class RuntimeProcessStarterTests {
     context.startProcess = () => Promise.resolve(new FakeOwnedProcess(7, "claude", new PassThrough()));
     const starter = new RuntimeProcessStarter(context, "/work", "linux");
 
-    const child = starter.start(new ProcessCommand("claude", ["-p"]).withSecret(new ProcessSecret("sk-for-desktop")), { KEPT: "1" }, null);
+    const secret = new ProcessSecret("sk-for-desktop");
+    const launch = new AbortController();
+
+    const child = starter.start(new ProcessCommand("claude", ["-p"]).withSecret(secret), { KEPT: "1" }, null, launch.signal);
     await once(child, "spawn");
     await child.stopAsync();
 
     Assert.isInstanceOf(context.requests[0]?.secretInput, SecretInput);
+    Assert.isTrue(secret.isSpent);
+    Assert.areEqual(launch.signal, context.requests[0]?.signal);
     Assert.isFalse(JSON.stringify(context.requests).includes("sk-for-desktop"));
     Assert.areEqual("-p", context.requests[0]?.arguments.join(" "));
+  }
+
+  @TestMethod
+  public async refusesASpentSecretWithoutAskingDesktopCore(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database, "/work");
+    const starter = new RuntimeProcessStarter(context, "/work", "linux");
+    const secret = new ProcessSecret("sk-spent");
+    secret.take();
+
+    const child = starter.start(new ProcessCommand("claude", []).withSecret(secret), {}, null);
+    const [error] = await once(child, "error");
+
+    Assert.isInstanceOf(error, Error);
+    Assert.areEqual(ProvidersResources.processSecretSpent, error.message);
+    Assert.areEqual(0, context.requests.length);
   }
 
   @TestMethod
