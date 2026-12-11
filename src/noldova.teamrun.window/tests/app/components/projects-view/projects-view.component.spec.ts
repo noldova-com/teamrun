@@ -3108,6 +3108,25 @@ describe("ProjectsViewComponent", () => {
       expect(labels).not.toContain(Resources.unpinLabel);
     });
 
+    it("shows a deleted department's chats under its parent and a removed teammate's chats under Chats once Core invalidates the chats after the change", async () => {
+      conversations = [SampleData.conversation, scratch, placedChatOf("i1", null, "Cluster plan", at, OrganizationParent.department("infra")),
+        placedChatOf("a1", null, "Agy fix", at, OrganizationParent.teammate("agy"))];
+      await createOrganization();
+      const list = ".nol-teamrun-organization-list";
+      const placed = texts(`${list} .nol-teamrun-conversation-title`);
+
+      conversations = [SampleData.conversation, scratch, placedChatOf("i1", null, "Cluster plan", at, OrganizationParent.department("devops")),
+        new Chat("a1", null, "Agy fix", at, at)];
+      context.emit(EventName.OrganizationChanged, organization.withTree(organization.departments.filter(t => t.id !== "infra"),
+        organization.placements.filter(t => t.teammateId !== "agy").map(t => t.teammateId === "mia" ? placementOf("mia", "devops", 2) : t)).toJson());
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(chats()).toContain("Agy fix"));
+
+      expect(placed).toEqual(["Agy fix", "Cluster plan"]);
+      expect([texts(`${list} .nol-teamrun-conversation-title`), conversationRow("Cluster plan").getAttribute("aria-level"), chats()])
+        .toEqual([["Cluster plan"], "3", ["Agy fix", scratch.title]]);
+    });
+
     it("folds a department's placed chats with the department", async () => {
       conversations = [SampleData.conversation, placedChatOf("m1", null, "Launch", at, OrganizationParent.department("marketing"))];
       await createOrganization();

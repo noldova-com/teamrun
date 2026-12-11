@@ -65,7 +65,7 @@ export interface IChatEngine {
   listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
   readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
   locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
-  sendAsync(params: MessageSendParams, signal?: AbortSignal): Promise<MessageSendResult>;
+  sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
   cancelAsync(params: MessageIdParams): Promise<Message>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
   cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;

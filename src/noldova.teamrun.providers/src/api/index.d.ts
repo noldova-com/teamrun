@@ -8378,6 +8378,17 @@ export declare class Resources {
   public static readonly fxCompactAbility: string;
   public static readonly fxCommandsAbility: string;
   public static readonly acpAgentCompactAbility: string;
+  public static readonly claudeAutoCompactAbility: string;
+  public static readonly codexAutoCompactAbility: string;
+  public static readonly copilotAutoCompactAbility: string;
+  public static readonly grokAutoCompactAbility: string;
+  public static readonly opencodeAutoCompactAbility: string;
+  public static readonly cursorAutoCompactAbility: string;
+  public static readonly antigravityAutoCompactAbility: string;
+  public static readonly piAutoCompactAbility: string;
+  public static readonly fxAutoCompactAbility: string;
+  public static readonly museAutoCompactAbility: string;
+  public static readonly acpAgentAutoCompactAbility: string;
   public static readonly copilotImagesAbility: string;
   public static readonly grokImagesAbility: string;
   public static readonly opencodeImagesAbility: string;
@@ -9962,9 +9973,10 @@ export declare class AppServerClient {
    * @param starter Starts the process, and stops one that ignores its closed input.
    * @param timings The timeouts and grace periods.
    * @param log Where a notification handler's failure is written when it has no reply to note it in, or noting it there fails too.
+   * @param timer Times out each request.
    */
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings,
-    log?: ILog | null);
+    log?: ILog | null, timer?: ITimer);
 
   /**
    * Whether the process was started, has not exited and was not stopped for a reason of TeamRun's.
@@ -13116,9 +13128,10 @@ export declare class PiTurn {
    * @param approvedTools TeamRun's tools the person approved, whose confirms the turn answers without asking.
    * @param scratch The chat's scratch folder, or `null`, the default; a file tool's confirm whose absolute `path` lies in it is answered
    * without asking.
+   * @param timer Closes a timed dialog's card the margin before Pi gives up on it.
    */
   public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools?: readonly string[],
-    scratch?: string | null);
+    scratch?: string | null, timer?: ITimer);
 
   /** How the turn ended, or `null` while it runs. */
   public get outcome(): TurnOutcome | null;

@@ -11,7 +11,8 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, type Message, MessageAuthor, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 export class SessionResetNote {
-  public constructor(public readonly teammateName: string | null, public readonly byName: string | null, public readonly createdAt: string) {
+  public constructor(public readonly teammateName: string | null, public readonly byName: string | null, public readonly createdAt: string,
+    public readonly chatId: string = String.empty, public readonly teammateId: string | null = null, public readonly sequence: number = 0) {
   }
 
   public static of(message: Message): SessionResetNote | null {
@@ -21,9 +22,15 @@ export class SessionResetNote {
       const payload = SessionResetNote.objectOf(detail.payload);
       if (detail.kind === DetailKind.Note && !Object.isNull(payload) && payload[ProtocolResources.sourceField] === ProtocolResources.sessionResetSource)
         return new SessionResetNote(SessionResetNote.textOf(payload[ProtocolResources.teammateNameField]),
-          SessionResetNote.textOf(payload[ProtocolResources.byNameField]), message.createdAt);
+          SessionResetNote.textOf(payload[ProtocolResources.byNameField]), message.createdAt, message.chatId,
+          SessionResetNote.textOf(payload[ProtocolResources.teammateIdField]), message.sequence);
     }
     return null;
+  }
+
+  public static merge(all: readonly SessionResetNote[], next: SessionResetNote): readonly SessionResetNote[] {
+    const same = all.find(t => t.chatId === next.chatId && t.teammateId === next.teammateId);
+    return !Object.isUndefined(same) && same.sequence >= next.sequence ? all : [...all.filter(t => t !== same), next];
   }
 
   private static objectOf(value: JsonValue): JsonObject | null {

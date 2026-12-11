@@ -40,8 +40,8 @@ export class LocalSession {
       throw new Error(LocalResources.formatSessionUnknown(file));
     const history = LocalSession.load(file);
     const [first] = history;
-    const system = !Object.isUndefined(first) && first.role === LocalResources.systemRole ? [first] : [];
-    const turns = history.slice(system.length);
+    const system = !Object.isUndefined(first) && first.role === LocalResources.systemRole ? first : null;
+    const turns = history.slice(Object.isNull(system) ? 0 : 1);
     let start = turns.length;
     let tokens = 0;
     for (const [offset, message] of turns.toReversed().entries()) {
@@ -52,7 +52,14 @@ export class LocalSession {
       if (LocalSession.startsTurn(message, turns[index - 1]))
         start = index;
     }
-    LocalSession.save(file, [...system, LocalChatMessage.user(summary), ...turns.slice(start)]);
+    LocalSession.save(file, [LocalChatMessage.system(LocalSession.withSummary(system?.text ?? String.empty, summary)), ...turns.slice(start)]);
+  }
+
+  private static withSummary(instructions: string, summary: string): string {
+    const heading = instructions.indexOf(LocalResources.summaryHeading);
+    const base = (heading < 0 ? instructions : instructions.slice(0, heading)).trimEnd();
+    const added = `${LocalResources.summaryHeading}\n\n${summary}`;
+    return base.length === 0 ? added : `${base}\n\n${added}`;
   }
 
   private static startsTurn(message: LocalChatMessage, before: LocalChatMessage | undefined): boolean {

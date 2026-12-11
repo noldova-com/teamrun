@@ -66,6 +66,8 @@ test("a teammate shows a page from its chat's folder and is refused a file outsi
     expect(providerId, providers).toBeDefined();
     await addTeammateAsync(app, page, panel, chatId, String(providerId));
     app.run(["teamrun", "send", chatId, "--teammate", SECOND, `${CodexDouble.EDIT_PAGE_PREFIX}Draft => Final`]);
+    await page.locator("nol-permission-card").filter({ hasText: "command line" })
+      .getByRole("button", { name: "Allow once", exact: true }).click({ timeout: 60_000 });
     const edited = panel.getByText(new RegExp(`^${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}$`));
     await expect(edited).toBeVisible({ timeout: 60_000 });
     const madeBy = /made by (.+), edited by/.exec(await edited.textContent() ?? "")?.[1] ?? "";
@@ -121,6 +123,8 @@ test("a teammate on an ACP provider lists, reads and edits a Codex teammate's pa
   expect(acpId, listed).toBeDefined();
   await addTeammateAsync(app, page, panel, chatId, String(acpId));
   app.run(["teamrun", "send", chatId, "--teammate", SECOND, `${CodexDouble.EDIT_PAGE_PREFIX}Draft => Final`]);
+  await page.locator("nol-permission-card").filter({ hasText: "command line" })
+    .getByRole("button", { name: "Allow once", exact: true }).click({ timeout: 60_000 });
 
   const edited = panel.getByText(new RegExp(`^${CodexDouble.EDIT_PAGE_PREFIX}v2 made by .+, edited by ${SECOND}$`));
   await expect(edited).toBeVisible({ timeout: 60_000 });

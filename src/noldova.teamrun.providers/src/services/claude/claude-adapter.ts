@@ -258,7 +258,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const passed = await this.readBeforeStartAsync();
     let grant: ClaudeKeyGrant | null = null;
     let run: ClaudeRun | null = null;
-    let timer: NodeJS.Timeout | undefined;
+    const ended = new AbortController();
     try {
       grant = await this.keys.issueAsync(provider);
       const query = this.queryFactory.start(ClaudeAdapter.emptyPrompt(), {
@@ -270,12 +270,12 @@ export class ClaudeAdapter implements IProviderAdapter {
       run = new ClaudeRun(query, abort, this.timings.interruptTimeout);
       this.runs.add(run);
       const timeout = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new TimeoutException(timedOut)), this.timings.requestTimeout);
+        this.timer.delayAsync(this.timings.requestTimeout, ended.signal).then(() => reject(new TimeoutException(timedOut)), () => undefined);
       });
       return await read(query, timeout);
     }
     finally {
-      clearTimeout(timer);
+      ended.abort();
       if (!Object.isNull(run)) {
         this.runs.delete(run);
         run.close();

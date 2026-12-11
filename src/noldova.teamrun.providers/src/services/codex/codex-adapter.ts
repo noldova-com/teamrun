@@ -1247,7 +1247,7 @@ export class CodexAdapter implements IProviderAdapter {
     const server = choice.command.withArguments(...route);
     const client = new AppServerClient(
       (keepsOwnServers ? server : server.withArguments(Resources.codexConfigArgument, Resources.codexAppsOffArgument)).withOrigin(origin), environment, this.clientInfo,
-      this.starter, this.timings, this.log);
+      this.starter, this.timings, this.log, this.timer);
     this.checks.set(client, new CodexVersionCheck(this.versionReader.readStamp(command)));
     client.setServerRequestHandler(this.router);
     const started = client.start();

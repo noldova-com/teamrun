@@ -38,7 +38,7 @@ import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, Cha
   Teammate, TeammateCreateParams, TeammateUpdateParams, TeammateIdParams, DefaultTeammate, DefaultTeammateSetParams, ProjectsLayoutSaveParams,
   ComposerDefaultSaveParams } from "@noldova/teamrun.protocol";
 import { Department, DepartmentCreateParams, DepartmentIdParams, DepartmentMemberSetParams, DepartmentMoveParams, DepartmentUpdateParams, NodeType, NodeTypeCreateParams,
-  NodeTypeIdParams, NodeTypeUpdateParams, Organization, OrganizationParent, TeammatePlaceParams } from "@noldova/teamrun.protocol";
+  NodeTypeIdParams, NodeTypeUpdateParams, Organization, OrganizationParent, TeammatePlaceParams, ChatPlace } from "@noldova/teamrun.protocol";
 import { OrganizationChat, OrganizationCreateParams, OrganizationIdParams, OrganizationMoveParams, OrganizationUpdateParams } from "@noldova/teamrun.protocol";
 import { OrganizationLayoutSaveParams } from "@noldova/teamrun.protocol";
 import { SenderEnvironment, SubAgent, SubAgentStartParams, SubAgentStatus, SubAgentStopParams, SubAgentWaitParams, SubAgentWaitResult } from "@noldova/teamrun.protocol";
@@ -206,6 +206,7 @@ class TaskTeam {
 @TestClass
 export class RequestDispatcherTests {
   private static readonly mine: string = Resources.defaultOrganizationId;
+  private static readonly unplaced: string = "unplaced";
 
   @TestMethod
   public async routesAProvidersOwnMcpServerListing(): Promise<void> {
@@ -277,7 +278,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async routesOrganizationMethodsAndPublishesTheWholeOrganizationAfterEachChangeWithoutInvalidatingTheCatalog(): Promise<void> {
+  public async routesOrganizationMethodsAndPublishesTheWholeOrganizationAfterEachChangeInvalidatingTheCatalogOnlyAfterAUnitDelete(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const type = await host.typeAsync();
     const provider = await host.createProviderAsync();
@@ -303,7 +304,41 @@ export class RequestDispatcherTests {
     Assert.areEqual(1, changes().at(-1)?.departments.length);
     Assert.areEqual(ada.id, changes().at(-1)?.managerOf(bob.id));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
-    Assert.areEqual(0, host.listener.count(EventName.StateInvalidated));
+    Assert.areEqual(1, host.listener.count(EventName.StateInvalidated));
+  }
+
+  @TestMethod
+  public async invalidatesTheCatalogAfterTheOrganizationWhenAUnitDeleteOrATeammatesRemovalMovesTheChatsPlacedUnderItButNotWhenATeammateMoves(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const type = await host.typeAsync();
+    const provider = await host.createProviderAsync();
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));
+    const design = await host.organization.createAsync(new DepartmentCreateParams(RequestDispatcherTests.mine, "Design", type, OrganizationParent.person));
+    const web = await host.organization.createAsync(new DepartmentCreateParams(RequestDispatcherTests.mine, "Web", type,
+      OrganizationParent.department(design.id)));
+    await host.organization.placeAsync(new TeammatePlaceParams(RequestDispatcherTests.mine, ada.id, OrganizationParent.department(design.id), 0));
+    const inWeb = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatCreate,
+      new ChatCreateParams(null, "Site", null, new ChatPlace(RequestDispatcherTests.mine, OrganizationParent.department(web.id))).toJson()));
+    const underAda = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.ChatCreate,
+      new ChatCreateParams(null, "Plan", null, new ChatPlace(RequestDispatcherTests.mine, OrganizationParent.teammate(ada.id))).toJson()));
+    const start = host.listener.names().length;
+
+    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.DepartmentDelete,
+      new DepartmentIdParams(RequestDispatcherTests.mine, web.id).toJson()));
+    const movedPlace = await RequestDispatcherTests.placeOfAsync(host, inWeb.id);
+    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.TeammatePlace,
+      new TeammatePlaceParams(RequestDispatcherTests.mine, ada.id, OrganizationParent.person, 0).toJson()));
+    const keptPlace = await RequestDispatcherTests.placeOfAsync(host, underAda.id);
+    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.TeammatePlace,
+      new TeammatePlaceParams(RequestDispatcherTests.mine, ada.id, null, 0).toJson()));
+    const clearedPlace = await RequestDispatcherTests.placeOfAsync(host, underAda.id);
+    const published = host.listener.names().slice(start).filter(t => t === EventName.OrganizationChanged || t === EventName.StateInvalidated);
+
+    Assert.areEqual(JSON.stringify(new ChatPlace(RequestDispatcherTests.mine, OrganizationParent.department(design.id)).toJson()), movedPlace);
+    Assert.areEqual(JSON.stringify(new ChatPlace(RequestDispatcherTests.mine, OrganizationParent.teammate(ada.id)).toJson()), keptPlace);
+    Assert.areEqual(RequestDispatcherTests.unplaced, clearedPlace);
+    Assert.areEqual([EventName.OrganizationChanged, EventName.StateInvalidated, EventName.OrganizationChanged, EventName.OrganizationChanged,
+      EventName.StateInvalidated].join(","), published.join(","));
   }
 
   @TestMethod
@@ -339,6 +374,27 @@ export class RequestDispatcherTests {
     Assert.isNotNull(opened.organizationChat);
     Assert.areEqual(`${ada.id} ${opened.id} ${ada.id} ${ada.id} ${ada.id} null`, [opened.organizationChat.teammateId, again.id, opened.responder?.teammateId,
       again.responder?.teammateId, defaulted.responder?.teammateId, kept.responder].map(t => String(t)).join(" "));
+  }
+
+  @TestMethod
+  public async retitlesATeammatesOrganizationChatWhenTheTeammateIsRenamedAndKeepsATitleAPersonChose(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
+    const adaChat = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
+    const bobChat = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, bob.id).toJson()));
+    await RequestDispatcherTests.succeed(host, MethodName.ChatRename, new ChatRenameParams(bobChat.id, "Bob's desk").toJson());
+    const plain = await host.createChatAsync();
+    const reloads = host.listener.count(EventName.StateInvalidated);
+
+    await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate, new TeammateUpdateParams(ada.id, "Adele", null, provider.id, Harness.Provider, null, null).toJson());
+    await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate, new TeammateUpdateParams(bob.id, "Robert", null, provider.id, Harness.Provider, null, null).toJson());
+    const titles = await Promise.all([adaChat.id, bobChat.id, plain.id].map(t => RequestDispatcherTests.titleAsync(host, t)));
+
+    Assert.areEqual("Organization · Ada", adaChat.title);
+    Assert.areEqual("Organization · Adele|Bob's desk|" + plain.title, titles.join("|"));
+    Assert.areEqual(reloads + 2, host.listener.count(EventName.StateInvalidated));
   }
 
   @TestMethod
@@ -2437,6 +2493,12 @@ export class RequestDispatcherTests {
     Assert.areEqual(JSON.stringify([[[], [rows.at(0)?.toolUseId]]]), JSON.stringify(waits.map(t => [t.ended, t.running])));
   }
 
+  private static async titleAsync(host: CoreHost, chatId: string): Promise<string> {
+    const chat = await host.chats.findAsync(chatId);
+    Assert.isNotNull(chat);
+    return chat.title;
+  }
+
   private static async kindsOfAsync(host: CoreHost, params: JsonObject | null = new ProviderKindListParams(false).toJson()): Promise<string> {
     return RequestDispatcherTests.objects(await RequestDispatcherTests.succeed(host, MethodName.ProviderKindList, params))
       .map(t => ProviderKind.fromJson(t.toJson())).map(t => `${t.id}:${t.displayName}`).join(",");
@@ -2484,6 +2546,12 @@ export class RequestDispatcherTests {
 
   private static async tasksOfAsync(host: CoreHost, chatId: string): Promise<string[][]> {
     return (await host.tasks.listAsync(new ChatIdParams(chatId))).map(t => [t.command, t.status]);
+  }
+
+  private static async placeOfAsync(host: CoreHost, chatId: string): Promise<string> {
+    const chat = await host.chats.findAsync(chatId);
+    Assert.isNotNull(chat);
+    return Object.isNull(chat.place) ? RequestDispatcherTests.unplaced : JSON.stringify(chat.place.toJson());
   }
 
   private static organizations(value: unknown): readonly Organization[] {
