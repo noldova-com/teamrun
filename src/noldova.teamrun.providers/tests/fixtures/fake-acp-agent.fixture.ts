@@ -367,6 +367,7 @@ export class FakeAcpAgent {
       appendFileSync(join(process.cwd(), "additional-directories.txt"), `${method} ${JSON.stringify(params.toJson()["additionalDirectories"] ?? null)}\n`);
       appendFileSync(join(process.cwd(), "session-processes.txt"), `${method} ${params.readOptionalString("sessionId") ?? "-"} ${process.pid}\n`);
       appendFileSync(join(process.cwd(), "session-cwds.txt"), `${method} ${params.readOptionalString("cwd") ?? "-"}\n`);
+      if (process.env["TEAMRUN_FAKE_ACP_SIGNED_OUT"] === "1") { this.fail(id, "Authentication required", -32000); return; }
       if (method !== "session/new") {
         this.sessionId = params.readString("sessionId");
         if (this.sessionId === "missing") { this.fail(id, "Session not found"); return; }
@@ -385,7 +386,6 @@ export class FakeAcpAgent {
         return;
       }
       else if (process.env["TEAMRUN_FAKE_ACP_REQUIRE_AUTH"] === "1" && Object.isNull(this.authenticated)) { this.fail(id, "Authentication required", -32000); return; }
-      else if (process.env["TEAMRUN_FAKE_ACP_SIGNED_OUT"] === "1") { this.fail(id, "Authentication required", -32000); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "museLoggedOut") { this.fail(id, "Please log in to Muse before opening a session."); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "fail") { this.fail(id, "Session refused"); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "crash") process.exit(9);
