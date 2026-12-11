@@ -12,9 +12,10 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import { AbilityCell, AbilitySource, AttachmentInput, type Chat, type ChatMember, ChatMemberModeParams, ChatCreateParams, ChatIdParams, ChatMemberParams,
-  ChatRewindParams, DetailKind, EventName, Harness, MentionToken, Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
-  ObservedSettings, type Provenance, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, RequestedSettings, RoleApplication,
-  SenderEnvironment, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+  ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, MentionToken, Message, MessageListParams, MessageSendParams, type MessageSendResult,
+  MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind,
+  RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams, SharedMcpServerDefinition, SharedMcpTransport, type Teammate,
+  TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -314,6 +315,60 @@ export class ReplyTurnsTests {
     Assert.areEqual("bypass,ask", replies.map(t => String(ReplyTurnsTests.provenanceOf(t).requested.mode)).join(","));
     Assert.areEqual([Listed.at(sent.replies, 1).id, "plan", MessageStatus.Completed].join(","),
       [woken.inReplyTo, ReplyTurnsTests.provenanceOf(woken).requested.mode, woken.status].join(","));
+  }
+
+  @TestMethod
+  public async startsAReplyInAReadOnlyModeOrPlanningFirstWithNoSharedServersAndItsProvidersOwnOffAndKeepsBothInAModeThatChanges(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.sharedServerUnavailable = () => null;
+    const provider = await host.createProviderAsync();
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
+    const chat = await host.createChatAsync();
+
+    for (const mode of ["ask", "plan"]) {
+      await host.engine.sendAsync(new MessageSendParams(chat.id, mode, new RequestedSettings("fake", null, null, null, mode), provider.id));
+      await host.engine.waitForIdle();
+    }
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "first", new RequestedSettings("fake", null, null, null, "ask"), provider.id));
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(provider.ownMcpServers);
+    Assert.areEqual(JSON.stringify([["ask", false, true, "search"], ["plan", false, false, ""], ["ask", true, false, ""]]),
+      JSON.stringify(host.adapter.requests.filter(t => !t.isolated)
+        .map(t => [t.requested.mode, t.requested.planFirst, t.provider?.ownMcpServers, t.sharedServers.map(u => u.name).join()])));
+  }
+
+  @TestMethod
+  public async answersAReadOnlyReplyOnAProviderThatCantTurnItsOwnServersOffWhileItHasSomeAndStartsItOnceItHasNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const stuck = new FakeProviderAdapter("stuck", false, false, null, "it always runs them");
+    stuck.modeIds = ["ask", "plan"];
+    stuck.readOnlyModes = ["plan"];
+    const files = [new OwnMcpServer("files", OwnMcpServerState.Enabled)];
+    const lists: (readonly OwnMcpServer[] | null)[] = [files, null, files, []];
+    let owned: readonly OwnMcpServer[] | null = null;
+    stuck.listOwnMcpServers = () => Promise.resolve(owned);
+    host.registry.register(stuck);
+    const provider = await host.createProviderAsync("stuck", "Stuck");
+    const chat = await host.createChatAsync();
+    const replies: MessageSendResult[] = [];
+
+    for (const [index, mode] of ["plan", "plan", "ask", "plan"].entries()) {
+      owned = lists[index] ?? null;
+      replies.push(await host.engine.sendAsync(new MessageSendParams(chat.id, mode, new RequestedSettings("stuck", null, null, null, mode), provider.id)));
+      await host.engine.waitForIdle();
+    }
+
+    const refusal = Resources.formatReadOnlyOwnServersRefused("Fake provider", "Fake provider always runs them");
+    const texts = await Promise.all(replies.map(async t => (await ReplyTurnsTests.messageAsync(host, Listed.at(t.replies, 0).id)).details
+      .filter(u => u.kind === DetailKind.Note).map(u => u.text).join()));
+    Assert.areEqual(JSON.stringify([refusal, refusal]), JSON.stringify(texts.slice(0, 2)));
+    Assert.areEqual("ask,plan", stuck.requests.filter(t => !t.isolated).map(t => String(t.requested.mode)).join(","));
   }
 
   @TestMethod
