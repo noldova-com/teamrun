@@ -177,9 +177,7 @@ export class OwnCompactionsTests {
     await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
     await held.reached.promise;
 
-    const closing = host.engine.shutdown();
-    held.released.resolve();
-    await closing;
+    await host.engine.shutdown();
 
     Assert.areEqual(0, compactions.length);
     Assert.isFalse((await OwnCompactionsTests.chatAsync(host, chat.id)).some(t => t.author === MessageAuthor.TeamRun));
