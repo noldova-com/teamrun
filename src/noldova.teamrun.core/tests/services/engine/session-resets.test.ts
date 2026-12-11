@@ -9,16 +9,19 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ParticipantContext, Resources } from "@noldova/teamrun.core";
+import { ParticipantContext, Resources, UsageLimit } from "@noldova/teamrun.core";
 import {
   ChatSessionResetParams, ChatMemberParams, DetailKind, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
-  MethodName, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment, type Teammate, TeammateCreateParams
+  MethodName, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment, type Teammate, TeammateCreateParams,
+  TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
 export class SessionResetsTests {
+  private static readonly hour: number = 3_600_000;
+
   @TestMethod
   public async resetsATeammatesSessionSoItsNextTurnStartsANewSessionWithNoEarlierMessageAndPostsADivider(): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -98,6 +101,25 @@ export class SessionResetsTests {
   }
 
   @TestMethod
+  public async keepsTheDefaultTeammatesResetForAnAccountAfterATurnOnAnotherAccountClearsTheResetFlag(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    await SessionResetsTests.sendAsync(host, chat.id, "Write the release notes", work.id);
+
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
+    await SessionResetsTests.sendAsync(host, chat.id, "Plan the migration", spare.id);
+    const cleared = (await host.chats.findAsync(chat.id))?.sessionReset;
+    await SessionResetsTests.sendAsync(host, chat.id, "Go on", work.id);
+    await SessionResetsTests.sendAsync(host, chat.id, "And then", work.id);
+
+    Assert.isFalse(cleared ?? true);
+    Assert.areEqual("null,null,null,session-3", host.adapter.requests.map(t => String(t.resumeNativeSessionId)).join(","));
+    Assert.isFalse(host.adapter.requests[2]?.prompt.includes("release notes") ?? true, host.adapter.requests[2]?.prompt);
+  }
+
+  @TestMethod
   public async dropsTheSessionOfATurnThatRunsWhileTheResetLandsAndOfOneAskedForBeforeIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -155,6 +177,41 @@ export class SessionResetsTests {
   }
 
   @TestMethod
+  public async continuesATurnThatRunsWhileTheResetLandsAfterAUsageLimitWithNothingFromBeforeItAndSavesNoSession(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Bob's role", work.id, Harness.Provider, null, null));
+    const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id,
+      { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null)] }));
+    await SessionResetsTests.askAsync(host, chat.id, "@Bob write the release notes", bob);
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async (): Promise<void> => {
+      host.adapter.holdTurn = null;
+      await gate.promise;
+    };
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(SessionResetsTests.hour).toISOString()));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob plan the migration", null, null, [], [bob.id]));
+    await host.adapter.requested(2);
+
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, bob.id));
+    gate.resolve();
+    await host.engine.waitForIdle();
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    host.adapter.limits.clear();
+    host.timer.jump(SessionResetsTests.hour + 1);
+    await SessionResetsTests.askAsync(host, chat.id, "@Bob go on", bob);
+    const continued = host.adapter.requests[2];
+
+    Assert.areEqual(`${work.id},${work.id},${spare.id},${work.id}`, host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.isFalse(continued?.prompt.includes("release notes") ?? true, continued?.prompt);
+    Assert.isTrue(continued?.prompt.includes("plan the migration") ?? false, continued?.prompt);
+    Assert.isNull(member?.nativeSessionId ?? null);
+    Assert.isNull(host.adapter.requests[3]?.resumeNativeSessionId ?? null);
+  }
+
+  @TestMethod
   public async handsOverNothingFromBeforeTheResetWhenTheTeammatesNextTurnMovesOrCompacts(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -187,6 +244,11 @@ export class SessionResetsTests {
 
   private static async askAsync(host: CoreHost, chatId: string, text: string, ...teammates: Teammate[]): Promise<void> {
     await host.engine.sendAsync(new MessageSendParams(chatId, text, null, null, [], teammates.map(t => t.id)));
+    await host.engine.waitForIdle();
+  }
+
+  private static async sendAsync(host: CoreHost, chatId: string, text: string, providerId: string): Promise<void> {
+    await host.engine.sendAsync(new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), providerId));
     await host.engine.waitForIdle();
   }
 

@@ -159,6 +159,7 @@ import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SelectionReading } from "../../fixtures/selection-reading.fixture";
+import { SessionResets } from "../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../fixtures/teammate.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 import { WaitingMessagesFixture } from "../../fixtures/waiting-messages.fixture";
@@ -6407,6 +6408,27 @@ describe("ChatStoreService", () => {
       expect(store.contextOf("c1", "alice")).toBeNull();
       context.emit(EventName.MessageUpdated, replied("m9", "2026-10-22T10:00:00.000Z", 5_000, "c1", "alice", "a2").toJson());
       expect(store.contextOf("c1", "alice")?.context).toEqual(used(5_000));
+    });
+
+    it("drops a teammate's context and thread from before a reset of its session once the divider arrives, and shows those of its next reply", async () => {
+      new TeammateFixture(context);
+      const divider = new Message("m3", "c1", 3, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+        [SessionResets.note(SessionResets.payload({ teammateId: "alice" }))], null, "2026-10-22T09:00:00.000Z", null, "2026-10-22T09:00:00.000Z");
+      const earlier = replied("m2", "2026-10-22T08:00:00.000Z", 40_000, "c1", "alice");
+      const usage = new TeammateUsage("alice", "c1", "m7", null, null, new ReplyUsage(1, 2, null, used(90_000)));
+      context.answer(MethodName.TeammateUsageList, () => [usage.toJson()])
+        .answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, earlier, divider], false, false).toJson());
+      await store.initialize();
+      await Wait.until(() => expect(store.contextOf("c1", "alice")?.context).toEqual(used(90_000)));
+
+      context.emit(EventName.MessageCreated, divider.toJson());
+      const unstarted = store.contextOf("c1", "alice");
+      await store.selectConversation("c1");
+      context.emit(EventName.MessageUpdated, divider.toJson());
+
+      expect([unstarted, store.contextOf("c1", "alice"), store.chatThreadOf("c1", "alice", "codex", "a1")]).toEqual([null, null, null]);
+      context.emit(EventName.MessageUpdated, replied("m5", "2026-10-22T10:00:00.000Z", 5_000, "c1", "alice").toJson());
+      expect([store.contextOf("c1", "alice")?.context, store.chatThreadOf("c1", "alice", "codex", "a1")?.sequence]).toEqual([used(5_000), 5]);
     });
 
     it("follows the context of each chat's latest reply from its history and events, and forgets it when the chat is rewound or deleted", async () => {

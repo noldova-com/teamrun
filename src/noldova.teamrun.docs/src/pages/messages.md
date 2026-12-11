@@ -159,3 +159,4 @@ Three commands are TeamRun's own:
 - **`/logout`**, alone, signs the chat's provider out, after you confirm, where TeamRun can sign it out.
 - **`/reset`** starts a teammate's session in the chat afresh, as [Reset session](teammates.md#teammates-in-a-chat) does.
   Alone, it resets the teammate your message would go to; `/reset @Codex @Reviewer` resets each one named.
+  In an organization's panel that sends to several teammates at once, `/reset` isn't sent; open a teammate's chat to reset its session.

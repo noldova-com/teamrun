@@ -184,6 +184,7 @@ import type { ModelCatalog } from "../models/model-catalog";
 import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
 import { RewoundDraft } from "../models/rewound-draft";
+import { SessionResetNote } from "../models/session-reset-note";
 import { TeammateColor } from "../models/teammate-color";
 import { TeammateModelSettings } from "../models/teammate-model-settings";
 import { UnsentMessage } from "../models/unsent-message";
@@ -248,6 +249,7 @@ export class ChatStoreService {
   private readonly chatContextsSignal: WritableSignal<readonly ChatContext[]> = signal([]);
   private readonly chatSpeedsSignal: WritableSignal<readonly ChatSpeed[]> = signal([]);
   private readonly chatThreadsSignal: WritableSignal<readonly ChatThread[]> = signal([]);
+  private readonly sessionResetsSignal: WritableSignal<readonly SessionResetNote[]> = signal([]);
   private readonly steersSignal: WritableSignal<readonly Message[]> = signal([]);
   private readonly planReads: Set<string> = new Set();
   private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
@@ -1011,6 +1013,9 @@ export class ChatStoreService {
 
   public contextOf(conversationId: string, teammateId: string | null): ChatContext | null {
     const context = this.chatContextsSignal().find(t => t.conversationId === conversationId && t.teammateId === teammateId) ?? null;
+    const reset = this.sessionResetOf(conversationId, teammateId);
+    if (!Object.isNull(context) && !Object.isNull(reset) && (Object.isNull(context.startedAt) || context.startedAt < reset.createdAt))
+      return null;
     return Object.isNull(teammateId) || context?.providerId === this.teammate(teammateId)?.providerId ? context : null;
   }
 
@@ -1030,7 +1035,14 @@ export class ChatStoreService {
   public chatThreadOf(conversationId: string, teammateId: string | null, kind: string, providerId: string | null): ChatThread | null {
     if (Object.isNull(teammateId) && this.findConversation(conversationId)?.sessionReset === true)
       return null;
-    return this.chatThreadsSignal().find(t => t.conversationId === conversationId && t.teammateId === teammateId && t.kind === kind && t.providerId === providerId) ?? null;
+    const thread = this.chatThreadsSignal()
+      .find(t => t.conversationId === conversationId && t.teammateId === teammateId && t.kind === kind && t.providerId === providerId) ?? null;
+    const reset = this.sessionResetOf(conversationId, teammateId);
+    return Object.isNull(thread) || Object.isNull(reset) || thread.sequence > reset.sequence ? thread : null;
+  }
+
+  private sessionResetOf(conversationId: string, teammateId: string | null): SessionResetNote | null {
+    return this.sessionResetsSignal().find(t => t.chatId === conversationId && t.teammateId === teammateId) ?? null;
   }
 
   public followedThreadOf(conversationId: string, teammateId: string | null, kind: string | null, providerId: string | null, model: string | null,
@@ -2319,6 +2331,7 @@ export class ChatStoreService {
         this.chatContextsSignal.update(t => ChatContext.merge(t, ChatContext.ofMessage(message)));
         this.chatSpeedsSignal.update(t => ChatSpeed.merge(t, ChatSpeed.ofMessage(message)));
         this.chatThreadsSignal.update(t => ChatThread.merge(t, ChatThread.ofMessage(message)));
+        this.rememberSessionResets([message]);
         this.rememberSteers([message]);
         this.completeLater(message);
         break;
@@ -2483,6 +2496,7 @@ export class ChatStoreService {
     this.chatContextsSignal.update(t => t.filter(u => u.conversationId !== conversationId));
     this.chatSpeedsSignal.update(t => t.filter(u => u.conversationId !== conversationId));
     this.chatThreadsSignal.update(t => t.filter(u => u.conversationId !== conversationId));
+    this.sessionResetsSignal.update(t => t.filter(u => u.chatId !== conversationId));
   }
 
   private async loadUsage(): Promise<void> {
@@ -3172,6 +3186,7 @@ export class ChatStoreService {
     this.chatContextsSignal.update(t => messages.reduce((all, message) => ChatContext.merge(all, ChatContext.ofMessage(message)), t));
     this.chatSpeedsSignal.update(t => messages.reduce((all, message) => ChatSpeed.merge(all, ChatSpeed.ofMessage(message)), t));
     this.chatThreadsSignal.update(t => messages.reduce((all, message) => ChatThread.merge(all, ChatThread.ofMessage(message)), t));
+    this.rememberSessionResets(messages);
     this.rememberSteers(messages);
   }
 
@@ -3290,6 +3305,14 @@ export class ChatStoreService {
       window.index.set(index.entries);
     }
     history.upsert(message);
+  }
+
+  private rememberSessionResets(messages: readonly Message[]): void {
+    for (const message of messages) {
+      const reset = SessionResetNote.of(message);
+      if (!Object.isNull(reset))
+        this.sessionResetsSignal.update(t => SessionResetNote.merge(t, reset));
+    }
   }
 
   private rememberSteers(messages: readonly Message[]): void {

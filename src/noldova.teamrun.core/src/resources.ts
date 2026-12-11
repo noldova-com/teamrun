@@ -366,7 +366,12 @@ export class Resources {
     + "AND json_extract(json, '$.teammateId') IS NULL "
     + "AND json_extract(json, '$.provenance.nativeSessionId') IS NOT NULL "
     + "AND json_extract(json, '$.provenance.nativeSessionId') NOT IN (SELECT value FROM json_each(COALESCE("
-    + "(SELECT forgottenSessions FROM providers WHERE id = ?), '[]'))) ORDER BY sequence DESC LIMIT 1";
+    + "(SELECT forgottenSessions FROM providers WHERE id = ?), '[]'))) "
+    + "AND sequence > COALESCE((SELECT MAX(r.sequence) FROM messages r WHERE r.chatId = ? "
+    + `AND json_extract(r.json, '$.author') = '${MessageAuthor.TeamRun}' AND EXISTS (SELECT 1 FROM json_each(r.json, '$.details') d `
+    + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Note}' `
+    + `AND json_extract(d.value, '$.payload.${ProtocolResources.sourceField}') = '${ProtocolResources.sessionResetSource}' `
+    + `AND json_extract(d.value, '$.payload.${ProtocolResources.teammateIdField}') IS NULL)), -1) ORDER BY sequence DESC LIMIT 1`;
   public static readonly selectMessageDigest: string =
     "SELECT json_set(m.json, '$.details', json((SELECT json_group_array(json(d.value)) FROM json_each(m.json, '$.details') d "
     + "WHERE json_extract(d.value, '$.kind') IN (SELECT value FROM json_each(?))))) AS json FROM messages m "
