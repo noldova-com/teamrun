@@ -88,6 +88,17 @@ describe("ReplyHistoryService", () => {
     expect(history.source()?.items).toEqual([]);
   });
 
+  it("asks no page for a panel chosen away from before the chat's own first page is read", async () => {
+    host.context.answer(MethodName.MessageChangesPage, () => new ReplyPage([], false, false).toJson());
+
+    history.select("c1", ReplyPanel.Activity);
+    history.select("c1", ReplyPanel.Changes);
+
+    await Wait.until(() => expect(history.source()).not.toBeNull());
+    expect(host.context.count(MethodName.MessageChangesPage)).toBe(1);
+    expect(host.context.count(MethodName.MessageActivityPage)).toBe(0);
+  });
+
   it("says why a page failed when the runtime rejects it with a plain text", async () => {
     host.context.answer(MethodName.MessageActivityPage, () => Promise.reject("The runtime stopped."));
 
