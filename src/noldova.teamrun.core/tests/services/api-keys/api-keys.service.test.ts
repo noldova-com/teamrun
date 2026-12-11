@@ -25,7 +25,7 @@ export class ApiKeysServiceTests {
   private static readonly spare: string = "teamrun.apiKey00112233445566778899aabbccddeeff";
 
   private static keyed(host: CoreHost): ApiKeysService {
-    host.registry.register(new FakeProviderAdapter("keyed", false, false, null, null, false, null, false, false, ApiKeyVendor.Anthropic));
+    host.registry.register(new FakeProviderAdapter("keyed", false, false, null, null, false, null, false, false, [ApiKeyVendor.Anthropic]));
     host.secrets.values.set(ApiKeysServiceTests.work, ApiKeysServiceTests.value);
     return new ApiKeysService(host.context, ApiKeysServiceTests.store(host), host.registry, host.providers, host.secrets, host.events, host.log);
   }
@@ -81,9 +81,15 @@ export class ApiKeysServiceTests {
     const openAi = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.OpenAI, "Home", ApiKeysServiceTests.home));
     const keyed = await host.providers.createAsync(new ProviderCreateParams("keyed", "Work", null));
     const plain = await host.providers.createAsync(new ProviderCreateParams("fake", "Work", null));
+    host.registry.register(new FakeProviderAdapter("many", false, false, null, null, false, null, false, false,
+      [ApiKeyVendor.Anthropic, ApiKeyVendor.OpenRouter, ApiKeyVendor.XAi]));
+    const many = await host.providers.createAsync(new ProviderCreateParams("many", "Work", null));
+    const router = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.OpenRouter, "Router", ApiKeysServiceTests.spare));
 
+    Assert.areEqual(router.id, (await keys.setProviderKeyAsync(new ProviderApiKeySetParams(many.id, router.id))).apiKeyId);
     const refusals = [
       await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(keyed.id, openAi.id)), ServiceException),
+      await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(many.id, openAi.id)), ServiceException),
       await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(plain.id, openAi.id)), ServiceException),
       await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams("gone", null)), ServiceException),
       await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(keyed.id, "gone")), ServiceException)
@@ -91,6 +97,7 @@ export class ApiKeysServiceTests {
 
     Assert.areEqual(JSON.stringify([
       [ErrorCode.InvalidParams, "Fake provider runs on Anthropic API keys, and Home isn't one."],
+      [ErrorCode.InvalidParams, "Fake provider runs on Anthropic, OpenRouter or xAI API keys, and Home isn't one."],
       [ErrorCode.InvalidParams, "Fake provider doesn't run on an API key TeamRun keeps."],
       [ErrorCode.NotFound, "The provider \"gone\" does not exist."],
       [ErrorCode.NotFound, "There's no API key gone."]

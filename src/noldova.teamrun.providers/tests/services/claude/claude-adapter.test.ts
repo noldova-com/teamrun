@@ -2335,7 +2335,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(Resources.claudeOwnMcpServersNote, adapter.descriptor.ownMcpServersNote);
     Assert.areEqual("your Claude account's connectors", adapter.descriptor.ownMcpServersShortNote);
     Assert.areEqual("true:true:false:Anthropic", [adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked,
-      adapter.descriptor.apiKeyVendor].join(":"));
+      adapter.descriptor.apiKeyVendors.join()].join(":"));
     await Assert.throwsAsync(() => adapter.signIn(host.createProvider(), new AbortController().signal), InvalidOperationException);
   }
 

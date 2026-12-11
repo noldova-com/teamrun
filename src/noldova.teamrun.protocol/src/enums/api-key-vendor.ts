@@ -9,5 +9,12 @@
 export enum ApiKeyVendor {
   Anthropic = "Anthropic",
   OpenAI = "OpenAI",
-  Google = "Google"
+  Google = "Google",
+  OpenRouter = "OpenRouter",
+  Mistral = "Mistral",
+  DeepSeek = "DeepSeek",
+  Groq = "Groq",
+  Moonshot = "Moonshot",
+  ZAi = "Z.ai",
+  XAi = "xAI"
 }

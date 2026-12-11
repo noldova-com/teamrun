@@ -1012,7 +1012,9 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
-    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google", [ApiKeyVendor.OpenRouter]: "OpenRouter",
+    [ApiKeyVendor.Mistral]: "Mistral", [ApiKeyVendor.DeepSeek]: "DeepSeek", [ApiKeyVendor.Groq]: "Groq", [ApiKeyVendor.Moonshot]: "Moonshot",
+    [ApiKeyVendor.ZAi]: "Z.ai", [ApiKeyVendor.XAi]: "xAI"
   };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
@@ -3153,8 +3155,13 @@ export class Resources {
     return `The API key ${label}`;
   }
 
-  public static formatProviderApiKeyHint(vendor: string): string {
-    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
+  public static formatProviderVendorApiKeyOption(label: string, vendor: string): string {
+    return `The ${vendor} API key ${label}`;
+  }
+
+  public static formatProviderApiKeyHint(vendors: readonly string[]): string {
+    const names = vendors.length < 2 ? vendors.join(String.empty) : `${vendors.slice(0, -1).join(", ")} or ${vendors.slice(-1).join(String.empty)}`;
+    return `An API key replaces the provider's own sign-in. Add ${names} keys under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null): string {

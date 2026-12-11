@@ -3556,7 +3556,7 @@ export declare class Resources {
   public static formatApiKeySecretKept(label: string, reason: string): string;
   public static formatApiKeyNotFound(apiKeyId: string): string;
   public static formatApiKeysUnsupported(displayName: string): string;
-  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendors: readonly string[], label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**

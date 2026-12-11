@@ -977,7 +977,7 @@ export class CodexAdapterTests {
     Assert.areEqual("codex", adapter.descriptor.id);
     Assert.isTrue(adapter.descriptor.abilities === ProviderAbilityTable.codex);
     Assert.areEqual("Codex", adapter.descriptor.displayName);
-    Assert.areEqual(ApiKeyVendor.OpenAI, adapter.descriptor.apiKeyVendor);
+    Assert.areEqual(ApiKeyVendor.OpenAI, adapter.descriptor.apiKeyVendors.join());
     Assert.isTrue(adapter.descriptor.supportsSignIn);
     Assert.isTrue(adapter.descriptor.supportsSignOut);
     Assert.areEqual(JSON.stringify({ variable: "CODEX_HOME", signInCommand: null, usualFolder: "/work/codex-home", toolCommand: null, signInVariables: {}, signInValues: {}, personFolders: [] }),

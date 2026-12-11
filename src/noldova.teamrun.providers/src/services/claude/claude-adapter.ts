@@ -510,7 +510,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     return new ProviderKind(Resources.claudeKindId, Resources.claudeDisplayName, true, false, null,
       new ProviderProfile(Resources.claudeConfigDirVariable, Resources.claudeSignInCommand, usual, null, {}, {}, [usual]),
       true, null, false, null, false, Resources.claudeOwnMcpServersNote, ProviderAbilityTable.claude, false, false, undefined,
-      Resources.claudeOwnMcpServersShortNote, false, true, true, false, ApiKeyVendor.Anthropic, true);
+      Resources.claudeOwnMcpServersShortNote, false, true, true, false, [ApiKeyVendor.Anthropic], true);
   }
 
   private keySettingsOf(grant: ClaudeKeyGrant | null): Settings {

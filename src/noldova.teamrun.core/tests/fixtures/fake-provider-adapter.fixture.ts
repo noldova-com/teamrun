@@ -137,7 +137,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
 
   public constructor(id: string = "fake", supportsFork: boolean = false, supportsSignIn: boolean = false, usualFolder: string | null = null,
     ownMcpServersUnavailable: string | null = null, supportsSignOut: boolean = false, singleAccount: string | null = null,
-    choosesServerPath: boolean = false, reportsLimits: boolean = false, apiKeyVendor: ApiKeyVendor | null = null,
+    choosesServerPath: boolean = false, reportsLimits: boolean = false, apiKeyVendors: readonly ApiKeyVendor[] = [],
     takesServerAddress: boolean = false) {
     const works = AbilityCell.works(AbilitySource.Acp);
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works])) as Record<ProviderAbility, AbilityCell>;
@@ -146,7 +146,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
       [ProviderAbility.SeveralAccounts]: Object.isNull(singleAccount) ? works : AbilityCell.cannot(singleAccount) });
     this.descriptor = new ProviderKind(id, "Fake provider", true, supportsSignIn, null,
       Object.isNull(usualFolder) ? null : new ProviderProfile("FAKE_HOME", null, usualFolder), supportsSignOut, null, false, singleAccount, false, null, abilities,
-      false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, choosesServerPath, reportsLimits, true, false, apiKeyVendor,
+      false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, choosesServerPath, reportsLimits, true, false, apiKeyVendors,
       takesServerAddress);
     if (supportsSignOut)
       this.signOut = async provider => {

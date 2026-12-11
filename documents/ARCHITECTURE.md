@@ -528,11 +528,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It also turns on SQLite's `secure_delete`, so content a write deletes or replaces, such as a message's earlier version, is overwritten with zeros rather than left in free pages.
 - TeamRun doesn't open a provider's credentials file or ask for its token, and stores no provider's sign-in: the provider's tool keeps its sign-in, and a sign-in check asks that tool.
   The one exception is the values a person types into a local ACP command's variables, which are kept in the system's secret store and passed only to that command.
-- API keys: Settings, API keys lists, adds, renames and removes keys by vendor (Anthropic, OpenAI, Google), and a provider whose tool takes one can be set to sign in with a key of its vendor instead of its own sign-in.
-  A kind names that vendor as `ProviderKind.apiKeyVendor`; Claude Code's is Anthropic, Codex's is OpenAI, and the other kinds take none yet.
+- API keys: Settings, API keys lists, adds, renames and removes keys by vendor (Anthropic, OpenAI, Google, OpenRouter, Mistral, DeepSeek, Groq, Moonshot, Z.ai, xAI), and a provider whose tool takes one can be set to sign in with a key of one of its vendors instead of its own sign-in.
+  A kind lists those vendors as `ProviderKind.apiKeyVendors`; Claude Code's is Anthropic, Codex's is OpenAI, and the other kinds take none yet.
+  The provider dialog offers the keys of each listed vendor, naming each key's vendor when the kind lists more than one.
   The window saves a key's value in Noldova Desktop's module secrets under a new name, `teamrun.apiKey` and 32 hex digits, and sends `ApiKeyCreate` only the vendor, the name and that reference; a refused create removes the value again (`ChatStoreService.createApiKey`).
   The window never reads a value back and shows each key masked, with the providers that use it.
-  The `apiKeys` table keeps each key's id, vendor, name, times and secret reference, never its value (`ApiKeysMigration`); a provider's row keeps only `apiKeyId`, and `ProviderApiKeySet` refuses a key of another vendor or a kind that takes none.
+  The `apiKeys` table keeps each key's id, vendor, name, times and secret reference, never its value (`ApiKeysMigration`); a provider's row keeps only `apiKeyId`, and `ProviderApiKeySet` refuses a key of a vendor the kind doesn't list, or any key for a kind that takes none.
   `ApiKeyCreate`, `ApiKeyRename`, `ApiKeyRemove` and `ProviderApiKeySet` come only from the app's main process, as `SharedMcpSecretSet` does, so an agent's tool or the command line can't point a provider at a key, rename one or remove one.
   Removing a key clears it from every provider that used it, then deletes its row and its secret; a secret that can't be removed is logged by the key's name.
   `ApiKeyStore` reads a provider's key from the secret store, and Claude's adapter never puts it in Claude Code's environment or on a command line, since everything Claude Code starts inherits its environment: Bash commands, hooks and the person's own MCP servers.

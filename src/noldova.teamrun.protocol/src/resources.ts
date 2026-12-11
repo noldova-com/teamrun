@@ -801,7 +801,7 @@ export class Resources {
   public static readonly referenceField: string = "reference";
   public static readonly vendorField: string = "vendor";
   public static readonly apiKeyIdField: string = "apiKeyId";
-  public static readonly apiKeyVendorField: string = "apiKeyVendor";
+  public static readonly apiKeyVendorsField: string = "apiKeyVendors";
   public static readonly setField: string = "set";
   public static readonly onField: string = "on";
   public static readonly grantIdField: string = "grantId";
@@ -839,7 +839,8 @@ export class Resources {
   public static readonly invalidSharedMcpSetting: string = "A teammate's setting is AsProvider, On or Off.";
   public static readonly invalidSharedMcpSecretReference: string = "A saved secret's reference is teamrun.mcpSecret followed by 32 lowercase hexadecimal digits.";
   public static readonly invalidApiKeyReference: string = "An API key's reference is teamrun.apiKey followed by 32 lowercase hexadecimal digits.";
-  public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic, OpenAI or Google.";
+  public static readonly invalidApiKeyVendor: string =
+    "An API key's vendor is Anthropic, OpenAI, Google, OpenRouter, Mistral, DeepSeek, Groq, Moonshot, Z.ai or xAI.";
   public static readonly duplicateSharedMcpSecret: string = "A shared MCP server keeps one saved secret per variable, each under its own reference.";
   public static readonly sharedMcpSecretOfUnnamedVariable: string = "A shared MCP server keeps a saved secret only for a variable it names.";
   public static readonly invalidSharedMcpSignInUrl: string = "A sign-in's address is an http or https address.";

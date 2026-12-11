@@ -118,13 +118,16 @@ export class ProviderDialogComponent {
   protected readonly addressKind: Signal<FieldMessageKind> = computed(() => this.addressRefused() ? FieldMessageKind.Error : FieldMessageKind.Warning);
   protected readonly choosesServerPath: Signal<boolean> = computed(() =>
     !Object.isNull(this.provider()) && this.store().kinds().some(t => t.id === this.kind() && t.choosesServerPath));
-  protected readonly keyVendor: Signal<ApiKeyVendor | null> = computed(() => Object.isNull(this.provider()) ? null
-    : this.store().kinds().find(t => t.id === this.kind())?.apiKeyVendor ?? null);
+  protected readonly keyVendors: Signal<readonly ApiKeyVendor[]> = computed(() => {
+    const kind = this.store().kinds().find(t => t.id === this.kind());
+    return Object.isNull(this.provider()) || Object.isUndefined(kind) ? [] : kind.apiKeyVendors;
+  });
   protected readonly keyChoice: Signal<ProviderKeyChoice | null> = computed(() => {
-    const vendor = this.keyVendor();
-    return Object.isNull(vendor) ? null : new ProviderKeyChoice([new SelectOption(String.empty, Resources.providerOwnSignInOption),
-      ...(this.store().apiKeys() ?? []).filter(t => t.vendor === vendor).map(t => new SelectOption(t.id, Resources.formatProviderApiKeyOption(t.label)))],
-      Resources.formatProviderApiKeyHint(Resources.apiKeyVendorNames[vendor]));
+    const vendors = this.keyVendors();
+    return vendors.length === 0 ? null : new ProviderKeyChoice([new SelectOption(String.empty, Resources.providerOwnSignInOption),
+      ...(this.store().apiKeys() ?? []).filter(t => vendors.includes(t.vendor)).map(t => new SelectOption(t.id, vendors.length === 1
+        ? Resources.formatProviderApiKeyOption(t.label) : Resources.formatProviderVendorApiKeyOption(t.label, Resources.apiKeyVendorNames[t.vendor])))],
+      Resources.formatProviderApiKeyHint(vendors.map(t => Resources.apiKeyVendorNames[t])));
   });
   protected readonly makesFolder: Signal<boolean> = computed(() => Object.isNull(this.provider()) && this.folderChoice() === this.newFolderChoice);
   protected readonly folderName: Signal<string | null> = computed(() => ProfileFolderName.of(this.label().trim()));
@@ -179,7 +182,7 @@ export class ProviderDialogComponent {
     });
     effect(() => {
       const store = this.store();
-      if (!Object.isNull(this.keyVendor()))
+      if (this.keyVendors().length > 0)
         untracked(() => void store.listApiKeys().catch((error: unknown) => this.error.set(OrganizationStoreService.messageOf(error))));
     });
   }
@@ -273,7 +276,7 @@ export class ProviderDialogComponent {
         this.takesServerAddress() && address.length > 0 ? address : null)
       : store.updateProvider(provider.id, this.label().trim(), this.profileDir().trim(), this.choosesServerPath() ? binaryPath : null, report,
         this.takesServerAddress() ? address : null)
-        .then(async t => t && (Object.isNull(this.keyVendor()) || apiKeyId === provider.apiKeyId
+        .then(async t => t && (this.keyVendors().length === 0 || apiKeyId === provider.apiKeyId
           || await store.setProviderApiKey(provider.id, apiKeyId, report))));
     this.saving.set(false);
     if (saved)

@@ -97,9 +97,9 @@ export class ApiKeysService implements IApiKeysService {
     if (!Object.isNull(params.apiKeyId)) {
       const stored = await this.store.requireAsync(params.apiKeyId);
       const descriptor = this.registry.get(provider.kind).descriptor;
-      if (descriptor.apiKeyVendor !== stored.key.vendor)
-        throw new ServiceException(ErrorCode.InvalidParams, Object.isNull(descriptor.apiKeyVendor) ? Resources.formatApiKeysUnsupported(descriptor.displayName)
-          : Resources.formatApiKeyOfAnotherVendor(descriptor.displayName, descriptor.apiKeyVendor, stored.key.label), [stored.id]);
+      if (!descriptor.apiKeyVendors.includes(stored.key.vendor))
+        throw new ServiceException(ErrorCode.InvalidParams, descriptor.apiKeyVendors.length === 0 ? Resources.formatApiKeysUnsupported(descriptor.displayName)
+          : Resources.formatApiKeyOfAnotherVendor(descriptor.displayName, descriptor.apiKeyVendors, stored.key.label), [stored.id]);
     }
     return this.providers.setApiKeyAsync(provider.id, params.apiKeyId);
   }
