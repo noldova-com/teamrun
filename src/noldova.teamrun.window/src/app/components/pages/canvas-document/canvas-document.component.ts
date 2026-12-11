@@ -147,6 +147,7 @@ export class CanvasDocumentComponent {
   }
 
   private async loadAsync(handle: IWebViewHandle): Promise<void> {
+    const wasOpen = !this.isUnopened();
     const load = ++this.loading;
     let view: CanvasView;
     try {
@@ -164,7 +165,7 @@ export class CanvasDocumentComponent {
     this.isStopped.set(false);
     this.isUnopened.set(false);
     this.isUnfocused.set(false);
-    const isShown = PageDocumentResources.isSamePage(this.shown, view.address);
+    const isShown = wasOpen && PageDocumentResources.isSamePage(this.shown, view.address);
     await (isShown ? handle.reloadAsync() : handle.navigateAsync(view.address)).catch(() => this.isUnopened.set(true));
   }
 
