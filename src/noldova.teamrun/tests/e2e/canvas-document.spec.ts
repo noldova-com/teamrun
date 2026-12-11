@@ -45,6 +45,7 @@ class StageDrag {
   public readonly showsGrabbing: boolean;
   public readonly furthestX: number;
   public readonly furthestY: number;
+  public readonly scrollbarHeight: number;
 
   public constructor(values: Readonly<Record<string, number>>) {
     this.scrolledX = values["scrolledX"] ?? Number.NaN;
@@ -59,6 +60,7 @@ class StageDrag {
     this.showsGrabbing = values["grabbing"] === 1;
     this.furthestX = values["furthestX"] ?? Number.NaN;
     this.furthestY = values["furthestY"] ?? Number.NaN;
+    this.scrollbarHeight = values["scrollbarHeight"] ?? Number.NaN;
   }
 
   public get summary(): string {
@@ -86,10 +88,11 @@ class StageDragPlan {
   public readonly isArtboardFocused: boolean;
   public readonly direction: number;
   public readonly expected: string;
+  public readonly expectedWithoutScrollbar: string;
 
   public constructor(target: "figcaption" | "iframe" | "scrollbar", button: "left" | "middle" | "right", pointerType: "mouse" | "pen" | "touch",
     keys: "none" | "space" | "ctrl-space" | "space-then-blur", expected: string, isSecondPointerPressed: boolean = false, isArtboardFocused: boolean = false,
-    direction: number = 1) {
+    direction: number = 1, expectedWithoutScrollbar: string = expected) {
     this.target = target;
     this.button = button;
     this.pointerType = pointerType;
@@ -98,6 +101,11 @@ class StageDragPlan {
     this.isSecondPointerPressed = isSecondPointerPressed;
     this.isArtboardFocused = isArtboardFocused;
     this.direction = direction;
+    this.expectedWithoutScrollbar = expectedWithoutScrollbar;
+  }
+
+  public expectedFor(drag: StageDrag): string {
+    return drag.scrollbarHeight > 0 ? this.expected : this.expectedWithoutScrollbar;
   }
 
   public get name(): string {
@@ -172,9 +180,8 @@ class CanvasFrames {
   public static readonly LEFT_ALONE: readonly StageDragPlan[] = [
     new StageDragPlan("figcaption", "right", "mouse", "none", "stays, pressed 1, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("figcaption", "left", "mouse", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended", true),
-    new StageDragPlan("scrollbar", "left", "mouse", "none", process.platform === "darwin"
-      ? "stays, pressed 1, grab, not ready, not grabbing, script idle, ended"
-      : "scrolls against the pointer, pressed 1, grab, not ready, not grabbing, script idle, ended", false, false, -1),
+    new StageDragPlan("scrollbar", "left", "mouse", "none", "scrolls against the pointer, pressed 1, grab, not ready, not grabbing, script idle, ended",
+      false, false, -1, "stays, pressed 1, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("iframe", "left", "mouse", "ctrl-space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("iframe", "left", "mouse", "space-then-blur", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("iframe", "left", "mouse", "space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended", false, true),
@@ -221,7 +228,8 @@ class CanvasFrames {
           return {
             x: (isScrollbar ? 30 : box.left + Math.min(box.width / 2, 100)) / ratio,
             y: (isScrollbar ? (root.clientHeight + innerHeight) / 2 : box.top + Math.min(box.height / 2, 100)) / ratio,
-            grab: getComputedStyle(document.body).cursor === "grab" ? 1 : 0
+            grab: getComputedStyle(document.body).cursor === "grab" ? 1 : 0,
+            scrollbarHeight: innerHeight - root.clientHeight
           };
         })()`);
         const x = Number(start["x"]);
@@ -280,7 +288,7 @@ class CanvasFrames {
             furthestY: Math.max(0, root.scrollHeight - root.clientHeight)
           };
         })()`);
-        found.push({ ...after, grab: Number(start["grab"]), ready, grabbing });
+        found.push({ ...after, grab: Number(start["grab"]), scrollbarHeight: Number(start["scrollbarHeight"]), ready, grabbing });
       }
       return found;
     }, [CanvasFrames.STAGE, plan.target, plan.button, plan.pointerType, plan.keys, plan.isSecondPointerPressed, plan.isArtboardFocused,
@@ -429,6 +437,7 @@ test("the canvas stage leaves the right button, a second pointer, touch, its scr
 
   for (const plan of CanvasFrames.LEFT_ALONE) {
     const drags = await CanvasFrames.dragAsync(app, plan);
-    expect(drags.map(t => t.summary), `${plan.name}: ${JSON.stringify(drags)}`).toEqual([plan.expected]);
+    expect(drags.map(t => t.summary), `${plan.name}: ${JSON.stringify(drags)}`).toEqual(drags.map(t => plan.expectedFor(t)));
+    expect(drags).toHaveLength(1);
   }
 });
