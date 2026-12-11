@@ -2194,6 +2194,20 @@ export class Resources {
     return `${ProtocolResources.wakeLostOpening}${Resources.formatChatName(title, chatId)} ended, so no result came back and this chat wasn't woken.`;
   }
 
+  public static formatWakesLost(lines: readonly string[]): string {
+    return `${lines.length} chats you sent work to sent no result back, so this chat wasn't woken by them:${Resources.lineSeparator}`
+      + lines.join(Resources.lineSeparator);
+  }
+
+  public static formatLostChatLine(title: string, chatId: string, count: number): string {
+    const work = count === 1 ? "the work" : `all ${count} pieces of work`;
+    return `- chat ${Resources.formatChatName(title, chatId)}: TeamRun restarted before ${work} you sent there ended.`;
+  }
+
+  public static formatDeletedChatLine(chatId: string): string {
+    return `- chat ${chatId}: it was deleted before its result came back.`;
+  }
+
   public static formatCommandLimitReached(limit: number): string {
     return `This chat already runs ${limit} background commands; wait for one to end, or stop one, first.`;
   }

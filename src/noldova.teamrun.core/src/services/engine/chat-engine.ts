@@ -678,11 +678,23 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         unsent.add(queued.params.chatId);
       }
     }
-    for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting))
+    const waiting = await this.wakes.listAsync(ChatWakeState.Waiting);
+    const folded = new Set<string>();
+    for (const wake of waiting) {
+      if (folded.has(wake.id))
+        continue;
+      const together = wake.kind === ChatWakeKind.Reply ? waiting.filter(t => t.kind === ChatWakeKind.Reply && t.chatId === wake.chatId) : [wake];
+      for (const each of together)
+        folded.add(each.id);
       await this.settleSafelyAsync(wake.chatId, async () => {
+        if (together.length > 1) {
+          await this.deliverLostWakesAsync(wake.chatId, together);
+          return;
+        }
         const lost = await this.lostOfAsync(wake);
         await this.deliverWakeAsync(wake.settled(ChatWakeState.Ready, lost.text, null, null), lost.text, lost.end);
       });
+    }
     for (const chatId of unsent)
       await this.permissions.sendAnswersAsync(chatId);
     await this.waitingSends.resumeAsync();
@@ -1594,6 +1606,49 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           : new LostWake(Resources.formatWakeLost(watched.title, wake.watchedChatId), ProtocolResources.wakeLostEnd);
       }
     }
+  }
+
+  private async deliverLostWakesAsync(chatId: string, wakes: readonly ChatWake[]): Promise<void> {
+    const delivered = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const chat = await this.requireChatAsync(chatId, transaction);
+      await this.requireUnmovedAsync(chat, transaction);
+      const open = (await this.wakes.listAsync(ChatWakeState.Waiting, transaction)).map(t => t.id);
+      const lost = wakes.filter(t => open.includes(t.id));
+      const first = lost.at(0);
+      if (Object.isUndefined(first))
+        return null;
+      const chats: JsonObject[] = [];
+      const lines: string[] = [];
+      for (const watchedChatId of new Set(lost.map(t => t.watchedChatId))) {
+        const count = lost.filter(t => t.watchedChatId === watchedChatId).length;
+        const watched = await this.chats.findAsync(watchedChatId, transaction);
+        chats.push({ [ProtocolResources.wakeChatField]: watchedChatId, [ProtocolResources.countField]: count,
+          [ProtocolResources.wakeEndField]: Object.isNull(watched) ? ProtocolResources.wakeChatDeletedEnd : ProtocolResources.wakeLostEnd });
+        lines.push(Object.isNull(watched) ? Resources.formatDeletedChatLine(watchedChatId) : Resources.formatLostChatLine(watched.title, watchedChatId, count));
+      }
+      const text = Resources.formatWakesLost(lines);
+      const now = new Date().toISOString();
+      const sequence = await this.messages.nextSequenceAsync(chat.id, transaction);
+      const message = new Message(Guid.createVersion7().toString(), chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, text, {
+          source: ProtocolResources.chatWakeSource, [Resources.wakeIdField]: first.id, [Resources.wakeSourceMessageField]: first.sourceMessageId,
+          [ProtocolResources.wakeChatsField]: chats, [ProtocolResources.wakeEndField]: ProtocolResources.wakeLostEnd
+        }, now)], null, now, null, now, [], null, null, [], new MessageSender(chat.id, null, Resources.wakeSenderName));
+      await this.messages.insertAsync(message, transaction);
+      const settled: ChatWake[] = [];
+      for (const wake of lost) {
+        const hop = wake.hop ?? 0;
+        const turns = wake.turns ?? hop + 1;
+        await this.wakes.updateAsync(wake.settled(ChatWakeState.Undeliverable, text, hop, turns), transaction);
+        settled.push(...await this.followWakeAsync(wake, null, turns, transaction));
+      }
+      return new DeliveredWake(message, null, settled);
+    });
+    if (Object.isNull(delivered))
+      return;
+    this.events.publish(new Event(EventName.MessageCreated, delivered.stored.toJson()));
+    for (const watching of new Set(delivered.settled.map(t => t.chatId)))
+      await this.sendWakesAsync(watching);
   }
 
   private changeWork(): void {

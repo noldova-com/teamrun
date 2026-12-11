@@ -14,6 +14,7 @@ import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/
 
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
+import { WakeChat } from "../../../../src/app/models/wake-chat";
 import { WakeReceived } from "../../../../src/app/models/wake-received";
 import { WakeReply } from "../../../../src/app/models/wake-reply";
 import { WakeTask } from "../../../../src/app/models/wake-task";
@@ -68,6 +69,30 @@ describe("WakeLineComponent", () => {
     expect([part.text(".wake-toggle"), part.text(".wake-chat-gone"), part.root.querySelector(".wake-chat"), PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"),
       part.texts(".wake-reply-text"), PartReads.one(part.root, ".wake-toggle").getAttribute("aria-label")])
       .toEqual([Resources.wakeNoReplyName, Resources.senderChatGone, null, Resources.wakeNoReplyLabel, [Resources.wakeChatDeletedText], "Message from a deleted chat"]);
+  });
+
+  it("folds the replies a restart cut in several chats into one line that lists each chat once opened, with the chats it still knows openable", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], ProtocolResources.wakeLostEnd, null, [
+      new WakeChat("c1", 2, ProtocolResources.wakeLostEnd), new WakeChat("c-later", 1, ProtocolResources.wakeLostEnd),
+      new WakeChat("c-gone", 1, ProtocolResources.wakeChatDeletedEnd)]));
+    const closed = [part.text(".wake-toggle"), part.root.querySelector(".wake-chat"), PartReads.one(part.root, ".wake-toggle").getAttribute("aria-label"),
+      part.root.querySelector(".wake-chats")];
+
+    await part.toggleAsync();
+    const items = [...part.root.querySelectorAll(".wake-chats-item")].map(t => [...t.children].map(u => (u.textContent ?? String.empty).trim()).join(" "));
+    PartReads.one(part.root, ".wake-chats .wake-chat").click();
+
+    expect([closed, PartReads.one(part.root, ".wake-replies").getAttribute("aria-label"), part.texts(".wake-reply-text"), items,
+      part.context.openedDocuments.at(-1)?.instance]).toEqual([
+      [Resources.formatNoReplyChats(3), null, null, null], Resources.wakeNoReplyLabel, [],
+      [`First ${Resources.formatWakeChatNote(2, false)}`, `${Resources.wakeChatGone} ${Resources.formatWakeChatNote(1, false)}`,
+        `${Resources.wakeChatGone} ${Resources.formatWakeChatNote(1, true)}`], "c1"]);
+  });
+
+  it("says how many replies a restart cut in each chat it folds, and that a deleted one was deleted", () => {
+    expect([Resources.formatNoReplyChats(9), Resources.formatWakeChatNote(1, false), Resources.formatWakeChatNote(3, false),
+      Resources.formatWakeChatNote(2, true)]).toEqual(["No reply from 9 chats", "TeamRun restarted before it replied.",
+      "TeamRun restarted before its 3 replies.", "It was deleted before it replied."]);
   });
 
   it.each([

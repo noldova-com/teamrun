@@ -28,6 +28,7 @@ import { ModelCatalog } from "../models/model-catalog";
 import { ReplySegment } from "../models/reply-segment";
 import { SentMessage } from "../models/sent-message";
 import { SustainHandover } from "../models/sustain-handover";
+import { WakeChat } from "../models/wake-chat";
 import { WakeReceived } from "../models/wake-received";
 import { WakeReply } from "../models/wake-reply";
 import { WakeTask } from "../models/wake-task";
@@ -149,6 +150,14 @@ export class FormatterService {
       return Object.isString(kind) && Object.isString(name)
         ? new WakeReceived(null, [], ended, new WakeTask(kind, name, Object.isString(ending) ? ending : null, Object.isString(text) ? text : null)) : null;
     }
+    const chats = payload[ProtocolResources.wakeChatsField];
+    if (Array.isArray(chats))
+      return new WakeReceived(null, [], ended, null, chats.filter(t => FormatterService.isJsonObject(t)).flatMap(t => {
+        const chatId = t[ProtocolResources.wakeChatField];
+        const count = t[ProtocolResources.countField];
+        const chatEnd = t[ProtocolResources.wakeEndField];
+        return Object.isString(chatId) && Object.isNumber(count) && Object.isString(chatEnd) ? [new WakeChat(chatId, count, chatEnd)] : [];
+      }));
     const chatId = payload[ProtocolResources.wakeChatField];
     const replies = payload[ProtocolResources.wakeRepliesField];
     if (!Object.isString(chatId) || !Array.isArray(replies)) {

@@ -184,6 +184,7 @@ export class Resources {
   public static readonly wakeReplyField: string = "wakeReplyId";
   public static readonly wakeEndField: string = "wakeEnd";
   public static readonly wakeTaskField: string = "wakeTask";
+  public static readonly wakeChatsField: string = "wakeChats";
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
   public static readonly endingField: string = "ending";

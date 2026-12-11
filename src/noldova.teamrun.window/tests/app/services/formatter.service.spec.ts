@@ -81,6 +81,23 @@ describe("FormatterService", () => {
     expect(FormatterService.wakeReceivedOf(received("Bob"))).toBeNull();
   });
 
+  it("reads the chats a folded wake lists, from no one chat, and leaves out an entry without a chat, a count or an end", () => {
+    const read = FormatterService.wakeReceivedOf(new Message("w1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed,
+      [detail(0, DetailKind.Text, "2 chats you sent work to sent no result back.", {
+        source: "chatWake", wakeId: "w1", wakeEnd: "lost", wakeChats: [
+          { wakeChatId: "c2", count: 2, wakeEnd: "lost" },
+          { wakeChatId: "c3", count: 1, wakeEnd: "chatDeleted" },
+          { wakeChatId: 3, count: 1, wakeEnd: "lost" },
+          { wakeChatId: "c4", count: "1", wakeEnd: "lost" },
+          { wakeChatId: "c5", count: 1, wakeEnd: null },
+          "c6"
+        ]
+      })], null, SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], new MessageSender("c1", null, "TeamRun")));
+
+    expect([read?.chatId, read?.replies.length, read?.end, read?.task, read?.chats.map(t => [t.chatId, t.count, t.end])])
+      .toEqual([null, 0, "lost", null, [["c2", 2, "lost"], ["c3", 1, "chatDeleted"]]]);
+  });
+
   it("reads why a chat's wake brought nothing back, and an old wake with no view from its sender's chat, lost or deleted by its text's opening, or as its own chat's task with none, and none with no sender", () => {
     const wake = (payload: JsonObject, sender: MessageSender | null, text: string = "The work you sent to chat \"Second\" (c2) has ended."): Message =>
       new Message("w1", "c1", 1, MessageAuthor.User, null, MessageStatus.Completed,
