@@ -21,12 +21,14 @@ import {
   Resources,
   SharedMcpFailure,
   SharedMcpFailureKind,
+  SignInCheck,
   TaskEnd,
   TaskStart,
   TurnDetail,
   TurnOutcome,
   type TurnRequest,
-  TurnWake
+  TurnWake,
+  UsageLimit
 } from "@noldova/teamrun.core";
 import {
   ApprovalDecideParams,
@@ -35,6 +37,7 @@ import {
   ApprovalOutcome,
   ApprovalQuestion,
   ApprovalScope,
+  AuthStatus,
   BackgroundTask,
   BackgroundTaskIdParams,
   BackgroundTaskStatus,
@@ -42,6 +45,7 @@ import {
   type Chat,
   ChatIdParams,
   ChatMemberParams,
+  ChatPlanFirstParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -54,9 +58,13 @@ import {
   type MessageSendResult,
   MessageStatus,
   MethodName,
+  PlanWindow,
+  PlanWindowName,
   ProviderEnabledParams,
+  ProviderIdParams,
   QuestionAnswer,
   QuestionOption,
+  ReplyPlan,
   ReplyUsage,
   Request,
   RequestedSettings,
@@ -71,7 +79,9 @@ import {
   SubAgentWaitParams,
   type SubAgentWaitResult,
   type Teammate,
-  TeammateCreateParams
+  TeammateCreateParams,
+  TeammateFallback,
+  TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -764,6 +774,9 @@ export class ChildRunsTests {
   }
 
   private static readonly allow: ApprovalOption = new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once);
+  private static readonly allowForSession: ApprovalOption = new ApprovalOption("acceptForSession", "Allow for this session", ApprovalOutcome.Approved,
+    ApprovalScope.Session);
+  private static readonly deny: ApprovalOption = new ApprovalOption("decline", "Deny", ApprovalOutcome.Denied, ApprovalScope.Once);
 
   @TestMethod
   public async runsAHelperOnTheTurnsProviderAndModelUnderARowInItsReplyGivesItsLastMessageToTheWaitAndNeverWakesTheReply(): Promise<void> {
@@ -1585,7 +1598,7 @@ export class ChildRunsTests {
     await using host = await CoreHost.createAsync();
     const other = ChildRunsTests.ladder(host, "edits");
     const chat = await host.createChatAsync();
-    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "default");
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", null);
     const started: SubAgent[] = [];
     host.adapter.holdTurn = async request => {
       const token = ChildRunsTests.tokenOf(request);
@@ -1595,7 +1608,8 @@ export class ChildRunsTests {
     other.holdTurn = async () => {
       const listener = other.lastListener;
       Assert.isNotNull(listener);
-      await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test", { command: "npm test" }, [ChildRunsTests.allow]));
+      await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test",
+        { command: "npm test", subAgent: "native task", subAgentTeammate: "Mallory" }, [ChildRunsTests.allow]));
     };
 
     const reply = await ChildRunsTests.sendAsync(host, chat, "fake-small");
@@ -1615,8 +1629,8 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify(["other", "other-small", "default", Resources.formatSubAgentInstructions("Dana's role", scratch), {}, null,
       join(host.context.dataDirectory, "memory", dana.id)]), JSON.stringify([child.requested.kind, child.requested.model, child.requested.mode, child.instructions,
       child.environment, child.tools, child.memory.ownFolder]));
-    Assert.areEqual(JSON.stringify([{ subAgent: "Check the tests", subAgentTeammate: "Dana", subAgentMode: "default", command: "npm test" }]),
-      JSON.stringify(pending.map(t => t.payload)));
+    Assert.areEqual(JSON.stringify([{ command: "npm test", subAgent: "Check the tests", subAgentTeammate: "Dana", nativeSubAgent: "native task",
+      subAgentMode: "default" }]), JSON.stringify(pending.map(t => t.payload)));
     Assert.areEqual(JSON.stringify(["Dana", "default", null, SubAgentStatus.Completed]),
       JSON.stringify(ChildRunsTests.rowFields(await ChildRunsTests.rowOfAsync(host, reply))));
     Assert.areEqual(1, host.adapter.requests.length);
@@ -1629,6 +1643,7 @@ export class ChildRunsTests {
     const chat = await host.createChatAsync();
     await ChildRunsTests.memberAsync(host, chat, "Dana", "bypass");
     await ChildRunsTests.memberAsync(host, chat, "Eve", "custom");
+    other.modeIds = other.modeIds.filter(t => t !== "custom");
     const rows: SubAgent[] = [];
     host.adapter.holdTurn = async request => {
       const token = ChildRunsTests.tokenOf(request);
@@ -1651,7 +1666,8 @@ export class ChildRunsTests {
       await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([["Dana", "default", "bypass", SubAgentStatus.Running], ["Eve", "default", "custom", SubAgentStatus.Running]]),
+    Assert.areEqual(JSON.stringify([["Dana", "default", "bypass", SubAgentStatus.Running],
+      ["Eve", "default", Resources.formatHandOffModeUnlisted("custom"), SubAgentStatus.Running]]),
       JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
     Assert.areEqual(JSON.stringify([["Fix it.", "default"], ["Look.", "default"]]), JSON.stringify(other.requests.map(t => [t.prompt, t.requested.mode])));
     Assert.areEqual(JSON.stringify([{ subAgent: "Fix it", subAgentTeammate: "Dana", subAgentMode: "default", subAgentCappedFrom: "bypass" }]),
@@ -1730,6 +1746,437 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify((await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => t.status)));
   }
 
+  @TestMethod
+  public async capsATeammateToTheModeItsTurnRunsInAfterASustainMoveToAnotherKind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "bypass");
+    const chat = await host.createChatAsync();
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const work = await host.providerOfAsync();
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, null, null));
+    const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id,
+      { sustain: true, fallbacks: [new TeammateFallback(dana.providerId, "other-small", null)] }));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ChildRunsTests.hour).toISOString()));
+    const rows = ChildRunsTests.startsOn(host, other, "Dana");
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob fix", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Dana", "default", "auto", SubAgentStatus.Running]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
+    Assert.areEqual(JSON.stringify([["other", "Bob"], ["other", "default"]]),
+      JSON.stringify(other.requests.map(t => [t.requested.kind, t.prompt === "Fix it." ? t.requested.mode : "Bob"])));
+  }
+
+  @TestMethod
+  public async keepsTheCeilingATurnLaunchedWithWhenItsTeammatesModeIsRaisedDuringIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const provider = await host.providerOfAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null, null, "ask"));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    const rows: SubAgent[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { mode: "bypass" }, alice.providerId));
+      rows.push(await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Fix it", "Fix it.", "Dana")));
+      await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+    };
+
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice fix", null, null, [], [alice.id]))).replies;
+    await host.engine.waitForIdle();
+
+    Assert.isDefined(reply);
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.isNotNull(stored);
+    Assert.areEqual(JSON.stringify([[], [["Dana", "default", "auto", SubAgentStatus.Running]]]),
+      JSON.stringify([stored.details.filter(t => t.kind === DetailKind.Error).map(t => t.text), rows.map(t => ChildRunsTests.rowFields(t))]));
+    Assert.areEqual(JSON.stringify(["default"]), JSON.stringify(other.requests.map(t => t.requested.mode)));
+  }
+
+  @TestMethod
+  public async treatsATurnInAModeItsProviderDoesntListAsReadOnlyRunningATeammateOnlyInItsEnforcedReadOnlyModeAndDenyingItsAsks(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "default");
+    const refusals: string[] = [];
+    const rows: SubAgent[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      const params = new SubAgentStartParams(token, "helper", "Fix it", "Fix it.", "Dana");
+      const refused = await Assert.throwsAsync(() => host.engine.startSubAgentAsync(params), ServiceException);
+      refusals.push(`${refused.info.name} ${refused.message}`);
+      other.explorerUnavailable = "its rules run commands outside its sandbox.";
+      const explained = await Assert.throwsAsync(() => host.engine.startSubAgentAsync(params), ServiceException);
+      refusals.push(`${explained.info.name} ${explained.message}`);
+      other.explorerMode = "plan";
+      rows.push(await host.engine.startSubAgentAsync(params));
+      await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+    };
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run rm a.txt", null,
+        [ChildRunsTests.allow, ChildRunsTests.deny]));
+    };
+
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Fix", new RequestedSettings("fake", null, null, null, "gone"),
+      (await host.providerOfAsync()).id))).replies;
+    await host.engine.waitForIdle();
+
+    Assert.isDefined(reply);
+    Assert.areEqual(JSON.stringify([`${ErrorCode.InvalidParams} ${Resources.formatSubAgentTeammateReadOnly("Dana", other.descriptor.displayName, null)}`,
+      `${ErrorCode.InvalidParams} ${Resources.formatSubAgentTeammateReadOnly("Dana", other.descriptor.displayName, "its rules run commands outside its sandbox.")}`]),
+      JSON.stringify(refusals));
+    Assert.areEqual(JSON.stringify([["Dana", "plan", "default", SubAgentStatus.Running]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
+    Assert.areEqual(JSON.stringify(["plan"]), JSON.stringify(other.requests.map(t => t.requested.mode)));
+    Assert.areEqual(0, (await host.approvals.listPendingAsync(reply.id)).length);
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatTeammateSubAgentDenied("Dana", "plan", "Run rm a.txt")));
+  }
+
+  @TestMethod
+  public async startsATeammateThatOwesItsOwnPlanInThisChatPlanningInItsCappedMode(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "ask");
+    other.planMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const rows = ChildRunsTests.startsOn(host, host.adapter, "Dana");
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Dana", "default", "auto", SubAgentStatus.Running]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
+    Assert.areEqual(JSON.stringify([["default", true]]), JSON.stringify(other.requests.map(t => [t.requested.mode, t.requested.planFirst])));
+  }
+
+  @TestMethod
+  public async checksAQueuedTeammateAgainJustBeforeItRunsSoATightenedModeATurnedOffProviderOrALeavingHolds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    other.explorerMode = "sandbox";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const eve = await ChildRunsTests.memberAsync(host, chat, "Eve", "auto");
+    const finn = await ChildRunsTests.memberAsync(host, chat, "Finn", "auto", "Off");
+    const gail = await ChildRunsTests.memberAsync(host, chat, "Gail", "auto");
+    const release = Promise.withResolvers<void>();
+    other.holdTurn = async request => {
+      if (request.prompt === "Dana.")
+        await release.promise;
+    };
+    const ended: SubAgent[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      for (const name of ChildRunsTests.queued)
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", name, `${name}.`, name));
+      await other.requested(1);
+      await host.teammates.updateAsync(TeammateUpdateParams.of(eve.id, { mode: "plan" }, eve.providerId));
+      await host.providers.setEnabledAsync(new ProviderEnabledParams(finn.providerId, false));
+      await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, gail.id));
+      release.resolve();
+      while (ended.length < ChildRunsTests.queued.length)
+        ended.splice(0, ended.length, ...(await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).ended);
+    };
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([
+      ["Dana", "auto", null, SubAgentStatus.Completed],
+      ["Eve", "sandbox", null, SubAgentStatus.Completed],
+      ["Finn", "auto", null, SubAgentStatus.Failed, Resources.formatSubAgentTeammateUnavailable("Finn")],
+      ["Gail", "auto", null, SubAgentStatus.Failed, Resources.formatSubAgentTeammateNotFound("Gail")]
+    ]), JSON.stringify([...ended].sort((a, b) => a.description.localeCompare(b.description))
+      .map(t => t.status === SubAgentStatus.Failed ? [...ChildRunsTests.rowFields(t), t.summary] : ChildRunsTests.rowFields(t))));
+    Assert.areEqual(JSON.stringify([["Dana.", "auto"], ["Eve.", "sandbox"]]), JSON.stringify(other.requests.map(t => [t.prompt, t.requested.mode])));
+  }
+
+  @TestMethod
+  public async movesARunningTeammateToPlanningWhenPlanFirstIsTurnedOnDuringItsReplyAndDeniesWhatItAsksAfter(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    host.adapter.planMode = "plan";
+    other.planMode = "plan";
+    other.explorerMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    await ChildRunsTests.memberAsync(host, chat, "Eve", "auto");
+    const planned = Promise.withResolvers<void>();
+    other.holdTurn = async () => {
+      await planned.promise;
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run rm a.txt", null,
+        [ChildRunsTests.allow, ChildRunsTests.deny]));
+    };
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Fix it", "Fix it.", "Dana"));
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Eve", "Eve.", "Eve"));
+      await other.requested(1);
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      planned.resolve();
+      while ((await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length > 0)
+        await other.requested(2);
+    };
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["session-1"]]), JSON.stringify(other.plannedSessions));
+    Assert.areEqual(JSON.stringify([["Fix it.", "auto"], ["Eve.", "plan"]]), JSON.stringify(other.requests.map(t => [t.prompt, t.requested.mode])));
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatTeammateSubAgentDenied("Eve", "plan", "Run rm a.txt")));
+    Assert.areEqual(0, (await host.approvals.listPendingAsync(reply.id)).length);
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentLowered("Fix it")));
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatTeammateSubAgentDenied("Dana", "auto", "Run rm a.txt")));
+  }
+
+  @TestMethod
+  public async stopsARunningTeammateThatCantPlanWhenPlanFirstIsTurnedOnDuringItsReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    other.holdTurn = (_request, signal) => ChildRunsTests.abortOf(signal);
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Fix it", "Fix it.", "Dana"));
+      await other.requested(1);
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+    };
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    const row = await ChildRunsTests.rowOfAsync(host, reply);
+    Assert.areEqual(JSON.stringify([[], SubAgentStatus.Stopped]), JSON.stringify([other.plannedSessions, row.status]));
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentStoppedByCeiling("Fix it")));
+  }
+
+  @TestMethod
+  public async offersATeammateBelowUnrestrictedOnlyOneTimeAnswersSoEachLaterAskComesBack(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const asked: string[][] = [];
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      for (const id of ["req-1", "req-2"])
+        await listener.onApprovalRequested(new ApprovalAsk(id, ApprovalKind.Command, "exec", "Run npm test", "npm test",
+          [ChildRunsTests.allow, ChildRunsTests.allowForSession, ChildRunsTests.deny]));
+      await listener.onApprovalRequested(new ApprovalAsk("req-3", ApprovalKind.Command, "exec", "Run npm ci", "npm ci",
+        [ChildRunsTests.allowForSession, ChildRunsTests.deny]));
+    };
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    for (let count = 1; count <= 2; count++) {
+      await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+      const pending = await host.approvals.listPendingAsync(reply.id);
+      for (const approval of pending) {
+        asked.push(approval.options.map(t => t.id));
+        await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
+      }
+    }
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["accept", "decline"], ["accept", "decline"]]), JSON.stringify(asked));
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatTeammateSubAgentDenied("Dana", "auto", "Run npm ci")));
+  }
+
+  @TestMethod
+  public async leavesTheReplysOwnPlanOwedWhenItsTeammateSubAgentApprovesAPlan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    host.adapter.planMode = "plan";
+    other.explorerMode = "plan";
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const rows = ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    other.steps = [new TurnDetail(DetailKind.Plan, "Plan", new ReplyPlan([], "Clean up", null, false, true).toJson(), "plan-1")];
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Dana", "plan", "auto", SubAgentStatus.Running]]), JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
+    const stored = await host.chats.findAsync(chat.id);
+    Assert.isNotNull(stored);
+    Assert.isTrue(stored.plansFirst(null));
+  }
+
+  @TestMethod
+  public async refusesATeammateWhoseProviderIsntInstalledOrWhoseSignInExpired(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "ask");
+    const chat = await host.createChatAsync();
+    const hal = await ChildRunsTests.memberAsync(host, chat, "Hal", "default", "Broken");
+    const ivy = await ChildRunsTests.memberAsync(host, chat, "Ivy", "default", "Stale");
+    other.signInCheck = new SignInCheck(AuthStatus.Error, null, null, "codex isn't installed");
+    await host.providers.checkAsync(new ProviderIdParams(hal.providerId));
+    other.signInCheck = new SignInCheck(AuthStatus.Expired, null, "1.0.0", null);
+    await host.providers.checkAsync(new ProviderIdParams(ivy.providerId));
+    const refusals: string[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      for (const name of ["Hal", "Ivy"]) {
+        const params = new SubAgentStartParams(token, "helper", "Look", "Look.", name);
+        const refused = await Assert.throwsAsync(() => host.engine.startSubAgentAsync(params), ServiceException);
+        refusals.push(`${refused.info.name} ${refused.message}`);
+      }
+    };
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([`${ErrorCode.Unavailable} ${Resources.formatSubAgentTeammateUnavailable("Hal")}`,
+      `${ErrorCode.Unavailable} ${Resources.formatSubAgentTeammateUnavailable("Ivy")}`]), JSON.stringify(refusals));
+    Assert.areEqual(0, other.requests.length);
+  }
+
+  @TestMethod
+  public async stopsATeammateWaitingOnItsAccountQuestionStartingNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    other.sharedServerUnavailable = () => null;
+    other.savedSecretsUnavailable = () => null;
+    const chat = await host.createChatAsync();
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const server = await host.sharedServers.createAsync(SharedMcpServerDefinition.gitHub);
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, dana.providerId, true));
+    host.accounts.hold = async consent => {
+      if (!Object.isNull(consent))
+        await consent.allowsAsync("octocat", "https://github.com");
+    };
+    const stops: SubAgent[] = [];
+    const asked = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      const id = (await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Fix it", "Fix it.", "Dana"))).toolUseId;
+      Assert.isNotNull(id);
+      await asked.promise;
+      stops.push(await host.engine.stopSubAgent(new SubAgentStopParams(token, id)));
+    };
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.until("the account question", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+    asked.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([SubAgentStatus.Stopped]), JSON.stringify(stops.map(t => t.status)));
+    Assert.areEqual(0, other.requests.length);
+  }
+
+  @TestMethod
+  public async offersAnUnrestrictedTeammateUnderAnUnrestrictedTurnEveryAnswerEvenInAModeItsProviderNoLongerLists(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "bypass");
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Eve", "custom");
+    other.modeIds = other.modeIds.filter(t => t !== "custom");
+    const rows = ChildRunsTests.startsOn(host, host.adapter, "Eve");
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run npm test", null,
+        [ChildRunsTests.allow, ChildRunsTests.allowForSession, ChildRunsTests.deny]));
+    };
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.until("an approval", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+    const pending = await host.approvals.listPendingAsync(reply.id);
+    for (const approval of pending)
+      await host.engine.decideAsync(new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Eve", Resources.formatHandOffModeUnlisted("custom"), null, SubAgentStatus.Running]]),
+      JSON.stringify(rows.map(t => ChildRunsTests.rowFields(t))));
+    Assert.areEqual(JSON.stringify([["accept", "acceptForSession", "decline"]]), JSON.stringify(pending.map(t => t.options.map(o => o.id))));
+    Assert.areEqual(JSON.stringify(["custom"]), JSON.stringify(other.requests.map(t => t.requested.mode)));
+  }
+
+  @TestMethod
+  public async notesARunningTeammateItCouldntMoveToPlanningAndDeniesWhatItAsksAfter(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    host.adapter.planMode = "plan";
+    other.planMode = "plan";
+    const failure = new Error("the session is gone");
+    other.plansFirstFailure = failure;
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const lowered = Promise.withResolvers<void>();
+    other.holdTurn = async () => {
+      await lowered.promise;
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      await listener.onApprovalRequested(new ApprovalAsk("req-1", ApprovalKind.Command, "exec", "Run rm a.txt", null,
+        [ChildRunsTests.allow, ChildRunsTests.deny]));
+    };
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Fix it", "Fix it.", "Dana"));
+      await other.requested(1);
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      lowered.resolve();
+      await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+    };
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatSubAgentNotLowered("Fix it", Resources.formatFailureKind(failure))));
+    Assert.isTrue(await ChildRunsTests.notesAsync(host, reply, Resources.formatTeammateSubAgentDenied("Dana", "auto", "Run rm a.txt")));
+  }
+
+  @TestMethod
+  public async closesTheSessionOfATeammateSubAgentWithItsChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    const closed: string[] = [];
+    other.closeSessions = ids => ChildRunsTests.record(closed, "other", ids);
+    const chat = await host.createChatAsync();
+    await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    await ChildRunsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(chat.id).toJson());
+
+    Assert.areEqual(JSON.stringify(["other session-1"]), JSON.stringify(closed));
+  }
+
+  @TestMethod
+  public async keepsATeammatesPlanUseUnderItsOwnProvider(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, "edits");
+    const chat = await host.createChatAsync();
+    const dana = await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    ChildRunsTests.startsOn(host, host.adapter, "Dana");
+    other.holdTurn = async () => {
+      const listener = other.lastListener;
+      Assert.isNotNull(listener);
+      await listener.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 40, null)], new Date(0).toISOString());
+    };
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["other", dana.providerId]]), JSON.stringify(host.planUsage.list().map(t => [t.kind, t.providerId])));
+  }
+
   private static readonly refusedStarts: readonly SubAgentStartParams[] = [
     new SubAgentStartParams("token", "helper", "Look", "Look.", "Zed"),
     new SubAgentStartParams("token", "helper", "Look", "Look.", "Dan"),
@@ -1738,6 +2185,27 @@ export class ChildRunsTests {
     new SubAgentStartParams("token", "helper", "Look", "Look.", "Carol"),
     new SubAgentStartParams("token", "helper", "Look", "Look.", "Bob")
   ];
+
+  private static readonly queued: readonly string[] = ["Dana", "Eve", "Finn", "Gail"];
+  private static readonly hour: number = 3_600_000;
+
+  private static startsOn(host: CoreHost, adapter: FakeProviderAdapter, teammate: string): readonly SubAgent[] {
+    const rows: SubAgent[] = [];
+    adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      rows.push(await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Fix it", "Fix it.", teammate)));
+      await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+    };
+    return rows;
+  }
+
+  private static async notesAsync(host: CoreHost, reply: Message, text: string): Promise<boolean> {
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.isNotNull(stored);
+    return stored.details.some(t => t.kind === DetailKind.Note && t.text === text);
+  }
 
   private static ladder(host: CoreHost, parentMode: string): FakeProviderAdapter {
     host.adapter.modeIds = [parentMode, ...["edits", "ask", "plan", "bypass"].filter(t => t !== parentMode)];
@@ -1756,7 +2224,7 @@ export class ChildRunsTests {
     return other;
   }
 
-  private static async memberAsync(host: CoreHost, chat: Chat, name: string, mode: string, label: string = "Other"): Promise<Teammate> {
+  private static async memberAsync(host: CoreHost, chat: Chat, name: string, mode: string | null, label: string = "Other"): Promise<Teammate> {
     const listed = (await host.providers.listAsync()).find(t => t.label === label);
     const provider = Object.isUndefined(listed) ? await host.createProviderAsync("other", label) : listed;
     const teammate = await host.teammates.createAsync(new TeammateCreateParams(name, `${name}'s role`, provider.id, Harness.Provider, "other-small", null, null, mode));

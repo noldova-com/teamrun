@@ -15,12 +15,19 @@ export class HandedTeammate {
   public readonly requested: RequestedSettings;
   public readonly mode: string;
   public readonly cappedFrom: string | null;
+  public readonly level: number;
+  public readonly ceiling: number;
+  public readonly ceilingName: string;
 
-  public constructor(teammate: Teammate, provider: Provider, requested: RequestedSettings, mode: string, cappedFrom: string | null) {
+  public constructor(teammate: Teammate, provider: Provider, requested: RequestedSettings, mode: string, cappedFrom: string | null, level: number,
+    ceiling: number, ceilingName: string) {
     this.teammate = teammate;
     this.provider = provider;
     this.requested = requested;
     this.mode = mode;
     this.cappedFrom = cappedFrom;
+    this.level = level;
+    this.ceiling = ceiling;
+    this.ceilingName = ceilingName;
   }
 }

@@ -32,7 +32,7 @@ export class LocalAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind = new ProviderKind(LocalResources.kindId, LocalResources.displayName, true, false, null, null, false, null, false,
     null, false, null, ProviderAbilityTable.local, false, false, undefined, null, false, false, true, false, null, true);
   public readonly modes: readonly ProviderMode[] = [
-    new ProviderMode(LocalResources.askMode, "Ask", "Asks before it changes a file or runs a command."),
+    new ProviderMode(LocalResources.askMode, "Ask", "Asks before it changes a file or runs a command.", false, false, false, true),
     new ProviderMode(LocalResources.readOnlyMode, "Read only", "Reads files only; it can't change them or run commands.", false, true),
     new ProviderMode(LocalResources.allowAllMode, "Allow all", "Changes files and runs commands without asking.", true)];
   public readonly defaultMode: string | null = LocalResources.askMode;

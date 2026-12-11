@@ -8,9 +8,9 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type BackgroundTask, BackgroundTaskStatus, ChatIdParams, type CommandStartParams, ErrorCode, type Message, RequestedSettings,
-  type ProviderMode, Resources as ProtocolResources, type SubAgent, type SubAgentStartParams, type SubAgentStopParams, type SubAgentWaitParams, SubAgentWaitResult,
-  type Teammate } from "@noldova/teamrun.protocol";
+import { AuthStatus, type BackgroundTask, BackgroundTaskStatus, ChatIdParams, ChatMemberParams, type CommandStartParams, ErrorCode, type Message,
+  RequestedSettings, Resources as ProtocolResources, type SubAgent, type SubAgentStartParams, type SubAgentStopParams, type SubAgentWaitParams,
+  SubAgentWaitResult, type Teammate } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
@@ -23,6 +23,7 @@ import { ChatWake } from "../../models/chat-wake.js";
 import type { CommandExit } from "../../models/command-exit.js";
 import { Guid } from "../../models/guid.js";
 import { HandedTeammate } from "../../models/handed-teammate.js";
+import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
@@ -71,7 +72,7 @@ export class ChildRuns {
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly teammateSettingsOfAsync: IEngineCallbacks["teammateSettingsOfAsync"];
   private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
-  private readonly modeIn: IEngineCallbacks["modeIn"];
+  private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, tasks: IBackgroundTasksService | null,
     commandStarter: ICommandStarter | null, keptSessions: KeptSessions, wakes: ChatWakes, stoppedCommands: StoppedCommands) {
@@ -99,7 +100,7 @@ export class ChildRuns {
     this.canReply = callbacks.canReply;
     this.teammateSettingsOfAsync = callbacks.teammateSettingsOfAsync;
     this.answersOutsideAsync = callbacks.answersOutsideAsync;
-    this.modeIn = callbacks.modeIn;
+    this.plansFirstAsync = callbacks.plansFirstAsync;
   }
 
   public get subAgentRuns(): readonly SubAgentRun[] {
@@ -122,12 +123,10 @@ export class ChildRuns {
     if (isExplorer && !Object.isNull(params.teammate))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.subAgentTeammateExplorer, [params.teammate]);
     const started = await this.startedRequestedAsync(turn.message);
-    const handed = Object.isNull(params.teammate) ? null : await this.handedAsync(turn.message, params.teammate, started);
+    const handed = Object.isNull(params.teammate) ? null
+      : await this.handedAsync(turn.message, await this.teammateNamedAsync(turn.message.chatId, params.teammate), parent.ceiling.level, parent.ceiling.name);
     const adapter = this.registry.get(Object.isNull(handed) ? started.kind : handed.requested.kind);
     const requested = !Object.isNull(handed) ? handed.requested : isExplorer ? ChildRuns.explorerRequested(started, adapter) : started;
-    const provider = Object.isNull(handed) ? turn.provider : handed.provider;
-    const teammateId = Object.isNull(handed) ? turn.message.teammateId : handed.teammate.id;
-    const instructions = Object.isNull(handed) ? turn.instructions : handed.teammate.role;
     const chat = await this.requireChatAsync(turn.message.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
     if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
@@ -135,17 +134,24 @@ export class ChildRuns {
     if (this.subAgentsOf(turn, []).filter(t => t.current.isRunning).length >= Resources.subAgentLimit)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSubAgentLimitReached(Resources.subAgentLimit), [turn.message.id]);
     const root = ProjectActivity.rootOf(folder.path);
-    const request = async (): Promise<TurnRequest> => {
-      const shared = isExplorer ? SharedMcpSelection.none
-        : await this.sharedOfAsync(provider, teammateId, folder.path, turn.message.chatId, parent, turn.run.signal);
-      const scratch = this.context.chatScratch.prepare(turn.message.chatId);
-      const extras = await this.extraFoldersOfAsync(chat, folder.path);
-      return new TurnRequest(provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(instructions, scratch, extras),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras,
-        await this.memories.ofAsync(teammateId, requested.kind));
-    };
     const type = !Object.isNull(handed) ? handed.teammate.name : isExplorer ? Resources.explorerType : Resources.helperType;
     const child = new SubAgentRun(Guid.createVersion7().toString(), type, params.description, requested.model, turn.message.id, parent, isExplorer, handed);
+    const request = async (): Promise<TurnRequest> => {
+      const now = Object.isNull(handed) ? null : await this.relaunchedAsync(turn.message, handed, parent.ceiling);
+      if (!Object.isNull(now))
+        await child.adoptAsync(now);
+      const runs = Object.isNull(now) ? requested : now.requested;
+      const provider = Object.isNull(now) ? turn.provider : now.provider;
+      const teammateId = Object.isNull(now) ? turn.message.teammateId : now.teammate.id;
+      const shared = isExplorer ? SharedMcpSelection.none
+        : await this.sharedOfAsync(provider, teammateId, folder.path, turn.message.chatId, parent, AbortSignal.any([turn.run.signal, child.signal]));
+      const scratch = this.context.chatScratch.prepare(turn.message.chatId);
+      const extras = await this.extraFoldersOfAsync(chat, folder.path);
+      const instructions = Object.isNull(now) ? turn.instructions : now.teammate.role;
+      return new TurnRequest(provider, folder.path, params.brief, runs, null, [], Resources.formatSubAgentInstructions(instructions, scratch, extras),
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras,
+        await this.memories.ofAsync(teammateId, runs.kind));
+    };
     this.subAgents.set(child.id, child);
     turn.run.signal.addEventListener(Resources.abortEvent, () => {
       if (turn.run.isCancelled)
@@ -153,13 +159,14 @@ export class ChildRuns {
     }, { once: true });
     await child.beginAsync();
     const ahead = isExplorer ? Promise.resolve() : this.writers.get(root) ?? Promise.resolve();
-    const run = (): Promise<void> => child.executeAsync(adapter, request);
+    const run = (): Promise<void> => child.executeAsync(this.registry, request);
     const done = ahead.then(run, run);
     if (!isExplorer)
       this.writers.set(root, done);
     const settle = (): void => {
-      if (Object.isNull(handed))
-        this.keptSessions.noteSession(turn.message.chatId, requested.kind, child.nativeSessionId);
+      const kind = child.kind;
+      if (!Object.isNull(kind))
+        this.keptSessions.noteSession(turn.message.chatId, kind, child.nativeSessionId);
       if (this.writers.get(root) === done)
         this.writers.delete(root);
       if (!this.state.replyRuns.has(turn)) {
@@ -355,29 +362,47 @@ export class ChildRuns {
     });
   }
 
-  private async handedAsync(message: Message, name: string, started: RequestedSettings): Promise<HandedTeammate> {
-    const teammate = await this.teammateNamedAsync(message.chatId, name);
+  private async handedAsync(message: Message, teammate: Teammate, ceiling: number, ceilingName: string): Promise<HandedTeammate> {
     if (teammate.id === message.teammateId)
       throw new ServiceException(ErrorCode.InvalidParams, Resources.subAgentTeammateIsSelf, [teammate.id]);
     const provider = await this.findProviderAsync(teammate.providerId);
-    if (Object.isNull(provider) || !this.canReply(provider))
+    if (Object.isNull(provider) || !this.canReply(provider) || provider.authStatus === AuthStatus.Expired || provider.authStatus === AuthStatus.Error)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSubAgentTeammateUnavailable(teammate.name), [teammate.id]);
     const own = await this.teammateSettingsOfAsync(teammate, provider.kind, message.chatId, await this.answersOutsideAsync(message));
     const adapter = this.registry.get(provider.kind);
     const ownId = Object.isNull(own.mode) ? adapter.defaultMode : own.mode;
     const listed = adapter.modes.find(t => t.id === ownId);
     const ownMode = Object.isUndefined(listed) ? null : listed;
-    const ownName = ChildRuns.modeNameOf(ownMode, ownId);
-    const parentMode = this.modeIn(started);
-    const parentLevel = ModeLevels.of(parentMode, Resources.handOffReadOnlyLevel);
-    if (ModeLevels.of(ownMode, Resources.handOffUnrestrictedLevel) <= parentLevel)
-      return new HandedTeammate(teammate, provider, own, ownName, null);
-    const capped = ModeLevels.highestUpTo(adapter.modes, parentLevel);
-    if (Object.isNull(capped))
-      throw new ServiceException(ErrorCode.InvalidParams,
-        Resources.formatSubAgentModeTooHigh(teammate.name, ownName, ChildRuns.modeNameOf(parentMode, started.mode)), [teammate.id]);
-    return new HandedTeammate(teammate, provider, new RequestedSettings(own.kind, own.model, own.effort, own.speed, capped.id, false, own.contextWindow),
-      capped.name, ownName);
+    const ownName = ModeCeiling.nameOf(ownMode, ownId);
+    const ownLevel = ModeLevels.of(ownMode, Resources.handOffUnrestrictedLevel);
+    const found = ownLevel <= ceiling ? ownMode : ModeLevels.highestUpTo(adapter.modes, ceiling);
+    if (Object.isNull(found) && ownLevel > ceiling)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSubAgentModeTooHigh(teammate.name, ownName, ceilingName), [teammate.id]);
+    const level = Object.isNull(found) ? ownLevel : ModeLevels.of(found, Resources.handOffUnrestrictedLevel);
+    const cappedFrom = ownLevel <= ceiling ? null : ownName;
+    if (level === Resources.handOffReadOnlyLevel) {
+      const explorer = adapter.modes.find(t => t.id === adapter.explorerMode);
+      if (Object.isUndefined(adapter.explorerMode))
+        throw new ServiceException(ErrorCode.InvalidParams,
+          Resources.formatSubAgentTeammateReadOnly(teammate.name, adapter.descriptor.displayName, Object.isUndefined(adapter.explorerUnavailable) ? null
+            : adapter.explorerUnavailable), [teammate.id]);
+      const readOnly = new RequestedSettings(own.kind, own.model, own.effort, own.speed, adapter.explorerMode, false, own.contextWindow);
+      return new HandedTeammate(teammate, provider, readOnly, Object.isUndefined(explorer) ? adapter.explorerMode : explorer.name, cappedFrom, level, ceiling,
+        ceilingName);
+    }
+    const mode = Object.isNull(found) ? ownId : found.id;
+    const planFirst = await this.plansFirstAsync(message.chatId, provider.kind, teammate.id);
+    return new HandedTeammate(teammate, provider, new RequestedSettings(own.kind, own.model, own.effort, own.speed, mode, planFirst, own.contextWindow),
+      Object.isNull(found) ? ownName : found.name, cappedFrom, level, ceiling, ceilingName);
+  }
+
+  private async relaunchedAsync(message: Message, handed: HandedTeammate, ceiling: ModeCeiling): Promise<HandedTeammate> {
+    const lower = ceiling.level < handed.ceiling;
+    const member = await this.services.chats.findMemberAsync(new ChatMemberParams(message.chatId, handed.teammate.id));
+    const teammate = Object.isNull(member) ? null : await this.services.teammates.findAsync(handed.teammate.id);
+    if (Object.isNull(teammate))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatSubAgentTeammateNotFound(handed.teammate.name), [handed.teammate.id]);
+    return await this.handedAsync(message, teammate, lower ? ceiling.level : handed.ceiling, lower ? ceiling.name : handed.ceilingName);
   }
 
   private async teammateNamedAsync(chatId: string, name: string): Promise<Teammate> {
@@ -387,12 +412,6 @@ export class ChildRuns {
         return teammate;
     }
     throw new ServiceException(ErrorCode.NotFound, Resources.formatSubAgentTeammateNotFound(name), [name]);
-  }
-
-  private static modeNameOf(mode: ProviderMode | null, id: string | null): string {
-    if (!Object.isNull(mode))
-      return mode.name;
-    return Object.isNull(id) ? Resources.handOffModeUnknown : Resources.formatHandOffModeUnlisted(id);
   }
 
   private static explorerRequested(started: RequestedSettings, adapter: IProviderAdapter): RequestedSettings {

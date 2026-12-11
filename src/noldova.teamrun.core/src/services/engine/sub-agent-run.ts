@@ -10,8 +10,10 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import {
   ApprovalOutcome,
+  ApprovalScope,
   BackgroundTaskStatus,
   DetailKind,
+  type ApprovalOption,
   type ObservedSettings,
   type PlanWindow,
   type QuestionAnswer,
@@ -23,6 +25,7 @@ import {
 import { DenyingTurn } from "../../enums/denying-turn.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
 import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deniable.exception.js";
+import type { ICeilingWatcher } from "../../interfaces/i-ceiling-watcher.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
@@ -33,11 +36,13 @@ import { TaskEnd } from "../../models/task-end.js";
 import { TaskStart } from "../../models/task-start.js";
 import { TurnDetail } from "../../models/turn-detail.js";
 import type { TurnRequest } from "../../models/turn-request.js";
+import type { TurnStart } from "../../models/turn-start.js";
 import type { WakeTurn } from "../../models/wake-turn.js";
 import { Resources } from "../../resources.js";
+import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { ReplyRun } from "./reply-run.js";
 
-export class SubAgentRun implements ITurnListener {
+export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   private static readonly toolKinds: ReadonlySet<DetailKind> = new Set([DetailKind.Command, DetailKind.FileChange, DetailKind.SubAgent]);
 
   private readonly controller: AbortController = new AbortController();
@@ -45,8 +50,10 @@ export class SubAgentRun implements ITurnListener {
   private readonly tools: Set<string> = new Set();
   private readonly startedAt: number = Date.now();
   private readonly parent: ReplyRun;
-  private readonly readOnly: boolean;
-  private readonly handed: HandedTeammate | null;
+  private readOnly: boolean;
+  private handed: HandedTeammate | null;
+  private adapter: IProviderAdapter | null = null;
+  private launched: string | null = null;
   private row: SubAgent;
   private started: boolean = false;
   private begun: Promise<void> = Promise.resolve();
@@ -64,8 +71,10 @@ export class SubAgentRun implements ITurnListener {
     this.id = id;
     this.messageId = messageId;
     this.parent = parent;
-    this.readOnly = readOnly;
+    this.readOnly = readOnly || SubAgentRun.readsOnly(handed);
     this.handed = handed;
+    if (!Object.isNull(handed))
+      parent.ceiling.watch(this);
   }
 
   public get current(): SubAgent {
@@ -84,19 +93,34 @@ export class SubAgentRun implements ITurnListener {
     return this.session;
   }
 
+  public get signal(): AbortSignal {
+    return this.controller.signal;
+  }
+
+  public get kind(): string | null {
+    return this.launched;
+  }
+
   public async beginAsync(): Promise<void> {
     this.begun = this.reportBeginAsync();
     await this.begun;
   }
 
-  public async executeAsync(adapter: IProviderAdapter, request: () => Promise<TurnRequest>): Promise<void> {
+  public async executeAsync(registry: ProviderKindRegistry, request: () => Promise<TurnRequest>): Promise<void> {
     if (!this.row.isRunning)
       return;
     this.started = true;
     let status: SubAgentStatus;
     let summary: string | null;
     try {
-      const result = await adapter.runTurn(await request(), this, this.controller.signal);
+      const prepared = await request();
+      if (this.controller.signal.aborted) {
+        await this.endAsync(SubAgentStatus.Stopped, null);
+        return;
+      }
+      this.adapter = registry.get(prepared.requested.kind);
+      this.launched = prepared.requested.kind;
+      const result = await this.adapter.runTurn(prepared, this, this.controller.signal);
       this.session = result.nativeSessionId;
       status = result.outcome === TurnOutcome.Failed ? SubAgentStatus.Failed
         : result.outcome === TurnOutcome.Completed && !this.controller.signal.aborted ? SubAgentStatus.Completed : SubAgentStatus.Stopped;
@@ -117,8 +141,26 @@ export class SubAgentRun implements ITurnListener {
     await this.ending.promise;
   }
 
-  public onStartedAsync(): Promise<void> {
+  public async adoptAsync(handed: HandedTeammate): Promise<void> {
+    const changed = Object.isNull(this.handed) || this.handed.mode !== handed.mode || this.handed.cappedFrom !== handed.cappedFrom;
+    this.handed = handed;
+    this.readOnly = SubAgentRun.readsOnly(handed);
+    if (!changed)
+      return;
+    const row = this.row;
+    this.row = new SubAgent(row.toolUseId, row.type, row.description, handed.requested.model, row.status, row.isBackground, row.toolUses, row.tokens,
+      row.durationMs, row.summary, row.isTeamRun, handed.teammate.name, handed.mode, handed.cappedFrom);
+    await this.parent.onDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
+  }
+
+  public onStartedAsync(start: TurnStart): Promise<void> {
+    this.session = start.nativeSessionId;
     return Promise.resolve();
+  }
+
+  public onCeilingLowered(): void {
+    void this.lowerAsync().catch((error: unknown) => this.parent.onDetailAsync(new TurnDetail(DetailKind.Note,
+      Resources.formatSubAgentNotLowered(this.row.description, Resources.formatFailureKind(error)), null, null, this.id)));
   }
 
   public async onDetailAsync(detail: TurnDetail): Promise<void> {
@@ -135,10 +177,11 @@ export class SubAgentRun implements ITurnListener {
   public onCompacting(): void { }
 
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
-    if (this.readOnly)
+    const options = this.readOnly ? [] : this.allowedOf(ask);
+    if (this.readOnly || (!options.some(t => t.outcome === ApprovalOutcome.Approved) && ask.options.some(t => t.outcome === ApprovalOutcome.Approved)))
       return await this.denyAsync(ask);
-    return await this.parent.onApprovalRequested(new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), ask.options),
-      signal);
+    return await this.parent.onApprovalRequested(
+      new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options), signal);
   }
 
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
@@ -160,7 +203,10 @@ export class SubAgentRun implements ITurnListener {
   }
 
   public async onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {
-    await this.parent.onPlanUsageAsync(windows, readAt);
+    if (Object.isNull(this.handed))
+      await this.parent.onPlanUsageAsync(windows, readAt);
+    else
+      this.parent.notePlanUsage(this.handed.provider.kind, this.handed.provider.id, windows, readAt);
   }
 
   public async onTaskStartedAsync(start: TaskStart): Promise<void> {
@@ -189,6 +235,7 @@ export class SubAgentRun implements ITurnListener {
   }
 
   private async endAsync(status: SubAgentStatus, summary: string | null): Promise<void> {
+    this.parent.ceiling.unwatch(this);
     this.row = this.row.with({ status, summary, toolUses: this.tools.size, tokens: this.tokens, durationMs: Date.now() - this.startedAt });
     try {
       try {
@@ -207,8 +254,31 @@ export class SubAgentRun implements ITurnListener {
     const option = ask.options.find(t => t.outcome === ApprovalOutcome.Denied);
     if (Object.isUndefined(option))
       throw new ApprovalNotDeniableException(DenyingTurn.Explorer, ask.summary);
-    await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatExplorerDenied(ask.summary), null, null, this.id));
+    const note = Object.isNull(this.handed) ? Resources.formatExplorerDenied(ask.summary)
+      : Resources.formatTeammateSubAgentDenied(this.handed.teammate.name, this.handed.mode, ask.summary);
+    await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null, this.id));
     return option.id;
+  }
+
+  private allowedOf(ask: ApprovalAsk): readonly ApprovalOption[] {
+    if (Object.isNull(this.handed) || this.handed.level >= Resources.handOffUnrestrictedLevel)
+      return ask.options;
+    return ask.options.filter(t => t.outcome === ApprovalOutcome.Denied || t.scope === ApprovalScope.Once);
+  }
+
+  private async lowerAsync(): Promise<void> {
+    const adapter = this.adapter;
+    if (this.readOnly || !this.row.isRunning || Object.isNull(adapter))
+      return;
+    this.readOnly = true;
+    const session = this.session;
+    if (!Object.isNull(session) && !Object.isNullOrUndefined(adapter.planMode) && !Object.isUndefined(adapter.plansFirst)) {
+      await adapter.plansFirst([session]);
+      await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatSubAgentLowered(this.row.description), null, null, this.id));
+      return;
+    }
+    await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatSubAgentStoppedByCeiling(this.row.description), null, null, this.id));
+    await this.stopAsync();
   }
 
   private result(): string | null {
@@ -226,7 +296,10 @@ export class SubAgentRun implements ITurnListener {
       [Resources.subAgentModeField]: this.handed.mode,
       ...Object.isNull(this.handed.cappedFrom) ? {} : { [Resources.subAgentCappedFromField]: this.handed.cappedFrom }
     };
-    return SubAgentRun.isJsonObject(payload) ? { ...names, ...payload } : Object.isNull(payload) ? names : payload;
+    if (!SubAgentRun.isJsonObject(payload))
+      return Object.isNull(payload) ? names : payload;
+    const native = payload[Resources.subAgentField];
+    return { ...payload, ...Object.isUndefined(native) ? {} : { [Resources.subAgentNativeField]: native }, ...names };
   }
 
   private itemOf(id: string | null): string | null {
@@ -235,6 +308,10 @@ export class SubAgentRun implements ITurnListener {
 
   private idOf(id: string): string {
     return `${this.id}${Resources.subAgentItemSeparator}${id}`;
+  }
+
+  private static readsOnly(handed: HandedTeammate | null): boolean {
+    return !Object.isNull(handed) && handed.level === Resources.handOffReadOnlyLevel;
   }
 
   private static taskStatusOf(status: SubAgentStatus): BackgroundTaskStatus {

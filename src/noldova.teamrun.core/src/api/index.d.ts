@@ -3210,6 +3210,10 @@ export declare class Resources {
    */
   public static readonly sendFolderLabel: string;
   /**
+   * The name a hand-off's card, or a teammate sub-agent's row, gives a mode when none was chosen and its provider has no default.
+   */
+  public static readonly handOffModeUnknown: string;
+  /**
    * The name a hand-off's card gives a mode its provider doesn't list, such as a registry ACP agent's before its first session.
    * @param mode The mode's id.
    */
@@ -5356,6 +5360,8 @@ export declare class Resources {
   public static readonly subAgentModeField: string;
   /** The payload field of a teammate sub-agent's approval naming its own mode when TeamRun capped it to a lower one. */
   public static readonly subAgentCappedFromField: string;
+  /** The payload field of a teammate sub-agent's approval keeping the sub-agent its provider named, under TeamRun's own names. */
+  public static readonly subAgentNativeField: string;
   /** The payload field of a posted question's approval naming the provider's id its answer replies to. */
   public static readonly replyToField: string;
   /** The payload field of a user message's `Text` detail holding the prompt the provider gets instead of the shown text. */
@@ -5716,6 +5722,41 @@ export declare class Resources {
    * @param summary The approval's summary.
    */
   public static formatExplorerDenied(summary: string): string;
+
+  /**
+   * The note under a teammate sub-agent's row for an approval TeamRun denied, as it would go past the mode the sub-agent runs in.
+   * @param name The teammate's name.
+   * @param mode The name of the mode it runs in.
+   * @param summary The approval's summary.
+   */
+  public static formatTeammateSubAgentDenied(name: string, mode: string, summary: string): string;
+
+  /**
+   * The refusal of a teammate sub-agent that would have to run read-only on a provider with no read-only mode TeamRun can enforce.
+   * @param name The teammate's name.
+   * @param provider The provider's display name.
+   * @param reason The provider's own reason, as the adapter's `explorerUnavailable` gives it, or `null` for the general one.
+   */
+  public static formatSubAgentTeammateReadOnly(name: string, provider: string, reason: string | null): string;
+
+  /**
+   * The note under a running teammate sub-agent's row once Plan first, turned on for its reply, moved it to planning.
+   * @param description The sub-agent's description.
+   */
+  public static formatSubAgentLowered(description: string): string;
+
+  /**
+   * The note under a running teammate sub-agent's row once Plan first, turned on for its reply, stopped it, as its provider can't switch to planning.
+   * @param description The sub-agent's description.
+   */
+  public static formatSubAgentStoppedByCeiling(description: string): string;
+
+  /**
+   * The note under a teammate sub-agent's row when moving it to planning failed.
+   * @param description The sub-agent's description.
+   * @param kind The failure's kind, as `formatFailureKind` gives it.
+   */
+  public static formatSubAgentNotLowered(description: string, kind: string): string;
 
   /**
    * The refusal of a sub-agent start for a reply that already runs the most sub-agents.
@@ -11296,6 +11337,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * error; none by default, when the error says the turn failed as any other.
    * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
+   * @param ceiling The highest mode the reply's sub-agents may run in, from the settings its turn launched with; read-only by default.
    */
   public constructor(
     message: Message,
@@ -11316,7 +11358,13 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     titles?: ChatTitles | null,
     steerable?: (() => Promise<void>) | null,
     account?: string | null,
-    chain?: string | null);
+    chain?: string | null,
+    ceiling?: ModeCeiling);
+
+  /**
+   * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
+   */
+  public readonly ceiling: ModeCeiling;
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
@@ -11491,6 +11539,15 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @returns A promise that settles once a failed turn's error, restated for the plan use, is stored.
    */
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+
+  /**
+   * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's.
+   * @param kind The sub-agent's provider kind.
+   * @param providerId The sub-agent's provider.
+   * @param windows The windows, each under the provider's own name.
+   * @param readAt When the read began, as ISO 8601.
+   */
+  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void;
 
   /**
    * @inheritdoc
@@ -12835,6 +12892,85 @@ export declare class SharedMcpFailure {
    */
   public get key(): string;
   public constructor(providerId: string, providerLabel: string, server: string, kind: SharedMcpFailureKind, reason?: string | null);
+}
+
+/**
+ * Told when a reply's mode ceiling drops, so a running sub-agent can move down with it.
+ */
+export interface ICeilingWatcher {
+  /**
+   * Called once each time the ceiling drops.
+   */
+  onCeilingLowered(): void;
+}
+
+/**
+ * The highest mode a turn's sub-agents may run in, on the hand-off ladder: read-only 0, asks before edits 1, edits unasked 2, unrestricted 3. It is fixed
+ * from the settings the turn launched with, after any Sustain move. Turning Plan first on lowers it to planning, and only the turn's own plan approval
+ * lifts it.
+ */
+export declare class ModeCeiling {
+  /**
+   * Creates a ceiling.
+   * @param work The level of the mode the turn works in.
+   * @param workName The name of that mode.
+   * @param planName The name of the provider's plan mode, or `null` when it has none, so Plan first never lowers the ceiling.
+   * @param planning Whether the turn plans first, which holds the ceiling at read-only until its plan is approved; `false` by default.
+   */
+  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean);
+
+  /**
+   * The ceiling's level now: read-only while the turn plans, else its work mode's.
+   */
+  public get level(): number;
+
+  /**
+   * The name of the mode at the ceiling now.
+   */
+  public get name(): string;
+
+  /**
+   * The ceiling of a turn launched with the settings. An omitted mode is the provider's default; a mode the provider doesn't list, or a kind
+   * none of the adapters is, is read-only.
+   * @param adapters The registered provider kinds.
+   * @param requested The settings the turn launched with.
+   */
+  public static of(adapters: readonly IProviderAdapter[], requested: RequestedSettings): ModeCeiling;
+
+  /**
+   * A read-only ceiling, for a turn whose settings TeamRun can't read.
+   */
+  public static readOnly(): ModeCeiling;
+
+  /**
+   * The name a mode shows in sub-agent rows and refusals.
+   * @param mode The mode, or `null` when the provider doesn't list it.
+   * @param id The mode's id, or `null` when none was chosen.
+   */
+  public static nameOf(mode: ProviderMode | null, id: string | null): string;
+
+  /**
+   * Lifts the ceiling to the work mode's once the turn's own plan is approved.
+   */
+  public approvePlan(): void;
+
+  /**
+   * Lowers the ceiling to planning when Plan first is turned on during the turn, and tells each watcher; nothing when the provider has no plan mode or
+   * the turn already plans.
+   */
+  public planFirst(): void;
+
+  /**
+   * Tells the watcher each time the ceiling drops.
+   * @param watcher The watcher.
+   */
+  public watch(watcher: ICeilingWatcher): void;
+
+  /**
+   * Stops telling the watcher.
+   * @param watcher The watcher.
+   */
+  public unwatch(watcher: ICeilingWatcher): void;
 }
 
 /**

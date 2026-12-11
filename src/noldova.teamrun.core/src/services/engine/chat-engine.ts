@@ -111,6 +111,7 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
 import { Guid } from "../../models/guid.js";
 import { MemberSettingsChange } from "../../models/member-settings-change.js";
+import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
@@ -817,6 +818,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async planFirstAsync(chatId: string): Promise<void> {
+    const chat = await this.chats.findAsync(chatId);
+    if (!Object.isNull(chat))
+      for (const [work, run] of this.state.replyRuns)
+        if (work.message.chatId === chatId && chat.plansFirst(work.message.teammateId))
+          run.ceiling.planFirst();
     const sessions = new Map<string, Set<string>>();
     for (const id of [...this.state.runs.keys()]) {
       const reply = await this.messages.findAsync(id);
@@ -1220,7 +1226,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return new ReplyRun(message.withProvenance(started), started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory, this.chats,
       this.log, this.tasks, this.planUsage, (source, wake, ahead) => this.wakeTurns.startWakeAsync(source, wake, ahead), this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
-      Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain);
+      Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain,
+      ModeCeiling.of(this.registry.all(), requested));
   }
 
   private runGroup(key: string, item: ReplyWork, folder: WorkFolder, lease: string): void {

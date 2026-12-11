@@ -94,6 +94,14 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public namesWhatEachModeLetsTheModelDoSoAskRanksAsAskingBeforeEdits(): void {
+    const modes = new LocalAdapter({}).modes;
+
+    Assert.areEqual(JSON.stringify([["ask", false, false, false, true], ["read-only", false, true, false, false], ["allow-all", true, false, false, false]]),
+      JSON.stringify(modes.map(t => [t.id, t.unrestricted, t.readOnly, t.editsUnasked, t.asksBeforeEdits])));
+  }
+
+  @TestMethod
   public async writesTheToolsIntoThePromptAndReadsCallsFromTheTextWhenTheServerCannotParseThemAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ error: "Failed to parse tool call" },
       { text: "Reading.<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"seen.txt\"}}\n</tool_call>" }, { text: "It says seen." });

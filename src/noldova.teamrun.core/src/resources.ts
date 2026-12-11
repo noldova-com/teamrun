@@ -1180,6 +1180,7 @@ export class Resources {
   public static readonly subAgentTeammateField: string = "subAgentTeammate";
   public static readonly subAgentModeField: string = "subAgentMode";
   public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
+  public static readonly subAgentNativeField: string = "nativeSubAgent";
   public static readonly replyToField: string = "replyTo";
   public static readonly answerUnsentField: string = "answerUnsent";
   public static readonly promptField: string = "prompt";
@@ -2058,6 +2059,28 @@ export class Resources {
 
   public static formatExplorerDenied(summary: string): string {
     return `TeamRun denied this, as an explorer changes nothing: ${summary}`;
+  }
+
+  public static formatTeammateSubAgentDenied(name: string, mode: string, summary: string): string {
+    return `TeamRun denied this, as ${name} runs in ${mode} as a sub-agent, and this would go past it: ${summary}`;
+  }
+
+  public static formatSubAgentTeammateReadOnly(name: string, provider: string, reason: string | null): string {
+    return Object.isNull(reason)
+      ? `${name} can't run as your sub-agent: it would have to be read-only, and ${provider} has no read-only mode TeamRun can enforce.`
+      : `${name} can't run as your sub-agent: it would have to be read-only, and ${provider} can't: ${reason}`;
+  }
+
+  public static formatSubAgentLowered(description: string): string {
+    return `Plan first was turned on for this reply, so the sub-agent working on ${description} now plans and changes nothing.`;
+  }
+
+  public static formatSubAgentStoppedByCeiling(description: string): string {
+    return `Plan first was turned on for this reply, and the sub-agent working on ${description} can't switch to planning, so TeamRun stopped it.`;
+  }
+
+  public static formatSubAgentNotLowered(description: string, kind: string): string {
+    return `TeamRun couldn't move the sub-agent working on ${description} to planning (${kind}).`;
   }
 
   public static formatSubAgentLimitReached(limit: number): string {
