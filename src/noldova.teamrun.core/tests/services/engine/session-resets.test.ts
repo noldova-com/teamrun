@@ -17,6 +17,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 @TestClass
 export class SessionResetsTests {
@@ -101,22 +102,27 @@ export class SessionResetsTests {
   }
 
   @TestMethod
-  public async keepsTheDefaultTeammatesResetForAnAccountAfterATurnOnAnotherAccountClearsTheResetFlag(): Promise<void> {
+  public async keepsTheDefaultTeammatesResetForAKindAfterATurnOnAnotherKindClearsTheResetFlag(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    const other = new FakeProviderAdapter("other");
+    host.registry.register(other);
     const chat = await host.createChatAsync();
     const work = await host.createProviderAsync("fake", "Work");
-    const spare = await host.createProviderAsync("fake", "Spare");
-    await SessionResetsTests.sendAsync(host, chat.id, "Write the release notes", work.id);
+    const elsewhere = await host.createProviderAsync("other", "Other");
+    await SessionResetsTests.sendAsync(host, chat.id, "Write the release notes", "fake", work.id);
 
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
-    await SessionResetsTests.sendAsync(host, chat.id, "Plan the migration", spare.id);
+    await SessionResetsTests.sendAsync(host, chat.id, "Plan the migration", "other", elsewhere.id);
     const cleared = (await host.chats.findAsync(chat.id))?.sessionReset;
-    await SessionResetsTests.sendAsync(host, chat.id, "Go on", work.id);
-    await SessionResetsTests.sendAsync(host, chat.id, "And then", work.id);
+    await SessionResetsTests.sendAsync(host, chat.id, "Go on", "fake", work.id);
+    await SessionResetsTests.sendAsync(host, chat.id, "And then", "fake", work.id);
+    const [first, back, next] = host.adapter.requests;
 
     Assert.isFalse(cleared ?? true);
-    Assert.areEqual("null,null,null,session-3", host.adapter.requests.map(t => String(t.resumeNativeSessionId)).join(","));
-    Assert.isFalse(host.adapter.requests[2]?.prompt.includes("release notes") ?? true, host.adapter.requests[2]?.prompt);
+    Assert.areEqual("1 null", `${other.requests.length} ${String(other.requests[0]?.resumeNativeSessionId)}`);
+    Assert.areEqual("3 null null", `${host.adapter.requests.length} ${String(first?.resumeNativeSessionId)} ${String(back?.resumeNativeSessionId)}`);
+    Assert.isNotNull(next?.resumeNativeSessionId ?? null);
+    Assert.isFalse(back?.prompt.includes("release notes") ?? true, back?.prompt);
   }
 
   @TestMethod
@@ -247,8 +253,8 @@ export class SessionResetsTests {
     await host.engine.waitForIdle();
   }
 
-  private static async sendAsync(host: CoreHost, chatId: string, text: string, providerId: string): Promise<void> {
-    await host.engine.sendAsync(new MessageSendParams(chatId, text, new RequestedSettings("fake", null, null), providerId));
+  private static async sendAsync(host: CoreHost, chatId: string, text: string, kind: string, providerId: string): Promise<void> {
+    await host.engine.sendAsync(new MessageSendParams(chatId, text, new RequestedSettings(kind, null, null), providerId));
     await host.engine.waitForIdle();
   }
 
