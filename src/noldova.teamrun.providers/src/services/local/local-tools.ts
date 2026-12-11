@@ -6,15 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn, type SpawnOptionsWithStdioTuple, type StdioNull, type StdioPipe } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import { ApprovalKind } from "@noldova/teamrun.protocol";
 
+import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import { LocalChatTool } from "../../models/local-chat-tool.js";
 import { LocalToolResult } from "../../models/local-tool-result.js";
+import { ProcessCommand } from "../../models/process-command.js";
+import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { LocalResources } from "./local-resources.js";
 
@@ -72,7 +74,7 @@ export class LocalTools {
   }
 
   public static async runAsync(name: string, input: JsonReader, folder: string, signal: AbortSignal, platform: string,
-    environment: NodeJS.ProcessEnv): Promise<LocalToolResult> {
+    environment: NodeJS.ProcessEnv, starter: IProcessStarter): Promise<LocalToolResult> {
     try {
       switch (name) {
         case LocalTools.listFiles:
@@ -84,7 +86,7 @@ export class LocalTools {
         case LocalTools.editFile:
           return LocalTools.edit(LocalTools.pathOf(input, folder), input.readString(LocalTools.oldTextField), input.readString(LocalTools.newTextField));
         default:
-          return await LocalTools.commandAsync(input.readString(LocalTools.commandField), folder, signal, platform, environment);
+          return await LocalTools.commandAsync(input.readString(LocalTools.commandField), folder, signal, platform, environment, starter);
       }
     }
     catch (error) {
@@ -143,14 +145,24 @@ export class LocalTools {
     return LocalToolResult.ok(`Edited ${path}.`);
   }
 
-  private static commandAsync(command: string, folder: string, signal: AbortSignal, platform: string,
-    environment: NodeJS.ProcessEnv): Promise<LocalToolResult> {
+  private static commandAsync(command: string, folder: string, signal: AbortSignal, platform: string, environment: NodeJS.ProcessEnv,
+    starter: IProcessStarter): Promise<LocalToolResult> {
+    signal.throwIfAborted();
+    const ending = AbortSignal.any([signal, AbortSignal.timeout(LocalTools.commandTimeout)]);
     return new Promise(done => {
-      const options: SpawnOptionsWithStdioTuple<StdioNull, StdioPipe, StdioPipe> = { cwd: folder, env: environment, signal, timeout: LocalTools.commandTimeout,
-        windowsHide: true, stdio: ["ignore", "pipe", "pipe"] };
-      const child = platform === LocalResources.windowsPlatform
-        ? spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], options)
-        : spawn("/bin/sh", ["-c", command], options);
+      const shell = platform === LocalResources.windowsPlatform
+        ? new ProcessCommand(Resources.powershellExecutable, ["-NoProfile", "-NonInteractive", "-Command", command])
+        : new ProcessCommand(LocalResources.posixShell, ["-c", command]);
+      const child = starter.start(shell, environment, folder);
+      child.stdin.end();
+      const stop = (): void => {
+        child.kill();
+      };
+      ending.addEventListener(Resources.abortEvent, stop, { once: true });
+      const finish = (result: LocalToolResult): void => {
+        ending.removeEventListener(Resources.abortEvent, stop);
+        done(result);
+      };
       let output = String.empty;
       child.stdout.on("data", (chunk: Buffer) => {
         output = (output + chunk.toString("utf8")).slice(-LocalTools.maxOutput);
@@ -158,11 +170,11 @@ export class LocalTools {
       child.stderr.on("data", (chunk: Buffer) => {
         output = (output + chunk.toString("utf8")).slice(-LocalTools.maxOutput);
       });
-      child.once("error", error => {
-        done(LocalToolResult.failed(error.message));
+      child.once(Resources.errorEvent, (error: Error) => {
+        finish(LocalToolResult.failed(error.message));
       });
-      child.once("close", code => {
-        done(new LocalToolResult(`${output.trimEnd()}\n[exit code ${String(code)}]`.trimStart(), code !== 0));
+      child.once(Resources.closeEvent, (code: number | null) => {
+        finish(new LocalToolResult(`${output.trimEnd()}\n[exit code ${String(code)}]`.trimStart(), code !== 0));
       });
     });
   }

@@ -13,7 +13,9 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { ProviderModel } from "@noldova/teamrun.protocol";
 
+import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import { ProcessCommand } from "../../models/process-command.js";
+import { CommandRunner } from "../process/command-runner.js";
 import { GgufHeader } from "./gguf-header.js";
 import { LocalModel } from "./local-model.js";
 import { LocalModelFacts } from "./local-model-facts.js";
@@ -24,10 +26,14 @@ export class LocalSources {
   public readonly platform: string;
   public readonly environment: NodeJS.ProcessEnv;
   public readonly startTimeout: number;
+  public readonly starter: IProcessStarter;
+  public readonly runner: CommandRunner;
   private readonly command: ProcessCommand | null;
 
-  public constructor(environment: NodeJS.ProcessEnv, platform: string, command: ProcessCommand | null, startTimeout: number) {
+  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform: string, command: ProcessCommand | null, startTimeout: number) {
     this.environment = environment;
+    this.starter = starter;
+    this.runner = new CommandRunner(starter);
     this.platform = platform;
     this.command = command;
     this.startTimeout = startTimeout;

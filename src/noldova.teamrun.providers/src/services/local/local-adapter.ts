@@ -16,6 +16,7 @@ import { type ForkRequest, type IProviderAdapter, type ITurnListener, type Sessi
 import { AuthStatus, ForkedSession, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList }
   from "@noldova/teamrun.protocol";
 
+import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import { LocalEndpoint } from "../../models/local-endpoint.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -45,11 +46,11 @@ export class LocalAdapter implements IProviderAdapter {
   private using: number = 0;
   private drained: (() => void)[] = [];
 
-  public constructor(environment: NodeJS.ProcessEnv, platform: string = process.platform, serverCommand: ProcessCommand | null = null,
-    startTimeout: number = LocalResources.startTimeout) {
-    this.sources = new LocalSources(environment, platform, serverCommand, startTimeout);
+  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform: string = process.platform,
+    serverCommand: ProcessCommand | null = null, startTimeout: number = LocalResources.startTimeout) {
+    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout);
     process.once("exit", () => {
-      this.stopServer();
+      void this.stopServerAsync();
     });
   }
 
@@ -149,14 +150,13 @@ export class LocalAdapter implements IProviderAdapter {
   }
 
   public shutdown(): Promise<void> {
-    this.stopServer();
-    return Promise.resolve();
+    return this.stopServerAsync();
   }
 
-  private stopServer(): void {
-    if (!Object.isNull(this.server))
-      this.server.stop();
+  private stopServerAsync(): Promise<void> {
+    const server = this.server;
     this.server = null;
+    return Object.isNull(server) ? Promise.resolve() : server.stopAsync();
   }
 
   private static windowsOf(model: LocalModel): ProviderContextWindows {
@@ -203,7 +203,7 @@ export class LocalAdapter implements IProviderAdapter {
       if (Object.isNull(this.starting))
         break;
     }
-    this.stopServer();
+    await this.stopServerAsync();
     const starting = LlamaServerProcess.startAsync(this.sources, file, model.projector, size, signal);
     this.starting = starting;
     try {

@@ -7,8 +7,9 @@
  */
 
 import { spawn } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync }
+  from "node:fs";
+import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ForkRequest, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
@@ -21,6 +22,7 @@ import { FakeLlamaServer } from "../../fixtures/fake-llama-server.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
+import { TrackedProcessStarter } from "../../fixtures/tracked-process-starter.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import type { ILocalChatServerAnswer } from "../../interfaces/i-local-chat-server-answer.js";
 import type { ILocalTurnOptions } from "../../interfaces/i-local-turn-options.js";
@@ -523,9 +525,28 @@ export class LocalAdapterTests {
 
     Assert.isTrue(JSON.stringify(turn.server.bodies[0]?.["tools"]).includes(windows ? "Runs a PowerShell command" : "Runs a shell command"));
     Assert.areEqual(`spawn ${windows ? "powershell.exe" : "/bin/sh"} ENOENT`, turn.server.messages(1).at(-1)?.["content"]);
+    Assert.areEqual(windows ? "powershell.exe" : "/bin/sh", turn.starter.started[0]?.executable);
     Assert.areEqual(TurnOutcome.Failed, managed.outcome);
     Assert.isFalse(Object.isNull(managed.error));
     Assert.isFalse(existsSync(turn.pidFile));
+  }
+
+  @TestMethod
+  public async startsNoServerWhenIcaclsCannotKeepItsKeyFolderToThePersonAsync(): Promise<void> {
+    using tools = new TemporaryDirectory();
+    mkdirSync(tools.path, { recursive: true });
+    copyFileSync(process.execPath, tools.resolve(process.platform === "win32" ? "icacls.exe" : "icacls"));
+    await using turn = await LocalTurn.startOnWindowsAsync(LocalAdapterTests.withPathFirst(tools.path));
+    LocalAdapterTests.download(turn);
+    mkdirSync(dirname(turn.serverFile), { recursive: true });
+    writeFileSync(turn.serverFile, "not a program");
+
+    const result = await turn.runAsync({ managed: true });
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.isTrue(String(result.error).startsWith("icacls couldn't keep llama-server's key folder to the person alone: "), String(result.error));
+    Assert.areEqual(JSON.stringify(["icacls"]), JSON.stringify(turn.starter.started.map(t => t.executable)));
+    Assert.areEqual(0, readdirSync(turn.serverFolder).filter(name => name.startsWith("key-")).length);
   }
 
   @TestMethod
@@ -586,9 +607,8 @@ export class LocalAdapterTests {
     turn.seeImages();
 
     const first = await turn.runAsync({ managed: true, prompt: "Look.", attachments: LocalAdapterTests.attach(turn) });
-    const pid = readFileSync(turn.pidFile, "utf8");
     const again = await turn.runAsync({ managed: true });
-    const kept = readFileSync(turn.pidFile, "utf8");
+    const kept = turn.serverStarts;
     turn.server.tell("GET", "/props", {});
     const resized = await turn.runAsync({ managed: true, contextWindow: 4096 });
 
@@ -597,8 +617,9 @@ export class LocalAdapterTests {
     const keyFile = String(args[args.indexOf("--api-key-file") + 1]);
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, TurnOutcome.Completed]),
       JSON.stringify([first.outcome, again.outcome, resized.outcome]));
-    Assert.areEqual(pid, kept);
-    Assert.areNotEqual(pid, readFileSync(turn.pidFile, "utf8"));
+    Assert.areEqual(JSON.stringify([1, 2]), JSON.stringify([kept, turn.serverStarts]));
+    Assert.areEqual(dirname(process.execPath), turn.starter.directories[turn.starter.started.findIndex(t => t.executable === process.execPath)]);
+    Assert.isFalse(existsSync(turn.pidFile));
     Assert.areEqual("4096", args[args.indexOf("--ctx-size") + 1]);
     Assert.areEqual("0", args[args.indexOf("--port") + 1]);
     Assert.areEqual(turn.models.resolve("llama-server"), dirname(dirname(keyFile)));
@@ -672,6 +693,22 @@ export class LocalAdapterTests {
     await turn.runAsync({ mode: "allow-all" });
 
     Assert.areEqual("read [exit code 0]", String(turn.server.messages(1).at(-1)?.["content"]).replace(/\s+/gu, " ").trim());
+  }
+
+  @TestMethod
+  public async endsACommandTheTurnsStopCutsShortAsync(): Promise<void> {
+    const command = LocalAdapterTests.shell("Start-Sleep -Seconds 60", "exec sleep 60");
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command } }] });
+    const stop = new AbortController();
+
+    const running = turn.runAsync({ mode: "allow-all", signal: stop.signal });
+    await Wait.until(() => turn.starter.processes.length === 1, "The command never started.");
+    stop.abort();
+    const result = await running;
+    await Wait.until(() => turn.starter.processes[0]?.hasExited === true, "The command still runs.");
+
+    Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
+    Assert.areEqual(turn.directory.path, turn.starter.directories[0]);
   }
 
   @TestMethod
@@ -1109,6 +1146,11 @@ export class LocalAdapterTests {
     return bytes;
   }
 
+  private static withPathFirst(folder: string): NodeJS.ProcessEnv {
+    const name = Object.keys(process.env).find(t => t.toUpperCase() === "PATH") ?? "PATH";
+    return { ...process.env, [name]: `${folder}${delimiter}${process.env[name] ?? String.empty}` };
+  }
+
   private static download(turn: LocalTurn): string {
     mkdirSync(turn.models.resolve("models"));
     writeFileSync(turn.models.resolve("models", "Tiny-Q4_0.gguf"), "model");
@@ -1213,6 +1255,7 @@ class LocalTurn implements AsyncDisposable {
   public readonly platform: string;
   public readonly serverFolder: string;
   public readonly adapter: LocalAdapter;
+  public readonly starter: TrackedProcessStarter = new TrackedProcessStarter();
 
   private constructor(server: LocalChatServer, platform: string, serverFolder: string | null, environment: NodeJS.ProcessEnv = process.env,
     fake: boolean = false, exit: number | null = null, health: string | null = null) {
@@ -1223,7 +1266,7 @@ class LocalTurn implements AsyncDisposable {
     const folders = Object.isNull(serverFolder) ? { NOLDOVA_MODELS_DIR: this.models.path }
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
     const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
-    this.adapter = new LocalAdapter({ ...environment, ...folders }, platform, command, Object.isNull(health) ? undefined : 600);
+    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, platform, command, Object.isNull(health) ? undefined : 600);
   }
 
   public get provider(): Provider {
@@ -1236,6 +1279,10 @@ class LocalTurn implements AsyncDisposable {
 
   public get serverFile(): string {
     return join(this.serverFolder, this.platform === "win32" ? "llama-server.exe" : "llama-server");
+  }
+
+  public get serverStarts(): number {
+    return this.starter.started.filter(t => t.executable === process.execPath).length;
   }
 
   public get pidFile(): string {
@@ -1257,6 +1304,10 @@ class LocalTurn implements AsyncDisposable {
 
   public static async startWithEnvironmentAsync(environment: NodeJS.ProcessEnv, ...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers), process.platform, null, environment);
+  }
+
+  public static async startOnWindowsAsync(environment: NodeJS.ProcessEnv): Promise<LocalTurn> {
+    return new LocalTurn(await LocalChatServer.start(), "win32", null, environment);
   }
 
   public static async startElsewhereAsync(...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
