@@ -49,7 +49,7 @@ jobs:
         src/.vitest/attachments
       end-to-end: e2e
       end-to-end-targets: *targets
-      end-to-end-shards: macos-arm64=2
+      end-to-end-shards: macos-x64=2
       end-to-end-prepare: npm run install:app && npm run build:app
       end-to-end-report: _build/e2e
       timeout-minutes: 55
