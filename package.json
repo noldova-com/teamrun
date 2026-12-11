@@ -51,9 +51,9 @@
     "@noldova/context.exceptions": "0.0.20",
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
-    "@noldova/desktop.cli": "0.0.46",
-    "@noldova/desktop.protocol": "0.0.46",
-    "@noldova/desktop.runtime": "0.0.46",
+    "@noldova/desktop.cli": "0.0.48",
+    "@noldova/desktop.protocol": "0.0.48",
+    "@noldova/desktop.runtime": "0.0.48",
     "@noldova/terminal.protocol": "0.0.24"
   },
   "devDependencies": {
