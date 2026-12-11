@@ -166,6 +166,22 @@ export class PiApiKeysTests {
     Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
   }
 
+  @TestMethod
+  public async sweepsAfterAHoldBeingSetUpFailsAndLeavesThePersonsOwnSignIn(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    PiApiKeysTests.writeAuth(provider, { anthropic: JSON.parse(PiApiKeysTests.OWN) as unknown });
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+
+    const holding = keys.holdAsync(provider);
+    const sweeping = keys.sweepAsync(provider);
+    const refused = await Assert.throwsAsync(() => holding, SignInException);
+    await sweeping;
+
+    Assert.areEqual(Resources.formatPiOwnSignIn("anthropic"), refused.message);
+    Assert.areEqual(PiApiKeysTests.OWN, JSON.stringify(PiApiKeysTests.readAuth(provider)["anthropic"]));
+  }
+
   private static provider(directory: TemporaryDirectory, id: string): Provider {
     const folder = directory.resolve(id);
     mkdirSync(folder, { recursive: true });
