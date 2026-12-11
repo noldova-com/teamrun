@@ -3495,6 +3495,16 @@ export declare class Resources {
   public static readonly createSubAgentRepliesIndex: string;
   /** Indexes a chat's messages that may have written a file by sequence, so `ChatWrittenFolders` reads them without scanning the chat. */
   public static readonly createWrittenRepliesIndex: string;
+  /** The start of an Organization chat's default title, `Organization · `, followed by its teammate's name. */
+  public static readonly organizationChatTitlePrefix: string;
+  /** The Organization chat titles migration's fixed id: `20261211020000_OrganizationChatTitles`. */
+  public static readonly organizationChatTitlesMigrationId: string;
+  /** Titles each Organization chat whose title the person didn't choose after its teammate's current name. */
+  public static readonly matchOrganizationChatTitles: string;
+  /** Titles the change feed's payloads of those chats the same way. */
+  public static readonly matchOrganizationChatTitlesInChanges: string;
+  /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
+  public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
   public static readonly selectApiKeys: string;
   public static readonly insertApiKey: string;
@@ -12375,6 +12385,8 @@ export interface ITeammatesService {
    * With `checked`, the teammate as its context window was checked, an update is refused with `Conflict` when its provider, model or
    * context window has changed since, so a size checked for one model never lands on another.
    * A provider change requires idle memberships and resets their sessions.
+   * A rename retitles the teammate's Organization chats to `Organization · <name>`, in the same transaction, except one whose title the
+   * person chose.
    */
   updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
 
@@ -12450,7 +12462,8 @@ export declare class TeammatesService implements ITeammatesService {
   public createAsync(params: TeammateCreateParams): Promise<Teammate>;
 
   /**
-   * Updates settings; a provider change requires idle memberships and resets their sessions.
+   * Updates settings; a provider change requires idle memberships and resets their sessions, and a rename retitles the teammate's
+   * Organization chats whose title the person didn't choose.
    */
   public updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
 
@@ -13373,6 +13386,22 @@ export declare class ReplyPanelIndexesMigration extends SqlMigration {
 
   /**
    * Creates both indexes.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Brings each Organization chat whose title the person didn't choose in line with its teammate's current name, `Organization · <name>`,
+ * in the chats and the change feed, so a teammate renamed before titles followed renames no longer shows its old name.
+ */
+export declare class OrganizationChatTitlesMigration extends SqlMigration {
+  /**
+   * Uses the fixed Organization chat titles migration id.
+   */
+  public constructor();
+
+  /**
+   * Retitles the chats and their change feed payloads.
    */
   public override apply(builder: MigrationBuilder): void;
 }

@@ -243,6 +243,19 @@ export class Resources {
     `CREATE INDEX IX_messages_chatId_sequence_subAgents ON messages (chatId, sequence) WHERE ${Resources.formatHasSubAgent(null)}`;
   public static readonly createWrittenRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_written ON messages (chatId, sequence) WHERE ${Resources.formatHasWrites(null)}`;
+  public static readonly organizationChatTitlePrefix: string = "Organization · ";
+  public static readonly organizationChatTitlesMigrationId: string = "20261211020000_OrganizationChatTitles";
+  public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
+    + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
+    + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
+    + "WHERE json_extract(json, '$.organizationChat.teammateId') IN (SELECT id FROM teammates) AND json_extract(json, '$.titleChosen') IS NOT 1";
+  public static readonly matchOrganizationChatTitlesInChanges: string = "UPDATE __changes SET payload = json_set(payload, '$.title', "
+    + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
+    + "WHERE teammates.id = json_extract(__changes.payload, '$.organizationChat.teammateId'))) "
+    + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IN (SELECT id FROM teammates) "
+    + "AND json_extract(payload, '$.titleChosen') IS NOT 1";
+  public static readonly selectTeammateOrganizationChatIds: string = "SELECT id FROM chats WHERE json_extract(json, '$.organizationChat.teammateId') = ? "
+    + "ORDER BY createdAt, rowid";
   public static readonly apiKeysTable: string = "apiKeys";
   public static readonly selectApiKeys: string = "SELECT id, json, reference FROM apiKeys ORDER BY createdAt, id";
   public static readonly insertApiKey: string = "INSERT INTO apiKeys (id, json, reference, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
@@ -1882,7 +1895,7 @@ export class Resources {
   }
 
   public static formatOrganizationChatTitle(name: string): string {
-    return `Organization · ${name}`;
+    return `${Resources.organizationChatTitlePrefix}${name}`;
   }
 
   public static formatOrganizationLeader(department: string): string {
