@@ -1539,6 +1539,15 @@ export interface IChatsService extends IGitHubAccountAnswers {
   countFolderFilesAsync(params: ChatIdParams): Promise<number>;
 
   /**
+   * Checks that a chat's main folder could be attached now, as `attachFolderAsync` checks before it changes anything, without holding the folder or
+   * changing the chat, so a caller can refuse before it asks the person.
+   * @param params The chat and the folder's absolute path.
+   * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute, `ErrorCode.NotFound` for an unknown chat, and
+   * `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, or while a turn or rewind holds the folder or its repository.
+   */
+  requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
+
+  /**
    * Attaches an existing folder to a chat without a project, or replaces the one attached, so that its teammates work in it, in place,
    * from the next turn; nothing is copied, and the chat's own folder stays for a detach. The chat's replies keep no checkpoint, since
    * theirs were taken of the folder before, so a rewind to one of them restores no files.
@@ -9150,6 +9159,11 @@ export declare class ChatsService implements IChatsService {
    * @inheritdoc
    */
   public countFolderFilesAsync(params: ChatIdParams): Promise<number>;
+
+  /**
+   * @inheritdoc
+   */
+  public requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
 
   /**
    * @inheritdoc
