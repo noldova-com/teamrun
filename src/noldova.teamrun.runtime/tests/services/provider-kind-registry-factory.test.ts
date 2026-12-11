@@ -12,8 +12,9 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AcpStoredAgent, type ISharedMcpSecrets, TurnOutcome, TurnRequest } from "@noldova/teamrun.core";
-import { ProviderAbilities, ProviderAbility, RequestedSettings } from "@noldova/teamrun.protocol";
+import { AcpStoredAgent, type IProviderAdapter, type IProviderKindInstallation, type ISharedMcpSecrets, TurnOutcome,
+  TurnRequest } from "@noldova/teamrun.core";
+import { ProviderAbilities, ProviderAbility, type ProviderTool, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AcpAgentCatalog, ExecutableLocator, ExecutableNotFoundException, GeneralAcpAdapter, type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessTerminator, Resources, type StartedProcess } from "@noldova/teamrun.providers";
 import { ProviderKindRegistryFactory } from "@noldova/teamrun.runtime";
 
@@ -39,7 +40,7 @@ export class ProviderKindRegistryFactoryTests {
     Assert.isInstanceOf(catalog, AcpAgentCatalog);
     Assert.isInstanceOf(adapter, GeneralAcpAdapter);
     Assert.areEqual("droid", adapter.descriptor.id);
-    Assert.isFalse(adapter.installation!.isInstalled);
+    Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(adapter).isInstalled);
     Assert.isFalse(existsSync(directory.resolve("acp-agents", "agents", "droid")));
   }
 
@@ -63,13 +64,13 @@ export class ProviderKindRegistryFactoryTests {
     const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new NoStarter());
 
     Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse,local", registry.all().map(t => t.descriptor.id).join(","));
-    Assert.isTrue(registry.get("antigravity").installation!.isInstalled);
-    Assert.isTrue(registry.get("claude").installation!.isInstalled);
-    Assert.isTrue(registry.get("codex").installation!.isInstalled);
-    Assert.isFalse(registry.get("copilot").installation!.isInstalled);
-    Assert.isTrue(registry.get("grok").installation!.isInstalled);
+    Assert.isTrue(ProviderKindRegistryFactoryTests.installationOf(registry.get("antigravity")).isInstalled);
+    Assert.isTrue(ProviderKindRegistryFactoryTests.installationOf(registry.get("claude")).isInstalled);
+    Assert.isTrue(ProviderKindRegistryFactoryTests.installationOf(registry.get("codex")).isInstalled);
+    Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("copilot")).isInstalled);
+    Assert.isTrue(ProviderKindRegistryFactoryTests.installationOf(registry.get("grok")).isInstalled);
     Assert.isUndefined(registry.get("opencode").installation);
-    Assert.isTrue(registry.get("cursor").installation!.isInstalled);
+    Assert.isTrue(ProviderKindRegistryFactoryTests.installationOf(registry.get("cursor")).isInstalled);
   }
 
   @TestMethod
@@ -80,18 +81,18 @@ export class ProviderKindRegistryFactoryTests {
     const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new NoStarter());
 
     Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse,local", registry.all().map(t => t.descriptor.id).join(","));
-    Assert.isFalse(registry.get("antigravity").installation!.isInstalled);
-    Assert.isFalse(registry.get("claude").installation!.isInstalled);
-    Assert.isNull(registry.get("claude").installation!.unavailable);
-    Assert.isFalse(registry.get("codex").installation!.isInstalled);
-    Assert.areEqual(Resources.codexNoTar, registry.get("codex").installation!.unavailable);
-    Assert.isFalse(registry.get("copilot").installation!.isInstalled);
-    Assert.areEqual(Resources.copilotNoExtractor, registry.get("copilot").installation!.unavailable);
-    Assert.isFalse(registry.get("grok").installation!.isInstalled);
-    Assert.isNull(registry.get("grok").installation!.unavailable);
+    Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("antigravity")).isInstalled);
+    Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("claude")).isInstalled);
+    Assert.isNull(ProviderKindRegistryFactoryTests.installationOf(registry.get("claude")).unavailable);
+    Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("codex")).isInstalled);
+    Assert.areEqual(Resources.codexNoTar, ProviderKindRegistryFactoryTests.installationOf(registry.get("codex")).unavailable);
+    Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("copilot")).isInstalled);
+    Assert.areEqual(Resources.copilotNoExtractor, ProviderKindRegistryFactoryTests.installationOf(registry.get("copilot")).unavailable);
+    Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("grok")).isInstalled);
+    Assert.isNull(ProviderKindRegistryFactoryTests.installationOf(registry.get("grok")).unavailable);
     Assert.isUndefined(registry.get("opencode").installation);
-    Assert.isFalse(registry.get("cursor").installation!.isInstalled);
-    Assert.areEqual(Resources.cursorNoExtractor, registry.get("cursor").installation!.unavailable);
+    Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("cursor")).isInstalled);
+    Assert.areEqual(Resources.cursorNoExtractor, ProviderKindRegistryFactoryTests.installationOf(registry.get("cursor")).unavailable);
     Assert.isUndefined(registry.get("fx").installation);
     Assert.isTrue(registry.has("codex"));
   }
@@ -108,7 +109,9 @@ export class ProviderKindRegistryFactoryTests {
     const reads = starter.started.filter(t => t.command.executable === directory.resolve(process.platform === "win32" ? "opencode.exe" : "opencode"));
     Assert.areEqual("1.19.5", tools.find(t => t.kind === "opencode")?.version);
     Assert.areEqual(1, reads.length);
-    Assert.areEqual(person.XDG_DATA_HOME, reads[0]!.environment["XDG_DATA_HOME"]);
+    const read = reads[0];
+    Assert.isDefined(read, "The version read is missing.");
+    Assert.areEqual(person.XDG_DATA_HOME, read.environment["XDG_DATA_HOME"]);
     Assert.isFalse(existsSync(directory.resolve("profiles", "opencode-version")));
     Assert.isFalse(existsSync(directory.resolve("providers", "opencode")));
   }
@@ -140,14 +143,19 @@ export class ProviderKindRegistryFactoryTests {
       before.map(t => `${t.kind} ${t.found}`).join(","));
     Assert.areEqual("codex true,claude false,grok true,copilot false,opencode true,cursor true,fx true,pi true,muse true", after.map(t => `${t.kind} ${t.found}`).join(","));
     Assert.areEqual(`${windows ? null : Resources.fxInstallCommand} https://fx.sh`, after.slice(6, 7).map(t => `${t.installCommand} ${t.subscribeUrl}`).join(","));
-    Assert.areEqual(windows ? Resources.grokWindowsInstallCommand : Resources.grokPosixInstallCommand, after[2]!.installCommand);
-    Assert.areEqual(windows ? Resources.copilotWindowsInstallCommand : Resources.copilotPosixInstallCommand, after[3]!.installCommand);
-    Assert.areEqual(windows ? Resources.opencodeWindowsInstallCommand : Resources.opencodePosixInstallCommand, after[4]!.installCommand);
-    Assert.areEqual(windows ? Resources.cursorWindowsInstallCommand : Resources.cursorPosixInstallCommand, after[5]!.installCommand);
-    Assert.areEqual(JSON.stringify([windows ? Resources.piWindowsInstallCommand : Resources.piPosixInstallCommand, null]), JSON.stringify([after[7]!.installCommand, after[7]!.subscribeUrl]));
+    Assert.areEqual(windows ? Resources.grokWindowsInstallCommand : Resources.grokPosixInstallCommand,
+      ProviderKindRegistryFactoryTests.toolAt(after, 2).installCommand);
+    Assert.areEqual(windows ? Resources.copilotWindowsInstallCommand : Resources.copilotPosixInstallCommand,
+      ProviderKindRegistryFactoryTests.toolAt(after, 3).installCommand);
+    Assert.areEqual(windows ? Resources.opencodeWindowsInstallCommand : Resources.opencodePosixInstallCommand,
+      ProviderKindRegistryFactoryTests.toolAt(after, 4).installCommand);
+    Assert.areEqual(windows ? Resources.cursorWindowsInstallCommand : Resources.cursorPosixInstallCommand,
+      ProviderKindRegistryFactoryTests.toolAt(after, 5).installCommand);
+    Assert.areEqual(JSON.stringify([windows ? Resources.piWindowsInstallCommand : Resources.piPosixInstallCommand, null]),
+      JSON.stringify([ProviderKindRegistryFactoryTests.toolAt(after, 7).installCommand, ProviderKindRegistryFactoryTests.toolAt(after, 7).subscribeUrl]));
     Assert.areEqual(windows ? Resources.museWindowsInstallCommand : Resources.musePosixInstallCommand, after[8]?.installCommand);
     Assert.areEqual("https://claude.com/pricing,https://x.ai/grok,https://opencode.ai,https://cursor.com/pricing",
-      [after[1]!.subscribeUrl, after[2]!.subscribeUrl, after[4]!.subscribeUrl, after[5]!.subscribeUrl].join(","));
+      [1, 2, 4, 5].map(t => ProviderKindRegistryFactoryTests.toolAt(after, t).subscribeUrl).join(","));
   }
 
   @TestMethod
@@ -274,6 +282,18 @@ export class ProviderKindRegistryFactoryTests {
 
     ProviderKindRegistryFactoryTests.assertTable(document, columns, "Ability", abilities);
     ProviderKindRegistryFactoryTests.assertTable(document, columns, "Command", ProviderAbilities.commands);
+  }
+
+  private static installationOf(adapter: IProviderAdapter): IProviderKindInstallation {
+    const installation = adapter.installation;
+    Assert.isDefined(installation, `${adapter.descriptor.id} has no installation.`);
+    return installation;
+  }
+
+  private static toolAt(tools: readonly ProviderTool[], index: number): ProviderTool {
+    const tool = tools[index];
+    Assert.isDefined(tool, `No tool is at ${index}.`);
+    return tool;
   }
 
   private static assertTable(document: string, columns: readonly AbilityColumn[], title: string, rows: readonly ProviderAbility[]): void {

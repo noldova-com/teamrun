@@ -70,10 +70,9 @@ export class StressChatSeederTests {
     const directory = new DataDirectory(folder.path);
     using lock = OwnershipLock.acquire(directory);
 
-    const refusal = await new StressChatSeeder(directory, new RecordingOutput()).seedAsync(1).then(() => null, (t: unknown) => t);
+    const refusal = await Assert.throwsAsync(() => new StressChatSeeder(directory, new RecordingOutput()).seedAsync(1), RuntimePartException);
 
-    Assert.isInstanceOf(refusal, RuntimePartException);
-    Assert.areEqual(`TeamRun is running on ${folder.path}; quit it and run the command again.`, (refusal as Error).message);
+    Assert.areEqual(`TeamRun is running on ${folder.path}; quit it and run the command again.`, refusal.message);
     Assert.isTrue(lock.isHeld);
     Assert.isFalse(existsSync(join(folder.path, "modules")));
   }
