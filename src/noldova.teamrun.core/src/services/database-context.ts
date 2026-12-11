@@ -34,6 +34,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   private reclaiming: Promise<void> = Promise.resolve();
   private isReclaimRunning: boolean = false;
   private isReclaimPending: boolean = false;
+  private isFreeCheck: boolean = false;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null) {
     super(options, MigrationCatalog.all);
@@ -72,16 +73,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   public reclaimSpace(): void {
-    this.isReclaimPending = true;
-    if (this.isReclaimRunning)
-      return;
-    this.isReclaimRunning = true;
-    this.reclaiming = this.runReclaimsAsync();
+    this.requestReclaim(false);
   }
 
   public reclaimOwedSpace(): void {
-    if (existsSync(this.owedFile))
-      this.reclaimSpace();
+    this.requestReclaim(!existsSync(this.owedFile));
   }
 
   public async whenReclaimedAsync(): Promise<void> {
@@ -92,6 +88,15 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.reclaimStop.abort();
     await this.reclaiming;
     await super[Symbol.asyncDispose]();
+  }
+
+  private requestReclaim(isFreeCheck: boolean): void {
+    this.isFreeCheck = isFreeCheck && (!this.isReclaimPending || this.isFreeCheck);
+    this.isReclaimPending = true;
+    if (this.isReclaimRunning)
+      return;
+    this.isReclaimRunning = true;
+    this.reclaiming = this.runReclaimsAsync();
   }
 
   private async runReclaimsAsync(): Promise<void> {
@@ -108,7 +113,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   private async reclaimAsync(): Promise<void> {
     const signal = this.reclaimStop.signal;
+    const isFreeCheck = this.isFreeCheck;
+    this.isFreeCheck = false;
     try {
+      if (isFreeCheck && await this.readCountAsync(Resources.selectFreePages) < Resources.reclaimFreePages)
+        return;
       writeFileSync(this.owedFile, "");
       await DatabaseContext.yieldAsync();
       const merged = await this.mergeAsync(signal);

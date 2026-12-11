@@ -3621,6 +3621,22 @@ export declare class Resources {
   public static readonly fillApprovalChats: string;
   /** Indexes the approvals a chat lists, its pending ones and its questions, by chat, so `ApprovalList` reads only that chat's rows. */
   public static readonly createListedApprovalsIndex: string;
+  /** The coalesced changes migration's fixed id: `20261212110000_CoalescedChanges`. */
+  public static readonly coalescedChangesMigrationId: string;
+  /**
+   * Has a delete zero only what it can without writing more pages: deleting gigabytes of superseded change rows with `secure_delete` on wrote
+   * every freed page again, as much write-ahead log as it deleted. The reclaim that follows reuses or truncates every freed page.
+   */
+  public static readonly fastSecureDelete: string;
+  /** Turns `secure_delete` back on, as Noldova Desktop and context's connection open the database. */
+  public static readonly fullSecureDelete: string;
+  /** Deletes every `Update` row of the change feed but each entity's latest, which holds its current state. */
+  public static readonly deleteSupersededChangeUpdates: string;
+  /**
+   * Creates the `changeUpdatesCoalesce` trigger: an `Update` row appended to the change feed deletes the entity's earlier `Update` rows, so the feed
+   * keeps one, the entity's latest state, at a sequence after every change a reader has already read.
+   */
+  public static readonly createChangeUpdatesCoalesce: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -4499,6 +4515,8 @@ export declare class Resources {
   public static readonly reclaimOwedFileName: string;
   /** Reads the database's count of free pages, which a reclaim gives back to the disk in steps. */
   public static readonly selectFreePages: string;
+  /** The free pages, 10 MB at SQLite's default page size, from which `DatabaseContext.reclaimOwedSpace` starts a reclaim no earlier one owes. */
+  public static readonly reclaimFreePages: number;
   /** The most free pages one step of a reclaim's vacuum gives back, as Noldova Desktop's own reclaim does. */
   public static readonly vacuumStepPages: number;
   /** One bounded step of a reclaim's vacuum: SQLite's `incremental_vacuum` for `vacuumStepPages` pages. */
@@ -8694,7 +8712,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
-   * directory and file when absent, and applies pending migrations, each in its own transaction.
+   * directory and file when absent, and applies pending migrations, each in its own transaction. Opening a database written before
+   * `CoalescedChangesMigration` starts a reclaim, so the space its superseded change rows held is given back in the background.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
@@ -8738,8 +8757,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
 
   /**
    * Starts a reclaim, as `reclaimSpace` does, only when one is owed: when an earlier reclaim failed, was stopped by disposing the
-   * context, or reached `Resources.mergeStepLimit`. The runtime calls it once a start's first window has read its catalog, so a start
-   * after a finished reclaim merges nothing, and an owed one doesn't hold the first window's loads.
+   * context, or reached `Resources.mergeStepLimit`, or when the database holds at least `Resources.reclaimFreePages` free pages, as after a
+   * migration that deleted rows, such as `CoalescedChangesMigration`. The runtime calls it once a start's first window has read its catalog,
+   * so a start after a finished reclaim merges nothing, and an owed one doesn't hold the first window's loads. A call while a reclaim is
+   * already asked for changes nothing.
    */
   public reclaimOwedSpace(): void;
 
@@ -13653,6 +13674,22 @@ export declare class ListedApprovalsIndexMigration extends SqlMigration {
 
   /**
    * Creates the index.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Keeps one `Update` row per entity in the change feed: it deletes every earlier one, each entity's latest kept, and adds the trigger that deletes an
+ * entity's earlier `Update` rows whenever another is appended. A reply's every later step used to append the whole message again.
+ */
+export declare class CoalescedChangesMigration extends SqlMigration {
+  /**
+   * Uses the fixed coalesced changes migration id.
+   */
+  public constructor();
+
+  /**
+   * Deletes the superseded rows with `secure_delete` at `FAST`, turns it back on, and creates the trigger.
    */
   public override apply(builder: MigrationBuilder): void;
 }

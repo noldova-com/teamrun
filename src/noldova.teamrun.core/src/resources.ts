@@ -9,6 +9,7 @@
 import { constants } from "node:fs";
 
 import "@noldova/context.core";
+import { ChangeOperation } from "@noldova/context.data";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, MessageAuthor, MessageStatus, PlanStepStatus,
   ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
@@ -263,6 +264,14 @@ export class Resources {
   public static readonly fillApprovalChats: string = "UPDATE approvals SET chatId = (SELECT chatId FROM messages WHERE id = approvals.messageId)";
   public static readonly createListedApprovalsIndex: string =
     `CREATE INDEX IX_approvals_chatId_listed ON approvals (chatId) WHERE ${Resources.isListedApproval}`;
+  public static readonly coalescedChangesMigrationId: string = "20261212110000_CoalescedChanges";
+  public static readonly fastSecureDelete: string = "PRAGMA secure_delete = FAST";
+  public static readonly fullSecureDelete: string = "PRAGMA secure_delete = ON";
+  public static readonly deleteSupersededChangeUpdates: string = `DELETE FROM __changes WHERE operation = '${ChangeOperation.Update}' AND sequence NOT IN `
+    + `(SELECT MAX(sequence) FROM __changes WHERE operation = '${ChangeOperation.Update}' GROUP BY entity, entityId)`;
+  public static readonly createChangeUpdatesCoalesce: string = "CREATE TRIGGER changeUpdatesCoalesce AFTER INSERT ON __changes "
+    + `WHEN new.operation = '${ChangeOperation.Update}' BEGIN DELETE FROM __changes WHERE entity = new.entity AND entityId = new.entityId `
+    + `AND operation = '${ChangeOperation.Update}' AND sequence < new.sequence; END`;
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -807,6 +816,7 @@ export class Resources {
   public static readonly mergeStepLimit: number = 4096;
   public static readonly reclaimOwedFileName: string = "reclaim-owed";
   public static readonly selectFreePages: string = "SELECT freelist_count AS count FROM pragma_freelist_count()";
+  public static readonly reclaimFreePages: number = 2560;
   public static readonly vacuumStepPages: number = 1024;
   public static readonly vacuumStep: string = `PRAGMA incremental_vacuum(${Resources.vacuumStepPages})`;
   public static readonly jsonColumn: string = "json";

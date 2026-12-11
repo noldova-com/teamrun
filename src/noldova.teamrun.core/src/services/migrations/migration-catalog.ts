@@ -48,6 +48,7 @@ import { PlacementNameOrderMigration } from "../../models/migrations/placement-n
 import { ApiKeysMigration } from "../../models/migrations/api-keys-migration.js";
 import { CreatedPullRequestsMigration } from "../../models/migrations/created-pull-requests-migration.js";
 import { ListedApprovalsIndexMigration } from "../../models/migrations/listed-approvals-index-migration.js";
+import { CoalescedChangesMigration } from "../../models/migrations/coalesced-changes-migration.js";
 import { OrganizationChatTitlesMigration } from "../../models/migrations/organization-chat-titles-migration.js";
 import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-index-migration.js";
 import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
@@ -66,5 +67,5 @@ export class MigrationCatalog {
     new OrganizationMessagesDropMigration(), new OrganizationsMigration(), new UniqueIndexNamesMigration(), new NodeTypesMigration(),
     new ClearedPlansMigration(), new PlacementNameOrderMigration(), new ApiKeysMigration(),
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
-    new ListedApprovalsIndexMigration()];
+    new ListedApprovalsIndexMigration(), new CoalescedChangesMigration()];
 }

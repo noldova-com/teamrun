@@ -240,6 +240,46 @@ export class DatabaseContextTests {
   }
 
   @TestMethod
+  public async startsAReclaimNoneOwesWhenTheDatabaseHoldsAtLeastReclaimFreePagesFreePages(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    await using context = await DatabaseContext.openAsync(directory.path);
+    const connection = context.database.connection;
+    await connection.executeAsync(new SqlQuery("CREATE TABLE filler (text TEXT)"));
+    await connection.executeAsync(new SqlQuery("INSERT INTO filler (text) VALUES (?)", ["x".repeat(Resources.reclaimFreePages * 4096)]));
+    await connection.executeAsync(new SqlQuery("DROP TABLE filler"));
+    const [free] = await connection.queryAsync(new SqlQuery(Resources.selectFreePages));
+
+    context.reclaimOwedSpace();
+    await context.whenReclaimedAsync();
+    const [left] = await connection.queryAsync(new SqlQuery(Resources.selectFreePages));
+
+    Assert.isTrue((free?.readInteger("count") ?? 0) >= Resources.reclaimFreePages, String(free?.readInteger("count")));
+    Assert.areEqual(0, left?.readInteger("count"));
+    Assert.isFalse(existsSync(join(directory.path, Resources.reclaimOwedFileName)));
+  }
+
+  @TestMethod
+  public async letsAReclaimAskedForWhileOneIsPendingOrRunningWinOverAnOwedSpaceCheckAndKeepsAnOwedSpaceCheckAfterAnother(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    await using context = await DatabaseContext.openAsync(directory.path);
+    const reclaim = mock.method(context.database.connection, "reclaimSpaceAsync");
+    const counts: number[] = [];
+
+    for (const asks of [["owed"], ["space", "space", "owed"], ["owed", "space", "owed"], ["owed", "owed", "owed"]]) {
+      reclaim.mock.resetCalls();
+      for (const ask of asks)
+        if (ask === "space")
+          context.reclaimSpace();
+        else
+          context.reclaimOwedSpace();
+      await context.whenReclaimedAsync();
+      counts.push(reclaim.mock.callCount());
+    }
+
+    Assert.areEqual("0,2,1,0", counts.join(","));
+  }
+
+  @TestMethod
   public async aReclaimThatReadsNoCountOfChangedRowsFailsWithTheFailureLoggedAndStaysOwed(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const log = new RecordingLog();
