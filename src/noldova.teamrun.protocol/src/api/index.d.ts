@@ -1626,7 +1626,9 @@ export declare class Resources {
   public static readonly mentionQuoteWordPattern: RegExp;
   public static readonly modelFilePathPattern: RegExp;
   public static readonly modelFileNamePattern: RegExp;
-  public static readonly modelFileExtensionPattern: RegExp;
+  public static readonly modelFileTrailingSeparatorsPattern: RegExp;
+  /** The model-file extensions `ProviderModel.nameOf` leaves off a file path's name, matched in any case. */
+  public static readonly modelFileExtensions: readonly string[];
   public static readonly mentionAddressLeadPattern: RegExp;
   public static readonly mentionAddressJoinPattern: RegExp;
   /**
@@ -13053,8 +13055,9 @@ export declare class ProviderModel {
    */
   public static isFilePath(id: string): boolean;
   /**
-   * The name to show for a model id: an absolute file path's file name without its extension, or its file name when that is
-   * all extension; any other id as it is.
+   * The name to show for a model id: an absolute file path's last name, its trailing separators left off, without a model-file
+   * extension from `Resources.modelFileExtensions`, such as `.gguf`, unless the name is only that; any other id, or a path with
+   * no name, as it is.
    * @param id The model id.
    */
   public static nameOf(id: string): string;

@@ -108,11 +108,12 @@ export class ProviderModel {
   }
 
   public static nameOf(id: string): string {
-    const file = ProviderModel.isFilePath(id) ? Resources.modelFileNamePattern.exec(id)?.[0] ?? null : null;
+    const path = id.replace(Resources.modelFileTrailingSeparatorsPattern, String.empty);
+    const file = ProviderModel.isFilePath(id) ? Resources.modelFileNamePattern.exec(path)?.[0] ?? null : null;
     if (Object.isNull(file))
       return id;
-    const stem = file.replace(Resources.modelFileExtensionPattern, String.empty);
-    return stem.length === 0 ? file : stem;
+    const extension = Resources.modelFileExtensions.find(t => file.length > t.length && file.toLowerCase().endsWith(t));
+    return Object.isUndefined(extension) ? file : file.slice(0, -extension.length);
   }
 
   public matches(id: string | null): boolean {

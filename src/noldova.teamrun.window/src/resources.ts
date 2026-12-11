@@ -2223,7 +2223,7 @@ export class Resources {
   }
 
   public static formatOrganizationModel(model: string, effort: string | null): string {
-    return [model, effort].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
+    return [ProviderModel.nameOf(model), effort].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
   }
 
   public static formatOrganizationDetailsLabel(name: string): string {
