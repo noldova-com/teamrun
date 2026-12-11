@@ -6,14 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { FolderCheckTimings, FolderProbe, FolderState } from "@noldova/teamrun.core";
+import { LinkedFile } from "@noldova/teamrun.protocol";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 
 import { HeldFolderStat } from "../../fixtures/held-folder-stat.fixture.js";
+import { HeldLinkedFileReads } from "../../fixtures/held-linked-file-reads.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
 @TestClass
@@ -160,6 +163,110 @@ export class FolderProbeTests {
   }
 
   @TestMethod
+  public async readsTheFirstSixLinesOfAFileInItsFolderWithItsNameFolderAndTime(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const root = join(directory.path, "app");
+    const file = join(root, "documents", "ARCHITECTURE.md");
+    mkdirSync(join(root, "documents"), { recursive: true });
+    writeFileSync(file, "\uFEFF# Architecture\r\n\r\nOne\r\nTwo\nThree\nFour\nFive\nSix\n");
+    writeFileSync(join(root, "top.txt"), "Top  \n\n");
+    const probe = FolderProbeTests.create(new HeldFolderStat(), new ManualTimer());
+
+    const read = await probe.readLinkedFileAsync(file, root);
+    const top = await probe.readLinkedFileAsync(join(root, "top.txt"), root);
+
+    Assert.areEqual(JSON.stringify(new LinkedFile("ARCHITECTURE.md", "app/documents", "# Architecture\n\nOne\nTwo\nThree\nFour", statSync(file).mtime.toISOString())),
+      JSON.stringify(read));
+    Assert.areEqual("app Top", `${top?.folder} ${top?.lines}`);
+  }
+
+  @TestMethod
+  public async readsNoMoreThanTheFirst4096BytesOfAFile(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const file = join(directory.path, "long.txt");
+    writeFileSync(file, `${"a".repeat(5_000)}\nb`);
+    const probe = FolderProbeTests.create(new HeldFolderStat(), new ManualTimer());
+
+    const read = await probe.readLinkedFileAsync(file, directory.path);
+
+    Assert.areEqual("a".repeat(4_096), read?.lines);
+  }
+
+  @TestMethod
+  public async givesNoLinesForAnEmptyBlankOrBinaryFile(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const files = ["empty", "blank", "binary"].map(t => join(directory.path, t));
+    writeFileSync(join(directory.path, "empty"), "");
+    writeFileSync(join(directory.path, "blank"), " \n\t\n");
+    writeFileSync(join(directory.path, "binary"), "PNG\u0000data");
+    const probe = FolderProbeTests.create(new HeldFolderStat(), new ManualTimer());
+
+    const read = await Promise.all(files.map(t => probe.readLinkedFileAsync(t, directory.path)));
+
+    Assert.areEqual("empty:null,blank:null,binary:null", read.map(t => `${t?.name}:${t?.lines}`).join());
+  }
+
+  @TestMethod
+  public async leavesUnreadAFolderAGoneFileOneThroughALinkOrAFileAndTheFolderItself(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const root = join(directory.path, "chat");
+    const outside = join(directory.path, "outside");
+    mkdirSync(join(root, "a"), { recursive: true });
+    mkdirSync(outside);
+    writeFileSync(join(root, "file"), "file");
+    writeFileSync(join(outside, "behind.md"), "behind");
+    symlinkSync(outside, join(root, "link"), "junction");
+    const probe = FolderProbeTests.create(new HeldFolderStat(), new ManualTimer());
+    const paths = [join(root, "a"), join(root, "gone.md"), join(root, "link", "behind.md"), join(root, "link"), join(root, "file", "inside"), root];
+
+    const read = await Promise.all(paths.map(t => probe.readLinkedFileAsync(t, root)));
+
+    Assert.areEqual(paths.map(() => "null").join(), read.map(t => String(t)).join());
+  }
+
+  @TestMethod
+  public async readsTwoLinkedFilesAtOnceAndTheNextOnItsTurn(): Promise<void> {
+    const reads = new HeldLinkedFileReads();
+    const probe = FolderProbeTests.createReading(reads, new ManualTimer());
+    const file = new LinkedFile("c.md", "app", "C", "2026-12-09T15:30:00.000Z");
+
+    const first = probe.readLinkedFileAsync("/app/a.md", "/app");
+    const second = probe.readLinkedFileAsync("/app/b.md", "/app");
+    const third = probe.readLinkedFileAsync("/app/c.md", "/app");
+    await FolderProbeTests.settle();
+    const waiting = reads.paths.join();
+    reads.release("/app/a.md", null);
+    await FolderProbeTests.settle();
+    reads.release("/app/c.md", file);
+    reads.fail("/app/b.md");
+
+    Assert.areEqual("/app/a.md,/app/b.md", waiting);
+    Assert.areEqual(JSON.stringify([null, null, file]), JSON.stringify(await Promise.all([first, second, third])));
+  }
+
+  @TestMethod
+  public async answersNullAtOnceWhileTwoFileReadsAreStalledAndReadsAgainOnceOneEnds(): Promise<void> {
+    const reads = new HeldLinkedFileReads();
+    const timer = new ManualTimer();
+    const probe = FolderProbeTests.createReading(reads, timer);
+
+    const stalled = [probe.readLinkedFileAsync("/app/a.md", "/app"), probe.readLinkedFileAsync("/app/b.md", "/app")];
+    await FolderProbeTests.settle();
+    timer.advance(1_000);
+    const late = await Promise.all(stalled);
+    const refused = await probe.readLinkedFileAsync("/app/c.md", "/app");
+    reads.release("/app/a.md", null);
+    await FolderProbeTests.settle();
+    const again = probe.readLinkedFileAsync("/app/d.md", "/app");
+    await FolderProbeTests.settle();
+    reads.release("/app/d.md", null);
+
+    Assert.areEqual("null,null,null", [...late, refused].map(t => String(t)).join());
+    Assert.areEqual("/app/a.md,/app/b.md,/app/d.md", reads.paths.join());
+    Assert.isNull(await again);
+  }
+
+  @TestMethod
   public async endsAListingsWaitWithItsChecksOrOnceTheListWaitPasses(): Promise<void> {
     const timer = new ManualTimer();
     const probe = FolderProbeTests.create(new HeldFolderStat(), timer);
@@ -176,6 +283,10 @@ export class FolderProbeTests {
 
   private static settle(): Promise<void> {
     return new Promise<void>(resolve => setImmediate(resolve));
+  }
+
+  private static createReading(reads: HeldLinkedFileReads, timer: ManualTimer): FolderProbe {
+    return new FolderProbe(new HeldFolderStat().statAsync, new FolderCheckTimings(1_000, 500), timer, lstat, t => reads.readAsync(t));
   }
 
   private static create(stat: HeldFolderStat, timer: ManualTimer): FolderProbe {

@@ -44,6 +44,7 @@ export enum MethodName {
   WrittenImageRead = "WrittenImageRead",
   WrittenImageShare = "WrittenImageShare",
   LinkedFolderList = "LinkedFolderList",
+  LinkedFileRead = "LinkedFileRead",
   DraftSave = "DraftSave",
   DraftRead = "DraftRead",
   DraftDiscard = "DraftDiscard",

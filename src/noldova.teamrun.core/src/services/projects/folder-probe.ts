@@ -11,14 +11,18 @@ import "@noldova/context.core";
 import { lstat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
+import type { LinkedFile } from "@noldova/teamrun.protocol";
+
 import { FolderState } from "../../enums/folder-state.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import type { FolderCheckTimings } from "../../models/folder-check-timings.js";
 import { Resources } from "../../resources.js";
+import { LinkedFileHead } from "./linked-file-head.js";
 
 export class FolderProbe {
   private readonly statAsync: (path: string) => Promise<{ isDirectory(): boolean }>;
   private readonly lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>;
+  private readonly readFileAsync: (path: string, within: string) => Promise<LinkedFile | null>;
   private readonly timings: FolderCheckTimings;
   private readonly timer: ITimer;
   private readonly stuck: Map<string, Promise<FolderState>> = new Map();
@@ -27,9 +31,11 @@ export class FolderProbe {
   private linkedStuck: number = 0;
 
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
-    lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }> = lstat) {
+    lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }> = lstat,
+    readFileAsync: (path: string, within: string) => Promise<LinkedFile | null> = LinkedFileHead.readAsync) {
     this.statAsync = statAsync;
     this.lstatAsync = lstatAsync;
+    this.readFileAsync = readFileAsync;
     this.timings = timings;
     this.timer = timer;
   }
@@ -73,6 +79,22 @@ export class FolderProbe {
       }));
     }
     return FolderState.Unreachable;
+  }
+
+  public async readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null> {
+    if (this.linkedStuck >= Resources.maximumLinkedFolderChecks)
+      return null;
+    if (!this.takeLinkedTurn())
+      await this.waitLinkedTurnAsync();
+    const read = this.readFileAsync(path, within).catch(() => null).finally(() => this.passLinkedTurn());
+    const file = await this.withinAsync<LinkedFile | null | undefined>(read, this.timings.deadline, undefined);
+    if (!Object.isUndefined(file))
+      return file;
+    this.linkedStuck += 1;
+    void read.finally(() => {
+      this.linkedStuck -= 1;
+    });
+    return null;
   }
 
   public async withinListWaitAsync(checks: Promise<unknown>): Promise<void> {
