@@ -38,7 +38,7 @@ import {
   ShellMigrations,
   ToolContent,
   ToolDescriptor,
-  type ToolFailure,
+  ToolFailure,
   ToolFailureCode,
   ToolResult,
   ToolRisk,
@@ -2081,6 +2081,62 @@ export class RuntimePartTests {
       details: [{ label: "Chat", kind: "Text", value: "Older" }, { label: "Project", kind: "Text", value: archive.name }] }]),
     JSON.stringify([created[0]!["kind"], created[0]!["nativeKind"], created[0]!["summary"], created[0]!["payload"]]));
     Assert.areEqual(JSON.stringify([[chat.id, kept.id].sort(), []]), JSON.stringify([remaining.map(t => t.id).sort(), archived.map(t => t.id)]));
+  }
+
+  @TestMethod
+  public async refusesAnAttachToTheCallersOwnChatOrNearItsWorkingFolderBeforeAskingAndAttachesElsewhereThroughCore(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using site = new TemporaryDirectory();
+    using other = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const asked: string[] = [];
+    context.onPublished = (name, payload) => {
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
+    };
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const own = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Own" }));
+    const project = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: site.path })).readString("id");
+    const lead = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project, title: "Lead" }));
+    const report = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Report" }));
+    const inside = join(site.path, "sub");
+    mkdirSync(inside);
+    const attach = "teamrun_attach_chat_folder";
+
+    adapter.calls = [[attach, { chat_id: own.id, folder: other.path }]];
+    let ended = context.whenWorkEnds();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend",
+      new MessageSendParams(own.id, "Attach mine", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
+    await ended;
+    adapter.calls = [[attach, { chat_id: report.id, folder: inside }], [attach, { chat_id: report.id, folder: other.path }]];
+    ended = context.whenWorkEnds();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend",
+      new MessageSendParams(lead.id, "Set up the report", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(),
+      ShellClients.mainProcess);
+    await ended;
+    const listed = await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: null });
+    const chats = (Array.isArray(listed) ? listed : []).map(t => Chat.fromJson(t));
+    await part.deactivateAsync();
+
+    const tail = RuntimeResources.formatAttachRefused("").trim();
+    const results = adapter.results.map(t => t instanceof ToolFailure ? `${t.code} ${t.message.endsWith(tail)}` : "attached");
+    Assert.areEqual(JSON.stringify(["Refused true", "Refused true", "attached"]), JSON.stringify(results), JSON.stringify(adapter.results));
+    Assert.areEqual(1, asked.filter(t => t === "teamrun.attachChatFolder").length, asked.join(", "));
+    const folders = new Map(chats.map(t => [t.id, t.folder]));
+    Assert.areEqual(realpathSync.native(other.path), folders.get(report.id));
+    Assert.isFalse(folders.get(own.id) === realpathSync.native(other.path), String(folders.get(own.id)));
   }
 
   @TestMethod

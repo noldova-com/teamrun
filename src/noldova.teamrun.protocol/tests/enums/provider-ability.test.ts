@@ -14,7 +14,7 @@ export class ProviderAbilityTests {
   @TestMethod
   public usesMemberNamesAsValues(): void {
     Assert.areEqual(JSON.stringify([
-      "RunTurn", "Resume", "Fork", "Compact", "Images", "Files", "ExtraFolders", "SteerTurn", "ChatTitle", "ChooseModel",
+      "RunTurn", "Resume", "Fork", "Compact", "AutoCompact", "Images", "Files", "ExtraFolders", "SteerTurn", "ChatTitle", "ChooseModel",
       "ChooseEffort", "ChooseSpeed", "ChooseContext", "PlanMode", "ReadOnlyMode", "UnrestrictedMode", "PermissionCards", "ApprovedTools",
       "Questions", "PlanChecklist", "ReplyUsage", "PlanLimits", "SubAgentRows", "BackgroundSubAgents", "StopSubAgent", "BackgroundCommands",
       "Explorer", "GeneratedImages", "TeamRunTools", "SharedStdioServers", "SharedHttpServers", "OwnServersSwitch", "OwnServersList", "SignIn",

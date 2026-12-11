@@ -8,8 +8,9 @@
 
 import { randomBytes } from "node:crypto";
 
+import type { JsonValue } from "@noldova/context.json";
 import { ChatMemberParams, DetailKind, Event, EventName, type Message, MessageAuthor, MessageDetail, MessageStatus, PermissionDetail,
-  PermissionDetailKind, PermissionPayload, PermissionRisk, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
+  PermissionDetailKind, PermissionPayload, PermissionRisk, type Provider, ProviderAbility, type ProviderMode, ReplyPlan, type RequestedSettings,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -38,6 +39,7 @@ import type { ChildRuns } from "./child-runs.js";
 import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
+import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { ReplySustain } from "./reply-sustain.js";
@@ -66,6 +68,7 @@ export class ReplyTurns {
   private readonly wakes: ChatWakes;
   private readonly readCommand: () => Promise<TeammateCommand | null>;
   private readonly readIdleCompaction: () => boolean;
+  private readonly ownCompactions: OwnCompactions;
   private readonly adoptSender: IEngineCallbacks["adoptSender"];
   private readonly createRun: IEngineCallbacks["createRun"];
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
@@ -75,7 +78,7 @@ export class ReplyTurns {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
     keptSessions: KeptSessions, childRuns: ChildRuns, toolCalls: McpToolCalls, stoppedCommands: StoppedCommands, teammateHandOffs: TeammateHandOffs,
-    wakes: ChatWakes, readCommand: () => Promise<TeammateCommand | null>, readIdleCompaction: () => boolean) {
+    wakes: ChatWakes, readCommand: () => Promise<TeammateCommand | null>, readIdleCompaction: () => boolean, ownCompactions: OwnCompactions) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -95,6 +98,7 @@ export class ReplyTurns {
     this.wakes = wakes;
     this.readCommand = readCommand;
     this.readIdleCompaction = readIdleCompaction;
+    this.ownCompactions = ownCompactions;
     this.adoptSender = callbacks.adoptSender;
     this.createRun = callbacks.createRun;
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
@@ -105,6 +109,7 @@ export class ReplyTurns {
 
   public async runTurnAsync(item: ReplyWork, work: ReplyWork[], folder: WorkFolder, context: ParticipantContext): Promise<void> {
     const reply = item.message;
+    await this.ownCompactions.settledAsync(reply.chatId, reply.teammateId, item.run.signal);
     const chat = await this.requireChatAsync(reply.chatId);
     const member = Object.isNull(reply.teammateId) ? null
       : await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId));
@@ -139,7 +144,8 @@ export class ReplyTurns {
     try {
       const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal);
       const descriptor = this.registry.get(requested.kind).descriptor;
-      const refusal = compacts ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
+      const ownCompact = compacts && this.ownCompactions.compactsItself(requested.kind);
+      const refusal = compacts && !ownCompact ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
       const moved = sustained?.note ?? null;
       const early = posted?.details.at(-1)?.sequence ?? null;
       const known = asked.get(requested);
@@ -150,6 +156,14 @@ export class ReplyTurns {
         await run.answerAsync(Resources.formatCompactRefused(descriptor.displayName, refusal), moved, early);
       else if (compacts && Object.isNull(resume))
         await run.answerAsync(Resources.nothingToCompact, moved, early);
+      else if (ownCompact && !Object.isNull(item.provider) && !Object.isNull(resume)) {
+        if (!await this.compactNowAsync(item, item.provider, requested, folder, resume, context,
+          async (text, payload, keepAsync) => {
+            await run.answerAsync(text, moved, early, payload);
+            await keepAsync();
+          }))
+          await run.endStoppedAsync();
+      }
       else {
         const adapter = this.registry.get(requested.kind);
         const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
@@ -182,6 +196,8 @@ export class ReplyTurns {
           this.releaseAdopted(item);
           await this.replySustain.noteLimitAsync(item.provider, run);
           this.keptSessions.noteSession(reply.chatId, requested.kind, (await this.messages.findAsync(reply.id))?.provenance?.nativeSessionId);
+          if (!compacts)
+            this.ownCompactions.afterTurn(reply, item.provider, requested, folder.path, context);
         }
         finally {
           await this.childRuns.forgetChildrenAsync(item);
@@ -232,6 +248,13 @@ export class ReplyTurns {
     const ended = await this.messages.findAsync(replyId);
     if (!Object.isNull(ended) && ended.status === MessageStatus.Failed)
       this.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
+  }
+
+  private async compactNowAsync(item: ReplyWork, provider: Provider, requested: RequestedSettings, folder: WorkFolder, session: string,
+    context: ParticipantContext, answerAsync: (text: string, payload: JsonValue, keepAsync: () => Promise<void>) => Promise<void>): Promise<boolean> {
+    const window = await this.messages.findWindowTokensAsync(provider.id, requested.model) ?? requested.contextWindow;
+    return await this.ownCompactions.compactAsync(item.message, item.trigger.id, provider, requested, folder.path, session, window, context,
+      item.run.signal, answerAsync);
   }
 
   private async isAwaitedAsync(reply: Message): Promise<boolean> {

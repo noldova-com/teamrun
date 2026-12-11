@@ -80,8 +80,17 @@ export class TeammatesService implements ITeammatesService {
         await this.requireProviderAsync(providerId, transaction);
         await this.chats.resetTeammateSessionsAsync(current.id, transaction);
       }
-      return await this.saveAsync(params.applyTo(current, new Date().toISOString()), transaction);
+      const saved = await this.saveAsync(params.applyTo(current, new Date().toISOString()), transaction);
+      if (saved.name !== current.name)
+        await this.retitleOrganizationChatsAsync(saved, transaction);
+      return saved;
     });
+  }
+
+  private async retitleOrganizationChatsAsync(teammate: Teammate, transaction: SqlTransaction): Promise<void> {
+    const title = Resources.formatOrganizationChatTitle(teammate.name);
+    for (const record of await transaction.queryAsync(new SqlQuery(Resources.selectTeammateOrganizationChatIds, [teammate.id])))
+      await this.chats.giveTitleAsync(record.readString(Resources.idColumn), title, transaction);
   }
 
   public async clearUnlistedAsync(providerId: string, list: ProviderModelList): Promise<readonly Teammate[]> {

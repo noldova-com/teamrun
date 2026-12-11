@@ -172,6 +172,9 @@ export class Resources {
   public static readonly chatWakeSource: string = "chatWake";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly sessionCompactedSource: string = "sessionCompacted";
+  public static readonly throughSequenceField: string = "throughSequence";
+  public static readonly throughAtField: string = "throughAt";
   public static readonly memberSettingsSource: string = "memberSettings";
   public static readonly byTeammateIdField: string = "byTeammateId";
   public static readonly byNameField: string = "byName";
@@ -678,6 +681,7 @@ export class Resources {
   public static readonly abilityResumeName: string = "Resume a chat";
   public static readonly abilityForkName: string = "Rewind within the provider's session";
   public static readonly abilityCompactName: string = "Compact the context";
+  public static readonly abilityAutoCompactName: string = "Compacts on its own";
   public static readonly abilityImagesName: string = "Images in a message";
   public static readonly abilityFilesName: string = "Files in a message";
   public static readonly abilityExtraFoldersName: string = "Extra folders beside the main folder";

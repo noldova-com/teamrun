@@ -2003,6 +2003,21 @@ export declare class Resources {
    */
   public static readonly sessionResetSource: string;
   /**
+   * The sessionCompactedSource protocol value: the `source` of the note TeamRun writes when it compacts a teammate's session itself, as the chat's
+   * divider after a turn or as the answer of the reply to `/compact`, whose payload names the teammate by `teammateId`, `null` for the chat's default
+   * teammate, and `teammateName`, the last message and the time its summary covers by `throughSequence` and `throughAt`, and the summary by
+   * `summary`; all three are `null` when the compaction failed, and the note's text then says why.
+   */
+  public static readonly sessionCompactedSource: string;
+  /**
+   * The throughSequence protocol field: in a compaction's divider, the sequence of the last message its summary covers.
+   */
+  public static readonly throughSequenceField: string;
+  /**
+   * The throughAt protocol field: in a compaction's divider, when the last message its summary covers was written.
+   */
+  public static readonly throughAtField: string;
+  /**
    * The byTeammateId protocol field: in a session reset's divider, the id of the teammate that reset, or `null` for the person.
    */
   public static readonly byTeammateIdField: string;
@@ -3495,6 +3510,8 @@ export declare class Resources {
   public static readonly abilityForkName: string;
   /** An ability's name, as the table and the Settings page show it: `Compact the context`. */
   public static readonly abilityCompactName: string;
+  /** An ability's name, as the table and the Settings page show it: `Compacts on its own`. */
+  public static readonly abilityAutoCompactName: string;
   /** An ability's name, as the table and the Settings page show it: `Images in a message`. */
   public static readonly abilityImagesName: string;
   /** An ability's name, as the table and the Settings page show it: `Files in a message`. */
@@ -7117,6 +7134,8 @@ export declare enum ProviderAbility {
   Fork = "Fork",
   /** Compact the provider's context on request. */
   Compact = "Compact",
+  /** Compact the provider's context on its own as it fills, so TeamRun need not. */
+  AutoCompact = "AutoCompact",
   /** Take images in a message. */
   Images = "Images",
   /** Take files in a message. */

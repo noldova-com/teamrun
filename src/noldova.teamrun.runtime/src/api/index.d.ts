@@ -555,6 +555,8 @@ export declare class Resources {
   public static readonly sharedMcpSignInRevoked: string;
   /** The page the browser shows once a sign-in is finished. */
   public static readonly sharedMcpSignedInPage: string;
+  /** Why an attach was refused before the person was asked, with Core's reason. */
+  public static formatAttachRefused(reason: string): string;
   /** Why a sign-in ended when the authorization server sent an error, with it. */
   public static formatSharedMcpSignInDenied(reason: string): string;
   /** Why a sign-in ended when its code couldn't be exchanged, with why. */
