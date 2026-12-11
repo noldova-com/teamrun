@@ -260,7 +260,9 @@ export class AcpAgentsServiceTests {
       catalog.offers.set("droid", AcpAgentsServiceTests.offer("droid"));
       await service.addAsync(new AcpAgentIdParams("droid"));
 
-      await catalog.saves.get("droid")!({ version: "2.0.0" });
+      const save = catalog.saves.get("droid");
+      Assert.isDefined(save);
+      await save({ version: "2.0.0" });
 
       Assert.areEqual("droid:Agent droid:{\"version\":\"2.0.0\"}", await AcpAgentsServiceTests.rowsAsync(host));
       Assert.areEqual(`${ChangeOperation.Insert},${ChangeOperation.Update}`, await AcpAgentsServiceTests.feedAsync(host));
@@ -279,7 +281,9 @@ export class AcpAgentsServiceTests {
 
       await service.startAsync();
       await AcpAgentsServiceTests.service(host, catalog, null).startAsync();
-      await catalog.saves.get("good")!({ version: "3.0.0" });
+      const save = catalog.saves.get("good");
+      Assert.isDefined(save);
+      await save({ version: "3.0.0" });
 
       Assert.isTrue((await AcpAgentsServiceTests.rowsAsync(host)).includes("good:Agent good:{\"version\":\"3.0.0\"}"));
       Assert.isTrue(host.registry.has("good"));
