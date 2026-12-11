@@ -76,16 +76,16 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 ### Messages to other chats
 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
-When it does, the asking chat shows a row such as *Bob* **from** *the other chat's title* **›**: open it to see the replies, or choose **from** *the chat* to go there.
+When it does, the asking chat shows each reply as a message under the teammate who wrote it, with *the other chat's title*, a **reply** tag and a **›** button that opens that chat.
 If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
 When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
 When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
 
-A message a teammate sends from another chat shows the same line, *the teammate* **from** *its chat* **›**.
-A message a teammate sends to its own chat shows open, like the chat's other messages.
+A message a teammate sends from another chat shows the same way, under the teammate's name with *its chat* and the **›** button.
+A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
 A send that was denied, failed or hasn't finished shows only its step, since nothing was sent.
-**Settings › TeamRun › Messages from other chats** decides whether all of them show folded to that line, the default, or open with their whole text; open or fold one with its **›**, by click or Enter, and it stays that way while the chat is open.
+**Settings › TeamRun › Messages from other chats** decides whether those sent messages and the **No reply from** rows show folded to their line, the default, or open with their whole text; open or fold one with its **›**, by click or Enter, and it stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 
