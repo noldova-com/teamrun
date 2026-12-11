@@ -32,14 +32,17 @@ export class ClaudeEnvironment {
     return environment;
   }
 
-  public static serverOf(address: string, model: string, window: number | null, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
+  public static serverOf(address: string, model: string, window: number | null, environment: NodeJS.ProcessEnv,
+    keyed: boolean): Readonly<Record<string, string>> {
     const models = Resources.claudeServerModelVariables.map(t => [t, model]);
     const windows = Object.isNull(window) ? [] : [[Resources.claudeMaxContextTokensVariable, String(window)]];
-    const cleared = [...Resources.claudeServerClearedVariables.map(t => [t, String.empty]), [Resources.claudeHostManagedVariable, Resources.enabledValue]];
+    const cleared = [...Resources.claudeServerClearedVariables.map(t => [t, String.empty]),
+      [Resources.claudeHostManagedVariable, keyed ? String.empty : Resources.enabledValue]];
     const host = new URL(address).hostname;
     const bypassed = Resources.claudeNoProxyVariables.map(t => [t, ClaudeEnvironment.bypassing(environment[t], host)]);
     return Object.fromEntries([...cleared, ...bypassed, [Resources.claudeBaseUrlVariable, address],
-      [Resources.claudeAuthTokenVariable, Resources.claudeKeylessServerToken], [Resources.claudeApiKeyVariable, String.empty], ...models, ...windows]);
+      [Resources.claudeAuthTokenVariable, keyed ? String.empty : Resources.claudeKeylessServerToken], [Resources.claudeApiKeyVariable, String.empty],
+      ...models, ...windows]);
   }
 
   public static withholds(name: string): boolean {

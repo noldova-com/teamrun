@@ -56,7 +56,7 @@ export class LocalAdapter implements IProviderAdapter {
   public checkSignIn(provider: Provider): Promise<SignInCheck> {
     if (Object.isNull(provider.serverAddress))
       return Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
-    return ModelServer.checkAsync(provider.serverAddress);
+    return ModelServer.checkAsync(provider.serverAddress, null);
   }
 
   public signIn(_provider: Provider, _signal: AbortSignal): Promise<void> {

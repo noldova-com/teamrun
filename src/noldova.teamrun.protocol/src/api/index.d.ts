@@ -6711,6 +6711,14 @@ export declare class Provider {
   public static isUnencryptedAddress(address: string): boolean;
 
   /**
+   * Whether a provider with or without a model server address takes API keys of a vendor.
+   * @param vendor The key's vendor, or `null` for one TeamRun no longer offers.
+   * @param serverAddress The provider's model server address, or `null` for none.
+   * @returns `true` for a {@link ApiKeyVendor.ModelServer} key with an address, and for a key of any other offered vendor without one.
+   */
+  public static takesKeyOf(vendor: ApiKeyVendor | null, serverAddress: string | null): boolean;
+
+  /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `kind`, `label`, `profileDir`, `authStatus`, the nullable
    * `identity`, `harnessVersion`, `lastCheckedAt`, and `lastError`, `createdAt`, `enabled`, `ownMcpServers`, `binaryPath` and `serverAddress`.
@@ -7083,7 +7091,9 @@ export declare enum ApiKeyVendor {
   /** Anthropic, whose keys Claude Code takes. */
   Anthropic = "Anthropic",
   /** OpenAI, whose keys Codex takes. */
-  OpenAI = "OpenAI"
+  OpenAI = "OpenAI",
+  /** A model server's own key, which only a provider with a server address takes and sends only to that server. */
+  ModelServer = "Model server"
 }
 
 /**

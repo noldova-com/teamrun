@@ -827,6 +827,34 @@ describe("ProviderDialogComponent", () => {
     expect(Listed.at(store.providers().filter(t => t.id === "c1"), 0).apiKeyId).toBe("k1");
   });
 
+  it("offers a provider with a server address only model server keys, with No key, and its own vendor's keys again once the address is cleared", async () => {
+    const claude = new ProviderKind("claude", "Claude", true, false, null, null, false, null, false, null, false, null, null, false, false,
+      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false,
+      [ApiKeyVendor.Anthropic, ApiKeyVendor.ModelServer], true);
+    const provider = new Provider("c1", "claude", "Work", "D:\\profiles\\claude", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp, true, false,
+      null, "k1", "http://127.0.0.1:4000");
+    const keys = [new ApiKey("k1", ApiKeyVendor.ModelServer, "Proxy", SampleData.timestamp, SampleData.timestamp),
+      new ApiKey("k2", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp)];
+    await create(t => t.answer(MethodName.ProviderKindList, () => [claude.toJson()])
+      .answer(MethodName.ApiKeyList, () => keys.map(u => u.toJson()))
+      .answer(MethodName.ProviderUpdate, () => provider.withServerAddress(null).withApiKey(null).toJson())
+      .answer(MethodName.ProviderApiKeySet, u => provider.withServerAddress(null).withApiKey(ProviderApiKeySetParams.fromJson(u).apiKeyId).toJson()), provider);
+    const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
+    await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
+      .toEqual([["", "No key"], ["k1", "The API key Proxy"]]));
+    expect(select.value()).toBe("k1");
+    expect(Required.of(field(".nol-teamrun-provider-api-key-hint").textContent).trim()).toBe(Resources.providerServerApiKeyHint);
+
+    await type(".nol-teamrun-server-address", "");
+    await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
+      .toEqual([["", "Its own sign-in"], ["k2", "The API key Team"]]));
+    expect(select.value()).toBe("");
+    await submit();
+
+    await Wait.until(() => expect(closes).toBe(1));
+    expect(ProviderApiKeySetParams.fromJson(context.parametersOf(MethodName.ProviderApiKeySet)).apiKeyId).toBeNull();
+  });
+
   it("offers the keys of each vendor a provider's tool takes, naming each key's vendor", async () => {
     const pi = new ProviderKind("pi", "Pi", true, false, null, null, false, null, false, null, false, null, null, false, false,
       { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false,

@@ -1050,7 +1050,7 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
-    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI"
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.ModelServer]: "Model server"
   };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
@@ -1069,6 +1069,9 @@ export class Resources {
   public static readonly renameApiKeyLabel: string = "Rename";
   public static readonly providerApiKeyLabel: string = "Signs in with";
   public static readonly providerOwnSignInOption: string = "Its own sign-in";
+  public static readonly providerNoKeyOption: string = "No key";
+  public static readonly providerServerApiKeyHint: string =
+    "The model server gets this key with each request; keep No key for a server that needs none. Add Model server keys under Settings, API keys.";
   public static readonly abilitiesProviderLabel: string = "Provider";
   public static readonly abilitiesNoProviders: string = "TeamRun hasn't read its providers yet.";
   public static readonly abilityGroupChats: string = "Chats";
@@ -1821,7 +1824,8 @@ export class Resources {
     ["pi", "Pi uses the API key only while this Pi folder has no sign-in of its own for the key's vendor; to use the key, sign out of that vendor in Pi "
       + "first with pi auth logout."]]);
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
-    ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
+    ["claude", "A model server that speaks Anthropic's Messages API, such as Ollama, LM Studio or LiteLLM; choose its key under Signs in with if it wants one. "
+      + "Leave it empty to use your Claude sign-in."],
     ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
       + "Leave it empty to use your Codex sign-in or the API key under Signs in with."]
   ]);

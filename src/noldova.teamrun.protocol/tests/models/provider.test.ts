@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AuthStatus, Provider, ProviderIdentity } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, AuthStatus, Provider, ProviderIdentity } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class ProviderTests {
@@ -133,6 +133,14 @@ export class ProviderTests {
     Assert.isNull(Provider.serverAddressOf("http://127.0.0.1:11434/?key=1"));
     Assert.isNull(Provider.serverAddressOf("http://127.0.0.1:11434/#models"));
     Assert.isNull(Provider.serverAddressOf("not an address"));
+  }
+
+  @TestMethod
+  public takesAModelServersKeyOnlyWithAServerAddressAndAnyOtherVendorsOnlyWithoutOne(): void {
+    const server = "http://127.0.0.1:11434";
+
+    Assert.areEqual("true,false,false,true", [Provider.takesKeyOf(ApiKeyVendor.ModelServer, server), Provider.takesKeyOf(ApiKeyVendor.ModelServer, null),
+      Provider.takesKeyOf(ApiKeyVendor.Anthropic, server), Provider.takesKeyOf(ApiKeyVendor.Anthropic, null)].join(","));
   }
 
   @TestMethod

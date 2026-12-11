@@ -108,6 +108,41 @@ export class ApiKeysServiceTests {
   }
 
   @TestMethod
+  public async givesAProviderWithAServerAddressOnlyAModelServersKeyAndOneWithoutAnyOtherListedVendorsKey(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const keys = ApiKeysServiceTests.keyed(host);
+    host.secrets.values.set(ApiKeysServiceTests.spare, "placeholder-server-value");
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false,
+      [ApiKeyVendor.Anthropic, ApiKeyVendor.ModelServer], true));
+    host.registry.register(new FakeProviderAdapter("unserved", false, false, null, null, false, null, false, false, [ApiKeyVendor.OpenAI], true));
+    const work = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", ApiKeysServiceTests.work));
+    const server = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.ModelServer, "Server", ApiKeysServiceTests.spare));
+    const home = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.OpenAI, "Home", ApiKeysServiceTests.home));
+    const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", null, "http://127.0.0.1:11434"));
+    const plain = await host.providers.createAsync(new ProviderCreateParams("served", "Work", null));
+    const unserved = await host.providers.createAsync(new ProviderCreateParams("unserved", "Ollama", null, "http://127.0.0.1:11434"));
+
+    const chosen = await keys.setProviderKeyAsync(new ProviderApiKeySetParams(served.id, server.id));
+    const refusals = [
+      await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(served.id, work.id)), ServiceException),
+      await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(plain.id, server.id)), ServiceException),
+      await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(unserved.id, home.id)), ServiceException)
+    ];
+    const store = ApiKeysServiceTests.store(host);
+    const read = [chosen, served.withApiKey(work.id), plain.withApiKey(server.id), plain.withApiKey(work.id)];
+
+    Assert.areEqual(server.id, chosen.apiKeyId);
+    Assert.areEqual(JSON.stringify([
+      [ErrorCode.InvalidParams, "Fake provider runs on Model server API keys, and Work isn't one."],
+      [ErrorCode.InvalidParams, "Fake provider runs on Anthropic API keys, and Server isn't one."],
+      [ErrorCode.InvalidParams, "Fake provider doesn't run on an API key TeamRun keeps."]
+    ]), JSON.stringify(refusals.map(t => [t.info.name, t.info.message])));
+    Assert.areEqual(JSON.stringify(["placeholder-server-value", null, null, ApiKeysServiceTests.value]),
+      JSON.stringify(await Promise.all(read.map(t => store.readAsync(t)))));
+    Assert.areEqual(JSON.stringify(["Server", null, null, "Work"]), JSON.stringify(await Promise.all(read.map(t => store.readLabelAsync(t)))));
+  }
+
+  @TestMethod
   public async removesAKeyItsValueAndItFromTheProvidersOnItAndLogsAValueItCantRemoveByTheKeysName(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const keys = ApiKeysServiceTests.keyed(host);

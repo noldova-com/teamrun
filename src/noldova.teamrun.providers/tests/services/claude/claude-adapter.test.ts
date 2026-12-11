@@ -2334,7 +2334,8 @@ export class ClaudeAdapterTests {
     Assert.isNull(adapter.descriptor.ownMcpServersUnavailable);
     Assert.areEqual(Resources.claudeOwnMcpServersNote, adapter.descriptor.ownMcpServersNote);
     Assert.areEqual("your Claude account's connectors", adapter.descriptor.ownMcpServersShortNote);
-    Assert.areEqual("true:true:false:Anthropic", [adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked,
+    Assert.areEqual("true:true:false:Anthropic,Model server", [
+      adapter.descriptor.reportsLimits, adapter.descriptor.carriesSessions, adapter.descriptor.sessionsChecked,
       adapter.descriptor.apiKeyVendors.join()].join(":"));
     await Assert.throwsAsync(() => adapter.signIn(host.createProvider(), new AbortController().signal), InvalidOperationException);
   }
@@ -4555,21 +4556,75 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async givesAModelServerNoSavedKeyAsync(): Promise<void> {
+  public async givesAModelServerItsSavedKeyOnlyThroughTheKeyHelperAndInTeamRunsOwnRequestsAndSetsNoTokenAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
     await using server = await LocalChatServer.start();
+    server.requiredKey = FixedApiKeys.value;
+    server.tell("GET", "/api/v0/models/fake-model", { type: "llm", state: "loaded", loaded_context_length: 8192 });
     const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
       undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
     const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
     host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []), SdkMessages.success("s-1", "done")]);
 
+    const check = await adapter.checkSignIn(provider);
+    const list = await adapter.listModels(provider);
     const result = await adapter.runTurn(host.createRequest("Hello", provider), new RecordingTurnListener(), new AbortController().signal);
+    const options = host.factory.lastOptions;
     await adapter.shutdown();
 
-    Assert.areEqual(TurnOutcome.Completed, result.outcome);
-    Assert.isFalse(JSON.stringify(host.factory.lastOptions?.settings).includes("apiKeyHelper"), JSON.stringify(host.factory.lastOptions?.settings));
-    Assert.areEqual("", host.factory.lastOptions?.env?.["ANTHROPIC_API_KEY"]);
+    Assert.areEqual(JSON.stringify([AuthStatus.LoggedIn, LocalChatServer.MODEL, TurnOutcome.Completed, "8192"]),
+      JSON.stringify([check.authStatus, list.models.map(t => t.id).join(","), result.outcome, options?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
+    Assert.isTrue(ClaudeAdapterTests.keyHelperOf(options).includes("print-api-key.js"));
+    Assert.areEqual(JSON.stringify(["", "", "", ""]), JSON.stringify([options?.env?.["ANTHROPIC_AUTH_TOKEN"], options?.env?.["ANTHROPIC_API_KEY"],
+      options?.env?.["CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"],
+      JsonReader.fromValue(options?.settings).readObject("env").readString("ANTHROPIC_AUTH_TOKEN")]));
+    Assert.isFalse(JSON.stringify([options?.env, options?.settings, options?.extraArgs, options?.executableArgs]).includes(FixedApiKeys.value));
+    Assert.isTrue(server.authorizations.length > 2 && server.authorizations.every(t => t === `Bearer ${FixedApiKeys.value}`),
+      JSON.stringify(server.authorizations));
+  }
+
+  @TestMethod
+  public async saysWhenAModelServerWantsAKeyOrRefusesItsKeyAndListsNoModelsAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    await using server = await LocalChatServer.start();
+    server.requiredKey = "another-value";
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
+    const keyless = host.createProvider().withServerAddress(server.address);
+    const keyed = keyless.withApiKey("k1");
+
+    const checks = [await adapter.checkSignIn(keyless), await adapter.checkFoundSignIn(keyed)];
+    const lists = [await adapter.listModels(keyless), await adapter.listModels(keyed)];
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([
+      [AuthStatus.Error, `The model server at ${server.address} wants an API key. Add it in Settings, API keys, and choose it for the provider in Providers.`],
+      [AuthStatus.Error,
+        `The model server at ${server.address} refused the provider's API key. Choose its key in Providers, or check it in Settings, API keys.`]]),
+    JSON.stringify(checks.map(t => [t.authStatus, t.error])));
+    Assert.areEqual("0,0", lists.map(t => t.models.length).join(","));
+    Assert.areEqual(0, host.factory.queries.length);
+  }
+
+  @TestMethod
+  public async saysWhyAModelServersKeyCannotBeReadInTheSignInCheckAndTheTurnButStillListsTheServersModelsAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    await using server = await LocalChatServer.start();
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, new FixedApiKeys(new Error("The key Work isn't in the system's secret store.")));
+    const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
+
+    const check = await adapter.checkSignIn(provider);
+    const list = await adapter.listModels(provider);
+    const turn = await adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([AuthStatus.Error, "The key Work isn't in the system's secret store."]), JSON.stringify([check.authStatus, check.error]));
+    Assert.areEqual(LocalChatServer.MODEL, list.models.map(t => t.id).join(","));
+    Assert.areEqual(`${TurnOutcome.Failed} The key Work isn't in the system's secret store.`, `${turn.outcome} ${String(turn.error)}`);
+    Assert.areEqual(0, host.factory.queries.length);
   }
 
   @TestMethod
@@ -4651,6 +4706,39 @@ export class ClaudeAdapterTests {
     Assert.isFalse(sent.includes("marker"), sent);
     Assert.isFalse(sent.includes("x-api-key"), sent);
     Assert.isTrue(server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/")).every(t => t.authorization === "Bearer local"), sent);
+  }
+
+  @TestMethod
+  public async sendsTheSavedKeyOfARealClaudeCodeTurnToItsModelServerOnlyThroughTheKeyHelperAsync(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    await using server = await RecordingModelServer.start();
+    await using elsewhere = await RecordingModelServer.start();
+    const provider = host.createProvider().withApiKey("k1").withServerAddress(server.address);
+    const personal = { ANTHROPIC_BASE_URL: elsewhere.address, ANTHROPIC_API_KEY: "personal-key-marker", ANTHROPIC_AUTH_TOKEN: "personal-token-marker",
+      ANTHROPIC_CUSTOM_HEADERS: "X-Personal: header-marker", CLAUDE_CODE_USE_BEDROCK: "1", HTTPS_PROXY: elsewhere.address, https_proxy: elsewhere.address };
+    mkdirSync(String(provider.profileDir), { recursive: true });
+    writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, apiKeyHelper: "echo helper-marker" }));
+    mkdirSync(host.directory.resolve(".claude"), { recursive: true });
+    writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: personal, apiKeyHelper: "echo helper-marker" }));
+    const processes: StartedProcess[] = [];
+    const environment = { ...process.env, CLAUDE_CODE_USE_VERTEX: "1", AWS_BEARER_TOKEN_BEDROCK: "bedrock-marker",
+      ANTHROPIC_FOUNDRY_API_KEY: "foundry-marker" };
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
+      new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"));
+    const request = host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768);
+
+    const result = await adapter.runTurn(request, new RecordingTurnListener(), AbortSignal.timeout(90_000));
+    await adapter.shutdown();
+    await Promise.all(processes.filter(t => !t.hasExited).map(t => once(t, Resources.exitEvent)));
+
+    const sent = JSON.stringify(server.headers);
+    const asked = server.headers.filter((_, i) => String(server.urls[i]).startsWith("/v1/messages"));
+    Assert.isTrue(asked.length > 0, `${result.outcome} ${String(result.error)} ${JSON.stringify(server.urls)}`);
+    Assert.isTrue(asked.every(t => t.authorization === `Bearer ${FixedApiKeys.value}`), sent);
+    Assert.areEqual(0, elsewhere.urls.length);
+    Assert.isFalse(sent.includes("marker") || sent.includes("Bearer local"), sent);
   }
 
   @TestMethod

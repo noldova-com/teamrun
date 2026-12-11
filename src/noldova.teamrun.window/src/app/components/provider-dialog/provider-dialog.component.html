@@ -98,7 +98,7 @@ LICENSE file in the root directory of this source tree.
     @if (keyChoice(); as choice) {
       <div class="nol-teamrun-field">
         <span class="nol-teamrun-field-label">{{ resources.providerApiKeyLabel }}</span>
-        <nol-select class="nol-teamrun-provider-api-key" [label]="resources.providerApiKeyLabel" [options]="choice.options" [value]="apiKeyId()"
+        <nol-select class="nol-teamrun-provider-api-key" [label]="resources.providerApiKeyLabel" [options]="choice.options" [value]="chosenKeyId()"
           [disabled]="saving()" (valueChange)="apiKeyId.set($event)" />
       </div>
       <span class="nol-teamrun-muted nol-teamrun-provider-api-key-hint">{{ choice.hint }}</span>

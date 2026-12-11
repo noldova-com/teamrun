@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { ApiKey, type ApiKeyVendor, ErrorCode, type Provider, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { ApiKey, type ApiKeyVendor, ErrorCode, Provider, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { ILog } from "../../interfaces/i-log.js";
@@ -48,6 +48,8 @@ export class ApiKeyStore implements IProviderApiKeys {
     if (Object.isNull(provider.apiKeyId))
       return null;
     const stored = await this.requireAsync(provider.apiKeyId);
+    if (!Provider.takesKeyOf(stored.key.vendor, provider.serverAddress))
+      return null;
     let value: string | null;
     try {
       value = await this.secrets.readAsync(stored.reference);
@@ -63,7 +65,8 @@ export class ApiKeyStore implements IProviderApiKeys {
   public async readLabelAsync(provider: Provider): Promise<string | null> {
     if (Object.isNull(provider.apiKeyId))
       return null;
-    return (await this.readAllAsync()).find(t => t.id === provider.apiKeyId)?.key.label ?? null;
+    const stored = (await this.readAllAsync()).find(t => t.id === provider.apiKeyId);
+    return Object.isUndefined(stored) || !Provider.takesKeyOf(stored.key.vendor, provider.serverAddress) ? null : stored.key.label;
   }
 
   public async readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null> {

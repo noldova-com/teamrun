@@ -2236,6 +2236,7 @@ export interface IProvidersService {
    * id and provider so its teammates keep it, and publishes `ProviderUpdated`; a new profile directory clears the last
    * sign-in check and forgets the provider sessions kept in the old one; a new directory that is empty gets the kind's `prepareProfile`.
    * It also sets or clears the server path the parameters name, which the runtime takes only from the app's main process.
+   * A server address that comes or goes also clears the provider's API key, since a key fits a provider only with or only without one.
    * @param params The provider id, the label, the absolute profile directory, the own servers' switch or `null`, and the server path or `null`.
    * @returns The updated provider.
    * @throws ServiceException named `ErrorCode.NotFound` when the provider does not exist,
@@ -13693,21 +13694,25 @@ export interface IApiKeysService {
   renameAsync(params: ApiKeyRenameParams): Promise<ApiKey>;
   /** Removes a key: the providers on it go back to their own sign-in, and its value leaves the secret store. */
   removeAsync(params: ApiKeyIdParams): Promise<void>;
-  /** Sets the key a provider runs on, refusing a key of a vendor its kind's `apiKeyVendor` isn't, or any key for a kind with none. */
+  /**
+   * Sets the key a provider runs on, refusing a key of a vendor its kind's `apiKeyVendors` don't list, or any key for a kind with none.
+   * A provider with a server address takes only a model server's key, and one without takes any listed vendor's but that one.
+   */
   setProviderKeyAsync(params: ProviderApiKeySetParams): Promise<Provider>;
 }
 
 /** Reads the value of the API key a provider runs on, for its adapter to pass only in that provider's process environment. */
 export interface IProviderApiKeys {
   /**
-   * The value, or `null` when the provider runs on its own sign-in.
+   * The value, or `null` when the provider runs on its own sign-in or its key doesn't fit it: a model server's key without a server address,
+   * or any other vendor's key with one, so no key reaches a server it isn't for.
    * @throws ServiceException named `ErrorCode.NotFound` when its key is gone, or `ErrorCode.Unavailable` when the secret store can't give its value;
    * neither names the value.
    */
   readAsync(provider: Provider): Promise<string | null>;
   /**
    * The label of the key the provider runs on, to name it where Anthropic refused it, never its value.
-   * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
+   * @returns The label, or `null` when the provider runs on its own sign-in, its key is gone or its key doesn't fit it.
    */
   readLabelAsync(provider: Provider): Promise<string | null>;
   /**
