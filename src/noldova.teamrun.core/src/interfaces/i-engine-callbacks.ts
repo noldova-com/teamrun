@@ -50,6 +50,7 @@ export interface IEngineCallbacks {
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
   prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
+  teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<RequestedSettings>;
   canReply(provider: Provider | null): boolean;
   cancelPendingAsync(item: ReplyWork): Promise<void>;
   findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;

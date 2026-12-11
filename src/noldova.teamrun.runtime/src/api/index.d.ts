@@ -1410,6 +1410,8 @@ export declare class Resources {
   /** A tool argument's name, in snake case. */
   public static readonly briefArgument: string;
   /** A tool argument's name, in snake case. */
+  public static readonly teammateArgument: string;
+  /** A tool argument's name, in snake case. */
   public static readonly subAgentIdArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly subAgentIdsArgument: string;
@@ -1421,6 +1423,8 @@ export declare class Resources {
   public static readonly subAgentDescriptionDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly briefDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly teammateDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly subAgentIdDescription: string;
   /** A tool argument's description, which the teammate reads. */

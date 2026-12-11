@@ -151,6 +151,8 @@ export class Resources {
   public static readonly explorerAgent: string = "explorer";
   public static readonly explorerType: string = "Explorer";
   public static readonly subAgentLimit: number = 4;
+  public static readonly subAgentTeammateIsSelf: string = "You can't start yourself as a sub-agent; leave the teammate out for your own helper.";
+  public static readonly subAgentTeammateExplorer: string = `An explorer is always your own; start "${Resources.helperAgent}" with the teammate instead.`;
   public static readonly commandLimit: number = 4;
   public static readonly commandTailLength: number = 8_192;
   public static readonly commandWakeLines: number = 20;
@@ -1175,6 +1177,9 @@ export class Resources {
   public static readonly sharedImagesByteLimit: number = 256 * 1024 * 1024;
   public static readonly imageDataField: string = "imageData";
   public static readonly subAgentField: string = "subAgent";
+  public static readonly subAgentTeammateField: string = "subAgentTeammate";
+  public static readonly subAgentModeField: string = "subAgentMode";
+  public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
   public static readonly replyToField: string = "replyTo";
   public static readonly answerUnsentField: string = "answerUnsent";
   public static readonly promptField: string = "prompt";
@@ -2027,6 +2032,18 @@ export class Resources {
   public static formatScratchNote(scratch: string): string {
     return `Your scratch folder is ${scratch}: keep the scripts, notes, probes and outputs you make for yourself there, never in the working folder, `
       + "and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder.";
+  }
+
+  public static formatSubAgentTeammateNotFound(name: string): string {
+    return `No teammate of this chat is named "${name}"; name one placed in this chat, or leave the teammate out for your own helper.`;
+  }
+
+  public static formatSubAgentTeammateUnavailable(name: string): string {
+    return `${name} can't run as a sub-agent now: its provider is off, signed out or not installed.`;
+  }
+
+  public static formatSubAgentModeTooHigh(name: string, own: string, parent: string): string {
+    return `${name} can't run as your sub-agent: its mode, ${own}, is above yours, ${parent}, and its provider has no mode at or below yours.`;
   }
 
   public static formatSubAgentUnavailable(agent: string): string {

@@ -26,6 +26,7 @@ import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deni
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
+import type { HandedTeammate } from "../../models/handed-teammate.js";
 import { QuestionAsk } from "../../models/question-ask.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
 import { TaskEnd } from "../../models/task-end.js";
@@ -45,6 +46,7 @@ export class SubAgentRun implements ITurnListener {
   private readonly startedAt: number = Date.now();
   private readonly parent: ReplyRun;
   private readonly readOnly: boolean;
+  private readonly handed: HandedTeammate | null;
   private row: SubAgent;
   private started: boolean = false;
   private begun: Promise<void> = Promise.resolve();
@@ -55,12 +57,15 @@ export class SubAgentRun implements ITurnListener {
   public readonly id: string;
   public readonly messageId: string;
 
-  public constructor(id: string, type: string, description: string, model: string | null, messageId: string, parent: ReplyRun, readOnly: boolean) {
-    this.row = new SubAgent(id, type, description, model, SubAgentStatus.Running, true, null, null, null, null, true);
+  public constructor(id: string, type: string, description: string, model: string | null, messageId: string, parent: ReplyRun, readOnly: boolean,
+    handed: HandedTeammate | null = null) {
+    this.row = Object.isNull(handed) ? new SubAgent(id, type, description, model, SubAgentStatus.Running, true, null, null, null, null, true)
+      : new SubAgent(id, type, description, model, SubAgentStatus.Running, true, null, null, null, null, true, handed.teammate.name, handed.mode, handed.cappedFrom);
     this.id = id;
     this.messageId = messageId;
     this.parent = parent;
     this.readOnly = readOnly;
+    this.handed = handed;
   }
 
   public get current(): SubAgent {
@@ -213,7 +218,15 @@ export class SubAgentRun implements ITurnListener {
   }
 
   private named(payload: JsonValue): JsonValue {
-    return SubAgentRun.isJsonObject(payload) ? { [Resources.subAgentField]: this.row.description, ...payload } : payload;
+    if (Object.isNull(this.handed))
+      return SubAgentRun.isJsonObject(payload) ? { [Resources.subAgentField]: this.row.description, ...payload } : payload;
+    const names: JsonObject = {
+      [Resources.subAgentField]: this.row.description,
+      [Resources.subAgentTeammateField]: this.handed.teammate.name,
+      [Resources.subAgentModeField]: this.handed.mode,
+      ...Object.isNull(this.handed.cappedFrom) ? {} : { [Resources.subAgentCappedFromField]: this.handed.cappedFrom }
+    };
+    return SubAgentRun.isJsonObject(payload) ? { ...names, ...payload } : Object.isNull(payload) ? names : payload;
   }
 
   private itemOf(id: string | null): string | null {

@@ -333,6 +333,8 @@ export class Resources {
   public static readonly parentSequenceField: string = "parentSequence";
   public static readonly isBackgroundField: string = "isBackground";
   public static readonly isTeamRunField: string = "isTeamRun";
+  public static readonly teammateField: string = "teammate";
+  public static readonly cappedFromField: string = "cappedFrom";
   public static readonly toolUsesField: string = "toolUses";
   public static readonly tokensField: string = "tokens";
   public static readonly durationMsField: string = "durationMs";

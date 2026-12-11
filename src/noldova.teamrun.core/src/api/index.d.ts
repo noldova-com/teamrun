@@ -2851,11 +2851,18 @@ export interface IChatEngine {
    * and TeamRun denies every approval it asks for, with a note under its row.
    * Its row is a running `SubAgent` detail in the turn's reply and a background task with the row's id, so the Sub-agents card's Stop
    * and the reply's Stop end it; its details go under the row, its text as notes, and its approvals ask in the reply, naming the row.
-   * @param params The turn's sender token, `explorer` or `helper`, the row's title and the brief.
+   * A Helper with a teammate is that teammate of the chat instead, the row's type its name: on its own provider, model, effort, role and
+   * memory, with its own team MCP servers, in a fresh session TeamRun doesn't keep for it, and in its own mode when that is no higher than the
+   * turn's, on the hand-off ladder, a mode TeamRun doesn't know counting as unrestricted for it and as read-only for the turn; otherwise in the
+   * highest of its provider's modes no higher than the turn's, which the row names with `mode` and its own mode with `cappedFrom`. Its
+   * approvals name the teammate, the mode and the capped mode too.
+   * @param params The turn's sender token, `explorer` or `helper`, the row's title, the brief and the teammate, if any.
    * @returns The running row, whose `toolUseId` is the sub-agent's id.
    * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped; `InvalidParams` for
-   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit`
-   * sub-agents.
+   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason, or `explorer`
+   * with a teammate, or a teammate that is the turn's own, or one whose provider has no mode low enough; `NotFound` for a teammate name no teammate
+   * of the chat has; `Unavailable` for a teammate whose provider is off, signed out or not installed; `Conflict` when the reply already runs
+   * `Resources.subAgentLimit` sub-agents.
    */
   startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
 
@@ -3315,6 +3322,14 @@ export declare class Resources {
    * How many sub-agents one reply runs at once: 4.
    */
   public static readonly subAgentLimit: number;
+  /**
+   * The refusal of a sub-agent start that names the starting turn's own teammate.
+   */
+  public static readonly subAgentTeammateIsSelf: string;
+  /**
+   * The refusal of an Explorer start that names a teammate.
+   */
+  public static readonly subAgentTeammateExplorer: string;
   /**
    * How many background commands one chat runs at once: 4.
    */
@@ -5335,6 +5350,12 @@ export declare class Resources {
   public static readonly sharedImagesByteLimit: number;
   public static readonly imageDataField: string;
   public static readonly subAgentField: string;
+  /** The payload field of a teammate sub-agent's approval naming the teammate. */
+  public static readonly subAgentTeammateField: string;
+  /** The payload field of a teammate sub-agent's approval naming the mode it runs in. */
+  public static readonly subAgentModeField: string;
+  /** The payload field of a teammate sub-agent's approval naming its own mode when TeamRun capped it to a lower one. */
+  public static readonly subAgentCappedFromField: string;
   /** The payload field of a posted question's approval naming the provider's id its answer replies to. */
   public static readonly replyToField: string;
   /** The payload field of a user message's `Text` detail holding the prompt the provider gets instead of the shown text. */
@@ -5662,6 +5683,26 @@ export declare class Resources {
    * @param agent The agent the start named.
    */
   public static formatSubAgentUnavailable(agent: string): string;
+
+  /**
+   * The refusal of a sub-agent start that names a teammate the chat doesn't have.
+   * @param name The name the start gave.
+   */
+  public static formatSubAgentTeammateNotFound(name: string): string;
+
+  /**
+   * The refusal of a teammate sub-agent whose provider is off, signed out or not installed.
+   * @param name The teammate's name.
+   */
+  public static formatSubAgentTeammateUnavailable(name: string): string;
+
+  /**
+   * The refusal of a teammate sub-agent whose own mode is above the starting turn's and whose provider has no mode at or below it.
+   * @param name The teammate's name.
+   * @param own The name of the teammate's own mode.
+   * @param parent The name of the starting turn's mode.
+   */
+  public static formatSubAgentModeTooHigh(name: string, own: string, parent: string): string;
 
   /**
    * The refusal of an Explorer on a provider with no read-only mode TeamRun can enforce, which names the provider and gives its reason.

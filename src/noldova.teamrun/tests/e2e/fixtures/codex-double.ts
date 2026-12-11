@@ -88,6 +88,9 @@ export class CodexDouble {
   public static readonly ARTBOARD_WIDTH: number = 600;
   public static readonly ARTBOARD_HEIGHT: number = 400;
   public static readonly TEAMMATE_PREFIX: string = "teammate: ";
+  public static readonly SUB_AGENT_PREFIX: string = "sub-agent: ";
+  public static readonly SUB_AGENT_DESCRIPTION: string = "Clean the build";
+  public static readonly ASK_PREFIX: string = "ask: ";
   public static readonly TEAMMATE_OPENINGS: readonly string[] = ["You are @", "New messages for @"];
   public static readonly PERSON_LINE: string = "\n\nUser: ";
   public static readonly PAGE_TITLE: string = "Onboarding options";
@@ -110,8 +113,10 @@ export class CodexDouble {
   private static readonly HELP: string = "Usage: codex app-server [OPTIONS]\n\nOptions:\n      --session-source <SOURCE>  Session source recorded for threads this server creates\n";
   private readonly threads: Map<string, JsonReader> = new Map();
   private readonly listed: Map<string, readonly string[]> = new Map();
+  private readonly asks: Map<string, (answer: JsonReader) => void> = new Map();
   private threadCounter: number = 0;
   private turnCounter: number = 0;
+  private askCounter: number = 0;
 
   public static log(text: string): void {
     const file = process.env[CodexDouble.LOG_VARIABLE];
@@ -152,6 +157,11 @@ export class CodexDouble {
     const params = message.hasField("params") ? message.readNullableObject("params") : null;
     if (typeof method === "string" && (typeof id === "number" || typeof id === "string"))
       this.handleRequest(id, method, params ?? JsonReader.fromValue({}));
+    const asked = typeof id === "string" && method === null ? this.asks.get(id) : undefined;
+    if (asked !== undefined && typeof id === "string") {
+      this.asks.delete(id);
+      asked(message.hasField("result") ? message.readObject("result") : JsonReader.fromValue({}));
+    }
   }
 
   private handleRequest(id: number | string, method: string, params: JsonReader): void {
@@ -270,6 +280,15 @@ export class CodexDouble {
     }
     if (prompt.startsWith(CodexDouble.TEAMMATE_PREFIX)) {
       await this.addTeammateAsync(turn, prompt.slice(CodexDouble.TEAMMATE_PREFIX.length).trim().split(" "));
+      return;
+    }
+    if (prompt.startsWith(CodexDouble.SUB_AGENT_PREFIX)) {
+      const [teammate = "", ...brief] = prompt.slice(CodexDouble.SUB_AGENT_PREFIX.length).trim().split(" ");
+      await this.handToTeammateAsync(turn, teammate, brief.join(" "));
+      return;
+    }
+    if (prompt.startsWith(CodexDouble.ASK_PREFIX)) {
+      await this.askApprovalAsync(turn, prompt.slice(CodexDouble.ASK_PREFIX.length).trim());
       return;
     }
     if (prompt.startsWith(CodexDouble.COMMIT_PREFIX)) {
@@ -405,6 +424,40 @@ export class CodexDouble {
     finally {
       client.stop();
     }
+  }
+
+  private async handToTeammateAsync(turn: { threadId: string; turnId: string }, teammate: string, brief: string): Promise<void> {
+    const client = this.connect(turn.threadId);
+    try {
+      await client.startAsync();
+      const [started, failure] = await this.callOrFailAsync(client, turn, "start", "teamrun_start_sub_agent",
+        { agent: "helper", description: CodexDouble.SUB_AGENT_DESCRIPTION, brief, teammate });
+      if (started === null) {
+        this.answer(turn, `${CodexDouble.SUB_AGENT_PREFIX}${failure}`);
+        return;
+      }
+      for (let attempt = 1; ; attempt++) {
+        const waited = JsonReader.parse(CodexDouble.textOf(await this.callAsync(client, turn, `wait-${attempt}`, "teamrun_wait_sub_agents", { seconds: 30 })));
+        const ended = waited.readObjectArray("ended")[0];
+        if (ended !== undefined) {
+          this.answer(turn, `${CodexDouble.SUB_AGENT_PREFIX}${ended.readNullableString("summary") ?? "no summary"}`);
+          return;
+        }
+      }
+    }
+    finally {
+      client.stop();
+    }
+  }
+
+  private async askApprovalAsync(turn: { threadId: string; turnId: string }, command: string): Promise<void> {
+    this.askCounter += 1;
+    const id = `double-ask-${this.askCounter}`;
+    const answered = new Promise<JsonReader>(resolve => this.asks.set(id, resolve));
+    this.write({ id, method: "item/commandExecution/requestApproval", params: { ...turn, itemId: id, command, cwd: process.cwd(), reason: null } });
+    const answer = await answered;
+    CodexDouble.log(`${CodexDouble.ASK_PREFIX}${JSON.stringify(answer.toJson())}`);
+    this.answer(turn, `${CodexDouble.ASK_PREFIX}${answer.hasField("decision") ? JSON.stringify(answer.readValue("decision")) : "no decision"}`);
   }
 
   private async navigateAsync(turn: { threadId: string; turnId: string }, url: string): Promise<void> {

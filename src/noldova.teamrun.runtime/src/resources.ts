@@ -674,7 +674,8 @@ export class Resources {
   public static readonly startSubAgentDescription: string = "Starts a sub-agent on your provider and model that works on a brief in this chat's folder "
     + "and sees nothing else of the chat: an explorer only reads, a helper works in your mode, one at a time per folder; answers at once "
     + "with its id, and teamrun_wait_sub_agents gives its last message once it ends; one still running when your turn ends wakes you with "
-    + "a new turn and its summary when it ends.";
+    + "a new turn and its summary when it ends. A helper with a teammate is that teammate of this chat instead, on its own provider, model and role, "
+    + "in its own mode or, when that is above yours, the highest of its modes not above yours.";
   public static readonly waitSubAgentsDescription: string = "Waits until one of your sub-agents ends, or for at most the given seconds, "
     + "then gives each ended one's status and last message and the ids still running; call it again to keep waiting.";
   public static readonly stopSubAgentDescription: string = "Stops one of your sub-agents and gives how it ended.";
@@ -683,6 +684,8 @@ export class Resources {
   public static readonly agentArgument: string = "agent";
   public static readonly descriptionArgument: string = "description";
   public static readonly briefArgument: string = "brief";
+  public static readonly teammateArgument: string = "teammate";
+  public static readonly teammateDescription: string = "The name of a teammate of this chat that runs the helper instead of you; leave it out for your own helper.";
   public static readonly subAgentIdArgument: string = "sub_agent_id";
   public static readonly subAgentIdsArgument: string = "sub_agent_ids";
   public static readonly secondsArgument: string = "seconds";
