@@ -14,6 +14,7 @@ import type { Alias } from "vite";
 import { defineConfig } from "vitest/config";
 
 import { ClassMetadataCoverage } from "../../scripts/angular/class-metadata-coverage.ts";
+import { FreeTestPorts } from "../../scripts/angular/free-test-ports.ts";
 
 const paths: Record<string, string[]> = JSON.parse(readFileSync(new URL("./tsconfig.json", import.meta.url), "utf8")).compilerOptions.paths;
 const wildcard = "*";
@@ -23,6 +24,8 @@ const aliasOf = (name: string, target: string): Alias => name.endsWith(wildcard)
   ? { find: new RegExp(`^${name.slice(0, -wildcard.length).replace(special, "\\$&")}(.*)$`, "u"), replacement: `${fileURLToPath(new URL(target.slice(0, -wildcard.length), import.meta.url))}$1` }
   : { find: name, replacement: fileURLToPath(new URL(target, import.meta.url)) };
 
+const testHost: string = "127.0.0.1";
+
 export default defineConfig({
   plugins: [
     new ClassMetadataCoverage()
@@ -31,7 +34,7 @@ export default defineConfig({
     alias: Object.entries(paths).map(([name, targets]) => aliasOf(name, String(targets[0])))
   },
   test: {
-    api: { port: 24316, host: "127.0.0.1" },
+    api: { port: await new FreeTestPorts(testHost).pairAsync(), host: testHost },
     expect: { poll: { timeout: 15_000 } },
     hookTimeout: 30_000,
     testTimeout: 30_000,
