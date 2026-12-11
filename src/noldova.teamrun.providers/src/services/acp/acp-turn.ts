@@ -745,7 +745,8 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private static keyOf(toolCallId: string, scope: string | null): string {
-    return Object.isNull(scope) ? toolCallId : `${scope}${Resources.requestIdSeparator}${toolCallId}`;
+    const scoped = Object.isNull(scope) ? null : `${scope}${Resources.requestIdSeparator}`;
+    return Object.isNull(scoped) || toolCallId.startsWith(scoped) ? toolCallId : `${scoped}${toolCallId}`;
   }
 
   private async recordImageAsync(image: SavedImage | null, id: string, failure: JsonObject | null = null): Promise<void> {

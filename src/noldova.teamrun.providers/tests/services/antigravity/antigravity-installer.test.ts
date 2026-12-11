@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ProviderKindVersions } from "@noldova/teamrun.core";
@@ -98,14 +98,16 @@ export class AntigravityInstallerTests {
   }
 
   @TestMethod
-  public async installsNothingFromADownloadThatFailsItsChecksOrHoldsNoProgram(): Promise<void> {
+  public async installsNothingFromADownloadThatFailsItsChecksOrHoldsNoProgramOrOnlyALinkToOne(): Promise<void> {
     using directory = new TemporaryDirectory();
     using tools = new TemporaryDirectory();
     const extractor = FakeTar.create(tools.path);
     const other = FakeTar.archive({ "other/antigravity": "program" });
     const folder = FakeTar.archive({ "antigravity/inner": "program" });
+    writeFileSync(tools.resolve("elsewhere"), "program");
+    const linked = FakeTar.archive({ antigravity: `->${process.platform === "win32" ? tools.path : tools.resolve("elsewhere")}` });
     await using server = (await LocalHttpServer.start()).serve("/agy.tar.gz", archive).serve("/empty", Buffer.alloc(0), 204)
-      .serve("/other.tar.gz", other).serve("/folder.tar.gz", folder);
+      .serve("/other.tar.gz", other).serve("/folder.tar.gz", folder).serve("/linked.tar.gz", linked);
     const cases: readonly [AntigravityRelease, string][] = [
       [AntigravityInstallerTests.release(server.url("/agy.tar.gz"), "0".repeat(128)), Resources.formatDownloadMismatch("Antigravity")],
       [AntigravityInstallerTests.release(server.url("/agy.tar.gz"), createHash("sha256").update(archive).digest("hex")),
@@ -113,7 +115,8 @@ export class AntigravityInstallerTests {
       [AntigravityInstallerTests.release(server.url("/missing")), Resources.formatDownloadFailed("Antigravity", 404)],
       [AntigravityInstallerTests.release(server.url("/empty")), Resources.formatDownloadFailed("Antigravity", 204)],
       [AntigravityInstallerTests.release(server.url("/other.tar.gz"), createHash("sha512").update(other).digest("hex")), Resources.antigravityMemberMismatch],
-      [AntigravityInstallerTests.release(server.url("/folder.tar.gz"), createHash("sha512").update(folder).digest("hex")), Resources.antigravityMemberMismatch]
+      [AntigravityInstallerTests.release(server.url("/folder.tar.gz"), createHash("sha512").update(folder).digest("hex")), Resources.antigravityMemberMismatch],
+      [AntigravityInstallerTests.release(server.url("/linked.tar.gz"), createHash("sha512").update(linked).digest("hex")), Resources.antigravityMemberMismatch]
     ];
     for (const [index, [release, message]] of cases.entries()) {
       const failure = await Assert.throwsAsync(() => AntigravityInstallerTests.installer(release, directory.path, extractor).install(() => undefined,

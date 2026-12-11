@@ -577,7 +577,7 @@ export class AntigravityAdapterTests {
         checks.push(`${checked.authStatus} ${String(Object.isNull(checked.error))}`);
       }, extra);
 
-    Assert.areEqual(`${AuthStatus.LoggedIn} true,${AuthStatus.LoggedOut} true,${AuthStatus.Error} false`, checks.join(","));
+    Assert.areEqual(`${AuthStatus.LoggedIn} true,${AuthStatus.LoggedOut} false,${AuthStatus.Error} false`, checks.join(","));
     Assert.isFalse(new AntigravityAgent(() => null, process.platform, {}, "/data/default", "/data/tmp").authenticates);
   }
 

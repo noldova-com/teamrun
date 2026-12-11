@@ -8,27 +8,34 @@
 
 import "@noldova/context.core";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 
 @TestClass
 export class AntigravityCredentialsTests {
-  private static readonly credentialPattern: RegExp = /acp_token|oauth_creds|credential|keychain|keytar|keyring|generic-password|secret-tool|CredRead|libsecret/iu;
+  private static readonly sharedSources: readonly string[] = ["usual-folder", "failure-describer", "home-instructions", "person-instructions"];
+  private static readonly credentialPattern: RegExp =
+    /acp_token|oauth_creds|credential|keychain|keytar|keyring|generic-password|secret-tool|CredRead|libsecret/iu;
 
   @TestMethod
-  public readsNoneOfAntigravitysCredentialsSinceItsSourceNamesNoTokenFileKeychainOrCredentialStore(): void {
+  public readsNoneOfAntigravitysCredentialsSinceNeitherItsSourceNorTheSharedCodeItRunsThroughNamesATokenFileKeychainOrCredentialStore(): void {
     const root = AntigravityCredentialsTests.packageRoot(dirname(fileURLToPath(import.meta.url)));
-    const files = [...AntigravityCredentialsTests.sourcesIn(join(root, "src", "services", "antigravity")),
-      ...AntigravityCredentialsTests.sourcesIn(join(root, "src", "models")).filter(t => t.includes("antigravity"))];
+    const services = join(root, "src", "services");
+    const files = [...["antigravity", "acp", "installs", "process"].flatMap(t => AntigravityCredentialsTests.sourcesIn(join(services, t))),
+      ...AntigravityCredentialsTests.sourcesIn(join(root, "src", "models")).filter(t => t.includes("antigravity")),
+      ...AntigravityCredentialsTests.sourcesIn(services).filter(t => AntigravityCredentialsTests.sharedSources.includes(basename(t).replace(/\.[jt]s$/u, "")))];
 
-    Assert.isTrue(files.length >= 8, files.join(","));
+    Assert.isTrue(files.length >= 30, files.join(","));
+    Assert.areEqual(AntigravityCredentialsTests.sharedSources.length,
+      files.filter(t => AntigravityCredentialsTests.sharedSources.includes(basename(t).replace(/\.[jt]s$/u, ""))).length, files.join(","));
     Assert.areEqual(String.empty, files.filter(t => AntigravityCredentialsTests.credentialPattern.test(readFileSync(t, "utf8"))).join(","));
   }
 
   @TestMethod
   public findsACredentialNameWhereverASourceWouldReadOne(): void {
-    Assert.areEqual("true,true,true,true,false", ["readFileSync(join(home, \"antigravity-acp\", \"acp_token.json\"))", "execFile(\"security\", [\"find-generic-password\"])",
+    Assert.areEqual("true,true,true,true,false", ["readFileSync(join(home, \"antigravity-acp\", \"acp_token.json\"))",
+      "execFile(\"security\", [\"find-generic-password\"])",
       "import keytar from \"keytar\";", "new Keyring(\"antigravity\")", "readFileSync(join(this.directory, Resources.antigravityModelsFile))"]
       .map(t => String(AntigravityCredentialsTests.credentialPattern.test(t))).join(","));
   }
