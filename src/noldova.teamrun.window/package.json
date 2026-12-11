@@ -38,6 +38,7 @@
     "@noldova/context.json": ">=0.0.20 <0.1.0",
     "@noldova/desktop.window": ">=0.0.43 <0.1.0",
     "@noldova/git.github.protocol": "0.0.40",
+    "@noldova/git.github.window": "0.0.40",
     "@noldova/git.hosting.protocol": "0.0.40",
     "@noldova/git.protocol": "0.0.40",
     "@noldova/git.window": "0.0.40",
@@ -67,6 +68,9 @@
       "optional": true
     },
     "@noldova/git.github.protocol": {
+      "optional": true
+    },
+    "@noldova/git.github.window": {
       "optional": true
     },
     "@noldova/git.hosting.protocol": {
