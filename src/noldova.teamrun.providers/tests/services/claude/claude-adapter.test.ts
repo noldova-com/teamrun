@@ -4575,7 +4575,7 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(JSON.stringify([AuthStatus.LoggedIn, LocalChatServer.MODEL, TurnOutcome.Completed, "8192"]),
       JSON.stringify([check.authStatus, list.models.map(t => t.id).join(","), result.outcome, options?.env?.["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]]));
-    Assert.isTrue(ClaudeAdapterTests.keyHelperOf(options).includes("print-claude-key.js"));
+    Assert.isTrue(ClaudeAdapterTests.keyHelperOf(options).includes("print-api-key.js"));
     Assert.areEqual(JSON.stringify(["", "", "", ""]), JSON.stringify([options?.env?.["ANTHROPIC_AUTH_TOKEN"], options?.env?.["ANTHROPIC_API_KEY"],
       options?.env?.["CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"],
       JsonReader.fromValue(options?.settings).readObject("env").readString("ANTHROPIC_AUTH_TOKEN")]));
