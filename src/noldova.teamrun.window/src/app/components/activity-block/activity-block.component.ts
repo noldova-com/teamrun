@@ -11,6 +11,7 @@ import {
   type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
@@ -132,7 +133,8 @@ export class ActivityBlockComponent implements OnInit {
   protected readonly movableSteps: Signal<ReadonlySet<string>> = computed(() => {
     if (!this.movesCommands())
       return new Set();
-    const commands = new Set(this.entries().filter(t => t.detail.kind === DetailKind.Command).map(t => String(t.detail.sequence)));
+    const commands = new Set(this.entries().filter(t => t.detail.kind === DetailKind.Command && ActivityBlockComponent.isMovable(t.detail.payload))
+      .map(t => String(t.detail.sequence)));
     return new Set(this.calls().filter(t => t.status === ToolCallStatus.Running && commands.has(t.id)).map(t => t.id));
   });
   protected readonly rows: Signal<readonly ActivityRow[]> = computed(() => {
@@ -291,6 +293,14 @@ export class ActivityBlockComponent implements OnInit {
         this.texts.delete(sequence);
       }
     this.frame.update(t => t + 1);
+  }
+
+  private static isMovable(payload: JsonValue): boolean {
+    return ActivityBlockComponent.isJsonObject(payload) && payload[Resources.movableField] === true;
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 
   private static treeOf(call: ToolCall): readonly ToolCall[] {

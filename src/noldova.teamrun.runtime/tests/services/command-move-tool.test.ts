@@ -21,7 +21,7 @@ import { ScriptedPermissions } from "../fixtures/scripted-permissions.fixture.js
 export class CommandMoveToolTests {
   @TestMethod
   public async movesTheReportsCommandsWithTheCallersTokenWithoutAsking(): Promise<void> {
-    const handler = RecordingMethod.answering({ id: "m9" });
+    const handler = RecordingMethod.answering({ moved: ["npm test"], ended: ["npm run lint"], failed: [] });
     const permissions = new ScriptedPermissions(() => PermissionDecision.Denied);
     const call = CommandMoveToolTests.callOf({ teammate_id: "t2", chat_id: "c7" }, permissions);
 
@@ -29,7 +29,7 @@ export class CommandMoveToolTests {
 
     Assert.areEqual(JSON.stringify([{ senderToken: "token-1", reportId: "t2", chatId: "c7" }]), JSON.stringify(handler.payloads));
     Assert.areEqual(0, permissions.requests.length);
-    Assert.areEqual(JSON.stringify({ id: "m9" }), result.content[0]?.value);
+    Assert.areEqual(JSON.stringify({ moved: ["npm test"], ended: ["npm run lint"], failed: [] }), result.content[0]?.value);
     Assert.areEqual("teamrun:teamrun_move_command_to_background", result.content[0]?.origin);
     Assert.isTrue(call.hasMarkedSending);
     Assert.areEqual(JSON.stringify(["teammate_id", "chat_id"]), JSON.stringify(TeamRunChanges.moveCommand.inputSchema["required"]));

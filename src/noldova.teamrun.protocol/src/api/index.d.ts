@@ -667,11 +667,10 @@ export declare enum MethodName {
   OrganizationReportChatOpen = "OrganizationReportChatOpen",
   /**
    * Moves the commands a direct report's running reply in a chat waits on to the background, for the teammate whose turn holds the token,
-   * without asking the person, as a Stop would. The reply notes who moved them. Parameters: `ReportCommandMoveParams`. Result: the reply's
-   * `Message`.
+   * without asking the person, as a Stop would. The reply notes who moved them. Parameters: `ReportCommandMoveParams`. Result:
+   * `CommandMoveResult`, naming the commands that moved, the ones that had already ended and the ones the provider couldn't move.
    * @throws ServiceException `NotFound` when the token, the report or the chat is unknown; `InvalidParams` when the report isn't the
-   * teammate's direct report; `Conflict` when the report runs no reply there or its reply waits on no command that can move;
-   * `ProviderError` when the provider refused the move.
+   * teammate's direct report; `Conflict` when the report runs no reply there or its reply waits on no command that can move.
    */
   ReportCommandMove = "ReportCommandMove",
   /**
@@ -2204,6 +2203,27 @@ export declare class Resources {
    * The toolUseIdField protocol value.
    */
   public static readonly toolUseIdField: string;
+  /**
+   * Name of a command step's field saying its provider offers to move the running command to the background: `movable`.
+   */
+  public static readonly movableField: string;
+  /**
+   * Name of a command move note's field naming the moved command's tool call, kept apart from `toolUseId` so the note is never taken as
+   * the command's result: `movedToolUseId`.
+   */
+  public static readonly movedToolUseIdField: string;
+  /**
+   * Name of a command move result's field listing the commands that moved: `moved`.
+   */
+  public static readonly movedField: string;
+  /**
+   * Name of a command move result's field listing the commands that had already ended: `ended`.
+   */
+  public static readonly endedField: string;
+  /**
+   * Name of a command move result's field listing the commands the provider couldn't move, each with its reason: `failed`.
+   */
+  public static readonly failedField: string;
   /**
    * The moveKind protocol value.
    */
@@ -8065,6 +8085,43 @@ export declare class LinkedFolderListParams {
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): LinkedFolderListParams;
   /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `ReportCommandMove`: the commands of the report's reply that moved to the background, the ones that had already ended, and the
+ * ones the provider couldn't move, each named by its step's first line.
+ */
+export declare class CommandMoveResult {
+  /** The commands that moved to the background. */
+  public readonly moved: readonly string[];
+  /** The commands that had already ended when the move reached them. */
+  public readonly ended: readonly string[];
+  /** The commands the provider couldn't move, each followed by its reason. */
+  public readonly failed: readonly string[];
+
+  /**
+   * Initializes the result.
+   * @param moved The commands that moved.
+   * @param ended The commands that had already ended.
+   * @param failed The commands that couldn't move, with their reasons.
+   * @throws ArgumentException when an entry is blank.
+   */
+  public constructor(moved: readonly string[], ended: readonly string[], failed: readonly string[]);
+
+  /**
+   * Reads the result from untrusted JSON.
+   * @param value The untrusted value, expected to carry `moved`, `ended` and `failed`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The result.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CommandMoveResult;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `moved`, `ended` and `failed`.
+   */
   public toJson(): JsonObject;
 }
 

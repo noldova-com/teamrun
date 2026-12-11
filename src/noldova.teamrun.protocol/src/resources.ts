@@ -602,6 +602,10 @@ export class Resources {
   public static readonly briefField: string = "brief";
   public static readonly secondsField: string = "seconds";
   public static readonly endedField: string = "ended";
+  public static readonly movedField: string = "moved";
+  public static readonly failedField: string = "failed";
+  public static readonly movableField: string = "movable";
+  public static readonly movedToolUseIdField: string = "movedToolUseId";
   public static readonly runningField: string = "running";
   public static readonly questionsField: string = "questions";
   public static readonly answersField: string = "answers";

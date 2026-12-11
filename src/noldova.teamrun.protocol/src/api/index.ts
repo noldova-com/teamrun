@@ -103,6 +103,7 @@ export { AttachmentReadParams } from "../models/methods/attachment-read-params.j
 export { WrittenImageReadParams } from "../models/methods/written-image-read-params.js";
 export { LinkedFolderListParams } from "../models/methods/linked-folder-list-params.js";
 export { LinkedPaths } from "../models/linked-paths.js";
+export { CommandMoveResult } from "../models/command-move-result.js";
 export { LinkedFileReadParams } from "../models/methods/linked-file-read-params.js";
 export { LinkedFile } from "../models/linked-file.js";
 export { DataFolder } from "../models/data-folder.js";

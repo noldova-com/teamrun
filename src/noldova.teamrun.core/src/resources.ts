@@ -1546,6 +1546,18 @@ export class Resources {
     return `Step ${sequence} of the reply "${messageId}" is no running command that can move to the background.`;
   }
 
+  public static formatCommandEnded(messageId: string, sequence: number): string {
+    return `The command of step ${sequence} of the reply "${messageId}" had already ended.`;
+  }
+
+  public static formatCommandMoveFailure(command: string, reason: string): string {
+    return `${command}: ${reason}`;
+  }
+
+  public static formatMovableMarkNotKept(chatId: string, failureKind: string): string {
+    return `A command step's move offer in the chat ${chatId} wasn't kept: ${failureKind}.`;
+  }
+
   public static formatNoMovableCommand(messageId: string): string {
     return `The reply "${messageId}" waits on no command that can move to the background.`;
   }

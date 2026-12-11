@@ -188,6 +188,7 @@ import type {
   OrganizationReportParams,
   ReportCommandMoveParams,
   CommandMoveParams,
+  CommandMoveResult,
   ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
@@ -2630,14 +2631,15 @@ export interface IChatEngine {
 
   /**
    * Moves every command a direct report's running reply in a chat waits on to the background, for the teammate whose turn holds the token,
-   * without asking the person; the reply notes each move with that teammate's name.
+   * without asking the person; the reply notes each move with that teammate's name. It checks the turn and the report again before each
+   * move.
    * @param params The moving turn's token, the report and the chat.
-   * @returns The report's reply as it is after the moves.
+   * @returns The commands that moved, the ones that had already ended and the ones the provider couldn't move, with their reasons.
    * @throws ServiceException named `ErrorCode.Unauthorized` when the turn has ended, `ErrorCode.NotFound` when the report or the chat doesn't
-   * exist, `ErrorCode.InvalidParams` when the report isn't the teammate's direct report, `ErrorCode.Conflict` when the report runs no reply in
-   * the chat or its reply waits on no command that can move, and `ErrorCode.ProviderError` with the reason when the provider refused.
+   * exist, `ErrorCode.InvalidParams` when the report isn't the teammate's direct report, and `ErrorCode.Conflict` when the report runs no
+   * reply in the chat or its reply waits on no command that can move.
    */
-  moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<Message>;
+  moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
@@ -6449,6 +6451,21 @@ export declare class Resources {
    * Composes the message for a step that isn't a running command its provider can move to the background.
    */
   public static formatCommandNotMovable(messageId: string, sequence: number): string;
+
+  /**
+   * Composes the message for a step whose command had already ended when the move reached it.
+   */
+  public static formatCommandEnded(messageId: string, sequence: number): string;
+
+  /**
+   * Composes a command move result's entry for a command the provider couldn't move: "{command}: {reason}".
+   */
+  public static formatCommandMoveFailure(command: string, reason: string): string;
+
+  /**
+   * Composes the log line for a command step whose move offer couldn't be written to the reply.
+   */
+  public static formatMovableMarkNotKept(chatId: string, failureKind: string): string;
 
   /**
    * Composes the message for a reply that waits on no command that can move to the background.
@@ -11707,21 +11724,25 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
 
   /**
    * Moves the command of a detail to the background and appends a note naming who moved it, with the `source` `commandMoved`, the
-   * `toolUseId` and the `byName`.
+   * `movedToolUseId` and the `byName`, to the reply as stored when the reply ended before the provider answered. The move takes the
+   * command's offer before it starts, so a second move of it at the same time is refused; a failed move offers it again.
    * @param sequence The sequence of the command's detail.
    * @param by The moving teammate's name, or `null` for the person.
-   * @throws ServiceException named `ErrorCode.Conflict` when the detail is no command with a move or the provider found nothing to move,
-   * and `ErrorCode.ProviderError` with the reason when the move failed.
+   * @throws ServiceException named `ErrorCode.Conflict` when the detail is no command with a move or its command had already ended, and
+   * `ErrorCode.ProviderError` with the reason when the move failed.
    */
   public moveCommandAsync(sequence: number, by: string | null): Promise<void>;
 
   /**
-   * Moves every command with a move to the background, in the order they were offered, noting each.
+   * Moves every command with a move to the background, in the order they were offered, noting each. Before each move it checks the mover
+   * again and takes that command's offer only then, so a command that ended, moved by another caller or whose reply ended meanwhile is
+   * left alone, and a failed move doesn't stop the others.
    * @param by The moving teammate's name, or `null` for the person.
-   * @throws ServiceException named `ErrorCode.Conflict` when there is none or the provider found nothing to move, and
-   * `ErrorCode.ProviderError` with the reason when a move failed; the ones before it stay moved.
+   * @param allowAsync Checks the mover may still move, before each move; what it throws stops the remaining moves.
+   * @returns The commands that moved, the ones that had already ended and the ones whose move failed, named by their steps' first lines.
+   * @throws ServiceException named `ErrorCode.Conflict` when the reply has ended or offers none.
    */
-  public moveCommandsAsync(by: string | null): Promise<void>;
+  public moveCommandsAsync(by: string | null, allowAsync: () => Promise<void>): Promise<CommandMoveResult>;
 }
 
 /**
@@ -11957,7 +11978,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<Message>;
+  public moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
    * @inheritdoc

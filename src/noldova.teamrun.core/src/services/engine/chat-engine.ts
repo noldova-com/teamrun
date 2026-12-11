@@ -58,6 +58,7 @@ import {
   OrganizationChat,
   type OrganizationReportParams,
   type ReportCommandMoveParams,
+  type CommandMoveResult,
   type Project,
   Provenance,
   type ProviderMode,
@@ -772,16 +773,20 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.requireMessageAsync(params.messageId);
   }
 
-  public async moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<Message> {
+  public async moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult> {
     const sender = await this.sendPlanner.senderOfAsync(this.requireTurn(params.senderToken));
     const report = await this.organizationChats.requireReportAsync(sender.teammateId, params.reportId);
     await this.requireChatAsync(params.chatId);
     const work = [...this.state.replyRuns.keys()].find(t => t.message.chatId === params.chatId && t.message.teammateId === report.id && !t.isEnded);
     const run = Object.isUndefined(work) ? undefined : this.state.replyRuns.get(work);
-    if (Object.isUndefined(work) || Object.isUndefined(run))
+    if (Object.isUndefined(run))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReportReply(report.name, params.chatId), [params.chatId]);
-    await run.moveCommandsAsync(sender.name);
-    return this.requireMessageAsync(work.message.id);
+    return await run.moveCommandsAsync(sender.name, () => this.checkMoverAsync(params.senderToken, report.id));
+  }
+
+  private async checkMoverAsync(token: string, reportId: string): Promise<void> {
+    const sender = await this.sendPlanner.senderOfAsync(this.requireTurn(token));
+    await this.organizationChats.requireReportAsync(sender.teammateId, reportId);
   }
 
   public async approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult> {

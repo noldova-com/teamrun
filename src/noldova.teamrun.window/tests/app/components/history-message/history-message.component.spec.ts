@@ -2227,7 +2227,7 @@ describe("HistoryMessageComponent", () => {
       .toEqual([Resources.chatActionTitles[ChatAction.ApprovePlan], null]);
   });
 
-  it("offers Move to background under the running command of a reply whose provider moves one, moves it once, and offers none on another step or provider",
+  it("offers Move to background under a running command its provider offered to move, moves it once, and offers none on another step or provider",
     async () => {
       const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
       const codex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, null, false, null,
@@ -2236,7 +2236,7 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["codex", "claude", "grok"]));
       const answer = new DeferredResponse();
       context.answer(MethodName.MessageCommandMove, () => answer.promise);
-      const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1" });
+      const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1", movable: true });
       const reply = (kind: string, status: MessageStatus, details: readonly MessageDetail[]): Message =>
         new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, details,
           new Provenance("a1", new RequestedSettings(kind, null, null), new ObservedSettings(kind, null, null, null), "s1", false),
@@ -2251,9 +2251,22 @@ describe("HistoryMessageComponent", () => {
       };
       context.changeSetting(Resources.showLastTextOnlySetting, true);
 
-      render(reply("claude", MessageStatus.Running, [build]));
-      await open(reply("claude", MessageStatus.Running, [build]));
-      expect(move()?.textContent?.trim()).toBe(Resources.moveToBackgroundLabel);
+      const tests = detail(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" });
+      const calls = (): Element[] => [...element().querySelectorAll("nol-teamrun-activity-block nol-tool-call")];
+      const placed = (): boolean[] => {
+        const [built, tested] = calls().map(t => t.getBoundingClientRect());
+        const button = Required.of(move()).getBoundingClientRect();
+        return [move()?.previousElementSibling === calls()[0], button.top >= Required.of(built).bottom, button.bottom <= Required.of(tested).top];
+      };
+      render(reply("claude", MessageStatus.Running, [build, tests]));
+      await open(reply("claude", MessageStatus.Running, [build, tests]));
+      expect([move()?.textContent?.trim(), element().querySelectorAll("nol-teamrun-activity-block .step-move").length])
+        .toEqual([Resources.moveToBackgroundLabel, 1]);
+      const wide = placed();
+      element().style.width = "240px";
+      await frames(() => calls().length === 2);
+      expect([wide, placed()]).toEqual([[true, true, true], [true, true, true]]);
+      element().style.width = "";
       await click(move());
       await click(move());
 
@@ -2270,7 +2283,9 @@ describe("HistoryMessageComponent", () => {
       await open(reply("claude", MessageStatus.Running, [detail(0, DetailKind.FileChange, "Edit: D:\\repo\\a.ts",
         { tool: "Edit", input: { file_path: "D:\\repo\\a.ts", old_string: "a", new_string: "b" } })]));
       shown.push(move());
-      expect(shown).toEqual([null, null, null, null]);
+      await open(reply("claude", MessageStatus.Running, [detail(0, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "tool-2" })]));
+      shown.push(move());
+      expect(shown).toEqual([null, null, null, null, null]);
     });
 
   it("says why a command couldn't move to the background, and offers Move to background again", async () => {
@@ -2279,7 +2294,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().kinds().map(t => t.id)).toEqual(["claude"]));
     context.fail(MethodName.MessageCommandMove, "The command already ended.");
     context.changeSetting(Resources.showLastTextOnlySetting, true);
-    const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1" });
+    const build = detail(0, DetailKind.Command, "> npm run build", { tool: "Bash", toolUseId: "tool-1", movable: true });
     render(new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Running, [build],
       new Provenance("a1", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, null), "s1", false),
       SampleData.timestamp, SampleData.timestamp, null));

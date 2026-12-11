@@ -918,6 +918,7 @@ export class Resources {
   public static readonly toolField: string = "tool";
   public static readonly titleField: string = "title";
   public static readonly toolUseIdField: string = "toolUseId";
+  public static readonly movableField: string = "movable";
   public static readonly isErrorField: string = "isError";
   public static readonly deniedField: string = "denied";
   public static readonly exitCodeField: string = "exitCode";

@@ -1139,17 +1139,74 @@ export class ReplyRunTests {
     await run.moveCommandAsync(0, null);
     const again = await Assert.throwsAsync(() => run.moveCommandAsync(0, null), ServiceException);
     const settled = await Assert.throwsAsync(() => run.moveCommandAsync(1, null), ServiceException);
+    await run.endStoppedAsync();
     const stored = await host.messages.findAsync(reply.id);
 
     Assert.areEqual("tu1", moves.join(","));
     Assert.areEqual(`${ErrorCode.Conflict} ${ErrorCode.Conflict}`, `${again.info.name} ${settled.info.name}`);
     Assert.areEqual(Resources.formatCommandNotMovable(reply.id, 0), again.message);
-    Assert.areEqual(JSON.stringify({ kind: DetailKind.Note, text: "You moved the command to the background.", payload: { source: "commandMoved", toolUseId: "tu1", byName: null } }),
+    Assert.areEqual(JSON.stringify([{ toolUseId: "tu1" }, { toolUseId: "tu2" }]), JSON.stringify(stored?.details.slice(0, 2).map(t => t.payload)));
+    Assert.areEqual(JSON.stringify({ kind: DetailKind.Note, text: "You moved the command to the background.",
+      payload: { source: "commandMoved", movedToolUseId: "tu1", byName: null } }),
       JSON.stringify({ kind: stored?.details[2]?.kind, text: stored?.details[2]?.text, payload: stored?.details[2]?.payload }));
   }
 
   @TestMethod
-  public async movesEveryOfferedCommandForATeammateAndRefusesWhatCantMove(): Promise<void> {
+  public async takesACommandsOfferBeforeItMovesSoASecondMoveAtTheSameTimeIsRefused(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
+    const held = Promise.withResolvers<boolean>();
+    const moves: string[] = [];
+    run.onCommandMovable(new MovableCommand("tu1", () => {
+      moves.push("tu1");
+      return held.promise;
+    }));
+
+    const first = run.moveCommandAsync(0, null);
+    const second = Assert.throwsAsync(() => run.moveCommandAsync(0, null), ServiceException);
+    const third = Assert.throwsAsync(() => run.moveCommandsAsync("Lead", ReplyRunTests.allowedAsync), ServiceException);
+    held.resolve(true);
+    await first;
+    const refusals = [await second, await third];
+    await run.endStoppedAsync();
+    const stored = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual("tu1", moves.join(","));
+    Assert.areEqual(`${Resources.formatCommandNotMovable(reply.id, 0)} ${Resources.formatNoMovableCommand(reply.id)}`, refusals.map(t => t.message).join(" "));
+    Assert.areEqual(1, stored?.details.filter(t => t.kind === DetailKind.Note).length);
+  }
+
+  @TestMethod
+  public async offersACommandAgainWhenItsMoveFailsAndRefusesOneThatHadAlreadyEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run lint", { toolUseId: "tu2" }, "item-2"));
+    let tries = 0;
+    run.onCommandMovable(new MovableCommand("tu1", () => ++tries === 1 ? Promise.reject(new Error("tasks are off")) : Promise.resolve(true)));
+    run.onCommandMovable(new MovableCommand("tu2", () => Promise.resolve(false)));
+
+    const failed = await Assert.throwsAsync(() => run.moveCommandAsync(0, null), ServiceException);
+    await run.moveCommandAsync(0, null);
+    const ended = await Assert.throwsAsync(() => run.moveCommandAsync(1, null), ServiceException);
+    const gone = await Assert.throwsAsync(() => run.moveCommandAsync(1, null), ServiceException);
+
+    Assert.areEqual(`${ErrorCode.ProviderError} ${Resources.formatCommandMoveFailed("tasks are off")}`, `${failed.info.name} ${failed.message}`);
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatCommandEnded(reply.id, 1)}`, `${ended.info.name} ${ended.message}`);
+    Assert.areEqual(Resources.formatCommandNotMovable(reply.id, 1), gone.message);
+  }
+
+  @TestMethod
+  public async movesEveryOfferedCommandForATeammateAndReportsWhatMovedWhatHadEndedAndWhatFailed(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
@@ -1159,10 +1216,16 @@ export class ReplyRunTests {
     await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", null, "item-1"));
     await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run lint", { toolUseId: 7 }, "item-2"));
     await run.onDetailAsync(new TurnDetail(DetailKind.Note, "Tests passed", { toolUseId: "tu3" }, "item-3"));
-    const none = await Assert.throwsAsync(() => run.moveCommandsAsync("Lead"), ServiceException);
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run build\n  --watch", { toolUseId: "tu6" }, "item-4"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, " ", { toolUseId: "tu7" }, "item-5"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run e2e", { toolUseId: "tu9" }, "item-6"));
+    const none = await Assert.throwsAsync(() => run.moveCommandsAsync("Lead", ReplyRunTests.allowedAsync), ServiceException);
     run.onCommandMovable(new MovableCommand("tu3", () => Promise.resolve(true)));
     run.onCommandMovable(new MovableCommand("tu4", () => Promise.resolve(true)));
-    run.onCommandMovable(new MovableCommand("tu5", () => Promise.resolve(true)));
+    run.onCommandMovable(new MovableCommand("tu6", () => Promise.resolve(false)));
+    run.onCommandMovable(new MovableCommand("tu7", () => Promise.reject(new Error("tasks are off"))));
+    run.onCommandMovable(new MovableCommand("tu8", () => Promise.reject("gone")));
+    run.onCommandMovable(new MovableCommand("tu9", () => Promise.resolve(true)));
 
     const refusals = [
       await Assert.throwsAsync(() => run.moveCommandAsync(0, null), ServiceException),
@@ -1170,47 +1233,131 @@ export class ReplyRunTests {
       await Assert.throwsAsync(() => run.moveCommandAsync(2, null), ServiceException),
       await Assert.throwsAsync(() => run.moveCommandAsync(9, null), ServiceException)
     ];
-    await run.moveCommandsAsync("Lead");
-    run.onCommandMovable(new MovableCommand("tu6", () => Promise.resolve(false)));
-    const nothing = await Assert.throwsAsync(() => run.moveCommandsAsync("Lead"), ServiceException);
-    run.onCommandMovable(new MovableCommand("tu7", () => Promise.reject(new Error("tasks are off"))));
-    run.onCommandMovable(new MovableCommand("tu8", () => Promise.reject("gone")));
-    const failed = await Assert.throwsAsync(() => run.moveCommandsAsync("Lead"), ServiceException);
+    const first = await run.moveCommandsAsync("Lead", ReplyRunTests.allowedAsync);
     run.onCommandSettled("tu7");
-    const plain = await Assert.throwsAsync(() => run.moveCommandsAsync("Lead"), ServiceException);
+    const second = await run.moveCommandsAsync("Lead", ReplyRunTests.allowedAsync);
+    run.onCommandSettled("tu8");
+    const nothing = await Assert.throwsAsync(() => run.moveCommandsAsync("Lead", ReplyRunTests.allowedAsync), ServiceException);
+    await run.endStoppedAsync();
     const stored = await host.messages.findAsync(reply.id);
 
     Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatNoMovableCommand(reply.id)}`, `${none.info.name} ${none.message}`);
     Assert.isTrue(refusals.every(t => t.info.name === ErrorCode.Conflict));
     Assert.areEqual(Resources.formatCommandNotMovable(reply.id, 9), refusals[3]?.message);
+    Assert.areEqual(JSON.stringify({ moved: ["tu3", "tu4", "npm run e2e"], ended: ["npm run build"], failed: ["tu7: tasks are off", "tu8: gone"] }),
+      JSON.stringify(first.toJson()));
+    Assert.areEqual(JSON.stringify({ moved: [], ended: [], failed: ["tu8: gone"] }), JSON.stringify(second.toJson()));
     Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatNoMovableCommand(reply.id)}`, `${nothing.info.name} ${nothing.message}`);
-    Assert.areEqual(`${ErrorCode.ProviderError} ${Resources.formatCommandMoveFailed("tasks are off")}`, `${failed.info.name} ${failed.message}`);
-    Assert.areEqual(Resources.formatCommandMoveFailed("gone"), plain.message);
     Assert.areEqual(JSON.stringify(Array.from({ length: 3 }, () => "Lead moved the command to the background.")),
-      JSON.stringify(stored?.details.slice(3).map(t => t.text)));
+      JSON.stringify(stored?.details.slice(6).map(t => t.text)));
+    Assert.isFalse(stored?.details.some(t => JSON.stringify(t.payload).includes("movable")) ?? true);
   }
 
   @TestMethod
-  public async takesNoMoveAfterItEndsAndNotesNoMoveThatEndsAfterIt(): Promise<void> {
+  public async marksACommandStepMovableOnlyWhileItsProviderOffersTheMove(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("marked-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const messages = new FailingMessages(host.context, message => message.details.some(t => t.text === "npm run lint"
+      && JSON.stringify(t.payload).includes("movable")), new RangeError("The disk is full."));
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), messages, host.approvals, host.events, host.directory.path, null,
+      host.log);
+    run.onCommandMovable(new MovableCommand("tu1", () => Promise.resolve(true)));
+    run.onCommandMovable(new MovableCommand("tu2", () => Promise.resolve(true)));
+    run.onCommandMovable(new MovableCommand("tu3", () => Promise.resolve(true)));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { servedTool: "Bash", servedInput: {}, toolUseId: "tu1" }, "item-1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run build", { toolUseId: "tu2" }, "item-2"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Note, "Build output", { toolUseId: "tu3" }, "item-3"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run lint", { toolUseId: "tu4" }, "item-4"));
+    run.noteToolCall(new ToolCallRecord("Bash", {}, { exitCode: 0 }));
+    run.onCommandSettled("tu2");
+    run.onCommandMovable(new MovableCommand("tu4", () => Promise.resolve(true)));
+    run.onCommandMovable(new MovableCommand("tu5", () => Promise.resolve(true)));
+    await run.endStoppedAsync();
+    run.onCommandSettled("tu1");
+    const stored = await host.messages.findAsync(reply.id);
+    const marks = stored?.details.map(t => JSON.stringify(t.payload).includes("\"movable\":true"));
+
+    Assert.areEqual(JSON.stringify([true, false, false, true]), JSON.stringify(marks));
+    Assert.isTrue(JSON.stringify(stored?.details[0]?.payload).includes("\"exitCode\":0"));
+    Assert.isTrue(host.log.lines.includes(Resources.formatMovableMarkNotKept(chat.id, "RangeError")));
+  }
+
+  @TestMethod
+  public async takesNoMoveAfterItEndsAndNotesAMoveThatEndsAfterItOnTheStoredReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    const lost = new Message("lost-reply", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    await host.messages.insertAsync(lost);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const lostRun = new ReplyRun(lost, ReplyRunTests.provenance, new ActiveRun(lost.id), host.messages, host.approvals, host.events, host.directory.path);
+    const held = Promise.withResolvers<boolean>();
+    run.onCommandMovable(new MovableCommand("tu1", () => held.promise));
+    lostRun.onCommandMovable(new MovableCommand("tu9", () => held.promise));
+
+    const moving = run.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
+    const losing = lostRun.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
+    await run.endStoppedAsync();
+    await lostRun.endStoppedAsync();
+    const find = host.messages.findAsync.bind(host.messages);
+    host.messages.findAsync = (id, transaction) => id === lost.id ? Promise.resolve(null) : find(id, transaction);
+    held.resolve(true);
+    const results = [await moving, await losing];
+    host.messages.findAsync = find;
+    run.onCommandMovable(new MovableCommand("tu2", () => Promise.resolve(true)));
+    const late = await Assert.throwsAsync(() => run.moveCommandsAsync(null, ReplyRunTests.allowedAsync), ServiceException);
+    const refused = await Assert.throwsAsync(() => run.moveCommandAsync(0, null), ServiceException);
+    const stored = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual(JSON.stringify([["tu1"], ["tu9"]]), JSON.stringify(results.map(t => t.moved)));
+    Assert.areEqual(`${ErrorCode.Conflict} ${ErrorCode.Conflict}`, `${late.info.name} ${refused.info.name}`);
+    Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, Resources.formatCommandMoved(null)]),
+      JSON.stringify([stored?.status, stored?.details.map(t => t.text).join()]));
+    Assert.areEqual(0, (await host.messages.findAsync(lost.id))?.details.length);
+  }
+
+  @TestMethod
+  public async leavesACommandAnotherCallerMovesOrThatEndsOrWhoseReplyEndsWhileTheBatchWaits(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, []);
     await host.messages.insertAsync(reply);
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const names = ["npm test", "npm run build", "npm run lint", "npm run e2e"];
+    for (const [index, name] of names.entries())
+      await run.onDetailAsync(new TurnDetail(DetailKind.Command, name, { toolUseId: `tu${index + 1}` }, `item-${index + 1}`));
     const held = Promise.withResolvers<boolean>();
+    const clickedHeld = Promise.withResolvers<boolean>();
+    const moves: string[] = [];
     run.onCommandMovable(new MovableCommand("tu1", () => held.promise));
+    for (const id of ["tu2", "tu3"])
+      run.onCommandMovable(new MovableCommand(id, () => {
+        moves.push(id);
+        return Promise.resolve(true);
+      }));
+    run.onCommandMovable(new MovableCommand("tu4", () => clickedHeld.promise));
 
-    const moving = run.moveCommandsAsync(null);
+    const batch = run.moveCommandsAsync("Lead", ReplyRunTests.allowedAsync);
+    const clicked = run.moveCommandAsync(3, null);
+    run.onCommandSettled("tu2");
     await run.endStoppedAsync();
     held.resolve(true);
-    await moving;
-    run.onCommandMovable(new MovableCommand("tu2", () => Promise.resolve(true)));
-    const late = await Assert.throwsAsync(() => run.moveCommandsAsync(null), ServiceException);
+    const result = await batch;
+    clickedHeld.resolve(true);
+    await clicked;
     const stored = await host.messages.findAsync(reply.id);
 
-    Assert.areEqual(ErrorCode.Conflict, late.info.name);
-    Assert.areEqual(0, stored?.details.length);
+    Assert.areEqual(JSON.stringify({ moved: ["npm test"], ended: ["npm run build", "npm run lint"], failed: [] }), JSON.stringify(result.toJson()));
+    Assert.areEqual(0, moves.length);
+    Assert.areEqual(JSON.stringify([Resources.formatCommandMoved("Lead"), Resources.formatCommandMoved(null)]),
+      JSON.stringify(stored?.details.slice(4).map(t => t.text)));
   }
 
   @TestMethod
@@ -1249,6 +1396,10 @@ export class ReplyRunTests {
     Assert.areEqual(JSON.stringify([{ servedTool: "browser_console", servedInput: {}, page: ReplyRunTests.cart }, { servedTool: "browser_screenshot", servedInput: {}, page: ReplyRunTests.paid }]),
       JSON.stringify(stored?.details.filter(t => t.text !== "Answered").map(t => t.payload)));
     Assert.areEqual(1, stored?.details.filter(t => t.text === "Answered").length);
+  }
+
+  private static allowedAsync(): Promise<void> {
+    return Promise.resolve();
   }
 
   private static ask(summary: string): ApprovalAsk {

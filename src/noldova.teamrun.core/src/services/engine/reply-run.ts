@@ -20,6 +20,7 @@ import { ChatMemberParams,
   ApprovalOutcome,
   ApprovalScope,
   ApprovalStatus,
+  CommandMoveResult,
   DetailEventPayload,
   DetailKind,
   ErrorCode,
@@ -101,6 +102,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly stoppedTasks: Set<string> = new Set();
   private readonly taskStarts: Map<string, Promise<void>> = new Map();
   private readonly movableCommands: Map<string, MovableCommand> = new Map();
+  private readonly movingCommands: Set<string> = new Set();
   private message: Message;
   private provenance: Provenance;
   private readonly run: ActiveRun;
@@ -437,29 +439,58 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onCommandMovable(command: MovableCommand): void {
-    if (!this.finished)
-      this.movableCommands.set(command.toolUseId, command);
+    if (this.finished)
+      return;
+    this.movableCommands.set(command.toolUseId, command);
+    this.markMovable(command.toolUseId);
   }
 
   public onCommandSettled(toolUseId: string): void {
-    this.movableCommands.delete(toolUseId);
+    if (this.movableCommands.delete(toolUseId))
+      this.markMovable(toolUseId);
   }
 
   public async moveCommandAsync(sequence: number, by: string | null): Promise<void> {
     const detail = this.message.details.find(t => t.sequence === sequence && t.kind === DetailKind.Command);
     const toolUseId = Object.isUndefined(detail) || !ReplyRun.isJsonObject(detail.payload) ? undefined : detail.payload[ProtocolResources.toolUseIdField];
-    const command = Object.isString(toolUseId) ? this.movableCommands.get(toolUseId) : undefined;
+    const command = Object.isString(toolUseId) ? this.claim(toolUseId) : undefined;
     if (Object.isUndefined(command))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandNotMovable(this.message.id, sequence), [this.message.id]);
-    await this.moveAsync(command, by);
+    let isMoved: boolean;
+    try {
+      isMoved = await this.moveAsync(command, by);
+    }
+    catch (error) {
+      throw new ServiceException(ErrorCode.ProviderError, Resources.formatCommandMoveFailed(ReplyRun.describe(error)), [this.message.id]);
+    }
+    if (!isMoved)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandEnded(this.message.id, sequence), [this.message.id]);
   }
 
-  public async moveCommandsAsync(by: string | null): Promise<void> {
-    const commands = [...this.movableCommands.values()];
-    if (commands.length === 0)
+  public async moveCommandsAsync(by: string | null, allowAsync: () => Promise<void>): Promise<CommandMoveResult> {
+    const offered = [...this.movableCommands.keys()];
+    if (this.finished || offered.length === 0)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatNoMovableCommand(this.message.id), [this.message.id]);
-    for (const command of commands)
-      await this.moveAsync(command, by);
+    const moved: string[] = [];
+    const ended: string[] = [];
+    const failed: string[] = [];
+    for (const toolUseId of offered) {
+      const name = this.commandNameOf(toolUseId);
+      await allowAsync();
+      const command = this.claim(toolUseId);
+      if (Object.isUndefined(command)) {
+        if (!this.movingCommands.has(toolUseId))
+          ended.push(name);
+        continue;
+      }
+      try {
+        (await this.moveAsync(command, by) ? moved : ended).push(name);
+      }
+      catch (error) {
+        failed.push(Resources.formatCommandMoveFailure(name, ReplyRun.describe(error)));
+      }
+    }
+    return new CommandMoveResult(moved, ended, failed);
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
@@ -1069,7 +1100,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const prepared = this.stampScratch(this.storeImage(reported));
     if (!Object.isNull(id))
       this.reportedByItem.set(id, prepared);
-    const detail = this.withRecordOf(prepared, known?.sequence ?? this.message.details.length);
+    const detail = this.withMarkOf(this.withRecordOf(prepared, known?.sequence ?? this.message.details.length));
     if (detail.kind !== DetailKind.Reasoning)
       this.thinkingReported = false;
     if (!Object.isUndefined(known))
@@ -1093,7 +1124,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     const [id, reported] = step;
     this.pair(id, record, stored.sequence);
-    await this.replaceDetailAsync(stored, this.withRecordOf(new TurnDetail(reported.kind, reported.text, reported.payload, id), stored.sequence));
+    const detail = this.withRecordOf(new TurnDetail(reported.kind, reported.text, reported.payload, id), stored.sequence);
+    await this.replaceDetailAsync(stored, this.withMarkOf(detail));
   }
 
   private async notePlanApprovedAsync(detail: TurnDetail): Promise<void> {
@@ -1125,21 +1157,85 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
-  private async moveAsync(command: MovableCommand, by: string | null): Promise<void> {
+  private claim(toolUseId: string): MovableCommand | undefined {
+    const command = this.finished ? undefined : this.movableCommands.get(toolUseId);
+    if (!Object.isUndefined(command)) {
+      this.movableCommands.delete(toolUseId);
+      this.movingCommands.add(toolUseId);
+      this.markMovable(toolUseId);
+    }
+    return command;
+  }
+
+  private async moveAsync(command: MovableCommand, by: string | null): Promise<boolean> {
     let isMoved: boolean;
     try {
       isMoved = await command.move();
     }
     catch (error) {
-      throw new ServiceException(ErrorCode.ProviderError, Resources.formatCommandMoveFailed(error instanceof Error ? error.message : String(error)),
-        [this.message.id]);
+      this.movingCommands.delete(command.toolUseId);
+      this.onCommandMovable(command);
+      throw error;
     }
-    this.movableCommands.delete(command.toolUseId);
+    this.movingCommands.delete(command.toolUseId);
     if (!isMoved)
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatNoMovableCommand(this.message.id), [this.message.id]);
-    if (!this.finished)
-      await this.appendDetailAsync(DetailKind.Note, Resources.formatCommandMoved(by),
-        { source: Resources.commandMovedSource, [ProtocolResources.toolUseIdField]: command.toolUseId, [ProtocolResources.byNameField]: by });
+      return false;
+    const text = Resources.formatCommandMoved(by);
+    const payload = { source: Resources.commandMovedSource, [ProtocolResources.movedToolUseIdField]: command.toolUseId, [ProtocolResources.byNameField]: by };
+    if (!this.finished) {
+      await this.appendDetailAsync(DetailKind.Note, text, payload);
+      return true;
+    }
+    const appended = Promise.allSettled([this.followed]).then(() => this.appendLateAsync(text, payload));
+    this.followed = appended;
+    await appended;
+    return true;
+  }
+
+  private async appendLateAsync(text: string, payload: JsonObject): Promise<void> {
+    const stored = await this.messages.findAsync(this.message.id);
+    if (Object.isNull(stored))
+      return;
+    this.message = stored;
+    await this.appendDetailAsync(DetailKind.Note, text, payload);
+  }
+
+  private commandStepOf(toolUseId: string): MessageDetail | undefined {
+    return this.message.details.find(t => t.kind === DetailKind.Command && ReplyRun.isJsonObject(t.payload)
+      && t.payload[ProtocolResources.toolUseIdField] === toolUseId);
+  }
+
+  private commandNameOf(toolUseId: string): string {
+    const step = this.commandStepOf(toolUseId);
+    const line = Object.isUndefined(step) ? String.empty : step.text.split(Resources.lineSeparator, 1).join(String.empty).trim();
+    return line.length > 0 ? line : toolUseId;
+  }
+
+  private markMovable(toolUseId: string): void {
+    this.toolCalls = this.toolCalls.then(() => this.markMovableAsync(toolUseId)).catch((error: unknown) =>
+      this.log?.write(Resources.formatMovableMarkNotKept(this.message.chatId, Resources.formatFailureKind(error))));
+  }
+
+  private async markMovableAsync(toolUseId: string): Promise<void> {
+    if (this.finished)
+      return;
+    for (const step of this.message.details) {
+      const payload = step.payload;
+      if (step.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload) || payload[ProtocolResources.toolUseIdField] !== toolUseId)
+        continue;
+      const unmarked = Object.fromEntries(Object.entries(payload).filter(t => t[0] !== ProtocolResources.movableField));
+      await this.replaceDetailAsync(step, this.withMarkOf(new TurnDetail(step.kind, step.text, unmarked, null)));
+    }
+  }
+
+  private withMarkOf(detail: TurnDetail): TurnDetail {
+    const payload = detail.payload;
+    if (detail.kind !== DetailKind.Command || !ReplyRun.isJsonObject(payload))
+      return detail;
+    const toolUseId = payload[ProtocolResources.toolUseIdField];
+    if (!Object.isString(toolUseId) || !this.movableCommands.has(toolUseId))
+      return detail;
+    return new TurnDetail(detail.kind, detail.text, { ...payload, [ProtocolResources.movableField]: true }, detail.providerItemId, detail.parentItemId);
   }
 
   private async appendDetailAsync(kind: DetailKind, text: string, payload: JsonValue, parentSequence: number | null = null,
