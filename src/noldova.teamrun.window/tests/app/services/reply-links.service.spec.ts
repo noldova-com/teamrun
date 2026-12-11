@@ -10,6 +10,7 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { LinkGesture, WindowPartTokens } from "@noldova/desktop.window";
+import { GitLinkReferences } from "@noldova/git.window";
 import { ChatIdParams, DetailKind, EventName, LinkedPaths, Message, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 
 import { ImageOpenMode } from "../../../src/app/enums/image-open-mode";
@@ -18,6 +19,8 @@ import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ImageViewerService } from "../../../src/app/services/image-viewer.service";
 import { ReplyLinksService } from "../../../src/app/services/reply-links.service";
 import { Resources } from "../../../src/resources";
+import { FakeGitLinkReferences } from "../../fixtures/fake-git-link-references.fixture";
+import { FakeLinkReferenceSource } from "../../fixtures/fake-link-reference-source.fixture";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ImageViewerWalk } from "../../fixtures/image-viewer-walk.fixture";
 import { RanCommand } from "../../fixtures/ran-command.fixture";
@@ -54,6 +57,22 @@ describe("ReplyLinksService", () => {
 
     expect([context.links, context.openedDocuments.map(t => [t.name, t.instance])])
       .toEqual([["https://example.com"], [[Resources.conversationDocumentName, "c1"]]]);
+  });
+
+  it("hands a Git host's own link to Git with the chat's folder, and any link Git doesn't open, or any link without a folder, to the window", () => {
+    const references = new FakeGitLinkReferences(new FakeLinkReferenceSource());
+    const withdraw = GitLinkReferences.provide(references);
+    const branch = `${FakeGitLinkReferences.hostScheme}create-branch?item=12`;
+    try {
+      links.openLink(branch, LinkGesture.Plain, "/repo");
+      links.openLink("https://example.com", LinkGesture.Plain, "/repo");
+      links.openLink(branch, LinkGesture.Plain, null);
+    }
+    finally {
+      withdraw();
+    }
+
+    expect([references.opened, context.links]).toEqual([[`/repo ${branch}`], ["https://example.com", branch]]);
   });
 
   it("shows a chat's page in the browser under the chat's project", async () => {
