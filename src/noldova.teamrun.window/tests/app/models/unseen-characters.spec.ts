@@ -39,4 +39,15 @@ describe("UnseenCharacters", () => {
     expect(UnseenCharacters.escape(`a${plain} x${ideographic} ${plain} ${heart}${plain}${plain} y${last}`))
       .toBe(`a\\u{FE0F} x\\u{E0100} \\u{FE0F} ${heart}${plain}\\u{FE0F} y\\u{E01EF}`);
   });
+
+  it("keeps only the text and emoji presentation selectors after an emoji, and every variation selector after an ideograph", () => {
+    const kept = "\u{1F600}\uFE0F \u{1F600}\uFE0E \u00A9\uFE0F 1\uFE0F\u20E3 #\uFE0F\u20E3 \u845B\uFE00 \u845B\uFE0F \u845B\u{E0100} \u{20000}\u{E01EF}";
+
+    expect(UnseenCharacters.escape(kept)).toBe(kept);
+    expect(UnseenCharacters.escape("\u{1F600}\uFE00")).toBe("\u{1F600}\\u{FE00}");
+    expect(UnseenCharacters.escape("\u{1F600}\uFE0D")).toBe("\u{1F600}\\u{FE0D}");
+    expect(UnseenCharacters.escape("\u{1F600}\u{E0100}")).toBe("\u{1F600}\\u{E0100}");
+    expect(UnseenCharacters.escape("1\u{E01EF}")).toBe("1\\u{E01EF}");
+    expect(UnseenCharacters.escape("\u00A9\uFE01")).toBe("\u00A9\\u{FE01}");
+  });
 });
