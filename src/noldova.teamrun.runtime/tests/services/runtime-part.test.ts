@@ -38,7 +38,7 @@ import {
   ShellMigrations,
   ToolContent,
   ToolDescriptor,
-  type ToolFailure,
+  ToolFailure,
   ToolFailureCode,
   ToolResult,
   ToolRisk,
@@ -2043,15 +2043,16 @@ export class RuntimePartTests {
     context.onPublished = (name, payload) => {
       if (name !== "teamrun.approvalCreated")
         return;
-      asked.push(String((payload as JsonObject)["nativeKind"]));
-      void context.methods.get("teamrun.approvalDecide")!.handleAsync(new RequestContext(ShellClients.mainProcess,
-        { approvalId: (payload as JsonObject)["id"] as string, optionId: "allowOnce" }, new AbortController().signal, 3));
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
     };
     const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
-    const own = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Own" }) as { id: string };
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: site.path }) as { id: string };
-    const lead = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Lead" }) as { id: string };
-    const report = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Report" }) as { id: string };
+    const own = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Own" }));
+    const project = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: site.path })).readString("id");
+    const lead = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project, title: "Lead" }));
+    const report = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Report" }));
     const inside = join(site.path, "sub");
     mkdirSync(inside);
     const attach = "teamrun_attach_chat_folder";
@@ -2066,14 +2067,13 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       new MessageSendParams(lead.id, "Set up the report", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson());
     await ended;
-    const chats = await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: null }) as { id: string; folder: string | null }[];
+    const listed = await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: null });
+    const chats = (Array.isArray(listed) ? listed : []).map(t => Chat.fromJson(t));
     await part.deactivateAsync();
 
-    const [ownRefused, nearRefused, attached] = adapter.results as [ToolFailure, ToolFailure, ToolResult];
     const tail = RuntimeResources.formatAttachRefused("").trim();
-    Assert.areEqual(JSON.stringify(["Refused", true, "Refused", true]),
-      JSON.stringify([ownRefused.code, ownRefused.message.endsWith(tail), nearRefused.code, nearRefused.message.endsWith(tail)]));
-    Assert.isTrue(attached instanceof ToolResult, JSON.stringify(attached));
+    const results = adapter.results.map(t => t instanceof ToolFailure ? `${t.code} ${t.message.endsWith(tail)}` : "attached");
+    Assert.areEqual(JSON.stringify(["Refused true", "Refused true", "attached"]), JSON.stringify(results), JSON.stringify(adapter.results));
     Assert.areEqual(1, asked.filter(t => t === "teamrun.attachChatFolder").length, asked.join(", "));
     const folders = new Map(chats.map(t => [t.id, t.folder]));
     Assert.areEqual(realpathSync.native(other.path), folders.get(report.id));
