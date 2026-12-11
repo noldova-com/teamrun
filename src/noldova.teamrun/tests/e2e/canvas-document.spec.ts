@@ -233,10 +233,10 @@ class CanvasFrames {
           await input.sendCommand("Input.dispatchKeyEvent",
             { type: "keyDown", code: "Space", key: " ", windowsVirtualKeyCode: 32, modifiers: keys === "ctrl-space" ? 2 : 0 });
         if (keys === "space-then-blur") {
+          const blurred: Promise<boolean> = view.executeJavaScript("new Promise(resolve => addEventListener('blur', () => resolve(true), { once: true }))");
           for (const other of webContents.getAllWebContents().filter(t => t.getURL() === String(window)))
             other.focus();
-          for (let wait = 0; wait < 50 && await view.executeJavaScript("document.hasFocus()") === true; wait++)
-            await new Promise(resolve => setTimeout(resolve, 20));
+          await blurred;
           view.focus();
         }
         const ready: number = await view.executeJavaScript("document.documentElement.classList.contains('is-pan-ready') ? 1 : 0");
@@ -250,15 +250,15 @@ class CanvasFrames {
           else
             await input.sendCommand("Input.dispatchMouseEvent",
               { type: "mouseMoved", x: x - sign * 25 * step, y: y - sign * 10 * step, button, buttons, pointerType });
-          if (step === 2 && isSecondPointerPressed === true) {
-            await input.sendCommand("Input.dispatchMouseEvent",
-              { type: "mousePressed", x: x + 40, y, button: "left", buttons: 1, clickCount: 1, pointerType: "pen" });
-            await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 140, y: y + 40, button: "left", buttons: 1, pointerType: "pen" });
-            await input.sendCommand("Input.dispatchMouseEvent",
-              { type: "mouseReleased", x: x + 140, y: y + 40, button: "left", buttons: 0, clickCount: 1, pointerType: "pen" });
-          }
         }
         const grabbing: number = await view.executeJavaScript("getComputedStyle(document.body).cursor === 'grabbing' ? 1 : 0");
+        if (isSecondPointerPressed === true) {
+          await input.sendCommand("Input.dispatchMouseEvent",
+            { type: "mousePressed", x: x - 60, y, button: "left", buttons: 1, clickCount: 1, pointerType: "pen" });
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 40, y: y + 40, button: "left", buttons: 1, pointerType: "pen" });
+          await input.sendCommand("Input.dispatchMouseEvent",
+            { type: "mouseReleased", x: x + 40, y: y + 40, button: "left", buttons: 0, clickCount: 1, pointerType: "pen" });
+        }
         if (isTouch)
           await input.sendCommand("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         else
