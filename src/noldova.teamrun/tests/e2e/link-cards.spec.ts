@@ -40,7 +40,6 @@ test("a message that's only a link to a pull request or an issue shows its card 
   const cards = page.locator(".link-card nol-link-reference-card").filter({ visible: true });
   for (const chat of ["no-folder", "folder"]) {
     if (chat === "folder") {
-      await page.emulateMedia({ colorScheme: "light" });
       const repository = GitRepository.create(app.work);
       repository.write("README.md", "# Hello\n");
       const opened = app.run(["teamrun", "open-folder", repository.folder, "--json"]);
@@ -50,14 +49,13 @@ test("a message that's only a link to a pull request or an issue shows its card 
       await page.getByRole("treeitem", { name: /Hello world/ }).first().click({ timeout: 60_000 });
       await expect(cards).toHaveCount(0, { timeout: 30_000 });
     }
-    await app.sendAsync(PULL);
-    await app.sendAsync(ISSUE);
-
-    await expect(cards.locator(".nol-link-reference-card-title")).toHaveText(["Fix the greeting", "Add a README"], { timeout: 30_000 });
-    for (const look of LOOKS) {
-      await page.emulateMedia({ colorScheme: look });
-      for (const [index, item] of ["pull", "issue"].entries()) {
-        await cards.nth(index).scrollIntoViewIfNeeded();
+    for (const [link, item, titles] of [[PULL, "pull", ["Fix the greeting"]], [ISSUE, "issue", ["Fix the greeting", "Add a README"]]] as const) {
+      await page.emulateMedia({ colorScheme: "light" });
+      await app.sendAsync(link);
+      await expect(cards.locator(".nol-link-reference-card-title")).toHaveText(titles, { timeout: 30_000 });
+      for (const look of LOOKS) {
+        await page.emulateMedia({ colorScheme: look });
+        await cards.last().scrollIntoViewIfNeeded();
         await testInfo.attach(`link-cards-${chat}-${item}-${look}`, { body: await page.screenshot(), contentType: "image/png" });
       }
     }
