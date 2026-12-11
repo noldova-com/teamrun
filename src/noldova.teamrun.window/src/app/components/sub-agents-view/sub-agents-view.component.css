@@ -79,6 +79,13 @@
   line-height: 1;
 }
 
+.sub-agent-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--nol-icon);
+}
+
 .sub-agent-glyph {
   color: var(--nol-text-muted);
 }

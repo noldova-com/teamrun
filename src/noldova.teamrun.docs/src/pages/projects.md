@@ -69,13 +69,13 @@ A provider in the chat that can't work in extra folders is named at the end of t
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder.
 After the reply, it compares the folder with that checkpoint, and the reply lists the files its tools changed, with their diffs.
-The **Changes** panel shows them for the whole chat.
+The **Edited files** panel shows them for the whole chat.
 
 - Files Git ignores, such as build output in `node_modules`, are left out of the list.
   While **Follow .gitignore files** is on, as it is by default, they stay out of checkpoints too; with it off, the checkpoint keeps every file.
 - A reply lists at most 1,000 changed files and 4 MiB of diffs.
   Past that, it says the list is incomplete.
-- Files that changed while none of the reply's tools ran, such as by a pull or another program, get their own note on the reply, not the Changes panel.
+- Files that changed while none of the reply's tools ran, such as by a pull or another program, get their own note on the reply, not the Edited files panel.
 - A command that ran in a folder outside the chat's folder gets a note that changes made there aren't listed.
 
 Checkpoints need no Git, so a folder without Git has them too.

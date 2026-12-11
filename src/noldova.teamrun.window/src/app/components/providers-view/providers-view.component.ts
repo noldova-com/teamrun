@@ -31,13 +31,16 @@ import {
   Announcer,
   ButtonComponent,
   ButtonVariant,
-  ConfigurationTableActionDirective,
   ConfigurationTableComponent,
   IconButtonComponent,
+  LinkOpenEvent,
+  SectionHeaderActionDirective,
+  SectionHeaderComponent,
   SpinnerComponent
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { ProjectsGroup } from "../../enums/projects-group";
 import { FocusAfterDelete } from "../../models/focus-after-delete";
 import type { ProviderFoundRow } from "../../models/provider-found-row";
 import type { ProviderGroup } from "../../models/provider-group";
@@ -47,6 +50,7 @@ import { ProviderTerminalLine } from "../../models/provider-terminal-line";
 import type { ProviderRow } from "../../models/provider-row";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
+import { ProjectsLayoutService } from "../../services/projects-layout.service";
 import { ProviderRows } from "../../services/provider-rows";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { FirstTeammateComponent } from "../first-teammate/first-teammate.component";
@@ -58,9 +62,10 @@ import { ProviderTerminalComponent } from "../provider-terminal/provider-termina
 
 @Component({
   selector: "nol-teamrun-providers-view",
-  imports: [ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, FirstTeammateComponent, IconButtonComponent, ProviderAddComponent,
-    ProviderListComponent, ProviderMenuComponent, ProviderStepComponent, ProviderTerminalComponent, SpinnerComponent],
-  providers: [ChatStoreService.provider],
+  imports: [ButtonComponent, ConfigurationTableComponent, FirstTeammateComponent, IconButtonComponent, ProviderAddComponent,
+    ProviderListComponent, ProviderMenuComponent, ProviderStepComponent, ProviderTerminalComponent, SectionHeaderActionDirective, SectionHeaderComponent,
+    SpinnerComponent],
+  providers: [ChatStoreService.provider, ProjectsLayoutService.provider],
   templateUrl: "./providers-view.component.html",
   styleUrls: ["../settings-view.css", "../failure-row.css", "./providers-view.component.css"]
 })
@@ -111,6 +116,7 @@ export class ProvidersViewComponent {
   });
   protected readonly searching: Signal<boolean> = computed(() => this.searchRunning() || (!this.store.kindsLoaded() && !this.store.kindsFailed()));
   protected readonly checking: WritableSignal<boolean> = signal(false);
+  protected readonly foundOpen: Signal<boolean> = computed(() => !this.layout.layout().isGroupCollapsed(ProjectsGroup.FoundProviders));
   protected readonly checkingUpdates: WritableSignal<boolean> = signal(false);
   protected readonly adding: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly lookingFor: Signal<string> = computed(() => Resources.formatLookingFor(this.store.kinds().map(t => t.displayName)));
@@ -161,6 +167,7 @@ export class ProvidersViewComponent {
   private readonly builder: ProviderRows = new ProviderRows(this.store, inject(UsageFormatterService));
   private readonly announcer: Announcer = inject(Announcer);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly layout: ProjectsLayoutService = inject(ProjectsLayoutService);
   private readonly injector: Injector = inject(Injector);
   private announced: ReadonlyMap<string, string> = new Map();
 
@@ -211,6 +218,18 @@ export class ProvidersViewComponent {
     this.searchedAt.set(this.clock.now());
     this.now.set(this.clock.now());
     this.searchRunning.set(false);
+  }
+
+  protected openFound(open: boolean): void {
+    this.layout.collapseGroup(ProjectsGroup.FoundProviders, !open);
+  }
+
+  protected openUpdateSites(event: MouseEvent): void {
+    if (event.type === Resources.auxclickEventName && event.button !== Resources.middleButton)
+      return;
+    this.error.set(null);
+    const opened = new LinkOpenEvent(Resources.updateSitesLink, event);
+    void this.store.openPage(opened.url, opened.gesture, this.report);
   }
 
   protected async checkUpdates(): Promise<void> {

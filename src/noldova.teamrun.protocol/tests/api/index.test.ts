@@ -153,6 +153,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.ChatSearchResult);
     Assert.isDefined(api.ChatWrittenFolders);
     Assert.isDefined(api.ChatWrittenFoldersParams);
+    Assert.isDefined(api.CreatedPullRequest);
+    Assert.isDefined(api.CreatedPullRequestList);
     Assert.isDefined(api.ChatFindHit);
     Assert.isDefined(api.ChatFindParams);
     Assert.isDefined(api.ChatFolderAttachParams);
@@ -185,6 +187,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WrittenImageReadParams);
     Assert.isDefined(api.LinkedFolderListParams);
     Assert.isDefined(api.LinkedPaths);
+    Assert.isDefined(api.LinkedFileReadParams);
+    Assert.isDefined(api.LinkedFile);
     Assert.isDefined(api.Draft);
     Assert.isDefined(api.DraftDiscardParams);
     Assert.isDefined(api.DraftSaveParams);

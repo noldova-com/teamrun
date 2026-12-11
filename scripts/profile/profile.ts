@@ -11,9 +11,12 @@ import path from "node:path";
 import type { Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { WindowsElevation } from "@noldova/desktop.runtime";
+
 import "@noldova/context.core";
 
 import { ProcessRunner } from "../processes/process-runner.ts";
+import { AppDataFolder } from "./app-data-folder.ts";
 import { FirstLaunchRecord } from "./first-launch-record.ts";
 import { LargeImageDetail } from "./large-image-detail.ts";
 import { ProfileOptions } from "./profile-options.ts";
@@ -58,17 +61,20 @@ export class Profile {
     }
     const folder = path.join(this.root, ...Profile.OUTPUT_FOLDER, options.label);
     const data = this.environment[Profile.DATA_VARIABLE] ?? path.join(this.root, ...Profile.DATA_FOLDER);
+    const appData = AppDataFolder.of(data, WindowsElevation.create());
+    if (appData !== data)
+      this.log(`this process runs as administrator, so the app keeps its data in ${appData}`);
     mkdirSync(folder, { recursive: true });
 
     if (options.seed) {
       const seeded = await this.runner.runAsync(process.execPath, [path.join(this.root, ...Profile.SEED_SCRIPT), ...Object.isNull(options.pairs) ? [] : [Profile.PAIRS_OPTION, options.pairs]],
-        path.join(this.root, "app"), { ...this.environment, [Profile.DATA_VARIABLE]: data });
+        path.join(this.root, "app"), { ...this.environment, [Profile.DATA_VARIABLE]: appData });
       if (seeded !== 0)
         return seeded ?? 1;
-      this.log(`added a large generated image to ${LargeImageDetail.add(data)}`);
+      this.log(`added a large generated image to ${LargeImageDetail.add(appData)}`);
     }
 
-    const welcome = FirstLaunchRecord.isPending(data);
+    const welcome = FirstLaunchRecord.isPending(appData);
     this.log(welcome ? "the first launch is pending, so the app shows its welcome" : "the first launch is finished, so the app shows no welcome");
     const nodeProfiles = options.profileNode ? path.join(folder, Profile.NODE_FOLDER) : null;
     const app = await ProfiledApp.startAsync(this.root, data, path.join(this.root, ...Profile.DEVICE_FOLDER), nodeProfiles, t => this.log(t));

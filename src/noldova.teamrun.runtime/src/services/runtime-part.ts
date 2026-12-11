@@ -73,6 +73,7 @@ import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
 import { ClaudeMemorySetting } from "./claude-memory-setting.js";
+import { CreatedPullRequests } from "./created-pull-requests.js";
 import { CommandTool } from "./command-tool.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
@@ -251,7 +252,7 @@ export class RuntimePart implements IRuntimePart {
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
     this.database = database;
-    const apiKeyStore = new ApiKeyStore(database, context.secrets);
+    const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
     this.registry = registry;
     const events = new EventHub(context.log);
@@ -287,7 +288,8 @@ export class RuntimePart implements IRuntimePart {
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
     const engine = new ChatEngine(database, projects, chats, messages, approvals, providers, teammates, registry, events, attachments,
-      HopLimitSetting.readerOf(context.settings), context.log, () => this.readCommandAsync(context, command), tasks, planUsage, new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls),
+      HopLimitSetting.readerOf(context.settings), context.log, () => this.readCommandAsync(context, command), tasks, planUsage,
+      new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls, new CreatedPullRequests(chats, events, context.log)),
       context.getService(Resources.checkpointsServiceName, CheckpointsService), sharedServers, null, new RuntimeCommandStarter(starter),
       TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings),
       ClaudeMemorySetting.readerOf(context.settings));
@@ -299,6 +301,7 @@ export class RuntimePart implements IRuntimePart {
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
     this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
     await engine.reconcileAsync();
+    await providers.releaseAllAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
     await database.database.connection.runInTransactionAsync(async transaction => {
       const usual = new Map<string, string | null>();
@@ -436,6 +439,16 @@ export class RuntimePart implements IRuntimePart {
     return DispatchedMethod.replyOf(MethodName.MessageSend, request.payload, result.toJson());
   }
 
+  private static async addWaitingOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
+    const added = await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(request.payload), true);
+    return DispatchedMethod.replyOf(MethodName.WaitingMessageAdd, request.payload, added.toJson());
+  }
+
+  private static async editWaitingOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
+    const edited = await engine.editWaitingAsync(WaitingMessageEditParams.fromJson(request.payload), true);
+    return DispatchedMethod.replyOf(MethodName.WaitingMessageEdit, request.payload, edited.toJson());
+  }
+
   private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
@@ -447,9 +460,9 @@ export class RuntimePart implements IRuntimePart {
       : method === MethodName.MessageSend ? new RequestedModeMethod(dispatched, engine, t => MessageSendParams.fromJson(t),
         t => RuntimePart.sendOutsideAsync(engine, t))
       : method === MethodName.WaitingMessageAdd ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageAddParams.fromJson(t).message,
-        async t => (await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(t.payload), true)).toJson())
+        t => RuntimePart.addWaitingOutsideAsync(engine, t))
       : method === MethodName.WaitingMessageEdit ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageEditParams.fromJson(t).message,
-        async t => (await engine.editWaitingAsync(WaitingMessageEditParams.fromJson(t.payload), true)).toJson())
+        t => RuntimePart.editWaitingOutsideAsync(engine, t))
       : method === MethodName.AttachmentShare || method === MethodName.WrittenImageShare ? new FileShareMethod(dispatched, context)
         : method === MethodName.AttachmentPrepare ? new GrantedAttachmentMethod(dispatched, context, engine) : dispatched;
     const description = RuntimePart.WORK.get(method);

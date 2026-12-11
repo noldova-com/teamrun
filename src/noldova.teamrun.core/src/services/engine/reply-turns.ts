@@ -144,7 +144,7 @@ export class ReplyTurns {
     try {
       const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal);
       const descriptor = this.registry.get(requested.kind).descriptor;
-      const ownCompact = compacts && this.ownCompactions.compactsItself(requested.kind);
+      const ownCompact = compacts && this.ownCompactions.compactsItself(requested.kind, null);
       const refusal = compacts && !ownCompact ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
       const moved = sustained?.note ?? null;
       const early = posted?.details.at(-1)?.sequence ?? null;

@@ -10,10 +10,12 @@ export class ReleaseFile {
   public readonly url: string;
   public readonly sha256: string | null;
   public readonly bytes: number | null;
+  public readonly sha512: string | null;
 
-  public constructor(url: string, sha256: string | null, bytes: number | null) {
+  public constructor(url: string, sha256: string | null, bytes: number | null, sha512: string | null = null) {
     this.url = url;
     this.sha256 = sha256;
     this.bytes = bytes;
+    this.sha512 = sha512;
   }
 }

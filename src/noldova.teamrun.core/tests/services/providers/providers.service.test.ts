@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { mock } from "node:test";
 
 import { ChangeOperation } from "@noldova/context.data";
@@ -16,7 +16,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChangeEntity, ProfileSearch, Resources, SignInCheck } from "@noldova/teamrun.core";
+import { ChangeEntity, ProfileSearch, ProviderKindRegistry, ProvidersService, Resources, SignInCheck } from "@noldova/teamrun.core";
 import {
   AuthStatus,
   ChatMemberParams,
@@ -35,6 +35,7 @@ import {
   ProviderCreateParams,
   ProviderEnabledParams,
   ProviderIdParams,
+  ProviderIdentity,
   ProviderProfileDiscoverParams,
   ProviderSignIns,
   ProviderUpdateParams,
@@ -45,6 +46,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
@@ -312,27 +314,104 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
-  public async addsNoProviderAndLeavesNoFolderWhenItsKindCannotReadyTheNewOne(): Promise<void> {
+  public async removesAFolderItMadeWithWhatItsKindWroteAndOneItReusedOnlyWhileEmptyWhenItsKindCannotReadyIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const failure = new Error("Fixture prepare failed");
-    let calls = 0;
     host.adapter.prepareProfile = provider => {
-      writeFileSync(join(provider.profileDir, "marker.fixture"), String.empty);
-      if (++calls === 1)
-        throw failure;
+      if (provider.label !== "Untouched")
+        writeFileSync(join(provider.profileDir, "marker.fixture"), String.empty);
+      throw failure;
     };
-    const leaf = join(host.directory.path, "profiles", "fake", "Work");
+    const made = join(host.directory.path, "profiles", "fake", "Made");
+    const reused = join(host.directory.path, "profiles", "fake", "Reused");
+    const untouched = join(host.directory.path, "profiles", "fake", "Untouched");
+    mkdirSync(reused, { recursive: true });
+    mkdirSync(untouched);
 
-    const thrown = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Work", null)), Error);
+    const thrown: Error[] = [];
+    for (const label of ["Made", "Reused", "Untouched"])
+      thrown.push(await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", label, null)), Error));
+
+    Assert.isTrue(thrown.every(t => t === failure));
+    Assert.areEqual(0, (await host.providers.listAsync()).length);
+    Assert.isFalse(existsSync(made));
+    Assert.areEqual("marker.fixture", readdirSync(reused).join(","));
+    Assert.isFalse(existsSync(untouched));
+  }
+
+  @TestMethod
+  public async refusesANewProviderWhoseFolderIsAnotherProvidersOnDiskAndNeverRemovesThatFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.providers.createAsync(new ProviderCreateParams("fake", "Work", null));
+    const folded = existsSync(join(dirname(work.profileDir), "WORK"));
+    const linked = join(host.directory.path, "linked");
+    symlinkSync(work.profileDir, linked, "junction");
+
+    const viaLink = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Linked", linked)), ServiceException);
+    const lower = folded ? await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "work", null)), ServiceException) : null;
+    const separate = folded ? null : await host.providers.createAsync(new ProviderCreateParams("fake", "work", null));
+
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatProfileFolderInUse("Work", linked)}`, `${viaLink.info.name} ${viaLink.info.message}`);
+    if (!Object.isNull(lower))
+      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatProfileFolderInUse("Work", join(dirname(work.profileDir), "work"))}`, `${lower.info.name} ${lower.info.message}`);
+    if (!Object.isNull(separate))
+      Assert.areEqual(join(dirname(work.profileDir), "work"), separate.profileDir);
+    Assert.areEqual([work.id, ...(Object.isNull(separate) ? [] : [separate.id])].sort().join(), (await host.providers.listAsync()).map(t => t.id).sort().join());
+    Assert.isTrue(existsSync(work.profileDir));
+  }
+
+  @TestMethod
+  public async addsNoProviderAndLeavesNoFolderWhenTheAddFailsAfterMakingIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const failure = new Error("Fixture commit failed");
+    const connection = host.context.database.connection;
+    const runs = connection.runInTransactionAsync;
+    const run = runs.bind(connection);
+    connection.runInTransactionAsync = work => run(async transaction => {
+      await work(transaction);
+      throw failure;
+    });
+    const leaf = join(host.directory.path, "profiles", "fake", "Personal");
+    let thrown: Error;
+    try {
+      thrown = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Personal", null)), Error);
+    }
+    finally {
+      connection.runInTransactionAsync = runs;
+    }
     const listed = (await host.providers.listAsync()).length;
     const left = existsSync(leaf);
-    const again = await host.providers.createAsync(new ProviderCreateParams("fake", "Work", null));
+    const again = await host.providers.createAsync(new ProviderCreateParams("fake", "Personal", null));
 
     Assert.isTrue(thrown === failure);
     Assert.areEqual(0, listed);
     Assert.isFalse(left);
     Assert.areEqual(leaf, again.profileDir);
-    Assert.areEqual(again.id, (await host.providers.listAsync()).map(t => t.id).join(","));
+  }
+
+  @TestMethod
+  public async takesOverAnEmptyFolderAtTheNewPlaceButRefusesOneWithFiles(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const prepared: string[] = [];
+    host.adapter.prepareProfile = provider => {
+      prepared.push(provider.label);
+    };
+    const personal = join(host.directory.path, "profiles", "fake", "Personal");
+    const kept = join(host.directory.path, "profiles", "fake", "Kept");
+    mkdirSync(personal, { recursive: true, mode: 0o755 });
+    mkdirSync(kept);
+    writeFileSync(join(kept, "settings.json"), "unchanged");
+
+    const added = await host.providers.createAsync(new ProviderCreateParams("fake", "Personal", null));
+    const refused = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Kept", null)), ServiceException);
+
+    Assert.areEqual(personal, added.profileDir);
+    Assert.areEqual("Personal", prepared.join(","));
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatProfileFolderExists("Kept", kept)} ${kept}`, `${refused.info.name} ${refused.info.message} ${refused.info.arguments.join()}`);
+    Assert.areEqual("settings.json", readdirSync(kept).join(","));
+    Assert.areEqual(added.id, (await host.providers.listAsync()).map(t => t.id).join(","));
+    if (process.platform !== "win32")
+      Assert.areEqual(0o700, statSync(personal).mode & 0o777);
   }
 
   @TestMethod
@@ -863,6 +942,25 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async removesTheProfileFolderOfADeletedProviderOnlyWhenItIsItsOwnAndEmpty(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const empty = await host.providers.createAsync(new ProviderCreateParams("fake", "Empty", null));
+    const full = await host.providers.createAsync(new ProviderCreateParams("fake", "Full", null));
+    writeFileSync(join(full.profileDir, "settings.json"), "unchanged");
+    const chosen = join(host.directory.path, "chosen");
+    mkdirSync(chosen);
+    const other = await host.providers.createAsync(new ProviderCreateParams("fake", "Chosen", chosen));
+
+    for (const provider of [empty, full, other])
+      await host.providers.deleteAsync(new ProviderIdParams(provider.id));
+
+    Assert.isFalse(existsSync(empty.profileDir));
+    Assert.areEqual("settings.json", readdirSync(full.profileDir).join(","));
+    Assert.isTrue(existsSync(chosen));
+    Assert.areEqual(0, (await host.providers.listAsync()).length);
+  }
+
+  @TestMethod
   public async finishesTheFirstLaunchOnceAndKeepsTheFirstTime(): Promise<void> {
     await using host = await CoreHost.createAsync();
 
@@ -1302,6 +1400,27 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async releasesEachProviderOfARegisteredKindAtStartupAndLogsAFailureByItsKind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    await host.createProviderAsync();
+    const left = await host.createProviderAsync("leaving", "Leaving");
+    const released: string[] = [];
+    adapter.releaseProviderAsync = provider => {
+      released.push(provider.id);
+      return Promise.reject(Object.assign(new Error("Signed in as someone@example.com"), { code: "EPERM" }));
+    };
+
+    await host.providers.releaseAllAsync();
+    const unregistered = new ProvidersService(host.context, new ProviderKindRegistry(), host.chats, host.events, undefined, host.log);
+    await unregistered.releaseAllAsync();
+
+    Assert.areEqual(JSON.stringify([left.id]), JSON.stringify(released));
+    const ending = left.id.slice(-Resources.loggedIdLength);
+    Assert.areEqual(`Stopping the leaving programs of the provider ending in "${ending}" failed: Error EPERM.`, host.log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async countsAFailedSignOutAsDoneWhenItsCheckReadsTheProviderSignedOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const adapter = ProvidersServiceTests.leaving(host);
@@ -1335,6 +1454,73 @@ export class ProvidersServiceTests {
     Assert.areEqual("The sign-out timed out.,Fixture check failed", failures.map(t => t instanceof Error ? t.message : null).join(","));
     Assert.areEqual(2, adapter.checkedProviders.length);
     Assert.areEqual(AuthStatus.Unknown, (await host.providers.findAsync(provider.id))?.authStatus);
+  }
+
+  @TestMethod
+  public async releasesAProvidersProgramsWhenItsKeyChangesItIsTurnedOffItsKeyedRouteMovesOrItIsDeletedAndLogsAFailedRelease(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const released: string[] = [];
+    adapter.releaseProviderAsync = provider => {
+      released.push(`${provider.apiKeyId}:${provider.enabled}:${basename(provider.profileDir)}`);
+      return Promise.resolve();
+    };
+    const provider = await host.createProviderAsync("leaving");
+    const moved = join(host.directory.path, "moved");
+
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Renamed", provider.profileDir));
+    await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Renamed", moved));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    adapter.releaseProviderAsync = () => Promise.reject(new TypeError("release failed"));
+    await host.providers.deleteAsync(new ProviderIdParams(provider.id));
+
+    Assert.areEqual([`null:true:${basename(provider.profileDir)}`, `k1:true:${basename(provider.profileDir)}`, "k1:true:moved"].join(","), released.join(","));
+    Assert.isTrue(host.log.lines.includes(Resources.formatProviderReleaseFailed("leaving", provider.id, "TypeError")), JSON.stringify(host.log.lines));
+  }
+
+  @TestMethod
+  public async keepsTheNewKeysCheckWhenTheOldKeysCheckEndsAfterIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const provider = await host.createProviderAsync("leaving");
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    const held = Promise.withResolvers<SignInCheck>();
+    adapter.signInCheck = held.promise;
+    const asked = ChangeSignal.next();
+    const old = host.providers.checkAsync(new ProviderIdParams(provider.id));
+    await asked;
+
+    await host.providers.setApiKeyAsync(provider.id, "k2");
+    adapter.signInCheck = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("new@example.com", "plus"), "1.0.0", null);
+    await host.providers.checkAsync(new ProviderIdParams(provider.id));
+    held.resolve(new SignInCheck(AuthStatus.Error, new ProviderIdentity("old@example.com", "plus"), "1.0.0", "old key refused"));
+    await old;
+    const current = await host.providers.findAsync(provider.id);
+
+    Assert.areEqual("k2 LoggedIn new@example.com null", `${current?.apiKeyId} ${current?.authStatus} ${current?.identity?.email} ${current?.lastError}`);
+  }
+
+  @TestMethod
+  public async signsOutAKeyedProviderByItsOwnSignInWhileItsKeyStillSignsItIn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const provider = await host.createProviderAsync("leaving");
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    adapter.checkFoundSignIn = checked => {
+      adapter.foundCheckedProviders.push(checked);
+      return Promise.resolve(new SignInCheck(AuthStatus.LoggedOut, null, null, null));
+    };
+
+    const signedOut = await host.providers.signOutAsync(new ProviderIdParams(provider.id));
+    adapter.checkFoundSignIn = () => Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const refused = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
+
+    Assert.areEqual(`${AuthStatus.LoggedIn} k1`, `${signedOut.authStatus} ${signedOut.apiKeyId}`);
+    Assert.isNull(adapter.foundCheckedProviders[0]?.apiKeyId);
+    Assert.areEqual(ErrorCode.Unavailable, refused.info.name);
   }
 
   @TestMethod

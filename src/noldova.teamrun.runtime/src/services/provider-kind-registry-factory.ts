@@ -171,20 +171,19 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       tool(ProviderResources.fxKindId, locateFx, ProviderResources.fxInstallCommand, null, ProviderResources.fxSubscribeUrl,
         hints(null, null, ProviderResources.formatUpdateWith(ProviderResources.fxSetupAgainCommand))));
     const antigravityDirectory = join(dataDirectory, ...Resources.antigravityInstallSegments);
-    const antigravityRegistry = new AcpRegistrySource(ProviderResources.acpRegistryUrl, join(antigravityDirectory, Resources.acpRegistryFileName), 0,
-      Resources.acpRegistryTimeout);
-    const antigravityInstaller = new AntigravityInstaller(AntigravityReleaseChannel.readerFor(antigravityRegistry.readAsync.bind(antigravityRegistry), process.platform,
-      process.arch), antigravityDirectory,
-      this.locator.locateUnzip(),
-      process.platform, process.arch, new ProcessCommand(Resources.codesignPath, []), runner, Resources.antigravityUnpackTimeout, Resources.antigravitySignTimeout);
-    registry.register(new AntigravityAdapter(this.locator.locateAntigravityServer.bind(this.locator, antigravityDirectory), antigravityInstaller, process.platform,
+    const antigravityRelease = AntigravityReleaseChannel.readerFor(ProviderResources.antigravityFeedAddress, process.platform, process.arch,
+      ProviderResources.muslLoaderPaths.some(t => existsSync(t)), Resources.releaseChannelTimeout);
+    const antigravityInstaller = new AntigravityInstaller(antigravityRelease, antigravityDirectory, this.locator.locateTar(), process.platform, runner,
+      Resources.antigravityUnpackTimeout);
+    registry.register(new AntigravityAdapter(this.locator.locateAntigravityServers.bind(this.locator, antigravityDirectory), antigravityInstaller, process.platform,
       this.baseEnvironment, join(dataDirectory, ...Resources.antigravityProfileSegments), join(dataDirectory, ...Resources.antigravityTempSegments), clientInfo,
       starter, timings, undefined, log));
     const locatePi = (): LocatedExecutable | null => this.locator.locatePi(null);
     registry.register(new PiAdapter(ProviderKindRegistryFactory.toCommand(locatePi()), this.baseEnvironment,
       join(dataDirectory, ...Resources.piExtensionSegments), starter, runner, timings, versionReader,
       () => ProviderKindRegistryFactory.toCommand(locatePi()), undefined, undefined,
-      fromNpm(new FoundProgramInstallation(locatePi, ProviderResources.piDisplayName), ProviderResources.piDisplayName, ProviderResources.piNpmPackage)),
+      fromNpm(new FoundProgramInstallation(locatePi, ProviderResources.piDisplayName), ProviderResources.piDisplayName, ProviderResources.piNpmPackage),
+      apiKeys, join(dataDirectory, ...Resources.piKeySegments)),
       tool(ProviderResources.piKindId, locatePi, ProviderResources.piPosixInstallCommand, ProviderResources.piWindowsInstallCommand, null,
         hints(ProviderResources.piNpmPackage, null, ProviderResources.formatUpdateWith(ProviderResources.piSelfUpdateCommand))));
     const locateMuse = (): LocatedExecutable | null => this.locator.locateMuse(null, this.baseEnvironment[ProviderResources.museInstallDirectoryVariable] ?? null);

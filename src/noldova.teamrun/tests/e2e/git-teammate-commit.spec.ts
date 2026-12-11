@@ -106,7 +106,7 @@ test("a teammate's commit asks with Git's card, message and files bare and Git's
     expect(start.top > (starts[index]?.top ?? Number.NaN), `${STARTS[index + 1]} starts below the detail before it`).toBe(true);
     expect(Math.abs(start.left - (starts[0]?.left ?? Number.NaN)), `${STARTS[index + 1]} starts a line at the details' edge`).toBeLessThan(TOLERANCE_REM);
   }
-  const panel = await CardGeometry.boxOfAsync(page.getByRole("tabpanel", { name: "Site work", exact: true }));
+  const panel = await CardGeometry.boxOfAsync(page.getByRole("tabpanel", { name: "Site work, waiting for your answer", exact: true }));
   const shown = await CardGeometry.boxOfAsync(card);
   expect([shown.left >= panel.left, shown.right <= panel.right, shown.top >= panel.top, shown.bottom <= panel.bottom], "the card inside the chat's panel")
     .toEqual([true, true, true, true]);

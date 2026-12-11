@@ -18,7 +18,7 @@ export class CliExceptionTests {
 
     Assert.isInstanceOf(exception, CliException);
     Assert.isInstanceOf(exception, Exception);
-    Assert.isFalse(Object.hasOwn(exception, "cause"));
+    Assert.isUndefined(exception.cause);
     Assert.areEqual("teamrun.listChats", exception.method);
     Assert.areEqual("The runtime part answered teamrun.listChats with something other than a list.", exception.message);
   }

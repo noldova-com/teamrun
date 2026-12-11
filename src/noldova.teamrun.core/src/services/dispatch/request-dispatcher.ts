@@ -89,6 +89,7 @@ import {
   Event,
   EventName,
   LinkedFolderListParams,
+  LinkedFileReadParams,
   MessageContentReadParams,
   MessageDetailsAfterParams,
   MessageDetailsPageParams,
@@ -405,6 +406,8 @@ export class RequestDispatcher {
         return await this.engine.hasAttachmentAsync(AttachmentReadParams.fromJson(payload));
       case MethodName.LinkedFolderList:
         return (await this.engine.listLinkedFolders(LinkedFolderListParams.fromJson(payload))).toJson();
+      case MethodName.LinkedFileRead:
+        return (await this.engine.readLinkedFileAsync(LinkedFileReadParams.fromJson(payload))).toJson();
       case MethodName.WrittenImageRead:
         return (await this.engine.readWrittenImageAsync(WrittenImageReadParams.fromJson(payload))).toJson();
       case MethodName.WrittenImageShare:
@@ -560,6 +563,8 @@ export class RequestDispatcher {
         const params = ChatWrittenFoldersParams.fromJson(payload);
         return (await this.messages.listWrittenFoldersAsync(params.chatId, params.messageId)).toJson();
       }
+      case MethodName.CreatedPullRequestList:
+        return (await this.chats.listPullRequestsAsync()).toJson();
       case MethodName.MessageSearch:
         return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.MessageList:

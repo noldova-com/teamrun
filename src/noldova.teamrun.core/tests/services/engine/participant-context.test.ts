@@ -28,6 +28,7 @@ import {
   TeammateMention
 } from "@noldova/teamrun.protocol";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class ParticipantContextTests {
@@ -134,13 +135,16 @@ export class ParticipantContextTests {
   public async closesAHandedOffTeammatesPromptWithTheHandingTeammateAndEachPartOfItsReplyAddressedToIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [bob, carol, dan] = await ParticipantContextTests.teamAsync(host, "Bob", "Carol", "Dan");
+    const team = await ParticipantContextTests.teamAsync(host, "Bob", "Carol", "Dan");
+    const bob = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
+    const dan = Listed.at(team, 2);
     const asked = ParticipantContextTests.user(chat.id, 0, "@Bob fix the parser");
     await host.messages.insertAsync(asked);
-    const token = MentionToken.format(dan!.id, "Danny");
+    const token = MentionToken.format(dan.id, "Danny");
     const text = `The parser is fixed.\n\n@Carol, please review src/parser.ts.\nCheck its error paths with ${token} too.\n\n- @Dan update the docs.\n\n**@Carol** and @Dan, run the tests.`;
     const shown = text.replace(token, "@Dan");
-    const handing = ParticipantContextTests.answer(chat.id, 1, asked.id, bob!.id, "Bob", text);
+    const handing = ParticipantContextTests.answer(chat.id, 1, asked.id, bob.id, "Bob", text);
     await host.messages.insertAsync(handing);
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
 
@@ -150,8 +154,8 @@ export class ParticipantContextTests {
       `@Bob: ${shown}`,
       "@Bob hands off to you:",
       "@Carol, please review src/parser.ts.\nCheck its error paths with @Dan too.\n\n**@Carol** and @Dan, run the tests."
-    ].join("\n\n"), await context.createAsync(ParticipantContextTests.answer(chat.id, 2, handing.id, carol!.id, "Carol"), handing, null));
-    Assert.isTrue((await context.createAsync(ParticipantContextTests.answer(chat.id, 3, handing.id, dan!.id, "Dan"), handing, null))
+    ].join("\n\n"), await context.createAsync(ParticipantContextTests.answer(chat.id, 2, handing.id, carol.id, "Carol"), handing, null));
+    Assert.isTrue((await context.createAsync(ParticipantContextTests.answer(chat.id, 3, handing.id, dan.id, "Dan"), handing, null))
       .endsWith(`@Bob: ${shown}\n\n@Bob hands off to you:\n\n- @Dan update the docs.\n\n**@Carol** and @Dan, run the tests.`));
   }
 
@@ -159,10 +163,12 @@ export class ParticipantContextTests {
   public async quotesTheWholeHandingReplyWhenNoLineOfItAddressesTheTeammateAnyMoreAndLeavesItOutOfTheTranscript(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [bob, carol] = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const bob = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
     const asked = ParticipantContextTests.user(chat.id, 0, "@Bob look at it");
     await host.messages.insertAsync(asked);
-    const handing = ParticipantContextTests.answer(chat.id, 1, asked.id, bob!.id, "Bob", "@Carl please check it.");
+    const handing = ParticipantContextTests.answer(chat.id, 1, asked.id, bob.id, "Bob", "@Carl please check it.");
     await host.messages.insertAsync(handing);
 
     Assert.areEqual([
@@ -171,33 +177,39 @@ export class ParticipantContextTests {
       "@Bob hands off to you:",
       "@Carl please check it."
     ].join("\n\n"), await new ParticipantContext(host.messages, host.teammates, host.chats)
-      .createAsync(ParticipantContextTests.answer(chat.id, 2, handing.id, carol!.id, "Carol"), handing, null));
+      .createAsync(ParticipantContextTests.answer(chat.id, 2, handing.id, carol.id, "Carol"), handing, null));
   }
 
   @TestMethod
   public async closesAResumedTeammatesPromptWithTheHandOffAloneWhenItQuotesTheOnlyNewMessageWhole(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [bob, carol] = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const bob = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
     const asked = ParticipantContextTests.user(chat.id, 0, "@Carol look");
     await host.messages.insertAsync(asked);
-    const looked = ParticipantContextTests.answer(chat.id, 1, asked.id, carol!.id, "Carol", "Looked.");
-    await host.messages.insertAsync(looked.withProvenance(new Provenance(null, looked.provenance!.requested, looked.provenance!.observed, "s1", false)));
-    const handing = ParticipantContextTests.answer(chat.id, 2, asked.id, bob!.id, "Bob", "@Carol check it again.");
+    const looked = ParticipantContextTests.answer(chat.id, 1, asked.id, carol.id, "Carol", "Looked.");
+    const provenance = looked.provenance;
+    Assert.isNotNull(provenance);
+    await host.messages.insertAsync(looked.withProvenance(new Provenance(null, provenance.requested, provenance.observed, "s1", false)));
+    const handing = ParticipantContextTests.answer(chat.id, 2, asked.id, bob.id, "Bob", "@Carol check it again.");
     await host.messages.insertAsync(handing);
 
     Assert.areEqual("@Bob hands off to you:\n\n@Carol check it again.", await new ParticipantContext(host.messages, host.teammates, host.chats)
-      .createAsync(ParticipantContextTests.answer(chat.id, 3, handing.id, carol!.id, "Carol"), handing, "s1"));
+      .createAsync(ParticipantContextTests.answer(chat.id, 3, handing.id, carol.id, "Carol"), handing, "s1"));
   }
 
   @TestMethod
   public async givesAnotherTeammateAReplysPlanTextWhereItHappenedButNotItsChecklist(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [alice, carol] = await ParticipantContextTests.teamAsync(host, "Alice", "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Alice", "Carol");
+    const alice = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
     const asked = ParticipantContextTests.user(chat.id, 0, "Plan the cache move");
     await host.messages.insertAsync(asked);
-    const planned = ParticipantContextTests.answer(chat.id, 1, asked.id, alice!.id, "Alice", "Here it is.");
+    const planned = ParticipantContextTests.answer(chat.id, 1, asked.id, alice.id, "Alice", "Here it is.");
     await host.messages.insertAsync(planned.withDetails([...planned.details,
       new MessageDetail(1, DetailKind.Plan, "Plan, 0 of 1 done", { steps: [{ text: "Read the cache", status: "Pending", activeText: null }], explanation: null }, "t"),
       new MessageDetail(2, DetailKind.Plan, "# Move the cache", { steps: [], explanation: null, text: "# Move the cache\n1. Read it" }, "t"),
@@ -206,7 +218,7 @@ export class ParticipantContextTests {
     await host.messages.insertAsync(next);
 
     const prompt = await new ParticipantContext(host.messages, host.teammates, host.chats)
-      .createAsync(ParticipantContextTests.answer(chat.id, 3, next.id, carol!.id, "Carol"), next, null);
+      .createAsync(ParticipantContextTests.answer(chat.id, 3, next.id, carol.id, "Carol"), next, null);
     Assert.isTrue(prompt.includes("Here it is.\n# Move the cache\n1. Read it\nShall I go on?"));
     Assert.isFalse(prompt.includes("Read the cache"));
   }
@@ -216,20 +228,22 @@ export class ParticipantContextTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const other = await host.createChatAsync(undefined, "Release plan");
-    const [alice, carol] = await ParticipantContextTests.teamAsync(host, "Alice", "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Alice", "Carol");
+    const alice = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
     const bob = new MessageSender(other.id, "bob", "Bob");
     const both = ParticipantContextTests.user(chat.id, 0, "What changed?", bob);
     await host.messages.insertAsync(both);
-    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 1, both.id, carol!.id, "Carol", "The login fix."));
-    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 2, both.id, alice!.id, "Alice", "And the docs."));
+    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 1, both.id, carol.id, "Carol", "The login fix."));
+    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 2, both.id, alice.id, "Alice", "And the docs."));
     const alone = ParticipantContextTests.user(chat.id, 3, "Is it released?", bob);
     await host.messages.insertAsync(alone);
-    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 4, alone.id, carol!.id, "Carol", "Not yet."));
+    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 4, alone.id, carol.id, "Carol", "Not yet."));
     const asked = ParticipantContextTests.user(chat.id, 5, "@Carol sum it up");
     await host.messages.insertAsync(asked);
 
     const prompt = await new ParticipantContext(host.messages, host.teammates, host.chats)
-      .createAsync(ParticipantContextTests.answer(chat.id, 6, asked.id, carol!.id, "Carol"), asked, null);
+      .createAsync(ParticipantContextTests.answer(chat.id, 6, asked.id, carol.id, "Carol"), asked, null);
     Assert.isTrue(prompt.includes(`\n\nFrom @Bob in chat "Release plan" (${other.id}) to you and @Alice: What changed?\n\n`));
     Assert.isTrue(prompt.includes(`\n\nFrom @Bob in chat "Release plan" (${other.id}): Is it released?\n\n`));
   }
@@ -239,17 +253,19 @@ export class ParticipantContextTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const other = await host.createChatAsync(undefined, "Release plan");
-    const [alice, carol] = await ParticipantContextTests.teamAsync(host, "Alice", "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Alice", "Carol");
+    const alice = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
     const sent = ParticipantContextTests.user(chat.id, 0, "What changed?", new MessageSender(other.id, "bob", "Bob"));
     await host.messages.insertAsync(sent);
-    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 1, sent.id, alice!.id, "Alice", "The login fix."));
+    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 1, sent.id, alice.id, "Alice", "The login fix."));
     await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 2, sent.id, null, null, "And the docs."));
     const question = ParticipantContextTests.user(chat.id, 3, "Anything else?", new MessageSender(other.id, null, "Codex"));
     await host.messages.insertAsync(question);
-    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 4, question.id, alice!.id, "Alice"));
+    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 4, question.id, alice.id, "Alice"));
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
 
-    const prompt = await context.createAsync(ParticipantContextTests.answer(chat.id, 5, question.id, carol!.id, "Carol"), question, null);
+    const prompt = await context.createAsync(ParticipantContextTests.answer(chat.id, 5, question.id, carol.id, "Carol"), question, null);
     Assert.isTrue(prompt.includes(`From @Bob in chat "Release plan" (${other.id}) to @Alice and the default teammate: What changed?`));
     Assert.isTrue(prompt.endsWith(`\n\nFrom the default teammate (Codex) in chat "Release plan" (${other.id}): Anything else?`));
   }
@@ -258,14 +274,17 @@ export class ParticipantContextTests {
   public async handsOverToTheByteWithTheOpeningAndEachHandOffsCloseAndQuotesAHandOffOnlyInItsClose(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [bob, dan, carol] = await ParticipantContextTests.teamAsync(host, "Bob", "Dan", "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Bob", "Dan", "Carol");
+    const bob = Listed.at(team, 0);
+    const dan = Listed.at(team, 1);
+    const carol = Listed.at(team, 2);
     const asked = ParticipantContextTests.user(chat.id, 0, `@Bob @Dan start ${"s".repeat(200)}`);
     await host.messages.insertAsync(asked);
-    const bobs = ParticipantContextTests.answer(chat.id, 1, asked.id, bob?.id ?? null, "Bob", "@Carol check A.");
-    const dans = ParticipantContextTests.answer(chat.id, 2, asked.id, dan?.id ?? null, "Dan", "@Carol check B.");
+    const bobs = ParticipantContextTests.answer(chat.id, 1, asked.id, bob.id, "Bob", "@Carol check A.");
+    const dans = ParticipantContextTests.answer(chat.id, 2, asked.id, dan.id, "Dan", "@Carol check B.");
     await host.messages.insertAsync(bobs);
     await host.messages.insertAsync(dans);
-    const reply = ParticipantContextTests.answer(chat.id, 3, bobs.id, carol?.id ?? null, "Carol");
+    const reply = ParticipantContextTests.answer(chat.id, 3, bobs.id, carol.id, "Carol");
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
     const instructions = "Review carefully";
     const handover = await context.createHandoverAsync(reply, bobs, null, [dans], null, instructions);
@@ -289,17 +308,19 @@ export class ParticipantContextTests {
   public async saysWhatAHandoverCarriedByItsFirstAuthorTheMessagesKeptWholeWithTheirToolCallsAndCutResultsThoseLeftOutAndTheMessageItAnswers(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [bob, carol] = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const bob = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
     const opening = ParticipantContextTests.user(chat.id, 0, "Build the upload client", new MessageSender(chat.id, null, "Ana"));
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
     const listed = new Message("r1", chat.id, 1, MessageAuthor.Provider, opening.id, MessageStatus.Completed, [new MessageDetail(0, DetailKind.Text, "Listing.", null, "t"),
       new MessageDetail(1, DetailKind.Command, `> ls\n${"x".repeat(Resources.handoverResultBytes * 2)}`, { tool: "Bash" }, "t")], provenance, "t", "t", "t", [],
-      bob?.id ?? null, "Bob");
+      bob.id, "Bob");
     const later = ParticipantContextTests.user(chat.id, 2, "Then add retries");
     const sent = ParticipantContextTests.user(chat.id, 3, "Go on");
     for (const message of [opening, listed, later, sent])
       await host.messages.insertAsync(message);
-    const reply = ParticipantContextTests.answer(chat.id, 4, sent.id, carol?.id ?? null, "Carol");
+    const reply = ParticipantContextTests.answer(chat.id, 4, sent.id, carol.id, "Carol");
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
     const whole = await context.createHandoverAsync(reply, sent, null, [], null, null);
     const window = Resources.handoverProviderRoomTokens + Handover.bytesOf(whole?.text ?? String.empty);
@@ -317,16 +338,18 @@ export class ParticipantContextTests {
   public async saysAHandoverCarriedTheCompactionSummaryByItsAuthorAndTheMessagesItCoversAndLeftNoneOfThemOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [carol] = await ParticipantContextTests.teamAsync(host, "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Carol");
+    const carol = Listed.at(team, 0);
     const opening = ParticipantContextTests.user(chat.id, 0, "Build the upload client", new MessageSender(chat.id, null, "Ana"));
     const compacted = new Message("n4", chat.id, 4, MessageAuthor.Provider, opening.id, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "Carol works.", null, "t"), new MessageDetail(1, DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "t")],
-      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t", [], carol?.id ?? null, "Carol");
+      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t", [],
+      carol.id, "Carol");
     const sent = ParticipantContextTests.user(chat.id, 6, "Go on");
     for (const message of [opening, ...[1, 2, 3].map(t => ParticipantContextTests.user(chat.id, t, `Step ${t}`)), compacted,
       ParticipantContextTests.user(chat.id, 5, "Then add retries"), sent])
       await host.messages.insertAsync(message);
-    const reply = ParticipantContextTests.answer(chat.id, 7, sent.id, carol?.id ?? null, "Carol");
+    const reply = ParticipantContextTests.answer(chat.id, 7, sent.id, carol.id, "Carol");
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
 
     const handover = await context.createHandoverAsync(reply, sent, null, [], null, null, new ChatSummary("The work so far.", "Claude", true));
@@ -344,22 +367,25 @@ export class ParticipantContextTests {
   public async takesNoSummaryWithoutACompactionNoteOfTheSessionTeammatesOwnNotASubAgents(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [bob, carol] = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const bob = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
     const asked = ParticipantContextTests.user(chat.id, 0, "@Bob @Carol start");
     const note = (sequence: number, teammateId: string | null, name: string, payload: JsonValue): Message =>
       new Message(`n${sequence}`, chat.id, sequence, MessageAuthor.Provider, asked.id, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Text, `${name} works.`, null, "t"), new MessageDetail(1, DetailKind.Note, "Context compacted", payload, "t")],
         new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t", [], teammateId, name);
     await host.messages.insertAsync(asked);
-    await host.messages.insertAsync(note(1, bob?.id ?? null, "Bob", { [Resources.compactionField]: true }));
-    await host.messages.insertAsync(note(2, carol?.id ?? null, "Carol", { [Resources.compactionField]: false }));
-    await host.messages.insertAsync(note(3, carol?.id ?? null, "Carol", null));
+    await host.messages.insertAsync(note(1, bob.id, "Bob", { [Resources.compactionField]: true }));
+    await host.messages.insertAsync(note(2, carol.id, "Carol", { [Resources.compactionField]: false }));
+    await host.messages.insertAsync(note(3, carol.id, "Carol", null));
     await host.messages.insertAsync(new Message("n4", chat.id, 4, MessageAuthor.Provider, asked.id, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.SubAgent, "Explorer", null, "t"), new MessageDetail(1, DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "t", 0)],
-      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t", [], carol?.id ?? null, "Carol"));
+      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t", [],
+      carol.id, "Carol"));
     const sent = ParticipantContextTests.user(chat.id, 5, "@Carol go on");
     await host.messages.insertAsync(sent);
-    const reply = ParticipantContextTests.answer(chat.id, 6, sent.id, carol?.id ?? null, "Carol");
+    const reply = ParticipantContextTests.answer(chat.id, 6, sent.id, carol.id, "Carol");
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
 
     const summarized = (await context.createHandoverAsync(reply, sent, null, [], null, null, new ChatSummary("The work so far.", "Bob", true)))?.text;
@@ -373,17 +399,20 @@ export class ParticipantContextTests {
   public async asksForTeamRunsOwnSummaryOfTheChatBeforeTheTeammatesLastCompactionAndOnlyWhenItFits(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const [bob, carol] = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const team = await ParticipantContextTests.teamAsync(host, "Bob", "Carol");
+    const bob = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
     const asked = ParticipantContextTests.user(chat.id, 0, "@Bob @Carol start");
     await host.messages.insertAsync(asked);
-    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 1, asked.id, bob?.id ?? null, "Bob", "Bob read the code."));
+    await host.messages.insertAsync(ParticipantContextTests.answer(chat.id, 1, asked.id, bob.id, "Bob", "Bob read the code."));
     await host.messages.insertAsync(new Message("n2", chat.id, 2, MessageAuthor.Provider, asked.id, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, "Carol wrote the plan.", null, "t"), new MessageDetail(1, DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "t")],
-      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t", [], carol?.id ?? null, "Carol"));
+      new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", "t", [],
+      carol.id, "Carol"));
     await host.messages.insertAsync(ParticipantContextTests.user(chat.id, 3, "later"));
     const sent = ParticipantContextTests.user(chat.id, 4, "@Carol go on");
     await host.messages.insertAsync(sent);
-    const reply = ParticipantContextTests.answer(chat.id, 5, sent.id, carol?.id ?? null, "Carol");
+    const reply = ParticipantContextTests.answer(chat.id, 5, sent.id, carol.id, "Carol");
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
 
     const summary = await context.createSummaryPromptAsync(reply, sent, null, null);
@@ -394,7 +423,7 @@ export class ParticipantContextTests {
     Assert.isTrue(prompt.startsWith(Resources.formatOwnSummaryPrompt(String.empty)) && prompt.includes("start") && prompt.includes("Bob read the code."));
     Assert.isFalse(prompt.includes("Carol wrote the plan.") || prompt.includes("later") || prompt.includes("go on"));
     Assert.isNull(await context.createSummaryPromptAsync(reply, sent, null, 1));
-    Assert.isNull(await context.createSummaryPromptAsync(ParticipantContextTests.answer(chat.id, 5, sent.id, bob?.id ?? null, "Bob"), sent, null, null));
+    Assert.isNull(await context.createSummaryPromptAsync(ParticipantContextTests.answer(chat.id, 5, sent.id, bob.id, "Bob"), sent, null, null));
   }
 
   private static user(chatId: string, sequence: number, text: string, sender: MessageSender | null = null): Message {

@@ -41,6 +41,7 @@ export class LocalResources {
   public static readonly largestWindow: number = 10_000_000;
   public static readonly windowPresets: readonly number[] = [8192, 16384, 32768, 65536, 131072, 262144];
   public static readonly checkTimeout: number = 5000;
+  public static readonly leftoverTimeout: number = 15000;
   public static readonly serverFlags: readonly string[] = ["--parallel", "1", "--batch-size", "2048", "--ubatch-size", "1024", "--fit", "on",
     "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--jinja", "--no-webui", "--no-slots"];
   public static readonly serverThreads: number = 8;
@@ -207,7 +208,9 @@ export class LocalResources {
   }
 
   public static formatCommandLineQuery(pid: number): string {
-    return `(Get-CimInstance Win32_Process -Filter 'ProcessId=${String(pid)}').CommandLine`;
+    return "$cim = [Microsoft.Management.Infrastructure.CimSession]::Create([NullString]::Value); try { foreach ($listed in $cim.QueryInstances(" +
+      `'root/cimv2', 'WQL', 'SELECT CommandLine FROM Win32_Process WHERE ProcessId=${String(pid)}')) { ` +
+      "$listed.CimInstanceProperties['CommandLine'].Value } } finally { $cim.Dispose() }";
   }
 
   public static formatOwnerOnly(user: string): string {

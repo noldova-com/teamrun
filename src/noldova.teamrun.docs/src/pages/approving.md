@@ -39,7 +39,7 @@ With it on, the activity line sits at the reply's top, and while the reply works
 ### What changed
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder, and after it compares the folder with it.
-The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files` with the lines added and removed, and the **Changes** panel lists them for the whole chat.
+The reply then lists the files its own tools changed, in a card titled like `Added 1 file, edited 2 files` with the lines added and removed, and the **Edited files** panel lists them for the whole chat.
 Each file opens to its diff; **Enable word wrap** wraps long lines.
 Files that changed while the reply ran but not by its tools, such as by a pull or another program, get their own note: "changed while this reply ran, but not by its tools".
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
@@ -52,7 +52,7 @@ A figure the provider doesn't report is left out; some providers report none, as
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
 
-## The Activity and Changes panels
+## The Activity and Edited files panels
 
 The **Activity** panel, in the bottom dock, lists the chat's replies, the newest last, each with who wrote it and when.
 A finished reply also shows its tokens in and out, how long it worked and its cost, where its provider reports them.
@@ -60,7 +60,7 @@ Under each reply, a line sums up its steps, such as `Ran 2 commands, edited 1 fi
 Choosing a reply shows it in the chat.
 A chat with no replies yet shows "No activity in this chat."
 
-The **Changes** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
+The **Edited files** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
 
 ## Plans and Plan first
 
@@ -178,7 +178,7 @@ A secret answer shows as hidden and is never stored.
 Which providers ask this way:
 
 - **Claude Code**, **Codex**, **Grok**, **Antigravity** and added ACP agents ask with a card, and so do **Pi**'s extensions; Pi itself asks in its reply's text.
-  Antigravity offers one choice and no text of your own.
+  Antigravity asks each question as one choice, with an optional answer in your own words beside it.
 - **GitHub Copilot**, **OpenCode** and **fx** ask in plain text in their reply, and you answer with a message.
 - **Cursor** sends no questions today.
 
@@ -192,6 +192,7 @@ The new reply then starts with a row that says what came back; open it to see mo
 - *The teammates who replied* **from** *a chat* **›**: replies from a chat your teammate sent work to, with the same line a message from another chat has.
   Choose **from** *the chat* to go there.
 - **No reply from** *a chat* **›**: that work never came back, with why, such as TeamRun restarting first.
+  When a restart cuts work sent to several chats, one row, **No reply from** *the number of* **chats ›**, lists them all.
 - **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
 
 ## When a reply fails

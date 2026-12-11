@@ -737,6 +737,13 @@ export declare enum MethodName {
    * looked at either, and one reached through a symbolic link is left out without following the link.
    */
   LinkedFolderList = "LinkedFolderList",
+  /**
+   * Reads the head of a file a chat's message links to, for its card; LinkedFileReadParams in, LinkedFile out. Only a regular file inside the
+   * chat's own folder or one of the folders added to the chat is read, reached without a symbolic link, and only its first lines, never more
+   * than a few kilobytes. A path that isn't absolute, names a network share, holds a control character, lies outside those folders, passes
+   * through a symbolic link, is gone or isn't a regular file fails with NotFound.
+   */
+  LinkedFileRead = "LinkedFileRead",
   /** Saves a chat's unsent draft, replacing the one it holds; DraftSaveParams in, Draft out. */
   DraftSave = "DraftSave",
   /** Reads a chat's unsent draft; ChatIdParams in, Draft or null out. */
@@ -1127,6 +1134,11 @@ export declare enum MethodName {
    */
   ChatWrittenFolders = "ChatWrittenFolders",
   /**
+   * Lists the pull requests teammates opened through the GitHub module's `git_github_pr_create` tool, for every chat, the newest
+   * first. Parameters: none. Result: `CreatedPullRequestList`.
+   */
+  CreatedPullRequestList = "CreatedPullRequestList",
+  /**
    * Finds messages whose text contains a text of at least 3 characters, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many there are in all; a shorter text finds
    * none. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
@@ -1485,6 +1497,11 @@ export declare enum EventName {
    * documents and forgets what it kept of it. Payload: `ChatIdParams`.
    */
   ChatDeleted = "ChatDeleted",
+  /**
+   * A teammate opened a pull request through the GitHub module's `git_github_pr_create` tool, and the chat keeps it. Payload:
+   * `CreatedPullRequest`.
+   */
+  PullRequestCreated = "PullRequestCreated",
   /**
    * A provider's plan use changed, from a turn or a read. Payload: `PlanUsage`.
    */
@@ -2018,6 +2035,11 @@ export declare class Resources {
    */
   public static readonly throughAtField: string;
   /**
+   * The newSession protocol field: in a compaction's divider, `true` when TeamRun couldn't rewrite the tool's session, so the next turn starts a new
+   * session from the summary.
+   */
+  public static readonly newSessionField: string;
+  /**
    * The byTeammateId protocol field: in a session reset's divider, the id of the teammate that reset, or `null` for the person.
    */
   public static readonly byTeammateIdField: string;
@@ -2046,6 +2068,11 @@ export declare class Resources {
    * `command`, its `name`, how it `ending`, in words without IDs, or null while it never ended, and its result `text` or null: `wakeTask`.
    */
   public static readonly wakeTaskField: string;
+  /**
+   * Name of the field carrying, for one wake that folds the replies a restart cut in several chats, each chat's `wakeChatId`, the `count` of
+   * replies cut there and its `wakeEnd`, `lost` or `chatDeleted`: `wakeChats`.
+   */
+  public static readonly wakeChatsField: string;
   /**
    * The `kind` of a sub-agent's wake in `wakeTask`: `subAgent`.
    */
@@ -2958,6 +2985,22 @@ export declare class Resources {
    * Name of a sign-in link's page field: `url`.
    */
   public static readonly urlField: string;
+  /**
+   * Name of a created pull request's host field: `host`.
+   */
+  public static readonly hostField: string;
+  /**
+   * Name of a created pull request's number field: `number`.
+   */
+  public static readonly numberField: string;
+  /**
+   * Name of a created pull request's branch field: `branch`.
+   */
+  public static readonly branchField: string;
+  /**
+   * Name of the field listing created pull requests: `pullRequests`.
+   */
+  public static readonly pullRequestsField: string;
   /**
    * Name of a provenance's requested settings field: `requested`.
    */
@@ -6669,11 +6712,11 @@ export declare class Provider {
 
   /**
    * Whether a provider with or without a model server address takes API keys of a vendor.
-   * @param vendor The key's vendor.
+   * @param vendor The key's vendor, or `null` for one TeamRun no longer offers.
    * @param serverAddress The provider's model server address, or `null` for none.
-   * @returns `true` for a {@link ApiKeyVendor.ModelServer} key with an address, and for a key of any other vendor without one.
+   * @returns `true` for a {@link ApiKeyVendor.ModelServer} key with an address, and for a key of any other offered vendor without one.
    */
-  public static takesKeyOf(vendor: ApiKeyVendor, serverAddress: string | null): boolean;
+  public static takesKeyOf(vendor: ApiKeyVendor | null, serverAddress: string | null): boolean;
 
   /**
    * Renders the JSON object `fromJson` accepts.
@@ -7047,24 +7090,8 @@ export declare class ProviderKind {
 export declare enum ApiKeyVendor {
   /** Anthropic, whose keys Claude Code takes. */
   Anthropic = "Anthropic",
-  /** OpenAI. */
+  /** OpenAI, whose keys Codex takes. */
   OpenAI = "OpenAI",
-  /** Google. */
-  Google = "Google",
-  /** OpenRouter. */
-  OpenRouter = "OpenRouter",
-  /** Mistral. */
-  Mistral = "Mistral",
-  /** DeepSeek. */
-  DeepSeek = "DeepSeek",
-  /** Groq. */
-  Groq = "Groq",
-  /** Moonshot. */
-  Moonshot = "Moonshot",
-  /** Z.ai. */
-  ZAi = "Z.ai",
-  /** xAI. */
-  XAi = "xAI",
   /** A model server's own key, which only a provider with a server address takes and sends only to that server. */
   ModelServer = "Model server"
 }
@@ -7076,8 +7103,8 @@ export declare enum ApiKeyVendor {
 export declare class ApiKey {
   /** The key's id. */
   public readonly id: string;
-  /** Its vendor. */
-  public readonly vendor: ApiKeyVendor;
+  /** Its vendor, or null for a vendor TeamRun no longer offers; such a key is kept but not used. */
+  public readonly vendor: ApiKeyVendor | null;
   /** The name the person gave it. */
   public readonly label: string;
   /** When it was added. */
@@ -7085,9 +7112,11 @@ export declare class ApiKey {
   /** When it was last renamed, or added. */
   public readonly updatedAt: string;
   /** Creates a validated immutable value; throws `ArgumentException` for a blank id, label or time, or a vendor that isn't an `ApiKeyVendor`. */
-  public constructor(id: string, vendor: ApiKeyVendor, label: string, createdAt: string, updatedAt: string);
-  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public constructor(id: string, vendor: ApiKeyVendor | null, label: string, createdAt: string, updatedAt: string);
+  /** Reads a wire value and reports malformed fields at their JSON path; a vendor TeamRun no longer offers reads as null. */
   public static fromJson(value: unknown, path?: string): ApiKey;
+  /** The `ApiKeyVendor` of that name, or null for a missing name or one TeamRun no longer offers. */
+  public static vendorOf(name: string | null): ApiKeyVendor | null;
   /** Returns the wire representation, with `id`, `vendor`, `label`, `createdAt` and `updatedAt`. */
   public toJson(): JsonObject;
 }
@@ -8051,6 +8080,49 @@ export declare class LinkedPaths {
    * Encodes the paths.
    * @returns The paths wire field.
    */
+  public toJson(): JsonObject;
+}
+
+/** A file a chat's message links to, to read the head of for its card. */
+export declare class LinkedFileReadParams {
+  /** The chat's id. */
+  public readonly chatId: string;
+  /** The file's absolute path, as the window resolved it from the link. */
+  public readonly path: string;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the id or the path is blank.
+   */
+  public constructor(chatId: string, path: string);
+
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): LinkedFileReadParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/** The head of a file a chat's message links to, as its card shows it. */
+export declare class LinkedFile {
+  /** The file's name. */
+  public readonly name: string;
+  /**
+   * The folder the file is in: the name of the chat's folder it lies in, then the folders under it, joined with `/`, such as `app/documents`;
+   * empty for a file at the top of a drive.
+   */
+  public readonly folder: string;
+  /** The file's first lines, or null for a file whose head is empty, only white space or not text. */
+  public readonly lines: string | null;
+  /** When the file last changed, as an ISO 8601 time. */
+  public readonly changedAt: string;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the name, the time or given lines are blank.
+   */
+  public constructor(name: string, folder: string, lines: string | null, changedAt: string);
+
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): LinkedFile;
+  /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
 
@@ -12233,9 +12305,13 @@ export declare enum PanelName {
    */
   Activity = "Activity",
   /**
-   * The Changes view of the chat the window shows.
+   * The Changes view of the chat the window shows: its pull requests and its repositories' uncommitted lines.
    */
   Changes = "Changes",
+  /**
+   * The Edited files view of the chat the window shows.
+   */
+  EditedFiles = "EditedFiles",
   /**
    * The Plan view, whose tab is Plans, of the chat the window shows.
    */
@@ -15779,6 +15855,114 @@ export declare class TeammateWork {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A pull request a teammate opened in a chat through the GitHub module's `git_github_pr_create` tool.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class CreatedPullRequest {
+  /**
+   * The id of the chat whose teammate opened it.
+   */
+  public readonly chatId: string;
+  /**
+   * The host's name, such as `github.com`.
+   */
+  public readonly host: string;
+  /**
+   * The repository's path on the host, as `owner/repository`.
+   */
+  public readonly path: string;
+  /**
+   * The pull request's number.
+   */
+  public readonly number: number;
+  /**
+   * The branch it was opened from.
+   */
+  public readonly branch: string;
+  /**
+   * The pull request's page.
+   */
+  public readonly url: string;
+  /**
+   * ISO 8601 timestamp of when the chat kept it.
+   */
+  public readonly createdAt: string;
+
+  /**
+   * Initializes the pull request.
+   * @param chatId The chat's id.
+   * @param host The host's name.
+   * @param path The repository's path, as `owner/repository`.
+   * @param number The pull request's number, 1 or more.
+   * @param branch The branch it was opened from.
+   * @param url The pull request's page.
+   * @param createdAt When the chat kept it.
+   * @throws ArgumentException when a text is blank.
+   * @throws ArgumentOutOfRangeException when `number` isn't a whole number of 1 or more.
+   */
+  public constructor(chatId: string, host: string, path: string, number: number, branch: string, url: string, createdAt: string);
+
+  /**
+   * Reads the pull request from untrusted JSON.
+   * @param value The untrusted value, with `chatId`, `host`, `path`, `number`, `branch`, `url` and `createdAt`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The pull request.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CreatedPullRequest;
+
+  /**
+   * Reads the pull request from a reader over an untrusted object.
+   * @param reader The reader.
+   * @returns The pull request.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): CreatedPullRequest;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `CreatedPullRequestList`: the pull requests teammates opened through the GitHub module's tool, the newest first.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class CreatedPullRequestList {
+  /**
+   * The pull requests, the newest first.
+   */
+  public readonly pullRequests: readonly CreatedPullRequest[];
+
+  /**
+   * Initializes the list.
+   * @param pullRequests The pull requests.
+   */
+  public constructor(pullRequests: readonly CreatedPullRequest[]);
+
+  /**
+   * Reads the list from untrusted JSON.
+   * @param value The untrusted value, with `pullRequests`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The list.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CreatedPullRequestList;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `pullRequests`.
    */
   public toJson(): JsonObject;
 }

@@ -1,0 +1,73 @@
+# Security model
+
+**Scope:** How TeamRun gets and runs the AI providers' programs, what it checks in a program it downloads, which of a provider's credentials it reads, how it learns whether a provider is signed in, how it names itself to an agent, and which changes count as risky in review.
+
+The organization's security standard, `https://github.com/noldova-com/.github/blob/main/standards/SECURITY.md`, applies here in full.
+The packages, parts and methods are in [ARCHITECTURE.md](ARCHITECTURE.md), and what each provider does in TeamRun in the [README](../README.md#providers).
+
+## Threats
+
+TeamRun runs the programs of AI providers, such as Claude Code, Codex and Google's Antigravity CLI, on the person's computer and with the person's accounts.
+It defends against:
+
+- **A changed program:** what runs isn't what the provider's maker ships, because a download was swapped or TeamRun itself altered, re-signed or patched it.
+- **A download from elsewhere:** a release source or a redirect that points TeamRun at a host the maker doesn't publish from.
+- **A leak of a provider's credentials:** a sign-in, token or key that TeamRun reads, or that reaches its database, its logs, its fixtures, a pull request or another program.
+- **A guessed sign-in:** TeamRun calls a provider signed in or out from a file it looks at, not from what the provider says.
+
+TeamRun trusts a provider's program as its maker ships it, and a program the person installed, as the person's own terminal would.
+It trusts a release source only as far as the checks below go.
+
+## Programs as their makers ship them
+
+- TeamRun runs every provider's program as its maker ships it: it never re-signs, patches or otherwise changes one, on any platform.
+- TeamRun runs Google's Antigravity CLI unchanged, as `agy acp`.
+  It once ran Google's earlier Antigravity ACP server, and re-signed it ad hoc on Intel Macs so it would start; that step and its entitlements are gone.
+- A person's own install comes first when it is new enough.
+  For Antigravity, that is the person's own `agy`, the first on the `PATH` or else the one in the installer's default folder, `~/.local/bin/agy`, or `%LOCALAPPDATA%\agy\bin\agy.exe` on Windows, when its version is known to be 1.5.28 or newer; otherwise TeamRun runs its own copy, and with no copy of its own, the person's install, which `initialize` refuses when it is older.
+- A path the person sets in a provider's Binary path comes before both, and only the person sets it: the method that sets it answers only the app's main process, so a program a teammate runs can't choose the program TeamRun starts.
+
+## Programs TeamRun downloads
+
+- TeamRun checks a program it downloads against the checksum its maker publishes before it puts the program in place, and a failed or cancelled install leaves nothing.
+- For the Antigravity CLI, TeamRun reads this computer's manifest from Google's CLI update feed, `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/<platform>.json`, which gives the version, the download's address and its SHA-512.
+  It takes the download only over HTTPS from `storage.googleapis.com`, under `/antigravity-public/antigravity-cli/`, with no credentials, query or fragment, follows no redirect, and refuses a version older than 1.5.28 or a manifest with no SHA-512.
+  It checks the download's SHA-512 before it unpacks anything, then takes only the archive's `antigravity` member with `tar`, or on Windows saves the download as `agy.exe`.
+- Cursor publishes no checksum, so TeamRun checks its pinned build against the SHA-256 and size TeamRun recorded for it, as the README says.
+
+## Credentials
+
+- TeamRun runs each provider's own program, which keeps its own sign-in.
+  TeamRun doesn't open a provider's credentials file or ask for its token, stores no provider's sign-in, and never writes a provider's credentials to its database, its logs, its fixtures or a pull request.
+- The Antigravity CLI keeps its sign-in in the computer's keychain, the system's keyring; TeamRun never reads it, and neither checks nor removes a token file.
+  That one sign-in is shared by every Antigravity profile and the person's own `agy`, as a probe on macOS showed, so TeamRun takes one Antigravity provider per computer, and its Sign out says it signs the person's own `agy` out too; on Linux and Windows the same is assumed, not yet checked.
+  A test, `src/noldova.teamrun.providers/tests/services/antigravity/antigravity-credentials.test.ts`, fails when any source of TeamRun's Antigravity code names a token file, a keychain or a credential store.
+- To find profiles, TeamRun looks at three sign-in files by name only, without opening them: OpenCode's `opencode/auth.json`, Pi's `auth.json` and Copilot's `config.json`.
+- To list the person's own MCP servers, TeamRun reads settings files that can hold secrets, as the README lists, and keeps only the servers' names.
+- TeamRun chooses by name which environment variables a provider's program gets.
+  The Antigravity CLI gets none of the person's credential-like variables, none named for Google, Gemini or Antigravity, no `BROWSER`, and no temporary folder of the person's: its temporary folder points into the provider's profile.
+- The values the person gives TeamRun itself, such as a local ACP command's variables, are kept in the system's secret store and passed only to the program they are for.
+
+## Signed-in state
+
+- TeamRun learns whether a provider is signed in by asking the provider's program, never by reading its credentials.
+- For Antigravity, TeamRun sends ACP's `initialize` and then `session/list`: the CLI answers when it is signed in and refuses with `-32000` when it isn't.
+  TeamRun keeps only whether it is signed in.
+- To sign in, TeamRun asks the CLI for its Google sign-in, `oauth-personal`, which the CLI opens in the person's browser; the person can also run `agy acp --login`.
+  To sign out, TeamRun sends ACP's `logout`, and removes no file of the CLI's.
+
+## How TeamRun names itself
+
+- TeamRun names itself in every ACP agent's `initialize` as `clientInfo` with the name `teamrun`, the title `TeamRun` and its version, so an agent such as the Antigravity CLI can tell which client it serves.
+
+## Risky changes
+
+A change counts as risky in review when it:
+
+- re-signs, patches or otherwise changes a provider's program, or adds a step that does, on any platform;
+- downloads a program without checking the checksum its maker publishes, from another host, or through a redirect;
+- prefers TeamRun's own copy over a person's own install that is new enough, or lets anyone but the person choose the program TeamRun runs;
+- opens, copies or removes a provider's credentials, a token file or a keychain entry, or names a credential store in TeamRun's Antigravity code;
+- reads whether a provider is signed in from a file instead of from the provider's program;
+- passes the person's credential-like variables to a provider's program;
+- changes the name TeamRun gives itself to an agent.

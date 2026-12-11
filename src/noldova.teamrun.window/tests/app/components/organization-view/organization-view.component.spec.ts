@@ -495,21 +495,28 @@ describe("OrganizationViewComponent", () => {
     expect([shows("Alice"), shows("Bob"), all(".usage")]).toEqual([["Idle"], ["Idle"], []]);
   });
 
-  it("says on each card what its teammate runs now, the earliest first with for how long and how many more, ticking each second", async () => {
+  it("says on each card what its teammate runs now, the earliest first with for how long and how many more, ticking each second, after a dot that waits while any of its replies waits", async () => {
     const clock = new FakeClock(Date.parse("2026-09-10T08:05:00.000Z"));
     TestBed.overrideProvider(ClockService, { useValue: clock });
     const reply = (id: string, chatId: string, started: string, status: MessageStatus): Message =>
       new Message(id, chatId, 1, MessageAuthor.Provider, null, status, [], SampleData.provenance, started, started,
-        status === MessageStatus.Running ? null : started, [], "alice", "alice");
-    const now = (name: string): string[] => [...texts(".now-icon", card(name)), ...texts(".now-text", card(name)), ...texts(".now-for", card(name))];
+        status === MessageStatus.Running || status === MessageStatus.AwaitingApproval ? null : started, [], "alice", "alice");
+    const now = (name: string): string[] => [...texts(".now-icon", card(name)), ...[...card(name).querySelectorAll(".now-dot [role='img']")].map(t => t.getAttribute("aria-label") ?? ""),
+      ...texts(".now-text", card(name)), ...texts(".now-for", card(name))];
     await create();
     await Wait.until(() => expect([now("Alice"), now("Offline"), clock.running]).toEqual([["pause_circle", "Nothing running"], ["pause_circle", "Stopped"], 0]));
     context.emit(EventName.MessageCreated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.Running).toJson());
-    await Wait.until(() => expect(now("Alice")).toEqual(["progress_activity", "Replying", "30 s"]));
+    await Wait.until(() => expect(now("Alice")).toEqual(["Working", "Replying", "30 s"]));
     context.emit(EventName.MessageCreated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.Running).toJson());
-    await Wait.until(() => expect(now("Alice")).toEqual(["progress_activity", "First", "40 s +1"]));
+    await Wait.until(() => expect(now("Alice")).toEqual(["Working", "First", "40 s +1"]));
     clock.advance(Resources.clockIntervalMilliseconds);
-    await Wait.until(() => expect([now("Alice"), clock.intervals]).toEqual([["progress_activity", "First", "41 s +1"], [Resources.clockIntervalMilliseconds]]));
+    await Wait.until(() => expect([now("Alice"), clock.intervals]).toEqual([["Working", "First", "41 s +1"], [Resources.clockIntervalMilliseconds]]));
+    context.emit(EventName.MessageUpdated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.AwaitingApproval).toJson());
+    await Wait.until(() => expect(now("Alice")).toEqual(["Waiting for you", "First", "41 s +1"]));
+    context.emit(EventName.MessageUpdated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.Running).toJson());
+    await Wait.until(() => expect(now("Alice")).toEqual(["Working", "First", "41 s +1"]));
+    context.emit(EventName.MessageUpdated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.AwaitingApproval).toJson());
+    await Wait.until(() => expect(now("Alice")).toEqual(["Waiting for you", "First", "41 s +1"]));
     context.emit(EventName.MessageUpdated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.Completed).toJson());
     context.emit(EventName.MessageUpdated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.Completed).toJson());
 
@@ -1789,15 +1796,15 @@ describe("OrganizationViewComponent", () => {
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
-    it("lines a card's current activity up inside its padding: the icon, its text a small space after, and the time at the end", async () => {
+    it("lines a card's current activity up inside its padding: the working dot in the icon's box, centred on the text's first line, its text a small space after, and the time at the end", async () => {
       await create();
       context.emit(EventName.MessageCreated, new Message("r1", "c9", 1, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance,
         SampleData.timestamp, SampleData.timestamp, null, [], "alice", "alice").toJson());
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
       await Wait.until(() => {
         const alice = card("Alice");
-        const icon = one(".now-icon", alice);
+        const icon = one(".now-dot", alice);
+        const dot = one(".now-dot .dot", alice);
         const text = one(".now-text", alice);
         const lasted = one(".now-for", alice);
         const style = getComputedStyle(alice);
@@ -1809,7 +1816,10 @@ describe("OrganizationViewComponent", () => {
         AppearanceFixture.expectPixels(text.getBoundingClientRect().left - icon.getBoundingClientRect().right,
           AppearanceFixture.measureLook("space-1") + AppearanceFixture.measureLook("space-half"));
         AppearanceFixture.expectPixels(lasted.getBoundingClientRect().right, right);
-        AppearanceFixture.expectPixels(icon.getBoundingClientRect().top - text.getBoundingClientRect().top, 0.0625 * rem);
+        AppearanceFixture.expectPixels(icon.getBoundingClientRect().top, text.getBoundingClientRect().top);
+        AppearanceFixture.expectPixels(icon.getBoundingClientRect().height, Number.parseFloat(getComputedStyle(text).lineHeight));
+        AppearanceFixture.expectPixels(dot.getBoundingClientRect().top + dot.getBoundingClientRect().height / 2, icon.getBoundingClientRect().top + icon.getBoundingClientRect().height / 2);
+        AppearanceFixture.expectPixels(dot.getBoundingClientRect().left + dot.getBoundingClientRect().width / 2, icon.getBoundingClientRect().left + icon.getBoundingClientRect().width / 2);
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(text).fontSize), AppearanceFixture.measureLook("text-panel"));
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(lasted).fontSize), AppearanceFixture.measureLook("text-code"));
         expect([getComputedStyle(lasted).whiteSpace, getComputedStyle(text).overflowWrap]).toEqual(["nowrap", "break-word"]);

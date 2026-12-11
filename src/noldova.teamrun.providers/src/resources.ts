@@ -187,6 +187,18 @@ export class Resources {
   public static readonly piSharedServersVariable: string = "TEAMRUN_PI_SHARED_SERVERS";
   public static readonly piOwnVariablePrefix: string = "TEAMRUN_PI_";
   public static readonly piAuthFile: string = "auth.json";
+  public static readonly piEmptyAuth: string = "{}";
+  public static readonly piAuthIndent: number = 2;
+  public static readonly piAuthLockSuffix: string = ".lock";
+  public static readonly piAuthLockAttempts: number = 600;
+  public static readonly piAuthLockWait: number = 50;
+  public static readonly piAuthStaleTime: number = 30000;
+  public static readonly piCommandPrefix: string = "!";
+  public static readonly piApiKeyType: string = "api_key";
+  public static readonly piCredentialTypeField: string = "type";
+  public static readonly piCredentialKeyField: string = "key";
+  public static readonly piKeyProcessFolderPrefix: string = "teamrun-pi-keys-";
+  public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
   public static readonly piMinimumVersion: readonly number[] = [1, 1, 0];
@@ -377,6 +389,7 @@ export class Resources {
   public static readonly acpMcpServersField: string = "mcpServers";
   public static readonly acpSessionSetConfigOption: string = "session/set_config_option";
   public static readonly acpSessionClose: string = "session/close";
+  public static readonly acpSessionList: string = "session/list";
   public static readonly acpConfigOptionsField: string = "configOptions";
   public static readonly acpSelectType: string = "select";
   public static readonly acpCategoryField: string = "category";
@@ -396,8 +409,6 @@ export class Resources {
   public static readonly serverParameterName: string = "server";
   public static readonly toolParameterName: string = "tool";
   public static readonly toolUseIdParameterName: string = "toolUseId";
-  public static readonly antigravityLevelIdPattern: RegExp = /^(.+)-(high|medium|low)$/;
-  public static readonly antigravityLevelNamePattern: RegExp = /^(.+) \((High|Medium|Low)\)$/;
   public static readonly acpDefaultLevelName: string = "Standard";
   public static readonly acpLevelNamePattern: RegExp = /^(minimal|low|medium|high|xhigh|max)$/i;
   public static readonly acpAgentInfoField: string = "agentInfo";
@@ -540,10 +551,11 @@ export class Resources {
   public static readonly copilotEventsField: string = "events";
   public static readonly copilotSubAgentStarted: string = "subagent.started";
   public static readonly copilotSubAgentCompleted: string = "subagent.completed";
-  public static readonly antigravitySubagentsField: string = "Subagents";
+  public static readonly antigravitySubAgentToolName: string = "invoke_subagent";
+  public static readonly antigravityPromptField: string = "Prompt";
   public static readonly antigravityTypeNameField: string = "TypeName";
   public static readonly antigravityRoleField: string = "Role";
-  public static readonly antigravityStartSubAgentTitle: string = "Running start_subagent";
+  public static readonly antigravitySubAgentStepPattern: RegExp = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):/u;
   public static readonly copilotTotalToolCallsField: string = "totalToolCalls";
   public static readonly copilotCancelledField: string = "cancelled";
   public static readonly copilotReadKind: string = "read";
@@ -631,6 +643,7 @@ export class Resources {
   public static readonly acpTerminalIdPrefix: string = "teamrun-terminal-";
   public static readonly acpTerminalCommandSeparator: string = " ";
   public static readonly acpTerminalOutputLimit: number = 1024 * 1024;
+  public static readonly acpTerminalExitWait: number = 5_000;
   public static readonly acpEndedToolStatuses: readonly string[] = ["completed", "failed"];
   public static readonly acpTerminalOtherSession: string = "This terminal request names a session other than the turn's.";
   public static readonly utf8ContinuationMask: number = 0xc0;
@@ -648,6 +661,8 @@ export class Resources {
   public static readonly acpBooleanType: string = "boolean";
   public static readonly acpNumberType: string = "number";
   public static readonly acpIntegerType: string = "integer";
+  public static readonly acpStringType: string = "string";
+  public static readonly acpOtherSuffix: string = "_other";
   public static readonly acpActionField: string = "action";
   public static readonly acpAcceptAction: string = "accept";
   public static readonly acpDeclineAction: string = "decline";
@@ -685,7 +700,6 @@ export class Resources {
   public static readonly diffRemovedPrefix: string = "-";
   public static readonly diffAddedPrefix: string = "+";
   public static readonly acpAllowOnce: string = "allow_once";
-  public static readonly antigravityQuestionIdPrefix: string = "interaction_";
   public static readonly acpRejectOnce: string = "reject_once";
   public static readonly acpSelected: string = "selected";
   public static readonly acpCancelled: string = "cancelled";
@@ -821,23 +835,41 @@ export class Resources {
   public static readonly antigravityDisplayName: string = "Antigravity";
   public static readonly antigravityToolTitle: string = "Antigravity tool";
   public static readonly antigravityVersionPattern: RegExp = /^\d+\.\d+\.\d+$/u;
-  public static readonly antigravityMinimumVersion: string = "1.3.0";
-  public static readonly antigravityRegistryId: string = "antigravity-acp";
+  public static readonly antigravityMinimumVersion: string = "1.5.28";
   public static readonly antigravityAuthMethod: string = "oauth-personal";
-  public static readonly antigravityExecutableName: string = "agy_acp_server.par";
-  public static readonly antigravityWindowsExecutableName: string = "agy_acp_server.exe";
-  public static readonly antigravityHarnessName: string = "localharness_external";
-  public static readonly antigravityWindowsHarnessName: string = "localharness_external.exe";
-  public static readonly antigravityLinuxArguments: readonly string[] = ["--uid="];
-  public static readonly antigravityNotFound: string = "Antigravity's ACP server is not installed, and none is on PATH. Install it from TeamRun's providers.";
+  public static readonly antigravityAcpArgument: string = "acp";
+  public static readonly antigravityGeminiDirArgument: string = "--gemini-dir";
+  public static readonly antigravityUnrestrictedArgument: string = "--dangerously-skip-permissions";
+  public static readonly antigravityExecutableName: string = "agy";
+  public static readonly antigravityWindowsExecutableName: string = "agy.exe";
+  public static readonly antigravityWindowsInstallSegments: readonly string[] = ["agy", "bin"];
+  public static readonly antigravityFeedAddress: string = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/";
+  public static readonly antigravityManifestExtension: string = ".json";
+  public static readonly antigravityFeedTargets: ReadonlyMap<string, string> = new Map([
+    ["darwin-x64", "darwin_amd64"],
+    ["darwin-arm64", "darwin_arm64"],
+    ["linux-x64", "linux_amd64"],
+    ["linux-arm64", "linux_arm64"],
+    ["win32-x64", "windows_amd64"],
+    ["win32-arm64", "windows_arm64"]
+  ]);
+  public static readonly antigravityMuslSuffix: string = "_musl";
+  public static readonly antigravityVersionField: string = "version";
+  public static readonly antigravityUrlField: string = "url";
+  public static readonly antigravitySha512Field: string = "sha512";
+  public static readonly antigravityArchiveMember: string = "antigravity";
+  public static readonly antigravityArchiveExtension: string = ".tar.gz";
+  public static readonly antigravityNotFound: string = "The Antigravity CLI is not installed, and no agy is on PATH. Install it from TeamRun's providers.";
   public static readonly antigravitySignInUnavailable: string = "Antigravity offers no Google sign-in TeamRun can start.";
+  public static readonly antigravitySignIn: string =
+    "Sign in to Google for Antigravity: TeamRun opens Google's sign-in in your browser, or run agy acp --login in a terminal.";
   public static readonly antigravityProfileAbsolute: string = "The dedicated Antigravity profile must use an absolute path.";
   public static readonly antigravityProfileNotManaged: string = "Antigravity requires a dedicated TeamRun profile. Select an empty directory; an existing Antigravity setup will not be changed.";
   public static readonly antigravityProfileMarkerValue: string = "TeamRun Antigravity profile v1\n";
-  public static readonly antigravityMcpField: string = "mcp";
-  public static readonly antigravityMcpServerField: string = "server";
-  public static readonly antigravityMcpToolField: string = "tool";
-  public static readonly antigravityTokenSegments: readonly string[] = ["antigravity-acp", "acp_token.json"];
+  public static readonly antigravityMcpToolName: string = "call_mcp_tool";
+  public static readonly antigravityMcpServerField: string = "ServerName";
+  public static readonly antigravityMcpToolField: string = "ToolName";
+  public static readonly antigravityMcpArgumentsField: string = "Arguments";
   public static readonly antigravityModelsFile: string = ".teamrun-models.json";
   public static readonly antigravityModelsField: string = "models";
   public static readonly antigravityTempKeyLength: number = 12;
@@ -850,30 +882,21 @@ export class Resources {
   public static readonly antigravityManualRule: RegExp = /^\uFEFF?---[ \t]*\r?\n(?:(?!---[ \t]*\r?\n)[^\n]*\n)*?trigger:[ \t]*(["']?)manual\1[ \t]*\r?\n/u;
   public static readonly antigravityPersonFolders: readonly (readonly string[])[] = [["config", "skills"], ["antigravity-cli", "skills"]];
   public static readonly antigravityHiddenHomeFolder: string = ".teamrun-hidden-home";
-  public static readonly antigravitySignInFolder: string = "antigravity-acp";
   public static readonly antigravityNotALink: string = "Something other than a link is already there, and TeamRun leaves it alone.";
-  public static readonly antigravityFileStorageVariable: string = "AGY_ACP_FORCE_FILE_STORAGE";
-  public static readonly antigravityHarnessVariable: string = "ANTIGRAVITY_HARNESS_PATH";
   public static readonly antigravitySharedServersKept: string =
     "Antigravity keeps a session's MCP servers, with their values, in its conversation files, so TeamRun passes it no shared MCP servers.";
   public static readonly antigravitySharedServersKeptShort: string = "would keep it in its files";
   public static readonly savedSecretsStdioOnlyShort: string = "saved secrets reach its stdio servers only";
   public static readonly savedSecretsFromEnvironmentOnlyShort: string = "reads values only from its environment";
   public static readonly sharedMcpUnconfirmedShort: string = "not confirmed yet";
-  public static readonly antigravityDownloadOrigin: string = "https://dl.google.com/";
-  public static readonly antigravityDownloadPath: string = "/agy-extensions/releases/";
-  public static readonly antigravityNoRelease: string = "Antigravity's ACP server has no build for this computer.";
-  public static readonly antigravityNoUnzip: string = "Installing Antigravity needs unzip, which this computer does not have.";
+  public static readonly antigravityDownloadOrigin: string = "https://storage.googleapis.com/";
+  public static readonly antigravityDownloadPath: string = "/antigravity-public/antigravity-cli/";
+  public static readonly antigravityNoRelease: string = "Google publishes no Antigravity CLI for this computer.";
+  public static readonly antigravityNoTar: string = "Installing Antigravity needs tar, which this computer does not have.";
   public static readonly stagingPrefix: string = ".teamrun-staging-";
-  public static readonly antigravityArchiveName: string = "download.zip";
-  public static readonly antigravityMemberMismatch: string = "The Antigravity download is missing its server or harness, or one has the wrong size. Nothing was installed.";
+  public static readonly antigravityArchiveName: string = "download.tar.gz";
+  public static readonly antigravityMemberMismatch: string = "The Antigravity download holds no antigravity program. Nothing was installed.";
   public static readonly macPlatform: string = "darwin";
-  public static readonly x64Architecture: string = "x64";
-  public static readonly codesignArguments: readonly string[] = ["--force", "--sign", "-", "--options", "runtime", "--entitlements"];
-  public static readonly antigravityEntitlementsName: string = "entitlements.plist";
-  public static readonly antigravityEntitlements: string = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-    + "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-    + "<plist version=\"1.0\">\n<dict>\n  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>\n  <true/>\n</dict>\n</plist>\n";
   public static readonly acceptEncodingHeader: string = "accept-encoding";
   public static readonly identityEncoding: string = "identity";
   public static readonly executableMode: number = 0o755;
@@ -906,7 +929,6 @@ export class Resources {
   public static readonly zipUnixHost: number = 3;
   public static readonly fileTypeMask: number = 0o170000;
   public static readonly symbolicLinkType: number = 0o120000;
-  public static readonly antigravityArchiveUnsafe: string = "The Antigravity download has an entry TeamRun can't read, a link, or a path outside its folder. Nothing was installed.";
   public static readonly unzipExecutableName: string = "unzip";
   public static readonly unzipWindowsExecutableName: string = "unzip.exe";
   public static readonly tarWindowsExecutableName: string = "tar.exe";
@@ -955,8 +977,8 @@ export class Resources {
   public static readonly windowsTempVariables: readonly string[] = ["TEMP", "TMP"];
   public static readonly posixTempVariables: readonly string[] = ["TMPDIR"];
   public static readonly sha256Algorithm: string = "sha256";
+  public static readonly sha512Algorithm: string = "sha512";
   public static readonly hexEncoding: "hex" = "hex";
-  public static readonly pythonUnbufferedVariable: string = "PYTHONUNBUFFERED";
   public static readonly codexExecutableName: string = "codex";
   public static readonly codexWindowsExecutableName: string = "codex.exe";
   public static readonly codexWindowsShimName: string = "codex.cmd";
@@ -1003,6 +1025,7 @@ export class Resources {
   public static readonly claudeNotFoundAfterSetup: string = "Claude Code was set up, but TeamRun can't find it where Claude Code installs itself. Restart TeamRun, then install it again.";
   public static readonly releaseVersionPattern: RegExp = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
   public static readonly sha256Pattern: RegExp = /^[0-9a-f]{64}$/;
+  public static readonly sha512Pattern: RegExp = /^[0-9a-f]{128}$/;
   public static readonly claudeSubscribeUrl: string = "https://claude.com/pricing";
   public static readonly codexReleaseChannels: readonly string[] = ["https://releases.openai.com/codex/channels/latest",
     "https://api.github.com/repos/openai/codex/releases/latest"];
@@ -1254,6 +1277,28 @@ export class Resources {
   public static readonly codexConfigArgument: string = "-c";
   public static readonly codexAppsOffArgument: string = "features.apps=false";
   public static readonly codexEphemeralCredentialsArgument: string = "cli_auth_credentials_store=\"ephemeral\"";
+  public static readonly codexOpenAiProviderId: string = "openai";
+  public static readonly codexOpenAiBaseUrl: string = "https://api.openai.com/v1";
+  public static readonly codexOpenAiBaseUrlSetting: string = "openai_base_url";
+  public static readonly codexCredentialsStoreSetting: string = "cli_auth_credentials_store";
+  public static readonly codexEphemeralStore: string = "ephemeral";
+  public static readonly codexKeyRouteArguments: readonly string[] = ["-c", "model_provider=\"openai\"", "-c", "openai_base_url=\"https://api.openai.com/v1\"",
+    "-c", "cli_auth_credentials_store=\"ephemeral\""];
+  public static readonly configRequirementsReadMethod: string = "configRequirements/read";
+  public static readonly requirementsField: string = "requirements";
+  public static readonly cliAuthCredentialsStoreField: string = "cliAuthCredentialsStore";
+  public static readonly modelProviderField: string = "modelProvider";
+  public static readonly allowedModelProvidersField: string = "allowedModelProviders";
+  public static readonly codexKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store, so it didn't start Codex. "
+    + "Check the key in Settings, API keys.";
+  public static readonly codexKeyRouteManaged: string = "Codex's managed requirements set where its requests go or where it keeps its sign-in, "
+    + "so TeamRun didn't hand Codex the provider's API key.";
+  public static readonly codexKeyRouteUnread: string = "TeamRun couldn't read Codex's settings, so it didn't hand Codex the provider's API key.";
+  public static readonly codexKeyLoginRefused: string = "Codex refused the API key sign-in. Check the key in Settings, API keys.";
+  public static readonly codexKeyLoginFailed: string = "Codex stopped or didn't answer while TeamRun signed it in with the provider's API key.";
+  public static readonly codexKeyedStopFailed: string = "TeamRun couldn't confirm that Codex stopped after its API key sign-in failed; "
+    + "it stops Codex again when TeamRun closes.";
+  public static readonly codexUnnamedKey: string = "of this provider";
   public static readonly codexLogoutArgument: string = "logout";
   public static readonly codexServerProviderId: string = "teamrun-server";
   public static readonly codexModelProviderSetting: string = "model_provider";
@@ -1380,15 +1425,16 @@ export class Resources {
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
   public static readonly claudeSettingsArgument: string = "--settings";
-  public static readonly claudeKeyTokenBytes: number = 32;
-  public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
-  public static readonly claudeKeyTokenFile: string = "token";
-  public static readonly claudeKeyProcessFolderPrefix: string = "teamrun-keys-";
-  public static readonly claudeKeyPath: string = "/";
-  public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
-  public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
-  public static readonly claudeKeyPrinterFailedExit: number = 1;
-  public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
+  public static readonly apiKeyTokenBytes: number = 32;
+  public static readonly apiKeyFolderPrefix: string = "teamrun-key-";
+  public static readonly apiKeyTokenFile: string = "token";
+  public static readonly apiKeyScriptName: string = "print-api-key.js";
+  public static readonly apiKeyProcessFolderPrefix: string = "teamrun-keys-";
+  public static readonly apiKeyPath: string = "/";
+  public static readonly apiKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
+  public static readonly apiKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+  public static readonly apiKeyPrinterFailedExit: number = 1;
+  public static readonly apiKeyServerWithoutPort: string = "TeamRun's API key server got no port.";
   public static readonly newFileFlag: string = "wx";
   public static readonly ownerOnlyFileMode: number = 0o600;
   public static readonly ownerOnlyFolderMode: number = 0o700;
@@ -2109,13 +2155,19 @@ export class Resources {
   public static readonly copilotAllowAllOff: string = "off";
   public static readonly antigravityDefaultMode: string = "default";
   public static readonly antigravityDefaultModeName: string = "Default";
-  public static readonly antigravityDefaultModeDescription: string = "Asks before file edits and commands.";
-  public static readonly antigravityAutoEditMode: string = "auto_edit";
-  public static readonly antigravityAutoEditModeName: string = "Auto Edit";
-  public static readonly antigravityAutoEditModeDescription: string = "Makes file edits in the workspace without asking, and asks before commands.";
+  public static readonly antigravityDefaultModeDescription: string = "Asks before edits and commands, per its permission settings.";
+  public static readonly antigravityAcceptEditsMode: string = "accept-edits";
+  public static readonly antigravityAcceptEditsModeName: string = "Accept edits";
+  public static readonly antigravityAcceptEditsModeDescription: string = "Makes file edits in the workspace without asking.";
+  public static readonly antigravityAutoMode: string = "auto";
+  public static readonly antigravityAutoModeName: string = "Auto";
+  public static readonly antigravityAutoModeDescription: string = "Makes edits and safe commands without asking, and asks before irreversible actions.";
+  public static readonly antigravityPlanMode: string = "plan";
+  public static readonly antigravityPlanModeName: string = "Plan";
+  public static readonly antigravityPlanModeDescription: string = "Plans carefully before it carries out a task.";
   public static readonly antigravityYoloMode: string = "yolo";
   public static readonly antigravityYoloModeName: string = "YOLO";
-  public static readonly antigravityYoloModeDescription: string = "Runs every tool without asking.";
+  public static readonly antigravityYoloModeDescription: string = "Runs every tool without asking, started with its --dangerously-skip-permissions flag.";
   public static readonly grokDefaultMode: string = "default";
   public static readonly grokDefaultModeName: string = "Default";
   public static readonly grokDefaultModeDescription: string = "Works on the task, and asks as its permission settings say.";
@@ -2240,6 +2292,9 @@ export class Resources {
   public static readonly cursorMacPlatform: string = "darwin";
   public static readonly cursorOneAccountPerMac: string =
     "Cursor keeps its sign-in in this Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac.";
+  public static readonly antigravityOneAccountPerComputer: string =
+    "The Antigravity CLI keeps its sign-in in this computer's keychain, which every Antigravity profile and your own agy share, so TeamRun takes one Antigravity "
+    + "provider per computer.";
   public static readonly fxKindId: string = "fx";
   public static readonly fxDisplayName: string = "fx";
   public static readonly fxExecutableName: string = "fx";
@@ -2840,7 +2895,7 @@ export class Resources {
   public static readonly grokForkAbility: string = "x.ai/session/fork";
   public static readonly opencodeForkAbility: string = "its fork copies the whole chat, so a rewind can't keep just the turns before a point";
   public static readonly cursorForkAbility: string = "it offers no fork";
-  public static readonly antigravityForkAbility: string = "it can only list and resume chats";
+  public static readonly antigravityForkAbility: string = "TeamRun doesn't support this for it yet; the Antigravity CLI can copy a session, but TeamRun doesn't ask it to";
   public static readonly piForkAbility: string = "fork or clone";
   public static readonly fxForkAbility: string = "it doesn't offer this";
   public static readonly acpAgentForkAbility: string = "it can only copy a whole chat, so a rewind can't keep just the turns before a point";
@@ -2877,7 +2932,7 @@ export class Resources {
   public static readonly piExtraFoldersAbility: string = "its tools reach any folder, and the instructions name them";
   public static readonly addDirExtraFoldersAbility: string = "--add-dir when the chat's agent starts, which starts again when they change";
   public static readonly addDirOption: string = "--add-dir";
-  public static readonly antigravityExtraFoldersAbility: string = "Antigravity's server documents no option for extra folders, and no live check has shown one, so it gets none";
+  public static readonly antigravityExtraFoldersAbility: string = "TeamRun doesn't support this for it yet; the Antigravity CLI takes extra folders for a session, but TeamRun doesn't pass them";
   public static readonly grokExtraFoldersAbility: string = "Grok takes extra folders only in its sandbox settings, not for a chat";
   public static readonly museExtraFoldersAbility: string = "Muse Code's sandbox writes only in the working folder and its temporary folder";
   public static readonly offeredExtraFoldersAbility: string = "TeamRun gives them only to an agent that says it takes extra folders, which none has said yet";
@@ -2896,12 +2951,12 @@ export class Resources {
   public static readonly opencodeChooseEffortAbility: string = "each model's variants in opencode models --verbose; a model with none offers no Effort";
   public static readonly cursorChooseEffortAbility: string = "its models each have one fixed setting";
   public static readonly acpChooseEffortAbility: string = "where its options offer one";
-  public static readonly antigravityChooseEffortAbility: string = "as model levels";
+  public static readonly antigravityChooseEffortAbility: string = "its thought_level option: Low, Medium, High and Extra";
   public static readonly copilotChooseSpeedAbility: string = "as its own model, claude-opus-4.8-fast, in the model list";
   public static readonly grokChooseSpeedAbility: string = "as its own model, grok-4.7-build-fast, in the model list";
   public static readonly opencodeChooseSpeedAbility: string = "TeamRun doesn't support this for it yet; OpenCode keeps the speed inside each model, which hasn't been checked";
   public static readonly cursorChooseSpeedAbility: string = "its models each have one fixed speed, fast or normal";
-  public static readonly antigravityChooseSpeedAbility: string = "it offers three flash models and no speed choice";
+  public static readonly antigravityChooseSpeedAbility: string = "it offers one model with thinking levels and no speed choice";
   public static readonly piChooseSpeedAbility: string = "it offers no speed choice";
   public static readonly acpAgentChooseSpeedAbility: string = "the standard way TeamRun talks to added agents has no place for this, so TeamRun can't offer it";
   public static readonly copilotChooseContextAbility: string = "TeamRun doesn't support this for it yet; its long-context setting gives about 1M tokens where the model and account offer it";
@@ -2913,7 +2968,7 @@ export class Resources {
   public static readonly grokPlanModeAbility: string = "approval through x.ai/exit_plan_mode";
   public static readonly opencodePlanModeAbility: string = "permission set at launch";
   public static readonly cursorPlanModeAbility: string = "cursor/create_plan";
-  public static readonly antigravityPlanModeAbility: string = "its plan command is a request in the message, not a mode: while it plans it still asks to run commands and create files, and it waits for approval only in its reply's text";
+  public static readonly antigravityPlanModeAbility: string = "its Plan mode";
   public static readonly piPlanModeAbility: string = "its own guide says it leaves out plan mode";
   public static readonly fxPlanModeAbility: string = "its only modes are Auto, Ask and Full access";
   public static readonly acpAgentPlanModeAbility: string = "the agent protocol marks no mode as one that plans, so TeamRun could only guess which of an agent's modes does";
@@ -2935,7 +2990,7 @@ export class Resources {
   public static readonly copilotApprovedToolsAbility: string = "--allow-tool";
   public static readonly grokApprovedToolsAbility: string = "use_tool guard";
   public static readonly cursorApprovedToolsAbility: string = "allow list";
-  public static readonly antigravityApprovedToolsAbility: string = "Read-only tools only, named in its _meta.mcp";
+  public static readonly antigravityApprovedToolsAbility: string = "Read-only tools only, named by its call_mcp_tool call's ServerName and ToolName";
   public static readonly fxApprovedToolsAbility: string = "it names a tool in a way another server's tool could copy, so it asks";
   public static readonly museApprovedToolsAbility: string = "TeamRun's read-only tools may run without asking, but this hasn't been seen yet";
   public static readonly acpAgentApprovedToolsAbility: string = "Read-only tools only, for an agent that names them in _meta[\"gemini-cli\"].mcp as Gemini CLI does";
@@ -2944,7 +2999,7 @@ export class Resources {
   public static readonly grokQuestionsAbility: string = "x.ai/ask_user_question";
   public static readonly opencodeQuestionsAbility: string = "the way TeamRun connects to it passes on no questions";
   public static readonly cursorQuestionsAbility: string = "it has no question tool here; asked to use one, it says it has none";
-  public static readonly antigravityQuestionsAbility: string = "it asks through a permission request whose options are its answers, which TeamRun reads as its question";
+  public static readonly antigravityQuestionsAbility: string = "an elicitation/create form with its answers as choices";
   public static readonly piQuestionsAbility: string = "its extensions' dialogs; Pi itself asks in its reply's text";
   public static readonly fxQuestionsAbility: string = "its question tool works only in its own terminal window, and elsewhere tells its model to ask in its reply's text";
   public static readonly acpAgentQuestionsAbility: string = "when the agent uses elicitation";
@@ -2970,12 +3025,13 @@ export class Resources {
   public static readonly piPlanLimitsAbility: string = "it offers no plan-limit meters";
   public static readonly opencodeSubAgentRowsAbility: string = "it sends nothing to make rows from, since a sub-agent's task is a plain tool call";
   public static readonly cursorSubAgentRowsAbility: string = "TeamRun doesn't support this for it yet; TeamRun doesn't read the sub-agent details Cursor sends";
-  public static readonly antigravitySubAgentRowsAbility: string = "from its sub-agent tool call, while the sub-agent's steps come in with the main chat's";
+  public static readonly antigravitySubAgentRowsAbility: string = "from its invoke_subagent call, with the steps its id marks under its row; while two run at once, a step stays in the main chat";
   public static readonly piSubAgentRowsAbility: string = "its own guide says it leaves out sub-agents";
   public static readonly copilotBackgroundSubAgentsAbility: string = "it holds its turn open until they end, and their results come back in that turn";
   public static readonly opencodeBackgroundSubAgentsAbility: string = "version 1.19.5 has them only behind an experimental setting, and the turn it then starts by itself comes with no start or end, so TeamRun could only guess when that reply ends";
   public static readonly cursorBackgroundSubAgentsAbility: string = "TeamRun doesn't support this for it yet; Cursor may report a sub-agent's end after its turn, and when it does is unchecked";
-  public static readonly antigravityBackgroundSubAgentsAbility: string = "asked for a background sub-agent, it waited for it and reported in the same turn";
+  public static readonly antigravityStopSubAgentAbility: string = "it can't stop one sub-agent on its own; stopping the reply stops it";
+  public static readonly antigravityBackgroundSubAgentsAbility: string = "it waits for its sub-agents with a timer and reports in the same turn";
   public static readonly piBackgroundSubAgentsAbility: string = "it has no sub-agents";
   public static readonly acpAgentBackgroundSubAgentsAbility: string = "the agent protocol has no turn an agent starts and no sub-agents, so TeamRun could only guess from a late update that a result came and start a turn for it";
   public static readonly codexStopSubAgentAbility: string = "nothing ends what a sub-agent runs in its sandbox; the reply's Stop interrupts it";
@@ -3050,12 +3106,14 @@ export class Resources {
   public static readonly acpAgentSignOutAbility: string = "when it offers logout";
   public static readonly copilotSeveralAccountsAbility: string = "a profile each";
   public static readonly cursorSeveralAccountsAbility: string = "a profile each";
+  public static readonly antigravitySeveralAccountsAbility: string =
+    "one account per computer: the CLI keeps its sign-in in the computer's keychain, shared by every profile";
   public static readonly cursorMacSeveralAccountsAbility: string =
     "it keeps its sign-in in the Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac";
   public static readonly acpListedCommandsAbility: string = "sent alone when it lists them; any other is answered with its list";
   public static readonly acpCommandsItListsAbility: string = "those it lists";
   public static readonly acpCommandsUncheckedAbility: string = "TeamRun sends the ones it lists, but which those are hasn't been checked yet";
-  public static readonly antigravityBuiltInCommandsAbility: string = "/plan; its /logout is TeamRun's sign-out";
+  public static readonly antigravityBuiltInCommandsAbility: string = "the ones it lists, such as /goal, /compact and /plan";
   public static readonly antigravityCustomCommandsAbility: string = "it lists none of the person's own commands";
   public static readonly museCommandsAbility: string = "TeamRun sends the ones it lists, but hasn't seen which it lists yet";
   public static readonly codexListedCommandsAbility: string = "it runs its commands only in its terminal app, and its app-server takes a message as a prompt";
@@ -3100,7 +3158,7 @@ export class Resources {
   public static readonly cursorAccountAbility: string = "cursor-agent about";
   public static readonly piAccountAbility: string = "it doesn't report the account; its sign-in check names only the provider and the kind of sign-in";
   public static readonly museAccountAbility: string = "it names the signed-in account only on a status card in its own window";
-  public static readonly antigravityAccountAbility: string = "it doesn't report the account; only its sign-in file names it, and TeamRun doesn't read sign-in files";
+  public static readonly antigravityAccountAbility: string = "it doesn't report the account; the CLI keeps its sign-in in the computer's keychain, which TeamRun never reads";
   public static readonly opencodeInstallAbility: string = "moves it to a terminal";
   public static readonly piInstallAbility: string = "moves it to a terminal; you update it with pi update";
   public static readonly fxInstallAbility: string = "moves it to a terminal on macOS and Linux, since fx has no Windows build; you update it with fx upgrade";
@@ -3671,6 +3729,16 @@ export class Resources {
     return `OpenAI refused the API key ${label}. Check the key in Settings, API keys.`;
   }
 
+  public static formatCodexKeyRouteChanged(setting: string): string {
+    return `Codex's ${setting} setting sends its requests or keeps its sign-in elsewhere, so TeamRun didn't hand Codex the provider's API key.`;
+  }
+
+  public static formatCodexKeyedFailure(kind: string | null, status: number | null): string {
+    const named = Object.isNull(kind) ? "an error" : `the error ${kind}`;
+    const coded = Object.isNull(status) ? "" : ` (HTTP ${status})`;
+    return `Codex reported ${named}${coded}. TeamRun doesn't show Codex's own text for a provider that runs on an API key.`;
+  }
+
   public static formatClaudeKeyRefused(label: string): string {
     return `Anthropic refused the API key ${label}. Check the key in Settings, API keys.`;
   }
@@ -4045,38 +4113,42 @@ export class Resources {
   }
 
   public static formatAntigravityPathUnsupported(path: string, version: string | null): string {
-    return `Antigravity's ACP server on PATH, ${path}, is ${version ?? "of an unknown version"}; TeamRun works with ${Resources.antigravityMinimumVersion} or newer. `
-      + "Install the latest from TeamRun's providers.";
+    return `The Antigravity CLI at ${path} is ${version ?? "of an unknown version"}; TeamRun works with ${Resources.antigravityMinimumVersion} or newer. `
+      + "Update it, or install the latest from TeamRun's providers.";
   }
 
   public static formatAntigravityChosenNotFound(path: string): string {
-    return `Antigravity's ACP server isn't at ${path}, or localharness_external isn't beside it. Choose another path, or clear it to run TeamRun's own copy.`;
+    return `The Antigravity CLI isn't at ${path}, or can't run there. Choose another path, or clear it to run TeamRun's own copy.`;
   }
 
   public static formatAntigravityUnsupported(version: string | null): string {
-    return `TeamRun works with Antigravity's ACP server ${Resources.antigravityMinimumVersion} or newer; this one is ${version ?? "of an unknown version"}. `
+    return `TeamRun works with the Antigravity CLI ${Resources.antigravityMinimumVersion} or newer; this one is ${version ?? "of an unknown version"}. `
       + "Install the latest from TeamRun's providers.";
   }
 
-  public static formatAntigravityRegistryFailed(reason: string): string {
-    return `TeamRun couldn't read Antigravity's latest server from the ACP registry: ${reason}. Nothing was installed.`;
+  public static formatAntigravityFeedFailed(reason: string): string {
+    return `TeamRun couldn't read the latest Antigravity CLI from Google's update feed: ${reason}. Nothing was installed.`;
   }
 
-  public static formatAntigravityRegistryUnusable(version: string | null): string {
-    return `The ACP registry lists ${Object.isNull(version) ? "no Antigravity server" : `Antigravity's server as ${version}, which TeamRun can't use`}. Nothing was installed.`;
+  public static formatAntigravityFeedStatus(status: number): string {
+    return `Google's update feed for the Antigravity CLI answered with HTTP status ${status}. Nothing was installed.`;
   }
 
-  public static formatAntigravityRegistryNoBuild(version: string): string {
-    return `The ACP registry lists no build of Antigravity's server ${version} with a SHA-256 for this computer. Nothing was installed.`;
+  public static formatAntigravityFeedUnusable(version: string): string {
+    return `Google's update feed lists the Antigravity CLI as ${version}, which TeamRun can't use. Nothing was installed.`;
+  }
+
+  public static formatAntigravityFeedNoChecksum(version: string): string {
+    return `Google's update feed lists no SHA-512 for the Antigravity CLI ${version}. Nothing was installed.`;
   }
 
   public static formatAntigravityAddressRefused(version: string, address: string): string {
-    return `The ACP registry points Antigravity's server ${version} at ${address}, which isn't Google's ${Resources.antigravityDownloadOrigin.slice(0, -1)}`
-      + `${Resources.antigravityDownloadPath}. Nothing was installed.`;
+    return `Google's update feed points the Antigravity CLI ${version} at ${address}, which isn't a download in Google's `
+      + `${Resources.antigravityDownloadOrigin.slice(0, -1)}${Resources.antigravityDownloadPath}. Nothing was installed.`;
   }
 
   public static formatAntigravityCheckFailed(reason: string): string {
-    return `The check for a newer server failed: ${reason}`;
+    return `The check for a newer CLI failed: ${reason}`;
   }
 
   public static formatAntigravityIncomplete(directory: string): string {
@@ -4086,11 +4158,6 @@ export class Resources {
   public static formatAntigravityUnpackFailed(exitCode: number | null): string {
     return Object.isNull(exitCode) ? "Unpacking the Antigravity download was stopped. Nothing was installed."
       : `Unpacking the Antigravity download failed with exit code ${exitCode}. Nothing was installed.`;
-  }
-
-  public static formatAntigravitySignFailed(exitCode: number | null): string {
-    return Object.isNull(exitCode) ? "Re-signing Antigravity's server for this Intel Mac with codesign did not finish. Nothing was installed."
-      : `Re-signing Antigravity's server for this Intel Mac with codesign failed with exit code ${exitCode}. Nothing was installed.`;
   }
 
   public static formatDownloadFailed(name: string, status: number): string {
@@ -4174,7 +4241,7 @@ export class Resources {
   }
 
   public static formatDownloadMismatch(name: string): string {
-    return `The ${name} download failed its size or SHA-256 check. Nothing was installed.`;
+    return `The ${name} download failed its size or checksum check. Nothing was installed.`;
   }
 
   public static formatDownloadTooLarge(name: string, limit: number): string {
@@ -4502,9 +4569,6 @@ export class Resources {
     return `TeamRun couldn't link ${target} into the Antigravity profile at ${path}, so Antigravity doesn't read it from there: ${error}`;
   }
 
-  public static formatAntigravitySignIn(directory: string): string {
-    return `Sign in to Google in the dedicated TeamRun Antigravity profile at ${directory}.`;
-  }
 
   public static formatModelUnavailable(kind: string, model: string): string {
     return `${kind} doesn't offer the model ${model}. Open the teammate or the composer's model menu, refresh the models, and choose one.`;
@@ -4597,6 +4661,15 @@ export class Resources {
 
   public static formatPiUnsupported(version: string): string {
     return `Pi ${version} is too old for TeamRun, which works with Pi ${Resources.piMinimumVersion.join(".")} and later. Update Pi, then check again.`;
+  }
+
+  public static formatPiOwnSignIn(credential: string): string {
+    return `This Pi profile has your own ${credential} sign-in, so TeamRun won't use the provider's API key in its place. `
+      + `To use the key, sign out of ${credential} in this profile with \`pi auth logout ${credential}\`, then try again.`;
+  }
+
+  public static formatPiAuthLocked(path: string): string {
+    return `Pi kept its sign-in file ${path} locked, so TeamRun couldn't set the provider's API key in it. Try again.`;
   }
 
   public static formatPiNotReady(provider: string): string {

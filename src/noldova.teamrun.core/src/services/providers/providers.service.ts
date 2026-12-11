@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import "@noldova/context.core";
@@ -109,19 +109,31 @@ export class ProvidersService implements IProvidersService {
     const serverAddress = Object.isNull(params.serverAddress) ? null : this.serverAddressOf(params.kind, params.serverAddress);
     const provider = new Provider(id, params.kind, params.label, profileDir, AuthStatus.Unknown, null, null, null, null, now, true, ownMcpServers, null,
       null, serverAddress);
-    await this.context.database.connection.runInTransactionAsync(async transaction => {
-      await this.requireFreeFolderAsync(profileDir, null, transaction);
-      await this.requireFreeKindAsync(params.kind, transaction);
-      const json = JSON.stringify(provider.toJson());
-      await transaction.executeAsync(new SqlQuery(Resources.insertProvider, [provider.id, provider.kind, json, now, now]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Insert, json, transaction);
-      if (Object.isNull(params.profileDir)) {
-        ProvidersService.makeProfileDir(params.label, profileDir);
-        this.prepareProfile(provider);
-      }
-      else
-        this.prepareChosenProfile(provider);
-    });
+    let made = false;
+    let created = false;
+    try {
+      await this.context.database.connection.runInTransactionAsync(async transaction => {
+        await this.requireFreeFolderAsync(profileDir, null, transaction);
+        await this.requireFreeKindAsync(params.kind, transaction);
+        const json = JSON.stringify(provider.toJson());
+        await transaction.executeAsync(new SqlQuery(Resources.insertProvider, [provider.id, provider.kind, json, now, now]));
+        await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Insert, json, transaction);
+        if (Object.isNull(params.profileDir)) {
+          created = ProvidersService.makeProfileDir(params.label, profileDir);
+          made = true;
+          this.registry.get(provider.kind).prepareProfile?.(provider);
+        }
+        else
+          this.prepareChosenProfile(provider);
+      });
+    }
+    catch (error) {
+      if (created)
+        rmSync(profileDir, { recursive: true, force: true });
+      else if (made)
+        ProvidersService.removeEmptyFolder(profileDir);
+      throw error;
+    }
     return provider;
   }
 
@@ -133,8 +145,10 @@ export class ProvidersService implements IProvidersService {
     if (!Object.isNull(chosen) && !isAbsolute(chosen))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatBinaryPathNotAbsolute(chosen), [chosen]);
 
+    const before: Provider[] = [];
     const updated = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(params.providerId, transaction);
+      before.push(current);
       const unavailable = params.ownMcpServers === true ? this.registry.get(current.kind).descriptor.ownMcpServersUnavailable : null;
       if (!Object.isNull(unavailable))
         throw new ServiceException(ErrorCode.InvalidParams, unavailable, [current.kind]);
@@ -159,6 +173,9 @@ export class ProvidersService implements IProvidersService {
       return provider;
     });
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
+    for (const previous of before)
+      if (!Object.isNull(previous.apiKeyId) && (previous.profileDir !== updated.profileDir || previous.serverAddress !== updated.serverAddress))
+        await this.releaseAsync(previous);
     return updated;
   }
 
@@ -170,16 +187,30 @@ export class ProvidersService implements IProvidersService {
   }
 
   public async setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider> {
-    const updated = await this.changeAsync(providerId, t => t.withApiKey(apiKeyId));
+    const before: Provider[] = [];
+    const updated = await this.changeAsync(providerId, t => {
+      before.push(t);
+      return t.withApiKey(apiKeyId);
+    });
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
+    for (const previous of before)
+      if (previous.apiKeyId !== updated.apiKeyId)
+        await this.releaseAsync(previous);
     return updated;
   }
 
   public async setEnabledAsync(params: ProviderEnabledParams): Promise<Provider> {
-    const updated = await this.changeAsync(params.providerId, t => t.withEnabled(params.enabled));
+    const before: Provider[] = [];
+    const updated = await this.changeAsync(params.providerId, t => {
+      before.push(t);
+      return t.withEnabled(params.enabled);
+    });
     if (!updated.enabled)
       this.signIns.get(updated.id)?.abort();
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
+    for (const previous of before)
+      if (previous.enabled && !updated.enabled)
+        await this.releaseAsync(previous);
     return updated;
   }
 
@@ -197,7 +228,8 @@ export class ProvidersService implements IProvidersService {
     const now = new Date().toISOString();
     const checked = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(provider.id, transaction);
-      if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || this.signOutRuns.get(provider.id) !== signOutRuns)
+      if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || current.apiKeyId !== provider.apiKeyId
+        || this.signOutRuns.get(provider.id) !== signOutRuns)
         return null;
 
       const result = current.withCheck(check.authStatus, check.identity, check.harnessVersion, now, check.error);
@@ -298,14 +330,42 @@ export class ProvidersService implements IProvidersService {
     const settled = current.profileDir !== provider.profileDir || !current.enabled ? current
       : await this.checkAsync(params).catch((error: unknown) => { throw Object.isNull(failure) ? error : failure.error; });
     const ownFolder = settled.profileDir === provider.profileDir;
+    const own = ownFolder ? await ProvidersService.ownStatusAsync(adapter, settled) : settled.authStatus;
     if (Object.isNull(failure)) {
-      if (ownFolder && settled.authStatus === AuthStatus.LoggedIn)
+      if (ownFolder && own === AuthStatus.LoggedIn)
         throw new ServiceException(ErrorCode.Unavailable, Resources.formatStillSignedIn(settled.label), [settled.id]);
       return settled;
     }
-    if (ownFolder && settled.authStatus === AuthStatus.LoggedOut)
+    if (ownFolder && own === AuthStatus.LoggedOut)
       return settled;
     throw failure.error;
+  }
+
+  private static async ownStatusAsync(adapter: IProviderAdapter, provider: Provider): Promise<AuthStatus> {
+    if (Object.isNull(provider.apiKeyId))
+      return provider.authStatus;
+    const profile = provider.withApiKey(null);
+    try {
+      const check = Object.isUndefined(adapter.checkFoundSignIn) ? await adapter.checkSignIn(profile) : await adapter.checkFoundSignIn(profile);
+      return check.authStatus;
+    }
+    catch {
+      return AuthStatus.Unknown;
+    }
+  }
+
+  private async releaseAsync(provider: Provider): Promise<void> {
+    if (!this.registry.has(provider.kind))
+      return;
+    const adapter = this.registry.get(provider.kind);
+    if (Object.isUndefined(adapter.releaseProviderAsync))
+      return;
+    try {
+      await adapter.releaseProviderAsync(provider);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatProviderReleaseFailed(provider.kind, provider.id, Resources.formatFailureKind(error)));
+    }
   }
 
   public async discoverAsync(params: ProviderProfileDiscoverParams): Promise<ProviderProfileDiscovery> {
@@ -319,15 +379,23 @@ export class ProvidersService implements IProvidersService {
   }
 
   public async deleteAsync(params: ProviderIdParams): Promise<void> {
-    await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const removed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const provider = await this.requireAsync(params.providerId, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteProvider, [provider.id]));
       await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [provider.id]));
       await this.context.recordDeletionAsync(ChangeEntity.Provider, provider.id, transaction);
       await this.forgetDefaultTeammateOfAsync(provider.id, transaction);
       await this.forgetFallbacksOnAsync(provider.id, transaction);
+      return provider;
     });
     this.signIns.get(params.providerId)?.abort();
+    this.removeEmptyOwnFolder(removed);
+    await this.releaseAsync(removed);
+  }
+
+  public async releaseAllAsync(): Promise<void> {
+    for (const provider of await this.listAsync())
+      await this.releaseAsync(provider);
   }
 
   public async readFirstLaunchAsync(transaction?: SqlTransaction): Promise<FirstLaunch> {
@@ -424,13 +492,29 @@ export class ProvidersService implements IProvidersService {
     return join(this.context.dataDirectory, ProtocolResources.profilesDirectoryName, kind, name);
   }
 
-  private prepareProfile(provider: Provider): void {
+  private removeEmptyOwnFolder(provider: Provider): void {
+    if (!ProfileFolderPath.isSame(dirname(provider.profileDir), join(this.context.dataDirectory, ProtocolResources.profilesDirectoryName, provider.kind)))
+      return;
+    ProvidersService.removeEmptyFolder(provider.profileDir);
+  }
+
+  private static removeEmptyFolder(folder: string): void {
     try {
-      this.registry.get(provider.kind).prepareProfile?.(provider);
+      rmdirSync(folder);
     }
-    catch (error) {
-      rmSync(provider.profileDir, { recursive: true, force: true });
-      throw error;
+    catch {
+      return;
+    }
+  }
+
+  private static isSameFolder(first: string, second: string): boolean {
+    try {
+      const one = statSync(first, { bigint: true });
+      const other = statSync(second, { bigint: true });
+      return one.dev === other.dev && one.ino === other.ino;
+    }
+    catch {
+      return false;
     }
   }
 
@@ -448,12 +532,17 @@ export class ProvidersService implements IProvidersService {
     }
   }
 
-  private static makeProfileDir(label: string, profileDir: string): void {
+  private static makeProfileDir(label: string, profileDir: string): boolean {
     mkdirSync(dirname(profileDir), { recursive: true, mode: Resources.profileDirectoryMode });
     try {
       mkdirSync(profileDir, { mode: Resources.profileDirectoryMode });
+      return true;
     }
     catch (error) {
+      if (FileSystemErrors.isFileSystemError(error) && error.code === Resources.existsErrorCode && ProvidersService.isEmptyFolder(profileDir)) {
+        chmodSync(profileDir, Resources.profileDirectoryMode);
+        return false;
+      }
       if (FileSystemErrors.isFileSystemError(error) && error.code === Resources.existsErrorCode)
         throw new ServiceException(ErrorCode.Conflict, Resources.formatProfileFolderExists(label, profileDir), [profileDir]);
       throw error;
@@ -550,7 +639,8 @@ export class ProvidersService implements IProvidersService {
   }
 
   private async requireFreeFolderAsync(profileDir: string, providerId: string | null, transaction: SqlTransaction): Promise<void> {
-    const owner = (await this.listAsync(transaction)).find(t => t.id !== providerId && ProfileFolderPath.isSame(t.profileDir, profileDir));
+    const owner = (await this.listAsync(transaction)).find(t => t.id !== providerId
+      && (ProfileFolderPath.isSame(t.profileDir, profileDir) || ProvidersService.isSameFolder(t.profileDir, profileDir)));
     if (!Object.isUndefined(owner))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatProfileFolderInUse(owner.label, profileDir), [profileDir]);
   }

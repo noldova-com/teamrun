@@ -10,6 +10,7 @@
 import { ChangeOperation } from "@noldova/context.data";
 import { MigrationBuilder, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MigrationCatalog, ReplyIdentityMigration, Resources } from "@noldova/teamrun.core";
 
@@ -59,8 +60,9 @@ export class ReplyIdentityMigrationTests {
       await legacy.database.changeFeed.appendAsync("Provider", "a1", ChangeOperation.Update, JSON.stringify(provider));
     }
     await using current = await TestDatabase.openAsync(directory.path);
-    const stored = (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM messages ORDER BY sequence"))).map(t => JSON.parse(t.readString(Resources.jsonColumn)));
-    const changes = (await current.database.changeFeed.readAfterAsync(0)).map(t => JSON.parse(t.payload));
+    const stored = (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM messages ORDER BY sequence")))
+      .map(t => JsonReader.parseValue(t.readString(Resources.jsonColumn)));
+    const changes = (await current.database.changeFeed.readAfterAsync(0)).map(t => JsonReader.parseValue(t.payload));
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
     Assert.areEqual(JSON.stringify([sent, ReplyIdentityMigrationTests.reply("m2"), ReplyIdentityMigrationTests.reply("m3")]), JSON.stringify(stored));

@@ -8,7 +8,7 @@
 
 import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { CheckState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
   PlanWindowName, type ProviderKindInstallation, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
@@ -225,23 +225,9 @@ export class Resources {
   public static readonly browserModuleId: string = "browser";
   public static readonly computerUseModuleId: string = "computer-use";
   public static readonly computerUseBorderColorSetMethod: string = "computer-use.borderColorSet";
-  public static readonly gitHubReferenceProtocol: string = "https:";
   public static readonly gitHubReferenceHost: string = "github.com";
-  public static readonly gitHubIssuesSegment: string = "issues";
-  public static readonly gitHubPullSegment: string = "pull";
-  public static readonly gitHubFilesSegment: string = "files";
-  public static readonly gitHubAppsSegment: string = "apps";
   public static readonly outerLineBreaksPattern: RegExp = /^(?:\r?\n)+|(?:\r?\n)+$/g;
-  public static readonly gitHubOwnerPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-  public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
-  public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
-  public static readonly gitHubTextReferencePattern: RegExp =
-    /(?<![\w./#&-])(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}#)[A-Za-z0-9._-]{1,100})?#[1-9][0-9]{0,9}(?![\w-])/gu;
   public static readonly gitHubHomePattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
-  public static readonly gitHubTextNumberMark: string = "#";
-  public static readonly gitHubReferenceReadLimit: number = 4;
-  public static readonly gitHubReferenceMemoryLimit: number = 500;
-  public static readonly gitHubBotSuffix: string = "[bot]";
   public static readonly terminalOwnerField: string = "owner";
   public static readonly terminalTabGroupField: string = "tabGroup";
   public static readonly imageClipboardToken: string = "teamrun.imageClipboard";
@@ -366,6 +352,21 @@ export class Resources {
   public static readonly markdownImageKey: string = "markdown";
   public static readonly dataImageUrlPattern: RegExp = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/]+={0,2})$/i;
   public static readonly webAddressPattern: RegExp = /^https?:\/\/\S+$/i;
+  public static readonly onlyMarkdownLinkPattern: RegExp = /^\[([^\]\n]*)\]\(<?([^()<>\s]+)>?\)$/u;
+  public static readonly fileUrlPattern: RegExp = /^file:/iu;
+  public static readonly fileReferenceKind: string = "File";
+  public static readonly fileReferenceEscape: string = "%";
+  public static readonly leadingBlankLinesPattern: RegExp = /^(?:[ \t]*\r?\n)+/u;
+  public static readonly fileMenuOpenLabel: string = "Open";
+  public static readonly showInFinderLabel: string = "Show in Finder";
+  public static readonly showInFileExplorerLabel: string = "Show in File Explorer";
+  public static readonly openContainingFolderLabel: string = "Open containing folder";
+  public static readonly fileReferenceIcon: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' "
+    + "stroke='black' stroke-width='1.25' stroke-linejoin='round'%3E%3Cpath d='M3.5 1.5h6L13 5v9.5H3.5z'/%3E%3Cpath d='M9.5 1.5V5H13'/%3E%3C/svg%3E";
+  public static readonly fileReferenceLightColor: string = "#59636E";
+  public static readonly fileReferenceDarkColor: string = "#9198A1";
+  public static readonly fileReferenceLightBackground: string = "color-mix(in srgb, #59636E 14%, transparent)";
+  public static readonly fileReferenceDarkBackground: string = "color-mix(in srgb, #9198A1 18%, transparent)";
   public static readonly whitespacePattern: RegExp = /\s+/g;
   public static readonly middleButton: number = 1;
   public static readonly auxclickEventName: string = "auxclick";
@@ -410,6 +411,41 @@ export class Resources {
   public static readonly teammateGitHubSignedOut: string = "Sign in to GitHub to see pull requests";
   public static readonly teammateNoPullRequests: string = "No open pull requests";
   public static readonly teammatePullRequestFolderLimit: number = 10;
+  public static readonly pullRequestCheckingReadInterval: number = 60_000;
+  public static readonly pullRequestOpenReadInterval: number = 180_000;
+  public static readonly pullRequestBranchReadInterval: number = 300_000;
+  public static readonly pullRequestSettledReadInterval: number = 1_800_000;
+  public static readonly pullRequestLongestReadInterval: number = 1_800_000;
+  public static readonly pullRequestUnfocusedFactor: number = 4;
+  public static readonly pullRequestCountSeparator: string = ", ";
+  public static readonly pullRequestFolderKeySeparator: string = "\n";
+  public static readonly chatPullRequestsCardsLabel: string = "Pull requests";
+  public static readonly pullRequestStateWords: Readonly<Record<ReferenceState, string>> = {
+    [ReferenceState.Open]: "open",
+    [ReferenceState.Draft]: "draft",
+    [ReferenceState.Merged]: "merged",
+    [ReferenceState.Closed]: "closed",
+    [ReferenceState.ClosedDone]: "closed",
+    [ReferenceState.ClosedNotPlanned]: "closed"
+  };
+  public static readonly pullRequestStateLabels: Readonly<Record<ReferenceState, string>> = {
+    [ReferenceState.Open]: "Open",
+    [ReferenceState.Draft]: "Draft",
+    [ReferenceState.Merged]: "Merged",
+    [ReferenceState.Closed]: "Closed",
+    [ReferenceState.ClosedDone]: "Closed",
+    [ReferenceState.ClosedNotPlanned]: "Closed"
+  };
+  public static readonly chatChangesViewName: string = "teamrun.chatChanges";
+  public static readonly chatChangesTitle: string = "Changes";
+  public static readonly chatChangesViewIcon: IconName = "merge";
+  public static readonly chatPullRequestsHeading: string = "Pull requests";
+  public static readonly chatUncommittedHeading: string = "Uncommitted";
+  public static readonly chatNoPullRequestsText: string = "This chat hasn't opened or touched a pull request.";
+  public static readonly chatNoRepositoriesText: string = "No Git repository in this chat's folders.";
+  public static readonly chatNoUncommittedText: string = "No uncommitted changes";
+  public static readonly chatLinesUnreadText: string = "Couldn't read the changes";
+  public static readonly chatPullRequestFailureSeparator: string = "\n";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -642,6 +678,7 @@ export class Resources {
   public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
+  public static readonly linkCardSlot: string = "linkCard";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly readingRestSlot: string = "readingRest";
   public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
@@ -759,6 +796,7 @@ export class Resources {
   public static readonly organizationRemovedTeammate: string = "Removed teammate";
   public static readonly organizationGroupIcon: IconName = "forum";
   public static readonly senderChatGone: string = "from a deleted chat";
+  public static readonly wakeChatGone: string = "A deleted chat";
   public static readonly wakeNamesSeparator: string = ", ";
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
@@ -1012,9 +1050,7 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
-    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google", [ApiKeyVendor.OpenRouter]: "OpenRouter",
-    [ApiKeyVendor.Mistral]: "Mistral", [ApiKeyVendor.DeepSeek]: "DeepSeek", [ApiKeyVendor.Groq]: "Groq", [ApiKeyVendor.Moonshot]: "Moonshot",
-    [ApiKeyVendor.ZAi]: "Z.ai", [ApiKeyVendor.XAi]: "xAI", [ApiKeyVendor.ModelServer]: "Model server"
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.ModelServer]: "Model server"
   };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
@@ -1029,6 +1065,7 @@ export class Resources {
   public static readonly noApiKeys: string = "No API keys yet.";
   public static readonly readingApiKeys: string = "Reading the API keys…";
   public static readonly apiKeyUnused: string = "No provider uses it.";
+  public static readonly apiKeyVendorDropped: string = "Not used: TeamRun no longer offers this vendor";
   public static readonly renameApiKeyLabel: string = "Rename";
   public static readonly providerApiKeyLabel: string = "Signs in with";
   public static readonly providerOwnSignInOption: string = "Its own sign-in";
@@ -1055,7 +1092,7 @@ export class Resources {
   public static readonly outsideDocumentInstance: string = "outsideConnection";
   public static readonly outsideViewIcon: IconName = "hub";
   public static readonly changesViewName: string = "teamrun.changes";
-  public static readonly changesTitle: string = "Changes";
+  public static readonly changesTitle: string = "Edited files";
   public static readonly changesViewIcon: IconName = "difference";
   public static readonly activityViewName: string = "teamrun.activity";
   public static readonly activityTitle: string = "Activity";
@@ -1439,7 +1476,6 @@ export class Resources {
   public static readonly organizationDeleteIcon: IconName = "delete";
   public static readonly organizationRemoveIcon: IconName = "person_remove";
   public static readonly organizationLeaveUnitIcon: IconName = "group_remove";
-  public static readonly organizationNowRunningIcon: IconName = "progress_activity";
   public static readonly organizationNowIdleIcon: IconName = "pause_circle";
   public static readonly organizationNothingRunning: string = "Nothing running";
   public static readonly organizationNowReplying: string = "Replying";
@@ -1517,17 +1553,13 @@ export class Resources {
   public static readonly providersHint: string = "TeamRun runs each provider's own tool, signed in to your subscription.";
   public static readonly yourProvidersTitle: string = "Your providers";
   public static readonly foundProvidersTitle: string = "Found on this computer";
+  public static readonly foundProvidersBodyId: string = "nol-teamrun-found-providers-body";
   public static readonly providerKindOrder: readonly string[] = ["codex", "claude", "copilot", "cursor", "grok", "opencode", "antigravity"];
   public static readonly checkAllLabel: string = "Check every provider again";
   public static readonly checkUpdatesLabel: string = "Check for updates";
-  public static readonly toolUpdateChecksNote: string = "TeamRun looks for newer versions of Claude Code at downloads.claude.ai, of Codex at releases.openai.com "
-    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm at registry.npmjs.org, and of "
-    + "Antigravity's server and of agents added from the ACP registry at cdn.agentclientprotocol.com, when "
-    + "Noldova Desktop's Check for updates setting allows it, once after TeamRun starts with Only at start, and whenever you choose Check for "
-    + "updates or Check every provider again. At those times, and when you install or update Codex here, it also downloads the app server Codex publishes for your Codex version "
-    + "from api.github.com and github.com, so TeamRun's Codex chats stay out of the Codex app's recent chats. Until Noldova Desktop tells it this "
-    + "device's choice, it counts the choice as Automatic, so with Only at start or Only when I ask it may still look before your choice arrives: "
-    + "github.com/noldova-com/desktop/issues/96.";
+  public static readonly toolUpdateChecksNote: string = "TeamRun checks each provider's own site for newer versions when updates are allowed.";
+  public static readonly updateSitesLabel: string = "Which sites and when";
+  public static readonly updateSitesLink: string = "https://teamrun.noldova.dev/providers/#which-sites-and-when";
   public static readonly searchAgainLabel: string = "Search this computer again";
   public static readonly searchingLabel: string = "Searching…";
   public static readonly checkingLabel: string = "Checking…";
@@ -1787,6 +1819,10 @@ export class Resources {
   public static readonly serverAddressLabel: string = "Server address";
   public static readonly serverAddressPlaceholder: string = "http://127.0.0.1:11434";
   public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
+  public static readonly providerApiKeyReplacesSignIn: string = "An API key replaces the provider's own sign-in.";
+  public static readonly providerApiKeyHints: ReadonlyMap<string, string> = new Map([
+    ["pi", "Pi uses the API key only while this Pi folder has no sign-in of its own for the key's vendor; to use the key, sign out of that vendor in Pi "
+      + "first with pi auth logout."]]);
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server that speaks Anthropic's Messages API, such as Ollama, LM Studio or LiteLLM; choose its key under Signs in with if it wants one. "
       + "Leave it empty to use your Claude sign-in."],
@@ -1795,7 +1831,7 @@ export class Resources {
   ]);
   public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
   public static readonly unencryptedServerWarning: string = "This address isn't on this computer and isn't https://, so chats go over the network unencrypted.";
-  public static readonly binaryPathHint: string = "Leave it empty to run TeamRun's own copy, or a compatible server on PATH when TeamRun hasn't installed one.";
+  public static readonly binaryPathHint: string = "Leave it empty to let TeamRun choose which copy to run, or enter the path of the program to run instead.";
   public static readonly checkProviderLabel: string = "Check again";
   public static readonly editProviderMenuLabel: string = "Edit…";
   public static readonly removeProviderLabel: string = "Remove…";
@@ -1897,7 +1933,10 @@ export class Resources {
     ["fx", "Choose your own fx folder (the .fx folder in your home directory); fx in TeamRun uses your own fx, with its sign-in, settings, sessions and " +
       "MCP servers, whatever folder you choose, so TeamRun takes one fx provider per computer. fx signs in in a terminal: after adding the provider, choose " +
       "Sign in in its menu to run fx login, which signs in your own fx."],
-    ["antigravity", "Choose an empty folder for this Antigravity profile, such as a new folder under profiles/antigravity in TeamRun's data folder. TeamRun installs Antigravity and signs it in with Google: choose Install here, then, after adding the provider, Sign in in its menu."],
+    ["antigravity", "Choose an empty folder for this Antigravity profile, such as a new folder under profiles/antigravity in TeamRun's data folder. " +
+      "TeamRun runs Google's Antigravity CLI: your own agy when it is 1.5.28 or newer, else its own copy, which Install here puts in place. " +
+      "The CLI keeps one sign-in in this computer's keychain, shared with your own agy, so TeamRun takes one Antigravity provider per computer. " +
+      "After adding the provider, choose Sign in in its menu to sign in with Google."],
     ["muse", "Choose your Muse Code config folder (usually the .config folder in your home directory); Muse Code in TeamRun uses its settings and your own muse login, " +
       "shared with your own Muse Code. Muse Code signs in in a terminal: choose Sign in in the provider's menu, which runs muse login."],
     ["pi", "Choose your Pi folder (usually the .pi/agent folder in your home directory); Pi in TeamRun uses its settings, sign-ins, sessions and extensions, shared " +
@@ -2002,6 +2041,75 @@ export class Resources {
 
   public static formatTeammatePullRequestNumber(number: number): string {
     return `#${number}`;
+  }
+
+  public static formatChatPullRequestFoldersUnread(reason: string): string {
+    return `Couldn't read the folders this chat wrote in: ${reason}`;
+  }
+
+  public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
+    return `Couldn't read the pull request of ${path} ${branch}: ${reason}`;
+  }
+
+  public static formatChatRepositoryUnread(folder: string, reason: string): string {
+    return `Couldn't read the Git repository of ${folder}: ${reason}`;
+  }
+
+  public static formatChatBranchUnread(repository: string, reason: string): string {
+    return `Couldn't read the branch of ${repository}: ${reason}`;
+  }
+
+  public static formatChatPullRequestsModuleMissing(hasGit: boolean, hasGitHub: boolean): string {
+    return !hasGit && !hasGitHub ? "The Git and GitHub modules aren't installed, so pull requests don't show."
+      : `The ${hasGit ? "GitHub" : "Git"} module isn't installed, so pull requests don't show.`;
+  }
+
+  public static formatReviewDecisionMissing(url: string): string {
+    return `GitHub gave no review decision for ${url}.`;
+  }
+
+  public static formatPullRequestLookMissing(state: string): string {
+    return `The GitHub module has no look for a ${state} pull request.`;
+  }
+
+  public static formatCreatedPullRequestsUnread(reason: string): string {
+    return `Couldn't read the pull requests teammates opened: ${reason}`;
+  }
+
+  public static formatPullRequestCount(state: ReferenceState, count: number): string {
+    return Resources.formatCount(count, `${Resources.pullRequestStateWords[state]} pull request`, `${Resources.pullRequestStateWords[state]} pull requests`);
+  }
+
+  public static formatLineTotals(added: number, removed: number): string {
+    return `+${added} −${removed}`;
+  }
+
+  public static formatUncommittedTotals(files: number, added: number, removed: number): string {
+    return `${files === 1 ? "1 file" : `${files} files`}, ${Resources.formatLineTotals(added, removed)}`;
+  }
+
+  public static formatChatLinesUnread(folder: string, message: string): string {
+    return `Couldn't read the uncommitted changes in ${folder}: ${message}`;
+  }
+
+  public static formatPullRequestLine(number: number, title: string): string {
+    return `#${number} ${title}`;
+  }
+
+  public static formatCssUrl(address: string): string {
+    return `url("${address}")`;
+  }
+
+  public static formatLightDark(light: string, dark: string): string {
+    return `light-dark(${light}, ${dark})`;
+  }
+
+  public static formatPullRequestRepositoryKey(host: string, path: string): string {
+    return `${host}/${path}`;
+  }
+
+  public static formatPullRequestBranchKey(repository: string, branch: string): string {
+    return `${repository}:${branch}`;
   }
 
   public static formatTeammateArtifact(kind: string, title: string): string {
@@ -2268,6 +2376,20 @@ export class Resources {
     return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.senderChatGone : Resources.formatSenderChat(title)}`;
   }
 
+  public static formatWakeLostReplies(count: number): string {
+    return `TeamRun restarted before its ${count} replies.`;
+  }
+
+  public static formatNoReplyChats(count: number): string {
+    return `No reply from ${count} chats`;
+  }
+
+  public static formatWakeChatNote(count: number, deleted: boolean): string {
+    if (deleted)
+      return "It was deleted before it replied.";
+    return count === 1 ? "TeamRun restarted before it replied." : `TeamRun restarted before its ${count} replies.`;
+  }
+
   public static formatSenderChat(title: string): string {
     return `from ${title}`;
   }
@@ -2309,9 +2431,10 @@ export class Resources {
     return `${text.replace(Resources.closingFullStopPattern, String.empty)} · ${time}`;
   }
 
-  public static formatSessionCompactedLine(teammate: string | null, through: string | null, time: string): string {
+  public static formatSessionCompactedLine(teammate: string | null, through: string | null, time: string, newSession: boolean = false): string {
     const covers = Object.isNull(through) ? String.empty : ` · the summary covers the chat up to ${through}`;
-    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} session compacted by TeamRun${covers} · ${time}`;
+    const how = newSession ? " into a new session" : String.empty;
+    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} session compacted by TeamRun${how}${covers} · ${time}`;
   }
 
   public static formatNoticeKey(action: string, target: string): string {
@@ -3163,9 +3286,8 @@ export class Resources {
     return `The ${vendor} API key ${label}`;
   }
 
-  public static formatProviderApiKeyHint(vendors: readonly string[]): string {
-    const names = vendors.length < 2 ? vendors.join(String.empty) : `${vendors.slice(0, -1).join(", ")} or ${vendors.slice(-1).join(String.empty)}`;
-    return `An API key replaces the provider's own sign-in. Add ${names} keys under Settings, API keys.`;
+  public static formatProviderApiKeyHint(kind: string, vendors: readonly string[]): string {
+    return `${Resources.providerApiKeyHints.get(kind) ?? Resources.providerApiKeyReplacesSignIn} Add ${vendors.join(" or ")} keys under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null): string {
@@ -3486,34 +3608,6 @@ export class Resources {
 
   public static formatSharedMcpSignOut(server: string): string {
     return `Sign out of ${server}`;
-  }
-
-  public static formatGitHubReferenceLocation(owner: string, repository: string, number: number): string {
-    return `${owner}/${repository} #${number}`;
-  }
-
-  public static formatGitHubRepositoryAddress(owner: string, repository: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${owner}/${repository}`;
-  }
-
-  public static formatGitHubTextAddress(reference: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${reference.replace(Resources.gitHubTextNumberMark, `/${Resources.gitHubIssuesSegment}/`)}`;
-  }
-
-  public static formatGitHubPullFilesAddress(owner: string, repository: string, number: number): string {
-    return `${Resources.formatGitHubRepositoryAddress(owner, repository)}/${Resources.gitHubPullSegment}/${number}/${Resources.gitHubFilesSegment}`;
-  }
-
-  public static formatGitHubPersonAddress(login: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${encodeURIComponent(login)}`;
-  }
-
-  public static formatGitHubAppAddress(name: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${Resources.gitHubAppsSegment}/${encodeURIComponent(name)}`;
-  }
-
-  public static formatGitHubReferenceReadFailed(error: string): string {
-    return `Reading a GitHub reference failed, so it shows as a plain link: ${error}`;
   }
 
   public static formatBrowserShowPage(url: string): string {

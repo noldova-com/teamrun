@@ -58,6 +58,8 @@ import type {
   ChatRewindScope,
   ChatSearchParams,
   ChatSearchResult,
+  CreatedPullRequest,
+  CreatedPullRequestList,
   ChatFindParams,
   ChatFolderAttachParams,
   ChatFindResult,
@@ -165,6 +167,8 @@ import type {
   WindowIdParams,
   WrittenImageReadParams,
   LinkedFolderListParams,
+  LinkedFileReadParams,
+  LinkedFile,
   LinkedPaths,
   Department,
   DepartmentCreateParams,
@@ -188,7 +192,8 @@ import type {
   ChatSessionResetParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
-  OrganizationUpdateParams
+  OrganizationUpdateParams,
+  ApiKeyVendor
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -732,6 +737,14 @@ export interface IProviderAdapter {
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
 
   /**
+   * Says whether the tool compacts its own session in a model window of this size; where it doesn't, TeamRun compacts the session itself.
+   * Without it, the provider's Compacts on its own ability decides.
+   * @param windowTokens The model's context length in tokens.
+   * @returns Whether the tool compacts its session on its own in that window.
+   */
+  compactsOwnSessionAt?(windowTokens: number): boolean;
+
+  /**
    * Writes the answer to a question posted through `ITurnListener.onQuestionsPosted` as the prompt the provider reads it in;
    * without it, the teammate gets the answer as plain text.
    * @param replyTo The posted ask's `providerRequestId`.
@@ -740,6 +753,15 @@ export interface IProviderAdapter {
    * @returns The prompt.
    */
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
+
+  /**
+   * Stops the programs and servers the adapter keeps for one provider, including one still starting, so none outlives a credential the provider
+   * no longer uses, and removes what it keeps for the provider outside TeamRun, such as Pi's `auth.json` entry for an API key. `ProvidersService`
+   * calls it after its key changes, it is turned off or deleted, or a keyed provider's profile or server address changes, and for each provider at
+   * startup, and logs a failure by the provider's kind and id only.
+   * @param provider The provider as it was before the change.
+   */
+  releaseProviderAsync?(provider: Provider): Promise<void>;
 
   /**
    * Stops the adapter's background processes.
@@ -1238,6 +1260,13 @@ export interface IProjectsService {
    * @returns What the check found.
    */
   checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
+  /**
+   * Reads the head of a file a message links to, through the probe's limit on such reads.
+   * @param path The file's path.
+   * @param within The folder the file lies in, whose entries on the way to it are read without following a symbolic link.
+   * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
+   */
+  readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 
   /**
    * Finds a project by id.
@@ -1456,6 +1485,19 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @returns The first such chat, or `null` when there is none.
    */
   findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null>;
+
+  /**
+   * Keeps a pull request a teammate opened in a chat through the GitHub module's tool, once per chat and page.
+   * @param pullRequest The pull request.
+   * @returns `true` when it is new, `false` when the chat already kept it.
+   */
+  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+
+  /**
+   * Lists every chat's kept pull requests, the newest first.
+   * @returns The pull requests.
+   */
+  listPullRequestsAsync(): Promise<CreatedPullRequestList>;
 
   /**
    * Renames a conversation and marks it edited.
@@ -2170,7 +2212,9 @@ export interface IProvidersService {
    * Creates a provider for a profile directory the provider tooling will own; the sign-in status
    * starts unknown. Without a directory, it makes a new, empty one, private to the person, at
    * `profiles/<kind>/<name>` in the data directory, in the same transaction as the provider, and has the kind's `prepareProfile` ready
-   * it; when that throws, the folder is removed and the error passes on. A directory the person chose that is empty gets the same
+   * it; a folder already there that is empty is taken over and made private. When the transaction fails after that, `prepareProfile`
+   * included, a folder this add made is removed with what was written into it, and a folder it took over only while it is empty;
+   * the error passes on. A directory the person chose that is empty gets the same
    * `prepareProfile`, and is kept when it throws. The
    * name is the label with `<>:"/\|?*` and control characters as `-`, without leading or trailing
    * dots and spaces, cut to 60 characters, and with `_` before a name Windows reserves, such as
@@ -2180,7 +2224,8 @@ export interface IProvidersService {
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered,
    * `ErrorCode.InvalidParams` when the directory is not absolute or the label leaves no folder name,
    * and `ErrorCode.Conflict`, with the directory as its argument, when another provider already uses the directory, compared as
-   * `ProfileFolderPath` compares folders, or when the new directory already exists, and, with the kind's
+   * `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode, as a case-insensitive
+   * file system or a link makes it, or when the new directory already exists and is not an empty folder, and, with the kind's
    * `singleAccount` as its message and the kind as its argument, when the kind has a `singleAccount` and a provider of it exists;
    * and whatever the kind's `prepareProfile` throws.
    */
@@ -2199,7 +2244,8 @@ export interface IProvidersService {
    * `choosesServerPath`, or the switch turns on the servers of a kind whose
    * `ownMcpServersUnavailable` says why they can't be, with that reason as the message, and `ErrorCode.Conflict` when the
    * directory changes while a reply on the provider is open, or, with the directory as its argument, when another provider already uses
-   * the directory, compared as `ProfileFolderPath` compares folders; and whatever the kind's `prepareProfile` throws, with the provider
+   * the directory, compared as `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode;
+   * and whatever the kind's `prepareProfile` throws, with the provider
    * left as it was.
    */
   updateAsync(params: ProviderUpdateParams): Promise<Provider>;
@@ -2302,7 +2348,8 @@ export interface IProvidersService {
   discoverAsync(params: ProviderProfileDiscoverParams): Promise<ProviderProfileDiscovery>;
 
   /**
-   * Forgets a provider, stopping its sign-in if one runs; the profile directory is left in place.
+   * Forgets a provider, stopping its sign-in if one runs. Its profile directory is removed when it is at `profiles/<kind>/<name>` in the
+   * data directory and empty, and is otherwise left in place, as it is when the system refuses to remove it.
    * In the same transaction it forgets the default teammate's provider when it is this one, and removes the provider's Sustain entries from
    * every teammate's `fallbacks`, each changed teammate going out on the change feed.
    * @param params The provider id.
@@ -2476,6 +2523,18 @@ export interface IChatEngine {
    * @throws ServiceException NotFound when the link wasn't clicked and the chat doesn't exist.
    */
   listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
+
+  /**
+   * Reads the head of a file a chat's message links to, for the card the window shows under the link.
+   * @param params The chat and the file's absolute path, as the window resolved it from the link.
+   * @returns The file's name, its folder from the chat's folder it lies in, its first `Resources.maximumLinkedFileLines` lines within
+   * its first `Resources.maximumLinkedFileBytes` bytes, or none for a file that isn't text, and when it last changed.
+   * @throws ServiceException NotFound when the chat doesn't exist, or the path isn't absolute, names a network share, holds a control
+   * character, lies outside the chat's own folder and the folders added to it, passes through a symbolic link on the way from that
+   * folder, isn't a regular file, can't be read or doesn't answer within the folder probe's deadline. The file is read through the
+   * projects' folder probe, under its limit on linked reads.
+   */
+  readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile>;
 
   /**
    * Reads the bytes of an image file a reply wrote in its conversation's project, as `WrittenImageReader` finds it in that reply, or one
@@ -3536,6 +3595,10 @@ export declare class Resources {
   public static readonly createSubAgentRepliesIndex: string;
   /** Indexes a chat's messages that may have written a file by sequence, so `ChatWrittenFolders` reads them without scanning the chat. */
   public static readonly createWrittenRepliesIndex: string;
+  /** The plan replies index migration's fixed id: `20261211150000_PlanRepliesIndex`. */
+  public static readonly planRepliesIndexMigrationId: string;
+  /** Indexes a chat's messages with a `Plan` detail by sequence, so the Plans page reads them without scanning the chat. */
+  public static readonly createPlanRepliesIndex: string;
   /** The start of an Organization chat's default title, `Organization · `, followed by its teammate's name. */
   public static readonly organizationChatTitlePrefix: string;
   /** The Organization chat titles migration's fixed id: `20261211020000_OrganizationChatTitles`. */
@@ -3544,6 +3607,16 @@ export declare class Resources {
   public static readonly matchOrganizationChatTitles: string;
   /** Titles the change feed's payloads of those chats the same way. */
   public static readonly matchOrganizationChatTitlesInChanges: string;
+  /** The created pull requests migration's fixed id: `20261212090000_CreatedPullRequests`. */
+  public static readonly createdPullRequestsMigrationId: string;
+  /** The table of the pull requests teammates opened through the GitHub module's tool: one row per chat and page, with its `CreatedPullRequest` JSON. */
+  public static readonly createdPullRequestsTable: string;
+  /** Keeps a created pull request once per chat and page, leaving a kept one as it is. */
+  public static readonly insertCreatedPullRequest: string;
+  /** Reads every chat's created pull requests, the newest first. */
+  public static readonly selectCreatedPullRequests: string;
+  /** Forgets a deleted chat's created pull requests. */
+  public static readonly deleteCreatedPullRequests: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -3555,6 +3628,8 @@ export declare class Resources {
   /** Refusal of a key whose saved value another key already refers to. */
   public static readonly apiKeyReferenceTaken: string;
   public static formatApiKeySecretKept(label: string, reason: string): string;
+  public static formatApiKeyVendorDropped(vendor: string | null, apiKeyId: string): string;
+  public static formatApiKeyVendorGone(label: string): string;
   public static formatApiKeyNotFound(apiKeyId: string): string;
   public static formatApiKeysUnsupported(displayName: string): string;
   public static formatApiKeyOfAnotherVendor(displayName: string, vendors: readonly string[], label: string): string;
@@ -3693,6 +3768,8 @@ export declare class Resources {
   public static readonly deleteClearedPlans: string;
   /** Lists a chat's provider replies that the Plan panel shows, oldest first, with their details. */
   public static readonly selectPlanReplies: string;
+  /** Finds a later reply of the same teammate in the chat with a plan of its own, which replaces an unfinished plan. */
+  public static readonly selectLaterPlanReply: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
   /** Inserts "My organization", with no folder, first in the list, only when the database already has departments or placements, so a database with neither gets no organization. */
@@ -4282,6 +4359,26 @@ export declare class Resources {
    */
   public static readonly maximumLinkedFolderChecks: number;
   /**
+   * Bytes at the start of a linked file that its card's read takes: 4096.
+   */
+  public static readonly maximumLinkedFileBytes: number;
+  /**
+   * Lines at the start of a linked file that its card shows: 6.
+   */
+  public static readonly maximumLinkedFileLines: number;
+  /**
+   * A line break in a linked file's head, with or without a carriage return.
+   */
+  public static readonly linkedFileLineBreakPattern: RegExp;
+  /**
+   * Joins the lines of a linked file's head.
+   */
+  public static readonly linkedFileLineBreak: string;
+  /**
+   * Joins the folders on the way to a linked file.
+   */
+  public static readonly linkedFileFolderSeparator: string;
+  /**
    * Milliseconds a projects listing waits for its folder checks before it answers each folder's last known state: 500.
    */
   public static readonly projectListWait: number;
@@ -4598,12 +4695,13 @@ export declare class Resources {
   public static readonly selectTeammateDocumentReplies: string;
   /**
    * A chat's messages whose JSON names a changed file, with each one's chat and working folder, in sequence order: it walks the chat's
-   * sequence index, so it reads no other chat's message and sorts nothing. Its one parameter is the chat's id.
+   * sequence index, so it reads no other chat's message and sorts nothing. Each row's JSON holds only the message's `details` that can name
+   * a file, its file changes and the tool calls with a file or notebook path. Its one parameter is the chat's id.
    */
   public static readonly selectChatWrittenReplies: string;
   /**
-   * One message of a chat, by its id, with its chat and working folder; its parameters are the chat's id and the message's id. A message of
-   * another chat gives no row.
+   * One message of a chat, by its id, with its chat and working folder, and as JSON only the `details` that can name a file; its parameters
+   * are the chat's id and the message's id. A message of another chat gives no row.
    */
   public static readonly selectChatWrittenReply: string;
   /**
@@ -4884,6 +4982,8 @@ export declare class Resources {
    * The payload field, `true`, that marks a provider's note that it compacted the session's context, which a Sustain handover's summary follows.
    */
   public static readonly compactionField: string;
+  /** The payload field of an own-compaction note that holds when its summary was asked, so a reply that ended after that isn't lost. */
+  public static readonly summaryAskedAtField: string;
   /**
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
@@ -6112,7 +6212,7 @@ export declare class Resources {
   public static formatOwnCompaction(name: string | null): string;
   public static formatOwnCompactionFailed(name: string | null, reason: string): string;
   public static formatOwnCompactionUnposted(chatId: string, reason: string): string;
-  public static formatOwnCompactionUnsupported(kind: string): string;
+  public static formatOwnCompactionReplaced(name: string | null): string;
 
   /**
    * The log line when a provider couldn't read a session's compaction summary for a handover, which then takes the chat from its beginning.
@@ -6366,6 +6466,12 @@ export declare class Resources {
    * Composes the log line for a sign-in check that failed, with its kind, its provider and the failure's kind.
    */
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for an adapter that failed to stop a provider's programs, after the provider changed or at startup, with its kind, its
+   * provider and the failure's kind.
+   */
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string;
 
   /**
    * Composes the log line for a found profile folder whose sign-in check failed, with its kind and the failure's kind only.
@@ -6650,6 +6756,13 @@ export declare class Resources {
    * @returns The condition.
    */
   public static formatHasSubAgent(row: string | null): string;
+
+  /**
+   * Renders the SQL condition that a message row's JSON holds a `Plan` detail, the condition `IX_messages_chatId_sequence_plans` indexes.
+   * @param row The message row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatHasPlanDetail(row: string | null): string;
 
   /**
    * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
@@ -8759,7 +8872,8 @@ export declare class FolderProbe {
    * @param lstatAsync Reads a path's own details without following a symbolic link; `lstat` from `node:fs/promises` by default.
    */
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
-    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>);
+    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
+    readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>);
 
   /**
    * Checks a path.
@@ -8786,6 +8900,18 @@ export declare class FolderProbe {
    * @param checks The checks.
    */
   public withinListWaitAsync(checks: Promise<unknown>): Promise<void>;
+
+  /**
+   * Reads the head of a file a message links to, sharing the limit of `checkLinkedAsync`: at most
+   * `Resources.maximumLinkedFolderChecks` linked reads run at once, a read waits its turn within its deadline, and while that many
+   * reads have passed their deadline unanswered, a read of another file answers `null` at once and starts none.
+   * @param path The file's path.
+   * @param within The folder the file lies in: each entry from it to the file is read without following a symbolic link, and a
+   * link, a missing entry or anything but folders on the way and a regular file at its end leaves the file unread.
+   * @returns The file's name, folder, first lines and time, or `null` when it is left unread, its read fails or the timings'
+   * deadline passes.
+   */
+  public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 }
 
 /**
@@ -8966,6 +9092,14 @@ export declare class ProjectsService implements IProjectsService {
   public checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
 
   /**
+   * Reads the head of a file a message links to, through the probe's limit on such reads.
+   * @param path The file's path.
+   * @param within The folder the file lies in, whose entries on the way to it are read without following a symbolic link.
+   * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
+   */
+  public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
+
+  /**
    * Finds a project by id.
    * @param projectId The project id.
    * @param transaction The transaction to read in, or none.
@@ -9134,6 +9268,16 @@ export declare class ChatsService implements IChatsService {
    * @inheritdoc
    */
   public findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+
+  /**
+   * @inheritdoc
+   */
+  public listPullRequestsAsync(): Promise<CreatedPullRequestList>;
 
   /**
    * @inheritdoc
@@ -10243,6 +10387,12 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public deleteAsync(params: ProviderIdParams): Promise<void>;
+
+  /**
+   * Asks each provider's adapter to release it, at startup, so it can remove what a run that crashed left outside TeamRun, such as Pi's
+   * `auth.json` entry; a failure is logged by its kind, never its message, and the others go on.
+   */
+  public releaseAllAsync(): Promise<void>;
 
   /**
    * @inheritdoc
@@ -11577,6 +11727,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
+
+  /**
+   * @inheritdoc
+   */
+  public readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile>;
 
   /**
    * @inheritdoc
@@ -13452,6 +13607,37 @@ export declare class OrganizationChatTitlesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Adds the partial index the Plans page and a plan's later-reply check read a chat's plan replies through, so neither scans a long chat.
+ */
+export declare class PlanRepliesIndexMigration extends SqlMigration {
+  /**
+   * Uses the fixed plan replies index migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the index.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Creates the `createdPullRequests` table: the pull requests teammates opened through the GitHub module's tool, one row per chat and
+ * page, removed with their chat.
+ */
+export declare class CreatedPullRequestsMigration extends SqlMigration {
+  /**
+   * Uses the fixed created pull requests migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
 export declare class StoredApiKey {
   public readonly key: ApiKey;
@@ -13529,6 +13715,11 @@ export interface IProviderApiKeys {
    * @returns The label, or `null` when the provider runs on its own sign-in, its key is gone or its key doesn't fit it.
    */
   readLabelAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The vendor of the key the provider runs on, for a tool that keeps a credential per vendor, such as Pi; never its value.
+   * @returns The vendor, or `null` when the provider runs on its own sign-in or its key is gone.
+   */
+  readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null>;
 }
 
 /**
@@ -13536,8 +13727,9 @@ export interface IProviderApiKeys {
  * only the database and the store, so the adapters can have it before the services.
  */
 export declare class ApiKeyStore implements IProviderApiKeys {
-  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets);
-  /** The stored keys, oldest first. */
+  /** Logs a key whose vendor TeamRun no longer offers by its vendor and id, once per key. */
+  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets, log?: ILog | null);
+  /** The stored keys, oldest first, including one whose vendor TeamRun no longer offers, whose `vendor` is null. */
   public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredApiKey[]>;
   /**
    * The stored key.
@@ -13546,6 +13738,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
+  public readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null>;
 }
 
 /**

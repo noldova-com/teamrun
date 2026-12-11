@@ -88,8 +88,8 @@ export class Provider {
     return url.protocol === Resources.httpProtocol && !Resources.loopbackHostPattern.test(url.hostname);
   }
 
-  public static takesKeyOf(vendor: ApiKeyVendor, serverAddress: string | null): boolean {
-    return (vendor === ApiKeyVendor.ModelServer) === !Object.isNull(serverAddress);
+  public static takesKeyOf(vendor: ApiKeyVendor | null, serverAddress: string | null): boolean {
+    return !Object.isNull(vendor) && (vendor === ApiKeyVendor.ModelServer) === !Object.isNull(serverAddress);
   }
 
   public static serverAddressOf(text: string): string | null {

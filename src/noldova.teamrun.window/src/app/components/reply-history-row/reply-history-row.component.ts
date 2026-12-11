@@ -10,7 +10,6 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, typ
   type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import { DetailKind, type FileChangeSummary, FileChangeReader, type FileEdit, type Message, ReplyPanel, type ReplyPlan, type ReplySummary } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
@@ -33,11 +32,12 @@ import type { ActivityEntry } from "../../models/activity-entry";
 import type { ReplyExpansion } from "../../models/reply-expansion";
 import { TakenChanges } from "../../models/taken-changes";
 import { Resources } from "../../../resources";
+import { ChatFileReferences } from "../../services/chat-file-references";
+import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { CheckpointNoteDismissalsService } from "../../services/checkpoint-note-dismissals.service";
 import { ClippedContentService } from "../../services/clipped-content.service";
 import { FormatterService } from "../../services/formatter.service";
-import { GitHubReferenceSource } from "../../services/github-reference-source";
 import { ImageViewerService } from "../../services/image-viewer.service";
 import { ReplyHistoryService } from "../../services/reply-history.service";
 import { ReplyLinksService } from "../../services/reply-links.service";
@@ -58,7 +58,6 @@ import { PlanCardComponent } from "../plan-card/plan-card.component";
 })
 export class ReplyHistoryRowComponent {
   private readonly history: ReplyHistoryService = inject(ReplyHistoryService);
-  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly dismissals: CheckpointNoteDismissalsService = inject(CheckpointNoteDismissalsService);
@@ -123,7 +122,11 @@ export class ReplyHistoryRowComponent {
     && !this.dismissals.isDismissed(this.summary().preview.id));
   protected readonly expansion: Signal<ReplyExpansion> = computed(() => this.history.expansionOf(this.summary().preview.id));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
-  protected readonly references: Signal<ILinkReferenceSource | null> = GitHubReferenceSource.readerOf(this.context, () => this.rootPath());
+  private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
+    const rootPath = this.rootPath();
+    return Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
+  });
+  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath, this.fileReferences);
   protected readonly isOpen: Signal<boolean> = computed(() => this.expansion().activity().size + this.expansion().files().size > 0);
   protected readonly isPlanFinished: Signal<boolean> = computed(() => this.plan()?.isUnfinished === false);
   protected readonly isPlanOpen: Signal<boolean> = computed(() => {
@@ -197,7 +200,7 @@ export class ReplyHistoryRowComponent {
   }
 
   protected openLink(opened: LinkOpenEvent): void {
-    this.links.openLink(opened.url, opened.gesture);
+    this.links.openLink(opened.url, opened.gesture, this.rootPath());
   }
 
   protected openFile(target: string): void {

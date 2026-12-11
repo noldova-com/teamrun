@@ -1,0 +1,60 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.icons {
+  display: inline-flex;
+  gap: var(--nol-space-1);
+  align-items: center;
+}
+
+.group {
+  display: inline-flex;
+  gap: 0.125rem;
+  align-items: center;
+}
+
+.icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+
+.count {
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-2);
+  box-sizing: border-box;
+  width: calc(var(--nol-reference-card-width) + var(--nol-space-2) * 2);
+  max-width: calc(100vw - var(--nol-space-4));
+  max-height: 24rem;
+  padding: var(--nol-space-2);
+  overflow-y: auto;
+}
+
+@media (forced-colors: active) {
+  .icon {
+    forced-color-adjust: none;
+    background-color: CanvasText !important;
+  }
+}

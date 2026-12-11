@@ -26,6 +26,20 @@ LICENSE file in the root directory of this source tree.
     @if (endText(); as text) {
       <p class="wake-reply-text">{{ text }}</p>
     }
+    @if (received().chats.length > 0) {
+      <ul class="wake-chats">
+        @for (lost of received().chats; track lost.chatId) {
+          <li class="wake-chats-item">
+            @if (chatOf(lost.chatId); as shown) {
+              <button type="button" class="wake-chat" (click)="open(shown)">{{ shown.title }}</button>
+            } @else {
+              <span class="wake-chat-gone">{{ resources.wakeChatGone }}</span>
+            }
+            <span class="wake-chats-note">{{ noteOf(lost) }}</span>
+          </li>
+        }
+      </ul>
+    }
     @if (received().task; as task) {
       @if (task.text; as text) {
         @if (task.kind === commandTask) {

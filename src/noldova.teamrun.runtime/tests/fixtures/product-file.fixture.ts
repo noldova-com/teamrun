@@ -13,9 +13,10 @@ import { ProductInfo } from "@noldova/desktop.runtime";
 
 export class ProductFile implements Disposable {
   private static readonly VERSION: string = "9.8.7";
+  private static readonly SLUG: string = "fixture-app";
   private static readonly PRODUCT: Readonly<Record<string, unknown>> = {
     name: "Fixture App",
-    slug: "fixture-app",
+    slug: ProductFile.SLUG,
     applicationId: "org.fixtures.app",
     developmentApplicationId: "org.fixtures.app.development",
     dataFolder: ".fixtures/app",
@@ -29,7 +30,7 @@ export class ProductFile implements Disposable {
   };
 
   public readonly version: string = ProductFile.VERSION;
-  public readonly slug: string = ProductFile.PRODUCT["slug"] as string;
+  public readonly slug: string = ProductFile.SLUG;
 
   public constructor() {
     mkdirSync(dirname(ProductInfo.file), { recursive: true });

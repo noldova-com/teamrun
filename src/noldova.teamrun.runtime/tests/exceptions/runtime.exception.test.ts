@@ -24,6 +24,6 @@ export class RuntimeExceptionTests {
     Assert.areEqual(refusal, withCause.cause);
     Assert.isInstanceOf(withoutCause, RuntimeException);
     Assert.isInstanceOf(withoutCause, Exception);
-    Assert.isFalse(Object.hasOwn(withoutCause, "cause"));
+    Assert.isUndefined(withoutCause.cause);
   }
 }

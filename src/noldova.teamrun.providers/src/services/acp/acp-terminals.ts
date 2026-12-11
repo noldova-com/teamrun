@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { isAbsolute } from "node:path";
 import { JsonException, type JsonReader, type JsonValue } from "@noldova/context.json";
 import { type ITimer, type ITurnListener, TaskEnd, TaskStart } from "@noldova/teamrun.core";
@@ -23,6 +24,7 @@ import type { ProcessOrigin } from "../../models/process-origin.js";
 import { TailOutput } from "../../models/tail-output.js";
 import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
+import type { StartedProcess } from "../process/started-process.js";
 import { SavedImageFile } from "../saved-image-file.js";
 import { AcpCommandLine } from "./acp-command-line.js";
 
@@ -211,11 +213,21 @@ export class AcpTerminals {
     terminal.stopping = true;
     const processId = terminal.process.pid;
     const startedBy = terminal.startedBy;
-    if (!Object.isUndefined(processId) && !Object.isNull(startedBy) && await this.tree.endOwnTree(processId, startedBy))
+    if (Object.isUndefined(processId) || Object.isNull(startedBy) || !await this.tree.endOwnTree(processId, startedBy)) {
+      if (!Object.isUndefined(processId))
+        await this.tree.endLeftovers(processId, terminal.launched, this.timer.now());
+      await terminal.process.stopAsync();
+    }
+    await this.exitedAsync(terminal.process);
+  }
+
+  private async exitedAsync(started: StartedProcess): Promise<void> {
+    if (started.hasExited)
       return;
-    if (!Object.isUndefined(processId))
-      await this.tree.endLeftovers(processId, terminal.launched, this.timer.now());
-    await terminal.process.stopAsync();
+    const waited = new AbortController();
+    await Promise.race([once(started, Resources.exitEvent, { signal: waited.signal }).catch(() => undefined),
+      this.timer.delayAsync(Resources.acpTerminalExitWait, waited.signal).catch(() => undefined)]);
+    waited.abort();
   }
 
   private write(terminalId: string, terminal: IAcpTerminal, text: string): void {

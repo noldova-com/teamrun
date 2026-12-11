@@ -28,10 +28,9 @@ export class Resources {
   public static readonly antigravityProfileSegments: readonly string[] = ["profiles", "antigravity", "default"];
   public static readonly antigravityInstallSegments: readonly string[] = ["providers", "antigravity"];
   public static readonly antigravityUnpackTimeout: number = 600_000;
-  public static readonly antigravitySignTimeout: number = 60_000;
-  public static readonly codesignPath: string = "/usr/bin/codesign";
   public static readonly claudeInstallSegments: readonly string[] = ["providers", "claude"];
   public static readonly claudeKeySegments: readonly string[] = ["keys", "claude"];
+  public static readonly piKeySegments: readonly string[] = ["keys", "pi"];
   public static readonly copilotInstallSegments: readonly string[] = ["providers", "copilot"];
   public static readonly releaseChannelTimeout: number = 10_000;
   public static readonly codexUnpackTimeout: number = 600_000;
@@ -253,6 +252,16 @@ export class Resources {
     "browser_wait_for", "browser_screenshot", "browser_console"];
   public static readonly gitTools: readonly string[] = ["git_status", "git_diff", "git_log", "git_branches", "git_stage", "git_unstage", "git_create_branch",
     "git_switch_branch", "git_commit", "git_push", "git_pull", "git_github_read", "git_github_pr_checks", "git_github_pr_create"];
+  public static readonly pullRequestCreateTool: string = "git_github_pr_create";
+  public static readonly referenceField: string = "reference";
+  public static readonly urlField: string = "url";
+  public static readonly changesField: string = "changes";
+  public static readonly headBranchField: string = "headBranch";
+  public static readonly ownerField: string = "owner";
+  public static readonly repositoryField: string = "repository";
+  public static readonly numberField: string = "number";
+  public static readonly createdPullRequestTextMissing: string = "The tool's answer has no text.";
+  public static readonly sqliteErrorCode: string = "ERR_SQLITE_ERROR";
   public static readonly gitFolderBinding: string = "git.folder";
   public static readonly browserPageBinding: string = "page";
   public static readonly browserProfileBinding: string = "profileKey";
@@ -348,13 +357,15 @@ export class Resources {
   public static readonly cutOffsetDescription: string = "The first entry to read; 0 when left out.";
   public static readonly lengthDescription: string = "How many characters to read at most, up to 1,048,576; 100,000 when left out.";
   public static readonly openPanelDescription: string = "Opens the Teammates or Providers page, a chat, or a view, for the person, in the window that "
-    + "shows your chat, or else the window they focused last, and the person's focus moves into it. A view shows where the person keeps it, and its dock shows too; Activity, Changes, Plan, "
-    + "Sub-agents and Background tasks show the chat that window shows.";
+    + "shows your chat, or else the window they focused last, and the person's focus moves into it. "
+    + "A view shows where the person keeps it, and its dock shows too; Activity, Changes, Edited files, Plan, Sub-agents and Background tasks show the chat "
+    + "that window shows.";
   public static readonly closePanelDescription: string = "Closes the Teammates or Providers page, or a chat, in the window that shows your chat, or else the window "
     + "the person focused last; for a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
     + "isn't in a dock.";
-  public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Changes, Plan, "
-    + "SubAgents or BackgroundTasks. Page is the chat's own Browser page.";
+  public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Changes, "
+    + "EditedFiles, Plan, SubAgents or BackgroundTasks. Page is the chat's own Browser page, Changes the Changes view of the chat's pull requests and "
+    + "uncommitted lines, and EditedFiles the Edited files view.";
   public static readonly panelChatIdDescription: string = "The id of the chat, with the panels Chat and Page only.";
   public static readonly openProjectTool: string = "teamrun_open_project";
   public static readonly forgetProjectTool: string = "teamrun_forget_project";
@@ -707,6 +718,18 @@ export class Resources {
   public static readonly permissionExpired: string = "Nobody answered in time, so nothing changed.";
   public static readonly permissionWithdrawn: string = "The call ended before the person answered, so nothing changed.";
   public static readonly changeDone: string = "Done.";
+
+  public static formatCreatedPullRequestUnread(reason: string): string {
+    return `The pull request a teammate opened wasn't kept: its answer couldn't be read (${reason}).`;
+  }
+
+  public static formatCreatedPullRequestAddressInvalid(url: string): string {
+    return `The pull request's address ${url} isn't a URL.`;
+  }
+
+  public static formatCreatedPullRequestUnkept(url: string, reason: string): string {
+    return `The pull request ${url} a teammate opened wasn't kept: ${reason}`;
+  }
 
   public static formatReplyTooLarge(method: string, length: number, limit: number): string {
     return `The reply to ${method} is ${length} characters, over the frame limit of ${limit}, so it was not sent.`;

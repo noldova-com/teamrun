@@ -22,6 +22,7 @@ import {
   DataDirectory,
   type IPermissionAnswerer,
   type IPermissionRequest,
+  type IMethodHandler,
   type IToolDescriptor,
   MethodFailureException,
   ModuleDeclaration,
@@ -60,9 +61,11 @@ import {
   type ILog,
   type IProviderAdapter,
   type IProviderApiKeys,
+  type IProviderKindInstallation,
   type ISignInListener,
   type ITurnListener,
   MessagesService,
+  ProfileSearch,
   ProviderKindRegistry,
   ProviderKindVersions,
   Resources,
@@ -137,6 +140,7 @@ import {
   ProviderModelList,
   ProviderSpeed,
   ProviderProfile,
+  ProviderProfileDiscovery,
   ReplyPage,
   ReplyPlan,
   RequestedSettings,
@@ -145,6 +149,7 @@ import {
   SharedMcpTransport,
   SubAgent,
   SubAgentStatus,
+  Teammate,
   TeammateCreateParams,
   TeammatePlaceParams,
   TeammateUpdateParams,
@@ -153,7 +158,7 @@ import {
   WaitingMessageEditParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
-import { ExecutableLocator, type IProcessStarter } from "@noldova/teamrun.providers";
+import { ExecutableLocator, type IProcessStarter, NodeProcessStarter, ProcessTerminator } from "@noldova/teamrun.providers";
 import {
   HostedMigrations,
   type IProviderKindRegistryFactory,
@@ -173,6 +178,7 @@ import { CheckpointsModule } from "../fixtures/checkpoints-module.fixture.js";
 import { ComputerUseHarness } from "../fixtures/computer-use-harness.fixture.js";
 import { DeclaredSettings } from "../fixtures/declared-settings.fixture.js";
 import { FakeComputerUseApps } from "../fixtures/fake-computer-use-apps.fixture.js";
+import { IdentifiedResult } from "../fixtures/identified-result.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { OpenPermissionCenter } from "../fixtures/open-permission-center.fixture.js";
 import { ProductFile } from "../fixtures/product-file.fixture.js";
@@ -186,7 +192,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class RuntimePartTests {
-  private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 3 };
+  private static readonly modeCounts: Readonly<Record<string, number>> = { claude: 5, codex: 4, copilot: 4, grok: 4, cursor: 4, opencode: 3, antigravity: 5 };
   private static readonly chainDeadline: ChainDeadline = new ChainDeadline(20_000, 5_000);
   private static readonly quickStop: ProcessSettings = new ProcessSettings(250);
   private static readonly treeScript: string = [
@@ -272,7 +278,7 @@ export class RuntimePartTests {
     Assert.areEqual(Object.values(EventName).length + Object.values(PageEventName).length, context.published.size);
     Assert.areEqual(1, context.published.get("teamrun.stateInvalidated")?.length);
     Assert.isDefined(opened);
-    Assert.areEqual(1, (listed as unknown[]).length);
+    Assert.areEqual(1, RuntimePartTests.itemsOf(listed).length);
     Assert.areEqual("1.2.3", registries.productVersion);
     Assert.areEqual(directory.path, registries.dataDirectory);
     Assert.isTrue(registries.log === context.log);
@@ -306,7 +312,7 @@ export class RuntimePartTests {
     const listed = await RuntimePartTests.callAsync(context, "teamrun.sharedMcpServerList", null);
     await part.deactivateAsync();
 
-    Assert.areEqual(1, (listed as unknown[]).length);
+    Assert.areEqual(1, RuntimePartTests.itemsOf(listed).length);
     Assert.areEqual(1, asked.length);
     Assert.isFalse(asked[0]?.aborted ?? true);
   }
@@ -358,8 +364,8 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const first = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await part.activateAsync(first);
-    const project = await RuntimePartTests.callAsync(first, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }));
     await RuntimePartTests.callAsync(first, "teamrun.draftSave",
       { chatId: chat.id, text: "Look", attachments: [{ name: "a.txt", mediaType: "text/plain", data: "YQ==", path: null }] });
     await part.deactivateAsync();
@@ -386,15 +392,14 @@ export class RuntimePartTests {
     await part.activateAsync(context);
     const input = { name: "report.pdf", mediaType: "application/pdf", data: null, path: null, grant: "g1" };
 
-    const prepared = await RuntimePartTests.callAsync(context, "teamrun.attachmentPrepare", input) as { path: string; size: number };
-    const copied = readFileSync(prepared.path, "utf8");
-    const refused = await RuntimePartTests.callAsync(context, "teamrun.attachmentPrepare", input).then(() => null, (t: unknown) => t);
+    const prepared = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.attachmentPrepare", input));
+    const copied = readFileSync(prepared.readString("path"), "utf8");
+    const refused = await Assert.throwsAsync(() => RuntimePartTests.callAsync(context, "teamrun.attachmentPrepare", input), MethodFailureException);
     await part.deactivateAsync();
 
-    Assert.areEqual("report 6", `${copied} ${prepared.size}`);
-    Assert.isInstanceOf(refused, MethodFailureException);
+    Assert.areEqual("report 6", `${copied} ${prepared.readInteger("size")}`);
     Assert.areEqual(`${FailureCode.InvalidParams} The file's grant is unknown, already used or expired.`,
-      `${(refused as MethodFailureException).failure.code} ${(refused as MethodFailureException).failure.message}`);
+      `${refused.failure.code} ${refused.failure.message}`);
   }
 
   @TestMethod
@@ -443,26 +448,26 @@ export class RuntimePartTests {
     const requested = new RequestedSettings(MentioningAdapter.id, null, null);
     const first = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await part.activateAsync(first);
-    const project = await RuntimePartTests.callAsync(first, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
-    const other = await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    const other = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.chatCreate", { projectId: project.id, title: null }));
     await RuntimePartTests.callAsync(first, "teamrun.chatResponderSet",
       new ChatResponderParams(chat.id, new ChatResponder(null, requested), true).toJson(), ShellClients.mainProcess);
     await RuntimePartTests.callAsync(first, "teamrun.chatResponderSet",
       new ChatResponderParams(other.id, new ChatResponder(null, new RequestedSettings("gone", null, null)), true).toJson(), ShellClients.mainProcess);
     await RuntimePartTests.callAsync(first, "teamrun.defaultTeammateSet", new DefaultTeammateSetParams(new DefaultTeammate(requested)).toJson(),
       ShellClients.mainProcess);
-    const provider = await RuntimePartTests.callAsync(first, "teamrun.providerCreate", new ProviderCreateParams(MentioningAdapter.id, "Home", usual).toJson(), ShellClients.mainProcess) as
-      { id: string };
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(first, "teamrun.providerCreate",
+      new ProviderCreateParams(MentioningAdapter.id, "Home", usual).toJson(), ShellClients.mainProcess));
     await part.deactivateAsync();
     const second = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
 
     await part.activateAsync(second);
-    const chats = await RuntimePartTests.callAsync(second, "teamrun.chatList", new ProjectIdParams(project.id).toJson()) as unknown[];
+    const chats = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(second, "teamrun.chatList", new ProjectIdParams(project.id).toJson()));
     const kept = DefaultTeammate.fromJson(await RuntimePartTests.callAsync(second, "teamrun.defaultTeammateRead", null));
     await part.deactivateAsync();
 
-    const chosen = (id: string): string | null | undefined => chats.map(t => Chat.fromJson(t)).find(t => t.id === id)?.responder?.providerId;
+    const chosen = (id: string): string | null | undefined => chats.map(t => Chat.fromJson(t.toJson())).find(t => t.id === id)?.responder?.providerId;
     Assert.areEqual(`${provider.id} null`, `${chosen(chat.id)} ${chosen(other.id)}`);
     Assert.areEqual(provider.id, kept.providerId);
   }
@@ -533,10 +538,9 @@ export class RuntimePartTests {
 
     try {
       await Assert.throwsAsync(() => part.activateAsync(context), RuntimePartException);
-      const error = await RuntimePartTests.callAsync(context, "teamrun.teammateDelete", {}).then(() => null, (t: unknown) => t);
+      const error = await Assert.throwsAsync(() => RuntimePartTests.callAsync(context, "teamrun.teammateDelete", {}), MethodFailureException);
 
-      Assert.isInstanceOf(error, MethodFailureException);
-      Assert.areEqual(FailureCode.InvalidParams, (error as MethodFailureException).failure.code);
+      Assert.areEqual(FailureCode.InvalidParams, error.failure.code);
     }
     finally {
       await part.deactivateAsync();
@@ -551,16 +555,16 @@ export class RuntimePartTests {
     const refusing = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     refusing.refusedMethod = "teamrun.projectList";
     const registry = new ProviderKindRegistry();
-    registry.register({ descriptor: { id: "stubborn" }, shutdown: () => Promise.reject(new Error("The fixture cannot stop.")) } as unknown as IProviderAdapter);
+    registry.register(new StubbornAdapter());
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
 
-    const refusal = await part.activateAsync(refusing).then(() => null, (t: unknown) => t);
+    const refusal = await Assert.throwsAsync(() => part.activateAsync(refusing), Error);
     await part.activateAsync(new RecordingPartContext(directory.path, database, directory.path, checkpoints.services));
 
     await Assert.throwsAsync(() => part.deactivateAsync(), RuntimePartException);
     await part.deactivateAsync();
 
-    Assert.areEqual("The fixture refuses teamrun.projectList.", (refusal as Error).message);
+    Assert.areEqual("The fixture refuses teamrun.projectList.", refusal.message);
   }
 
   @TestMethod
@@ -572,13 +576,13 @@ export class RuntimePartTests {
     refusing.refusedMethod = "teamrun.panelAnswered";
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const call = (method: string, payload: JsonObject): Promise<unknown> =>
-      refusing.methods.get(method)!.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, 7));
+      RuntimePartTests.methodOf(refusing, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, 7));
 
-    const refusal = await part.activateAsync(refusing).then(() => null, (t: unknown) => t);
+    const refusal = await Assert.throwsAsync(() => part.activateAsync(refusing), Error);
     await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true });
     await call("teamrun.windowReload", { windowId: "w1" });
 
-    Assert.areEqual("The fixture refuses teamrun.panelAnswered.", (refusal as Error).message);
+    Assert.areEqual("The fixture refuses teamrun.panelAnswered.", refusal.message);
     Assert.areEqual("[]", JSON.stringify(refusing.published.get("teamrun.windowReloadRequested")));
   }
 
@@ -616,8 +620,8 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
-    const declaration = JSON.parse(readFileSync(fileURLToPath(import.meta.resolve("@noldova/teamrun/module.json")), "utf8")) as
-      { id: string; contributes: { methods: readonly string[]; events: readonly string[]; tools: readonly string[] } };
+    const declaration = JsonReader.parse(readFileSync(fileURLToPath(import.meta.resolve("@noldova/teamrun/module.json")), "utf8"));
+    const contributes = declaration.readObject("contributes");
 
     await part.activateAsync(context);
     const methods = [...context.methods.keys()];
@@ -625,10 +629,10 @@ export class RuntimePartTests {
     const tools = context.tools.registry.listTools().map(t => t.name);
     await part.deactivateAsync();
 
-    Assert.areEqual(context.moduleId, declaration.id);
-    Assert.areEqual([...declaration.contributes.methods].sort().join(","), methods.sort().join(","));
-    Assert.areEqual([...declaration.contributes.events].sort().join(","), events.sort().join(","));
-    Assert.areEqual([...declaration.contributes.tools].sort().join(","), tools.sort().join(","));
+    Assert.areEqual(context.moduleId, declaration.readString("id"));
+    Assert.areEqual([...contributes.readStringArray("methods")].sort().join(","), methods.sort().join(","));
+    Assert.areEqual([...contributes.readStringArray("events")].sort().join(","), events.sort().join(","));
+    Assert.areEqual([...contributes.readStringArray("tools")].sort().join(","), tools.sort().join(","));
   }
 
   @TestMethod
@@ -639,8 +643,8 @@ export class RuntimePartTests {
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
     const now = new Date().toISOString();
     {
       await using seeding = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("seeding", directory.path)), directory.path);
@@ -650,7 +654,7 @@ export class RuntimePartTests {
     const rewinding = RuntimePartTests.callAsync(context, "teamrun.chatRewind", { chatId: chat.id, messageId: "m1", restoreFiles: true });
     const during = [...context.openWork];
     await part.deactivateAsync();
-    const rewound = await rewinding as { removedMessageIds: readonly string[] };
+    const rewound = ChatRewindResult.fromJson(await rewinding);
 
     Assert.areEqual("A chat is rewinding.", during.join(","));
     Assert.areEqual("m1", rewound.removedMessageIds.join(","));
@@ -723,9 +727,9 @@ export class RuntimePartTests {
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
-    const other = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    const other = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
     const now = new Date().toISOString();
     {
       await using seeding = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("seeding", directory.path)), directory.path);
@@ -769,7 +773,7 @@ export class RuntimePartTests {
         RuntimePartTests.callAsync(context, "teamrun.chatMove", { chatId: other.id, projectId: null })
       ].map(t => t.then(() => null, (error: unknown) => error));
       held.resolve();
-      const rewound = await rewinding as { removedMessageIds: readonly string[] };
+      const rewound = ChatRewindResult.fromJson(await rewinding);
       await quitting;
       quit.resolve();
       const codes = (await Promise.all(refused)).map(t => t instanceof MethodFailureException ? t.failure.code : String(t));
@@ -796,15 +800,17 @@ export class RuntimePartTests {
     await part.activateAsync(context);
     const target = join(directory.path, "project");
     mkdirSync(target);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: target }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: null }) as { id: string; folder: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: target }));
+    const chat = Chat.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: null }));
+    const folder = chat.folder;
+    Assert.isNotNull(folder, "The chat had no folder.");
     for (const name of ["a.txt", "b.txt", "c.txt"])
-      writeFileSync(join(chat.folder, name), name);
+      writeFileSync(join(folder, name), name);
 
     const moving = RuntimePartTests.callAsync(context, "teamrun.chatMove", { chatId: chat.id, projectId: project.id });
     const during = [...context.openWork];
     await part.deactivateAsync();
-    const moved = await moving as { projectId: string };
+    const moved = Chat.fromJson(await moving);
 
     Assert.areEqual("A chat is moving to a project.", during.join(","));
     Assert.areEqual(project.id, moved.projectId);
@@ -822,31 +828,12 @@ export class RuntimePartTests {
     const signingIn = Promise.withResolvers<void>();
     const stopped = Promise.withResolvers<void>();
     const registry = new ProviderKindRegistry();
-    registry.register({
-      descriptor: { id: "stub", displayName: "Stub", supportsSignIn: true },
-      installation: {
-        isInstalled: false,
-        unavailable: null,
-        missingTool: null,
-        install: (): Promise<void> => {
-          installing.resolve();
-          return stopped.promise;
-        },
-        readVersions: (): Promise<ProviderKindVersions> => Promise.resolve(ProviderKindVersions.unknown)
-      },
-      signIn: (): Promise<void> => {
-        signingIn.resolve();
-        return stopped.promise.then(() => Promise.reject(new Error("The stub stopped.")));
-      },
-      shutdown: (): Promise<void> => {
-        stopped.resolve();
-        return Promise.resolve();
-      }
-    } as unknown as IProviderAdapter);
+    registry.register(new HoldingAdapter(new HeldInstallation(installing, stopped), signingIn, stopped));
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate", { kind: "stub", label: "Stub", profileDir: directory.path }, ShellClients.mainProcess) as
-      { id: string };
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate", { kind: "stub", label: "Stub",
+      profileDir: directory.path },
+      ShellClients.mainProcess));
 
     const install = RuntimePartTests.callAsync(context, "teamrun.providerKindInstall", { kind: "stub" }).then(() => "installed", () => "failed");
     const signIn = RuntimePartTests.callAsync(context, "teamrun.providerSignIn", { providerId: provider.id }).then(() => "signed in", () => "failed");
@@ -870,25 +857,17 @@ export class RuntimePartTests {
     mkdirSync(folder);
     writeFileSync(join(folder, "settings.json"), "{}");
     const checking = Promise.withResolvers<void>();
-    const checked = Promise.withResolvers<{ authStatus: string; identity: null }>();
+    const checked = Promise.withResolvers<SignInCheck>();
     const registry = new ProviderKindRegistry();
-    registry.register({
-      descriptor: { id: "stub", displayName: "Stub", profile: null },
-      profileSearch: { folders: [folder], entries: ["settings.json"], skipped: [] },
-      checkFoundSignIn: () => {
-        checking.resolve();
-        return checked.promise;
-      },
-      shutdown: (): Promise<void> => Promise.resolve()
-    } as unknown as IProviderAdapter);
+    registry.register(new SearchedAdapter(new ProfileSearch([folder], ["settings.json"], []), checking, checked));
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
 
     const search = RuntimePartTests.callAsync(context, "teamrun.providerProfileDiscover", { kinds: null });
     await checking.promise;
     const during = [...context.openWork];
-    checked.resolve({ authStatus: "LoggedIn", identity: null });
-    const found = await search as { profiles: { profileDir: string; authStatus: string }[] };
+    checked.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const found = ProviderProfileDiscovery.fromJson(await search);
     await part.deactivateAsync();
 
     Assert.areEqual("A search for providers is running.", during.join(","));
@@ -907,17 +886,17 @@ export class RuntimePartTests {
     using center = await OpenPermissionCenter.openAsync(context.tools.center);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
     const scope = Resources.formatToolScope(chat.id, null);
     center.store.remember("computer-use", "computer-use.controlApp", "com.example.notes", scope, PermissionDecision.AllowedAlways);
 
-    await context.methods.get("teamrun.chatDelete")!.handleAsync(new RequestContext("cli", { chatId: chat.id }, new AbortController().signal, 2));
+    await RuntimePartTests.methodOf(context, "teamrun.chatDelete").handleAsync(new RequestContext("cli", { chatId: chat.id }, new AbortController().signal, 2));
     const listed = await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: project.id });
     await part.deactivateAsync();
 
     Assert.areEqual(JSON.stringify([{ chatId: chat.id }]), JSON.stringify(context.published.get("teamrun.chatDeleted")));
-    Assert.areEqual(0, (listed as unknown[]).length);
+    Assert.areEqual(0, RuntimePartTests.itemsOf(listed).length);
     Assert.areEqual(`teamrun.chat/${chat.id}`, owners.closed.join(","));
     Assert.isNull(center.store.find("computer-use", "computer-use.controlApp", "com.example.notes", scope));
   }
@@ -934,12 +913,11 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     await part.activateAsync(context);
 
-    const error = await context.methods.get("teamrun.approvalDecide")!.handleAsync(
-      new RequestContext(client, { approvalId: "approval", optionId: "allow" }, new AbortController().signal, 2)).then(() => null, (t: unknown) => t);
+    const error = await Assert.throwsAsync(() => RuntimePartTests.methodOf(context, "teamrun.approvalDecide").handleAsync(
+      new RequestContext(client, { approvalId: "approval", optionId: "allow" }, new AbortController().signal, 2)), MethodFailureException);
     await part.deactivateAsync();
 
-    Assert.isInstanceOf(error, MethodFailureException);
-    Assert.areEqual(code, (error as MethodFailureException).failure.code);
+    Assert.areEqual(code, error.failure.code);
   }
 
   @TestMethod
@@ -952,13 +930,12 @@ export class RuntimePartTests {
     await part.activateAsync(context);
 
     const missing = await RuntimePartTests.callAsync(context, "teamrun.messageDetailsAfter", { messageId: "missing", afterSequence: 0, sequences: [] });
-    const error = await RuntimePartTests.callAsync(context, "teamrun.messageDetailsAfter", { messageId: "missing", afterSequence: -1, sequences: [] })
-      .then(() => null, (t: unknown) => t);
+    const error = await Assert.throwsAsync(() => RuntimePartTests.callAsync(context, "teamrun.messageDetailsAfter",
+      { messageId: "missing", afterSequence: -1, sequences: [] }), MethodFailureException);
     await part.deactivateAsync();
 
     Assert.isNull(missing);
-    Assert.isInstanceOf(error, MethodFailureException);
-    Assert.areEqual(FailureCode.InvalidParams, (error as MethodFailureException).failure.code);
+    Assert.areEqual(FailureCode.InvalidParams, error.failure.code);
   }
 
   @TestMethod
@@ -973,14 +950,18 @@ export class RuntimePartTests {
     const chat = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project, title: null })).readString("id");
     const draft = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.draftSave",
       { chatId: chat, text: "Look", attachments: [{ name: "shot.png", mediaType: "image/png", data: "AAEC", path: null }] }));
-    const path = draft.readObjectArray("attachments")[0]!.readString("path");
+    const attachment = draft.readObjectArray("attachments")[0];
+    Assert.isDefined(attachment, "The saved draft had no attachment.");
+    const path = attachment.readString("path");
 
     const shared = await RuntimePartTests.callAsync(context, "teamrun.attachmentShare", { chatId: chat, path });
     await part.deactivateAsync();
 
     Assert.areEqual(JSON.stringify({ grant: "1".padStart(32, "0") }), JSON.stringify(shared));
     Assert.areEqual(JSON.stringify([[realpathSync(path), { mediaType: "image/png", lifetime: 600000 }]]), JSON.stringify(context.shares.map(t => [t.file, t.options])));
-    Assert.areEqual(chat, JsonReader.fromValue(context.shares[0]!.request.payload).readString("chatId"));
+    const share = context.shares[0];
+    Assert.isDefined(share, "The part shared no attachment.");
+    Assert.areEqual(chat, JsonReader.fromValue(share.request.payload).readString("chatId"));
   }
 
   @TestMethod
@@ -1081,15 +1062,15 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
-    const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
-      { kind: MentioningAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess) as { id: string };
-    const alice = await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
-      new TeammateCreateParams("Alice", "Alice", provider.id, Harness.Provider, null, null).toJson()) as { id: string };
-    const server = await RuntimePartTests.callAsync(context, "teamrun.sharedMcpServerCreate",
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: MentioningAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess));
+    const alice = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Alice", "Alice", provider.id, Harness.Provider, null, null).toJson()));
+    const server = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.sharedMcpServerCreate",
       new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", ["-y", "search"], ["SEARCH_KEY"], null, [], null).toJson(),
-      ShellClients.mainProcess) as { id: string };
+      ShellClients.mainProcess));
     await RuntimePartTests.callAsync(context, "teamrun.sharedMcpProviderSet", new SharedMcpProviderSetParams(server.id, provider.id, true).toJson(),
       ShellClients.mainProcess);
 
@@ -1121,12 +1102,12 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
-    const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
-      { kind: MentioningAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess) as { id: string };
-    const alice = await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
-      new TeammateCreateParams("Alice", "Alice", provider.id, Harness.Provider, null, null).toJson()) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: MentioningAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess));
+    const alice = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Alice", "Alice", provider.id, Harness.Provider, null, null).toJson()));
 
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]).toJson(),
@@ -1191,8 +1172,8 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string; rootPath: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release" }) as { id: string };
+    const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release" }));
     adapter.chatId = chat.id;
 
     const providerId = await RuntimePartTests.providerIdAsync(context, ToolCallingAdapter.id, directory.path);
@@ -1200,7 +1181,7 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       new MessageSendParams(chat.id, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
-    const afterTurn = await adapter.request!.tools!.host.callToolAsync("teamrun_list_projects", {}, new AbortController().signal);
+    const afterTurn = await RuntimePartTests.toolsOf(adapter).host.callToolAsync("teamrun_list_projects", {}, new AbortController().signal);
     await part.deactivateAsync();
 
     const [listed, projects, chats, messages, approvals, pending, missing, invalid, foreign] = adapter.answers;
@@ -1209,20 +1190,24 @@ export class RuntimePartTests {
       "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_organization", "teamrun_move_unit",
       "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
       "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents"]),
-      JSON.stringify((listed as JsonObject[]).map(t => t["name"]).sort()));
-    const described = (listed as JsonObject[]).find(t => t["name"] === "teamrun_list_messages")!;
-    Assert.areEqual("List messages", described["title"]);
-    Assert.areEqual(JSON.stringify({ readOnlyHint: true, destructiveHint: false, openWorldHint: false }), JSON.stringify(described["annotations"]));
+      JSON.stringify(RuntimePartTests.itemsOf(listed).map(t => t.readString("name")).sort()));
+    const described = RuntimePartTests.itemsOf(listed).find(t => t.readString("name") === "teamrun_list_messages");
+    const checking = RuntimePartTests.itemsOf(listed).find(t => t.readString("name") === "teamrun_check_provider");
+    Assert.isDefined(described, "teamrun_list_messages was not listed.");
+    Assert.isDefined(checking, "teamrun_check_provider was not listed.");
+    Assert.areEqual("List messages", described.readString("title"));
+    Assert.areEqual(JSON.stringify({ readOnlyHint: true, destructiveHint: false, openWorldHint: false }),
+      JSON.stringify(described.readObject("annotations").toJson()));
     Assert.areEqual(JSON.stringify({ readOnlyHint: false, destructiveHint: false, openWorldHint: true }),
-      JSON.stringify((listed as JsonObject[]).find(t => t["name"] === "teamrun_check_provider")!["annotations"]));
-    Assert.areEqual(JSON.stringify(["chat_id"]), JSON.stringify((described["inputSchema"] as JsonObject)["required"]));
+      JSON.stringify(checking.readObject("annotations").toJson()));
+    Assert.areEqual(JSON.stringify(["chat_id"]), JSON.stringify(described.readObject("inputSchema").readStringArray("required")));
     Assert.isTrue(RuntimePartTests.textOf(projects).startsWith(`${project.id}  `), RuntimePartTests.textOf(projects));
     Assert.areEqual(`${chat.id}  Release  no teammates  replying  main folder: ${project.rootPath}`, RuntimePartTests.textOf(chats));
     Assert.isTrue(RuntimePartTests.textOf(messages).includes("List them"), RuntimePartTests.textOf(messages));
-    Assert.isFalse((messages as JsonObject)["isError"] as boolean);
+    Assert.isFalse(JsonReader.fromValue(messages).readBoolean("isError"));
     Assert.areEqual("(none)", RuntimePartTests.textOf(approvals));
     Assert.areEqual("(none)", RuntimePartTests.textOf(pending));
-    Assert.isTrue((missing as JsonObject)["isError"] as boolean);
+    Assert.isTrue(JsonReader.fromValue(missing).readBoolean("isError"));
     Assert.isTrue(RuntimePartTests.textOf(missing).startsWith("Refused (teamrun.notFound): "), RuntimePartTests.textOf(missing));
     Assert.isTrue(RuntimePartTests.textOf(invalid).startsWith("Refused"), RuntimePartTests.textOf(invalid));
     Assert.areEqual("Refused: TeamRun's MCP server serves only TeamRun's, Terminal's, computer use's, the Browser's and the Git modules' tools, not checkpoints_list.", RuntimePartTests.textOf(foreign));
@@ -1239,10 +1224,12 @@ export class RuntimePartTests {
       "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
       "terminal_list", "terminal_open", "terminal_read", "terminal_run", "terminal_write"]),
     JSON.stringify([...RuntimePartTests.toolsOf(adapter).approvedTools].sort()));
-    Assert.areEqual(`${chat.id}/default`, context.tools.sessions[0]!.scope);
+    const session = context.tools.sessions[0];
+    Assert.isDefined(session, "The part opened no tool session.");
+    Assert.areEqual(`${chat.id}/default`, session.scope);
     Assert.areEqual(JSON.stringify({ "terminal.folder": project.rootPath, "terminal.shared": [], "terminal.owner": `teamrun.chat/${chat.id}`,
       "git.folder": project.rootPath, page: chat.id, profileKey: project.id, agentName: "Tool-calling provider" }),
-      JSON.stringify(context.tools.sessions[0]!.bindings));
+      JSON.stringify(session.bindings));
     const endpoint = RuntimePartTests.toolsOf(adapter).endpoint;
     Assert.isNotNull(endpoint);
     Assert.isTrue(/^http:\/\/127\.0\.0\.1:[1-9]\d*\/mcp$/.test(endpoint.url), endpoint.url);
@@ -1339,11 +1326,11 @@ export class RuntimePartTests {
       if (name !== "teamrun.approvalCreated")
         return;
       created.push(payload);
-      void context.methods.get("teamrun.approvalDecide")!.handleAsync(new RequestContext(ShellClients.mainProcess,
-        { approvalId: (payload as JsonObject)["id"] as string, optionId: "allowOnce" }, new AbortController().signal, 3));
+      void RuntimePartTests.methodOf(context, "teamrun.approvalDecide").handleAsync(new RequestContext(ShellClients.mainProcess,
+        { approvalId: JsonReader.fromValue(payload).readString("id"), optionId: "allowOnce" }, new AbortController().signal, 3));
     };
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Notes" }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Notes" }));
 
     const providerId = await RuntimePartTests.providerIdAsync(context, PermissionAdapter.id, directory.path);
     const ended = context.whenWorkEnds();
@@ -1354,7 +1341,7 @@ export class RuntimePartTests {
 
     Assert.areEqual("AllowedOnce", adapter.answer);
     Assert.areEqual(1, created.length);
-    const approval = created[0] as JsonObject;
+    const approval = JsonReader.fromValue(created[0]).toJson();
     Assert.areEqual(ApprovalKind.Permission, approval["kind"]);
     Assert.areEqual("notes.deleteItem", approval["nativeKind"]);
     Assert.areEqual("Delete the note Groceries", approval["summary"]);
@@ -1504,20 +1491,22 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release" }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release" }));
     adapter.chatId = chat.id;
     const providerIds: string[] = [];
     for (const label of ["zeta", "Émile", "bob", "Alice", "edgar"])
-      providerIds.push((await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
-        new ProviderCreateParams(ToolCallingAdapter.id, label, join(directory.path, "profiles", label)).toJson(), ShellClients.mainProcess) as { id: string }).id);
+      providerIds.push((IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+        new ProviderCreateParams(ToolCallingAdapter.id, label, join(directory.path, "profiles", label)).toJson(), ShellClients.mainProcess))).id);
+    const [providerId] = providerIds;
+    Assert.isDefined(providerId, "No provider was created.");
     for (const name of ["zoe", "Émile", "bob", "Alice", "edgar"])
-      await RuntimePartTests.callAsync(context, "teamrun.teammateCreate", new TeammateCreateParams(name, null, providerIds[0]!, Harness.Provider, null, null).toJson());
+      await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+        new TeammateCreateParams(name, null, providerId, Harness.Provider, null, null).toJson());
 
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerIds[0]!).toJson(),
-        ShellClients.mainProcess);
+      new MessageSendParams(chat.id, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
     await part.deactivateAsync();
 
@@ -1527,8 +1516,26 @@ export class RuntimePartTests {
     Assert.areEqual(["Alice", "bob", "edgar", "Émile", "zoe"].join(), column(teammates, 1));
   }
 
+  private static itemsOf(value: unknown): readonly JsonReader[] {
+    return JsonReader.fromValue({ items: value }).readObjectArray("items");
+  }
+
+  private static methodOf(context: RecordingPartContext, method: string): IMethodHandler {
+    const handler = context.methods.get(method);
+    Assert.isDefined(handler, `The part did not register ${method}.`);
+    return handler;
+  }
+
+  private static valueOf(result: ToolResult): string {
+    const content = result.content[0];
+    Assert.isDefined(content, "The tool's result had no content.");
+    return content.value;
+  }
+
   private static textOf(answer: unknown): string {
-    return ((answer as JsonObject)["content"] as JsonObject[])[0]!["text"] as string;
+    const content = JsonReader.fromValue(answer).readObjectArray("content")[0];
+    Assert.isDefined(content, "The answer had no content.");
+    return content.readString("text");
   }
 
   @TestMethod
@@ -1545,8 +1552,8 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
     const profileDir = join(directory.path, "profile");
-    const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
-      { kind: MentioningAdapter.id, label: "Work", profileDir }, ShellClients.mainProcess) as { id: string };
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: MentioningAdapter.id, label: "Work", profileDir }, ShellClients.mainProcess));
     const server = { name: "tools", command: join(directory.path, "server"), arguments: [], secrets: [] };
 
     const calls: readonly [string, JsonObject][] = [
@@ -1564,8 +1571,8 @@ export class RuntimePartTests {
       ["teamrun.providerCreate", { kind: MentioningAdapter.id, label: "Chosen", profileDir: join(directory.path, "chosen") }]
     ];
     const codes = await Promise.all(calls.map(([method, payload]) => RuntimePartTests.failureCodeAsync(context, method, payload, client)));
-    const renamed = await RuntimePartTests.callAsync(context, "teamrun.providerUpdate",
-      { providerId: provider.id, label: "Home", profileDir: join(directory.path, ".", "profile"), ownMcpServers: true }, client) as { label: string };
+    const renamed = Provider.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerUpdate",
+      { providerId: provider.id, label: "Home", profileDir: join(directory.path, ".", "profile"), ownMcpServers: true }, client));
     await part.deactivateAsync();
 
     Assert.areEqual(JSON.stringify(calls.map(() => FailureCode.Unauthorized)), JSON.stringify(codes));
@@ -1587,7 +1594,7 @@ export class RuntimePartTests {
       ["teamrun.windowFocused", { windowId: "w1", shownChatId: null }], ["teamrun.windowClosed", { windowId: "w1" }],
       ["teamrun.panelAnswered", { requestId: "r1" }]
     ];
-    const errors = await Promise.all(calls.map(([method, payload]) => context.methods.get(method)!.handleAsync(
+    const errors = await Promise.all(calls.map(([method, payload]) => RuntimePartTests.methodOf(context, method).handleAsync(
       new RequestContext(client, payload, new AbortController().signal, 2)).then(() => null, (t: unknown) => t)));
     await part.deactivateAsync();
 
@@ -1632,8 +1639,8 @@ export class RuntimePartTests {
     registry.register(new CommandModeAdapter());
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
     const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
     const send = new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null, null, "all"), providerId);
 
@@ -1707,8 +1714,8 @@ export class RuntimePartTests {
     registry.register(new CommandModeAdapter());
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
     const send = new MessageSendParams(chat.id, "To nobody", new RequestedSettings(CommandModeAdapter.id, null, null), "provider-gone", [], []);
 
     let failed = RuntimePartTests.waitingFailed(context);
@@ -1729,6 +1736,36 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async answersTheCommandLineAddingOrEditingAWaitingMessageWithItsLongTextClipped(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    registry.register(new CommandModeAdapter());
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const long = "z".repeat(ProtocolResources.contentClipLength * 2);
+    const send = new MessageSendParams(chat.id, `To nobody ${long}`, new RequestedSettings(CommandModeAdapter.id, null, null), "provider-gone", [], []);
+
+    let failed = RuntimePartTests.waitingFailed(context);
+    const added = await RuntimePartTests.callAsync(context, "teamrun.waitingMessageAdd", new WaitingMessageAddParams(send, MessageDelivery.Queue).toJson(),
+      ShellClients.commandLine);
+    await failed;
+    failed = RuntimePartTests.waitingFailed(context);
+    const edited = await RuntimePartTests.callAsync(context, "teamrun.waitingMessageEdit",
+      new WaitingMessageEditParams(WaitingMessage.fromJson(added).id, send).toJson(), ShellClients.commandLine);
+    await failed;
+    await part.deactivateAsync();
+
+    const replies = [added, edited].map(t => JSON.stringify(t));
+    Assert.areEqual("true,true", replies.map(t => t.length < ProtocolResources.contentClipLength && !t.includes(long)).join(","),
+      replies.map(t => t.length).join(","));
+  }
+
+  @TestMethod
   @TestData(ShellClients.commandLine)
   @TestData("module/teamrun")
   @TestData("teamrun.tools")
@@ -1741,12 +1778,12 @@ export class RuntimePartTests {
     registry.register(new MentioningAdapter());
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
-      { kind: MentioningAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess) as { id: string };
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: MentioningAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess));
     const created = new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null).toJson();
 
-    const teammate = await RuntimePartTests.callAsync(context, "teamrun.teammateCreate", created, client) as { id: string };
-    const renamed = await RuntimePartTests.callAsync(context, "teamrun.teammateUpdate", { teammateId: teammate.id, name: "Ada" }, client) as { name: string };
+    const teammate = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate", created, client));
+    const renamed = Teammate.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateUpdate", { teammateId: teammate.id, name: "Ada" }, client));
     const codes = await Promise.all([
       RuntimePartTests.failureCodeAsync(context, "teamrun.teammateCreate", { ...created, name: "Bob", mode: "bypassPermissions" }, client),
       RuntimePartTests.failureCodeAsync(context, "teamrun.teammateUpdate", { teammateId: teammate.id, mode: "bypassPermissions" }, client)
@@ -1772,15 +1809,14 @@ export class RuntimePartTests {
     await part.activateAsync(context);
     const profileDir = join(directory.path, "profile");
     const chosen = join(directory.path, "chosen-server");
-    const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
-      { kind: MentioningAdapter.id, label: "Work", profileDir }, ShellClients.mainProcess) as { id: string };
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: MentioningAdapter.id, label: "Work", profileDir }, ShellClients.mainProcess));
     const update = { providerId: provider.id, label: "Work", profileDir };
 
     await RuntimePartTests.callAsync(context, "teamrun.providerUpdate", { ...update, binaryPath: chosen }, ShellClients.mainProcess);
     const codes = await Promise.all([join(directory.path, "other-server"), ""].map(t =>
       RuntimePartTests.failureCodeAsync(context, "teamrun.providerUpdate", { ...update, binaryPath: t }, client)));
-    const renamed = await RuntimePartTests.callAsync(context, "teamrun.providerUpdate", { ...update, label: "Home" }, client) as
-      { label: string; binaryPath: string | null };
+    const renamed = Provider.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerUpdate", { ...update, label: "Home" }, client));
     await part.deactivateAsync();
 
     Assert.areEqual(JSON.stringify([FailureCode.Unauthorized, FailureCode.Unauthorized]), JSON.stringify(codes));
@@ -1826,7 +1862,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     await part.activateAsync(context);
     const call = (method: string, payload: JsonObject, window: number): Promise<unknown> =>
-      context.methods.get(method)!.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, window));
+      RuntimePartTests.methodOf(context, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, window));
     const reload = (windowId: string): Promise<unknown> => call("teamrun.windowReload", { windowId }, 9).then(() => null, (t: unknown) => t);
 
     await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true }, 7);
@@ -1851,7 +1887,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const call = (context: RecordingPartContext, method: string, payload: JsonObject): Promise<unknown> =>
-      context.methods.get(method)!.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, 7));
+      RuntimePartTests.methodOf(context, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, 7));
     const report = { windowId: "w1", shownChatId: null, focused: true };
     await part.activateAsync(before);
     await call(before, "teamrun.windowFocused", report);
@@ -1877,8 +1913,8 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await part.activateAsync(before);
-    const project = await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: null }));
     await part.deactivateAsync();
     const now = new Date().toISOString();
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
@@ -1894,7 +1930,9 @@ export class RuntimePartTests {
 
     const updated = (after.published.get("teamrun.detailUpdated") ?? []).map(t => DetailEventPayload.fromJson(t));
     Assert.areEqual("r1 0", updated.map(t => `${t.messageId} ${t.detail.sequence}`).join());
-    Assert.areEqual(SubAgentStatus.Stopped, SubAgent.fromJson(updated[0]!.detail.payload).status);
+    const [first] = updated;
+    Assert.isDefined(first, "No detail was updated.");
+    Assert.areEqual(SubAgentStatus.Stopped, SubAgent.fromJson(first.detail.payload).status);
     Assert.areEqual(MessageStatus.Interrupted, Message.fromJson(after.published.get("teamrun.messageUpdated")?.[0]).status);
   }
 
@@ -1906,8 +1944,8 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     await part.activateAsync(before);
-    const project = await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: null }));
     const now = new Date().toISOString();
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
     const done = new ReplyPlan([new PlanStep("Read the tests", PlanStepStatus.Completed, null), new PlanStep("Fix the bug", PlanStepStatus.Completed, null)],
@@ -1943,18 +1981,19 @@ export class RuntimePartTests {
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release" }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Release" }));
     const report = (method: string, payload: JsonObject): Promise<unknown> =>
-      context.methods.get(method)!.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2));
+      RuntimePartTests.methodOf(context, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2));
 
     await report("teamrun.windowFocused", { windowId: "mine", shownChatId: chat.id, focused: true });
     await report("teamrun.windowFocused", { windowId: "last", shownChatId: null, focused: true });
     const session = context.tools.openSession(`${chat.id}/default`, {});
     const called = session.callAsync("teamrun_open_panel", { panel: "Teammates" });
-    const request = await context.whenPublished("teamrun.panelRequested") as JsonObject;
+    const request = JsonReader.fromValue(await context.whenPublished("teamrun.panelRequested")).toJson();
     const requests = context.published.get("teamrun.panelRequested") ?? [];
-    await report("teamrun.panelAnswered", { requestId: request["requestId"]!, windowId: request["windowId"]!, outcome: "Done" });
+    await report("teamrun.panelAnswered", { requestId: JsonReader.fromValue(request).readString("requestId"),
+      windowId: JsonReader.fromValue(request).readString("windowId"), outcome: "Done" });
     const result = await called;
     const refused = await session.callAsync("teamrun_open_panel", { panel: "Terminal" });
     session.end();
@@ -1963,7 +2002,7 @@ export class RuntimePartTests {
     Assert.areEqual(JSON.stringify(["mine", "Teammates", null, true]),
       JSON.stringify([request["windowId"], request["panel"], request["chatId"], request["open"]]));
     Assert.isFalse(result.isFailure);
-    Assert.areEqual("Opened the panel Teammates in a TeamRun window.", result.content[0]!.value);
+    Assert.areEqual("Opened the panel Teammates in a TeamRun window.", RuntimePartTests.valueOf(result));
     Assert.isTrue(refused.isFailure && refused.code === ToolFailureCode.Refused);
     Assert.areEqual(1, requests.length);
   }
@@ -1980,8 +2019,8 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
     const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
     const ended = context.whenWorkEnds();
 
@@ -2012,8 +2051,8 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
     const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
     const sent = MessageSendResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess));
@@ -2047,15 +2086,15 @@ export class RuntimePartTests {
     context.onPublished = (name, payload) => {
       if (name !== "teamrun.approvalCreated")
         return;
-      created.push(payload as JsonObject);
-      void context.methods.get("teamrun.approvalDecide")!.handleAsync(new RequestContext(ShellClients.mainProcess,
-        { approvalId: (payload as JsonObject)["id"] as string, optionId: "allowOnce" }, new AbortController().signal, 3));
+      created.push(JsonReader.fromValue(payload).toJson());
+      void RuntimePartTests.methodOf(context, "teamrun.approvalDecide").handleAsync(new RequestContext(ShellClients.mainProcess,
+        { approvalId: JsonReader.fromValue(payload).readString("id"), optionId: "allowOnce" }, new AbortController().signal, 3));
     };
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string; name: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }) as { id: string };
-    const kept = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Kept" }) as { id: string };
-    const archive = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: other.path }) as { id: string; name: string };
-    const old = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: archive.id, title: "Old" }) as { id: string };
+    const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const kept = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Kept" }));
+    const archive = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: other.path }));
+    const old = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: archive.id, title: "Old" }));
     adapter.calls = [
       ["teamrun_rename_chat", { chat_id: old.id, title: "Older" }], ["teamrun_delete_chat", { chat_id: old.id }],
       ["teamrun_delete_chat", { chat_id: kept.id }], ["teamrun_send_message", { chat_id: "missing", text: "Noted" }]
@@ -2066,21 +2105,30 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       new MessageSendParams(chat.id, "Tidy up", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
-    const remaining = await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: project.id }) as { id: string }[];
-    const archived = await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: archive.id }) as { id: string }[];
+    const remaining = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: project.id }));
+    const archived = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: archive.id }));
     await part.deactivateAsync();
 
-    const [renamed, deleted, busy, sent] = adapter.results as [ToolResult, ToolResult, ToolFailure, ToolFailure];
-    Assert.areEqual("Older", (JSON.parse(renamed.content[0]!.value) as { title: string }).title);
-    Assert.areEqual("Done.", deleted.content[0]!.value);
+    const [renamed, deleted, busy, sent] = adapter.results;
+    Assert.isInstanceOf(renamed, ToolResult);
+    Assert.isInstanceOf(deleted, ToolResult);
+    Assert.isDefined(busy, "The third call had no result.");
+    Assert.isDefined(sent, "The fourth call had no result.");
+    Assert.isTrue(busy.isFailure, "The third call did not fail.");
+    Assert.isTrue(sent.isFailure, "The fourth call did not fail.");
+    Assert.areEqual("Older", JsonReader.parse(RuntimePartTests.valueOf(renamed)).readString("title"));
+    Assert.areEqual("Done.", RuntimePartTests.valueOf(deleted));
     Assert.areEqual("Refused A teammate can't delete a chat in the project it is answering in, since TeamRun changes no chat of a project while a turn runs there.",
       `${busy.code} ${busy.message}`);
     Assert.areEqual("OutcomeUncertain teamrun.notFound teamrun_list_messages", `${sent.code} ${sent.moduleCode} ${sent.nextTool}`);
     Assert.areEqual(1, created.length);
+    const approval = created[0];
+    Assert.isDefined(approval, "No approval was created.");
     Assert.areEqual(JSON.stringify([ApprovalKind.Permission, "teamrun.deleteChat", "Delete the chat \"Older\"", { module: "teamrun", subject: old.id, risk: "High",
       details: [{ label: "Chat", kind: "Text", value: "Older" }, { label: "Project", kind: "Text", value: archive.name }] }]),
-    JSON.stringify([created[0]!["kind"], created[0]!["nativeKind"], created[0]!["summary"], created[0]!["payload"]]));
-    Assert.areEqual(JSON.stringify([[chat.id, kept.id].sort(), []]), JSON.stringify([remaining.map(t => t.id).sort(), archived.map(t => t.id)]));
+    JSON.stringify([approval["kind"], approval["nativeKind"], approval["summary"], approval["payload"]]));
+    Assert.areEqual(JSON.stringify([[chat.id, kept.id].sort(), []]), JSON.stringify([remaining.map(t => t.readString("id")).sort(),
+      archived.map(t => t.readString("id"))]));
   }
 
   @TestMethod
@@ -2156,13 +2204,13 @@ export class RuntimePartTests {
     context.onPublished = (name, payload) => {
       if (name !== "teamrun.approvalCreated")
         return;
-      created.push(payload as JsonObject);
-      void context.methods.get("teamrun.approvalDecide")!.handleAsync(new RequestContext(ShellClients.mainProcess,
-        { approvalId: (payload as JsonObject)["id"] as string, optionId: "allowOnce" }, new AbortController().signal, 3));
+      created.push(JsonReader.fromValue(payload).toJson());
+      void RuntimePartTests.methodOf(context, "teamrun.approvalDecide").handleAsync(new RequestContext(ShellClients.mainProcess,
+        { approvalId: JsonReader.fromValue(payload).readString("id"), optionId: "allowOnce" }, new AbortController().signal, 3));
     };
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }) as { id: string };
-    const inbox = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Inbox" }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const inbox = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Inbox" }));
     adapter.calls = [["teamrun_send_message", { chat_id: inbox.id, text: "Noted" }]];
 
     const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
@@ -2174,7 +2222,7 @@ export class RuntimePartTests {
     await part.deactivateAsync();
 
     Assert.areEqual(JSON.stringify([["teamrun.sendMessage", "Send a message to the chat \"Inbox\"", "Medium"]]),
-      JSON.stringify(created.map(t => [t["nativeKind"], t["summary"], (t["payload"] as JsonObject)["risk"]])));
+      JSON.stringify(created.map(t => [t["nativeKind"], t["summary"], JsonReader.fromValue(t["payload"]).readValue("risk")])));
     Assert.isTrue(adapter.results[0] instanceof ToolResult, JSON.stringify(adapter.results[0]));
     Assert.isTrue(listed.includes("Noted"), listed);
   }
@@ -2243,11 +2291,11 @@ export class RuntimePartTests {
       if (name === "teamrun.approvalCreated")
         asked.push(name);
     };
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
 
     for (const mode of ["look", "ask", "all"]) {
-      const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: mode }) as { id: string };
+      const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: mode }));
       const answered = adapter.answered(adapter.answers.length + 1);
       await RuntimePartTests.callAsync(context, "teamrun.messageSend",
         new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null, null, mode), providerId).toJson(), ShellClients.mainProcess);
@@ -2260,7 +2308,7 @@ export class RuntimePartTests {
     Assert.areEqual("Denied (teamrun.readOnlyMode): teamrun_run_in_background can change things, and this chat runs in Look, which changes nothing, "
       + "so TeamRun refused it. Choose another mode to use it.", RuntimePartTests.textOf(refused));
     for (const started of [askedFor, unrestricted]) {
-      Assert.isFalse((started as JsonObject)["isError"] as boolean);
+      Assert.isFalse(JsonReader.fromValue(started).readBoolean("isError"));
       Assert.isTrue(RuntimePartTests.textOf(started).includes("\"command\":\"npm run build\""), RuntimePartTests.textOf(started));
     }
     const written = process.platform === "win32" ? "\"npm run build\"" : "npm run build";
@@ -2288,20 +2336,23 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
-      const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+      const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
       const trees: { chatId: string; taskId: string; pids: number[] }[] = [];
       for (const name of ["stopped", "deleted", "shut"]) {
-        const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: name }) as { id: string };
+        const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: name }));
         adapter.command = `"${process.execPath}" tree.mjs ${name}.pids`;
         const ended = context.whenWorkEnds();
         await RuntimePartTests.callAsync(context, "teamrun.messageSend",
           new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
         await ended;
-        const task = JSON.parse(RuntimePartTests.textOf(adapter.answers.at(-1))) as { id: string };
+        const task = IdentifiedResult.fromJson(JsonReader.parseValue(RuntimePartTests.textOf(adapter.answers.at(-1))));
         trees.push({ chatId: chat.id, taskId: task.id, pids: await RuntimePartTests.pidsAsync(join(directory.path, `${name}.pids`)) });
       }
-      const [stopped, deleted, shut] = trees as [typeof trees[0], typeof trees[0], typeof trees[0]];
+      const [stopped, deleted, shut] = trees;
+      Assert.isDefined(stopped, "The stopped tree did not start.");
+      Assert.isDefined(deleted, "The deleted tree did not start.");
+      Assert.isDefined(shut, "The shut tree did not start.");
 
       await RuntimePartTests.callAsync(context, "teamrun.backgroundTaskStop", { taskId: stopped.taskId });
       const afterStop = await RuntimePartTests.survivorsAsync(stopped.pids);
@@ -2348,9 +2399,9 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
-      const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+      const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
-      const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "lasting" }) as { id: string };
+      const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "lasting" }));
       adapter.command = `"${process.execPath}" tree.mjs lasting.pids`;
       const replyEnded = context.whenWorkEnds();
       await RuntimePartTests.callAsync(context, "teamrun.messageSend",
@@ -2400,9 +2451,9 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
-      const project = await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+      const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, CommandModeAdapter.id, directory.path);
-      const chat = await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: "restart" }) as { id: string };
+      const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: "restart" }));
       const run = async (command: string): Promise<void> => {
         adapter.command = command;
         const ended = before.whenWorkEnds();
@@ -2467,6 +2518,8 @@ export class RuntimePartTests {
   @TestData("antigravity", 0)
   @TestData("antigravity", 1)
   @TestData("antigravity", 2)
+  @TestData("antigravity", 3)
+  @TestData("antigravity", 4)
   public async runsABackgroundCommandTheProviderCallsAtTheEndpointInEachModeWakingTheChatWithItsExitCodeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();
@@ -2505,7 +2558,7 @@ export class RuntimePartTests {
     let expected = `Denied (teamrun.readOnlyMode): teamrun_run_in_background can change things, and this chat runs in ${mode.name}, which changes nothing, `
       + "so TeamRun refused it. Choose another mode to use it.";
     if (!mode.readOnly) {
-      const started = BackgroundTask.fromJson(JSON.parse(answer));
+      const started = BackgroundTask.fromJson(JsonReader.parseValue(answer));
       const [task] = BackgroundTaskPage.fromJson(await RuntimePartTests.callAsync(context, "teamrun.backgroundTaskList",
         new BackgroundTaskListParams(chat.id, null, 10).toJson())).tasks;
       const text = `From TeamRun: Your background command "Build the app" (${started.id}) exited with code 3. Its last lines:\n"one two"`;
@@ -2549,19 +2602,21 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
-      const project = await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+      const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, kind, directory.path);
       const mode = adapter.modes.find(t => !t.readOnly)?.id ?? null;
       const run = async (name: string, holds: boolean): Promise<{ chatId: string; replyId: string; taskId: string; pids: number[] }> => {
-        const chat = await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: name }) as { id: string };
+        const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: name }));
         adapter.command = `"${process.execPath}" tree.mjs ${name}.pids`;
         adapter.holds = holds;
         const answers = adapter.answers.length;
         const sent = MessageSendResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.messageSend",
           new MessageSendParams(chat.id, "Build it", new RequestedSettings(kind, null, null, null, mode), providerId).toJson(), ShellClients.mainProcess));
         await adapter.recordedAsync(() => adapter.answers.length > answers);
-        const task = JSON.parse(RuntimePartTests.textOf(adapter.answers.at(-1))) as { id: string };
-        return { chatId: chat.id, replyId: sent.replies[0]!.id, taskId: task.id, pids: await RuntimePartTests.pidsAsync(join(directory.path, `${name}.pids`)) };
+        const task = IdentifiedResult.fromJson(JsonReader.parseValue(RuntimePartTests.textOf(adapter.answers.at(-1))));
+        const [reply] = sent.replies;
+        Assert.isDefined(reply, "The message got no reply.");
+        return { chatId: chat.id, replyId: reply.id, taskId: task.id, pids: await RuntimePartTests.pidsAsync(join(directory.path, `${name}.pids`)) };
       };
       const stopped = await run("stopped", false);
       const cancelled = await run("cancelled", true);
@@ -2611,9 +2666,9 @@ export class RuntimePartTests {
     let made = 0;
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3", undefined, t => made++ === 0 ? new RefusingToCloseEndpoint(t) : new McpHttpEndpoint(t));
     await part.activateAsync(before);
-    const project = await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
     const providerId = await RuntimePartTests.providerIdAsync(before, CommandModeAdapter.id, directory.path);
-    const chat = await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: "restart" }) as { id: string };
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: "restart" }));
     const ended = before.whenWorkEnds();
     await RuntimePartTests.callAsync(before, "teamrun.messageSend",
       new MessageSendParams(chat.id, "Report it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
@@ -2624,7 +2679,8 @@ export class RuntimePartTests {
     await part.activateAsync(after);
     const [task] = BackgroundTaskPage.fromJson(await RuntimePartTests.callAsync(after, "teamrun.backgroundTaskList",
       new BackgroundTaskListParams(chat.id, null, 10).toJson())).tasks;
-    const read = BackgroundTask.fromJson(await RuntimePartTests.callAsync(after, "teamrun.backgroundTaskRead", new BackgroundTaskIdParams(task!.id).toJson()));
+    Assert.isDefined(task, "No background task was listed.");
+    const read = BackgroundTask.fromJson(await RuntimePartTests.callAsync(after, "teamrun.backgroundTaskRead", new BackgroundTaskIdParams(task.id).toJson()));
     await part.deactivateAsync();
 
     Assert.areEqual(BackgroundTaskStatus.Stopped, read.status);
@@ -2646,16 +2702,16 @@ export class RuntimePartTests {
     context.onPublished = (name, payload) => {
       if (name !== "teamrun.approvalCreated")
         return;
-      created.push(payload as JsonObject);
-      void context.methods.get("teamrun.approvalDecide")!.handleAsync(new RequestContext(ShellClients.mainProcess,
-        { approvalId: (payload as JsonObject)["id"] as string, optionId: "allowOnce" }, new AbortController().signal, 3));
+      created.push(JsonReader.fromValue(payload).toJson());
+      void RuntimePartTests.methodOf(context, "teamrun.approvalDecide").handleAsync(new RequestContext(ShellClients.mainProcess,
+        { approvalId: JsonReader.fromValue(payload).readString("id"), optionId: "allowOnce" }, new AbortController().signal, 3));
     };
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }) as { id: string };
-    const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
-      { kind: ChangingAdapter.id, label: "Gone", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess) as { id: string };
-    const teammate = await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
-      new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null).toJson()) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: ChangingAdapter.id, label: "Gone", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess));
+    const teammate = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null).toJson()));
     await RuntimePartTests.callAsync(context, "teamrun.providerDelete", { providerId: provider.id });
     adapter.calls = [["teamrun_update_teammate", { teammate_id: teammate.id, name: "Bea" }]];
 
@@ -2664,12 +2720,13 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       new MessageSendParams(chat.id, "Rename Ada", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
-    const teammates = await RuntimePartTests.callAsync(context, "teamrun.teammateList", null) as { id: string; name: string; providerId: string }[];
+    const teammates = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.teammateList", null)).map(t => Teammate.fromJson(t.toJson()));
     await part.deactivateAsync();
 
     Assert.areEqual(1, created.length);
     Assert.areEqual(JSON.stringify([{ label: "Teammate", kind: "Text", value: "Ada" }, { label: "Name", kind: "AgentText", value: "Bea" },
-      { label: "Provider", kind: "Text", value: "No provider" }]), JSON.stringify((created[0]!["payload"] as { details: JsonValue })["details"]));
+      { label: "Provider", kind: "Text", value: "No provider" }]),
+        JSON.stringify(JsonReader.fromValue(JsonReader.fromValue(created[0]).readValue("payload")).readValue("details")));
     Assert.isTrue(adapter.results[0] instanceof ToolResult);
     Assert.areEqual(JSON.stringify(["Bea", provider.id]), JSON.stringify(teammates.filter(t => t.id === teammate.id).map(t => [t.name, t.providerId])[0]));
   }
@@ -2687,14 +2744,14 @@ export class RuntimePartTests {
     await part.activateAsync(context);
     context.onPublished = (name, payload) => {
       if (name === "teamrun.approvalCreated")
-        void context.methods.get("teamrun.approvalDecide")!.handleAsync(new RequestContext(ShellClients.mainProcess,
-          { approvalId: (payload as JsonObject)["id"] as string, optionId: "allowOnce" }, new AbortController().signal, 3));
+        void RuntimePartTests.methodOf(context, "teamrun.approvalDecide").handleAsync(new RequestContext(ShellClients.mainProcess,
+          { approvalId: JsonReader.fromValue(payload).readString("id"), optionId: "allowOnce" }, new AbortController().signal, 3));
     };
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }));
     const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
-    const teammate = await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
-      new TeammateCreateParams("Ada", null, providerId, Harness.Provider, null, null).toJson()) as { id: string };
+    const teammate = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Ada", null, providerId, Harness.Provider, null, null).toJson()));
     await RuntimePartTests.callAsync(context, "teamrun.teammateUpdate",
       TeammateUpdateParams.of(teammate.id, { model: "model", effort: "high", speed: "fast", mode: "plan" }, providerId).toJson(), ShellClients.mainProcess);
     adapter.calls = [["teamrun_update_teammate", { teammate_id: teammate.id, name: "Bea" }]];
@@ -2703,7 +2760,7 @@ export class RuntimePartTests {
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
       new MessageSendParams(chat.id, "Rename Ada", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
-    const teammates = await RuntimePartTests.callAsync(context, "teamrun.teammateList", null) as JsonObject[];
+    const teammates = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.teammateList", null)).map(t => t.toJson());
     await part.deactivateAsync();
 
     Assert.isTrue(adapter.results[0] instanceof ToolResult);
@@ -2772,19 +2829,19 @@ export class RuntimePartTests {
     registry.register(new FailingAdapter());
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
-    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
-    const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
-      { kind: FailingAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess) as { id: string };
-    const teammate = await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
-      new TeammateCreateParams("Alice", "Alice", provider.id, Harness.Provider, null, null).toJson()) as { id: string };
+    const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }));
+    const provider = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: FailingAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess));
+    const teammate = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Alice", "Alice", provider.id, Harness.Provider, null, null).toJson()));
 
     const replyEnded = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [teammate.id]).toJson(),
       ShellClients.mainProcess);
     await replyEnded;
     const posted = context.shownNotices().map(t => [t.kind.text, t.key, t.title]);
-    await context.methods.get("teamrun.windowFocused")!.handleAsync(new RequestContext(ShellClients.mainProcess,
+    await RuntimePartTests.methodOf(context, "teamrun.windowFocused").handleAsync(new RequestContext(ShellClients.mainProcess,
       { windowId: "w1", shownChatId: chat.id, focused: true }, new AbortController().signal, 2));
     const shown = context.shownNotices().length;
     await part.deactivateAsync();
@@ -2805,13 +2862,16 @@ export class RuntimePartTests {
     const rewound = await chat.rewindAsync(second.inReplyTo, true);
     const listed = await chat.checkpoints.service.listAsync(new ListRequest(new FolderReference(chat.projectId, chat.folder)));
     const evidence = first.details.find(t => t.kind === DetailKind.FileChange);
-    const payload = evidence?.payload as { changes: { path: string; kind: string; diff: string | null }[]; source: string };
+    Assert.isDefined(evidence, "The reply had no file change.");
+    const payload = JsonReader.fromValue(evidence.payload);
+    const changes = payload.readObjectArray("changes");
+    const diff = changes[0]?.readNullableString("diff");
 
     Assert.areEqual(MessageStatus.Completed, first.status);
-    Assert.areEqual("Shared working-tree changes (may include other chats or tools): base.txt, nested/new.txt", evidence?.text.replaceAll("\\", "/"));
-    Assert.areEqual("workingTree", payload.source);
-    Assert.areEqual("update,add", payload.changes.map(t => t.kind).join(","));
-    Assert.isTrue(payload.changes[0]?.diff?.includes("-one\n+first") ?? false, payload.changes[0]?.diff ?? "no diff");
+    Assert.areEqual("Shared working-tree changes (may include other chats or tools): base.txt, nested/new.txt", evidence.text.replaceAll("\\", "/"));
+    Assert.areEqual("workingTree", payload.readString("source"));
+    Assert.areEqual("update,add", changes.map(t => t.readString("kind")).join(","));
+    Assert.isTrue(diff?.includes("-one\n+first") === true, String(diff));
     Assert.areEqual(1, rewound.restoredFiles);
     Assert.isNull(rewound.restoreRefusal);
     Assert.areEqual("first\n", readFileSync(join(chat.folder, "base.txt"), "utf8"));
@@ -2833,11 +2893,12 @@ export class RuntimePartTests {
     const reply = await chat.sendAsync("Build", { "base.txt": "built\n", "kept.log": "new\n", "_build/out.json": "{}\n", "_build/deep/map.js": "x\n",
       "debug.log": "y\n" });
     const evidence = reply.details.find(t => t.kind === DetailKind.FileChange);
-    const payload = evidence?.payload as { changes: { path: string; kind: string; diff: string | null }[] };
-    const listed = payload.changes.map(t => relative(chat.folder, t.path).split(sep).join("/")).sort();
+    Assert.isDefined(evidence, "The reply had no file change.");
+    const changes = JsonReader.fromValue(evidence.payload).readObjectArray("changes");
+    const listed = changes.map(t => relative(chat.folder, t.readString("path")).split(sep).join("/")).sort();
 
     Assert.areEqual(withGit ? "base.txt,kept.log" : "_build/deep/map.js,_build/out.json,base.txt,debug.log,kept.log", listed.join(","));
-    Assert.isTrue(payload.changes.every(t => !Object.isNull(t.diff)));
+    Assert.isTrue(changes.every(t => !Object.isNull(t.readNullableString("diff"))));
     Assert.isFalse(reply.details.some(t => t.text === Resources.incompleteWorkingTreeEvidence));
   }
 
@@ -2933,8 +2994,8 @@ export class RuntimePartTests {
 
   @TestMethod
   public async refusesAListedToolAndListsNoneOnLinuxWhereNoldovaDesktopDoesNotActivateComputerUse(): Promise<void> {
-    const manifest = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.resolve("@noldova/computer-use/package.json"))), "module.json"), "utf8")) as
-      Readonly<Record<string, unknown>>;
+    const manifest = JsonReader.parse(readFileSync(join(dirname(fileURLToPath(import.meta.resolve("@noldova/computer-use/package.json"))), "module.json"),
+      "utf8")).toJson();
     const declaration = ModuleDeclaration.fromJson({ id: manifest["id"], version: manifest["version"], displayName: manifest["displayName"],
       description: manifest["description"], dependencies: {}, runtimePackage: null, contributes: {}, platforms: manifest["platforms"] });
     const part = new ComputerUseRuntimePart(() => ComputerUseHarness.backend());
@@ -2950,12 +3011,13 @@ export class RuntimePartTests {
 
   private static async providerIdAsync(context: RecordingPartContext, kind: string, folder: string): Promise<string> {
     const provider = await RuntimePartTests.callAsync(context, "teamrun.providerCreate", new ProviderCreateParams(kind, "Work", join(folder, "profiles", kind)).toJson(), ShellClients.mainProcess);
-    return (provider as { id: string }).id;
+    return IdentifiedResult.fromJson(provider).id;
   }
 
   private static realAdapterOf(kind: string, directory: TemporaryDirectory): IProviderAdapter {
     const locator = new ExecutableLocator(process.platform, process.arch, [], directory.path, undefined, directory.resolve("Windows"), directory.resolve("usr", "bin", "tar"));
-    return new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, {} as IProcessStarter).get(kind);
+    return new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path,
+      new NodeProcessStarter(new ProcessTerminator(process.platform))).get(kind);
   }
 
   private static toolsOf(adapter: { readonly request: TurnRequest | null }): TurnTools {
@@ -3015,7 +3077,7 @@ export class RuntimePartTests {
       return true;
     }
     catch (error) {
-      return (error as NodeJS.ErrnoException).code === "EPERM";
+      return error instanceof Error && "code" in error && error.code === "EPERM";
     }
   }
 
@@ -3039,12 +3101,12 @@ export class RuntimePartTests {
     return description.endsWith(`'s background task ${command} is running.`);
   }
 
-  private static callAsync(context: RecordingPartContext, method: string, payload: unknown, client: string = "tests"): Promise<unknown> {
+  private static callAsync(context: RecordingPartContext, method: string, payload: JsonValue, client: string = "tests"): Promise<unknown> {
     const handler = context.methods.get(method);
     if (handler === undefined)
       throw new Error(`The part did not register ${method}.`);
 
-    return handler.handleAsync(new RequestContext(client, payload as null, new AbortController().signal, 1));
+    return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1));
   }
 
   private static failureCodeAsync(context: RecordingPartContext, method: string, payload: JsonObject, client: string): Promise<unknown> {
@@ -3127,7 +3189,8 @@ class ToolCallingAdapter implements IProviderAdapter {
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     this.request = request;
-    const host = request.tools!.host;
+    Assert.isNotNull(request.tools, "The turn got no tools.");
+    const host = request.tools.host;
     const observed = new ObservedSettings(ToolCallingAdapter.id, "model", "high", "1.0.0");
     await listener.onStartedAsync(new TurnStart("session-1", false));
     await listener.onObservedAsync(observed);
@@ -3290,7 +3353,9 @@ class ChangingAdapter implements IProviderAdapter {
       if (request.tools?.approvedTools.includes(name) !== true)
         await listener.onApprovalRequested(new ApprovalAsk(name, ApprovalKind.Permission, name, name, input,
           [new ApprovalOption("allowOnce", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]));
-      this.results.push(await this.context.tools.sessions.at(-1)!.callAsync(name, input));
+      const session = this.context.tools.sessions.at(-1);
+      Assert.isDefined(session, "The fixture has no tool session.");
+      this.results.push(await session.callAsync(name, input));
     }
     const answers: JsonObject[] = [];
     for (const step of this.steps) {
@@ -3300,7 +3365,7 @@ class ChangingAdapter implements IProviderAdapter {
       const result = await session.callAsync(step.name, step.inputOf(answers));
       this.results.push(result);
       const text = result instanceof ToolResult ? String(result.content.at(0)?.value) : "";
-      answers.push(text.startsWith("{") ? JsonReader.fromValue(JSON.parse(text)).toJson() : {});
+      answers.push(text.startsWith("{") ? JsonReader.parse(text).toJson() : {});
     }
     return new TurnResult(TurnOutcome.Completed, "session-1", observed, null);
   }
@@ -3479,7 +3544,7 @@ class ProviderDouble implements IProviderAdapter {
 
   private static resultOf(text: string): unknown {
     try {
-      return (JSON.parse(text) as JsonObject)["result"] ?? null;
+      return JsonReader.parse(text).toJson()["result"] ?? null;
     }
     catch {
       return null;
@@ -3528,8 +3593,16 @@ class PermissionAdapter implements IProviderAdapter {
     const observed = new ObservedSettings(PermissionAdapter.id, "model", "high", "1.0.0");
     await listener.onStartedAsync(new TurnStart("session-1", false));
     await listener.onObservedAsync(observed);
-    const result = await this.context.tools.sessions.at(-1)!.callAsync("notes_delete", {});
-    this.answer = result instanceof ToolResult ? result.content[0]!.value : null;
+    const session = this.context.tools.sessions.at(-1);
+    Assert.isDefined(session, "The fixture has no tool session.");
+    const result = await session.callAsync("notes_delete", {});
+    if (!(result instanceof ToolResult)) {
+      this.answer = null;
+      return new TurnResult(TurnOutcome.Completed, "session-1", observed, null);
+    }
+    const [content] = result.content;
+    Assert.isDefined(content, "The tool's result had no content.");
+    this.answer = content.value;
     return new TurnResult(TurnOutcome.Completed, "session-1", observed, null);
   }
 
@@ -3591,13 +3664,14 @@ class TeamRunChat implements AsyncDisposable {
     registry.register(adapter);
     const part = new RuntimePart(new FixedRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const call = (method: string, payload: unknown): Promise<unknown> => TeamRunChat.callAsync(context, method, payload);
-    const project = await call("teamrun.projectOpen", { rootPath: folder }) as { id: string; rootPath: string };
-    const chat = await call("teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
-    const provider = await TeamRunChat.callAsync(context, "teamrun.providerCreate", { kind: WritingAdapter.id, label: "Work", profileDir: directory.resolve("profile") },
-      ShellClients.mainProcess) as { id: string };
-    const teammate = await call("teamrun.teammateCreate", new TeammateCreateParams("Alice", "Alice", provider.id, Harness.Provider, null, null).toJson()) as
-      { id: string };
+    const call = (method: string, payload: JsonValue): Promise<unknown> => TeamRunChat.callAsync(context, method, payload);
+    const project = Project.fromJson(await call("teamrun.projectOpen", { rootPath: folder }));
+    const chat = IdentifiedResult.fromJson(await call("teamrun.chatCreate", { projectId: project.id, title: null }));
+    const provider = IdentifiedResult.fromJson(await TeamRunChat.callAsync(context, "teamrun.providerCreate", { kind: WritingAdapter.id, label: "Work",
+      profileDir: directory.resolve("profile") },
+      ShellClients.mainProcess));
+    const teammate = IdentifiedResult.fromJson(await call("teamrun.teammateCreate", new TeammateCreateParams("Alice", "Alice", provider.id,
+      Harness.Provider, null, null).toJson()));
     return new TeamRunChat({ checkpoints, folder: project.rootPath, projectId: project.id }, directory, database, context, part, adapter, chat.id, teammate.id);
   }
 
@@ -3631,11 +3705,11 @@ class TeamRunChat implements AsyncDisposable {
     return await new MessagesService(reading).listAsync(new MessageListParams(this.chatId, null));
   }
 
-  private static callAsync(context: RecordingPartContext, method: string, payload: unknown, client: string = "tests"): Promise<unknown> {
+  private static callAsync(context: RecordingPartContext, method: string, payload: JsonValue, client: string = "tests"): Promise<unknown> {
     const handler = context.methods.get(method);
     if (Object.isUndefined(handler))
       throw new Error(`The part did not register ${method}.`);
-    return handler.handleAsync(new RequestContext(client, payload as null, new AbortController().signal, 1));
+    return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1));
   }
 }
 
@@ -3694,5 +3768,78 @@ class WritingAdapter implements IProviderAdapter {
 
   public shutdown(): Promise<void> {
     return Promise.resolve();
+  }
+}
+
+class StubbornAdapter extends FailingAdapter {
+  public override readonly descriptor: ProviderKind = new ProviderKind("stubborn", "Stubborn provider", false);
+
+  public override shutdown(): Promise<void> {
+    return Promise.reject(new Error("The fixture cannot stop."));
+  }
+}
+
+class HeldInstallation implements IProviderKindInstallation {
+  public readonly isInstalled: boolean = false;
+  public readonly unavailable: string | null = null;
+  public readonly missingTool: string | null = null;
+  private readonly installing: PromiseWithResolvers<void>;
+  private readonly stopped: PromiseWithResolvers<void>;
+
+  public constructor(installing: PromiseWithResolvers<void>, stopped: PromiseWithResolvers<void>) {
+    this.installing = installing;
+    this.stopped = stopped;
+  }
+
+  public readVersions(_checksLatest: boolean): Promise<ProviderKindVersions> {
+    return Promise.resolve(ProviderKindVersions.unknown);
+  }
+
+  public install(_progress: (received: number, total: number) => void, _signal: AbortSignal, _commit: () => void): Promise<string> {
+    this.installing.resolve();
+    return this.stopped.promise.then(() => "");
+  }
+}
+
+class HoldingAdapter extends FailingAdapter {
+  public override readonly descriptor: ProviderKind = new ProviderKind("stub", "Stub", false, true);
+  public readonly installation: IProviderKindInstallation;
+  private readonly signingIn: PromiseWithResolvers<void>;
+  private readonly stopped: PromiseWithResolvers<void>;
+
+  public constructor(installation: IProviderKindInstallation, signingIn: PromiseWithResolvers<void>, stopped: PromiseWithResolvers<void>) {
+    super();
+    this.installation = installation;
+    this.signingIn = signingIn;
+    this.stopped = stopped;
+  }
+
+  public override signIn(_provider: Provider, _signal: AbortSignal, _listener: ISignInListener): Promise<void> {
+    this.signingIn.resolve();
+    return this.stopped.promise.then(() => Promise.reject(new Error("The stub stopped.")));
+  }
+
+  public override shutdown(): Promise<void> {
+    this.stopped.resolve();
+    return Promise.resolve();
+  }
+}
+
+class SearchedAdapter extends FailingAdapter {
+  public override readonly descriptor: ProviderKind = new ProviderKind("stub", "Stub", false);
+  public readonly profileSearch: ProfileSearch;
+  private readonly checking: PromiseWithResolvers<void>;
+  private readonly checked: PromiseWithResolvers<SignInCheck>;
+
+  public constructor(profileSearch: ProfileSearch, checking: PromiseWithResolvers<void>, checked: PromiseWithResolvers<SignInCheck>) {
+    super();
+    this.profileSearch = profileSearch;
+    this.checking = checking;
+    this.checked = checked;
+  }
+
+  public checkFoundSignIn(_provider: Provider): Promise<SignInCheck> {
+    this.checking.resolve();
+    return this.checked.promise;
   }
 }

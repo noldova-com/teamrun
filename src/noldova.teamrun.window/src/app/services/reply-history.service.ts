@@ -228,6 +228,10 @@ export class ReplyHistoryService {
 
   private async loadNewest(conversationId: string): Promise<void> {
     const generation = this.generation;
+    this.loadingSignal.set(true);
+    await this.store.historyReadAsync(conversationId);
+    if (generation !== this.generation)
+      return;
     const page = await this.readPage(conversationId, null);
     if (Object.isNull(page) || generation !== this.generation)
       return;

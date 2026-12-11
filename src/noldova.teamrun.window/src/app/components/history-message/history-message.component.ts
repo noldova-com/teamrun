@@ -24,6 +24,7 @@ import {
   type Signal,
   signal,
   untracked,
+  viewChild,
   type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
@@ -38,12 +39,18 @@ import {
   ButtonVariant,
   ChipComponent,
   ChipKind,
+  ContextMenuTriggerDirective,
   DialogService,
   IconButtonComponent,
   type ILinkReferenceSource,
+  type LinkReference,
+  LinkReferenceCardComponent,
+  type LinkMenuEvent,
   LinkOpenEvent,
   MarkdownLinkSchemes,
   type MentionCandidate,
+  MenuComponent,
+  MenuItemComponent,
   MessageActionDirective,
   MessageAttachment as AttachmentBlock,
   MessageAuthor as Author,
@@ -65,7 +72,6 @@ import {
   type ShellRun,
   ShellRunOutputDirective,
   type ShellRunState,
-  SpinnerComponent,
   ToolCallOutputState,
   TooltipDirective
 } from "@noldova/ui.components.angular";
@@ -73,8 +79,12 @@ import {
 import { ChatAction } from "../../enums/chat-action";
 import { ReplyActivity } from "../../enums/reply-activity";
 import { SegmentKind } from "../../enums/segment-kind";
+import { TeammateStatus } from "../../enums/teammate-status";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
+import { LinkCard } from "../../models/link-card";
+import { FileMenuTarget } from "../../models/file-menu-target";
+import { FolderShowLabel } from "../../models/folder-show-label";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
@@ -102,6 +112,9 @@ import type { WakeReceived } from "../../models/wake-received";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
+import { ChatFileReferences } from "../../services/chat-file-references";
+import { ShownCardReferences } from "../../services/shown-card-references";
+import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
 import { CommandTargetsService } from "../../services/command-targets.service";
@@ -110,7 +123,6 @@ import { ClippedContentService } from "../../services/clipped-content.service";
 import { ClockService } from "../../services/clock.service";
 import { FormatterService } from "../../services/formatter.service";
 import { GroupActivityService } from "../../services/group-activity.service";
-import { GitHubReferenceSource } from "../../services/github-reference-source";
 import { MotionPreferenceService } from "../../services/motion-preference.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { PaintPacerService } from "../../services/paint-pacer.service";
@@ -129,20 +141,23 @@ import { ReplyApprovalsComponent } from "../reply-approvals/reply-approvals.comp
 import { ReplyStatsComponent } from "../reply-stats/reply-stats.component";
 import { RewindDialogComponent } from "../rewind-dialog/rewind-dialog.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
+import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 import { SentMessageComponent } from "../sent-message/sent-message.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
 
 @Component({
   selector: "nol-teamrun-history-message",
   imports: [
-    ActivityBlockComponent, ButtonComponent, ChipComponent, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent, InlineTerminalComponent, MessageActionDirective, MessageComponent,
-    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent,
-    ReplyStatsComponent, SentMessageComponent, ShellRunOutputDirective, SpinnerComponent, TooltipDirective, WakeLineComponent
+    ActivityBlockComponent, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
+    InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
+    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective,
+    PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
+    ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, WakeLineComponent
   ],
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ReplyLinksService],
   host: { "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "(focusin)": "followApproval()" },
   templateUrl: "./history-message.component.html",
-  styleUrls: ["../note-line.css", "./history-message.component.css"]
+  styleUrls: ["../note-line.css", "../gutter-inset.css", "./history-message.component.css"]
 })
 export class HistoryMessageComponent implements OnInit {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -159,6 +174,9 @@ export class HistoryMessageComponent implements OnInit {
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly terminals: ChatTerminals | null = ChatTerminals.of(this.context);
   private readonly injector: Injector = inject(Injector);
+  private readonly fileMenu: Signal<ContextMenuTriggerDirective> = viewChild.required(ContextMenuTriggerDirective);
+  protected readonly fileMenuTarget: WritableSignal<FileMenuTarget | null> = signal<FileMenuTarget | null>(null);
+  protected readonly folderShowLabel: string = FolderShowLabel.of(navigator.platform);
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly hasStepLine: Signal<boolean> = computed(() => !Object.isNull(this.latestStep()));
   private readonly motion: MotionPreferenceService = inject(MotionPreferenceService);
@@ -203,8 +221,6 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly gutter: MessageLayout = MessageLayout.Gutter;
   protected readonly footerEnd: MessageFooterPlacement = MessageFooterPlacement.End;
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
-  protected readonly references: Signal<ILinkReferenceSource | null> =
-    GitHubReferenceSource.readerOf(this.context, () => this.store.folderOf(this.message().chatId));
   protected readonly state: Signal<MessageControlState> = computed(() => this.store.messageControlsOf(this.message().chatId, this.message().id) ?? this.local);
   protected readonly isPerson: Signal<boolean> = computed(() => this.message().author === MessageAuthor.User);
   protected readonly runsShell: Signal<boolean> = computed(() => !this.isPerson() && !Object.isNull(this.terminals));
@@ -282,6 +298,12 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly clippedChanges: Signal<readonly number[]> = computed(() =>
     this.message().details.filter(t => t.kind === DetailKind.FileChange && t.isPartial).map(t => t.sequence));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
+  private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
+    const rootPath = this.rootPath();
+    return this.isPerson() || Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
+  });
+  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath, this.fileReferences);
+  protected readonly linkCard: Signal<LinkCard | null> = computed(() => HistoryMessageComponent.cardOf(this.onlyLinkRead()));
   protected readonly pageCards: Signal<readonly { readonly pageId: string; readonly page: Page | null }[]> = computed(() => {
     const message = this.message();
     const cards = new Map<string, { readonly pageId: string; readonly page: Page | null }>();
@@ -426,6 +448,10 @@ export class HistoryMessageComponent implements OnInit {
   private readonly runningMember: Signal<Message | null> = computed(() => this.isActive() ? this.message()
     : [this.lineHead(), ...this.lineFollowers()].findLast(t => t.id !== this.message().id && this.formatter.isActive(t)) ?? null);
   protected readonly isGroupActive: Signal<boolean> = computed(() => !Object.isNull(this.runningMember()));
+  protected readonly activityStatus: Signal<TeammateStatus> = computed(() => {
+    const member = this.runningMember();
+    return !Object.isNull(member) && member.status === MessageStatus.AwaitingApproval ? TeammateStatus.WaitingForYou : TeammateStatus.Working;
+  });
   protected readonly activityLabel: Signal<string> = computed(() => {
     const message = this.lineHead();
     const live = this.formatter.liveOf(message, this.lineFollowers());
@@ -477,11 +503,35 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
   protected readonly isReadingRest: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive() && this.message().hasEarlierDetails);
   protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
+  private readonly onlyLinkUrl: Signal<string | null> = computed(() => {
+    const text = this.copyTextOf(this.message()).trim();
+    if (Resources.webAddressPattern.test(text))
+      return text;
+    const link = Resources.onlyMarkdownLinkPattern.exec(text);
+    return Object.isNull(link) ? null : String(link[2]);
+  });
+  protected readonly bodyReferences: Signal<ILinkReferenceSource | null> = computed(() => {
+    const references = this.references();
+    const card = this.linkCard();
+    const url = this.onlyLinkUrl();
+    return Object.isNull(references) || Object.isNull(card) || Object.isNull(url) ? references : new ShownCardReferences(references, url, card.reference);
+  });
+  private readonly onlyLinkRead: Signal<Signal<LinkReference | null> | null> = computed(() => {
+    const text = this.copyTextOf(this.message()).trim();
+    const references = this.references();
+    if (Object.isNull(references))
+      return null;
+    if (Resources.webAddressPattern.test(text))
+      return references.find(text, text);
+    const link = Resources.onlyMarkdownLinkPattern.exec(text);
+    const files = this.fileReferences();
+    return Object.isNull(link) || Object.isNull(files) ? null : files.find(String(link[2]), String(link[1]));
+  });
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isFolded())
       return [new MessageSlot(Resources.foldedSlot)];
     if (this.isPerson())
-      return this.ownBlocks();
+      return [...this.ownBlocks(), ...this.linkCardBlocks()];
     return this.isReadingRest() ? [new MessageSlot(Resources.readingRestSlot), ...this.replyBlocks()] : this.replyBlocks();
   });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
@@ -711,8 +761,35 @@ export class HistoryMessageComponent implements OnInit {
     this.runShell(at.run, at.site);
   }
 
+  protected openCardLink(opened: LinkOpenEvent): void {
+    if (this.linkCard()?.reference.kind === Resources.fileReferenceKind)
+      this.openFile(opened.url);
+    else
+      this.openLink(opened);
+  }
+
+  protected openFileMenu(asked: LinkMenuEvent): void {
+    const rootPath = this.rootPath();
+    const target = asked.event.target;
+    if (!asked.isReference || Object.isNull(rootPath) || !(target instanceof HTMLElement))
+      return;
+    const path = ChatFileReferences.pathOf(asked.url, rootPath);
+    if (Object.isNull(path))
+      return;
+    this.fileMenuTarget.set(new FileMenuTarget(asked.url, path));
+    this.fileMenu().openAtPointer(asked.event, target);
+  }
+
+  protected openMenuFile(target: FileMenuTarget): void {
+    this.openFile(target.url);
+  }
+
+  protected showMenuFile(target: FileMenuTarget): void {
+    this.links.showInFolder(target.path, this.message());
+  }
+
   protected openLink(opened: LinkOpenEvent): void {
-    this.links.openLink(opened.url, opened.gesture);
+    this.links.openLink(opened.url, opened.gesture, this.rootPath());
   }
 
   protected showChatPage(): void {
@@ -833,7 +910,7 @@ export class HistoryMessageComponent implements OnInit {
     blocks.push(...this.attachmentBlocks(), ...approvalsAfter(-1));
     for (const segment of segments)
       blocks.push(...this.steersBefore(segment.key), ...this.segmentBlocks(segment), ...approvalsAfter(segment.key));
-    blocks.push(...this.steersBefore(null));
+    blocks.push(...this.steersBefore(null), ...this.linkCardBlocks());
     if (this.pageCards().length > 0)
       blocks.push(new MessageSlot(Resources.pagesSlot));
     if (this.edits().length > 0)
@@ -900,6 +977,15 @@ export class HistoryMessageComponent implements OnInit {
   private steersBefore(key: number | null): readonly MessageBlock[] {
     const placeOf = (steer: Message): number | null => this.timedSegments().find(t => t.at > Date.parse(steer.createdAt))?.key ?? null;
     return this.steers().filter(t => placeOf(t) === key).map(t => new MessageSlot(Resources.formatSteerSlot(t.id)));
+  }
+
+  private static cardOf(read: Signal<LinkReference | null> | null): LinkCard | null {
+    const reference = Object.isNull(read) ? null : read();
+    return Object.isNull(reference) || Object.isNull(reference.state) ? null : new LinkCard(reference, reference.state);
+  }
+
+  private linkCardBlocks(): readonly MessageBlock[] {
+    return Object.isNull(this.linkCard()) ? [] : [new MessageSlot(Resources.linkCardSlot)];
   }
 
   private ownBlocks(): readonly MessageBlock[] {

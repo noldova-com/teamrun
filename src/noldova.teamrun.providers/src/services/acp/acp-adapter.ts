@@ -222,7 +222,7 @@ export class AcpAdapter implements IProviderAdapter {
         return new SignInCheck(AuthStatus.LoggedOut, null, null, this.agent.formatSignIn(provider));
       version = this.agent.readVersion(initialized);
       const signedIn = this.agent.isSignedIn(provider) !== false
-        && (this.agent.authenticates ? this.canAuthenticate(initialized) : !Object.isNull(await this.probeSession(client, initialized)));
+        && (this.agent.authenticates ? this.canAuthenticate(initialized) : await this.probeSignIn(client, initialized));
       if (!signedIn)
         return new SignInCheck(AuthStatus.LoggedOut, null, version, this.agent.formatSignIn(provider));
       if (!this.agent.interactiveSignIn)
@@ -1112,7 +1112,7 @@ export class AcpAdapter implements IProviderAdapter {
 
   private async requestInitialize(client: AcpClient): Promise<JsonReader> {
     return JsonReader.fromValue(await client.request(Resources.acpInitialize, {
-      protocolVersion: 1, clientInfo: { name: this.clientInfo.name, version: this.clientInfo.version },
+      protocolVersion: 1, clientInfo: { name: this.clientInfo.name, title: this.clientInfo.title, version: this.clientInfo.version },
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: this.agent.runsTerminals === true, session: { compaction: {} }, elicitation: { form: {} },
         ...Object.isNull(this.agent.initializeMeta) ? {} : { [Resources.acpMetaField]: this.agent.initializeMeta } }
     }, this.timings.initializeTimeout).catch((error: unknown) => {
@@ -1181,6 +1181,21 @@ export class AcpAdapter implements IProviderAdapter {
     catch (error) {
       if (this.isAuthRequired(error))
         return null;
+      throw error;
+    }
+  }
+
+  private async probeSignIn(client: AcpClient, initialized: JsonReader): Promise<boolean> {
+    const probe = this.agent.signInProbe ?? null;
+    if (Object.isNull(probe))
+      return !Object.isNull(await this.probeSession(client, initialized));
+    try {
+      await client.request(probe, {}, this.timings.initializeTimeout);
+      return true;
+    }
+    catch (error) {
+      if (this.isAuthRequired(error))
+        return false;
       throw error;
     }
   }
@@ -1298,7 +1313,6 @@ export class AcpAdapter implements IProviderAdapter {
       finally {
         await this.close(client);
       }
-      this.agent.forgetSignIn?.(provider);
     });
   }
 
