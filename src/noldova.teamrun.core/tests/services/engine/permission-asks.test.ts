@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { PermissionAnswer, PermissionAsk, QuestionAsk, Resources, type SendAsk, SignInCheck, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
@@ -49,6 +50,7 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class PermissionAsksTests {
@@ -837,7 +839,7 @@ export class PermissionAsksTests {
     await PermissionAsksTests.endAsync(host, turn);
 
     Assert.areEqual("No reply: the chain has reached its hand-off limit", described?.starts);
-    Assert.areEqual(described?.starts, (card.payload as { details: { value: string }[] }).details[1]?.value);
+    Assert.areEqual(described?.starts, Listed.at(JsonReader.fromValue(card.payload).readObjectArray("details"), 1).readString("value"));
     Assert.areEqual(0, sent.replies.length);
   }
 

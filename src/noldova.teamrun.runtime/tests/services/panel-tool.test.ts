@@ -7,7 +7,7 @@
  */
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
+import { ToolCall, type ToolContent, ToolFailureException, type ToolResult } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import type { IWindowsService } from "@noldova/teamrun.core";
@@ -27,9 +27,9 @@ export class PanelToolTests {
 
     Assert.areEqual(JSON.stringify([[PanelName.Providers, null, true, "c1"], [PanelName.Chat, "c2", false, "c1"]]), JSON.stringify(windows.requests));
     Assert.isTrue(windows.signals.every(t => t === signal));
-    Assert.areEqual("Opened the panel Providers in a TeamRun window.", opened.content[0]!.value);
-    Assert.areEqual("Closed the chat c2 in a TeamRun window.", closed.content[0]!.value);
-    Assert.isFalse(opened.content[0]!.isUntrusted);
+    Assert.areEqual("Opened the panel Providers in a TeamRun window.", PanelToolTests.firstContentOf(opened).value);
+    Assert.areEqual("Closed the chat c2 in a TeamRun window.", PanelToolTests.firstContentOf(closed).value);
+    Assert.isFalse(PanelToolTests.firstContentOf(opened).isUntrusted);
   }
 
   @TestMethod
@@ -75,6 +75,12 @@ export class PanelToolTests {
       const failure = await Assert.throwsAsync(() => tool.handleAsync(PanelToolTests.callOf({ panel: "Teammates" })), ToolFailureException);
       Assert.areEqual(expected, `${failure.failure.code} ${failure.failure.moduleCode} ${failure.failure.message}`);
     }
+  }
+
+  private static firstContentOf(result: ToolResult): ToolContent {
+    const content = result.content[0];
+    Assert.isDefined(content, "The result has no content.");
+    return content;
   }
 
   private static callOf(input: JsonObject, signal: AbortSignal = new AbortController().signal): ToolCall {

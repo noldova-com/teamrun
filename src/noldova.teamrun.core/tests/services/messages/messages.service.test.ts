@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { mock } from "node:test";
 
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ChangeOperation } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -180,8 +180,8 @@ export class MessagesServiceTests {
 
     Assert.areEqual("reply-5,reply-2,reply-1", await ids(ReplyPanel.Plan));
     Assert.areEqual("reply-5", await ids(ReplyPanel.Activity));
-    Assert.areEqual("Move the cache", ReplyPlan.ofDetails((await host.messages.replyPageAsync(new MessagePageParams(chat.id, 3, null, 1), ReplyPanel.Plan))
-      .replies[0]!.preview.details)?.title);
+    const page = await host.messages.replyPageAsync(new MessagePageParams(chat.id, 3, null, 1), ReplyPanel.Plan);
+    Assert.areEqual("Move the cache", ReplyPlan.ofDetails(Listed.at(page.replies, 0).preview.details)?.title);
   }
 
   @TestMethod
@@ -214,7 +214,7 @@ export class MessagesServiceTests {
       });
       database.exec("CREATE TEMP VIEW messages AS SELECT * FROM main.messages WHERE countRead(id)");
       planned = database.prepare(Resources.formatReplyPageQuery(ReplyPanel.Plan, false)).all(chat.id, Resources.maximumReplySequence, -1, 51)
-        .map(t => String(JSON.parse(String(t["json"])).id)).join(",");
+        .map(t => JsonReader.parse(String(t["json"])).readString("id")).join(",");
     }
     finally {
       database.close();
@@ -573,7 +573,9 @@ export class MessagesServiceTests {
     await host.messages.insertAsync(MessagesServiceTests.teammateReply(chat.id, 4, bob, null));
     await host.messages.insertAsync(MessagesServiceTests.teammateReply(chat.id, 7, cyd, latest, "native-1"));
     const plain = MessagesServiceTests.reply(chat.id, 5, MessageStatus.Running);
-    await host.messages.insertAsync(plain.withProvenance(plain.provenance!.withUsage(first)));
+    const provenance = plain.provenance;
+    Assert.isNotNull(provenance);
+    await host.messages.insertAsync(plain.withProvenance(provenance.withUsage(first)));
     await host.messages.insertAsync(MessagesServiceTests.teammateReply(other.id, 6, ada, first).withStatus(MessageStatus.Running, null));
 
     const listed = await host.messages.listTeammateUsageAsync();

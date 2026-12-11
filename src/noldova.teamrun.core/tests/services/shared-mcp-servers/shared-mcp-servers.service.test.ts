@@ -25,6 +25,7 @@ import {
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeAccountConsent } from "../../fixtures/fake-account-consent.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class SharedMcpServersServiceTests {
@@ -101,7 +102,7 @@ export class SharedMcpServersServiceTests {
 
     await host.providers.deleteAsync(new ProviderIdParams(home.id));
     await host.teammates.deleteAsync(new TeammateIdParams(bob.id));
-    const listed = (await host.sharedServers.listAsync())[0]!.server;
+    const listed = Listed.at(await host.sharedServers.listAsync(), 0).server;
     Assert.areEqual(JSON.stringify([[work.id], [alice.id]]), JSON.stringify([listed.providerIds, listed.teammates.map(t => t.teammateId)]));
     const off = await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, work.id, false));
     const follows = await host.sharedServers.setTeammateAsync(new SharedMcpTeammateSetParams(server.id, alice.id, SharedMcpSetting.AsProvider));
@@ -175,7 +176,7 @@ export class SharedMcpServersServiceTests {
         : SharedMcpServersServiceTests.stdio(name, name === "unset" ? ["SET_KEY", "UNSET_KEY"] : ["SET_KEY"]))).id);
     for (const id of ids.slice(0, 3))
       await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(id, provider.id, true));
-    await host.sharedServers.setTeammateAsync(new SharedMcpTeammateSetParams(ids[3]!, alice.id, SharedMcpSetting.On));
+    await host.sharedServers.setTeammateAsync(new SharedMcpTeammateSetParams(Listed.at(ids, 3), alice.id, SharedMcpSetting.On));
     host.environment["SET_KEY"] = "";
 
     const forAlice = await host.sharedServers.selectAsync(provider, alice.id, "/projects/app", null);
@@ -283,9 +284,14 @@ export class SharedMcpServersServiceTests {
     host.secrets.values.set(SharedMcpServersServiceTests.reference, SharedMcpServersServiceTests.value);
 
     const saved = await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "GITHUB_TOKEN", SharedMcpServersServiceTests.reference));
-    Assert.isNotNull(saved.secrets[0]!.updatedAt);
-    Assert.areEqual(saved.updatedAt, saved.secrets[0]!.updatedAt);
-    Assert.areEqual(saved.secrets[0]!.updatedAt, (await host.sharedServers.listAsync()).find(t => t.server.id === saved.id)!.variables.find(t => t.source === SharedMcpVariableSource.Saved)!.updatedAt);
+    const secret = Listed.at(saved.secrets, 0);
+    const listing = (await host.sharedServers.listAsync()).find(t => t.server.id === saved.id);
+    Assert.isDefined(listing);
+    const variable = listing.variables.find(t => t.source === SharedMcpVariableSource.Saved);
+    Assert.isDefined(variable);
+    Assert.isNotNull(secret.updatedAt);
+    Assert.areEqual(saved.updatedAt, secret.updatedAt);
+    Assert.areEqual(secret.updatedAt, variable.updatedAt);
     const again = await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "GITHUB_TOKEN", SharedMcpServersServiceTests.reference));
     await SharedMcpServersServiceTests.afterMicrotasksAsync();
     const removedBefore = host.secrets.removed.length;

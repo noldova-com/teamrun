@@ -613,12 +613,12 @@ export class ChatsServiceTests {
 
     const on = await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     const again = await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
-    const stored = (await host.chats.findAsync(chat.id))!;
+    const stored = await ChatsServiceTests.chatAsync(host, chat.id);
     const off = await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, false));
 
     Assert.areEqual(JSON.stringify([true, true, true, false]), JSON.stringify([on.planFirst, again.planFirst, stored.planFirst, off.planFirst]));
     Assert.areEqual(chat.updatedAt, stored.updatedAt);
-    Assert.isFalse((await host.chats.findAsync(chat.id))!.planFirst);
+    Assert.isFalse((await ChatsServiceTests.chatAsync(host, chat.id)).planFirst);
     Assert.areEqual(feedCount + 2, (await host.context.database.changeFeed.readAfterAsync(0)).length);
     Assert.isTrue((await host.context.database.changeFeed.readAfterAsync(feedCount)).every(t => t.entity === ChangeEntity.Chat && t.operation === ChangeOperation.Update));
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.chats.setPlanFirstAsync(new ChatPlanFirstParams("missing", true)), ServiceException)).info.name);
@@ -629,7 +629,7 @@ export class ChatsServiceTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const members = async (): Promise<string> => {
-      const found = (await host.chats.findAsync(chat.id))!;
+      const found = await ChatsServiceTests.chatAsync(host, chat.id);
       return ["t-bob", "t-carol", null].map(t => found.plansFirst(t)).join(",");
     };
     const feedCount = (await host.context.database.changeFeed.readAfterAsync(0)).length;
@@ -645,7 +645,7 @@ export class ChatsServiceTests {
     const reopened = await members();
     await host.chats.reopenPlanAsync(chat.id, "t-bob");
     await host.chats.approvePlanAsync(chat.id, "t-bob");
-    const stored = (await host.chats.findAsync(chat.id))!;
+    const stored = await ChatsServiceTests.chatAsync(host, chat.id);
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     const again = await members();
 
@@ -762,21 +762,23 @@ export class ChatsServiceTests {
   public async listsTheProjectsChatsWithNoMessageAndNoDraftContent(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
-    const chats: Chat[] = [];
-    for (let i = 0; i < 6; i++)
-      chats.push(await host.createChatAsync(project));
-    const [blank, spaced, worded, attached, discarded, sent] = chats;
+    const blank = await host.createChatAsync(project);
+    const spaced = await host.createChatAsync(project);
+    const worded = await host.createChatAsync(project);
+    const attached = await host.createChatAsync(project);
+    const discarded = await host.createChatAsync(project);
+    const sent = await host.createChatAsync(project);
     await host.createChatAsync(await host.openProjectAsync("beta"));
-    await host.drafts.saveAsync(new DraftSaveParams(spaced!.id, " \n\t", []));
-    await host.drafts.saveAsync(new DraftSaveParams(worded!.id, "Look", []));
-    await host.drafts.saveAsync(new DraftSaveParams(attached!.id, "", [new AttachmentInput("a.txt", "text/plain", Buffer.from("a").toString("base64"), null)]));
-    const draft = await host.drafts.saveAsync(new DraftSaveParams(discarded!.id, "Gone", []));
-    await host.drafts.discardAsync(new DraftDiscardParams(discarded!.id, draft.revision));
-    await host.messages.insertAsync(new Message("m", sent!.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    await host.drafts.saveAsync(new DraftSaveParams(spaced.id, " \n\t", []));
+    await host.drafts.saveAsync(new DraftSaveParams(worded.id, "Look", []));
+    await host.drafts.saveAsync(new DraftSaveParams(attached.id, "", [new AttachmentInput("a.txt", "text/plain", Buffer.from("a").toString("base64"), null)]));
+    const draft = await host.drafts.saveAsync(new DraftSaveParams(discarded.id, "Gone", []));
+    await host.drafts.discardAsync(new DraftDiscardParams(discarded.id, draft.revision));
+    await host.messages.insertAsync(new Message("m", sent.id, 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
 
     const empty = await host.chats.listEmptyAsync(new ChatListParams(project.id));
 
-    Assert.areEqual([blank!.id, spaced!.id, discarded!.id].join(","), empty.map(t => t.id).join(","));
+    Assert.areEqual([blank.id, spaced.id, discarded.id].join(","), empty.map(t => t.id).join(","));
   }
 
   @TestMethod
@@ -786,27 +788,29 @@ export class ChatsServiceTests {
     const other = await host.openProjectAsync("beta");
     const provider = await host.createProviderAsync();
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
-    const chats: Chat[] = [];
-    for (let i = 0; i < 6; i++)
-      chats.push(await host.createChatAsync(project));
-    const [untouched, kept, renamed, chosen, joined, left] = chats;
+    const untouched = await host.createChatAsync(project);
+    const kept = await host.createChatAsync(project);
+    const renamed = await host.createChatAsync(project);
+    const chosen = await host.createChatAsync(project);
+    const joined = await host.createChatAsync(project);
+    const left = await host.createChatAsync(project);
     const moved = await host.createChatAsync(other);
     const started = await host.chats.createAsync(new ChatCreateParams(project.id, null, bob.id));
-    await host.chats.setResponderAsync(new ChatResponderParams(kept!.id, new ChatResponder(bob.id)));
-    await host.chats.renameAsync(new ChatRenameParams(renamed!.id, "Login"));
-    await host.chats.setResponderAsync(new ChatResponderParams(chosen!.id, new ChatResponder(bob.id), true));
-    await host.chats.addMemberAsync(new ChatMemberParams(joined!.id, bob.id));
-    await host.chats.addMemberAsync(new ChatMemberParams(left!.id, bob.id));
-    await host.chats.removeMemberAsync(new ChatMemberParams(left!.id, bob.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(kept.id, new ChatResponder(bob.id)));
+    await host.chats.renameAsync(new ChatRenameParams(renamed.id, "Login"));
+    await host.chats.setResponderAsync(new ChatResponderParams(chosen.id, new ChatResponder(bob.id), true));
+    await host.chats.addMemberAsync(new ChatMemberParams(joined.id, bob.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(left.id, bob.id));
+    await host.chats.removeMemberAsync(new ChatMemberParams(left.id, bob.id));
     await host.chats.moveAsync(new ChatMoveParams(moved.id, project.id));
 
     const empty = await host.chats.listEmptyAsync(new ChatListParams(project.id));
 
-    Assert.areEqual([untouched!.id, kept!.id, started.id].join(","), empty.map(t => t.id).join(","));
+    Assert.areEqual([untouched.id, kept.id, started.id].join(","), empty.map(t => t.id).join(","));
     Assert.areEqual(bob.id, (await host.chats.listMembersAsync(new ChatIdParams(started.id))).map(t => t.teammateId).join(","));
-    for (const chat of [renamed!, chosen!, joined!, left!, moved])
+    for (const chat of [renamed, chosen, joined, left, moved])
       Assert.isTrue((await host.chats.findAsync(chat.id))?.edited ?? false);
-    Assert.isFalse(started.edited || ((await host.chats.findAsync(kept!.id))?.edited ?? true));
+    Assert.isFalse(started.edited || ((await host.chats.findAsync(kept.id))?.edited ?? true));
   }
 
   @TestMethod
@@ -1442,15 +1446,16 @@ export class ChatsServiceTests {
     const provider = await host.createProviderAsync();
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Reviews", provider.id, Harness.Provider, null, null));
     const settings = (kind: string): RequestedSettings => new RequestedSettings(kind, "m1", null);
-    const chats: Chat[] = [];
-    for (const title of ["None", "Other", "Named", "Teammate", "Unchosen"])
-      chats.push(await host.createChatAsync(project, title));
-    const [none, other, named, teammate, unchosen] = chats;
-    await host.chats.setResponderAsync(new ChatResponderParams(none!.id, new ChatResponder(null, settings("fake"))));
-    await host.chats.setResponderAsync(new ChatResponderParams(other!.id, new ChatResponder(null, settings("other"))));
-    await host.chats.setResponderAsync(new ChatResponderParams(named!.id, new ChatResponder(null, settings("fake"), provider.id)));
-    await host.chats.setResponderAsync(new ChatResponderParams(teammate!.id, new ChatResponder(bob.id)));
-    const updatedAt = (await host.chats.findAsync(none!.id))!.updatedAt;
+    const none = await host.createChatAsync(project, "None");
+    const other = await host.createChatAsync(project, "Other");
+    const named = await host.createChatAsync(project, "Named");
+    const teammate = await host.createChatAsync(project, "Teammate");
+    const unchosen = await host.createChatAsync(project, "Unchosen");
+    await host.chats.setResponderAsync(new ChatResponderParams(none.id, new ChatResponder(null, settings("fake"))));
+    await host.chats.setResponderAsync(new ChatResponderParams(other.id, new ChatResponder(null, settings("other"))));
+    await host.chats.setResponderAsync(new ChatResponderParams(named.id, new ChatResponder(null, settings("fake"), provider.id)));
+    await host.chats.setResponderAsync(new ChatResponderParams(teammate.id, new ChatResponder(bob.id)));
+    const updatedAt = (await ChatsServiceTests.chatAsync(host, none.id)).updatedAt;
     const logged = (await host.context.database.changeFeed.readAfterAsync(0)).length;
     const responder = async (id: string): Promise<string> => {
       const chosen = (await host.chats.findAsync(id))?.responder ?? null;
@@ -1459,11 +1464,11 @@ export class ChatsServiceTests {
 
     const moved = await host.chats.moveProviderlessAsync(kind => kind === "fake" ? provider.id : null);
 
-    Assert.areEqual(none!.id, moved.map(t => t.id).join(","));
+    Assert.areEqual(none.id, moved.map(t => t.id).join(","));
     Assert.areEqual([`null fake m1 ${provider.id}`, "null other m1 null", `null fake m1 ${provider.id}`, `${bob.id} undefined undefined null`, "none"].join(","),
-      (await Promise.all([none!.id, other!.id, named!.id, teammate!.id, unchosen!.id].map(responder))).join(","));
-    Assert.areEqual(updatedAt, (await host.chats.findAsync(none!.id))?.updatedAt);
-    Assert.areEqual(`${ChangeEntity.Chat} ${none!.id} ${ChangeOperation.Update}`,
+      (await Promise.all([none.id, other.id, named.id, teammate.id, unchosen.id].map(responder))).join(","));
+    Assert.areEqual(updatedAt, (await host.chats.findAsync(none.id))?.updatedAt);
+    Assert.areEqual(`${ChangeEntity.Chat} ${none.id} ${ChangeOperation.Update}`,
       (await host.context.database.changeFeed.readAfterAsync(0)).slice(logged).map(t => `${t.entity} ${t.entityId} ${t.operation}`).join(","));
     Assert.areEqual(0, (await host.chats.moveProviderlessAsync(kind => kind === "fake" ? provider.id : null)).length);
   }
@@ -1736,6 +1741,12 @@ export class ChatsServiceTests {
 
     Assert.areEqual(chat.id, listed.map(t => t.id).join(","));
     Assert.areEqual(chat.id, empty.map(t => t.id).join(","));
+  }
+
+  private static async chatAsync(host: CoreHost, id: string): Promise<Chat> {
+    const found = await host.chats.findAsync(id);
+    Assert.isNotNull(found);
+    return found;
   }
 
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {

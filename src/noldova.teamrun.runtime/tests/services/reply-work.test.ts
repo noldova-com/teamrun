@@ -99,17 +99,18 @@ export class ReplyWorkTests {
   public async keepsTheWorkItemWhileAReplyThatStartedMeanwhileRuns(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database);
-    const waits = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    const engine = new IdleRuns(waits.map(t => t.promise));
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    const engine = new IdleRuns([first.promise, second.promise]);
     const work = new ReplyWork(context, engine);
 
     work.onEvent();
-    waits[0]!.resolve();
+    first.resolve();
     await engine.secondCall.promise;
     const meanwhile = context.openWork.size;
     const ended = context.whenWorkEnds();
     engine.activeRunCount = 0;
-    waits[1]!.resolve();
+    second.resolve();
     await ended;
     work[Symbol.dispose]();
 

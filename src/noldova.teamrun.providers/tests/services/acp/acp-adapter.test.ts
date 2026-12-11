@@ -1046,14 +1046,16 @@ export class AcpAdapterTests {
     const offered = { agentCapabilities: { ...resumable.agentCapabilities, auth: { logout: {} } } };
     const provider = new Provider("a1", "fake-acp", "Work", host.directory.resolve("profile"), AuthStatus.LoggedIn, null, null, null, null,
       "2026-09-09T00:00:00.000Z");
-    const signOut = (capabilities: object, extra: NodeJS.ProcessEnv = {}, timings: ProviderTimings = host.hangingSignInTimings): Promise<Error> =>
-      Assert.throwsAsync(() => host.createAcpAdapter(AcpAdapterTests.loggingOut(host, capabilities, extra), undefined, timings).signOut(provider), Error);
+    const signOut = (capabilities: object, extra: NodeJS.ProcessEnv = {}, timings: ProviderTimings = host.hangingSignInTimings,
+      timer: ITimer = host.timer): Promise<Error> => Assert.throwsAsync(() => host.createAcpAdapter(AcpAdapterTests.loggingOut(host, capabilities, extra), undefined,
+      timings, null, timer).signOut(provider), Error);
 
     const versioned = await signOut({ ...resumable, agentInfo: { name: "fake", version: "2.0.0" } });
     const unnamed = await signOut({ agentCapabilities: { ...resumable.agentCapabilities, auth: null } });
     const empty = await signOut({ agentCapabilities: { ...resumable.agentCapabilities, auth: {} } });
     const cleared = await signOut({ agentCapabilities: { ...resumable.agentCapabilities, auth: { logout: null } } });
-    const refused = await signOut(offered, { TEAMRUN_FAKE_ACP_LOGOUT: "fail" });
+    const refused = await signOut(offered, { TEAMRUN_FAKE_ACP_LOGOUT: "fail" }, host.hangingSignInTimings,
+      new HeldDelayTimer(host.timings.killWait, host.hangingSignInTimings.signInCheckTimeout));
     const hung = await signOut(offered, { TEAMRUN_FAKE_ACP_LOGOUT: "hang" });
     const unstarted = await signOut(offered, { TEAMRUN_FAKE_ACP_INIT: "hang" }, new ProviderTimings(2000, 500, 250, 2000, 100, 100, 100, 5000, 100, 1, 10));
 

@@ -44,7 +44,7 @@
 
 .hand-off-note {
   margin: var(--nol-space-1) 0;
-  margin-inline-start: calc(var(--nol-space-2) + var(--nol-avatar) + var(--nol-space-3));
+  margin-inline-start: var(--nol-teamrun-gutter-inset);
 }
 
 .wake-note,

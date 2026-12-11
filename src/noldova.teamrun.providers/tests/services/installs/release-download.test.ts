@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { Writable } from "node:stream";
 import { promisify } from "node:util";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ReleaseDownload, ReleaseFile, ReleaseSourceException, Resources } from "@noldova/teamrun.providers";
+import { InstallRename, ReleaseDownload, ReleaseFile, ReleaseSourceException, Resources } from "@noldova/teamrun.providers";
 
 import { LocalHttpServer } from "../../fixtures/local-http-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -192,8 +192,9 @@ export class ReleaseDownloadTests {
 
       Assert.areEqual(Resources.formatDownloadMismatch("Claude Code"), failure.message);
       Assert.isInstanceOf(cleanup, SuppressedError);
-      Assert.areEqual(Resources.formatDownloadMismatch("Claude Code"), cleanup instanceof SuppressedError ? (cleanup.suppressed as Error).message : null);
-      Assert.areEqual("ERR_FS_EISDIR", cleanup instanceof SuppressedError ? (cleanup.error as NodeJS.ErrnoException).code : null);
+      Assert.isInstanceOf(cleanup.suppressed, Error);
+      Assert.areEqual(Resources.formatDownloadMismatch("Claude Code"), cleanup.suppressed.message);
+      Assert.areEqual("ERR_FS_EISDIR", InstallRename.codeOf(cleanup.error));
       Assert.isTrue(statSync(path).isDirectory());
       Assert.areEqual(body.toString(), readFileSync(moved, "utf8"));
     });
