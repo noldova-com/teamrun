@@ -234,6 +234,16 @@ class CanvasFrames {
         })()`);
         const x = Number(start["x"]);
         const y = Number(start["y"]);
+        const routedBy = Date.now() + 5_000;
+        while (target === "iframe") {
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+          const isStageHit: boolean = await view.executeJavaScript("globalThis.stageSeen.splice(0).some(t => t[0] === 'pointermove')");
+          if (!isStageHit)
+            break;
+          if (Date.now() > routedBy)
+            throw new Error(`The browser still sent a move at ${String(x)}, ${String(y)} to the stage, not the artboard, after 5 s.`);
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
         if (isArtboardFocused === true) {
           await input.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
           await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
