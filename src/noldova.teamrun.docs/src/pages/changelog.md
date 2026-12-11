@@ -5,6 +5,31 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.23
+
+*December 11, 2026*
+
+Pull requests in the Explorer and a new Changes view, cards for files in a chat's folder, teammates' status dots in place of spinners, panning a canvas by dragging, sub-agents that can't start sub-agents of their own, and more.
+
+- **Pull requests in the Explorer and the Changes view.**
+  A chat's row in the Explorer and the Organization tree shows an icon for each state of the pull requests the chat opened or worked on, and resting the pointer on it shows each one's card.
+  The new Changes view on the right lists the shown chat's pull requests with their checks, review and lines changed, and each repository's uncommitted lines.
+  The view at the bottom that lists a chat's edited files is now named Edited files.
+- **Cards for files.**
+  A reply's link to a file in the chat's folders shows as a chip with the file's folder and name, and its card shows when the file last changed and its first lines.
+  The card opens the file in its app, and its folder's name shows the folder in the file manager.
+- **Status dots instead of spinners.**
+  A chat's tab, its "Working for…" line, its row in Projects and Chats, a running sub-agent and an Organization card show the teammate's status dot, which pulses green while it works and turns amber while a reply waits for your approval.
+- **Drag a canvas to pan it.**
+  Drag a canvas's background, margins or an artboard's title, hold Space and drag anywhere, or drag with the middle button.
+- **Sub-agents can't start sub-agents of their own.**
+  A sub-agent runs with its provider's own tools that start agents turned off, on Claude, Codex, Grok, OpenCode and Copilot.
+  On Antigravity, Cursor and an ACP agent you added, which can't turn them off for one turn, TeamRun refuses to start a sub-agent and says why.
+- **TeamRun compacts Claude Code on small model servers.**
+  Claude Code on a model server whose context length is under 100,000 tokens, which Claude Code never compacts itself, is compacted by TeamRun near that length.
+- **Fixes.**
+  On Windows, local models start without a slow search of the PowerShell modules, a message that's only a link no longer opens a second copy of its card, and adding a waiting message from the command line no longer fails on a long text.
+
 ## 0.0.22
 
 *December 11, 2026*
