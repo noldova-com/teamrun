@@ -94,6 +94,7 @@ describe("WakeLineComponent", () => {
     const chat = PartReads.one(part.root, ".wake-chat");
     const probe = line.appendChild(document.createElement("span"));
     probe.style.color = "var(--nol-text-muted)";
+    const park = await AppearanceFixture.parkPointerAsync();
 
     try {
       expect([getComputedStyle(toggle).color, getComputedStyle(toggle).fontWeight, getComputedStyle(toggle).textDecorationLine])
@@ -102,6 +103,7 @@ describe("WakeLineComponent", () => {
     }
     finally {
       probe.remove();
+      park.remove();
     }
   });
 
