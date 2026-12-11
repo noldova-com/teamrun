@@ -240,7 +240,7 @@ export class DatabaseContextTests {
   }
 
   @TestMethod
-  public async startsAReclaimNoneOwesWhenTheDatabaseHoldsAtLeastReclaimFreePagesFreePages(): Promise<void> {
+  public async startsAReclaimNoneOwesWhenTheDatabaseHoldsAtLeastReclaimFreePagesFreePagesAndGivesThemBackWithoutMergingTheSearchIndex(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     await using context = await DatabaseContext.openAsync(directory.path);
     const connection = context.database.connection;
@@ -249,12 +249,17 @@ export class DatabaseContextTests {
     await connection.executeAsync(new SqlQuery("DROP TABLE filler"));
     const [free] = await connection.queryAsync(new SqlQuery(Resources.selectFreePages));
 
+    const execute = mock.method(connection, "executeAsync");
+
     context.reclaimOwedSpace();
     await context.whenReclaimedAsync();
+    const merges = execute.mock.calls.filter(t => t.arguments[0].text === Resources.mergeMessageTextStep).length;
+    execute.mock.restore();
     const [left] = await connection.queryAsync(new SqlQuery(Resources.selectFreePages));
 
     Assert.isTrue((free?.readInteger("count") ?? 0) >= Resources.reclaimFreePages, String(free?.readInteger("count")));
     Assert.areEqual(0, left?.readInteger("count"));
+    Assert.areEqual(0, merges);
     Assert.isFalse(existsSync(join(directory.path, Resources.reclaimOwedFileName)));
   }
 

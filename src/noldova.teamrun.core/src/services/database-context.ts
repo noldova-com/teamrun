@@ -120,7 +120,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
         return;
       writeFileSync(this.owedFile, "");
       await DatabaseContext.yieldAsync();
-      const merged = await this.mergeAsync(signal);
+      const merged = isFreeCheck || await this.mergeAsync(signal);
       const vacuumed = await this.vacuumAsync(signal);
       if (!signal.aborted) {
         await this.database.connection.reclaimSpaceAsync();

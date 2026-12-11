@@ -8712,8 +8712,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
-   * directory and file when absent, and applies pending migrations, each in its own transaction. Opening a database written before
-   * `CoalescedChangesMigration` starts a reclaim, so the space its superseded change rows held is given back in the background.
+   * directory and file when absent, and applies pending migrations, each in its own transaction.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
@@ -8758,7 +8757,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   /**
    * Starts a reclaim, as `reclaimSpace` does, only when one is owed: when an earlier reclaim failed, was stopped by disposing the
    * context, or reached `Resources.mergeStepLimit`, or when the database holds at least `Resources.reclaimFreePages` free pages, as after a
-   * migration that deleted rows, such as `CoalescedChangesMigration`. The runtime calls it once a start's first window has read its catalog,
+   * migration that deleted rows, such as `CoalescedChangesMigration`; a reclaim it starts for free pages alone gives them back without merging
+   * the `messageText` index, which no delete touched. The runtime calls it once a start's first window has read its catalog,
    * so a start after a finished reclaim merges nothing, and an owed one doesn't hold the first window's loads. A call while a reclaim is
    * already asked for changes nothing.
    */
