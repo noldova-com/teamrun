@@ -6709,7 +6709,6 @@ export declare class Resources {
    */
   public static formatHasPlanDetail(row: string | null): string;
 
-
   /**
    * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
    * @param row The message row's name in the statement, or null for the table's own columns.
