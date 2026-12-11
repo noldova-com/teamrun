@@ -3024,6 +3024,17 @@ export declare class DispatchedMethod implements IMethodHandler {
   public handleAsync(context: RequestContext): Promise<JsonValue>;
 
   /**
+   * Makes a method's result fit for one frame as `handleAsync` does, for a result the chat engine gave outside its dispatcher.
+   * @param method TeamRun's name for the method.
+   * @param payload The request's payload.
+   * @param result The result.
+   * @returns The reply, made fit by `WireContent.replyOf`.
+   * @throws MethodFailureException with `FrameTooLarge` and a message naming the method when the reply is still
+   * longer than the frame cap less `Resources.frameMargin`.
+   */
+  public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue;
+
+  /**
    * Describes an error the chat engine throws outside its dispatcher as the dispatcher would, and wraps it as `handleAsync` does.
    * @param error The error.
    * @returns The method failure to throw.

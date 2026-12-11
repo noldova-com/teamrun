@@ -432,7 +432,8 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static async sendOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
-    return (await engine.sendAsync(MessageSendParams.fromJson(request.payload), request.signal, true)).toJson();
+    const result = await engine.sendAsync(MessageSendParams.fromJson(request.payload), request.signal, true);
+    return DispatchedMethod.replyOf(MethodName.MessageSend, request.payload, result.toJson());
   }
 
   private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,

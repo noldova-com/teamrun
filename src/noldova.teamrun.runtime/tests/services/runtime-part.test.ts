@@ -126,6 +126,7 @@ import {
   PlanStep,
   PlanStepStatus,
   Project,
+  Resources as ProtocolResources,
   ProjectIdParams,
   Provenance,
   Provider,
@@ -1672,10 +1673,11 @@ export class RuntimePartTests {
     const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
     const bo = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
       new TeammateCreateParams("Bo", null, providerId, Harness.Provider, null, null, null, "all").toJson(), ShellClients.mainProcess)).readString("id");
-    const send = new MessageSendParams(chat, "@Bo tidy up", null, null, [], [bo]).toJson();
+    const long = "z".repeat(ProtocolResources.contentClipLength * 2);
+    const send = new MessageSendParams(chat, `@Bo tidy up ${long}`, null, null, [], [bo]).toJson();
 
     let ended = context.whenWorkEnds();
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", send, ShellClients.commandLine);
+    const reply = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageSend", send, ShellClients.commandLine));
     await ended;
     const askedFromCommandLine = asked.length;
     ended = context.whenWorkEnds();
@@ -1692,6 +1694,7 @@ export class RuntimePartTests {
     Assert.areEqual(JSON.stringify([MessageSender.fromCommandLine(chat).toJson(), null, null, null]), JSON.stringify(senders));
     Assert.areEqual(JSON.stringify([MessageStatus.Completed, MessageStatus.Completed]), JSON.stringify(messages.slice(2).map(t => t.status)));
     Assert.isTrue(written.includes("you didn't allow a message from the command line"), written);
+    Assert.isTrue(reply.length < ProtocolResources.contentClipLength && !reply.includes(long), `${reply.length}`);
   }
 
   @TestMethod
