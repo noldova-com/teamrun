@@ -37,7 +37,7 @@ test("a message that's only a link to a pull request or an issue shows its card 
   await page.keyboard.press("Escape");
   await page.getByRole("tree").locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").click();
 
-  const cards = page.locator(".link-card nol-link-reference-card");
+  const cards = page.locator(".link-card nol-link-reference-card").filter({ visible: true });
   for (const chat of ["no-folder", "folder"]) {
     if (chat === "folder") {
       await page.emulateMedia({ colorScheme: "light" });
@@ -56,8 +56,10 @@ test("a message that's only a link to a pull request or an issue shows its card 
     await expect(cards.locator(".nol-link-reference-card-title")).toHaveText(["Fix the greeting", "Add a README"], { timeout: 30_000 });
     for (const look of LOOKS) {
       await page.emulateMedia({ colorScheme: look });
-      await cards.last().scrollIntoViewIfNeeded();
-      await testInfo.attach(`link-cards-${chat}-${look}`, { body: await page.screenshot(), contentType: "image/png" });
+      for (const [index, item] of ["pull", "issue"].entries()) {
+        await cards.nth(index).scrollIntoViewIfNeeded();
+        await testInfo.attach(`link-cards-${chat}-${item}-${look}`, { body: await page.screenshot(), contentType: "image/png" });
+      }
     }
   }
 });

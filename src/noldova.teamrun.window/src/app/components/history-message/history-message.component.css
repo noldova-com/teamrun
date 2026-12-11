@@ -200,6 +200,8 @@
 
 .link-card {
   container-type: inline-size;
+  width: 27.5rem;
+  max-width: 100%;
   margin: var(--nol-space-2) 0;
 }
 
