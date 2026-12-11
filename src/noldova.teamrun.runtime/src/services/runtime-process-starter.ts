@@ -8,7 +8,7 @@
 
 import path from "node:path";
 
-import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
+import { type IRuntimePartContext, type OwnedProcess, ProcessRequest, SecretInput } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Resources as CoreResources } from "@noldova/teamrun.core";
 import { type IProcessStarter, type ProcessCommand, SharedMcpLauncher, StartedProcess } from "@noldova/teamrun.providers";
@@ -29,7 +29,9 @@ export class RuntimeProcessStarter implements IProcessStarter {
 
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
     const variables = RuntimeProcessStarter.toVariables(SharedMcpLauncher.environmentToStart(this.platform, environment));
-    const request = new ProcessRequest(command.executable, command.arguments, directory ?? this.workFolder, variables, [], undefined, command.isVerbatim);
+    const secret = Object.isNull(command.secret) ? null : new SecretInput(command.secret.reveal());
+    const request = new ProcessRequest(command.executable, command.arguments, directory ?? this.workFolder, variables, [], undefined, command.isVerbatim,
+      secret);
     const started = new StartedProcess();
     this.context.startProcessAsync(request).then(
       owned => RuntimeProcessStarter.attach(started, owned),

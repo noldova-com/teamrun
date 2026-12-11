@@ -1091,9 +1091,10 @@ export interface IClaudeQueryFactory {
    * @param prompt The user's message.
    * @param options The Agent SDK options.
    * @param origin The kind and provider the session's process runs for.
+   * @param secret The API key the session's process reads on file descriptor 3, or `null` for none.
    * @returns The session.
    */
-  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin): IClaudeQuery;
+  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
 }
 
 /**
@@ -1739,6 +1740,10 @@ export declare class ProcessCommand {
    * Whether the process starts in a process group of its own outside Windows, so what it starts can be found by that group after it exits.
    */
   public readonly ownsGroup: boolean;
+  /**
+   * The secret the process reads on file descriptor 3, written once and then closed, never in its command line or environment; `null` for none.
+   */
+  public readonly secret: ProcessSecret | null;
 
   /**
    * Initializes the command.
@@ -1747,9 +1752,11 @@ export declare class ProcessCommand {
    * @param origin The kind and provider the process runs for.
    * @param isVerbatim Whether, on Windows, the arguments reach the executable as they are.
    * @param ownsGroup Whether the process starts in a process group of its own outside Windows; false by default.
+   * @param secret The secret the process reads on file descriptor 3; none by default.
    * @throws ArgumentException when the executable is blank.
    */
-  public constructor(executable: string, args: readonly string[], origin?: ProcessOrigin | null, isVerbatim?: boolean, ownsGroup?: boolean);
+  public constructor(executable: string, args: readonly string[], origin?: ProcessOrigin | null, isVerbatim?: boolean, ownsGroup?: boolean,
+    secret?: ProcessSecret | null);
 
   /**
    * Returns a command with more arguments appended, for the same origin, verbatim form and group.
@@ -1770,6 +1777,38 @@ export declare class ProcessCommand {
    * @returns The new command.
    */
   public inOwnGroup(): ProcessCommand;
+
+  /**
+   * Returns the same command with a secret for the process to read on file descriptor 3; the other `with` methods keep it.
+   * @param secret The secret, or `null` for none.
+   * @returns The new command.
+   */
+  public withSecret(secret: ProcessSecret | null): ProcessCommand;
+}
+
+/**
+ * A secret a process reads on file descriptor 3, such as Claude Code's API key: it shows as `[secret]` in JSON and when inspected, so it reaches
+ * no log, and only `reveal` gives its value.
+ */
+export declare class ProcessSecret {
+  /**
+   * Initializes the secret.
+   * @param value The secret's value.
+   * @throws ArgumentException when the value is blank, or holds a line break or a null character, since the process reads up to the first line break.
+   */
+  public constructor(value: string);
+
+  /**
+   * Gives the secret's value, for the starter that writes it to the process.
+   * @returns The value.
+   */
+  public reveal(): string;
+
+  /**
+   * Hides the value from JSON.
+   * @returns `[secret]`.
+   */
+  public toJSON(): string;
 }
 
 /**
@@ -8724,9 +8763,10 @@ export declare class AgentSdkQueryFactory implements IClaudeQueryFactory {
    * @param prompt The user's message.
    * @param options The Agent SDK options.
    * @param origin The kind and provider the session's process runs for, given to the starter with its command.
+   * @param secret The API key the session's process reads on file descriptor 3, given to the starter with its command; `null` for none.
    * @returns The session.
    */
-  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin): IClaudeQuery;
+  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
 }
 
 /**
@@ -8806,14 +8846,15 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param homeDirectory The person's home folder, where the default profile's `.claude` and `.claude.json` are; this process's by default.
    * @param log Where the adapter notes an MCP server Claude couldn't set; nowhere by default.
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
-   * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`,
-   * never in its environment or command line; none by default.
-   * @param keyFolder Where `ClaudeKeyServer` keeps its token folders, a folder only the person's account can read, such as one under TeamRun's
-   * data folder; a folder of this process's own in the system's temporary folder by default.
+   * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only as `ClaudeKeyHandoffs` hands it over, never in its
+   * environment or command line; none by default.
+   * @param keyFolder Where `ClaudeKeyServer` keeps its token folders on Windows, a folder only the person's account can read, such as one under
+   * TeamRun's data folder; a folder of this process's own in the system's temporary folder by default.
+   * @param platform The platform whose key route Claude Code takes: `apiKeyHelper` on `win32`, file descriptor 3 elsewhere; this process's by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, appVersion: string, queryFactory: IClaudeQueryFactory, runner: CommandRunner, versionReader: ExecutableVersionReader, timings: ProviderTimings, timer?: ITimer, locate?: () => ProcessCommand | null,
     installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer, apiKeys?: IProviderApiKeys | null,
-    keyFolder?: string);
+    keyFolder?: string, platform?: string);
 
   /**
    * How TeamRun installs and updates Claude Code, when it was given one.
@@ -9022,6 +9063,58 @@ export declare class ClaudeKeyGrant {
    * @param tokenFile The file holding the token.
    */
   public constructor(port: number, token: string, tokenFile: string);
+}
+
+/**
+ * How one Claude Code process gets its provider's API key: on Windows a `ClaudeKeyGrant` and the `apiKeyHelper` settings that use it, elsewhere
+ * the key as a secret on file descriptor 3 and the `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` variable that names it; `none` for a process without a key.
+ */
+export declare class ClaudeKeyHandoff {
+  /** The handoff for a process without a key. */
+  public static readonly none: ClaudeKeyHandoff;
+  /** The key server's grant on Windows; `null` elsewhere. */
+  public readonly grant: ClaudeKeyGrant | null;
+  /** The key, for file descriptor 3 outside Windows; `null` on Windows. */
+  public readonly secret: ProcessSecret | null;
+  /** The settings Claude Code gets: `apiKeyHelper` on Windows, none elsewhere. */
+  public readonly settings: Settings;
+  /** The variables added to Claude Code's environment: `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` outside Windows, none on Windows. */
+  public readonly environment: Readonly<Record<string, string>>;
+  /**
+   * @param grant The key server's grant.
+   * @param secret The key for file descriptor 3.
+   * @param settings The settings Claude Code gets.
+   * @param environment The variables added to Claude Code's environment.
+   */
+  public constructor(grant: ClaudeKeyGrant | null, secret: ProcessSecret | null, settings: Settings, environment: Readonly<Record<string, string>>);
+}
+
+/**
+ * Hands a provider's API key to one Claude Code process: on Windows through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`, since
+ * Noldova Desktop refuses a secret input there; elsewhere as a secret on file descriptor 3, read once when the process starts.
+ */
+export declare class ClaudeKeyHandoffs {
+  /**
+   * @param apiKeys Reads a provider's key; `null` when TeamRun has none.
+   * @param folder Where the key server keeps its token folders on Windows.
+   * @param platform The platform whose route the key takes; this process's by default.
+   * @param server The key server; a new one over `apiKeys` and `folder` by default.
+   * @param command Writes the `apiKeyHelper` command; one for this process's platform by default.
+   */
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ClaudeKeyServer, command?: ClaudeKeyCommand);
+
+  /**
+   * Reads the provider's key and hands it over by the platform's route; a failed read throws, and nothing is handed over.
+   * @param provider The provider whose key the process gets; `null` for none.
+   * @returns The handoff, or `ClaudeKeyHandoff.none` when there are no API keys, no provider or the provider has no key.
+   */
+  public handOffAsync(provider: Provider | null): Promise<ClaudeKeyHandoff>;
+
+  /**
+   * Revokes the handoff's grant, if it has one; called when its process ends.
+   * @param handoff The handoff.
+   */
+  public revokeAsync(handoff: ClaudeKeyHandoff): Promise<void>;
 }
 
 /**

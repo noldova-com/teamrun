@@ -29,7 +29,7 @@ import { ToolsUnavailableException } from "../../exceptions/tools-unavailable.ex
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import type { IClaudeQueryFactory } from "../../interfaces/i-claude-query-factory.js";
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
-import type { ClaudeKeyGrant } from "../../models/claude-key-grant.js";
+import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { ClaudeRun } from "../../models/claude-run.js";
 import { CommandSource } from "../../models/command-source.js";
 import type { ProcessCommand } from "../../models/process-command.js";
@@ -52,8 +52,7 @@ import type { CommandRunner } from "../process/command-runner.js";
 import { ModelServer } from "../local/model-server.js";
 import type { ServedModel } from "../local/served-model.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
-import { ClaudeKeyCommand } from "./claude-key-command.js";
-import { ClaudeKeyServer } from "./claude-key-server.js";
+import { ClaudeKeyHandoffs } from "./claude-key-handoffs.js";
 import { ClaudeMcpServers } from "./claude-mcp-servers.js";
 import { ClaudeMemoryFolder } from "./claude-memory-folder.js";
 import { ClaudeSignInReader } from "./claude-sign-in.reader.js";
@@ -90,9 +89,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly timer: ITimer;
   private readonly idleTimer: ITimer;
   private readonly log: ILog | null;
-  private readonly keys: ClaudeKeyServer;
+  private readonly keys: ClaudeKeyHandoffs;
   private readonly apiKeys: IProviderApiKeys | null;
-  private readonly keyHelper: ClaudeKeyCommand = new ClaudeKeyCommand(process.platform);
   private readonly signInReader: ClaudeSignInReader = new ClaudeSignInReader();
   private readonly runs: Set<ClaudeRun> = new Set();
   private readonly chats: Set<ClaudeChat> = new Set();
@@ -123,10 +121,11 @@ export class ClaudeAdapter implements IProviderAdapter {
     log: ILog | null = null,
     idleTimer: ITimer = new NodeTimer(),
     apiKeys: IProviderApiKeys | null = null,
-    keyFolder: string = join(tmpdir(), `${Resources.claudeKeyProcessFolderPrefix}${process.pid}`)) {
+    keyFolder: string = join(tmpdir(), `${Resources.claudeKeyProcessFolderPrefix}${process.pid}`),
+    platform: string = process.platform) {
     this.log = log;
     this.idleTimer = idleTimer;
-    this.keys = new ClaudeKeyServer(apiKeys, keyFolder);
+    this.keys = new ClaudeKeyHandoffs(apiKeys, keyFolder, platform);
     this.apiKeys = apiKeys;
     this.kind = ClaudeAdapter.kindOf(UsualFolder.of(baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, homeDirectory));
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, homeDirectory),
@@ -184,9 +183,9 @@ export class ClaudeAdapter implements IProviderAdapter {
 
     mkdirSync(provider.profileDir, { recursive: true });
     const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
-    let grant: ClaudeKeyGrant | null;
+    let handoff: ClaudeKeyHandoff;
     try {
-      grant = await this.keys.issueAsync(provider);
+      handoff = await this.keys.handOffAsync(provider);
     }
     catch (error) {
       return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
@@ -195,11 +194,12 @@ export class ClaudeAdapter implements IProviderAdapter {
       const environment = { ...ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider.profileDir), this.appVersion), ...quiet };
       const own = command.withOrigin(this.originOf(provider));
       const version = await this.versionReader.read(own, environment);
-      const status = own.withArguments(...this.keyArgumentsOf(grant), Resources.authArgument, Resources.statusArgument, Resources.jsonArgument);
-      return await this.readStatusAsync(status, environment, version);
+      const status = own.withArguments(...ClaudeAdapter.keyArgumentsOf(handoff), Resources.authArgument, Resources.statusArgument, Resources.jsonArgument)
+        .withSecret(handoff.secret);
+      return await this.readStatusAsync(status, { ...environment, ...handoff.environment }, version);
     }
     finally {
-      await this.keys.revokeAsync(grant);
+      await this.keys.revokeAsync(handoff);
     }
   }
 
@@ -256,17 +256,17 @@ export class ClaudeAdapter implements IProviderAdapter {
       throw new ExecutableNotFoundException(Resources.claudeNotFound);
     const abort = new AbortController();
     const passed = await this.readBeforeStartAsync();
-    let grant: ClaudeKeyGrant | null = null;
+    let handoff = ClaudeKeyHandoff.none;
     let run: ClaudeRun | null = null;
     const ended = new AbortController();
     try {
-      grant = await this.keys.issueAsync(provider);
+      handoff = await this.keys.handOffAsync(provider);
       const query = this.queryFactory.start(ClaudeAdapter.emptyPrompt(), {
         pathToClaudeCodeExecutable: command.executable,
-        env: ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider?.profileDir ?? null), this.appVersion),
-        ...Object.isNull(grant) ? {} : { settings: this.keyHelper.settingsOf(grant) },
+        env: { ...ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider?.profileDir ?? null), this.appVersion), ...handoff.environment },
+        ...Object.isNull(handoff.grant) ? {} : { settings: handoff.settings },
         settingSources: [], strictMcpConfig: true, mcpServers: {}, plugins: [], tools: [], persistSession: false, abortController: abort
-      }, this.originOf(provider));
+      }, this.originOf(provider), handoff.secret);
       run = new ClaudeRun(query, abort, this.timings.interruptTimeout);
       this.runs.add(run);
       const timeout = new Promise<never>((_resolve, reject) => {
@@ -280,7 +280,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         this.runs.delete(run);
         run.close();
       }
-      await this.keys.revokeAsync(grant);
+      await this.keys.revokeAsync(handoff);
     }
   }
 
@@ -513,12 +513,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       Resources.claudeOwnMcpServersShortNote, false, true, true, false, ApiKeyVendor.Anthropic, true);
   }
 
-  private keySettingsOf(grant: ClaudeKeyGrant | null): Settings {
-    return Object.isNull(grant) ? {} : this.keyHelper.settingsOf(grant);
-  }
-
-  private keyArgumentsOf(grant: ClaudeKeyGrant | null): readonly string[] {
-    return Object.isNull(grant) ? [] : [Resources.claudeSettingsArgument, JSON.stringify(this.keyHelper.settingsOf(grant))];
+  private static keyArgumentsOf(handoff: ClaudeKeyHandoff): readonly string[] {
+    return Object.isNull(handoff.grant) ? [] : [Resources.claudeSettingsArgument, JSON.stringify(handoff.settings)];
   }
 
   private ownFolderOf(passed: NodeJS.ProcessEnv, profileDir: string | null): string | null {
@@ -643,7 +639,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
 
     const base = await this.readBeforeStartAsync(shutdowns);
-    let grant: ClaudeKeyGrant | null = null;
+    let handoff = ClaudeKeyHandoff.none;
     let served: { url: string; token: string } | null = null;
     let revoke = (): void => undefined;
     if (!Object.isNull(endpoint)) {
@@ -657,7 +653,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const chat = new ClaudeChat(key, this.timings.interruptTimeout, this.timings.streamInterval, this.timings.wakeGrace, t => {
       this.chats.delete(t);
       revoke();
-      void this.keys.revokeAsync(grant);
+      void this.keys.revokeAsync(handoff);
     }, new ClaudeTasks(this.timer, this.timings.taskOutputInterval), (Object.isNull(continued) ? undefined : this.plans.get(continued)) ?? new ClaudePlan(),
       undefined, served?.token ?? null, this.log, this.timings.requestTimeout, withheld ? (t, named) => this.ownServersStartedAsync(t, passed, [...fromProject, ...named]) : null,
       this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit);
@@ -671,9 +667,11 @@ export class ClaudeAdapter implements IProviderAdapter {
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
       if (shutdowns !== this.shutdowns)
         throw this.stoppedForShutdown();
-      grant = Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress) ? await this.keys.issueAsync(request.provider) : null;
-      query = this.queryFactory.start(chat.input, this.createOptions(command, request, model, resume, effort, chat, environment, trusted, memory, grant),
-        this.originOf(request.provider));
+      handoff = Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress) ? await this.keys.handOffAsync(request.provider)
+        : ClaudeKeyHandoff.none;
+      query = this.queryFactory.start(chat.input,
+        this.createOptions(command, request, model, resume, effort, chat, { ...environment, ...handoff.environment }, trusted, memory, handoff.settings),
+        this.originOf(request.provider), handoff.secret);
     }
     catch (error) {
       chat.close();
@@ -913,7 +911,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     environment: Record<string, string | undefined>,
     trusted: boolean,
     memory: string | null,
-    grant: ClaudeKeyGrant | null): Options {
+    keySettings: Settings): Options {
     const mode = ClaudeModes.of(request.requested.mode);
     const ownServers = ClaudeAdapter.startsOwnServers(request);
     const options: Options = {
@@ -966,7 +964,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       ...ClaudeAdapter.serverEnvironmentOf(served, environment) };
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
       ...Object.keys(settingsEnvironment).length === 0 ? {} : { env: settingsEnvironment },
-      ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...this.keySettingsOf(grant) };
+      ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...keySettings };
     if (!Object.isNull(resume))
       options.resume = resume;
     if (!Object.isNull(resume) && !Object.isNull(request.resumeAt)) {

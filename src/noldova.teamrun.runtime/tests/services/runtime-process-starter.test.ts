@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AcpClient, AgentSdkQueryFactory, ProcessCommand, ProcessOrigin, ProviderTimings } from "@noldova/teamrun.providers";
+import { SecretInput } from "@noldova/desktop.runtime";
+import { AcpClient, AgentSdkQueryFactory, ProcessCommand, ProcessOrigin, ProcessSecret, ProviderTimings } from "@noldova/teamrun.providers";
 import { ProcessNotStartedException, RuntimeProcessStarter } from "@noldova/teamrun.runtime";
 
 import { FakeOwnedProcess } from "../fixtures/fake-owned-process.fixture.js";
@@ -51,6 +52,23 @@ export class RuntimeProcessStarterTests {
     Assert.areEqual("/work", context.requests[0]?.workingFolder);
     Assert.areEqual("{\"KEPT\":\"1\"}", JSON.stringify(context.requests[0]?.environment));
     Assert.areEqual(false, context.requests[0]?.isVerbatim);
+    Assert.isNull(context.requests[0]?.secretInput);
+  }
+
+  @TestMethod
+  public async handsTheCommandsSecretToDesktopCoreAsASecretInputThatNoRequestTextShows(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database, "/work");
+    context.startProcess = () => Promise.resolve(new FakeOwnedProcess(7, "claude", new PassThrough()));
+    const starter = new RuntimeProcessStarter(context, "/work", "linux");
+
+    const child = starter.start(new ProcessCommand("claude", ["-p"]).withSecret(new ProcessSecret("sk-for-desktop")), { KEPT: "1" }, null);
+    await once(child, "spawn");
+    await child.stopAsync();
+
+    Assert.isInstanceOf(context.requests[0]?.secretInput, SecretInput);
+    Assert.isFalse(JSON.stringify(context.requests).includes("sk-for-desktop"));
+    Assert.areEqual("-p", context.requests[0]?.arguments.join(" "));
   }
 
   @TestMethod
@@ -189,7 +207,7 @@ export class RuntimeProcessStarterTests {
       settingSources: [],
       strictMcpConfig: true,
       mcpServers: {}
-    }, new ProcessOrigin("claude", "0192f3a4-5b6c-7d8e-9f01-23456789abcd"));
+    }, new ProcessOrigin("claude", "0192f3a4-5b6c-7d8e-9f01-23456789abcd"), null);
 
     try {
       await Assert.throwsAsync(async () => {

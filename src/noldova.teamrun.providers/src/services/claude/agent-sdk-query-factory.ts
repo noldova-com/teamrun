@@ -15,6 +15,7 @@ import type { IClaudeQueryFactory } from "../../interfaces/i-claude-query-factor
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import { ProcessCommand } from "../../models/process-command.js";
 import type { ProcessOrigin } from "../../models/process-origin.js";
+import type { ProcessSecret } from "../../models/process-secret.js";
 import { Resources } from "../../resources.js";
 
 export class AgentSdkQueryFactory implements IClaudeQueryFactory {
@@ -24,12 +25,13 @@ export class AgentSdkQueryFactory implements IClaudeQueryFactory {
     this.starter = starter;
   }
 
-  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin): IClaudeQuery {
-    return query({ prompt, options: { ...options, spawnClaudeCodeProcess: t => this.spawn(t, options.stderr, origin) } }) as Query & Pick<IClaudeQuery, "getSettings">;
+  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery {
+    return query({ prompt, options: { ...options, spawnClaudeCodeProcess: t => this.spawn(t, options.stderr, origin, secret) } }) as Query
+      & Pick<IClaudeQuery, "getSettings">;
   }
 
-  private spawn(options: SpawnOptions, stderr: ((data: string) => void) | undefined, origin: ProcessOrigin): SpawnedProcess {
-    const child = this.starter.start(new ProcessCommand(options.command, options.args, origin), options.env, options.cwd ?? null);
+  private spawn(options: SpawnOptions, stderr: ((data: string) => void) | undefined, origin: ProcessOrigin, secret: ProcessSecret | null): SpawnedProcess {
+    const child = this.starter.start(new ProcessCommand(options.command, options.args, origin).withSecret(secret), options.env, options.cwd ?? null);
     child.stderr.setEncoding(Resources.utf8Encoding);
     child.stderr.on(Resources.dataEvent, (chunk: string) => stderr?.(chunk));
 

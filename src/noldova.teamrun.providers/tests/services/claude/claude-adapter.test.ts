@@ -2754,7 +2754,7 @@ export class ClaudeAdapterTests {
     using data = new TemporaryDirectory();
     const keyFolder = data.resolve("keys", "claude");
     const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
-      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), keyFolder);
+      undefined, undefined, undefined, undefined, host.idleTimer, new FixedApiKeys(), keyFolder, "win32");
     const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
     host.factory.startError = new Error("Claude Code didn't start.");
 
@@ -2785,7 +2785,7 @@ export class ClaudeAdapterTests {
     const environment = { ...host.environment, TEAMRUN_FAKE_CLAUDE_OUTPUT: "env" };
     const timings = new ProviderTimings(5000, Resources.signInCheckTimeout, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20, 50, 40);
     const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader, timings, host.timer,
-      undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys(), keyFolder);
+      undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys(), keyFolder, "win32");
     const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
     const other = host.createProvider("acc-2", "other");
 
@@ -2822,6 +2822,48 @@ export class ClaudeAdapterTests {
     Assert.isFalse(JSON.stringify(host.starter.started.map(t => [t.executable, ...t.arguments])).includes(value));
     Assert.isFalse(JSON.stringify([keyedTurn?.settings, keyedTurn?.extraArgs, keyedTurn?.executableArgs, keyedTurn?.pathToClaudeCodeExecutable])
       .includes(value));
+    Assert.isFalse(log.lines.some(t => t.includes(value)));
+  }
+
+  @TestMethod
+  public async handsTheChosenKeyToClaudeCodeOnDescriptorThreeOutsideWindowsAndNeverInItsArgumentsSettingsOrTheLog(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keyFolder = data.resolve("keys", "claude");
+    const log = new RecordingLog();
+    const environment = { ...host.environment, TEAMRUN_FAKE_CLAUDE_OUTPUT: "env" };
+    const timings = new ProviderTimings(5000, Resources.signInCheckTimeout, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20, 50, 40);
+    const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader, timings, host.timer,
+      undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys(), keyFolder, "linux");
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+    const other = host.createProvider("acc-2", "other");
+
+    const keyedCheck = await adapter.checkSignIn(keyed);
+    const otherCheck = await adapter.checkSignIn(other);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", "high", []), SdkMessages.success("s-1", "done")]);
+    await adapter.runTurn(host.createRequest("Hi", keyed), new RecordingTurnListener(), new AbortController().signal);
+    const keyedTurn = host.factory.lastOptions;
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-2", "none", "high", []), SdkMessages.success("s-2", "done")]);
+    await adapter.runTurn(host.createRequest("Hi", other), new RecordingTurnListener(), new AbortController().signal);
+    const otherTurn = host.factory.lastOptions;
+    await adapter.listModels(keyed);
+    const keyedListing = host.factory.lastOptions;
+    await adapter.shutdown();
+
+    const value = FixedApiKeys.value;
+    const secrets = host.factory.secrets.map(t => Object.isNull(t) ? "none" : t.reveal());
+    Assert.areEqual(JSON.stringify([value, null]), JSON.stringify([keyedCheck.identity?.organization, keyedCheck.error]));
+    Assert.areEqual("no-key", otherCheck.identity?.organization);
+    Assert.areEqual(JSON.stringify([value, "none", value]), JSON.stringify(secrets));
+    Assert.areEqual("3|none|3", [keyedTurn?.env?.["CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"], otherTurn?.env?.["CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"] ?? "none",
+      keyedListing?.env?.["CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"]].join("|"));
+    Assert.isFalse(JSON.stringify([keyedTurn?.settings, keyedListing?.settings, otherTurn?.settings]).includes("apiKeyHelper"));
+    Assert.isUndefined(keyedListing?.settings);
+    Assert.isFalse(existsSync(keyFolder));
+    Assert.isFalse(JSON.stringify(host.starter.environments).includes(value));
+    Assert.isFalse(JSON.stringify([keyedTurn?.env, otherTurn?.env, keyedListing?.env]).includes(value));
+    Assert.isFalse(JSON.stringify(host.starter.started.map(t => [t.executable, ...t.arguments])).includes(value));
+    Assert.isFalse(JSON.stringify(host.starter.started).includes(value));
     Assert.isFalse(log.lines.some(t => t.includes(value)));
   }
 

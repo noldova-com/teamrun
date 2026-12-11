@@ -6,12 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
+import { Writable } from "node:stream";
 
 import "@noldova/context.core";
 
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { ProcessCommand } from "../../models/process-command.js";
+import type { ProcessSecret } from "../../models/process-secret.js";
 import { Resources } from "../../resources.js";
 import { SharedMcpLauncher } from "../mcp/shared-mcp-launcher.js";
 import type { ProcessTerminator } from "./process-terminator.js";
@@ -29,12 +31,12 @@ export class NodeProcessStarter implements IProcessStarter {
     const child = spawn(command.executable, command.arguments, {
       ...(Object.isNull(directory) ? {} : { cwd: directory }),
       env: SharedMcpLauncher.environmentToStart(process.platform, environment),
-      stdio: "pipe",
+      stdio: Object.isNull(command.secret) ? "pipe" : [...Resources.secretStdio],
       detached: command.ownsGroup && process.platform !== Resources.windowsPlatform,
       windowsHide: true,
       windowsVerbatimArguments: command.isVerbatim
     });
-    child.once(Resources.spawnEvent, () => started.attach(Number(child.pid), child.stdin, child.stdout, child.stderr, () => this.terminator.terminate(child)));
+    child.once(Resources.spawnEvent, () => this.attach(started, child, command.secret));
     child.on(Resources.errorEvent, (error: Error) => started.fail(error));
     child.once(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => started.end(code, signal));
 
@@ -43,5 +45,24 @@ export class NodeProcessStarter implements IProcessStarter {
 
   public readEnvironmentAsync(own: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
     return Promise.resolve(own);
+  }
+
+  private attach(started: StartedProcess, child: ChildProcess, secret: ProcessSecret | null): void {
+    NodeProcessStarter.hand(child, secret);
+    const { stdin, stdout, stderr } = child;
+    if (!Object.isNull(stdin) && !Object.isNull(stdout) && !Object.isNull(stderr))
+      started.attach(Number(child.pid), stdin, stdout, stderr, () => this.terminator.terminate(child));
+  }
+
+  private static hand(child: ChildProcess, secret: ProcessSecret | null): void {
+    const pipe = child.stdio[Resources.processSecretDescriptor];
+    if (Object.isNull(secret) || !(pipe instanceof Writable))
+      return;
+    pipe.on(Resources.errorEvent, NodeProcessStarter.ignore);
+    pipe.end(`${secret.reveal()}${Resources.lineSeparator}`);
+  }
+
+  private static ignore(): void {
+    return;
   }
 }

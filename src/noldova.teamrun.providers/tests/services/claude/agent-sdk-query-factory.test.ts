@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AgentSdkQueryFactory, type IClaudeQuery, NodeProcessStarter, ProcessOrigin, ProcessTerminator } from "@noldova/teamrun.providers";
+import { AgentSdkQueryFactory, type IClaudeQuery, NodeProcessStarter, ProcessOrigin, ProcessSecret, ProcessTerminator } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
@@ -32,7 +32,7 @@ export class AgentSdkQueryFactoryTests {
       settingSources: [],
       strictMcpConfig: true,
       mcpServers: {}
-    }, new ProcessOrigin("claude", null));
+    }, new ProcessOrigin("claude", null), null);
 
     try {
       await Assert.throwsAsync(() => AgentSdkQueryFactoryTests.drain(query), Error);
@@ -50,6 +50,7 @@ export class AgentSdkQueryFactoryTests {
     const errors: string[] = [];
     const starter = new WatchingProcessStarter(() => undefined);
     const origin = new ProcessOrigin("claude", "acc-1");
+    const secret = new ProcessSecret("sk-test");
     const query = new AgentSdkQueryFactory(starter).start("hello", {
       env: { ...process.env },
       pathToClaudeCodeExecutable: ClaudeTestHost.FAKE_CLAUDE_PATH,
@@ -58,7 +59,7 @@ export class AgentSdkQueryFactoryTests {
       strictMcpConfig: true,
       mcpServers: {},
       stderr: (data: string) => errors.push(data)
-    }, origin);
+    }, origin, secret);
 
     try {
       await Assert.throwsAsync(() => AgentSdkQueryFactoryTests.drain(query), Error);
@@ -69,6 +70,7 @@ export class AgentSdkQueryFactoryTests {
     }
     Assert.isTrue(errors.join("").includes("The fake only knows --version and auth status."), errors.join(""));
     Assert.areEqual(origin, starter.started[0]?.origin);
+    Assert.areEqual(secret, starter.started[0]?.secret);
   }
 
   @TestMethod
@@ -89,7 +91,7 @@ export class AgentSdkQueryFactoryTests {
       settingSources: [],
       strictMcpConfig: true,
       mcpServers: {}
-    }, new ProcessOrigin("claude", null));
+    }, new ProcessOrigin("claude", null), null);
     const token = "stdin-only-token-4711";
 
     let added: string[];

@@ -1389,6 +1389,13 @@ export class Resources {
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
   public static readonly claudeSettingsArgument: string = "--settings";
+  public static readonly claudeKeyDescriptorVariable: string = "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR";
+  public static readonly processSecretDescriptor: number = 3;
+  public static readonly secretStdio: readonly "pipe"[] = ["pipe", "pipe", "pipe", "pipe"];
+  public static readonly processSecretBreakPattern: RegExp = /[\r\n\0]/u;
+  public static readonly processSecretBreak: string =
+    "A program reads its secret up to the first line break, so the secret can't hold a line break or a null character.";
+  public static readonly hiddenProcessSecret: string = "[secret]";
   public static readonly claudeKeyTokenBytes: number = 32;
   public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
   public static readonly claudeKeyTokenFile: string = "token";
@@ -2728,6 +2735,7 @@ export class Resources {
   public static readonly claudeBypassModeDescription: string = "Runs every tool without asking.";
 
   public static readonly executableParameterName: string = "executable";
+  public static readonly valueParameterName: string = "value";
   public static readonly pathParameterName: string = "path";
   public static readonly kindParameterName: string = "kind";
   public static readonly nameParameterName: string = "name";
