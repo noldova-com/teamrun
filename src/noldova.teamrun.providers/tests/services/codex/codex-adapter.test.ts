@@ -9,7 +9,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -763,18 +762,16 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async runsAPersistentTurnPastEveryRequestTimeoutShowingItsWaitAndUpdatesUntilASteerEndsIt(): Promise<void> {
+  public async runsAPersistentTurnWithNoTimerArmedShowingItsWaitAndUpdatesUntilASteerEndsIt(): Promise<void> {
     using host = new CodexTestHost();
-    const timings = new ProviderTimings(5000, 5000, 5000, 500, 1000, 300, 500, 500, 200, 1, 20);
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels }, host.command, timings);
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
     const listener = new RecordingTurnListener();
     const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
     listener.onSteerable = t => offers.push(t);
     try {
       const running = adapter.runTurn(host.createRequest("persistent", null, null, "gpt-persist", "persistent"), listener, new AbortController().signal);
       await Wait.untilOrSettled(() => offers.length === 1 && listener.details.length === 2, running);
-      await delay(timings.requestTimeout * 3);
-      const pending = host.idleTimer.pendingWithin(timings.silenceLimit);
+      const pending = host.idleTimer.pendingWithin(host.timings.silenceLimit);
       const taken = await offers[0]?.(new TurnSteer("Wrap up", []));
       const result = await running;
 
@@ -786,6 +783,25 @@ export class CodexAdapterTests {
         JSON.stringify(listener.details.slice(0, 2).map(t => [t.kind, t.text])));
       Assert.areEqual(true, listener.details[2]?.text.includes("Wrap up"));
       Assert.areEqual(3, listener.details.length);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async asksForPersistentOnTurnStartWhenAThreadThatRanAnotherEffortTakesIt(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
+    const listener = new RecordingTurnListener();
+    try {
+      const threadId = String((await adapter.runTurn(host.createRequest("echo", null, null, "gpt-persist", "medium"), new RecordingTurnListener(),
+        new AbortController().signal)).nativeSessionId);
+      const result = await adapter.runTurn(host.createRequest("collaboration", null, threadId, "gpt-persist", "persistent"), listener,
+        new AbortController().signal);
+
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(JSON.stringify({ effort: "persistent" }), JSON.stringify(JsonReader.parse(listener.texts.join("")).toJson()["turnSettings"]));
     }
     finally {
       await adapter.shutdown();

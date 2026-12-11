@@ -43,7 +43,7 @@ export class CodexItemReaderTests {
     const completed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ id: "nap", type: "sleep", durationMs: duration }));
 
     Assert.areEqual(JSON.stringify([DetailKind.Note, expected, "nap"]), JSON.stringify([started?.kind, started?.text, started?.providerItemId]));
-    Assert.areEqual(JSON.stringify({ itemType: "sleep", durationMs: typeof duration === "number" ? duration : null }), JSON.stringify(started?.payload));
+    Assert.areEqual(JSON.stringify({ itemType: "sleep", durationMs: Object.isNumber(duration) ? duration : null }), JSON.stringify(started?.payload));
     Assert.isNull(completed);
   }
 
@@ -341,7 +341,7 @@ export class CodexItemReaderTests {
 
   private static payloadOf(detail: TurnDetail | null): JsonObject {
     const payload = detail?.payload;
-    if (typeof payload !== "object" || payload === null || Symbol.iterator in payload)
+    if (!Object.isObject(payload) || Object.isNull(payload) || Symbol.iterator in payload)
       throw new Error("payload");
 
     return payload;
@@ -434,7 +434,6 @@ export class CodexItemReaderTests {
   }
 
   private static kindsOf(detail: TurnDetail | null): string {
-    const changes = CodexItemReaderTests.payloadOf(detail)["changes"];
-    return (changes as JsonObject[]).map(t => t["kind"]).join(",");
+    return JsonReader.fromValue(CodexItemReaderTests.payloadOf(detail)).readObjectArray("changes").map(t => t.readString("kind")).join(",");
   }
 }
