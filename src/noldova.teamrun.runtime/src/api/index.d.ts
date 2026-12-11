@@ -1437,8 +1437,6 @@ export declare class Resources {
   public static readonly antigravityProfileSegments: readonly string[];
   public static readonly antigravityInstallSegments: readonly string[];
   public static readonly antigravityUnpackTimeout: number;
-  public static readonly antigravitySignTimeout: number;
-  public static readonly codesignPath: string;
   /**
    * Where Claude Code's downloads are staged, under the data folder; Claude Code's own setup puts it in its own place.
    */

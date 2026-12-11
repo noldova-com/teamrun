@@ -110,11 +110,12 @@ export class ProviderAbilityTableTests {
   }
 
   @TestMethod
-  public answersPlanModeAsOneAntigravityAndAnAddedAgentCantGiveWithWhy(): void {
-    const cells = [ProviderAbilityTable.antigravity, ProviderAbilityTable.acpAgent].map(t => t.cellOf(ProviderAbility.PlanMode));
+  public answersPlanModeAsWorkingThroughAntigravitysPlanModeAndAsOneAnAddedAgentCantGiveWithWhy(): void {
+    const antigravity = ProviderAbilityTable.antigravity.cellOf(ProviderAbility.PlanMode);
+    const added = ProviderAbilityTable.acpAgent.cellOf(ProviderAbility.PlanMode);
 
-    Assert.areEqual(`${AbilityAnswer.Cannot} ${Resources.antigravityPlanModeAbility},${AbilityAnswer.Cannot} ${Resources.acpAgentPlanModeAbility}`,
-      cells.map(t => `${t.answer} ${t.reasonAgainst()}`).join(","));
+    Assert.areEqual(`${AbilityAnswer.Works} ${Resources.antigravityPlanModeAbility},${AbilityAnswer.Cannot} ${Resources.acpAgentPlanModeAbility}`,
+      `${antigravity.answer} ${antigravity.detail},${added.answer} ${added.reasonAgainst()}`);
   }
 
   @TestMethod

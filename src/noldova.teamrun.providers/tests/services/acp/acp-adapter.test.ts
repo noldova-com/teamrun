@@ -445,6 +445,19 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async checksAFoundFolderFromTheAgentsOwnAnswerAloneAndCallsItUnknownWhenTheAgentCantTell(): Promise<void> {
+    await using host = new GrokTestHost();
+    const provider = new Provider("a1", "fake-acp", "Work", host.directory.resolve("profile"), AuthStatus.Unknown, null, null, null, null,
+      "2026-09-09T00:00:00.000Z");
+
+    const checks = await Promise.all([null, true, false].map(t => host.createAcpAdapter(new TestAcpAgent(host.command, host.environment, host.directory.path, true,
+      true, t)).checkFoundSignIn(provider)));
+
+    Assert.areEqual([AuthStatus.Unknown, AuthStatus.LoggedIn, AuthStatus.LoggedOut].join(","), checks.map(t => t.authStatus).join(","));
+    Assert.isTrue(checks.every(t => Object.isNull(t.error)));
+  }
+
+  @TestMethod
   public async setsTheDefaultModeWhenTheSessionStartsInAnotherAndListsTheModesSignedOut(): Promise<void> {
     await using host = new GrokTestHost();
     const option = { id: "mode", name: "Mode", category: "mode", type: "select", currentValue: "plan", options: [{ value: "ask" }, { value: "plan" }] };

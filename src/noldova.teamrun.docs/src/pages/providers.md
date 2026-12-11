@@ -102,6 +102,7 @@ Some take one provider only:
 
 - **Cursor and Muse Code on macOS:** one per Mac, since the Mac's keychain holds one sign-in for them.
 - **fx:** one per computer.
+- **Antigravity:** one per computer, since its CLI keeps one sign-in in your computer's keychain, shared with your own `agy`.
 - **An added ACP agent:** one provider per agent.
 
 A teammate can carry on with another account when one runs out: see [When usage runs out](sustain.md).
@@ -167,13 +168,18 @@ If you set a default model in Copilot's own settings, Copilot uses that model ra
 
 ## Antigravity
 
-- **Install:** TeamRun installs Antigravity's latest server from Google, checked against the checksum the ACP registry lists for it.
-  TeamRun works with version 1.3.0 or newer; an older server is refused, with the reason on the provider's row.
-- **Your own server:** to run a server you have, set its path in the provider's **Edit…** dialog, in **Binary path**.
-- **Sign in:** Antigravity offers its Google sign-in in your default browser.
-  A reply also signs in again in the browser when the sign-in has expired.
+- **Install:** TeamRun runs Google's Antigravity CLI, `agy`, as Google ships it, and works with version 1.5.28 or newer.
+  Your own `agy` comes first when it is new enough: the one on your path, or else the one Google's installer puts in `~/.local/bin`, or in `%LOCALAPPDATA%\agy\bin` on Windows.
+  Otherwise **Install** downloads the latest CLI from Google, checked against the checksum Google lists for it, and TeamRun changes nothing in it.
+  An older CLI is refused, with the reason on the provider's row.
+- **Your own path:** to run a CLI kept somewhere else, set its path in the provider's **Edit…** dialog, in **Binary path**.
+- **Sign in:** **Sign in** opens Google's sign-in in your default browser; running `agy acp --login` in a terminal signs in too.
+  The CLI keeps its sign-in in your computer's keychain, which TeamRun never reads: TeamRun asks the CLI whether it is signed in.
+- **One per computer:** that one sign-in is shared by every Antigravity profile and your own `agy`, so TeamRun takes one Antigravity provider per computer, and **Sign out** signs your own `agy` out too.
+  This was seen on macOS; on Linux and Windows it is assumed the same, but not yet checked.
 - **Models:** Antigravity names its models only once it has answered, so until its first reply, TeamRun uses its default model and says its models aren't listed yet.
   They show after that reply, or on **Refresh models**.
+  A model offers Antigravity's thinking levels, Low, Medium, High and Extra, as its effort.
 
 ## Cursor
 

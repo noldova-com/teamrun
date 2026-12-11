@@ -37,7 +37,10 @@ catch {
 const directory = args[args.indexOf("-C") + 1];
 for (const [name, text] of Object.entries(files)) {
   fs.mkdirSync(path.dirname(path.join(directory, name)), { recursive: true });
-  fs.writeFileSync(path.join(directory, name), text);
+  if (String(text).startsWith("->"))
+    fs.symlinkSync(String(text).slice(2), path.join(directory, name), process.platform === "win32" ? "junction" : "file");
+  else
+    fs.writeFileSync(path.join(directory, name), text);
 }
 `;
 
