@@ -63,8 +63,6 @@ export interface IAcpAgent {
   hasNoIsolatedAsk?(provider: Provider | null): boolean;
   readonly followsTasks: boolean;
   readonly backgroundSubAgentsNote: string | null;
-  readonly startsNoOwnServers?: boolean;
-  readonly listsProjectMcpServers?: boolean;
   readonly routedMcpTool: string | null;
   readonly awaitsTeamRunTools: boolean;
   readonly interactiveSignIn: boolean;
@@ -90,8 +88,9 @@ export interface IAcpAgent {
   readonly permissionSwitch: AcpPermissionSwitch | null;
   readonly launchMode: string | null;
   readonly allowAllMode?: string;
+  readonly subAgentUnavailable?: string | undefined;
   launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools: readonly string[] | null,
-    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean): AcpLaunch;
+    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean, delegates?: boolean): AcpLaunch;
   isSignedIn(provider: Provider | null): boolean | null;
   readModels(initialized: JsonReader): readonly ProviderModel[] | null;
   readVersion(initialized: JsonReader): string | null;
@@ -104,7 +103,7 @@ export interface IAcpAgent {
   formatStopped(reason: string): string;
   sharedServerNameRefusal?(name: string, provider: Provider | null, workingDirectory: string | null): SharedMcpRefusal | null;
   mcpToolOf?(tool: JsonReader): AcpMcpTool | null;
-  listOwnMcpServers?(provider: Provider | null, folders?: readonly string[]): Promise<readonly OwnMcpServer[]>;
+  listOwnMcpServers?(provider: Provider | null): Promise<readonly OwnMcpServer[]>;
   readMcpBlocks?(provider: Provider | null, since: string): ReadonlyMap<string, string>;
   listsToolsBeforeSession?(initialized: JsonReader): boolean;
   readUntrustedFolder?(initialized: JsonReader, environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null;

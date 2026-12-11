@@ -46,17 +46,6 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async startsNoOwnServersAsync(): Promise<void> {
-    const adapter = new LocalAdapter({}, "linux");
-    try {
-      Assert.isTrue(adapter.startsNoOwnServers);
-    }
-    finally {
-      await adapter.shutdown();
-    }
-  }
-
-  @TestMethod
   public async runsNoCommandThePersonDeniedAndTellsTheModelSoAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command: LocalAdapterTests.MAKE } }] });
     turn.listener.decisions.push("deny");

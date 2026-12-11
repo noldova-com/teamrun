@@ -86,11 +86,9 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public asksBeforeEditsModes: readonly string[] = [];
   public explorerMode?: string;
   public explorerUnavailable?: string;
+  public subAgentUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
   public planMode: string | null = null;
-  public startsNoOwnServers: boolean = false;
-  public readOnlyRefusesOwnServerTools: boolean = false;
-  public listsProjectMcpServers: boolean = false;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
@@ -133,7 +131,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public sharedServerUnavailable?: (server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null) => SharedMcpRefusal | null;
   public sharedServerNamespaceOf?: (name: string) => string;
   public savedSecretsUnavailable?: (server: SharedMcpServerDefinition) => SharedMcpRefusal | null;
-  public listOwnMcpServers?: (provider: Provider | null, folders?: readonly string[]) => Promise<readonly OwnMcpServer[] | null>;
+  public listOwnMcpServers?: (provider: Provider | null) => Promise<readonly OwnMcpServer[] | null>;
   public prepareProfile?: (provider: Provider) => void;
   public signOut?: (provider: Provider) => Promise<void>;
   public closeSessions?: (nativeSessionIds: readonly string[]) => Promise<void>;
@@ -160,15 +158,6 @@ export class FakeProviderAdapter implements IProviderAdapter {
         if (!Object.isNull(this.signOutFailure))
           throw this.signOutFailure;
       };
-  }
-
-  public static withOwnServersSwitch(id: string, cell: AbilityCell): FakeProviderAdapter {
-    const adapter = new FakeProviderAdapter(id);
-    const works = AbilityCell.works(AbilitySource.Acp);
-    const cells = ProviderAbilities.fromJson({ cells: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works.toJson()])) }).cells;
-    adapter.descriptor = new ProviderKind(id, "Fake provider", true, false, null, null, false, null, false, null, false, null,
-      new ProviderAbilities({ ...cells, [ProviderAbility.OwnServersSwitch]: cell }));
-    return adapter;
   }
 
   public answerTitles(ask: (request: TurnRequest, signal: AbortSignal) => Promise<string | null>): void {

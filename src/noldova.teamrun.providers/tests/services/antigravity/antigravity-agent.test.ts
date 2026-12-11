@@ -55,8 +55,8 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
-  public startsNoOwnServersOnItsDedicatedProfile(): void {
-    Assert.isTrue(new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").startsNoOwnServers);
+  public refusesTeamRunSubAgentsSinceNoLaunchTurnsItsOwnInvokeSubagentOff(): void {
+    Assert.areEqual(Resources.acpSubAgentUnavailable, new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").subAgentUnavailable);
   }
 
   @TestMethod

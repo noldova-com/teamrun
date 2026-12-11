@@ -131,6 +131,8 @@ export class Resources {
   public static readonly copilotSharedServerNamedLikeOwnShort: string = "has its own server by this name";
   public static readonly copilotSharedServerNamedLikeOwn: string = "GitHub Copilot has an MCP server of its own by this name. TeamRun turns "
     + "Copilot's own servers off by name, which would turn this one off too, and while they're on, both load under one name and which one Copilot uses is unknown.";
+  public static readonly copilotDelegationOffArguments: readonly string[] = ["task", "run_dynamic_workflow", "dynamic_workflows_manage", "write_agent", "skill"]
+    .map(t => `--excluded-tools=${t}`);
   public static readonly copilotAllowToolArgument: string = "--allow-tool";
   public static readonly copilotUserMcpSource: string = "user";
   public static readonly copilotProjectMcpSource: string = "project";
@@ -602,6 +604,7 @@ export class Resources {
   }
 
   public static readonly codexOwnComputerToolsOff: JsonObject = { browser_use: false, computer_use: false };
+  public static readonly codexDelegationOff: JsonObject = { multi_agent: false, multi_agent_v2: false };
   public static readonly codexNoToolsConfig: JsonObject = {
     plugins: {},
     notify: [],
@@ -1344,8 +1347,6 @@ export class Resources {
   public static readonly claudeMcpServersField: string = "mcpServers";
   public static readonly ownMcpServersField: string = "mcpServers";
   public static readonly ownMcpFile: string = "mcp.json";
-  public static readonly gitFolderName: string = ".git";
-  public static readonly fxProjectMcpFile: string = ".mcp.json";
   public static readonly claudeProjectsField: string = "projects";
   public static readonly claudeProjectsFolder: string = "projects";
   public static readonly claudeMemoryFolder: string = "memory";
@@ -2076,6 +2077,8 @@ export class Resources {
   public static readonly codexReadOnlyModeDescription: string = "Reads files in the workspace, and asks before edits and internet access.";
   public static readonly codexWakePrompt: string = "A sub-agent you started in the background has ended, and its result is in this turn. "
     + "Go on with the work it was for, or end your turn if nothing is left.";
+  public static readonly acpSubAgentUnavailable: string = "It can't turn its own sub-agents off for one turn, "
+    + "so a sub-agent there could start sub-agents of its own.";
   public static readonly acpBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background ends when your turn ends, "
     + "and nothing it finds reaches you after that, so wait for each one's result before you end your turn.";
   public static readonly copilotBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background keeps your turn open until it ends, "
@@ -2212,6 +2215,7 @@ export class Resources {
   public static readonly cursorPermissionsField: string = "permissions";
   public static readonly cursorAllowField: string = "allow";
   public static readonly cursorDenyField: string = "deny";
+  public static readonly opencodeDenyRule: string = "deny";
   public static readonly cursorMcpRuleServer: RegExp = /^\s*Mcp\(\s*([^:)]*)/i;
   public static readonly cursorRuleWildcard: string = "*";
   public static readonly cursorPosixInstallCommand: string = "curl https://cursor.com/install -fsS | bash";
@@ -2675,6 +2679,7 @@ export class Resources {
     completed: SubAgentStatus.Completed, failed: SubAgentStatus.Failed, stopped: SubAgentStatus.Stopped
   };
   public static readonly claudeAgentTools: readonly string[] = ["Agent", "Task"];
+  public static readonly claudeDelegationTools: readonly string[] = [...Resources.claudeAgentTools, "Workflow", "RemoteTrigger", "Skill"];
   public static readonly claudeSubagentTypeField: string = "subagent_type";
   public static readonly claudeRunInBackgroundField: string = "run_in_background";
   public static readonly claudeAgentCompletedStatus: string = "completed";

@@ -60,6 +60,7 @@ export class TestAcpAgent implements IAcpAgent {
   public ownServerNames: readonly string[] = [];
   public readonly followsTasks: boolean = false;
   public readonly backgroundSubAgentsNote: string | null = Resources.acpBackgroundSubAgentsNote;
+  public subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null = null;
   public awaitsTeamRunTools: boolean = false;
   public usage: IAcpUsageReader | null = null;
@@ -72,8 +73,6 @@ export class TestAcpAgent implements IAcpAgent {
   public readonly isolatedMode: string = "ask";
   public defaultMode: string | null = null;
   public planMode: string | null = null;
-  public startsNoOwnServers?: boolean;
-  public listsProjectMcpServers?: boolean;
   public takesUnlistedModes: boolean = false;
   public plans: IAcpPlanReader | null = null;
   public permissionSwitch: AcpPermissionSwitch | null = null;
@@ -84,6 +83,7 @@ export class TestAcpAgent implements IAcpAgent {
   public readonly launchApprovals: (readonly string[] | null)[] = [];
   public readonly launchChatTurns: boolean[] = [];
   public readonly launchTitleSessions: boolean[] = [];
+  public readonly launchDelegates: boolean[] = [];
   public mcpToolOf?: (tool: JsonReader) => AcpMcpTool | null;
   public listsToolsBeforeSession?: (initialized: JsonReader) => boolean;
   public readUntrustedFolder?: (initialized: JsonReader, environment: NodeJS.ProcessEnv, workingDirectory: string | null) => string | null;
@@ -102,12 +102,13 @@ export class TestAcpAgent implements IAcpAgent {
   }
 
   public launch(_provider: Provider | null, _requested: RequestedSettings | null, workingDirectory: string | null, approvedTools: readonly string[] | null,
-    environment: NodeJS.ProcessEnv = this.environment, chatTurn: boolean = false, titleSession: boolean = false): AcpLaunch {
+    environment: NodeJS.ProcessEnv = this.environment, chatTurn: boolean = false, titleSession: boolean = false, delegates: boolean = true): AcpLaunch {
     this.launches++;
     this.launchFolders.push(workingDirectory);
     this.launchApprovals.push(approvedTools);
     this.launchChatTurns.push(chatTurn);
     this.launchTitleSessions.push(titleSession);
+    this.launchDelegates.push(delegates);
     return new AcpLaunch(this.command, { ...environment, ...this.environment }, this.directory);
   }
 

@@ -38,7 +38,6 @@ export class LocalAdapter implements IProviderAdapter {
   public readonly defaultMode: string | null = LocalResources.askMode;
   public readonly explorerMode: string = LocalResources.readOnlyMode;
   public readonly takesTeamRunTools: boolean = true;
-  public readonly startsNoOwnServers: boolean = true;
   private readonly sources: LocalSources;
   private readonly running: Map<string, Promise<TurnResult>> = new Map<string, Promise<TurnResult>>();
   private server: LlamaServerProcess | null = null;

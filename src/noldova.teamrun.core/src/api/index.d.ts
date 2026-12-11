@@ -536,31 +536,17 @@ export interface IProviderAdapter {
    * past its read-only mode; absent when the general reason fits.
    */
   readonly explorerUnavailable?: string;
+  /**
+   * Why no TeamRun sub-agent runs on the provider, a sentence the person sees in the refusal, for a provider that can't turn its own
+   * sub-agents off for one turn, so a sub-agent there could start sub-agents of its own; absent where every sub-agent's turn has them off.
+   */
+  readonly subAgentUnavailable?: string | undefined;
 
   /**
    * The line a teammate's instructions add on a provider whose own background sub-agents' results don't reach the chat after its turn, asking
    * it to wait for each one's result before its turn ends; absent or `null` when they run on and wake the chat, as Claude's do.
    */
   readonly backgroundSubAgentsNote?: string | null;
-
-  /**
-   * `true` on an adapter whose launch starts none of the person's own MCP servers, such as one whose dedicated profile holds none, so a read-only
-   * run on it starts whatever its kind's own-servers switch says; absent or `false` when its own servers run unless it turns them off.
-   */
-  readonly startsNoOwnServers?: boolean;
-
-  /**
-   * `true` on an adapter whose read-only mode itself refuses every tool of the person's own MCP servers, as Pi's extension does, so a read-only
-   * run on it starts whatever its own servers' list holds; absent or `false` otherwise.
-   */
-  readonly readOnlyRefusesOwnServerTools?: boolean;
-
-  /**
-   * `true` on an adapter whose `listOwnMcpServers`, given a run's folders, also lists every project server file its kind loads from them, at the
-   * places the kind documents, so an empty list lets a read-only run start; absent or `false` when a project could add a server the list doesn't
-   * show, and then a read-only run on a kind that can't turn its own servers off is refused.
-   */
-  readonly listsProjectMcpServers?: boolean;
 
   /**
    * Whether the adapter gives its turns TeamRun's tools when the engine serves them. A turn's instructions name the tools only then, and name the command line otherwise;
@@ -705,12 +691,10 @@ export interface IProviderAdapter {
    * `teamrun`; reading them never starts a server, runs a hook or connects anything of the person's. Absent for a kind
    * that offers no list.
    * @param provider The provider, or `null` for the provider's default profile.
-   * @param folders The run's working folder and its extra folders, whose project server files an adapter that `listsProjectMcpServers` also
-   * lists; absent or empty for the person's own servers alone, as the Providers page lists them.
    * @returns The servers, in the configuration's order, or `null` when the kind offers no list after all.
    * @throws Error when the provider's configuration or list can't be read.
    */
-  listOwnMcpServers?(provider: Provider | null, folders?: readonly string[]): Promise<readonly OwnMcpServer[] | null>;
+  listOwnMcpServers?(provider: Provider | null): Promise<readonly OwnMcpServer[] | null>;
 
   /**
    * Forks a native session through one of its turns into a new session that holds the history up
@@ -2901,8 +2885,8 @@ export interface IChatEngine {
    * @param params The turn's sender token, `explorer` or `helper`, the row's title and the brief.
    * @returns The running row, whose `toolUseId` is the sub-agent's id.
    * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped; `InvalidParams` for
-   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit`
-   * sub-agents.
+   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason; `Unavailable` on a
+   * provider with a `subAgentUnavailable`, giving it as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit` sub-agents.
    */
   startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
 
@@ -3634,6 +3618,16 @@ export declare class Resources {
   public static readonly selectCreatedPullRequests: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
+  /** The listed approvals index migration's fixed id: `20261212100000_ListedApprovalsIndex`. */
+  public static readonly listedApprovalsIndexMigrationId: string;
+  /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
+  public static readonly isListedApproval: string;
+  /** Adds the chat of each approval's message to the approvals table. */
+  public static readonly addApprovalChat: string;
+  /** Fills each stored approval's chat from its message, leaving it null when the message is gone. */
+  public static readonly fillApprovalChats: string;
+  /** Indexes the approvals a chat lists, its pending ones and its questions, by chat, so `ApprovalList` reads only that chat's rows. */
+  public static readonly createListedApprovalsIndex: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -4734,7 +4728,7 @@ export declare class Resources {
    */
   public static readonly deleteApprovalsByChat: string;
   /**
-   * Inserts an approval: `id`, `messageId`, `status`, `json`, `createdAt`, `updatedAt`.
+   * Inserts an approval with its message's chat: `id`, `messageId`, `messageId` again for the chat, `status`, `json`, `createdAt`, `updatedAt`.
    */
   public static readonly insertApproval: string;
   /**
@@ -4746,7 +4740,7 @@ export declare class Resources {
    */
   public static readonly selectApprovalsByChat: string;
   /**
-   * Selects the JSON of the pending approvals of a conversation's messages: `chatId`.
+   * Selects the JSON of a chat's pending approvals and questions stored after an approval, in stored order: `chatId`, the approval id or an empty string.
    */
   public static readonly selectListedApprovalsByChat: string;
   /**
@@ -5590,23 +5584,6 @@ export declare class Resources {
   public static formatReadOnlyModeRefused(tool: string, mode: string): string;
 
   /**
-   * The refusal of a read-only turn, Helper or Explorer on a provider whose own MCP servers can't be turned off for a run while its list, project
-   * server files included, has some or can't be read: those servers could change things outside TeamRun, so it says to turn them off or use a
-   * work mode.
-   * @param provider The provider's display name.
-   * @param reason Why the provider can't turn its own servers off, as its ability table gives it, or `null` for none.
-   */
-  public static formatReadOnlyOwnServersRunning(provider: string, reason: string | null): string;
-
-  /**
-   * The refusal of a read-only turn, Helper or Explorer on a provider whose own MCP servers can't be turned off for a run and whose list can't
-   * show every server a project adds: those servers could change things outside TeamRun, so it points to a work mode or another provider.
-   * @param provider The provider's display name.
-   * @param reason Why the provider can't turn its own servers off, as its ability table gives it, or `null` for none.
-   */
-  public static formatReadOnlyOwnServersRefused(provider: string, reason: string | null): string;
-
-  /**
    * The log line for a permission request whose session is no running turn's, which TeamRun denies without showing it.
    * @param module The id of the module that raised it.
    * @param action The request's action.
@@ -5753,6 +5730,13 @@ export declare class Resources {
    * @param agent The agent the start named.
    */
   public static formatSubAgentUnavailable(agent: string): string;
+
+  /**
+   * The refusal of any sub-agent on a provider that can't turn its own sub-agents off for one turn, which names the provider and gives its reason.
+   * @param provider The provider's display name.
+   * @param reason The adapter's `subAgentUnavailable`.
+   */
+  public static formatSubAgentOnProviderUnavailable(provider: string, reason: string): string;
 
   /**
    * The refusal of an Explorer on a provider with no read-only mode TeamRun can enforce, which names the provider and gives its reason.
@@ -7860,6 +7844,11 @@ export declare class TurnRequest {
    * leaves memory where the provider keeps it, such as a title's or a handover summary's. An adapter whose memory doesn't follow its profile ignores it.
    */
   public readonly memory: TurnMemory | null;
+  /**
+   * Whether the provider's own sub-agent tools stay on for the turn; `true` by default. A sub-agent's turn is `false`, so it starts no
+   * sub-agent of its own: each adapter turns its provider's delegation off at launch, or refuses its sub-agent call where it has no such switch.
+   */
+  public readonly delegates: boolean;
 
   /**
    * Initializes the request.
@@ -7885,6 +7874,7 @@ export declare class TurnRequest {
    * @param scratchDirectory The chat's scratch folder, or `null`, the default; a non-null path must not be blank.
    * @param extraDirectories The chat's extra folders that are present; none by default, and none may be blank.
    * @param memory Where the teammate's memory is kept, or `null`, the default.
+   * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -7909,7 +7899,8 @@ export declare class TurnRequest {
     compactsWhenIdle?: boolean,
     scratchDirectory?: string | null,
     extraDirectories?: readonly string[],
-    memory?: TurnMemory | null);
+    memory?: TurnMemory | null,
+    delegates?: boolean);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -13658,6 +13649,21 @@ export declare class CreatedPullRequestsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Adds each approval's chat, filled from its message, and indexes the approvals a chat lists by chat, so `ApprovalList` reads only that chat's rows.
+ */
+export declare class ListedApprovalsIndexMigration extends SqlMigration {
+  /**
+   * Uses the fixed listed approvals index migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the index.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
 export declare class StoredApiKey {
   public readonly key: ApiKey;
@@ -14434,8 +14440,8 @@ export declare class LaunchServers {
 
 /**
  * What a read-only run may launch with: a reply turn whose mode only reads or that plans first, a Helper such a turn starts, and every Explorer.
- * Such a run gets no shared MCP servers and none of its provider's own, since those can change things outside TeamRun and their tools aren't
- * called through TeamRun.
+ * Such a run gets no shared MCP servers, and its provider's own are turned off where its launch can; otherwise the provider's own Plan or
+ * read-only mode, which every read-only run is in, is trusted to keep them from changing things.
  */
 export declare class ReadOnlyLaunch {
   /**
@@ -14476,18 +14482,6 @@ export declare class ReadOnlyLaunch {
   public static serversAsync(readOnly: boolean, provider: Provider | null,
     selectAsync: (provider: Provider | null) => Promise<SharedMcpSelection>): Promise<LaunchServers>;
 
-  /**
-   * Why a read-only run can't start on a provider whose launch can't turn its own MCP servers off.
-   * @param adapter The adapter of the provider's kind.
-   * @param provider The run's provider, or `null` for the kind's usual one.
-   * @param folders The run's working folder and its extra folders, whose project server files the list reads.
-   * @returns `null` when the adapter's `startsNoOwnServers` or `readOnlyRefusesOwnServerTools` says so, its kind's table says it turns them off
-   * for a run, an untabled kind has no reason against it, or an adapter that `listsProjectMcpServers` lists none in the folders. Otherwise
-   * `formatReadOnlyOwnServersRunning` while that list has some, reads `null` or its reader throws an `Exception`, and
-   * `formatReadOnlyOwnServersRefused` for a kind whose list leaves out a project's server files or that offers none.
-   * @throws Error, as it came, when the list's reader fails with anything but an `Exception`.
-   */
-  public static refusalAsync(adapter: IProviderAdapter, provider: Provider | null, folders: readonly string[]): Promise<string | null>;
 }
 
 /**

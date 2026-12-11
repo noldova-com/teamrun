@@ -148,41 +148,6 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
-  public async startsNoOwnServersOnlyWhenItsAgentSaysSo(): Promise<void> {
-    await using host = new GrokTestHost();
-    const agent = new TestAcpAgent(host.command, host.environment, host.directory.path);
-    const adapter = host.createAcpAdapter(agent);
-
-    const before = adapter.startsNoOwnServers;
-    agent.startsNoOwnServers = true;
-
-    Assert.areEqual("false,true", [before, adapter.startsNoOwnServers].join(","));
-  }
-
-  @TestMethod
-  public async passesARunsFoldersToItsAgentsFilesListAndListsProjectServersOnlyWhenThatAgentSaysSoAndHasNoListMethod(): Promise<void> {
-    await using host = new GrokTestHost();
-    const agent = new TestAcpAgent(host.command, host.environment, host.directory.path);
-    const adapter = host.createAcpAdapter(agent);
-    const folders: string[] = [];
-    Object.assign(agent, { listOwnMcpServers: (_provider: unknown, listed: readonly string[] = []) => {
-      folders.push(...listed);
-      return Promise.resolve([]);
-    } });
-
-    const answers = [adapter.listsProjectMcpServers];
-    agent.listsProjectMcpServers = true;
-    answers.push(adapter.listsProjectMcpServers);
-    const listed = await adapter.listOwnMcpServers(null, ["/work", "/extra"]);
-    Object.assign(agent, { ownMcpServers: {} });
-    answers.push(adapter.listsProjectMcpServers);
-
-    Assert.areEqual("false,true,false", answers.join(","));
-    Assert.areEqual(0, listed?.length);
-    Assert.areEqual("/work,/extra", folders.join());
-  }
-
-  @TestMethod
   public async refusesWhatATitleSessionAsksAndFindsNoTitleInAFailedOne(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter();
@@ -274,6 +239,35 @@ export class AcpAdapterTests {
     Assert.isTrue(kept.starts[0]?.resumedNativeSession ?? false);
     Assert.areEqual("initialize,authenticate,session/resume,session/prompt", AcpAdapterTests.echo(reopened).methods.join(","));
     Assert.areEqual(2, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async launchesATurnThatDelegatesNothingAsSuchAndNeverHandsItsKeptProcessToATurnThatDelegates(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [], resumable), host.directory.path);
+    const adapter = host.createAcpAdapter(agent, undefined, undefined, null, undefined, host.idleTimer);
+    const request = (resume: string | null, delegates: boolean): TurnRequest => new TurnRequest(null, host.directory.path, "methods",
+      new RequestedSettings("grok", null, null), resume, [], null, null, {}, false, null, [], null, undefined, undefined, null, false, null, false, null, [],
+      null, delegates);
+    const first = await AcpAdapterTests.run(adapter, request(null, false));
+    await Wait.until(() => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]), "The session was not kept for the idle limit.");
+    const second = await AcpAdapterTests.run(adapter, request(first.nativeSessionId, true));
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify([first.outcome, second.outcome]));
+    Assert.areEqual("[false,true]", JSON.stringify(agent.launchDelegates));
+    Assert.areEqual(2, host.programs.started.length);
+  }
+
+  @TestMethod
+  public async tellsWhyNoSubAgentRunsOnItsAgentWithTheAgentsOwnReason(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, {}, host.directory.path);
+    const adapter = host.createAcpAdapter(agent);
+    const reasons = [adapter.subAgentUnavailable];
+    agent.subAgentUnavailable = "It can't.";
+    reasons.push(adapter.subAgentUnavailable);
+
+    Assert.areEqual(JSON.stringify([null, "It can't."]), JSON.stringify(reasons));
   }
 
   @TestMethod

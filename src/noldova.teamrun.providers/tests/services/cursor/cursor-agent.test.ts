@@ -7,7 +7,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AuthStatus, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
@@ -20,6 +20,13 @@ export class CursorAgentTests {
   public tellsItsTeammatesTheirBackgroundSubAgentsEndWithTheirTurn(): void {
     using directory = new TemporaryDirectory();
     Assert.areEqual(Resources.acpBackgroundSubAgentsNote, new CursorAgent(new ProcessCommand("cursor-agent", []), {}, directory.resolve("usual")).backgroundSubAgentsNote);
+  }
+
+  @TestMethod
+  public refusesTeamRunSubAgentsSinceNoLaunchTurnsItsOwnSubAgentsOff(): void {
+    using directory = new TemporaryDirectory();
+    const agent = new CursorAgent(new ProcessCommand("cursor-agent", []), {}, directory.resolve("usual"));
+    Assert.areEqual(Resources.acpSubAgentUnavailable, agent.subAgentUnavailable);
   }
 
   @TestMethod
@@ -262,32 +269,5 @@ export class CursorAgentTests {
     Assert.areEqual(JSON.stringify([{ name: "docs", state: "Configured" }]), JSON.stringify((await agent.listOwnMcpServers(provider)).map(t => t.toJson())));
     Assert.areEqual(JSON.stringify([{ name: "docs", state: "Configured" }]), JSON.stringify((await agent.listOwnMcpServers(null)).map(t => t.toJson())));
     Assert.areEqual(0, (await new CursorAgent(null, { HOME: directory.resolve("nobody") }, profile, () => null, "linux").listOwnMcpServers(null)).length);
-  }
-
-  @TestMethod
-  public async listsTheProjectServersOfEachFolderAndTheFoldersAboveItUpToItsRepositorysRoot(): Promise<void> {
-    using directory = new TemporaryDirectory();
-    const home = directory.resolve("home");
-    const repository = directory.resolve("repository");
-    const work = join(repository, "src", "work");
-    const extra = directory.resolve("extra");
-    for (const folder of [join(repository, ".git"), work, join(extra, ".git")])
-      mkdirSync(folder, { recursive: true });
-    CursorAgentTests.writeServer(join(home, ".cursor", "mcp.json"), "own");
-    CursorAgentTests.writeServer(join(repository, ".cursor", "mcp.json"), "inRepository");
-    CursorAgentTests.writeServer(join(work, ".cursor", "mcp.json"), "inWork");
-    CursorAgentTests.writeServer(join(extra, ".cursor", "mcp.json"), "inExtra");
-    CursorAgentTests.writeServer(join(directory.path, ".cursor", "mcp.json"), "aboveRoot");
-    const agent = new CursorAgent(null, { HOME: home }, directory.resolve("profile"), () => null, "linux");
-
-    const listed = (await agent.listOwnMcpServers(null, [work, extra, work])).map(t => t.name);
-
-    Assert.areEqual("own,inWork,inRepository,inExtra", listed.join());
-    Assert.isTrue(agent.listsProjectMcpServers);
-  }
-
-  private static writeServer(file: string, name: string): void {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify({ mcpServers: { [name]: { command: name } } }));
   }
 }

@@ -106,14 +106,13 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSubAgentUnavailable(params.agent), [params.agent]);
     const started = await this.startedRequestedAsync(turn.message);
     const adapter = this.registry.get(started.kind);
+    if (!Object.isUndefined(adapter.subAgentUnavailable))
+      throw new ServiceException(ErrorCode.Unavailable,
+        Resources.formatSubAgentOnProviderUnavailable(adapter.descriptor.displayName, adapter.subAgentUnavailable), [started.kind]);
     const requested = isExplorer ? ChildRuns.explorerRequested(started, adapter) : started;
     const readOnly = isExplorer || ReadOnlyLaunch.isReadOnly(started, adapter);
     const chat = await this.requireChatAsync(turn.message.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
-    const refusal = readOnly
-      ? await ReadOnlyLaunch.refusalAsync(adapter, turn.provider, [folder.path, ...await this.extraFoldersOfAsync(chat, folder.path)]) : null;
-    if (!Object.isNull(refusal))
-      throw new ServiceException(ErrorCode.InvalidParams, refusal, [started.kind]);
     if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
     if (this.subAgentsOf(turn, []).filter(t => t.current.isRunning).length >= Resources.subAgentLimit)
@@ -127,7 +126,7 @@ export class ChildRuns {
       return new TurnRequest(provider, folder.path, params.brief, requested, null, [],
         Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras,
-        await this.memories.ofAsync(turn.message.teammateId, requested.kind));
+        await this.memories.ofAsync(turn.message.teammateId, requested.kind), false);
     };
     const child = new SubAgentRun(Guid.createVersion7().toString(), isExplorer ? Resources.explorerType : Resources.helperType, params.description,
       requested.model, turn.message.id, parent, isExplorer);

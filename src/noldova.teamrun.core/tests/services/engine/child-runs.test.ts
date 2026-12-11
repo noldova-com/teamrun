@@ -29,7 +29,6 @@ import {
   TurnWake
 } from "@noldova/teamrun.core";
 import {
-  AbilityCell,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
@@ -831,6 +830,7 @@ export class ChildRunsTests {
       join(host.context.dataDirectory, "memory", "default"), true]),
       JSON.stringify([child.prompt, child.instructions, child.environment, child.tools, child.resumeNativeSessionId, child.requested.model,
         child.workingDirectory, child.scratchDirectory, child.memory?.ownFolder, child.memory?.followsTeammate]));
+    Assert.areEqual("true,false", host.adapter.requests.slice(0, 2).map(t => String(t.delegates)).join(","));
     Assert.areEqual(JSON.stringify([[started.toolUseId, "Check the tests", BackgroundTaskStatus.Completed]]),
       JSON.stringify((await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => [t.subAgentId, t.command, t.status])));
     Assert.areEqual("2026-10-29T18:00:00.000Z", usage.readAt);
@@ -1358,6 +1358,29 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async refusesEverySubAgentOnAProviderThatCantTurnItsOwnSubAgentsOffStartingNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.explorerMode = "plan";
+    host.adapter.subAgentUnavailable = "It can't turn its own sub-agents off.";
+    const refusals: ServiceException[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      for (const agent of ["helper", "explorer"])
+        refusals.push(await Assert.throwsAsync(() => host.engine.startSubAgentAsync(new SubAgentStartParams(token, agent, "Find it", "Look.")),
+          ServiceException));
+    };
+
+    await ChildRunsTests.sendAsync(host, await host.createChatAsync());
+    await host.engine.waitForIdle();
+
+    const refused = [ErrorCode.Unavailable, Resources.formatSubAgentOnProviderUnavailable("Fake provider", "It can't turn its own sub-agents off.")];
+    Assert.areEqual(JSON.stringify([refused, refused]), JSON.stringify(refusals.map(t => [t.info.name, t.message])));
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async refusesAnExplorerWithTheReasonItsProviderGives(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.explorerUnavailable = "It can't promise read-only.";
@@ -1435,6 +1458,7 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([Resources.explorerType]), JSON.stringify(types));
     Assert.areEqual(JSON.stringify([["plan", ""], [parent.requested.mode, "search"]]),
       JSON.stringify([explorer, helper].map(t => [t.requested.mode, t.sharedServers.map(u => u.name).join()])));
+    Assert.areEqual("true,false,false", [parent, explorer, helper].map(t => String(t.delegates)).join(","));
     Assert.areEqual(JSON.stringify([parent.workingDirectory, helper.workingDirectory]), JSON.stringify(folders));
     Assert.areEqual(JSON.stringify([[["Find the cause", SubAgentStatus.Completed]], 1]),
       JSON.stringify([waited.ended.map(t => [t.description, t.status]), waited.running.length]));
@@ -1479,24 +1503,21 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  public async refusesAnExplorerOnAProviderThatCantTurnItsOwnServersOffWhileItHasSomeAndStillStartsAHelperInAModeThatChanges(): Promise<void> {
+  public async startsAnExplorerInThePlanModeOfAProviderThatCantTurnItsOwnServersOffTrustingThatModeWithNoSharedServers(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const stuck = new FakeProviderAdapter("stuck", false, false, null, "it always runs them");
     stuck.modeIds = ["ask", "plan"];
-    stuck.readOnlyModes = ["plan"];
+    stuck.planMode = "plan";
     stuck.explorerMode = "plan";
     stuck.listOwnMcpServers = () => Promise.resolve([new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
     host.registry.register(stuck);
     const provider = await host.createProviderAsync("stuck", "Stuck");
     const chat = await host.createChatAsync();
-    const refusals: ServiceException[] = [];
-    const types: (string | null)[] = [];
     stuck.holdTurn = async request => {
       const token = SenderEnvironment.read(request.environment);
       if (Object.isNull(token))
         return;
-      refusals.push(await Assert.throwsAsync(() => host.engine.startSubAgentAsync(new SubAgentStartParams(token, "explorer", "Find", "Look.")), ServiceException));
-      types.push((await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check", "Check it."))).type);
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "explorer", "Find", "Look."));
       for (let left = 1; left > 0;)
         left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
     };
@@ -1504,43 +1525,8 @@ export class ChildRunsTests {
     await host.engine.sendAsync(new MessageSendParams(chat.id, "ask", new RequestedSettings("stuck", null, null, null, "ask"), provider.id));
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify([[ErrorCode.InvalidParams, Resources.formatReadOnlyOwnServersRefused("Fake provider", "Fake provider always runs them")]]),
-      JSON.stringify(refusals.map(t => [t.info.name, t.message])));
-    Assert.areEqual(JSON.stringify([Resources.helperType]), JSON.stringify(types));
-    Assert.areEqual("Check it.", stuck.requests.filter(t => ["Check it.", "Look."].includes(t.prompt)).map(t => t.prompt).join());
-  }
-
-  @TestMethod
-  public async refusesAnExplorerOnAKindWhoseOwnServersSwitchIsntBuiltEvenWithAnEmptyListAndStartsAHelperInAWorkMode(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const cell = AbilityCell.notBuilt("TeamRun doesn't support this for it yet");
-    const unbuilt = FakeProviderAdapter.withOwnServersSwitch("unbuilt", cell);
-    unbuilt.modeIds = ["ask", "read"];
-    unbuilt.readOnlyModes = ["read"];
-    unbuilt.explorerMode = "read";
-    unbuilt.listOwnMcpServers = () => Promise.resolve([]);
-    host.registry.register(unbuilt);
-    const provider = await host.createProviderAsync("unbuilt", "Unbuilt");
-    const chat = await host.createChatAsync();
-    const refusals: ServiceException[] = [];
-    const types: (string | null)[] = [];
-    unbuilt.holdTurn = async request => {
-      const token = SenderEnvironment.read(request.environment);
-      if (Object.isNull(token))
-        return;
-      refusals.push(await Assert.throwsAsync(() => host.engine.startSubAgentAsync(new SubAgentStartParams(token, "explorer", "Find", "Look.")), ServiceException));
-      types.push((await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check", "Check it."))).type);
-      for (let left = 1; left > 0;)
-        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
-    };
-
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "ask", new RequestedSettings("unbuilt", null, null, null, "ask"), provider.id));
-    await host.engine.waitForIdle();
-
-    Assert.areEqual(JSON.stringify([[ErrorCode.InvalidParams, Resources.formatReadOnlyOwnServersRefused("Fake provider", cell.reasonFor("Fake provider"))]]),
-      JSON.stringify(refusals.map(t => [t.info.name, t.message])));
-    Assert.areEqual(JSON.stringify([Resources.helperType]), JSON.stringify(types));
-    Assert.areEqual("Check it.", unbuilt.requests.filter(t => ["Check it.", "Look."].includes(t.prompt)).map(t => t.prompt).join());
+    Assert.areEqual(JSON.stringify([["Look.", "plan", 0]]),
+      JSON.stringify(stuck.requests.filter(t => t.prompt === "Look.").map(t => [t.prompt, t.requested.mode, t.sharedServers.length])));
   }
 
   @TestMethod

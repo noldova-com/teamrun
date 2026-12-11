@@ -257,6 +257,12 @@ export class Resources {
   public static readonly insertCreatedPullRequest: string = "INSERT OR IGNORE INTO createdPullRequests (chatId, url, json, createdAt) VALUES (?, ?, ?, ?)";
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
+  public static readonly listedApprovalsIndexMigrationId: string = "20261212100000_ListedApprovalsIndex";
+  public static readonly isListedApproval: string = `(status = '${ApprovalStatus.Pending}' OR json_extract(json, '$.kind') = '${ApprovalKind.Question}')`;
+  public static readonly addApprovalChat: string = "ALTER TABLE approvals ADD COLUMN chatId TEXT";
+  public static readonly fillApprovalChats: string = "UPDATE approvals SET chatId = (SELECT chatId FROM messages WHERE id = approvals.messageId)";
+  public static readonly createListedApprovalsIndex: string =
+    `CREATE INDEX IX_approvals_chatId_listed ON approvals (chatId) WHERE ${Resources.isListedApproval}`;
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -933,13 +939,14 @@ export class Resources {
   public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
   public static readonly deleteApprovalsByChat: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
-  public static readonly insertApproval: string = "INSERT INTO approvals (id, messageId, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)";
+  public static readonly insertApproval: string =
+    "INSERT INTO approvals (id, messageId, chatId, status, json, createdAt, updatedAt) VALUES (?, ?, (SELECT chatId FROM messages WHERE id = ?), ?, ?, ?, ?)";
   public static readonly selectApprovalById: string = "SELECT json FROM approvals WHERE id = ?";
   public static readonly selectApprovalsByChat: string =
     "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
   public static readonly selectListedApprovalsByChat: string =
-    `SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND (a.status = '${ApprovalStatus.Pending}' `
-    + `OR json_extract(a.json, '$.kind') = '${ApprovalKind.Question}') AND a.rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY a.rowid`;
+    `SELECT json FROM approvals INDEXED BY IX_approvals_chatId_listed WHERE chatId = ? AND ${Resources.isListedApproval} `
+    + "AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid";
   public static readonly selectPendingApprovalsByMessage: string = `SELECT json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
   public static readonly updateApproval: string = "UPDATE approvals SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
@@ -1994,18 +2001,6 @@ export class Resources {
     return `${tool} can change things, and this chat runs in ${mode}, which changes nothing, so TeamRun refused it. Choose another mode to use it.`;
   }
 
-  public static formatReadOnlyOwnServersRunning(provider: string, reason: string | null): string {
-    const why = Object.isNull(reason) ? String.empty : `: ${reason}`;
-    return `${provider} can't work read-only here, because its own MCP servers can't be turned off for a run${why}. They can change things outside TeamRun, `
-      + `so TeamRun didn't start it. Turn them off in ${provider}'s own settings and in the folders' project server files, or use a work mode.`;
-  }
-
-  public static formatReadOnlyOwnServersRefused(provider: string, reason: string | null): string {
-    const why = Object.isNull(reason) ? String.empty : `: ${reason}`;
-    return `${provider} can't work read-only here, because its own MCP servers can't be turned off for a run${why}. They can change things outside TeamRun, `
-      + `so TeamRun didn't start it. Use a work mode, or another provider for read-only work.`;
-  }
-
   public static formatPermissionWithoutTurn(module: string, action: string): string {
     return `A permission request for ${action} from ${module} came from no running turn, so TeamRun denied it.`;
   }
@@ -2052,6 +2047,10 @@ export class Resources {
 
   public static formatSubAgentUnavailable(agent: string): string {
     return `No sub-agent named "${agent}" can run here; start "${Resources.explorerAgent}" or "${Resources.helperAgent}".`;
+  }
+
+  public static formatSubAgentOnProviderUnavailable(provider: string, reason: string): string {
+    return `A sub-agent can't run on ${provider}: ${reason}`;
   }
 
   public static formatExplorerUnavailable(provider: string, reason: string | null): string {

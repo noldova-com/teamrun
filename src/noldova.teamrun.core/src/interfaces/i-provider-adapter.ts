@@ -29,10 +29,8 @@ export interface IProviderAdapter {
   readonly defaultMode: string | null;
   readonly explorerMode?: string;
   readonly explorerUnavailable?: string;
+  readonly subAgentUnavailable?: string | undefined;
   readonly backgroundSubAgentsNote?: string | null;
-  readonly startsNoOwnServers?: boolean;
-  readonly readOnlyRefusesOwnServerTools?: boolean;
-  readonly listsProjectMcpServers?: boolean;
   readonly takesTeamRunTools?: boolean;
   readonly planMode?: string | null;
 
@@ -51,7 +49,7 @@ export interface IProviderAdapter {
   sharedServerUnavailable?(server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null): SharedMcpRefusal | null;
   sharedServerNamespaceOf?(name: string): string;
   savedSecretsUnavailable?(server: SharedMcpServerDefinition): SharedMcpRefusal | null;
-  listOwnMcpServers?(provider: Provider | null, folders?: readonly string[]): Promise<readonly OwnMcpServer[] | null>;
+  listOwnMcpServers?(provider: Provider | null): Promise<readonly OwnMcpServer[] | null>;
   forkSession(request: ForkRequest): Promise<ForkedSession>;
   closeSessions?(nativeSessionIds: readonly string[]): Promise<void>;
   readCompaction?(provider: Provider | null, nativeSessionId: string): Promise<string | null>;

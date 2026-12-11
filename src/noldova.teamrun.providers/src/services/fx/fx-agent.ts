@@ -69,7 +69,6 @@ export class FxAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null = null;
   public readonly followsTasks: boolean = false;
   public readonly backgroundSubAgentsNote: string | null = null;
-  public readonly listsProjectMcpServers: boolean = true;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = false;
   public readonly usage: IAcpUsageReader = new FxUsageReader();
@@ -166,9 +165,8 @@ export class FxAgent implements IAcpAgent {
     return null;
   }
 
-  public async listOwnMcpServers(_provider: Provider | null, folders: readonly string[] = []): Promise<readonly OwnMcpServer[]> {
-    return [...await OwnMcpServersFile.listInAsync(join(this.homeDirectory, Resources.fxFolderName, Resources.ownMcpFile)),
-      ...await OwnMcpServersFile.listInProjectsAsync(folders, [Resources.fxProjectMcpFile])];
+  public listOwnMcpServers(_provider: Provider | null): Promise<readonly OwnMcpServer[]> {
+    return OwnMcpServersFile.listInAsync(join(this.homeDirectory, Resources.fxFolderName, Resources.ownMcpFile));
   }
 
   public formatSignIn(_provider: Provider | null): string {
