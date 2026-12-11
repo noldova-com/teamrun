@@ -33,7 +33,8 @@ import {
   ObservedSettings,
   Project,
   Provenance,
-  RequestedSettings
+  RequestedSettings,
+  Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { HostedMigrations, ModuleDatabaseProvider, Resources, RuntimePart } from "@noldova/teamrun.runtime";
 
@@ -45,7 +46,7 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class OversizedChatTests {
-  private static readonly OUTPUT_LENGTH: number = 100_000_000;
+  private static readonly OUTPUT_LENGTH: number = 17_000_000;
   private static readonly REPLIES: number = 28;
 
   @TestMethod
@@ -67,6 +68,7 @@ export class OversizedChatTests {
       Assert.isDefined(clip);
       const full = await OversizedChatTests.readAsync(context, "r1", 0, clip.path);
 
+      Assert.isTrue(OversizedChatTests.OUTPUT_LENGTH > ProtocolResources.frameLength);
       Assert.areEqual("[0,1]", JSON.stringify(page.messages.map(t => t.sequence)));
       Assert.isFalse(page.hasEarlier);
       Assert.areEqual("$.\"payload\".\"output\"", clip.path);
