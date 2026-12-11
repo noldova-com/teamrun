@@ -370,6 +370,11 @@ describe("TeamRun's window part", () => {
     minutes.push(ChatDetails.groupMinutes());
     context.changeSetting(Resources.groupMinutesSetting, 0);
     minutes.push(ChatDetails.groupMinutes());
+    const footer = [ChatDetails.footerAlways()];
+    context.changeSetting(Resources.messageFooterSetting, Resources.messageFooterAlways);
+    footer.push(ChatDetails.footerAlways());
+    context.changeSetting(Resources.messageFooterSetting, "On hover");
+    footer.push(ChatDetails.footerAlways());
     await part.deactivateAsync();
 
     const after = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
@@ -377,9 +382,9 @@ describe("TeamRun's window part", () => {
 
     expect([before, active, changed, after,
       context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting
-        || t === Resources.groupMinutesSetting), minutes, ChatDetails.groupMinutes()])
+        || t === Resources.groupMinutesSetting), minutes, ChatDetails.groupMinutes(), footer, ChatDetails.footerAlways()])
       .toEqual([[true, false, false, false, false, false], [false, false, false, false, false, false], [false, true, true, true, true, true],
-        [true, false, false, false, false, false], [], [10, 3, 10, 0], 10]);
+        [true, false, false, false, false, false], [], [10, 3, 10, 0], 10, [false, true, false], false]);
   });
 
   it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {

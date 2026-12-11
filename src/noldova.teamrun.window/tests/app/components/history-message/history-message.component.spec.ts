@@ -2931,6 +2931,23 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-message-author-unavailable")).not.toBeNull();
   });
 
+  it("draws a chat's wake reply under its own teammate's avatar, greyed when that teammate is unavailable", async () => {
+    const teammates = new TeammateFixture(context);
+    await Wait.until(() => expect(store().teammates()).toHaveLength(3));
+    const wake = HistorySamples.chatWakeOf("w1", 1, [{ name: "Alice", status: MessageStatus.Completed, text: "Reviewed." },
+      { name: teammates.unavailable.name, status: MessageStatus.Completed, text: "Checked." }]);
+    const shown: (string | boolean | null)[][] = [];
+    for (const index of [0, 1]) {
+      render(wake);
+      fixture.componentRef.setInput("replyIndex", index);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      shown.push([textOf(".nol-message-author"), element().querySelector(".nol-avatar-unavailable") !== null]);
+    }
+
+    expect(shown).toEqual([["Alice", false], ["Offline", true]]);
+  });
+
   it.each([ThemeMode.Light, ThemeMode.Dark])("shows only a teammate's name in its reply's header for every provider, once when it is the provider's name, its state chip a header gap after it, in a header as tall as an unnamed reply's, in %s", async mode => {
     AppearanceFixture.apply(FixtureTheme.theme, mode);
     const kinds = [new ProviderKind("codex", "Codex", true), new ProviderKind("claude", "Claude Code", true), new ProviderKind("copilot", "GitHub Copilot", true),

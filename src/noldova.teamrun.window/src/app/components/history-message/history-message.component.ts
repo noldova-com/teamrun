@@ -394,8 +394,7 @@ export class HistoryMessageComponent implements OnInit {
     return message.attachments.filter(t => t.isImage).map(t => ViewedImage.of(message.chatId, t));
   });
   private readonly replyTeammate: Signal<{ readonly id: string | null; readonly name: string } | null> = computed(() => {
-    const index = this.replyIndex();
-    const reply = Object.isNull(index) ? null : this.chatReply()?.replies[index] ?? null;
+    const reply = this.shownReply();
     if (Object.isNull(reply))
       return null;
     const teammate = this.store.teammates().find(t => t.name === reply.name) ?? null;
@@ -547,15 +546,16 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isChatReply: Signal<boolean> = computed(() => !Object.isNull(this.chatReply()));
   private readonly isLastReply: Signal<boolean> = computed(() => {
     const index = this.replyIndex();
-    return Object.isNull(index) || (this.chatReply()?.replies.length ?? 0) - 1 === index;
+    return Object.isNull(index) || this.wakeReplies().length - 1 === index;
   });
+  private readonly wakeReplies: Signal<readonly WakeReply[]> = computed(() => this.chatReply()?.replies ?? []);
   private readonly shownReply: Signal<WakeReply | null> = computed(() => {
     const index = this.replyIndex();
-    return Object.isNull(index) ? null : this.chatReply()?.replies[index] ?? null;
+    return this.wakeReplies().find((_, i) => i === index) ?? null;
   });
-  private readonly shownReplies: Signal<readonly WakeReply[]> = computed(() => {
+  private readonly shownTexts: Signal<readonly string[]> = computed(() => {
     const reply = this.shownReply();
-    return (Object.isNull(reply) ? this.chatReply()?.replies ?? [] : [reply]).filter(t => !Object.isNull(t.text));
+    return (Object.isNull(reply) ? this.wakeReplies() : [reply]).flatMap(t => Object.isNull(t.text) ? [] : [t.text]);
   });
   protected readonly isReadingRest: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive() && this.message().hasEarlierDetails);
   protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
@@ -585,7 +585,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isChatReply())
-      return this.shownReplies().flatMap(t => Object.isNull(t.text) ? [] : [new MessageText(t.text)]);
+      return this.shownTexts().map(t => new MessageText(t));
     if (this.isPerson())
       return [...this.ownBlocks(), ...this.linkCardBlocks()];
     return this.isReadingRest() ? [new MessageSlot(Resources.readingRestSlot), ...this.replyBlocks()] : this.replyBlocks();
@@ -593,7 +593,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => {
     if (this.isChatReply())
-      return this.shownReplies().flatMap(t => Object.isNull(t.text) ? [] : [t.text]).join(Resources.paragraphSeparator);
+      return this.shownTexts().join(Resources.paragraphSeparator);
     return this.isOwnWords() ? null : this.copyTextOf(this.message());
   });
   protected readonly copySource: Signal<(() => Promise<string | null>) | null> = computed(() => {
