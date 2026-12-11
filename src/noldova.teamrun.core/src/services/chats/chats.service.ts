@@ -256,20 +256,25 @@ export class ChatsService implements IChatsService {
     }
   }
 
-  public async attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat> {
+  public async requireAttachableAsync(params: ChatFolderAttachParams): Promise<void> {
     if (!isAbsolute(params.folder))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAbsolute(params.folder), [params.folder]);
-    const folder = resolve(params.folder);
     const chat = await this.requireAsync(params.chatId);
     if (!Object.isNull(chat.projectId))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatChatInProject(chat.id), [chat.id]);
     await this.requireIdleAsync(chat);
+    this.context.projectActivity.requireIdle(resolve(params.folder));
+  }
+
+  public async attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat> {
+    await this.requireAttachableAsync(params);
+    const folder = resolve(params.folder);
     const activity = this.context.projectActivity;
     const hold = activity.enter(folder);
     try {
       if (await check(folder) !== FolderState.Present)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatFolderNotAttached(folder), [folder]);
-      return (await this.changeFolderAsync(chat.id, t => ChatsService.requireProjectless(t).withAttachedFolder(folder, new Date().toISOString())))
+      return (await this.changeFolderAsync(params.chatId, t => ChatsService.requireProjectless(t).withAttachedFolder(folder, new Date().toISOString())))
         .withFolder(folder);
     }
     finally {

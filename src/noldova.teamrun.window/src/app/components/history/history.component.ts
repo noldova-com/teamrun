@@ -24,6 +24,7 @@ import type { MessageFocus } from "../../models/message-focus";
 import { ReadingPosition } from "../../models/reading-position";
 import { ReplyGroups } from "../../models/reply-groups";
 import { ScrollReveal } from "../../models/scroll-reveal";
+import { SessionCompactedNote } from "../../models/session-compacted-note";
 import { SessionResetNote } from "../../models/session-reset-note";
 import type { WakeReceived } from "../../models/wake-received";
 import { Resources } from "../../../resources";
@@ -37,13 +38,15 @@ import { GroupActivityService } from "../../services/group-activity.service";
 import { HistoryWarmUpService } from "../../services/history-warm-up.service";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
 import { MemberSettingsLineComponent } from "../member-settings-line/member-settings-line.component";
+import { SessionCompactedLineComponent } from "../session-compacted-line/session-compacted-line.component";
 import { SessionResetLineComponent } from "../session-reset-line/session-reset-line.component";
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
 
 @Component({
   selector: "nol-teamrun-history",
-  imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, SessionResetLineComponent, UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, WakeLineComponent],
+  imports: [ButtonComponent, HistoryMessageComponent, MemberSettingsLineComponent, SessionCompactedLineComponent, SessionResetLineComponent,
+    UsageHandOffLineComponent, VirtualListComponent, VirtualRowDirective, WakeLineComponent],
   providers: [BackgroundTaskStoreService.provider, GroupActivityService, { provide: ScrollReveal.rows, useExisting: forwardRef(() => HistoryComponent) }],
   templateUrl: "./history.component.html",
   styleUrl: "./history.component.css"
@@ -86,6 +89,8 @@ export class HistoryComponent implements IRowReveal {
   protected readonly usageHandOffOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.usageHandOffOf(item);
   protected readonly sessionResetOf: (item: Message) => SessionResetNote | null = (item: Message): SessionResetNote | null => SessionResetNote.of(item);
   protected readonly memberSettingsOf: (item: Message) => MemberSettingsNote | null = (item: Message): MemberSettingsNote | null => MemberSettingsNote.of(item);
+  protected readonly sessionCompactedOf: (item: Message) => SessionCompactedNote | null = (item: Message): SessionCompactedNote | null =>
+    SessionCompactedNote.of(item);
   protected readonly groups: WritableSignal<ReplyGroups | null> = signal(null);
   protected readonly isEmpty: Signal<boolean> = computed(() => this.source()?.length() === 0);
   protected readonly isBusy: Signal<boolean> = computed(() => this.store.isWorking(this.chatId()));

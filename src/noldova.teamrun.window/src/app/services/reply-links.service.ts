@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Injectable, inject } from "@angular/core";
+import { Injectable, Injector, inject } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, type LinkGesture, WindowPartTokens } from "@noldova/desktop.window";
+import { GitLinkReferences } from "@noldova/git.window";
 import { type Message, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
@@ -29,13 +30,16 @@ export class ReplyLinksService {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly viewer: ImageViewerService = inject(ImageViewerService);
+  private readonly injector: Injector = inject(Injector);
 
   public static nameOf(path: string): string {
     const name = path.slice(Math.max(path.lastIndexOf(Resources.slash), path.lastIndexOf(Resources.backslash)) + 1);
     return name.length === 0 ? path : name;
   }
 
-  public openLink(url: string, gesture: LinkGesture): void {
+  public openLink(url: string, gesture: LinkGesture, folder: string | null = null): void {
+    if (!Object.isNull(folder) && GitLinkReferences.opens(folder, url, this.injector))
+      return;
     if (!url.startsWith(Resources.chatLinkPrefix)) {
       void this.context.openLinkAsync(url, { gesture });
       return;

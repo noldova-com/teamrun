@@ -39,6 +39,7 @@ The tables below have every ability: read down your provider's column.
 | Resume a chat | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Rewind within the provider's session | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Works | Can't | Can't |
 | Compact the context | Works | Works | Works | Works | Works | Can't | Works | Works | Works | Not checked yet | Works |
+| Compacts on its own | Works | Works | Works | Works | Works | Not checked yet | Works | Works | Works | Not checked yet | Not checked yet |
 | Images in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Files in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Can't | Works | Can't | Not checked yet |

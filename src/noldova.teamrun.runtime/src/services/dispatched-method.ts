@@ -32,12 +32,16 @@ export class DispatchedMethod implements IMethodHandler {
     const response = await this.dispatcher.dispatch(new Request(Resources.requestId, this.method, context.payload), context.signal);
     if (!Object.isNull(response.info))
       throw new MethodFailureException(DispatchedMethod.toFailure(response.info));
-    const reply = WireContent.replyOf(this.method, context.payload, response.payload);
+    return DispatchedMethod.replyOf(this.method, context.payload, response.payload);
+  }
+
+  public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue {
+    const reply = WireContent.replyOf(method, payload, result);
     const length = WireContent.lengthOf(reply);
     const limit = ProtocolResources.frameLength - Resources.frameMargin;
     if (length > limit)
-      throw new MethodFailureException(new Failure(FailureCode.FrameTooLarge, Resources.formatReplyTooLarge(this.method, length, limit),
-        { [Resources.errorField]: FailureCode.FrameTooLarge, [Resources.argumentsField]: [this.method] }));
+      throw new MethodFailureException(new Failure(FailureCode.FrameTooLarge, Resources.formatReplyTooLarge(method, length, limit),
+        { [Resources.errorField]: FailureCode.FrameTooLarge, [Resources.argumentsField]: [method] }));
     return reply;
   }
 

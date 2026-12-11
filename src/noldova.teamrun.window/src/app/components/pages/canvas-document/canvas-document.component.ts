@@ -71,6 +71,7 @@ export class CanvasDocumentComponent {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private loading: number = 0;
   private opening: Promise<void> | null = null;
+  private shown: string = String.empty;
 
   public constructor() {
     const releases = [
@@ -138,14 +139,15 @@ export class CanvasDocumentComponent {
       handle.close();
       return;
     }
-    this.destroyRef.onDestroy(handle.subscribe(t => this.onViewEvent(t)));
+    this.shown = String.empty;
+    this.destroyRef.onDestroy(handle.subscribe(t => this.onViewEvent(t, handle)));
     this.handle.set(handle);
     this.zoom.set(await handle.getZoomAsync());
     await this.loadAsync(handle);
   }
 
   private async loadAsync(handle: IWebViewHandle): Promise<void> {
-    const previous = this.isUnopened() ? null : this.view();
+    const wasOpen = !this.isUnopened();
     const load = ++this.loading;
     let view: CanvasView;
     try {
@@ -163,8 +165,8 @@ export class CanvasDocumentComponent {
     this.isStopped.set(false);
     this.isUnopened.set(false);
     this.isUnfocused.set(false);
-    const isSame = !Object.isNull(previous) && previous.address === view.address;
-    await (isSame ? handle.reloadAsync() : handle.navigateAsync(view.address)).catch(() => this.isUnopened.set(true));
+    const isShown = wasOpen && PageDocumentResources.isSamePage(this.shown, view.address);
+    await (isShown ? handle.reloadAsync() : handle.navigateAsync(view.address)).catch(() => this.isUnopened.set(true));
   }
 
   protected async zoomBy(change: number): Promise<void> {
@@ -251,8 +253,10 @@ export class CanvasDocumentComponent {
       void this.focus(view, frame);
   }
 
-  private onViewEvent(event: WebViewEvent): void {
-    if (event.kind === WebViewEventKind.Crashed)
+  private onViewEvent(event: WebViewEvent, handle: IWebViewHandle): void {
+    if (event.kind === WebViewEventKind.State)
+      this.keepInPlace(handle, JsonReader.fromValue(event.details).readString("address"));
+    else if (event.kind === WebViewEventKind.Crashed)
       this.isStopped.set(true);
     else if (event.kind === WebViewEventKind.Closed) {
       this.handle.set(null);
@@ -260,6 +264,15 @@ export class CanvasDocumentComponent {
     }
     else if (event.kind === WebViewEventKind.Key)
       this.onKey(JsonReader.fromValue(event.details).readString("name"));
+  }
+
+  private keepInPlace(handle: IWebViewHandle, address: string): void {
+    const view = this.view();
+    if (address === String.empty)
+      return;
+    this.shown = address;
+    if (!Object.isNull(view) && !PageDocumentResources.isSamePage(address, view.address))
+      void handle.navigateAsync(view.address).catch(() => this.isUnopened.set(true));
   }
 
   private onUpdated(payload: unknown): void {

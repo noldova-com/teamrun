@@ -93,12 +93,14 @@ export class ReplyRows {
     return !Object.isUndefined(newest) && !Object.isNullOrUndefined(line) && line.getBoundingClientRect().top >= newest.getBoundingClientRect().bottom - 0.5;
   }
 
-  public isLineAboveTimeRow(text: string): boolean {
+  public isLineAtEnd(text: string): boolean {
     const row = this.replyOf(text);
     const end = row?.querySelector(".activity-step") ?? row?.querySelector(".activity-line");
-    const footer = row?.querySelector(".nol-message-footer");
+    const content = row?.querySelector(".nol-message-content");
 
-    return !Object.isNullOrUndefined(end) && !Object.isNullOrUndefined(footer) && end.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 0.5;
+    return !Object.isNullOrUndefined(end) && !Object.isNullOrUndefined(content)
+      && end.getBoundingClientRect().bottom <= content.getBoundingClientRect().bottom + 0.5
+      && [...content.querySelectorAll(".nol-markdown-view")].every(t => t.getBoundingClientRect().bottom <= end.getBoundingClientRect().top + 0.5);
   }
 
   public fontOf(line: HTMLElement | undefined): string {

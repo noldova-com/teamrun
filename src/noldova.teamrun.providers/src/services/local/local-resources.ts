@@ -167,6 +167,7 @@ export class LocalResources {
   public static readonly unnamedTool: string = "the tool";
   public static readonly summaryLength: number = 500;
   public static readonly charactersPerToken: number = 4;
+  public static readonly summaryHeading: string = "--- TeamRun's summary of this session so far ---";
   public static readonly againAttempt: string = "-again";
   public static readonly blankLinesPattern: RegExp = /\n{3,}/gu;
   public static readonly ggufMagic: string = "GGUF";

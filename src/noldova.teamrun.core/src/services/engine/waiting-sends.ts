@@ -188,7 +188,7 @@ export class WaitingSends {
   private async sendNextAsync(next: WaitingMessage): Promise<void> {
     if (next.fromOutside)
       await this.refuseRaisedModeAsync(next.message);
-    await this.sendMessageAsync(next.message, null, null, undefined);
+    await this.sendMessageAsync(next.message, null, null, undefined, null, next.fromOutside);
   }
 
   private removeWaitingFiles(waitingId: string, remove: () => void): void {
@@ -259,7 +259,7 @@ export class WaitingSends {
     const group = this.findGroup(chatId);
     if (this.steering.has(chatId) || Object.isNull(group))
       return;
-    for (const steered of waiting.filter(t => t.delivery === MessageDelivery.Steer && Object.isNull(t.failure)))
+    for (const steered of waiting.filter(t => t.delivery === MessageDelivery.Steer && Object.isNull(t.failure) && !t.fromOutside))
       for (const [item, run] of this.state.replyRuns)
         if (run.isSteerable && group.includes(item) && WaitingSends.steersInto(steered.message, item.message)) {
           this.steering.add(chatId);
@@ -277,7 +277,8 @@ export class WaitingSends {
     const chatId = listed.chatId;
     const waiting = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const found = await this.waiting.findAsync(listed.id, transaction);
-      if (Object.isNull(found) || found.delivery !== MessageDelivery.Steer || !Object.isNull(found.failure) || !WaitingSends.steersInto(found.message, reply))
+      if (Object.isNull(found) || found.delivery !== MessageDelivery.Steer || !Object.isNull(found.failure) || found.fromOutside
+        || !WaitingSends.steersInto(found.message, reply))
         return null;
       await this.waiting.removeAsync(found.id, transaction);
       return found;

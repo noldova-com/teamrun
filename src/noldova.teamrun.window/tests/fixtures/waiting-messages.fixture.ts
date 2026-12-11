@@ -100,6 +100,10 @@ export class WaitingMessagesFixture {
     return AppearanceFixture.measureLook(`space-${step}`);
   }
 
+  public static gutterInset(): number {
+    return WaitingMessagesFixture.space(2) + AppearanceFixture.measureLook("avatar") + WaitingMessagesFixture.space(3);
+  }
+
   public async renderAsync(chatId: string | null = "c1"): Promise<void> {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }, ChatStoreService.provider] });
     const store = ChatStoreService.of(this.context);

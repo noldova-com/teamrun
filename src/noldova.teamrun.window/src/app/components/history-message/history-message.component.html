@@ -6,7 +6,7 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="message().id" [labelId]="labelId()" [layout]="column" [continuation]="continued()" [flashStart]="ownFlashStart()"
+<nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="message().id" [labelId]="labelId()" [layout]="gutter" [continuation]="grouped()" [flashStart]="ownFlashStart()"
   [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()" [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="references()" (linkOpen)="openLink($event)"
   [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)" (attachmentOpen)="openAttachment($event)" (shellRun)="runShell($event)"
   [shellRunOutputs]="bodyRunOutputs()" [shellRunStates]="bodyRunStates()">
@@ -33,10 +33,10 @@ LICENSE file in the root directory of this source tree.
   }
   @if (statsLabel(); as label) {
     <button type="button" nol-button nolMessageFooterEnd class="stats-button" [variant]="text" [size]="compact" [attr.aria-label]="resources.formatShowStats(label)"
-      [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="start" [nolTooltip]="label" [nolTooltipTruncated]="true">{{ label }}</button>
+      [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end" [nolTooltip]="label" [nolTooltipTruncated]="true">{{ label }}</button>
   } @else if (stats()) {
     <button type="button" nol-icon-button nolMessageFooterEnd class="stats-button" [icon]="resources.statsGlyph" [label]="resources.showStatsLabel"
-      [nolTooltip]="resources.showStatsLabel" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="start"></button>
+      [nolTooltip]="resources.showStatsLabel" [nolPopoverTrigger]="statsPanel" [nolPopoverSide]="below" [nolPopoverAlignment]="end"></button>
   }
   @if (canStop()) {
     <button type="button" nol-button nolMessageFooterEnd class="cancel" [nolMessageFooterEndPlacement]="footerEnd" [variant]="secondary" [size]="compact" [attr.aria-disabled]="stopping() ? 'true' : null" (click)="cancel()">
@@ -226,6 +226,15 @@ LICENSE file in the root directory of this source tree.
           <nol-teamrun-image-preview [image]="image" [images]="attachedImages()" [showCaption]="!isPerson()" />
         }
       </div>
+    }
+  </ng-template>
+  <ng-template [nolMessageSlot]="resources.linkCardSlot">
+    @if (areSlotsShown()) {
+      @if (linkCard(); as card) {
+        <div class="link-card">
+          <nol-link-reference-card [reference]="card.reference" [state]="card.state" [isInMessage]="true" (linkActivate)="openLink($event)" />
+        </div>
+      }
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.pagesSlot">

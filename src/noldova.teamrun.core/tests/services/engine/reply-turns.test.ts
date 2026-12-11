@@ -306,6 +306,10 @@ export class ReplyTurnsTests {
     const second = await host.createChatAsync(project);
     const other = new FakeProviderAdapter("other", true);
     host.registry.register(other);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    other.modeIds = ["bypass"];
+    other.unrestrictedModes = ["bypass"];
     const [alice] = await ReplyTurnsTests.teamAsync(host, "Alice");
     const settings = new RequestedSettings("other", null, null);
     await ReplyTurnsTests.sendAs(host, alice!, first.id, second.id, "First", settings);

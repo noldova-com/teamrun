@@ -44,6 +44,7 @@ export class ChangeServices {
   public readonly organizations: Organization[] = [];
   public readonly folderStates: Map<string, FolderState> = new Map([[resolve("/work/gone"), FolderState.Missing], [resolve("/work/far"), FolderState.Unreachable]]);
   public readonly checkedFolders: string[] = [];
+  public attachRefusal: Error | null = null;
 
   public get projectsService(): IProjectsService {
     return new FakeProjectsService(this);

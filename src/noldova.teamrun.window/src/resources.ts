@@ -60,6 +60,7 @@ export class Resources {
   public static readonly errorArgumentsField: string = "arguments";
   public static readonly modelCatalogLifetime: number = 300_000;
   public static readonly draftSaveInterval: number = 500;
+  public static readonly senderRunGap: number = 300_000;
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
@@ -98,6 +99,8 @@ export class Resources {
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
   public static readonly noteLineTimeFormat: string = "shortTime";
+  public static readonly sessionCompactedSummaryLabel: string = "TeamRun's summary";
+  public static readonly closingFullStopPattern: RegExp = /\.$/u;
   public static readonly resetSessionLabel: string = "Reset session";
   public static readonly removeMemberLabel: string = "Remove from chat";
   public static readonly chatSettingsLabel: string = "Model and effort";
@@ -222,23 +225,9 @@ export class Resources {
   public static readonly browserModuleId: string = "browser";
   public static readonly computerUseModuleId: string = "computer-use";
   public static readonly computerUseBorderColorSetMethod: string = "computer-use.borderColorSet";
-  public static readonly gitHubReferenceProtocol: string = "https:";
   public static readonly gitHubReferenceHost: string = "github.com";
-  public static readonly gitHubIssuesSegment: string = "issues";
-  public static readonly gitHubPullSegment: string = "pull";
-  public static readonly gitHubFilesSegment: string = "files";
-  public static readonly gitHubAppsSegment: string = "apps";
   public static readonly outerLineBreaksPattern: RegExp = /^(?:\r?\n)+|(?:\r?\n)+$/g;
-  public static readonly gitHubOwnerPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-  public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
-  public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
-  public static readonly gitHubTextReferencePattern: RegExp =
-    /(?<![\w./#&-])(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}#)[A-Za-z0-9._-]{1,100})?#[1-9][0-9]{0,9}(?![\w-])/gu;
   public static readonly gitHubHomePattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
-  public static readonly gitHubTextNumberMark: string = "#";
-  public static readonly gitHubReferenceReadLimit: number = 4;
-  public static readonly gitHubReferenceMemoryLimit: number = 500;
-  public static readonly gitHubBotSuffix: string = "[bot]";
   public static readonly terminalOwnerField: string = "owner";
   public static readonly terminalTabGroupField: string = "tabGroup";
   public static readonly imageClipboardToken: string = "teamrun.imageClipboard";
@@ -601,8 +590,13 @@ export class Resources {
   public static readonly lineBreak: string = "\n";
   public static readonly permissionBlockSeparator: string = "\n\n";
   public static readonly agentTextLinePrefix: string = "\u2502 ";
+  public static readonly unseenControls: RegExp = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/u;
+  public static readonly unseenFormats: RegExp =
+    /(?![\ufe00-\ufe0f\u{e0100}-\u{e01ef}])[\p{Default_Ignorable_Code_Point}\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0\ud800-\udfff]/u;
+  public static readonly unappliedVariationSelectors: RegExp =
+    /(?<![\p{Emoji}\p{Ideographic}])[\ufe0e\ufe0f]|(?<!\p{Ideographic})[\ufe00-\ufe0d\u{e0100}-\u{e01ef}]/u;
   public static readonly unseenCharacters: RegExp =
-    /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+    new RegExp(`${Resources.unseenControls.source}|${Resources.unseenFormats.source}|${Resources.unappliedVariationSelectors.source}`, "gu");
   public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
@@ -634,6 +628,7 @@ export class Resources {
   public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
+  public static readonly linkCardSlot: string = "linkCard";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly readingRestSlot: string = "readingRest";
   public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
@@ -1807,6 +1802,8 @@ export class Resources {
   public static readonly openTerminalLabel: string = "Open terminal";
   public static readonly logoutCommand: string = "/logout";
   public static readonly resetCommand: string = "/reset";
+  public static readonly resetFanOutRefused: string =
+    "/reset resets a session in one chat, so it can't go to several teammates at once. Open a teammate's chat to reset its session. Your message wasn't sent.";
   public static readonly logoutUnavailable: string =
     "This chat's provider isn't signed in, or TeamRun can't sign it out, so nothing was signed out. Your message wasn't sent.";
   public static readonly terminalSigningInHint: string =
@@ -2286,6 +2283,15 @@ export class Resources {
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
     const what = values.length === 0 ? `cleared ${teammate}'s model and effort for this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
     return `${by ?? "You"} ${what} · ${time}`;
+  }
+
+  public static formatSessionCompactionFailedLine(text: string, time: string): string {
+    return `${text.replace(Resources.closingFullStopPattern, String.empty)} · ${time}`;
+  }
+
+  public static formatSessionCompactedLine(teammate: string | null, through: string | null, time: string): string {
+    const covers = Object.isNull(through) ? String.empty : ` · the summary covers the chat up to ${through}`;
+    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} session compacted by TeamRun${covers} · ${time}`;
   }
 
   public static formatNoticeKey(action: string, target: string): string {
@@ -3455,34 +3461,6 @@ export class Resources {
 
   public static formatSharedMcpSignOut(server: string): string {
     return `Sign out of ${server}`;
-  }
-
-  public static formatGitHubReferenceLocation(owner: string, repository: string, number: number): string {
-    return `${owner}/${repository} #${number}`;
-  }
-
-  public static formatGitHubRepositoryAddress(owner: string, repository: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${owner}/${repository}`;
-  }
-
-  public static formatGitHubTextAddress(reference: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${reference.replace(Resources.gitHubTextNumberMark, `/${Resources.gitHubIssuesSegment}/`)}`;
-  }
-
-  public static formatGitHubPullFilesAddress(owner: string, repository: string, number: number): string {
-    return `${Resources.formatGitHubRepositoryAddress(owner, repository)}/${Resources.gitHubPullSegment}/${number}/${Resources.gitHubFilesSegment}`;
-  }
-
-  public static formatGitHubPersonAddress(login: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${encodeURIComponent(login)}`;
-  }
-
-  public static formatGitHubAppAddress(name: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${Resources.gitHubAppsSegment}/${encodeURIComponent(name)}`;
-  }
-
-  public static formatGitHubReferenceReadFailed(error: string): string {
-    return `Reading a GitHub reference failed, so it shows as a plain link: ${error}`;
   }
 
   public static formatBrowserShowPage(url: string): string {

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { mkdirSync } from "node:fs";
-import { SqlQuery } from "@noldova/context.data.sql";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { type Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import type { ILog } from "../../interfaces/i-log.js";
@@ -47,16 +47,11 @@ export class HandoverSummaries {
     const point = [chatId, teammateId, through].join(Resources.lineSeparator);
     if (this.failed.has(point))
       return null;
-    const timed = new AbortController();
-    void this.timer.delayAsync(Resources.ownSummaryTimeout, timed.signal).then(() => timed.abort(), () => undefined);
     try {
-      mkdirSync(this.folder, { recursive: true });
-      const request = new TurnRequest(provider, this.folder, prompt, new RequestedSettings(requested.kind, requested.model, requested.effort), null, [], null, null,
-        {}, false, null, [], null, undefined, SharedMcpValues.none, null, true);
-      const text = await SummaryTurn.ask(this.registry.get(requested.kind), request, AbortSignal.any([signal, timed.signal]));
+      const text = await this.askAsync(provider, requested, prompt, signal);
       if (Object.isNull(text))
         return null;
-      await this.context.database.connection.executeAsync(new SqlQuery(Resources.upsertHandoverSummary, [chatId, teammateId, through, text, requested.kind]));
+      await this.keepAsync(chatId, teammateId, through, text, requested.kind);
       return new ChatSummary(text, this.nameOf(requested.kind), false);
     }
     catch (error) {
@@ -64,9 +59,27 @@ export class HandoverSummaries {
       this.log?.write(Resources.formatOwnSummaryFailed(provider.id, Resources.formatFailureKind(error)));
       return null;
     }
+  }
+
+  public async askAsync(provider: Provider, requested: RequestedSettings, prompt: string, signal: AbortSignal): Promise<string | null> {
+    const timed = new AbortController();
+    void this.timer.delayAsync(Resources.ownSummaryTimeout, timed.signal).then(() => timed.abort(), () => undefined);
+    try {
+      mkdirSync(this.folder, { recursive: true });
+      const settings = new RequestedSettings(requested.kind, requested.model, requested.effort, null, null, false, requested.contextWindow);
+      const request = new TurnRequest(provider, this.folder, prompt, settings, null, [], null, null, {}, false, null, [], null, undefined,
+        SharedMcpValues.none, null, true);
+      return await SummaryTurn.ask(this.registry.get(requested.kind), request, AbortSignal.any([signal, timed.signal]));
+    }
     finally {
       timed.abort();
     }
+  }
+
+  public async keepAsync(chatId: string, teammateId: string, through: number, text: string, kind: string, transaction?: SqlTransaction)
+    : Promise<void> {
+    const query = new SqlQuery(Resources.upsertHandoverSummary, [chatId, teammateId, through, text, kind]);
+    await (transaction ?? this.context.database.connection).executeAsync(query);
   }
 
   public forgetFrom(chatId: string, fromSequence: number): void {

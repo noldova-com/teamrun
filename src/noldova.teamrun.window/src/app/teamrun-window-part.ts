@@ -39,7 +39,6 @@ import { ChatTerminals } from "./services/chat-terminals";
 import { ComputerUseBorder } from "./services/computer-use-border";
 import { ComposerDefaultService } from "./services/composer-default.service";
 import { EngineResync } from "./services/engine-resync";
-import { GitHubReferenceSource } from "./services/github-reference-source";
 import { ImageViewerService } from "./services/image-viewer.service";
 import { InlineTerminals } from "./services/inline-terminals";
 import { PageEditors } from "./services/page-editors";
@@ -78,7 +77,6 @@ export class TeamRunWindowPart implements IWindowPart {
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
     ChatDetails.register(context);
-    GitHubReferenceSource.register(context);
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
     this.releaseGitFolder = ChatGitRoots.provide(context, store);
     this.releasePages = PagesViewComponent.provide(context, store.shownConversationId, t => store.onShownConversationChanged(t), PageEditors.of(store));
@@ -191,7 +189,6 @@ export class TeamRunWindowPart implements IWindowPart {
       BrowserAvailability.release(this.activeContext);
       TimeFormatService.release(this.activeContext);
       ChatDetails.release(this.activeContext);
-      GitHubReferenceSource.release(this.activeContext);
       ImageViewerService.release(this.activeContext);
       PlanUsageStatus.release(this.activeContext);
       ChatPageAction.release(this.activeContext);

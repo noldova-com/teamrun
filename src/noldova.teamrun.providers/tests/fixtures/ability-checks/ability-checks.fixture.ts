@@ -23,6 +23,7 @@ export class AbilityChecks {
   public static readonly acpCommands: string = "every ACP agent takes a command through the same path, which the ACP adapter's own tests check with an agent that lists commands";
   public static readonly commandLists: string = "which commands a provider has comes from its own docs or a live run, while a double lists only what its test gives it";
   public static readonly extraFolders: string = "what each adapter sends for a chat's extra folders is its own extra-folder test's check";
+  public static readonly autoCompact: string = "whether a tool compacts on its own comes from its docs or a live run near its limit, which no double reaches";
   public static readonly install: string = "an install downloads the provider's release, and the runtime's ProviderKindRegistryFactory gives each adapter its installer";
   private static readonly stdioServer = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", ["-y", "search-server"], [], null, [], null);
   private static readonly httpServer = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
@@ -66,7 +67,7 @@ export class AbilityChecks {
     ProviderAbility.ReadOnlyMode | ProviderAbility.UnrestrictedMode | ProviderAbility.Explorer | ProviderAbility.ChatTitle | ProviderAbility.TeamRunTools |
     ProviderAbility.SharedStdioServers | ProviderAbility.SharedHttpServers | ProviderAbility.OwnServersSwitch | ProviderAbility.OwnServersList | ProviderAbility.SignIn |
     ProviderAbility.SignOut | ProviderAbility.SeveralAccounts | ProviderAbility.Account | ProviderAbility.PlanLimits | ProviderAbility.Install | ProviderAbility.ListedCommands |
-    ProviderAbility.BuiltInCommands | ProviderAbility.CustomCommands> {
+    ProviderAbility.BuiltInCommands | ProviderAbility.CustomCommands | ProviderAbility.AutoCompact> {
     let models: Promise<ProviderModelList> | null = null;
     const listed = (): Promise<ProviderModelList> => models ??= listModels();
     const modes = async (): Promise<readonly { readonly readOnly: boolean; readonly unrestricted: boolean }[]> => [...adapter.modes, ...(await listed()).modes];
@@ -95,7 +96,8 @@ export class AbilityChecks {
       [ProviderAbility.Install]: AbilityChecks.install,
       [ProviderAbility.ListedCommands]: AbilityChecks.acpCommands,
       [ProviderAbility.BuiltInCommands]: AbilityChecks.commandLists,
-      [ProviderAbility.CustomCommands]: AbilityChecks.commandLists
+      [ProviderAbility.CustomCommands]: AbilityChecks.commandLists,
+      [ProviderAbility.AutoCompact]: AbilityChecks.autoCompact
     };
   }
 

@@ -35,6 +35,7 @@ import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-contex
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SessionResets } from "../../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -682,6 +683,19 @@ describe("OrganizationChatComponent", () => {
     await create(OrganizationTarget.department("d1"));
 
     await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["No reply yet", "No reply yet"]));
+  });
+
+  it("refuses /reset to several teammates with a note, keeping the text, and resets and sends nothing", async () => {
+    kept = [chatOf("alice"), chatOf("bob")];
+    await create(OrganizationTarget.department("d1"));
+
+    await type("/reset");
+    await Wait.until(() => expect(element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.disabled).toBe(false));
+    element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.click();
+
+    await Wait.until(() => expect(texts(".nol-teamrun-composer-note")).toContain(Resources.resetFanOutRefused));
+    expect([sent(), SessionResets.sentOf(context), element().querySelector<HTMLTextAreaElement>("nol-teamrun-composer textarea")?.value])
+      .toEqual([[], [], "/reset"]);
   });
 
   it("keeps a fan-out's unsent text for the same recipients across a new panel, and clears it once sent", async () => {
