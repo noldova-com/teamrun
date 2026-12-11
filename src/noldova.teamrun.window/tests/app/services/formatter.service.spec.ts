@@ -45,6 +45,7 @@ import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.f
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../fixtures/sample-pages.fixture";
+import { SendSteps } from "../../fixtures/send-steps.fixture";
 import { ReplyActivity } from "../../../src/app/enums/reply-activity";
 import { SegmentKind } from "../../../src/app/enums/segment-kind";
 import { StepCategory } from "../../../src/app/enums/step-category";
@@ -718,6 +719,24 @@ describe("FormatterService", () => {
     expect(formatter().allowedWithoutAsking(message)).toEqual([
       "read shop.test/cart", "clicked \"Pay\"", "took a screenshot", "waited for \"Cart total\"", "read the console of docs.example.com/pricing"
     ]);
+  });
+
+  it("reads a sent message only from a send step that succeeded, keeping one whose result was cut, and none from a denied, failed or unanswered one", () => {
+    const sendResult = JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson());
+    const details = [
+      SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Sent" }), SendSteps.answer(1, 0, sendResult),
+      SendSteps.call(2, "teamrun_send_message", { chat_id: "c1", text: "Cut" }), SendSteps.answer(3, 2, sendResult.slice(0, 40)),
+      SendSteps.call(4, "teamrun_send_message", { chat_id: "c1", text: "Denied" }),
+      detail(5, DetailKind.Note, "Denied by the TeamRun user.", { toolUseId: "tu-4", isError: true, denied: true }),
+      SendSteps.call(6, "teamrun_send_message", { chat_id: "c9", text: "Failed" }),
+      detail(7, DetailKind.Note, "No chat c9.", { toolUseId: "tu-6", isError: true }),
+      SendSteps.call(8, "teamrun_send_message", { chat_id: "c1", text: "Open" })
+    ];
+    const statuses = [MessageStatus.Completed, MessageStatus.Running, MessageStatus.AwaitingApproval];
+
+    const sent = statuses.map(t => formatter().sentOf(reply(details, t), formatter().activity(reply(details, t))).map(m => m.text));
+
+    expect(sent).toEqual([["Sent", "Cut"], ["Sent", "Cut"], ["Sent", "Cut"]]);
   });
 
   it("leaves a Browser read out of the calls allowed without asking until its result comes, and a read that ended in an error", () => {

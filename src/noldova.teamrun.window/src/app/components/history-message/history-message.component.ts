@@ -229,7 +229,8 @@ export class HistoryMessageComponent implements OnInit {
     .filter(t => t.kind === ApprovalKind.Permission).map(t => PermissionPayload.fromJson(t.payload)));
   protected readonly segments: Signal<readonly ReplySegment[]> = computed(() => this.isPerson() ? [] : this.formatter.segments(this.message()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
-  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => this.activitySegments().flatMap(t => HistoryMessageComponent.sentOf(t)));
+  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => this.activitySegments()
+    .flatMap(t => this.formatter.sentOf(this.message(), t.entries)));
   protected readonly errorSegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.detail?.kind === DetailKind.Error));
   protected readonly stoppedErrors: Signal<ReadonlySet<MessageDetail | null>> = computed(() =>
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
@@ -867,7 +868,7 @@ export class HistoryMessageComponent implements OnInit {
       return [];
     if (segment.kind === SegmentKind.Activity)
       return [...this.fold().isLastTextOnly ? [] : [new MessageSlot(this.runSlotOf(segment.key))],
-        ...HistoryMessageComponent.sentOf(segment).map(t => new MessageSlot(Resources.formatSentSlot(t.sequence)))];
+        ...this.formatter.sentOf(this.message(), segment.entries).map(t => new MessageSlot(Resources.formatSentSlot(t.sequence)))];
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
@@ -877,13 +878,6 @@ export class HistoryMessageComponent implements OnInit {
     if (this.generatedImages().has(segment.key) || this.missingImages().some(t => t.key === segment.key))
       return [new MessageSlot(this.imageSlotOf(segment.key))];
     return [];
-  }
-
-  private static sentOf(segment: ReplySegment): readonly SentMessage[] {
-    return segment.entries.flatMap(t => {
-      const sent = SentMessage.of(t);
-      return Object.isNull(sent) ? [] : [sent];
-    });
   }
 
   private planBlocks(key: number): readonly MessageBlock[] {
