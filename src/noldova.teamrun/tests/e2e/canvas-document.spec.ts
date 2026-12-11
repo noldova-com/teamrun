@@ -145,11 +145,11 @@ class CanvasFrames {
   });
 
   public static readonly DRAGS: readonly StageDragPlan[] = [
-    new StageDragPlan("iframe", "left", "mouse", false, "stays, pressed 0, grab, not ready, not grabbing, ended"),
     new StageDragPlan("figcaption", "left", "mouse", false, "follows the pointer, pressed 1, grab, not ready, grabbing, ended"),
     new StageDragPlan("figcaption", "left", "pen", false, "follows the pointer, pressed 1, grab, not ready, grabbing, ended"),
     new StageDragPlan("figcaption", "middle", "mouse", false, "follows the pointer, pressed 1, grab, not ready, grabbing, ended"),
-    new StageDragPlan("iframe", "left", "mouse", true, "follows the pointer, pressed 1, grab, space ready, grabbing, ended")
+    new StageDragPlan("iframe", "left", "mouse", true, "follows the pointer, pressed 1, grab, space ready, grabbing, ended"),
+    new StageDragPlan("iframe", "left", "mouse", false, "stays, pressed 0, grab, not ready, not grabbing, ended")
   ];
 
   public static readonly ZOOMS: readonly string[] = ["100%", "200%"];
@@ -198,7 +198,7 @@ class CanvasFrames {
           const moved = presses.length === 1 ? [presses[0][1] - seen[seen.length - 1][1], presses[0][2] - seen[seen.length - 1][2]] : [0, 0];
           const root = document.documentElement;
           return [scrollX, scrollY, ...moved, presses.length, root.classList.contains("is-panning") ? 1 : 0,
-            root.scrollWidth - innerWidth, root.scrollHeight - innerHeight];
+            Math.max(0, root.scrollWidth - root.clientWidth), Math.max(0, root.scrollHeight - root.clientHeight)];
         })()`);
         found.push([...after.slice(0, 6), Number(start[2]), ready, grabbing, ...after.slice(6)]);
       }
