@@ -1327,7 +1327,7 @@ export class AcpTurnTests {
     await turn.beginAsync(`${kind}-session`, false, new ObservedSettings(kind, null, null, null));
     for (const message of messages.map(t => JsonReader.parse(JSON.stringify(t).replaceAll(recorded, redirected)))) {
       const method = message.readNonBlankString("method");
-      const params = JsonReader.fromValue({ [Resources.sessionIdField]: `${kind}-session`, ...message.readObject("params").toJson() });
+      const params = JsonReader.fromValue({ ...message.readObject("params").toJson(), [Resources.sessionIdField]: `${kind}-session` });
       if (message.hasField("id"))
         await turn.onRequest(message.readNonBlankString("id"), method, params);
       else

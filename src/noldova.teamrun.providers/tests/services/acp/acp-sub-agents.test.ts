@@ -829,7 +829,7 @@ export class AcpSubAgentsTests {
     const turn = new AcpTurn(kind, provider, `${provider} tool`, listener, new AbortController().signal, 1);
     await turn.beginAsync(`${kind}-session`, false, new ObservedSettings(kind, null, null, null));
     for (const message of messages) {
-      const params = JsonReader.fromValue({ [Resources.sessionIdField]: `${kind}-session`, ...(message["params"] as JsonObject) });
+      const params = JsonReader.fromValue({ ...JsonReader.fromValue(message).readObject("params").toJson(), [Resources.sessionIdField]: `${kind}-session` });
       if (Object.isString(message["id"]))
         await turn.onRequest(message["id"], String(message["method"]), params);
       else
