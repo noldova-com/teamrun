@@ -494,7 +494,9 @@ export class LocalAdapterTests {
 
   @TestMethod
   public async givesTheModelACommandsOutputErrorsAndExitCodeAsync(): Promise<void> {
-    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command: "echo printed-out; nosuchcommand-teamrun" } }] });
+    const command = process.platform === "win32" ? "echo printed-out; [Console]::Error.WriteLine('nosuchcommand-teamrun'); exit 3"
+      : "echo printed-out; echo nosuchcommand-teamrun >&2; exit 3";
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command } }] });
 
     await turn.runAsync({ mode: "allow-all" });
 
