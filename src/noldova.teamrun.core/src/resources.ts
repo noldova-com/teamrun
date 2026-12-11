@@ -1622,6 +1622,10 @@ export class Resources {
     return `The sign-in check of ${kind} for a profile folder TeamRun found failed: ${failureKind}.`;
   }
 
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string {
+    return `Releasing ${kind} for ${Resources.formatLoggedProvider(providerId)} failed: ${failureKind}.`;
+  }
+
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string {
     return `The sign-in check of ${kind} for ${Resources.formatLoggedProvider(providerId)} failed: ${failureKind}.`;
   }

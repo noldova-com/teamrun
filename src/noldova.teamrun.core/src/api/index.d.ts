@@ -755,6 +755,14 @@ export interface IProviderAdapter {
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
 
   /**
+   * Stops every session and server the adapter holds for the provider, including one still starting, and removes what it keeps for the provider
+   * outside TeamRun, such as Pi's `auth.json` entry for an API key; returns once they're stopped. `ProvidersService` calls it when a provider's key
+   * changes or the provider is disabled, deleted or moved, and for each provider at startup.
+   * @param provider The provider as it was before the change.
+   */
+  releaseProviderAsync?(provider: Provider): Promise<void>;
+
+  /**
    * Stops the adapter's background processes.
    */
   shutdown(): Promise<void>;
@@ -6453,6 +6461,7 @@ export declare class Resources {
   /**
    * Composes the log line for a sign-in check that failed, with its kind, its provider and the failure's kind.
    */
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string;
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string;
 
   /**
@@ -10369,6 +10378,12 @@ export declare class ProvidersService implements IProvidersService {
    * @inheritdoc
    */
   public deleteAsync(params: ProviderIdParams): Promise<void>;
+
+  /**
+   * Asks each provider's adapter to release it, at startup, so it can remove what a run that crashed left outside TeamRun, such as Pi's
+   * `auth.json` entry; a failure is logged by its kind, never its message, and the others go on.
+   */
+  public releaseAllAsync(): Promise<void>;
 
   /**
    * @inheritdoc

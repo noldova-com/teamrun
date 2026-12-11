@@ -13054,14 +13054,14 @@ export declare class PiAuthFile {
    * The entries, by Pi's provider name, without the lock.
    * @returns The entries; none when there's no file.
    */
-  public readAsync(): Promise<JsonObject>;
+  public readAsync(): Promise<Map<string, JsonValue>>;
 
   /**
    * Creates the folder and file when missing, takes the lock, reads the entries, and writes them back when `change` says it changed them.
    * @param change Changes the entries in place; returns whether it changed them.
    * @throws InvalidOperationException when the lock stayed taken for every attempt.
    */
-  public changeAsync(change: (entries: JsonObject) => boolean): Promise<void>;
+  public changeAsync(change: (entries: Map<string, JsonValue>) => boolean): Promise<void>;
 }
 
 /**
@@ -13092,6 +13092,13 @@ export declare class PiApiKeys {
    * @param provider The provider the process was held for, or `null` or `undefined` for none.
    */
   public releaseAsync(provider: Provider | null | undefined): Promise<void>;
+
+  /**
+   * Removes every entry TeamRun left in the provider's `auth.json`, once any hold still being set up is done, unless a process still holds the
+   * provider; does nothing without API keys. For a provider released or found at startup.
+   * @param provider The provider, as it was before the change.
+   */
+  public sweepAsync(provider: Provider): Promise<void>;
 }
 
 /**
@@ -13133,6 +13140,13 @@ export declare class PiAdapter implements IProviderAdapter {
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter, runner: CommandRunner,
     timings: ProviderTimings, versionReader: ExecutableVersionReader, locate?: () => ProcessCommand | null, promptTimeout?: number, idleTimer?: ITimer,
     npm?: NpmFoundInstallation | null, apiKeys?: IProviderApiKeys | null, keyFolder?: string);
+
+  /**
+   * Stops every Pi process of the provider, kept or running, fails one still starting with `Resources.piProviderReleased`, and then removes the
+   * key's entry and any other TeamRun left in its `auth.json`.
+   * @param provider The provider, as it was before its key, folder or state changed.
+   */
+  public releaseProviderAsync(provider: Provider): Promise<void>;
 
   /**
    * `npm` while the Pi found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`.

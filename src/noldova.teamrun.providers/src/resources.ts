@@ -198,6 +198,7 @@ export class Resources {
   public static readonly piCredentialTypeField: string = "type";
   public static readonly piCredentialKeyField: string = "key";
   public static readonly piKeyProcessFolderPrefix: string = "teamrun-pi-keys-";
+  public static readonly piProviderReleased: string = "TeamRun stopped Pi for this provider because its API key or settings changed. Send the message again.";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
   public static readonly piMinimumVersion: readonly number[] = [1, 1, 0];

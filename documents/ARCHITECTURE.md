@@ -546,8 +546,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `PiAuthFile` changes the file the way Pi does: it takes Pi's lock, a folder `auth.json.lock` beside the file's real path that Pi treats as stale after 30 seconds, creates a missing file owner-only, and writes the file as Pi does.
   TeamRun never replaces an entry it didn't write: when the profile already has the person's own sign-in for the key's vendor, the sign-in check and the turn fail with `Resources.formatPiOwnSignIn`, which says to run `pi auth logout` for that vendor first, and the provider dialog's hint says the same.
   An entry is TeamRun's when its key is a `!` command that runs `print-api-key.js`; one for another vendor goes when a key of a new vendor is written, and every such entry goes when a provider without a key runs.
-  The last process's end removes the entry, when it is still the one TeamRun wrote, and revokes the grant, so the key is cleared from the profile once the key or the provider is.
-  An entry TeamRun left after a crash points at a token that reads nothing, so Pi run by hand gets no key for that vendor instead of another one, until the provider's next run in TeamRun replaces or removes it.
+  The last process's end removes the entry, when it is still the one TeamRun wrote, and revokes the grant.
+  `ProvidersService` releases a provider (`IProviderAdapter.releaseProviderAsync`, with the provider as it was) when its key changes or is cleared, which a removed key does to each provider that used it, and when the provider is disabled, deleted or moved; Pi's adapter then stops the provider's Pi processes, kept or running, fails one still starting with `Resources.piProviderReleased`, and removes the entry at once.
+  At startup `ProvidersService.releaseAllAsync` releases every provider, which removes the entries a crashed run left in the profiles TeamRun knows.
+  Until then such an entry points at a token that reads nothing, so Pi run by hand gets no key for that vendor rather than another credential; Pi drops the helper's error output, so its message is its own, without TeamRun's name.
   The token folders sit in `keys/pi` under TeamRun's data folder.
   What this doesn't stop: a command Claude Code runs in the same turn can run the helper itself and print the key, since it runs as the same user while the process lives.
   Claude Code's `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, which reads the key once from a pipe, would close that gap on Linux and macOS (#837), once Noldova Desktop can pass a process an extra pipe.

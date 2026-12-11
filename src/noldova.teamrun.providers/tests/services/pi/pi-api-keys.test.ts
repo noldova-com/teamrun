@@ -147,6 +147,25 @@ export class PiApiKeysTests {
     Assert.areEqual(0, readdirSync(directory.resolve("keys")).filter(t => t.startsWith(Resources.apiKeyFolderPrefix)).length);
   }
 
+  @TestMethod
+  public async sweepsWhatTeamRunLeftOnlyOnceNoProcessHoldsTheProviderAndNeverWithoutKeys(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const provider = PiApiKeysTests.provider(directory, "pi-1").withApiKey("k1");
+    const keys = new PiApiKeys(new NamedApiKeys(), directory.resolve("keys"));
+    await keys.holdAsync(provider);
+
+    await keys.sweepAsync(provider);
+    const held = Object.keys(PiApiKeysTests.readAuth(provider));
+    await new PiApiKeys(null, directory.resolve("other")).sweepAsync(provider);
+    const keyless = Object.keys(PiApiKeysTests.readAuth(provider));
+    await keys.releaseAsync(provider);
+    PiApiKeysTests.writeAuth(provider, { anthropic: { type: "api_key", key: `!sh ${Resources.apiKeyScriptName}` } });
+    await keys.sweepAsync(provider);
+
+    Assert.areEqual(JSON.stringify([["anthropic"], ["anthropic"]]), JSON.stringify([held, keyless]));
+    Assert.areEqual("{}", JSON.stringify(PiApiKeysTests.readAuth(provider)));
+  }
+
   private static provider(directory: TemporaryDirectory, id: string): Provider {
     const folder = directory.resolve(id);
     mkdirSync(folder, { recursive: true });

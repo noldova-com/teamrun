@@ -25,6 +25,7 @@ import { ApiKeyVendor, AuthStatus, DetailKind, ForkedSession, type MessageAttach
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import { ForkUnavailableException } from "../../exceptions/fork-unavailable.exception.js";
 import { ModelUnavailableException } from "../../exceptions/model-unavailable.exception.js";
+import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
 import { SignInException } from "../../exceptions/sign-in.exception.js";
 import { ToolsUnavailableException } from "../../exceptions/tools-unavailable.exception.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
@@ -88,6 +89,7 @@ export class PiAdapter implements IProviderAdapter {
   private readonly tokens: Map<PiRpcClient, { readonly token: string; readonly revoke: () => void }> = new Map();
   private readonly listing: Set<PiRpcClient> = new Set();
   private readonly keyHolders: Map<PiRpcClient, Provider | null> = new Map();
+  private readonly releases: Map<string, number> = new Map();
   private readonly keys: PiApiKeys;
   private versionCheck: { readonly stamp: string | null; readonly unsupported: string | null } | null = null;
 
@@ -397,6 +399,12 @@ export class PiAdapter implements IProviderAdapter {
     return new SharedMcpRefusal(Resources.formatSavedSecretsFromEnvironmentOnly(Resources.piDisplayName), Resources.savedSecretsFromEnvironmentOnlyShort);
   }
 
+  public async releaseProviderAsync(provider: Provider): Promise<void> {
+    this.releases.set(provider.id, this.releaseCountOf(provider) + 1);
+    await Promise.all([...this.keyHolders].filter(([, holder]) => holder?.id === provider.id).map(([client]) => this.close(client)));
+    await this.keys.sweepAsync(provider);
+  }
+
   public async shutdown(): Promise<void> {
     await Promise.all([...this.clients].map(t => this.close(t)));
   }
@@ -406,13 +414,22 @@ export class PiAdapter implements IProviderAdapter {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.piNotFound);
+    const releases = this.releaseCountOf(provider);
     await this.keys.holdAsync(provider);
+    if (this.releaseCountOf(provider) !== releases) {
+      await this.keys.releaseAsync(provider);
+      throw new ProviderStoppedException(Resources.piProviderReleased);
+    }
     const client = new PiRpcClient(command.withArguments(Resources.piModeArgument, Resources.piRpcMode, ...args), this.environmentFor(provider, mode, environment),
       directory, this.starter, this.timings.stopGrace);
     this.keyHolders.set(client, provider);
     this.clients.add(client);
     client.start(null);
     return client;
+  }
+
+  private releaseCountOf(provider: Provider | null): number {
+    return Object.isNull(provider) ? 0 : this.releases.get(provider.id) ?? 0;
   }
 
   private async noteUnlistedToolsAsync(client: PiRpcClient, tools: TurnTools, request: TurnRequest, listener: ITurnListener): Promise<void> {

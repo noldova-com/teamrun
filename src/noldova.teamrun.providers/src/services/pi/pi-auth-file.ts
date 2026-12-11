@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import { Resources } from "../../resources.js";
@@ -27,12 +27,12 @@ export class PiAuthFile {
     this.attempts = attempts;
   }
 
-  public async readAsync(): Promise<JsonObject> {
+  public async readAsync(): Promise<Map<string, JsonValue>> {
     const text = await readFile(this.path, Resources.utf8Encoding).catch(() => null);
-    return Object.isNull(text) ? {} : JsonReader.parse(text).toJson();
+    return new Map(Object.isNull(text) ? [] : Object.entries(JsonReader.parse(text).toJson()));
   }
 
-  public async changeAsync(change: (entries: JsonObject) => boolean): Promise<void> {
+  public async changeAsync(change: (entries: Map<string, JsonValue>) => boolean): Promise<void> {
     await mkdir(this.folder, { recursive: true, mode: Resources.ownerOnlyFolderMode });
     await writeFile(this.path, Resources.piEmptyAuth, { flag: Resources.newFileFlag, mode: Resources.ownerOnlyFileMode }).catch(() => undefined);
     const lock = `${await realpath(this.path)}${Resources.piAuthLockSuffix}`;
@@ -40,7 +40,7 @@ export class PiAuthFile {
     try {
       const entries = await this.readAsync();
       if (change(entries))
-        await writeFile(this.path, JSON.stringify(entries, null, Resources.piAuthIndent), { mode: Resources.ownerOnlyFileMode });
+        await writeFile(this.path, JSON.stringify(Object.fromEntries(entries), null, Resources.piAuthIndent), { mode: Resources.ownerOnlyFileMode });
     }
     finally {
       await rm(lock, { recursive: true, force: true });

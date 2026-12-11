@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -174,6 +174,60 @@ export class PiAdapterTests {
     Assert.areEqual(JSON.stringify(["anthropic"]), JSON.stringify(host.records.filter(t => t["argv"] !== undefined).map(t => t["credentials"])[0]));
     Assert.areEqual(JSON.stringify(["anthropic"]), JSON.stringify(kept));
     Assert.areEqual("{}", readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
+  }
+
+  @TestMethod
+  public async releasesAProvidersKeptPiAndItsEntryAtOnceAndLeavesOtherProvidersRunning(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+    await adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.runTurn(host.createRequest("Hi"), new RecordingTurnListener(), new AbortController().signal);
+    const started = host.programs.started.length;
+
+    await adapter.releaseProviderAsync(provider);
+    const afterRelease = host.programs.ended.length;
+    const again = await adapter.runTurn(host.createRequest("Again", provider), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.releaseProviderAsync(provider);
+
+    Assert.areEqual(started - 1, afterRelease);
+    Assert.areEqual(TurnOutcome.Completed, again.outcome);
+    Assert.areEqual("{}", readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
+  }
+
+  @TestMethod
+  public async failsAKeyedTurnWhosePiIsStillStartingWhenItsProviderIsReleasedAndWritesNoEntry(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider().withApiKey("k1");
+    writeFileSync(join(provider.profileDir, "auth.json"), "{}");
+    const lock = `${realpathSync(join(provider.profileDir, "auth.json"))}.lock`;
+    mkdirSync(lock);
+    const adapter = host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys());
+
+    const running = adapter.runTurn(host.createRequest("Hi", provider), new RecordingTurnListener(), new AbortController().signal);
+    await Wait.until(() => existsSync(host.directory.resolve("keys")) && readdirSync(host.directory.resolve("keys")).length > 0, "No key was granted.");
+    const releasing = adapter.releaseProviderAsync(provider);
+    rmSync(lock, { recursive: true });
+    const result = await running;
+    await releasing;
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Failed, Resources.piProviderReleased]), JSON.stringify([result.outcome, result.error]));
+    Assert.areEqual(0, host.records.length);
+    Assert.areEqual("{}", readFileSync(join(provider.profileDir, "auth.json"), "utf8"));
+  }
+
+  @TestMethod
+  public async removesAnEntryACrashedRunLeftWhenItsProviderIsReleasedAtStartup(): Promise<void> {
+    await using host = new PiTestHost();
+    const provider = host.createProvider();
+    writeFileSync(join(provider.profileDir, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: `!sh ${Resources.apiKeyScriptName} 1 token` },
+      openai: { type: "api_key", key: "sk-own" } }));
+
+    await host.createAdapter(host.command, host.timings, undefined, undefined, host.starter, null, new NamedApiKeys()).releaseProviderAsync(provider);
+
+    Assert.areEqual(JSON.stringify({ openai: { type: "api_key", key: "sk-own" } }),
+      JSON.stringify(JsonReader.parse(readFileSync(join(provider.profileDir, "auth.json"), "utf8")).toJson()));
+    Assert.areEqual(0, host.records.length);
   }
 
   @TestMethod

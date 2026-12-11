@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import type { IProviderApiKeys } from "@noldova/teamrun.core";
 import type { Provider } from "@noldova/teamrun.protocol";
 
@@ -74,13 +74,20 @@ export class PiApiKeys {
     }
   }
 
+  public async sweepAsync(provider: Provider): Promise<void> {
+    if (Object.isNull(this.apiKeys))
+      return;
+    await this.holds.get(provider.id)?.ready.catch(() => null);
+    if (!this.holds.has(provider.id))
+      await PiApiKeys.removeLeftoversAsync(new PiAuthFile(provider.profileDir));
+  }
+
   private async setUpAsync(provider: Provider, apiKeys: IProviderApiKeys): Promise<PiKeyEntry | null> {
     const file = new PiAuthFile(provider.profileDir);
     const vendor = await apiKeys.readVendorAsync(provider);
     const grant = Object.isNull(vendor) ? null : await this.server.issueAsync(provider);
     if (Object.isNull(vendor) || Object.isNull(grant)) {
-      if (Object.values(await file.readAsync()).some(t => PiApiKeys.isOurs(t)))
-        await file.changeAsync(t => PiApiKeys.removeOurs(t));
+      await PiApiKeys.removeLeftoversAsync(file);
       return null;
     }
     const entry = new PiKeyEntry(grant, vendor.toLowerCase(), `${Resources.piCommandPrefix}${this.command.posixCommandOf(grant)}`);
@@ -94,26 +101,28 @@ export class PiApiKeys {
     }
   }
 
-  private static write(entries: JsonObject, entry: PiKeyEntry): boolean {
-    const current = entries[entry.credential];
+  private static async removeLeftoversAsync(file: PiAuthFile): Promise<void> {
+    if ([...(await file.readAsync()).values()].some(t => PiApiKeys.isOurs(t)))
+      await file.changeAsync(t => PiApiKeys.removeOurs(t));
+  }
+
+  private static write(entries: Map<string, JsonValue>, entry: PiKeyEntry): boolean {
+    const current = entries.get(entry.credential);
     if (!Object.isUndefined(current) && !PiApiKeys.isOurs(current))
       throw new SignInException(Resources.formatPiOwnSignIn(entry.credential));
     PiApiKeys.removeOurs(entries);
-    entries[entry.credential] = { [Resources.piCredentialTypeField]: Resources.piApiKeyType, [Resources.piCredentialKeyField]: entry.value };
+    entries.set(entry.credential, { [Resources.piCredentialTypeField]: Resources.piApiKeyType, [Resources.piCredentialKeyField]: entry.value });
     return true;
   }
 
-  private static remove(entries: JsonObject, entry: PiKeyEntry): boolean {
-    if (PiApiKeys.keyOf(entries[entry.credential]) !== entry.value)
-      return false;
-    delete entries[entry.credential];
-    return true;
+  private static remove(entries: Map<string, JsonValue>, entry: PiKeyEntry): boolean {
+    return PiApiKeys.keyOf(entries.get(entry.credential)) === entry.value && entries.delete(entry.credential);
   }
 
-  private static removeOurs(entries: JsonObject): boolean {
-    const ours = Object.keys(entries).filter(t => PiApiKeys.isOurs(entries[t]));
+  private static removeOurs(entries: Map<string, JsonValue>): boolean {
+    const ours = [...entries].filter(([, value]) => PiApiKeys.isOurs(value)).map(([name]) => name);
     for (const name of ours)
-      delete entries[name];
+      entries.delete(name);
     return ours.length > 0;
   }
 

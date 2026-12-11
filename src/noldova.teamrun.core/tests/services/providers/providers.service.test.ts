@@ -16,7 +16,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChangeEntity, ProfileSearch, Resources, SignInCheck } from "@noldova/teamrun.core";
+import { ChangeEntity, ProfileSearch, ProviderKindRegistry, ProvidersService, Resources, SignInCheck } from "@noldova/teamrun.core";
 import {
   AuthStatus,
   ChatMemberParams,
@@ -1376,6 +1376,25 @@ export class ProvidersServiceTests {
     Assert.areEqual(AuthStatus.LoggedOut, again.authStatus);
     Assert.areEqual(3, adapter.checkedProviders.length);
     Assert.areEqual(`The sign-out of leaving for the provider ending in "${provider.id.slice(-Resources.loggedIdLength)}" failed: Error EPERM.`, host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async releasesEachProviderOfARegisteredKindAtStartupAndLogsAFailureByItsKind(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    await host.createProviderAsync();
+    const left = await host.createProviderAsync("leaving");
+    const released: string[] = [];
+    adapter.releaseProviderAsync = provider => {
+      released.push(provider.id);
+      return Promise.reject(Object.assign(new Error("Signed in as someone@example.com"), { code: "EPERM" }));
+    };
+
+    await host.providers.releaseAllAsync();
+    await new ProvidersService(host.context, new ProviderKindRegistry(), host.chats, host.events, undefined, host.log).releaseAllAsync();
+
+    Assert.areEqual(JSON.stringify([left.id]), JSON.stringify(released));
+    Assert.areEqual(`Releasing leaving for the provider ending in "${left.id.slice(-Resources.loggedIdLength)}" failed: Error EPERM.`, host.log.lines.join("\n"));
   }
 
   @TestMethod

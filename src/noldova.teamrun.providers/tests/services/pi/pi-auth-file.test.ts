@@ -28,15 +28,15 @@ export class PiAuthFileTests {
     const created = readFileSync(file.path, "utf8");
     const mode = statSync(file.path).mode & PiAuthFileTests.PERMISSION_BITS;
     await file.changeAsync(t => {
-      t["anthropic"] = { type: "api_key", key: "!helper" };
+      t.set("anthropic", { type: "api_key", key: "!helper" });
       return true;
     });
 
-    Assert.areEqual("{}", JSON.stringify(missing));
+    Assert.areEqual(0, missing.size);
     Assert.areEqual("{}", created);
     Assert.isTrue(process.platform === "win32" || mode === PiAuthFileTests.OWNER_ONLY);
     Assert.areEqual(JSON.stringify({ anthropic: { type: "api_key", key: "!helper" } }, null, 2), readFileSync(file.path, "utf8"));
-    Assert.areEqual(JSON.stringify({ anthropic: { type: "api_key", key: "!helper" } }), JSON.stringify(await file.readAsync()));
+    Assert.areEqual(JSON.stringify({ anthropic: { type: "api_key", key: "!helper" } }), JSON.stringify(Object.fromEntries(await file.readAsync())));
     Assert.isFalse(existsSync(`${file.path}.lock`));
   }
 
@@ -51,7 +51,7 @@ export class PiAuthFileTests {
 
     const changing = file.changeAsync(t => {
       lockedWhileChanging = existsSync(lock);
-      t["openai"] = { type: "api_key", key: "!helper" };
+      t.set("openai", { type: "api_key", key: "!helper" });
       return true;
     });
     await new Promise<void>(resolve => setTimeout(resolve, 150));
@@ -61,7 +61,7 @@ export class PiAuthFileTests {
 
     Assert.isTrue(waited);
     Assert.isTrue(lockedWhileChanging);
-    Assert.areEqual(JSON.stringify(["openai-codex", "openai"]), JSON.stringify(Object.keys(await file.readAsync())));
+    Assert.areEqual(JSON.stringify(["openai-codex", "openai"]), JSON.stringify([...(await file.readAsync()).keys()]));
     Assert.isFalse(existsSync(lock));
   }
 
@@ -76,11 +76,11 @@ export class PiAuthFileTests {
     utimesSync(lock, old, old);
 
     await file.changeAsync(t => {
-      t["anthropic"] = { type: "api_key", key: "!helper" };
+      t.set("anthropic", { type: "api_key", key: "!helper" });
       return true;
     });
 
-    Assert.areEqual(JSON.stringify(["anthropic"]), JSON.stringify(Object.keys(await file.readAsync())));
+    Assert.areEqual(JSON.stringify(["anthropic"]), JSON.stringify([...(await file.readAsync()).keys()]));
     Assert.isFalse(existsSync(lock));
   }
 

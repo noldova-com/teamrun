@@ -343,6 +343,13 @@ export class ProvidersService implements IProvidersService {
     this.removeEmptyOwnFolder(removed);
   }
 
+  public async releaseAllAsync(): Promise<void> {
+    for (const provider of (await this.listAsync()).filter(t => this.registry.has(t.kind)))
+      await this.registry.get(provider.kind).releaseProviderAsync?.(provider).catch((error: unknown) => {
+        this.log?.write(Resources.formatProviderReleaseFailed(provider.kind, provider.id, Resources.formatFailureKind(error)));
+      });
+  }
+
   public async readFirstLaunchAsync(transaction?: SqlTransaction): Promise<FirstLaunch> {
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectPreference, [Resources.firstLaunchPreference]));
     return Object.isUndefined(record) ? new FirstLaunch(null) : FirstLaunch.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
