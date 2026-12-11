@@ -555,6 +555,8 @@ export declare class Resources {
   public static readonly sharedMcpSignInRevoked: string;
   /** The page the browser shows once a sign-in is finished. */
   public static readonly sharedMcpSignedInPage: string;
+  /** Why an attach was refused before the person was asked, with Core's reason. */
+  public static formatAttachRefused(reason: string): string;
   /** Why a sign-in ended when the authorization server sent an error, with it. */
   public static formatSharedMcpSignInDenied(reason: string): string;
   /** Why a sign-in ended when its code couldn't be exchanged, with why. */
@@ -1435,8 +1437,6 @@ export declare class Resources {
   public static readonly antigravityProfileSegments: readonly string[];
   public static readonly antigravityInstallSegments: readonly string[];
   public static readonly antigravityUnpackTimeout: number;
-  public static readonly antigravitySignTimeout: number;
-  public static readonly codesignPath: string;
   /**
    * Where Claude Code's downloads are staged, under the data folder; Claude Code's own setup puts it in its own place.
    */
@@ -3024,6 +3024,17 @@ export declare class DispatchedMethod implements IMethodHandler {
   public handleAsync(context: RequestContext): Promise<JsonValue>;
 
   /**
+   * Makes a method's result fit for one frame as `handleAsync` does, for a result the chat engine gave outside its dispatcher.
+   * @param method TeamRun's name for the method.
+   * @param payload The request's payload.
+   * @param result The result.
+   * @returns The reply, made fit by `WireContent.replyOf`.
+   * @throws MethodFailureException with `FrameTooLarge` and a message naming the method when the reply is still
+   * longer than the frame cap less `Resources.frameMargin`.
+   */
+  public static replyOf(method: string, payload: JsonValue, result: JsonValue): JsonValue;
+
+  /**
    * Describes an error the chat engine throws outside its dispatcher as the dispatcher would, and wraps it as `handleAsync` does.
    * @param error The error.
    * @returns The method failure to throw.
@@ -3332,10 +3343,10 @@ export declare class RequestedModeMethod implements IMethodHandler {
    * @param engine The engine that checks the requested mode.
    * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there.
    * @param outside Answers a client other than the main process in the method's place, such as by marking a waiting message it adds as from
-   * outside; by default, the method answers every client.
+   * outside, or a send without a sender token as from the command line; by default, the method answers every client.
    */
   public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
-    outside?: ((payload: JsonValue) => Promise<JsonValue>) | null);
+    outside?: ((request: RequestContext) => Promise<JsonValue>) | null);
 
   /**
    * Answers the request through the method at once for the main process, or once its requested mode passes through `outside` when given,

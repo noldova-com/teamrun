@@ -15,6 +15,7 @@ import {
   ChangeStatus,
   CompareRequest,
   DeleteFolderRequest,
+  ListRequest,
   DiffTarget,
   FolderReference,
   PreviewRequest,
@@ -81,6 +82,12 @@ export class ReplyCheckpoints {
 
   public lateRestoreOf(workFolder: WorkFolder): Promise<string> | null {
     return this.restoring.get(workFolder.path) ?? null;
+  }
+
+  public async countAsync(folder: WorkFolder, signal?: AbortSignal): Promise<number> {
+    const request = new ListRequest(ReplyCheckpoints.referenceOf(folder));
+    const listed = await this.withinAsync(within => this.service.listAsync(request, within), Resources.checkpointListDeadline, Resources.listTimedOut, signal);
+    return listed.checkpoints.length;
   }
 
   public async deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean> {

@@ -186,7 +186,13 @@ describe("Resources", () => {
     expect(Resources.formatReplaceFolderText("/work/site", "/work/docs"))
       .toBe("From the next turn, this chat's teammates work in \"/work/docs\" instead of \"/work/site\". No files are copied, moved or changed.");
     expect(Resources.formatAttachedFolderKept("site")).toBe("The folder attached to it, \"site\", and its files stay as they are.");
-    expect(Resources.formatForgetText("repo")).toBe("\"repo\" and every chat under it are removed from TeamRun. The folder itself stays.");
+    expect(Resources.formatForgetText("repo")).toBe("\"repo\" and every chat under it are removed from TeamRun, and any checkpoints it has, the saved "
+      + "states of its files that a rewind can put back, are deleted from disk. The folder itself stays.");
+    expect(Resources.formatForgetText("repo", 0)).toBe("\"repo\" and every chat under it are removed from TeamRun. The folder itself stays.");
+    expect(Resources.formatForgetText("repo", 1)).toBe("\"repo\" and every chat under it are removed from TeamRun, and its checkpoint, the saved state of "
+      + "its files that a rewind can put back, is deleted from disk. The folder itself stays.");
+    expect(Resources.formatForgetText("repo", 37)).toBe("\"repo\" and every chat under it are removed from TeamRun, and its 37 checkpoints, the saved states "
+      + "of its files that a rewind can put back, are deleted from disk. The folder itself stays.");
     expect(Resources.formatShowMore(2)).toBe("Show 2 more");
   });
 
@@ -310,7 +316,10 @@ describe("Resources", () => {
         "sign-in, shared with your own Grok CLI, so signing in here replaces its sign-in and signing out signs it out too; another folder keeps a " +
         "sign-in of its own. TeamRun signs Grok in: after adding the provider, choose Sign in in its menu.");
     expect(Resources.profileHintFor("antigravity")).toBe(
-      "Choose an empty folder for this Antigravity profile, such as a new folder under profiles/antigravity in TeamRun's data folder. TeamRun installs Antigravity and signs it in with Google: choose Install here, then, after adding the provider, Sign in in its menu.");
+      "Choose an empty folder for this Antigravity profile, such as a new folder under profiles/antigravity in TeamRun's data folder. " +
+        "TeamRun runs Google's Antigravity CLI: your own agy when it is 1.5.28 or newer, else its own copy, which Install here puts in place. " +
+        "The CLI keeps one sign-in in this computer's keychain, shared with your own agy, so TeamRun takes one Antigravity provider per computer. " +
+        "After adding the provider, choose Sign in in its menu to sign in with Google.");
     expect(Resources.profileHintFor("cursor"))
       .toBe("Choose an empty folder for this Cursor profile, such as profiles/cursor/default in TeamRun's data folder; your own " +
       "Cursor setup stays separate. Cursor signs in in a terminal: after adding the provider, choose Sign in in its menu to run cursor-agent login for this profile. " +

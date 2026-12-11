@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app",
-  "version": "0.0.21",
+  "version": "0.0.22",
   "workspaces": [
     "src/noldova.teamrun.window.app"
   ],
@@ -137,8 +137,8 @@
     "start": "noldova-desktop-build start"
   },
   "dependencies": {
-    "@noldova/browser": "0.0.9",
-    "@noldova/checkpoints": "0.0.17",
+    "@noldova/browser": "0.0.10",
+    "@noldova/checkpoints": "0.0.19",
     "@noldova/computer-use": "0.0.3",
     "@noldova/context.collections": "0.0.20",
     "@noldova/context.core": "0.0.20",
@@ -149,19 +149,19 @@
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
     "@noldova/context.text": "0.0.20",
-    "@noldova/desktop.cli": "0.0.42",
-    "@noldova/desktop.electron": "0.0.42",
-    "@noldova/desktop.protocol": "0.0.42",
-    "@noldova/desktop.runtime": "0.0.42",
-    "@noldova/git": "0.0.37",
-    "@noldova/git.azure-devops": "0.0.37",
-    "@noldova/git.github": "0.0.37",
-    "@noldova/teamrun": "0.0.21",
-    "@noldova/terminal": "0.0.21"
+    "@noldova/desktop.cli": "0.0.43",
+    "@noldova/desktop.electron": "0.0.43",
+    "@noldova/desktop.protocol": "0.0.43",
+    "@noldova/desktop.runtime": "0.0.43",
+    "@noldova/git": "0.0.40",
+    "@noldova/git.azure-devops": "0.0.40",
+    "@noldova/git.github": "0.0.40",
+    "@noldova/teamrun": "0.0.22",
+    "@noldova/terminal": "0.0.24"
   },
   "devDependencies": {
     "@noldova/brand": "0.0.3",
-    "@noldova/desktop.build": "0.0.42",
+    "@noldova/desktop.build": "0.0.43",
     "electron": "44.9.1"
   },
   "overrides": {

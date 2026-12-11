@@ -16,24 +16,18 @@ import { Resources } from "../resources.js";
 export class AntigravityRelease {
   public readonly version: string;
   public readonly url: string;
-  public readonly sha256: string;
-  public readonly executableName: string;
-  public readonly harnessName: string;
+  public readonly sha512: string;
+  public readonly programName: string;
 
-  public constructor(version: string, url: string, sha256: string, executableName: string, harnessName: string) {
+  public constructor(version: string, url: string, sha512: string, programName: string) {
     this.version = version;
     this.url = url;
-    this.sha256 = sha256;
-    this.executableName = executableName;
-    this.harnessName = harnessName;
+    this.sha512 = sha512;
+    this.programName = programName;
   }
 
-  public static executableNameOf(platform: string): string {
+  public static programNameOf(platform: string): string {
     return platform === Resources.windowsPlatform ? Resources.antigravityWindowsExecutableName : Resources.antigravityExecutableName;
-  }
-
-  public static harnessNameOf(platform: string): string {
-    return platform === Resources.windowsPlatform ? Resources.antigravityWindowsHarnessName : Resources.antigravityHarnessName;
   }
 
   public static accepts(version: string | null): boolean {
@@ -42,7 +36,7 @@ export class AntigravityRelease {
     return version === Resources.antigravityMinimumVersion || new ProviderKindVersions(Resources.antigravityMinimumVersion, version).update === version;
   }
 
-  public static isGoogleAddress(url: string): boolean {
+  public static isGoogleAddress(url: string, platform: string): boolean {
     let address: URL;
     try {
       address = new URL(url);
@@ -50,9 +44,14 @@ export class AntigravityRelease {
     catch {
       return false;
     }
-    return `${address.origin}/` === Resources.antigravityDownloadOrigin && address.username === String.empty && address.password === String.empty
-      && address.search === String.empty && address.hash === String.empty && address.pathname.startsWith(Resources.antigravityDownloadPath)
-      && address.pathname.endsWith(Resources.acpArchiveZipExtension);
+    const extension = platform === Resources.windowsPlatform ? Resources.windowsExecutableExtension : Resources.antigravityArchiveExtension;
+    return `${address.origin}/` === Resources.antigravityDownloadOrigin &&
+      address.username === String.empty &&
+      address.password === String.empty &&
+      address.search === String.empty &&
+      address.hash === String.empty &&
+      address.pathname.startsWith(Resources.antigravityDownloadPath) &&
+      address.pathname.endsWith(extension);
   }
 
   public static installedVersion(directory: string, platform: string): string | null {
@@ -63,8 +62,7 @@ export class AntigravityRelease {
     catch {
       return null;
     }
-    const complete = names.filter(t => AntigravityRelease.accepts(t) && existsSync(join(directory, t, AntigravityRelease.executableNameOf(platform)))
-      && existsSync(join(directory, t, AntigravityRelease.harnessNameOf(platform))));
+    const complete = names.filter(t => AntigravityRelease.accepts(t) && existsSync(join(directory, t, AntigravityRelease.programNameOf(platform))));
     return complete.reduce<string | null>((newest, t) => Object.isNull(newest) || new ProviderKindVersions(newest, t).update === t ? t : newest, null);
   }
 }

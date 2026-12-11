@@ -60,6 +60,7 @@ export class Resources {
   public static readonly errorArgumentsField: string = "arguments";
   public static readonly modelCatalogLifetime: number = 300_000;
   public static readonly draftSaveInterval: number = 500;
+  public static readonly senderRunGap: number = 300_000;
   public static readonly typingSettleTime: number = 2000;
   public static readonly draftSaveIntervalToken: string = "teamrun.draftSaveInterval";
   public static readonly maximumModelCatalogs: number = 20;
@@ -98,6 +99,8 @@ export class Resources {
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
   public static readonly noteLineTimeFormat: string = "shortTime";
+  public static readonly sessionCompactedSummaryLabel: string = "TeamRun's summary";
+  public static readonly closingFullStopPattern: RegExp = /\.$/u;
   public static readonly resetSessionLabel: string = "Reset session";
   public static readonly removeMemberLabel: string = "Remove from chat";
   public static readonly chatSettingsLabel: string = "Model and effort";
@@ -222,23 +225,9 @@ export class Resources {
   public static readonly browserModuleId: string = "browser";
   public static readonly computerUseModuleId: string = "computer-use";
   public static readonly computerUseBorderColorSetMethod: string = "computer-use.borderColorSet";
-  public static readonly gitHubReferenceProtocol: string = "https:";
   public static readonly gitHubReferenceHost: string = "github.com";
-  public static readonly gitHubIssuesSegment: string = "issues";
-  public static readonly gitHubPullSegment: string = "pull";
-  public static readonly gitHubFilesSegment: string = "files";
-  public static readonly gitHubAppsSegment: string = "apps";
   public static readonly outerLineBreaksPattern: RegExp = /^(?:\r?\n)+|(?:\r?\n)+$/g;
-  public static readonly gitHubOwnerPattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-  public static readonly gitHubRepositoryPattern: RegExp = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
-  public static readonly gitHubNumberPattern: RegExp = /^[1-9][0-9]{0,9}$/;
-  public static readonly gitHubTextReferencePattern: RegExp =
-    /(?<![\w./#&-])(?:[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}#)[A-Za-z0-9._-]{1,100})?#[1-9][0-9]{0,9}(?![\w-])/gu;
   public static readonly gitHubHomePattern: RegExp = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
-  public static readonly gitHubTextNumberMark: string = "#";
-  public static readonly gitHubReferenceReadLimit: number = 4;
-  public static readonly gitHubReferenceMemoryLimit: number = 500;
-  public static readonly gitHubBotSuffix: string = "[bot]";
   public static readonly terminalOwnerField: string = "owner";
   public static readonly terminalTabGroupField: string = "tabGroup";
   public static readonly imageClipboardToken: string = "teamrun.imageClipboard";
@@ -601,8 +590,13 @@ export class Resources {
   public static readonly lineBreak: string = "\n";
   public static readonly permissionBlockSeparator: string = "\n\n";
   public static readonly agentTextLinePrefix: string = "\u2502 ";
+  public static readonly unseenControls: RegExp = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/u;
+  public static readonly unseenFormats: RegExp =
+    /(?![\ufe00-\ufe0f\u{e0100}-\u{e01ef}])[\p{Default_Ignorable_Code_Point}\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0\ud800-\udfff]/u;
+  public static readonly unappliedVariationSelectors: RegExp =
+    /(?<![\p{Emoji}\p{Ideographic}])[\ufe0e\ufe0f]|(?<!\p{Ideographic})[\ufe00-\ufe0d\u{e0100}-\u{e01ef}]/u;
   public static readonly unseenCharacters: RegExp =
-    /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+    new RegExp(`${Resources.unseenControls.source}|${Resources.unseenFormats.source}|${Resources.unappliedVariationSelectors.source}`, "gu");
   public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
@@ -634,6 +628,7 @@ export class Resources {
   public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
+  public static readonly linkCardSlot: string = "linkCard";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly readingRestSlot: string = "readingRest";
   public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
@@ -1508,8 +1503,9 @@ export class Resources {
   public static readonly checkAllLabel: string = "Check every provider again";
   public static readonly checkUpdatesLabel: string = "Check for updates";
   public static readonly toolUpdateChecksNote: string = "TeamRun looks for newer versions of Claude Code at downloads.claude.ai, of Codex at releases.openai.com "
-    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm at registry.npmjs.org, and of "
-    + "Antigravity's server and of agents added from the ACP registry at cdn.agentclientprotocol.com, when "
+    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm at registry.npmjs.org, of "
+    + "the Antigravity CLI at Google's update feed, antigravity-cli-auto-updater-974169037036.us-central1.run.app, and of agents added from the ACP registry "
+    + "at cdn.agentclientprotocol.com, when "
     + "Noldova Desktop's Check for updates setting allows it, once after TeamRun starts with Only at start, and whenever you choose Check for "
     + "updates or Check every provider again. At those times, and when you install or update Codex here, it also downloads the app server Codex publishes for your Codex version "
     + "from api.github.com and github.com, so TeamRun's Codex chats stay out of the Codex app's recent chats. Until Noldova Desktop tells it this "
@@ -1780,7 +1776,7 @@ export class Resources {
   ]);
   public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
   public static readonly unencryptedServerWarning: string = "This address isn't on this computer and isn't https://, so chats go over the network unencrypted.";
-  public static readonly binaryPathHint: string = "Leave it empty to run TeamRun's own copy, or a compatible server on PATH when TeamRun hasn't installed one.";
+  public static readonly binaryPathHint: string = "Leave it empty to let TeamRun choose which copy to run, or enter the path of the program to run instead.";
   public static readonly checkProviderLabel: string = "Check again";
   public static readonly editProviderMenuLabel: string = "Edit…";
   public static readonly removeProviderLabel: string = "Remove…";
@@ -1807,6 +1803,8 @@ export class Resources {
   public static readonly openTerminalLabel: string = "Open terminal";
   public static readonly logoutCommand: string = "/logout";
   public static readonly resetCommand: string = "/reset";
+  public static readonly resetFanOutRefused: string =
+    "/reset resets a session in one chat, so it can't go to several teammates at once. Open a teammate's chat to reset its session. Your message wasn't sent.";
   public static readonly logoutUnavailable: string =
     "This chat's provider isn't signed in, or TeamRun can't sign it out, so nothing was signed out. Your message wasn't sent.";
   public static readonly terminalSigningInHint: string =
@@ -1880,7 +1878,10 @@ export class Resources {
     ["fx", "Choose your own fx folder (the .fx folder in your home directory); fx in TeamRun uses your own fx, with its sign-in, settings, sessions and " +
       "MCP servers, whatever folder you choose, so TeamRun takes one fx provider per computer. fx signs in in a terminal: after adding the provider, choose " +
       "Sign in in its menu to run fx login, which signs in your own fx."],
-    ["antigravity", "Choose an empty folder for this Antigravity profile, such as a new folder under profiles/antigravity in TeamRun's data folder. TeamRun installs Antigravity and signs it in with Google: choose Install here, then, after adding the provider, Sign in in its menu."],
+    ["antigravity", "Choose an empty folder for this Antigravity profile, such as a new folder under profiles/antigravity in TeamRun's data folder. " +
+      "TeamRun runs Google's Antigravity CLI: your own agy when it is 1.5.28 or newer, else its own copy, which Install here puts in place. " +
+      "The CLI keeps one sign-in in this computer's keychain, shared with your own agy, so TeamRun takes one Antigravity provider per computer. " +
+      "After adding the provider, choose Sign in in its menu to sign in with Google."],
     ["muse", "Choose your Muse Code config folder (usually the .config folder in your home directory); Muse Code in TeamRun uses its settings and your own muse login, " +
       "shared with your own Muse Code. Muse Code signs in in a terminal: choose Sign in in the provider's menu, which runs muse login."],
     ["pi", "Choose your Pi folder (usually the .pi/agent folder in your home directory); Pi in TeamRun uses its settings, sign-ins, sessions and extensions, shared " +
@@ -2288,6 +2289,15 @@ export class Resources {
     return `${by ?? "You"} ${what} · ${time}`;
   }
 
+  public static formatSessionCompactionFailedLine(text: string, time: string): string {
+    return `${text.replace(Resources.closingFullStopPattern, String.empty)} · ${time}`;
+  }
+
+  public static formatSessionCompactedLine(teammate: string | null, through: string | null, time: string): string {
+    const covers = Object.isNull(through) ? String.empty : ` · the summary covers the chat up to ${through}`;
+    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} session compacted by TeamRun${covers} · ${time}`;
+  }
+
   public static formatNoticeKey(action: string, target: string): string {
     return `${action}${Resources.noticeKeySeparator}${target}`;
   }
@@ -2677,8 +2687,15 @@ export class Resources {
     return count === 1 ? "1 server" : `${count} servers`;
   }
 
-  public static formatForgetText(name: string): string {
-    return `"${name}" and every chat under it are removed from TeamRun. The folder itself stays.`;
+  public static formatForgetText(name: string, checkpoints: number | null = null): string {
+    if (checkpoints === 0)
+      return `"${name}" and every chat under it are removed from TeamRun. The folder itself stays.`;
+    if (Object.isNull(checkpoints))
+      return `"${name}" and every chat under it are removed from TeamRun, and any checkpoints it has, the saved states of its files that a rewind can put `
+        + "back, are deleted from disk. The folder itself stays.";
+    const named = checkpoints === 1 ? "its checkpoint, the saved state of its files that a rewind can put back, is"
+      : `its ${checkpoints} checkpoints, the saved states of its files that a rewind can put back, are`;
+    return `"${name}" and every chat under it are removed from TeamRun, and ${named} deleted from disk. The folder itself stays.`;
   }
 
   public static formatShowMore(count: number): string {
@@ -3448,34 +3465,6 @@ export class Resources {
 
   public static formatSharedMcpSignOut(server: string): string {
     return `Sign out of ${server}`;
-  }
-
-  public static formatGitHubReferenceLocation(owner: string, repository: string, number: number): string {
-    return `${owner}/${repository} #${number}`;
-  }
-
-  public static formatGitHubRepositoryAddress(owner: string, repository: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${owner}/${repository}`;
-  }
-
-  public static formatGitHubTextAddress(reference: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${reference.replace(Resources.gitHubTextNumberMark, `/${Resources.gitHubIssuesSegment}/`)}`;
-  }
-
-  public static formatGitHubPullFilesAddress(owner: string, repository: string, number: number): string {
-    return `${Resources.formatGitHubRepositoryAddress(owner, repository)}/${Resources.gitHubPullSegment}/${number}/${Resources.gitHubFilesSegment}`;
-  }
-
-  public static formatGitHubPersonAddress(login: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${encodeURIComponent(login)}`;
-  }
-
-  public static formatGitHubAppAddress(name: string): string {
-    return `${Resources.gitHubReferenceProtocol}//${Resources.gitHubReferenceHost}/${Resources.gitHubAppsSegment}/${encodeURIComponent(name)}`;
-  }
-
-  public static formatGitHubReferenceReadFailed(error: string): string {
-    return `Reading a GitHub reference failed, so it shows as a plain link: ${error}`;
   }
 
   public static formatBrowserShowPage(url: string): string {

@@ -10,7 +10,7 @@ import { chmodSync, existsSync, linkSync, mkdirSync, renameSync, symlinkSync, wr
 import { basename, delimiter, dirname, join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ExecutableLocator, ExecutableSource } from "@noldova/teamrun.providers";
+import { type AntigravityServer, ExecutableLocator, ExecutableSource } from "@noldova/teamrun.providers";
 
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -329,91 +329,100 @@ export class ExecutableLocatorTests {
   }
 
   @TestMethod
-  public locatesTheAntigravityServerTeamRunInstalledOnlyWithItsHarness(): void {
+  public locatesTheAntigravityCliTeamRunInstalledInItsNewestAcceptedVersionsFolder(): void {
     using directory = new TemporaryDirectory();
     const install = directory.resolve("antigravity");
     const linux = new ExecutableLocator("linux", "x64", [], directory.path);
     const windows = new ExecutableLocator("win32", "arm64", [], directory.path);
-    const server = ExecutableLocatorTests.touch(install, "1.3.0", "agy_acp_server.par");
     Assert.isNull(linux.locateAntigravity(install));
-    Assert.isNull(linux.locateAntigravityServer(install));
-    ExecutableLocatorTests.touch(install, "1.3.0", "localharness_external");
-    const found = linux.locateAntigravityServer(install)!;
-    Assert.areEqual(`${server} ${join(install, "1.3.0", "localharness_external")}`, `${found.command.executable} ${found.harnessPath}`);
-    Assert.areEqual(server, linux.locateAntigravity(install)?.path);
-    Assert.areEqual(ExecutableSource.Managed, linux.locateAntigravity(install)?.source);
-    Assert.areEqual(join(install, "1.3.0", "localharness_external"), linux.antigravityHarness(server));
-    ExecutableLocatorTests.touch(install, "1.2.1", "agy_acp_server.exe");
-    ExecutableLocatorTests.touch(install, "1.2.1", "localharness_external.exe");
+    ExecutableLocatorTests.touch(install, "1.5.27", "agy");
+    Assert.isNull(linux.locateAntigravity(install));
+    const program = ExecutableLocatorTests.touch(install, "1.5.28", "agy");
+    Assert.areEqual(`${program} Managed`, `${linux.locateAntigravity(install)?.path} ${linux.locateAntigravity(install)?.source}`);
     Assert.isNull(windows.locateAntigravity(install));
-    const exe = ExecutableLocatorTests.touch(install, "1.3.0", "agy_acp_server.exe");
-    ExecutableLocatorTests.touch(install, "1.3.0", "localharness_external.exe");
+    const exe = ExecutableLocatorTests.touch(install, "1.5.28", "agy.exe");
     Assert.areEqual(exe, windows.locateAntigravity(install)?.path);
-    ExecutableLocatorTests.touch(install, "1.10.0", "agy_acp_server.exe");
+    mkdirSync(join(install, "1.10.0"));
     Assert.areEqual(exe, windows.locateAntigravity(install)?.path);
-    ExecutableLocatorTests.touch(install, "1.10.0", "localharness_external.exe");
-    Assert.areEqual(join(install, "1.10.0", "agy_acp_server.exe"), windows.locateAntigravity(install)?.path);
-    Assert.areEqual(join(install, "1.3.0", "localharness_external.exe"), windows.antigravityHarness(exe));
+    ExecutableLocatorTests.touch(install, "1.10.0", "agy.exe");
+    Assert.areEqual(join(install, "1.10.0", "agy.exe"), windows.locateAntigravity(install)?.path);
+    Assert.areEqual(program, linux.locateAntigravity(install)?.path);
   }
 
   @TestMethod
-  public locatesAChosenAntigravityServerElseTheInstalledOneElseOneOnPathEachWithItsHarness(): void {
+  public locatesThePersonsOwnAntigravityCliOnPathElseWhereGooglesInstallerPutsIt(): void {
+    using directory = new TemporaryDirectory();
+    const home = directory.resolve("home");
+    const bin = directory.resolve("bin");
+    const linux = new ExecutableLocator("linux", "x64", [bin], home);
+    const windows = new ExecutableLocator("win32", "x64", [bin], home, directory.resolve("local"));
+    Assert.isNull(linux.locateOwnAntigravity());
+    Assert.isNull(windows.locateOwnAntigravity());
+    const local = ExecutableLocatorTests.touch(home, ".local", "bin", "agy");
+    chmodSync(local, 0o755);
+    const localExe = ExecutableLocatorTests.touch(directory.resolve("local"), "agy", "bin", "agy.exe");
+
+    Assert.areEqual(`${local} LocalBin`, `${linux.locateOwnAntigravity()?.path} ${linux.locateOwnAntigravity()?.source}`);
+    Assert.areEqual(`${localExe} LocalBin`, `${windows.locateOwnAntigravity()?.path} ${windows.locateOwnAntigravity()?.source}`);
+    const onPath = ExecutableLocatorTests.touch(bin, "agy");
+    chmodSync(onPath, 0o755);
+    const exeOnPath = ExecutableLocatorTests.touch(bin, "agy.exe");
+    Assert.areEqual(`${onPath} Path`, `${linux.locateOwnAntigravity()?.path} ${linux.locateOwnAntigravity()?.source}`);
+    Assert.areEqual(`${exeOnPath} Path`, `${windows.locateOwnAntigravity()?.path} ${windows.locateOwnAntigravity()?.source}`);
+  }
+
+  @TestMethod
+  public listsAChosenAntigravityCliAloneElseThePersonsOwnThenTeamRunsEachWithNoArguments(): void {
     using directory = new TemporaryDirectory();
     const install = directory.resolve("antigravity");
-    const bare = directory.resolve("bare");
     const bin = directory.resolve("bin");
-    const linux = new ExecutableLocator("linux", "x64", [bare, bin], directory.path);
-    const windows = new ExecutableLocator("win32", "x64", [bin], directory.path);
-    ExecutableLocatorTests.touch(bare, "agy_acp_server.par");
-    const onPath = ExecutableLocatorTests.touch(bin, "agy_acp_server.par");
-    chmodSync(join(bare, "agy_acp_server.par"), 0o755);
-    chmodSync(onPath, 0o755);
-    Assert.isNull(linux.locateAntigravityServer(install));
-    ExecutableLocatorTests.touch(bin, "localharness_external");
-    const found = linux.locateAntigravityServer(install);
-    Assert.areEqual(`${onPath} ${join(bin, "localharness_external")} Path`, `${found?.command.executable} ${found?.harnessPath} ${found?.source}`);
-    Assert.isNull(windows.locateAntigravityServer(install));
-    const installed = ExecutableLocatorTests.touch(install, "1.3.0", "agy_acp_server.par");
-    ExecutableLocatorTests.touch(install, "1.3.0", "localharness_external");
-    const managed = linux.locateAntigravityServer(install);
-    Assert.areEqual(`${installed} Managed`, `${managed?.command.executable} ${managed?.source}`);
-    const chosen = ExecutableLocatorTests.touch(directory.resolve("chosen"), "agy_acp_server");
+    const linux = new ExecutableLocator("linux", "x64", [bin], directory.resolve("home"));
+    Assert.areEqual("", ExecutableLocatorTests.servers(linux.locateAntigravityServers(install)));
+    const managed = ExecutableLocatorTests.touch(install, "1.5.28", "agy");
+    Assert.areEqual(`${managed} Managed`, ExecutableLocatorTests.servers(linux.locateAntigravityServers(install)));
+    const own = ExecutableLocatorTests.touch(bin, "agy");
+    chmodSync(own, 0o755);
+    Assert.areEqual(`${own} Path,${managed} Managed`, ExecutableLocatorTests.servers(linux.locateAntigravityServers(install, null)));
+    const chosen = ExecutableLocatorTests.touch(directory.resolve("chosen"), "agy");
     chmodSync(chosen, 0o755);
-    Assert.isNull(linux.locateAntigravityServer(install, chosen));
-    Assert.isNull(linux.locateAntigravityServer(install, directory.resolve("missing", "agy_acp_server")));
-    ExecutableLocatorTests.touch(directory.resolve("chosen"), "localharness_external");
-    const picked = linux.locateAntigravityServer(install, chosen);
-    Assert.areEqual(`${chosen} ${join(directory.resolve("chosen"), "localharness_external")} Override`,
-      `${picked?.command.executable} ${picked?.harnessPath} ${picked?.source}`);
+
+    Assert.areEqual(`${chosen} Override`, ExecutableLocatorTests.servers(linux.locateAntigravityServers(install, chosen)));
+    Assert.areEqual("", ExecutableLocatorTests.servers(linux.locateAntigravityServers(install, directory.resolve("missing", "agy"))));
+    Assert.areEqual(0, [...linux.locateAntigravityServers(install), ...linux.locateAntigravityServers(install, chosen)]
+      .flatMap(t => t.command.arguments).length);
   }
 
   @TestMethod
-  public findsNoAntigravityServerThatIsAFolderOrThatCannotRunAndTakesAnyFileOnWindows(): void {
+  public findsNoAntigravityCliThatIsAFolderOrThatCannotRunAndTakesAnyFileOnWindows(): void {
     using directory = new TemporaryDirectory();
     const install = directory.resolve("antigravity");
     const bin = directory.resolve("bin");
     const chosen = directory.resolve("chosen");
-    const linux = new ExecutableLocator("linux", "x64", [bin], directory.path);
-    const windows = new ExecutableLocator("win32", "x64", [bin], directory.path);
-    mkdirSync(join(bin, "agy_acp_server.par"), { recursive: true });
-    mkdirSync(join(bin, "agy_acp_server.exe"), { recursive: true });
-    ExecutableLocatorTests.touch(bin, "localharness_external");
-    ExecutableLocatorTests.touch(bin, "localharness_external.exe");
-    const exe = ExecutableLocatorTests.touch(chosen, "agy_acp_server.exe");
-    ExecutableLocatorTests.touch(chosen, "localharness_external.exe");
+    const home = directory.resolve("home");
+    const linux = new ExecutableLocator("linux", "x64", [bin], home);
+    const windows = new ExecutableLocator("win32", "x64", [bin], home);
+    mkdirSync(join(bin, "agy"), { recursive: true });
+    mkdirSync(join(bin, "agy.exe"), { recursive: true });
+    mkdirSync(join(home, ".local", "bin", "agy"), { recursive: true });
+    const exe = ExecutableLocatorTests.touch(chosen, "agy.exe");
 
-    Assert.isNull(linux.locateAntigravityServer(install));
-    Assert.isNull(windows.locateAntigravityServer(install));
-    Assert.isNull(linux.locateAntigravityServer(install, join(bin, "agy_acp_server.par")));
-    Assert.isNull(windows.locateAntigravityServer(install, join(bin, "agy_acp_server.exe")));
-    Assert.areEqual(`${exe} Override`, `${windows.locateAntigravityServer(install, exe)?.command.executable} ${windows.locateAntigravityServer(install, exe)?.source}`);
+    Assert.isNull(linux.locateOwnAntigravity());
+    Assert.isNull(windows.locateOwnAntigravity());
+    Assert.areEqual("", ExecutableLocatorTests.servers(linux.locateAntigravityServers(install, join(bin, "agy"))));
+    Assert.areEqual("", ExecutableLocatorTests.servers(windows.locateAntigravityServers(install, join(bin, "agy.exe"))));
+    Assert.areEqual(`${exe} Override`, ExecutableLocatorTests.servers(windows.locateAntigravityServers(install, exe)));
     if (process.platform === "win32")
       return;
-    const plain = ExecutableLocatorTests.touch(chosen, "agy_acp_server");
-    ExecutableLocatorTests.touch(chosen, "localharness_external");
-    Assert.isNull(linux.locateAntigravityServer(install, plain));
+    const plain = ExecutableLocatorTests.touch(chosen, "agy");
+    const other = directory.resolve("other");
+    const notRunnable = ExecutableLocatorTests.touch(other, "agy");
+    const elsewhere = new ExecutableLocator("linux", "x64", [other], directory.resolve("nobody"));
+    Assert.areEqual("", ExecutableLocatorTests.servers(linux.locateAntigravityServers(install, plain)));
+    Assert.isNull(elsewhere.locateOwnAntigravity());
     chmodSync(plain, 0o755);
-    Assert.areEqual(plain, linux.locateAntigravityServer(install, plain)?.command.executable);
+    chmodSync(notRunnable, 0o755);
+    Assert.areEqual(plain, linux.locateAntigravityServers(install, plain)[0]?.command.executable);
+    Assert.areEqual(notRunnable, elsewhere.locateOwnAntigravity()?.path);
   }
 
   @TestMethod
@@ -696,6 +705,10 @@ export class ExecutableLocatorTests {
     Assert.isInstanceOf(locator, ExecutableLocator);
     Assert.areEqual(0, ExecutableLocator.splitPath(undefined).length);
     Assert.areEqual("a,b", ExecutableLocator.splitPath(["a", " ", "b", ""].join(delimiter)).join(","));
+  }
+
+  private static servers(servers: readonly AntigravityServer[]): string {
+    return servers.map(t => `${t.command.executable} ${t.source}`).join(",");
   }
 
   private static touch(...segments: readonly string[]): string {

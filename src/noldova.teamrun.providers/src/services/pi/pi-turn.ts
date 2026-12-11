@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ApprovalAsk, type ITurnListener, QuestionAsk, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
+import { ApprovalAsk, type ITimer, type ITurnListener, NodeTimer, QuestionAsk, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ContextUsage, DetailKind, type QuestionAnswer, QuestionOption,
   ReplyUsage, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
@@ -30,6 +30,7 @@ export class PiTurn {
   private readonly reply: (message: JsonObject) => void;
   private readonly approvedTools: readonly string[];
   private readonly scratch: string | null;
+  private readonly timer: ITimer;
   private readonly settled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly approvals: Map<string, AbortController> = new Map();
   private readonly toolInputs: Map<string, JsonValue> = new Map();
@@ -46,12 +47,13 @@ export class PiTurn {
   private failures: unknown[] = [];
 
   public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools: readonly string[] = [],
-    scratch: string | null = null) {
+    scratch: string | null = null, timer: ITimer = new NodeTimer()) {
     this.listener = listener;
     this.stream = stream;
     this.reply = reply;
     this.approvedTools = approvedTools;
     this.scratch = scratch;
+    this.timer = timer;
   }
 
   public get outcome(): TurnOutcome | null {
@@ -307,7 +309,9 @@ export class PiTurn {
   private async askQuestion(id: string, method: string, question: ApprovalQuestion, timeout: number): Promise<void> {
     const controller = new AbortController();
     this.approvals.set(id, controller);
-    const timer = timeout > 0 ? setTimeout(() => controller.abort(), Math.max(timeout - Resources.piDialogTimeoutMargin, 0)) : null;
+    const asked = new AbortController();
+    if (timeout > 0)
+      void this.timer.delayAsync(Math.max(timeout - Resources.piDialogTimeoutMargin, 0), asked.signal).then(() => controller.abort(), () => undefined);
     let answers: readonly QuestionAnswer[] | null;
     try {
       answers = await this.listener.onQuestionsAsked(new QuestionAsk(id, method, [question]), controller.signal);
@@ -318,8 +322,7 @@ export class PiTurn {
       answers = null;
     }
     finally {
-      if (!Object.isNull(timer))
-        clearTimeout(timer);
+      asked.abort();
     }
     if (this.approvals.get(id) !== controller)
       return;

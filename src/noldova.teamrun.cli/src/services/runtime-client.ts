@@ -53,4 +53,15 @@ export class RuntimeClient {
   public async readModelsAsync(kind: string, providerId: string | null, signal: AbortSignal): Promise<ProviderModelList> {
     return ProviderModelList.fromJson(await this.requestAsync(MethodName.ProviderModelCatalog, new ProviderListModelsParams(kind, providerId).toJson(), signal));
   }
+
+  public async findModelsAsync(provider: Provider, signal: AbortSignal): Promise<ProviderModelList | null> {
+    try {
+      return await this.readModelsAsync(provider.kind, provider.id, signal);
+    }
+    catch (error) {
+      if (!RuntimeClient.isMethodFailure(error))
+        throw error;
+      return null;
+    }
+  }
 }

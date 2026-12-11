@@ -18,6 +18,7 @@ import type { IAcpToolGate } from "../../interfaces/i-acp-tool-gate.js";
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { IProcessTree } from "../../interfaces/i-process-tree.js";
 import { PendingRequest } from "../../models/pending-request.js";
+import { TailBuffer } from "../../models/tail-buffer.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import type { ProviderTimings } from "../../models/provider-timings.js";
 import { Resources } from "../../resources.js";
@@ -32,6 +33,7 @@ export class AcpClient {
   private readonly framing: MessageFraming;
   private readonly tree: IProcessTree | null;
   private readonly pending: Map<number, PendingRequest> = new Map();
+  private readonly stderrTail: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
   private readonly reverseRequests: Set<string | number> = new Set();
   private readonly closed = Promise.withResolvers<void>();
   private child: StartedProcess | null = null;
@@ -74,13 +76,14 @@ export class AcpClient {
     this.child = child;
     child.stdout.setEncoding(Resources.utf8Encoding);
     child.stdout.on(Resources.dataEvent, (text: string) => this.receive(text));
-    child.stderr.resume();
-    child.stdin.on(Resources.errorEvent, () => this.failPending(new AcpConnectionException(Resources.acpDisconnected)));
+    child.stderr.setEncoding(Resources.utf8Encoding);
+    child.stderr.on(Resources.dataEvent, (chunk: string) => this.stderrTail.push(chunk));
+    child.stdin.on(Resources.errorEvent, () => this.failPending(new AcpConnectionException(Resources.formatAcpDisconnected(this.stderrTail.toString()))));
     child.once(Resources.errorEvent, (error: Error) => this.failPending(error));
     child.once(Resources.exitEvent, () => { this.exited ??= Date.now(); });
     child.once(Resources.closeEvent, () => {
       this.exited ??= Date.now();
-      this.failPending(new AcpConnectionException(Resources.acpDisconnected));
+      this.failPending(new AcpConnectionException(Resources.formatAcpDisconnected(this.stderrTail.toString())));
       this.closed.resolve();
       if (this.stopping)
         return;

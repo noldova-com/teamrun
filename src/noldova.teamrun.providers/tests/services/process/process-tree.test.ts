@@ -18,6 +18,7 @@ import { ListingCommandRunner } from "../../fixtures/listing-command-runner.fixt
 import { ListingPowershellSession } from "../../fixtures/listing-powershell-session.fixture.js";
 import { RecordedDelayTimer } from "../../fixtures/recorded-delay-timer.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { SessionCommandRunner } from "../../fixtures/session-command-runner.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -28,6 +29,7 @@ export class ProcessTreeTests {
   private static readonly GONE: number = 2_147_483_644;
   private static readonly ANCESTOR: number = 999;
   private static readonly CONTEXT_LIMIT: number = 10_000;
+  private static readonly WARM_UP: number = 45_000;
 
   @Category("ProcessListing")
   @TestMethod
@@ -720,8 +722,12 @@ export class ProcessTreeTests {
           throw error;
         })
       };
-      const runner = new ListingCommandRunner([], new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform))));
       const windows = process.platform === Resources.windowsPlatform;
+      const warm = new PowershellSession(Resources.powershellExecutable, Resources.powershellSessionArguments, process.env, Resources.powershellSessionIdle);
+      if (windows)
+        await warm.run("$null", ProcessTreeTests.WARM_UP);
+      const runner = new ListingCommandRunner([],
+        new SessionCommandRunner(warm, new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform)))));
       const log = new RecordingLog();
 
       const ended = await new ProcessTree(process.platform, runner, process.env, Resources.processListTimeout, new NodeTimer(), 100, undefined, session,

@@ -26,7 +26,7 @@ export class ReplyHeader {
   }
 
   public texts(): string[] {
-    return [...this.find(".nol-message-header").children].map(t => t.textContent?.trim() ?? String.empty);
+    return [...this.find(".nol-message-header").children].filter(t => !t.classList.contains("nol-message-time")).map(t => t.textContent?.trim() ?? String.empty);
   }
 
   public text(): string | null {
@@ -39,7 +39,7 @@ export class ReplyHeader {
 
   public expectChipGap(): void {
     AppearanceFixture.expectPixels(this.box(".nol-message-header .nol-chip").left - this.box(".nol-message-author").right,
-      this.box(".nol-message-author").left - this.box(".nol-message-avatar").right);
+      this.box(".nol-message-time").left - this.box(".nol-message-header .nol-chip").right);
   }
 
   private box(selector: string): DOMRect {

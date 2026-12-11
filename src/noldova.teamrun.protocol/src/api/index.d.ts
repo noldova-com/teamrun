@@ -952,6 +952,11 @@ export declare enum MethodName {
    */
   ProjectForget = "ProjectForget",
   /**
+   * Counts a project's checkpoints, for the confirmation of its forget, which deletes them. Parameters: `ProjectIdParams`.
+   * Result: the number, or `null` when the checkpoints module isn't there or didn't answer.
+   */
+  ProjectCheckpointCount = "ProjectCheckpointCount",
+  /**
    * Reads the Projects view's layout: its pins, its order of projects and chats, and its collapsed projects.
    * Parameters: none. Result: the layout's JSON object, or `null` when none is kept.
    */
@@ -1656,6 +1661,10 @@ export declare class Resources {
   public static readonly teammateIdField: string;
   /** Wire field name of `MessageSender.outside`. */
   public static readonly outsideField: string;
+  /** Wire field name of `MessageSender.commandLine`. */
+  public static readonly commandLineField: string;
+  /** The label of a `MessageSender` that came from the command line without a sender token: `teamrun send`. */
+  public static readonly commandLineSenderLabel: string;
   /** Wire field name. */
   public static readonly teammateNameField: string;
   /** Wire field name. */
@@ -1728,6 +1737,8 @@ export declare class Resources {
   public static readonly invalidOutsideLabel: string;
   /** Why an outside sender with a teammate id is refused. */
   public static readonly outsideSenderWithTeammate: string;
+  /** Why a command-line sender that isn't an outside sender named `commandLineSenderLabel` is refused. */
+  public static readonly commandLineSenderNotOutside: string;
   /** Participant validation literal. */
   public static readonly invalidTeammateName: string;
   /** Participant validation literal. */
@@ -1991,6 +2002,21 @@ export declare class Resources {
    * by `byTeammateId` and `byName`, both `null` for the person.
    */
   public static readonly sessionResetSource: string;
+  /**
+   * The sessionCompactedSource protocol value: the `source` of the note TeamRun writes when it compacts a teammate's session itself, as the chat's
+   * divider after a turn or as the answer of the reply to `/compact`, whose payload names the teammate by `teammateId`, `null` for the chat's default
+   * teammate, and `teammateName`, the last message and the time its summary covers by `throughSequence` and `throughAt`, and the summary by
+   * `summary`; all three are `null` when the compaction failed, and the note's text then says why.
+   */
+  public static readonly sessionCompactedSource: string;
+  /**
+   * The throughSequence protocol field: in a compaction's divider, the sequence of the last message its summary covers.
+   */
+  public static readonly throughSequenceField: string;
+  /**
+   * The throughAt protocol field: in a compaction's divider, when the last message its summary covers was written.
+   */
+  public static readonly throughAtField: string;
   /**
    * The byTeammateId protocol field: in a session reset's divider, the id of the teammate that reset, or `null` for the person.
    */
@@ -3484,6 +3510,8 @@ export declare class Resources {
   public static readonly abilityForkName: string;
   /** An ability's name, as the table and the Settings page show it: `Compact the context`. */
   public static readonly abilityCompactName: string;
+  /** An ability's name, as the table and the Settings page show it: `Compacts on its own`. */
+  public static readonly abilityAutoCompactName: string;
   /** An ability's name, as the table and the Settings page show it: `Images in a message`. */
   public static readonly abilityImagesName: string;
   /** An ability's name, as the table and the Settings page show it: `Files in a message`. */
@@ -7106,6 +7134,8 @@ export declare enum ProviderAbility {
   Fork = "Fork",
   /** Compact the provider's context on request. */
   Compact = "Compact",
+  /** Compact the provider's context on its own as it fills, so TeamRun need not. */
+  AutoCompact = "AutoCompact",
   /** Take images in a message. */
   Images = "Images",
   /** Take files in a message. */
@@ -14515,16 +14545,24 @@ export declare class MessageSender {
    */
   public readonly outside: boolean;
   /**
+   * Whether the message came from a client other than the app's main process, such as `teamrun send`, without a sender token: then it is an
+   * outside sender named `Resources.commandLineSenderLabel`, since no one checked whether the person or a teammate's command sent it.
+   */
+  public readonly commandLine: boolean;
+  /**
    * Creates a validated immutable value.
    * @throws ArgumentException when the name doesn't fit its sender: a teammate's as `TeammateName` allows, a default teammate's as
-   * `Resources.defaultSenderNamePattern` allows and not only spaces, an outside sender's as `allowsOutsideLabel` allows; or when an outside
-   * sender has a teammate id.
+   * `Resources.defaultSenderNamePattern` allows and not only spaces, an outside sender's as `allowsOutsideLabel` allows; when an outside
+   * sender has a teammate id; or when a command-line sender isn't an outside sender named `Resources.commandLineSenderLabel`.
    */
   public constructor(
     chatId: string,
     teammateId: string | null,
     name: string,
-    outside?: boolean);
+    outside?: boolean,
+    commandLine?: boolean);
+  /** The command-line sender of a message that landed in a chat: an outside sender named `Resources.commandLineSenderLabel`. */
+  public static fromCommandLine(chatId: string): MessageSender;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): MessageSender;
   /**
@@ -14534,7 +14572,7 @@ export declare class MessageSender {
   public static allowsDefaultName(name: string): boolean;
   /** Whether a label fits an outside sender: not only spaces, and as `Resources.outsideLabelPattern` allows. */
   public static allowsOutsideLabel(label: string): boolean;
-  /** Returns the wire representation, with `outside` only when it is `true`. */
+  /** Returns the wire representation, with `outside` and `commandLine` only when they are `true`. */
   public toJson(): JsonObject;
 }
 

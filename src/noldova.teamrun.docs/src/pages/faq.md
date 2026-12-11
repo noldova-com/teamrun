@@ -55,7 +55,7 @@ See [Projects and folders](projects.md#rewind).
 ## Can I use two accounts of the same provider?
 
 Yes, such as a Personal and a Work Codex, each with its own sign-in.
-Cursor and Muse Code on macOS, fx and every added ACP agent take one only.
+Cursor and Muse Code on macOS, fx, Antigravity and every added ACP agent take one only.
 See [Several accounts of one provider](providers.md#several-accounts-of-one-provider).
 
 ## What happens when my usage runs out?

@@ -35,7 +35,6 @@ import {
   WaitingMessage,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
-import { GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
 import { AnnouncementPoliteness, Announcer, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -51,7 +50,6 @@ import { ConversationComponent } from "../../../../src/app/components/conversati
 import { HistoryComponent } from "../../../../src/app/components/history/history.component";
 import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
-import { GitHubReferenceSource } from "../../../../src/app/services/github-reference-source";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { Resources } from "../../../../src/resources";
 
@@ -284,13 +282,13 @@ describe("ConversationComponent", () => {
 
     it("asks once to stop it from the store, Stop, Escape and the reply's own Stop, and keeps Stop disabled while any of them stops it", async () => {
       const stop = (): HTMLButtonElement => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")!;
-      await Wait.until(() => expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull(), MarkdownWait.coldImport);
+      await Wait.until(() => expect(element().querySelector(".nol-message-tools .cancel")).not.toBeNull(), MarkdownWait.coldImport);
       const first = store().stop("c1");
       await settle();
 
       expect(stop().disabled).toBe(true);
       expect(press(element().querySelector(".nol-teamrun-composer-text")!)).toBe(true);
-      element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")!.click();
+      element().querySelector<HTMLButtonElement>(".nol-message-tools .cancel")!.click();
       expect(await store().stop("c1")).toBe(false);
       expect(context.count(MethodName.ChatCancel)).toBe(1);
       expect(context.count(MethodName.MessageCancel)).toBe(0);
@@ -731,32 +729,6 @@ describe("ConversationComponent", () => {
     });
   });
 
-  it("reads the chat folder's GitHub repository again each time the chat opens, so a remote changed since links its bare #N", async () => {
-    let path = "octocat/old";
-    context.answerModule("git.status", () => new GitStatus("main", null, null, [], false, "f1", null, new GitRemote("origin", "github.com", path, RemoteTransport.Https))
-      .toJson());
-    GitHubReferenceSource.register(context);
-    let reopened: ComponentFixture<ConversationComponent> | null = null;
-    try {
-      await Wait.until(() => expect(store().folderOf("c1")).toBe(SampleData.project.rootPath));
-      const home = GitHubReferenceSource.of(context)?.homeOf(SampleData.project.rootPath);
-      await Wait.until(() => expect(home?.()).toBe("octocat/old"));
-
-      path = "octocat/hello-world";
-      reopened = TestBed.createComponent(ConversationComponent);
-      reopened.componentRef.setInput("instance", "c1");
-      reopened.componentRef.setInput("title", "First");
-      reopened.detectChanges();
-
-      await Wait.until(() => expect(home?.()).toBe("octocat/hello-world"));
-      expect(context.requests.filter(t => t.method === "git.status").map(t => t.parameters))
-        .toEqual([{ folder: SampleData.project.rootPath }, { folder: SampleData.project.rootPath }]);
-    }
-    finally {
-      reopened?.destroy();
-      GitHubReferenceSource.release(context);
-    }
-  });
 });
 
 describe("ConversationComponent's idle preload", () => {

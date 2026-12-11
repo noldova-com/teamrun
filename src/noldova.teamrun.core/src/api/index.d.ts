@@ -13,8 +13,8 @@ import { DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { CaptureRequest, CaptureResult, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, PreviewRequest, PreviewResult,
-  ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
@@ -1539,6 +1539,15 @@ export interface IChatsService extends IGitHubAccountAnswers {
   countFolderFilesAsync(params: ChatIdParams): Promise<number>;
 
   /**
+   * Checks that a chat's main folder could be attached now, as `attachFolderAsync` checks before it changes anything, without holding the folder or
+   * changing the chat, so a caller can refuse before it asks the person.
+   * @param params The chat and the folder's absolute path.
+   * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute, `ErrorCode.NotFound` for an unknown chat, and
+   * `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, or while a turn or rewind holds the folder or its repository.
+   */
+  requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
+
+  /**
    * Attaches an existing folder to a chat without a project, or replaces the one attached, so that its teammates work in it, in place,
    * from the next turn; nothing is copied, and the chat's own folder stays for a detach. The chat's replies keep no checkpoint, since
    * theirs were taken of the folder before, so a rewind to one of them restores no files.
@@ -1784,8 +1793,8 @@ export interface IMessagesService {
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.
    * @param transaction The transaction to read in, or none.
-   * @returns The native session identifier, or null when no compatible session is recorded that the
-   * provider hasn't forgotten.
+   * @returns The native session identifier, or null when no compatible session is recorded, after the chat's last reset of the default
+   * teammate's session, that the provider hasn't forgotten.
    * @remarks Queries the database directly without loading transcript details.
    */
   findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
@@ -2517,11 +2526,16 @@ export interface IChatEngine {
    * A send with a sender token first asks the person through the sending turn's approval, `teamrun.sendMessage` at medium risk with Allow once
    * and Deny, naming the chat, whose reply it starts and the text, unless the sending turn's mode is unrestricted; it then works out who it
    * starts again and sends only when that is unchanged.
+   * A send without a sender token from a client other than the app's main process, such as `teamrun send`, passes `commandLine`: its message
+   * keeps `MessageSender.fromCommandLine`, so the window and the transcript name it as the command line's, not the person's, and a reply it
+   * starts in a mode that allows more than read-only first asks the person with the hand-off card, `teamrun.handOff`; denied, the reply ends
+   * with `Resources.formatCommandLineModeNotAllowed` and no turn runs. Its replies keep the mode the person chose, with no outside cap.
    * @param signal Ends the wait for the person's answer, which then sends nothing; the sending turn's end ends it too.
+   * @param commandLine Whether the send came from a client other than the app's main process; ignored with a sender token. `false` by default.
    * @throws ServiceException named `ErrorCode.Unauthorized` also when the person denies the send, or the wait ends before an answer, and
    * `ErrorCode.Conflict` when who it starts changed before the person allowed it; each sends nothing.
    */
-  sendAsync(params: MessageSendParams, signal?: AbortSignal): Promise<MessageSendResult>;
+  sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
 
   /**
    * Cancels one reply of an active send. A working reply stops, its mentions start no one, and the
@@ -2571,8 +2585,9 @@ export interface IChatEngine {
    * the reply of a teammate it names, or any running reply when it names none. Taken, it leaves the waiting messages and is kept in the
    * chat as a person's message whose `Text` detail names that reply in `Resources.steeredIntoField`, with its files copied as a sent
    * message's; refused, or with a file that can't be copied, it waits as Queue. Until a reply offers a steer, it waits like Queue.
+   * A Steer message from outside never goes into a running reply, which would read it as the person's: it waits like Queue.
    * A message from outside goes only after `refuseRaisedModeAsync` passes its send again, so a mode the person changed since it was
-   * added refuses it, kept with that failure.
+   * added refuses it, kept with that failure; it then goes as `sendAsync` sends one from the command line.
    * Once the message is kept, a delivery that throws is logged with `Resources.formatWaitingMessageNotDelivered` and the message waits,
    * so the request still answers with it.
    * @param params The send and how it goes.
@@ -2691,6 +2706,21 @@ export interface IChatEngine {
    * @param chatId The conversation id.
    */
   releaseFolderAsync(chatId: string): Promise<void>;
+
+  /**
+   * Deletes a forgotten project's checkpoints through the checkpoints module, the only time a project's checkpoints are deleted.
+   * Checkpoints held up by an interrupted restore, or that the module fails to delete, are kept and logged with why. Never rejects.
+   * @param project The forgotten project.
+   */
+  releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
+   * or doesn't give within `Resources.checkpointListDeadline`, is logged with why. Never rejects.
+   * @param project The project.
+   * @returns The number of checkpoints, or `null` without the checkpoints module or when it gave no count.
+   */
+  countProjectCheckpointsAsync(project: Project): Promise<number | null>;
 
   /**
    * Finds a teammate's Organization chat in an organization, or makes it, titled with
@@ -2979,6 +3009,10 @@ export declare class Resources {
    */
   public static readonly browserTextField: string;
   /**
+   * The parameter name of a setting refusal's field, `field`.
+   */
+  public static readonly fieldParameterName: string;
+  /**
    * The parameter name of a shared MCP refusal's few words, `short`.
    */
   public static readonly shortParameterName: string;
@@ -3151,6 +3185,11 @@ export declare class Resources {
    */
   public static formatHandOffModeUnlisted(mode: string): string;
   /**
+   * The name a hand-off's card gives a chat's default teammate, which has no name of its own, as a sender or as the teammate it starts.
+   * @param kind The provider kind of the default teammate's reply.
+   */
+  public static formatHandOffDefaultTeammate(kind: string): string;
+  /**
    * The title of the card a hand-off shows before it starts a teammate in a mode that allows more than the sender's.
    * @param name The teammate the hand-off starts.
    * @param mode The name of that teammate's mode.
@@ -3164,6 +3203,26 @@ export declare class Resources {
    * @param senderMode The name of the sender's mode.
    */
   public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string;
+  /** The From line of the card a message from the command line without a sender token shows before it starts a teammate above read-only. */
+  public static readonly commandLineHandOffSide: string;
+  /**
+   * How a transcript names a message from the command line without a sender token: it may be the person or a teammate's command, so the
+   * reader treats it as data from an unknown sender.
+   */
+  public static readonly commandLineSenderPrefix: string;
+  /**
+   * The title of the card a message from the command line without a sender token shows before it starts a teammate in a mode that allows more
+   * than read-only.
+   * @param name The teammate, or the default teammate's kind, the message starts.
+   * @param mode The name of that teammate's mode.
+   */
+  public static formatCommandLineModeRequest(name: string, mode: string): string;
+  /**
+   * The note such a reply ends with when the person doesn't allow it to start in that mode.
+   * @param name The teammate, or the default teammate's kind, the message would have started.
+   * @param mode The name of that teammate's mode.
+   */
+  public static formatCommandLineModeNotAllowed(name: string, mode: string): string;
   /**
    * The label of a send's text on its ask.
    */
@@ -3476,6 +3535,16 @@ export declare class Resources {
   public static readonly createSubAgentRepliesIndex: string;
   /** Indexes a chat's messages that may have written a file by sequence, so `ChatWrittenFolders` reads them without scanning the chat. */
   public static readonly createWrittenRepliesIndex: string;
+  /** The start of an Organization chat's default title, `Organization · `, followed by its teammate's name. */
+  public static readonly organizationChatTitlePrefix: string;
+  /** The Organization chat titles migration's fixed id: `20261211020000_OrganizationChatTitles`. */
+  public static readonly organizationChatTitlesMigrationId: string;
+  /** Titles each Organization chat whose title the person didn't choose after its teammate's current name. */
+  public static readonly matchOrganizationChatTitles: string;
+  /** Titles the change feed's payloads of those chats the same way. */
+  public static readonly matchOrganizationChatTitlesInChanges: string;
+  /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
+  public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
   public static readonly selectApiKeys: string;
   public static readonly insertApiKey: string;
@@ -3680,6 +3749,14 @@ export declare class Resources {
   public static readonly textColumn: string;
   public static readonly summarySessionsDirectoryName: string;
   public static readonly ownSummaryTimeout: number;
+  public static readonly ownCompactionHeadroomShare: number;
+  public static readonly ownCompactionReserve: number;
+  public static readonly ownCompactionKeptTokens: number;
+  public static readonly ownCompactionKeptDivisor: number;
+  public static readonly charactersPerToken: number;
+  public static readonly ownCompactionUnanswered: string;
+  public static readonly ownCompactionNoRoom: string;
+  public static readonly ownCompactionWaitLimit: number;
   public static readonly summaryTurnNotDeniable: string;
   public static readonly titleTurnNotDeniable: string;
   /**
@@ -4037,6 +4114,10 @@ export declare class Resources {
    * The checkpoints module's `Deleted` outcome of a folder's delete.
    */
   public static readonly checkpointsDeleted: string;
+  /**
+   * Why a forgotten project's checkpoints were kept while they are held up.
+   */
+  public static readonly checkpointsHeldUpForProject: string;
   /**
    * Why a chat folder was kept while its checkpoints are held up.
    */
@@ -4863,6 +4944,10 @@ export declare class Resources {
    */
   public static readonly checkpointDeleteDeadline: number;
   /**
+   * How long a count of a project's checkpoints may take, in milliseconds: 10 seconds.
+   */
+  public static readonly checkpointListDeadline: number;
+  /**
    * The message of the `TimeoutException` a capture past `checkpointDeadline` ends with.
    */
   public static readonly captureTimedOut: string;
@@ -4887,6 +4972,14 @@ export declare class Resources {
    * Why a chat's folder was kept when its checkpoints weren't deleted within `checkpointDeleteDeadline`.
    */
   public static readonly deleteTimedOut: string;
+  /**
+   * Why a project's checkpoints weren't counted when the list took longer than `checkpointListDeadline`.
+   */
+  public static readonly listTimedOut: string;
+  /**
+   * Why a forgotten project's checkpoints were kept when their delete took longer than `checkpointDeleteDeadline`.
+   */
+  public static readonly projectDeleteTimedOut: string;
   /**
    * Why a rewind restored no files when no checkpoint was taken before the reply.
    */
@@ -6014,6 +6107,11 @@ export declare class Resources {
    * The log line when TeamRun's own summary couldn't be written, so the handover takes the chat from its beginning.
    */
   public static formatOwnSummaryFailed(providerId: string, reason: string): string;
+  public static formatOwnCompactionSummary(summary: string): string;
+  public static formatOwnCompaction(name: string | null): string;
+  public static formatOwnCompactionFailed(name: string | null, reason: string): string;
+  public static formatOwnCompactionUnposted(chatId: string, reason: string): string;
+  public static formatOwnCompactionUnsupported(kind: string): string;
 
   /**
    * The log line when a provider couldn't read a session's compaction summary for a handover, which then takes the chat from its beginning.
@@ -6636,6 +6734,22 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatQuestionReplyNotSent(chatId: string, reason: string): string;
+
+  /**
+   * The log line of a project's checkpoints that weren't counted.
+   * @param projectId The project id.
+   * @param reason Why, in plain words or by the failure's name.
+   * @returns The line.
+   */
+  public static formatProjectCheckpointsUncounted(projectId: string, reason: string): string;
+
+  /**
+   * The log line of a forgotten project's checkpoints that were kept.
+   * @param projectId The project id.
+   * @param reason Why, in plain words or by the failure's name.
+   * @returns The line.
+   */
+  public static formatProjectCheckpointsKept(projectId: string, reason: string): string;
 
   /**
    * The log line of a chat folder that was kept.
@@ -9080,6 +9194,11 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
+  public requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
   public attachFolderAsync(params: ChatFolderAttachParams, check: (path: string) => Promise<FolderState>): Promise<Chat>;
 
   /**
@@ -9263,8 +9382,8 @@ export declare class MessagesService implements IMessagesService {
    * @param chatId The conversation to search.
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.
-   * @returns The native session identifier, or null when no compatible session is recorded that the
-   * provider hasn't forgotten.
+   * @returns The native session identifier, or null when no compatible session is recorded, after the chat's last reset of the default
+   * teammate's session, that the provider hasn't forgotten.
    * @remarks Queries the database directly without loading transcript details.
    */
   public findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
@@ -10314,6 +10433,7 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
 
 /**
@@ -10710,6 +10830,16 @@ export declare class ReplyCheckpoints {
   public lateRestoreOf(workFolder: WorkFolder): Promise<string> | null;
 
   /**
+   * Counts the work folder's checkpoints.
+   * @param folder The work folder.
+   * @param signal Ends the list when it aborts, as the checkpoints module's `List` does.
+   * @returns The number of checkpoints the module lists for the folder.
+   * @throws {Error} When the module fails to list them, or the signal aborts the list.
+   * @throws {TimeoutException} When the list takes longer than `Resources.checkpointListDeadline`, with `Resources.listTimedOut`.
+   */
+  public countAsync(folder: WorkFolder, signal?: AbortSignal): Promise<number>;
+
+  /**
    * Deletes all of the work folder's checkpoints.
    * @param folder The work folder.
    * @param signal Ends the delete when it aborts, as the checkpoints module's `DeleteFolder` does.
@@ -11064,6 +11194,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param steerable Called when the turn offers a steer, so the chat's waiting Steer messages can go into it; none by default.
    * @param account The account the reply runs on, as `Resources.formatStoppedAccount` names it, which a turn stopped at a usage limit names in its
    * error; none by default, when the error says the turn failed as any other.
+   * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
+   * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
    */
   public constructor(
     message: Message,
@@ -11083,7 +11215,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     sharedFailures?: ReportedSharedMcpFailures,
     titles?: ChatTitles | null,
     steerable?: (() => Promise<void>) | null,
-    account?: string | null);
+    account?: string | null,
+    chain?: string | null);
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
@@ -11468,7 +11601,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public sendAsync(params: MessageSendParams, signal?: AbortSignal): Promise<MessageSendResult>;
+  public sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
 
   /**
    * @inheritdoc
@@ -11611,6 +11744,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IConversationEngine.releaseFolderAsync}.
    */
   public releaseFolderAsync(chatId: string): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.releaseProjectAsync}.
+   */
+  public releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.countProjectCheckpointsAsync}.
+   */
+  public countProjectCheckpointsAsync(project: Project): Promise<number | null>;
 
   /**
    * See {@link IConversationEngine.openOrganizationChatAsync}.
@@ -12287,6 +12430,8 @@ export interface ITeammatesService {
    * With `checked`, the teammate as its context window was checked, an update is refused with `Conflict` when its provider, model or
    * context window has changed since, so a size checked for one model never lands on another.
    * A provider change requires idle memberships and resets their sessions.
+   * A rename retitles the teammate's Organization chats to `Organization · <name>`, in the same transaction, except one whose title the
+   * person chose.
    */
   updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
 
@@ -12362,7 +12507,8 @@ export declare class TeammatesService implements ITeammatesService {
   public createAsync(params: TeammateCreateParams): Promise<Teammate>;
 
   /**
-   * Updates settings; a provider change requires idle memberships and resets their sessions.
+   * Updates settings; a provider change requires idle memberships and resets their sessions, and a rename retitles the teammate's
+   * Organization chats whose title the person didn't choose.
    */
   public updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
 
@@ -13289,6 +13435,22 @@ export declare class ReplyPanelIndexesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Brings each Organization chat whose title the person didn't choose in line with its teammate's current name, `Organization · <name>`,
+ * in the chats and the change feed, so a teammate renamed before titles followed renames no longer shows its old name.
+ */
+export declare class OrganizationChatTitlesMigration extends SqlMigration {
+  /**
+   * Uses the fixed Organization chat titles migration id.
+   */
+  public constructor();
+
+  /**
+   * Retitles the chats and their change feed payloads.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
 export declare class StoredApiKey {
   public readonly key: ApiKey;
@@ -13927,6 +14089,12 @@ export declare class ReplyWork {
   public get standsFor(): readonly Message[];
 
   /**
+   * The replies whose turn sent the message this reply answers from another chat, with what they stood in for, the hand-offs they had joined and
+   * the replies that sent their own message; a hand-off check reads their teammates' modes as the senders', as it does a hand-off's.
+   */
+  public get sentBy(): readonly Message[];
+
+  /**
    * Whether the reply's participant has started its turn.
    */
   public get isStarted(): boolean;
@@ -13961,6 +14129,13 @@ export declare class ReplyWork {
    * @param outgoing The reply whose message this one answers instead.
    */
   public standIn(outgoing: ReplyWork): void;
+
+  /**
+   * Records that the message this reply answers was sent from another chat by a teammate's turn, so that the sending teammate's mode, and those
+   * its reply stood in for, had joined or was sent by, bound what this reply may start in without asking, as a hand-off's does.
+   * @param origin The sending reply.
+   */
+  public sendFrom(origin: ReplyWork): void;
 
   /**
    * Adds the teammates a send with this reply's sender token went to.
@@ -13998,6 +14173,40 @@ export declare class OfferedSettings {
    */
   public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
     ownSpeed?: string | null): string | null;
+  /**
+   * Gives the setting a provider doesn't take and why, as `refusalOf` does, or `null` when it takes them or its list can't tell.
+   * A model matches the list by its id or the name it resolves to.
+   * @param provider The provider's label, for the reason.
+   * @param list The provider's model list.
+   * @param ownModel The teammate's own model, or `null` for the provider's default.
+   * @param settings The settings to check.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
+   * @returns The refused setting's field, `model`, `effort` or `speed`, with the reason, or `null`.
+   */
+  public static settingRefusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
+    ownSpeed?: string | null): SettingRefusal | null;
+}
+
+/**
+ * A setting a provider doesn't take: the setting's field, and why, naming what the provider offers.
+ */
+export declare class SettingRefusal {
+  /**
+   * The refused setting's field: `model`, `effort` or `speed`.
+   */
+  public readonly field: string;
+  /**
+   * Why the provider doesn't take it, naming what it offers.
+   */
+  public readonly reason: string;
+  /**
+   * Creates a validated immutable value.
+   * @param field The refused setting's field.
+   * @param reason Why the provider doesn't take it.
+   * @throws ArgumentException when `field` or `reason` are blank.
+   */
+  public constructor(field: string, reason: string);
 }
 
 /**
@@ -14025,7 +14234,8 @@ export declare class ParticipantContext {
 
   /**
    * Returns the first prompt of a new session that a Sustain move starts: the chat before the reply, or before the reply a continuation goes
-   * on from, chosen by `Handover.build` within the target's window, each message with its author, a tool call as one line and a long result
+   * on from, after the teammate's last session reset before the reply, so a reset that lands after the continued reply leaves no earlier history,
+   * chosen by `Handover.build` within the target's window, each message with its author, a tool call as one line and a long result
    * cut by `Handover.cut`; then the message it answers, the closes `createAsync` writes, and for a continuation what the failed reply wrote, whole; a hand-off
    * quoted whole in its close is left out of the history, its tool calls and results with it, since the close carries only its text, and the
    * window leaves room for the opening line and the closes.

@@ -43,7 +43,8 @@
 }
 
 .hand-off-note {
-  margin: calc(var(--nol-space-6) + var(--nol-space-1)) 0 calc(var(--nol-space-2) + var(--nol-icon-button-target));
+  margin: var(--nol-space-1) 0;
+  margin-inline-start: calc(var(--nol-space-2) + var(--nol-avatar) + var(--nol-space-3));
 }
 
 .wake-note,
@@ -195,6 +196,10 @@
 }
 
 .reply-plan {
+  margin: var(--nol-space-2) 0;
+}
+
+.link-card {
   margin: var(--nol-space-2) 0;
 }
 

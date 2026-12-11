@@ -1,12 +1,12 @@
 {
   "id": "teamrun",
-  "version": "0.0.21",
+  "version": "0.0.22",
   "displayName": "TeamRun",
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
-  "dependencies": { "checkpoints": "0.0.17", "terminal": "0.0.21" },
-  "optionalDependencies": { "browser": "0.0.9", "computer-use": "0.0.3", "git": "0.0.37", "git-github": "0.0.37" },
-  "noldovaDesktop": ">=0.0.42 <0.1.0",
+  "dependencies": { "checkpoints": "0.0.19", "terminal": "0.0.24" },
+  "optionalDependencies": { "browser": "0.0.10", "computer-use": "0.0.3", "git": "0.0.40", "git-github": "0.0.40" },
+  "noldovaDesktop": ">=0.0.43 <0.1.0",
   "contributes": {
     "methods": [
       "teamrun.teammateList", "teamrun.teammateCreate", "teamrun.teammateUpdate", "teamrun.teammateDelete", "teamrun.organizationList", "teamrun.organizationCreate", "teamrun.organizationUpdate", "teamrun.organizationDelete", "teamrun.organizationMove", "teamrun.organizationChatOpen", "teamrun.organizationPlaceRead", "teamrun.organizationReportChatOpen", "teamrun.departmentCreate", "teamrun.departmentUpdate",
@@ -15,7 +15,7 @@
       "teamrun.chatRemoveMember", "teamrun.chatSetMemberMode", "teamrun.chatSetMemberSettings", "teamrun.chatSetPlanFirst", "teamrun.chatListMembers", "teamrun.attachmentPrepare", "teamrun.attachmentDiscard", "teamrun.attachmentRead", "teamrun.attachmentShare", "teamrun.attachmentExists", "teamrun.writtenImageRead", "teamrun.writtenImageShare", "teamrun.linkedFolderList", "teamrun.draftSave", "teamrun.draftRead", "teamrun.draftDiscard", "teamrun.readingPositionList", "teamrun.readingPositionSave", "teamrun.runOutputList", "teamrun.runOutputSave", "teamrun.dataFolderRead", "teamrun.firstLaunchRead", "teamrun.firstLaunchFinish", "teamrun.providerKindList",
       "teamrun.providerListModels", "teamrun.providerModelCatalog", "teamrun.providerKindInstallationList", "teamrun.providerKindInstallationCheck", "teamrun.providerKindInstall",
       "teamrun.providerKindInstallCancel", "teamrun.providerToolList", "teamrun.providerList", "teamrun.providerCreate", "teamrun.providerUpdate", "teamrun.providerSetEnabled", "teamrun.providerCheck",
-      "teamrun.providerSignIn", "teamrun.providerSignInCancel", "teamrun.providerSignInList", "teamrun.providerSignInCommand", "teamrun.acpAgentList", "teamrun.acpAgentIcon", "teamrun.acpAgentAdd", "teamrun.acpLocalCommandAdd", "teamrun.acpAgentRemove", "teamrun.providerSignOut", "teamrun.providerProfileDiscover", "teamrun.providerDelete", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.projectOpen", "teamrun.projectForget", "teamrun.projectsLayoutRead", "teamrun.projectsLayoutSave", "teamrun.composerDefaultRead", "teamrun.composerDefaultSave", "teamrun.chatList",
+      "teamrun.providerSignIn", "teamrun.providerSignInCancel", "teamrun.providerSignInList", "teamrun.providerSignInCommand", "teamrun.acpAgentList", "teamrun.acpAgentIcon", "teamrun.acpAgentAdd", "teamrun.acpLocalCommandAdd", "teamrun.acpAgentRemove", "teamrun.providerSignOut", "teamrun.providerProfileDiscover", "teamrun.providerDelete", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.projectOpen", "teamrun.projectForget", "teamrun.projectCheckpointCount", "teamrun.projectsLayoutRead", "teamrun.projectsLayoutSave", "teamrun.composerDefaultRead", "teamrun.composerDefaultSave", "teamrun.chatList",
       "teamrun.chatListEmpty", "teamrun.chatCreate", "teamrun.chatRename", "teamrun.chatTouch", "teamrun.chatResponderSet", "teamrun.chatMove", "teamrun.chatPlace", "teamrun.chatSessionReset", "teamrun.chatDelete", "teamrun.chatFolderCount", "teamrun.chatFolderAttach", "teamrun.chatFolderDetach", "teamrun.chatFolderAdd", "teamrun.chatFolderRemove", "teamrun.chatFolderCheck", "teamrun.chatRewind", "teamrun.chatRewindScope",
       "teamrun.chatSearch", "teamrun.messageList", "teamrun.messageListOpen", "teamrun.messagePage", "teamrun.messageActivityPage",
       "teamrun.messageChangesPage", "teamrun.messagePlanPage", "teamrun.messageSubAgentsPage", "teamrun.messageSummary", "teamrun.messageDetails", "teamrun.messageSend", "teamrun.messageCancel", "teamrun.messageApprovePlan",

@@ -12,10 +12,12 @@ export class HandOffSender {
   public readonly name: string;
   public readonly mode: string;
   public readonly level: number;
+  public readonly commandLine: boolean;
 
-  public constructor(name: string, mode: string, level: number) {
+  public constructor(name: string, mode: string, level: number, commandLine: boolean = false) {
     this.name = name;
     this.mode = mode;
     this.level = level;
+    this.commandLine = commandLine;
   }
 }

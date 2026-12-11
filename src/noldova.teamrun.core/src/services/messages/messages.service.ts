@@ -206,7 +206,7 @@ export class MessagesService implements IMessagesService {
 
   public async findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null> {
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectResumableSession,
-      [chatId, kind, providerId, providerId]));
+      [chatId, kind, providerId, providerId, chatId]));
     return Object.isUndefined(record) ? null : record.readString(Resources.nativeSessionIdColumn);
   }
 

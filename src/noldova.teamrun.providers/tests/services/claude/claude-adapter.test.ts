@@ -2196,8 +2196,7 @@ export class ClaudeAdapterTests {
     const query = new FakeClaudeQuery([]);
     query.modelsHang = true;
     host.factory.next = query;
-    const adapter = new ClaudeAdapter(host.command, host.environment, "test", host.factory, host.runner, host.versionReader,
-      new ProviderTimings(5000, 5000, 5000, 200, 1000, 300, 500, 500, 200, 1, 20));
+    const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 200, 1000, 300, 500, 500, 200, 1, 20));
     const listing = Assert.throwsAsync(() => adapter.listModels(null), Error);
     await Wait.until(() => adapter.activeRunCount === 1, "The adapter did not have an active run.");
 
@@ -2205,6 +2204,7 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(1, query.interruptCount);
     Assert.isTrue(query.options?.abortController?.signal.aborted ?? false);
+    host.timer.advance(200);
     await listing;
     Assert.areEqual(0, adapter.activeRunCount);
   }
@@ -2226,6 +2226,7 @@ export class ClaudeAdapterTests {
     const stopping = adapter.shutdown();
     const interrupted = [first.interruptCount, second.interruptCount];
     await stopping;
+    host.timer.advance(5000);
     await Promise.all(listings);
 
     Assert.areEqual(JSON.stringify([1, 1, 1, 1]), JSON.stringify([...interrupted, first.closeCount, second.closeCount]));
@@ -3590,6 +3591,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual("Interrupted,Interrupted", results.map(t => t.outcome).join(","));
     Assert.areEqual("null,null", results.map(t => String(t.error)).join(","));
     Assert.areEqual("1,1", [host.factory.queries.length, adapter.activeRunCount].join(","));
+    host.timer.advance(200);
     await Wait.until(() => adapter.activeRunCount === 0, "The adapter still had an active run.");
   }
 
@@ -3764,13 +3766,13 @@ export class ClaudeAdapterTests {
     const query = new FakeClaudeQuery([]);
     query.modelsHang = true;
     host.factory.next = query;
-    const adapter = new ClaudeAdapter(host.command, host.environment, "test", host.factory, host.runner, host.versionReader,
-      new ProviderTimings(5000, 5000, 5000, 200, 1000, 300, 500, 500, 200, 1, 20));
+    const adapter = host.createAdapter(host.environment, host.command, new ProviderTimings(5000, 5000, 5000, 200, 1000, 300, 500, 500, 200, 1, 20));
     const running = Assert.throwsAsync(() => adapter.runTurn(host.createRequest("Hi", null, null, "opus", null, "fast"), new RecordingTurnListener(),
       new AbortController().signal), Error);
     await Wait.until(() => adapter.activeRunCount === 1, "The adapter did not have an active run.");
 
     await adapter.shutdown();
+    host.timer.advance(200);
 
     Assert.areEqual(Resources.formatStoppedForShutdown("Claude Code"), (await running).message);
     Assert.areEqual(1, host.factory.queries.length);

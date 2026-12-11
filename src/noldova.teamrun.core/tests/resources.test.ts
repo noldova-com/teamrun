@@ -40,6 +40,13 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesTheDefaultTeammateInTeamRunsOwnCompactionNotesWhenTheReplyNamesNone(): void {
+    Assert.isTrue(Resources.formatOwnCompaction(null).startsWith("TeamRun compacted the default teammate's session:"));
+    Assert.areEqual("TeamRun couldn't compact the default teammate's session (it broke), so it keeps its session as it was.",
+      Resources.formatOwnCompactionFailed(null, "it broke"));
+  }
+
+  @TestMethod
   public namesTheFilesAChatsFolderHoldsNowInTheSingularForOneFile(): void {
     Assert.areEqual("The chat's folder holds 1 file now, not the 0 counted before, so nothing changed.", Resources.formatChatFilesChanged(0, 1));
     Assert.areEqual("The chat's folder holds 2 files now, not the 1 counted before, so nothing changed.", Resources.formatChatFilesChanged(1, 2));
@@ -137,7 +144,10 @@ export class ResourcesTests {
     Assert.areEqual("TeamRun, before reply r-1", Resources.formatCheckpointLabel("r-1"));
     Assert.areEqual("The project's folder is missing, so no files were restored.", Resources.formatRestoreRefusal("FolderMissing"));
     Assert.areEqual("No files were restored: the checkpoints module answered Later.", Resources.formatRestoreRefusal("Later"));
-    Assert.areEqual("CheckpointMissing,FolderMissing,HeldUp,MovedOn,LowDiskSpace,RolledBack,TooLarge", [...Resources.restoreRefusals.keys()].join(","));
+    Assert.areEqual("The project's folder is the home folder or holds it, which checkpoints never cover, so no files were restored.",
+      Resources.formatRestoreRefusal("HomeFolder"));
+    Assert.areEqual("CheckpointMissing,FolderMissing,HeldUp,HomeFolder,MovedOn,LowDiskSpace,RolledBack,TooLarge",
+      [...Resources.restoreRefusals.keys()].join(","));
     Assert.areEqual("The checkpoints module took no checkpoint before the reply ending in \"23456789abcd\": Error.",
       Resources.formatCheckpointNotTaken("0192f3a4-5b6c-7d8e-9f01-23456789abcd", "Error"));
     Assert.areEqual("The checkpoints module couldn't compare the files the reply ending in \"23456789abcd\" changed: Error.",
@@ -187,10 +197,11 @@ export class ResourcesTests {
     Assert.areEqual("This reply's turn started before TeamRun could take a checkpoint, so changes made at its very start may not be listed, and a rewind that removes it puts back the whole folder.", Resources.wakeCheckpointNote);
     Assert.areEqual("This folder is too large to checkpoint. Only the changes the teammate's own tools made are listed. Rewinding to this reply won't restore its files. "
       + "Rewinding to an earlier reply still restores the whole folder.", Resources.formatCheckpointNotTakenNote("TooLarge"));
-    Assert.areEqual(["the folder wasn't found", "an earlier restore of the folder hasn't finished", "the disk is too full", "taking it failed", "taking it failed"]
+    Assert.areEqual(["the folder wasn't found", "an earlier restore of the folder hasn't finished",
+      "the folder is the home folder or holds it, which checkpoints never cover", "the disk is too full", "taking it failed", "taking it failed"]
       .map(t => `No checkpoint of this chat's folder was taken before this reply because ${t}, so only the changes its tools reported are listed: `
         + "a rewind to this reply can't restore its files, and one to an earlier reply restores the whole folder.").join("|"),
-    ["FolderMissing", "HeldUp", "LowDiskSpace", "Failed", "Unknown"].map(t => Resources.formatCheckpointNotTakenNote(t)).join("|"));
+    ["FolderMissing", "HeldUp", "HomeFolder", "LowDiskSpace", "Failed", "Unknown"].map(t => Resources.formatCheckpointNotTakenNote(t)).join("|"));
     Assert.areEqual("Couldn't check which files Git ignores in this chat's folder, so files it ignores may be listed among this reply's changes.", Resources.ignoresNotCheckedNote);
     Assert.areEqual("--- /dev/null\n+++ b/a.ts\n@@ -0,0 +1,2 @@\n+x\n+y", Resources.formatAddedFileDiff("a.ts", ["x", "y"]));
     Assert.areEqual("m-3.png", Resources.formatImageFileName("m", 3, ".png"));

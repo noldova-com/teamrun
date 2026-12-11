@@ -48,7 +48,6 @@ import { BackgroundTaskStoreService } from "../../src/app/services/background-ta
 import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ComposerDefaultService } from "../../src/app/services/composer-default.service";
-import { GitHubReferenceSource } from "../../src/app/services/github-reference-source";
 import { PlanUsageStatus } from "../../src/app/services/plan-usage-status";
 import { ChatPages } from "../../src/app/services/pages/chat-pages";
 import { ChatPagesResources } from "../../src/app/services/pages/chat-pages-resources";
@@ -328,17 +327,6 @@ describe("TeamRun's window part", () => {
     expect(SubAgentsBadge.of(context)).not.toBeNull();
     await part.deactivateAsync();
     expect(SubAgentsBadge.of(context)).toBeNull();
-  });
-
-  it("keeps one GitHub reference source for the window's replies while active, following GitHub's sign-in, and drops it when deactivated", async () => {
-    const context = new FakeWindowPartContext().answer(MethodName.MessageListOpen, () => []);
-    const part = createPart();
-
-    await part.activateAsync(context);
-    const active = [GitHubReferenceSource.of(context) !== null, context.events.includes("git-github.signInChanged")];
-    await part.deactivateAsync();
-
-    expect([active, [GitHubReferenceSource.of(context), context.events.includes("git-github.signInChanged")]]).toEqual([[true, true], [null, false]]);
   });
 
   it("writes times in Noldova Desktop's formats from activation, and in the defaults again once deactivated", async () => {
@@ -643,7 +631,7 @@ describe("TeamRun's window part", () => {
     expect(reports[1]).toEqual(reports[0]);
     expect(context.methods.filter(t => t === Resources.computerUseBorderColorSetMethod)).toHaveLength(2);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([6, 1]);
+      .toEqual([6, 0]);
     context.fail(MethodName.MessageListOpen, "The runtime part is away.");
     await expect(part.reconnectAsync()).resolves.toBe(false);
   });
@@ -661,7 +649,7 @@ describe("TeamRun's window part", () => {
     expect(context.workingMarks).toEqual([]);
     expect(context.count(MethodName.WindowFocused)).toBe(1);
     expect([context.methods.filter(t => t !== "git-github.readSignIn").length, context.methods.filter(t => t === "git-github.readSignIn").length])
-      .toEqual([3, 1]);
+      .toEqual([3, 0]);
   });
 
   it("reads its store's state again when the runtime starts again, and continues only if that worked", async () => {

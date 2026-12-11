@@ -28,8 +28,6 @@ export class Resources {
   public static readonly antigravityProfileSegments: readonly string[] = ["profiles", "antigravity", "default"];
   public static readonly antigravityInstallSegments: readonly string[] = ["providers", "antigravity"];
   public static readonly antigravityUnpackTimeout: number = 600_000;
-  public static readonly antigravitySignTimeout: number = 60_000;
-  public static readonly codesignPath: string = "/usr/bin/codesign";
   public static readonly claudeInstallSegments: readonly string[] = ["providers", "claude"];
   public static readonly claudeKeySegments: readonly string[] = ["keys", "claude"];
   public static readonly copilotInstallSegments: readonly string[] = ["providers", "copilot"];
@@ -324,7 +322,8 @@ export class Resources {
   public static readonly listMessagesDescription: string = "Lists a chat's latest messages, or those before a sequence number, each with its number, author, status and text. "
     + "The person's own messages are by User, and a message a teammate sent from another chat names that teammate and chat.";
   public static readonly listApprovalsDescription: string = "Lists the id, status, summary and options of each of a chat's approvals and questions.";
-  public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, and how much of its plan is used where the provider reports it.";
+  public static readonly listProvidersDescription: string = "Lists each provider's id, kind, name and sign-in status, how much of its plan is used "
+    + "where the provider reports it, and each enabled provider's models with their efforts, the names a teammate's model and effort take.";
   public static readonly checkProviderDescription: string = "Checks a provider's sign-in and gives its status.";
   public static readonly listTeammatesDescription: string = "Lists every teammate with its id, name, role, provider, model, effort, context window (null for the provider's own) and its model's bounds, "
     + "chats, usage, and its department and manager in each organization you are placed in.";
@@ -442,7 +441,8 @@ export class Resources {
   public static readonly removeTeammateFromChatDescription: string = "Removes a teammate from a chat, after the person allows it.";
   public static readonly attachChatFolderDescription: string = "Attaches a folder as the main folder of a chat without a project, replacing the one it has, "
     + "after the person allows it; the chat's next reply runs in it. Name chat_id, or teammate_id for a direct report's Organization chat, "
-    + "which opens when it doesn't exist yet.";
+    + "which opens when it doesn't exist yet. It is refused, before the person is asked, while a reply runs in that chat or a turn runs in that folder "
+    + "or its repository, your own included.";
   public static readonly addChatFolderDescription: string = "Adds an extra folder to a chat, after the person allows it; the chat's next reply can read and write it. "
     + "Name chat_id, or teammate_id for a direct report's Organization chat, which opens when it doesn't exist yet.";
   public static readonly removeChatFolderDescription: string = "Removes one of a chat's extra folders, after the person allows it; the folder's files stay. "
@@ -992,6 +992,11 @@ export class Resources {
 
   public static formatMigrationId(id: string): string {
     return id.toLowerCase().replaceAll(Resources.migrationIdSeparator, Resources.migrationIdWordSeparator);
+  }
+
+  public static formatAttachRefused(reason: string): string {
+    return `${reason} A chat's main folder changes only while no reply runs in the chat and no turn runs in that folder or its repository, `
+      + "so TeamRun didn't ask the person; attach it after this turn ends, or ask the person to.";
   }
 
   public static formatProgramRefused(program: string): string {

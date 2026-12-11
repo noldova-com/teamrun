@@ -30,10 +30,10 @@ export class ReplyLinePlace {
     return Object.isNull(step) || step.getBoundingClientRect().top >= this.line().bottom - 0.5;
   }
 
-  public isAboveTimeRow(): boolean {
+  public isInContent(): boolean {
     const end = this.element().querySelector(".activity-step") ?? this.element().querySelector(".activity-line");
 
-    return Required.of(end).getBoundingClientRect().bottom <= this.boxOf(".nol-message-footer").top + 0.5;
+    return Required.of(end).getBoundingClientRect().bottom <= this.boxOf(".nol-message-content").bottom + 0.5;
   }
 
   public textBox(text: string): DOMRect {

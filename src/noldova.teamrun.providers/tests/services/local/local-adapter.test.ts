@@ -28,7 +28,9 @@ import type { ILocalTurnOptions } from "../../interfaces/i-local-turn-options.js
 @TestClass
 export class LocalAdapterTests {
   private static readonly MADE: string = "made.txt";
-  private static readonly MAKE: string = `echo made > ${LocalAdapterTests.MADE}`;
+  private static readonly OWN_MODULES: string = "$env:PSModulePath = \"$PSHOME\\Modules\"; ";
+  private static readonly MAKE: string = LocalAdapterTests.shell(`echo made > ${LocalAdapterTests.MADE}`, `echo made > ${LocalAdapterTests.MADE}`);
+  private static readonly SUMMARY_HEADING: string = "--- TeamRun's summary of this session so far ---";
 
   @TestMethod
   public async asksBeforeACommandWhenNoModeIsRequestedAndRunsItOnceAllowedAsync(): Promise<void> {
@@ -134,7 +136,8 @@ export class LocalAdapterTests {
     const fourth = await turn.runAsync({ prompt: "Fourth question.", resume: session });
 
     Assert.areEqual(session, fourth.nativeSessionId);
-    Assert.areEqual(JSON.stringify(["user Earlier work, in short.", "user Third question.", "assistant Third answer.", "user Fourth question."]),
+    Assert.areEqual(JSON.stringify([`system ${LocalAdapterTests.SUMMARY_HEADING}\n\nEarlier work, in short.`, "user Third question.", "assistant Third answer.",
+      "user Fourth question."]),
       JSON.stringify(turn.server.messages(3).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
 
@@ -150,7 +153,7 @@ export class LocalAdapterTests {
     await second;
     await turn.runAsync({ prompt: "Third question.", resume: session });
 
-    Assert.areEqual(JSON.stringify(["user Earlier work, in short.", "user Third question."]),
+    Assert.areEqual(JSON.stringify([`system ${LocalAdapterTests.SUMMARY_HEADING}\n\nEarlier work, in short.`, "user Third question."]),
       JSON.stringify(turn.server.messages(2).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
 
@@ -329,23 +332,25 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async reportsWhatTheTurnUsedWithTheWindowTheServerRunsOrThePersonChoseAsync(): Promise<void> {
+  public async reportsWhatTheTurnUsedWithTheWindowTheServerRunsBeforeTheOneThePersonChoseAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "list_files", arguments: { path: "." } }] }, { text: "Done." }, { text: "Again." },
-      { text: "Unknown." });
+      { text: "Chosen." }, { text: "Unknown." });
     turn.seeImages();
 
     await turn.runAsync({ mode: "allow-all" });
     const served = turn.listener.usages.map(t => t.toJson());
     await turn.runAsync({ contextWindow: 20000 });
-    const chosen = LocalAdapterTests.lastUsage(turn);
+    const larger = LocalAdapterTests.lastUsage(turn);
     turn.server.facts.clear();
+    await turn.runAsync({ contextWindow: 20000 });
+    const chosen = LocalAdapterTests.lastUsage(turn);
     await turn.runAsync({});
     const unknown = LocalAdapterTests.lastUsage(turn);
 
     Assert.areEqual(JSON.stringify([[10, 5, 15, 32768], [20, 10, 15, 32768]]),
       JSON.stringify(served.map(t => [t["inputTokens"], t["outputTokens"], LocalAdapterTests.contextOf(t, "usedTokens"),
         LocalAdapterTests.contextOf(t, "windowTokens")])));
-    Assert.areEqual(20000, LocalAdapterTests.contextOf(chosen, "windowTokens"));
+    Assert.areEqual("32768,20000", [LocalAdapterTests.contextOf(larger, "windowTokens"), LocalAdapterTests.contextOf(chosen, "windowTokens")].join(","));
     Assert.isNull(unknown["context"]);
   }
 
@@ -490,7 +495,9 @@ export class LocalAdapterTests {
 
   @TestMethod
   public async givesTheModelACommandsOutputErrorsAndExitCodeAsync(): Promise<void> {
-    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command: "echo printed-out; nosuchcommand-teamrun" } }] });
+    const command = LocalAdapterTests.shell("echo printed-out; [Console]::Error.WriteLine('nosuchcommand-teamrun'); exit 3",
+      "echo printed-out; echo nosuchcommand-teamrun >&2; exit 3");
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command } }] });
 
     await turn.runAsync({ mode: "allow-all" });
 
@@ -637,9 +644,8 @@ export class LocalAdapterTests {
 
   @TestMethod
   public async runsCommandsWithItsOwnEnvironmentAndTheTurnsAsync(): Promise<void> {
-    const windows = process.platform === "win32";
-    const command = windows ? "Write-Output \"$env:TEAMRUN_BASE $env:TEAMRUN_TURN $env:TEAMRUN_OUTSIDE\""
-      : "echo \"$TEAMRUN_BASE $TEAMRUN_TURN $TEAMRUN_OUTSIDE\"";
+    const command = LocalAdapterTests.shell("Write-Output \"$env:TEAMRUN_BASE $env:TEAMRUN_TURN $env:TEAMRUN_OUTSIDE\"",
+      "echo \"$TEAMRUN_BASE $TEAMRUN_TURN $TEAMRUN_OUTSIDE\"");
     await using turn = await LocalTurn.startWithEnvironmentAsync({ ...process.env, TEAMRUN_BASE: "base" },
       { calls: [{ name: "run_command", arguments: { command } }] });
     const prior = process.env["TEAMRUN_OUTSIDE"];
@@ -656,6 +662,16 @@ export class LocalAdapterTests {
     }
 
     Assert.areEqual("base turn\n[exit code 0]", String(turn.server.messages(1).at(-1)?.["content"]).replace(/ +\n/u, "\n"));
+  }
+
+  @TestMethod
+  public async runsACommandWithNothingOnItsInputSoOneThatReadsItEndsAtOnceAsync(): Promise<void> {
+    const command = LocalAdapterTests.shell("[Console]::In.ReadToEnd(); Write-Output read", "cat; echo read");
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command } }] });
+
+    await turn.runAsync({ mode: "allow-all" });
+
+    Assert.areEqual("read [exit code 0]", String(turn.server.messages(1).at(-1)?.["content"]).replace(/\s+/gu, " ").trim());
   }
 
   @TestMethod
@@ -854,16 +870,16 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
-  public async keepsTheSystemMessageWhenItCompactsASessionAsync(): Promise<void> {
+  public async keepsTheSystemMessageAndPutsTheSummaryInItInPlaceOfAnEarlierOneWhenItCompactsASessionAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "First answer." }, { text: "Second answer." });
     const first = await turn.runAsync({ prompt: "First question.", instructions: "Be brief." });
     const session = String(first.nativeSessionId);
 
-    await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, "Earlier work, in short.", 0),
-      new AbortController().signal);
+    for (const summary of ["Earlier work, in short.", "All the work, in short."])
+      await turn.adapter.compactSessionAsync(new SessionCompaction(turn.provider, session, turn.directory.path, summary, 0), new AbortController().signal);
     await turn.runAsync({ prompt: "Second question.", resume: session });
 
-    Assert.areEqual(JSON.stringify(["system Be brief.", "user Earlier work, in short.", "user Second question."]),
+    Assert.areEqual(JSON.stringify([`system Be brief.\n\n${LocalAdapterTests.SUMMARY_HEADING}\n\nAll the work, in short.`, "user Second question."]),
       JSON.stringify(turn.server.messages(1).map(t => `${String(t["role"])} ${String(t["content"])}`)));
   }
 
@@ -996,7 +1012,7 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startWithFakeServerAsync();
     LocalAdapterTests.download(turn);
     writeFileSync(turn.models.resolve("models", "mmproj-Tiny-F16.gguf"), "projector");
-    const pause = process.platform === "win32" ? "Start-Sleep -Seconds 3" : "sleep 3";
+    const pause = LocalAdapterTests.shell("Start-Sleep -Seconds 3", "sleep 3");
     turn.server.answer({ calls: [{ name: "run_command", arguments: { command: pause } }] });
 
     const abandoned = await turn.runAsync({ managed: true, signal: AbortSignal.timeout(100) });
@@ -1045,6 +1061,10 @@ export class LocalAdapterTests {
   private static contextOf(usage: JsonObject, field: string): number | null {
     const context = JsonReader.fromValue(usage).readNullableObject("context");
     return Object.isNull(context) ? null : context.readInteger(field);
+  }
+
+  private static shell(windows: string, posix: string): string {
+    return process.platform === "win32" ? `${LocalAdapterTests.OWN_MODULES}${windows}` : posix;
   }
 
   private static gguf(architecture: string, contextLength: number): Buffer {

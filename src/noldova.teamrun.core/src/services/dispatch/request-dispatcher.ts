@@ -20,6 +20,7 @@ import {
   ChatWrittenFoldersParams,
   ChatFolderAttachParams,
   ChatMemberModeParams,
+  ChatMemberSettings,
   ChatMemberSettingsParams,
   ChatPlanFirstParams,
   TeammateCreateParams,
@@ -97,6 +98,7 @@ import {
   MessageSendParams,
   MethodName,
   PanelAnsweredParams,
+  type Project,
   ProjectIdParams,
   ProjectOpenParams,
   ProjectsLayoutSaveParams,
@@ -142,6 +144,7 @@ import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-ser
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
 import type { IWindowsService } from "../../interfaces/i-windows.service.js";
+import { OfferedSettings } from "../../models/offered-settings.js";
 import { Resources } from "../../resources.js";
 
 export class RequestDispatcher {
@@ -253,6 +256,7 @@ export class RequestDispatcher {
         return (await this.teammates.listAsync()).map(t => t.toJson());
       case MethodName.TeammateCreate: {
         const params = TeammateCreateParams.fromJson(payload);
+        await this.requireOffered(params.providerId, params.model, params.effort, params.speed);
         await this.requireContextWindow(params.providerId, params.model, params.contextWindow);
         await this.requireSustain(params.providerId, params.model, params.effort, params.sustain, params.fallbacks, params.usageHandOffs);
         return (await this.teammates.createAsync(params)).toJson();
@@ -262,9 +266,11 @@ export class RequestDispatcher {
         const current = await this.teammates.findAsync(params.teammateId);
         const bound = [params.providerId, params.model, params.contextWindow];
         const sustained = [params.effort, params.sustain, params.fallbacks, params.usageHandOffs];
-        if (Object.isNull(current) || [...bound, ...sustained].every(t => Object.isUndefined(t)))
+        if (Object.isNull(current) || [...bound, ...sustained, params.speed].every(t => Object.isUndefined(t)))
           return (await this.teammates.updateAsync(params)).toJson();
         const next = params.applyTo(current, current.updatedAt);
+        if ([params.providerId, params.model, params.effort, params.speed].some(t => !Object.isUndefined(t)))
+          await this.requireOffered(next.providerId, next.model, next.effort, next.speed);
         if (bound.some(t => !Object.isUndefined(t)))
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs);
@@ -475,9 +481,15 @@ export class RequestDispatcher {
         return (await this.projects.listAsync()).map(t => t.toJson());
       case MethodName.ProjectOpen:
         return (await this.projects.openAsync(ProjectOpenParams.fromJson(payload))).toJson();
-      case MethodName.ProjectForget:
-        await this.publishDeletedAsync(await this.projects.forgetAsync(ProjectIdParams.fromJson(payload)));
+      case MethodName.ProjectForget: {
+        const params = ProjectIdParams.fromJson(payload);
+        const project = await this.requireProjectAsync(params.projectId);
+        await this.publishDeletedAsync(await this.projects.forgetAsync(params));
+        await this.cleanUpAsync(() => this.engine.releaseProjectAsync(project));
         return null;
+      }
+      case MethodName.ProjectCheckpointCount:
+        return await this.engine.countProjectCheckpointsAsync(await this.requireProjectAsync(ProjectIdParams.fromJson(payload).projectId));
       case MethodName.ProjectsLayoutRead:
         return await this.projects.readLayoutAsync();
       case MethodName.ProjectsLayoutSave: {
@@ -665,6 +677,16 @@ export class RequestDispatcher {
     }
   }
 
+  private async requireOffered(providerId: string, model: string | null, effort: string | null, speed: string | null): Promise<void> {
+    const provider = await this.providers.findAsync(providerId);
+    if (Object.isNull(provider) || !provider.enabled || [model, effort, speed].every(t => Object.isNull(t)))
+      return;
+    const list = await this.kinds.modelCatalogAsync(new ProviderListModelsParams(provider.kind, provider.id)).catch(() => null);
+    const refusal = Object.isNull(list) ? null : OfferedSettings.settingRefusalOf(provider.label, list, null, new ChatMemberSettings(model, effort, speed));
+    if (!Object.isNull(refusal))
+      throw new ServiceException(ErrorCode.InvalidParams, refusal.reason, [refusal.field]);
+  }
+
   private async requireContextWindow(providerId: string, model: string | null, contextWindow: number | null): Promise<void> {
     const provider = await this.providers.findAsync(providerId);
     if (Object.isNull(contextWindow) || Object.isNull(provider))
@@ -778,6 +800,7 @@ export class RequestDispatcher {
         const params = DepartmentIdParams.fromJson(payload);
         await organization.deleteAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
       case MethodName.NodeTypeCreate: {
@@ -802,6 +825,8 @@ export class RequestDispatcher {
         const params = TeammatePlaceParams.fromJson(payload);
         await organization.placeAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (Object.isNull(params.parent))
+          this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
       default: {
@@ -833,6 +858,13 @@ export class RequestDispatcher {
 
   private publish(event: Event): void {
     this.events?.publish(event);
+  }
+
+  private async requireProjectAsync(projectId: string): Promise<Project> {
+    const project = await this.projects.findAsync(projectId);
+    if (Object.isNull(project))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatProjectNotFound(projectId), [projectId]);
+    return project;
   }
 
   private static require<T>(service: T | null, method: string): T {

@@ -42,6 +42,8 @@ export class Resources {
   public static readonly actionField: string = "action";
   public static readonly teammateIdField: string = "teammateId";
   public static readonly outsideField: string = "outside";
+  public static readonly commandLineField: string = "commandLine";
+  public static readonly commandLineSenderLabel: string = "teamrun send";
   public static readonly teammateNameField: string = "teammateName";
   public static readonly roleField: string = "role";
   public static readonly harnessField: string = "harness";
@@ -67,6 +69,7 @@ export class Resources {
   public static readonly invalidDefaultSenderName: string = "A default teammate's sender name must be 1 to 100 characters on one line, with no line break or other control character, and not only spaces.";
   public static readonly invalidOutsideLabel: string = "An outside sender's label must be 1 to 40 characters on one line, with no line break, other control or format character, or @, and not only spaces.";
   public static readonly outsideSenderWithTeammate: string = "An outside sender has no teammate id.";
+  public static readonly commandLineSenderNotOutside: string = "A command-line sender is an outside sender labelled as the command line.";
   public static readonly invalidTeammateName: string = "A teammate name must be 1 to 100 characters, where a separate accent or vowel sign counts as one: letters, digits, dash or underscore, with single spaces between words.";
   public static readonly teammateWorkFolderUnlisted: string = "The folder a teammate last worked in must be one of its folders.";
   public static readonly invalidHarness: string = "The teammate harness is not supported.";
@@ -169,6 +172,9 @@ export class Resources {
   public static readonly chatWakeSource: string = "chatWake";
   public static readonly wakeReceivedSource: string = "wakeReceived";
   public static readonly sessionResetSource: string = "sessionReset";
+  public static readonly sessionCompactedSource: string = "sessionCompacted";
+  public static readonly throughSequenceField: string = "throughSequence";
+  public static readonly throughAtField: string = "throughAt";
   public static readonly memberSettingsSource: string = "memberSettings";
   public static readonly byTeammateIdField: string = "byTeammateId";
   public static readonly byNameField: string = "byName";
@@ -675,6 +681,7 @@ export class Resources {
   public static readonly abilityResumeName: string = "Resume a chat";
   public static readonly abilityForkName: string = "Rewind within the provider's session";
   public static readonly abilityCompactName: string = "Compact the context";
+  public static readonly abilityAutoCompactName: string = "Compacts on its own";
   public static readonly abilityImagesName: string = "Images in a message";
   public static readonly abilityFilesName: string = "Files in a message";
   public static readonly abilityExtraFoldersName: string = "Extra folders beside the main folder";
