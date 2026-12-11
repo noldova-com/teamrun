@@ -38,6 +38,7 @@ class StageDrag {
   public readonly movedX: number;
   public readonly movedY: number;
   public readonly presses: number;
+  public readonly hasPanned: boolean;
   public readonly isStillPanning: boolean;
   public readonly showsGrab: boolean;
   public readonly isPanReady: boolean;
@@ -45,47 +46,63 @@ class StageDrag {
   public readonly furthestX: number;
   public readonly furthestY: number;
 
-  public constructor(values: readonly number[]) {
-    this.scrolledX = values[0] ?? Number.NaN;
-    this.scrolledY = values[1] ?? Number.NaN;
-    this.movedX = values[2] ?? Number.NaN;
-    this.movedY = values[3] ?? Number.NaN;
-    this.presses = values[4] ?? Number.NaN;
-    this.isStillPanning = values[5] === 1;
-    this.showsGrab = values[6] === 1;
-    this.isPanReady = values[7] === 1;
-    this.showsGrabbing = values[8] === 1;
-    this.furthestX = values[9] ?? Number.NaN;
-    this.furthestY = values[10] ?? Number.NaN;
+  public constructor(values: Readonly<Record<string, number>>) {
+    this.scrolledX = values["scrolledX"] ?? Number.NaN;
+    this.scrolledY = values["scrolledY"] ?? Number.NaN;
+    this.movedX = values["movedX"] ?? Number.NaN;
+    this.movedY = values["movedY"] ?? Number.NaN;
+    this.presses = values["presses"] ?? Number.NaN;
+    this.hasPanned = values["panned"] === 1;
+    this.isStillPanning = values["stillPanning"] === 1;
+    this.showsGrab = values["grab"] === 1;
+    this.isPanReady = values["ready"] === 1;
+    this.showsGrabbing = values["grabbing"] === 1;
+    this.furthestX = values["furthestX"] ?? Number.NaN;
+    this.furthestY = values["furthestY"] ?? Number.NaN;
   }
 
   public get summary(): string {
-    const follows = this.movedX >= 40 && this.movedY >= 15 && this.scrolledX >= 40 && Math.abs(this.scrolledX - Math.min(this.movedX, this.furthestX)) <= 1
-      && Math.abs(this.scrolledY - Math.min(this.movedY, this.furthestY)) <= 1;
-    const still = this.scrolledX === 0 && this.scrolledY === 0;
-    return [follows ? "follows the pointer" : still ? "stays" : "moves elsewhere", `pressed ${String(this.presses)}`,
-      this.showsGrab ? "grab" : "no grab", this.isPanReady ? "space ready" : "not ready", this.showsGrabbing ? "grabbing" : "not grabbing",
-      this.isStillPanning ? "still panning" : "ended"].join(", ");
+    return [this.scroll, `pressed ${String(this.presses)}`, this.showsGrab ? "grab" : "no grab", this.isPanReady ? "space ready" : "not ready",
+      this.showsGrabbing ? "grabbing" : "not grabbing", this.hasPanned ? "script pans" : "script idle", this.isStillPanning ? "still panning" : "ended"]
+      .join(", ");
+  }
+
+  private get scroll(): string {
+    if (this.movedX >= 40 && this.movedY >= 15 && this.scrolledX >= 40 && Math.abs(this.scrolledX - Math.min(this.movedX, this.furthestX)) <= 1
+      && Math.abs(this.scrolledY - Math.min(this.movedY, this.furthestY)) <= 1)
+      return "follows the pointer";
+    if (this.scrolledX === 0 && this.scrolledY === 0)
+      return "stays";
+    return this.scrolledX >= 40 && this.movedX <= 0 ? "scrolls against the pointer" : "moves elsewhere";
   }
 }
 
 class StageDragPlan {
-  public readonly target: "figcaption" | "iframe";
-  public readonly button: "left" | "middle";
-  public readonly pointerType: "mouse" | "pen";
-  public readonly isSpaceHeld: boolean;
+  public readonly target: "figcaption" | "iframe" | "scrollbar";
+  public readonly button: "left" | "middle" | "right";
+  public readonly pointerType: "mouse" | "pen" | "touch";
+  public readonly keys: "none" | "space" | "ctrl-space" | "space-then-blur";
+  public readonly isSecondPointerPressed: boolean;
+  public readonly isArtboardFocused: boolean;
+  public readonly direction: number;
   public readonly expected: string;
 
-  public constructor(target: "figcaption" | "iframe", button: "left" | "middle", pointerType: "mouse" | "pen", isSpaceHeld: boolean, expected: string) {
+  public constructor(target: "figcaption" | "iframe" | "scrollbar", button: "left" | "middle" | "right", pointerType: "mouse" | "pen" | "touch",
+    keys: "none" | "space" | "ctrl-space" | "space-then-blur", expected: string, isSecondPointerPressed: boolean = false, isArtboardFocused: boolean = false,
+    direction: number = 1) {
     this.target = target;
     this.button = button;
     this.pointerType = pointerType;
-    this.isSpaceHeld = isSpaceHeld;
+    this.keys = keys;
     this.expected = expected;
+    this.isSecondPointerPressed = isSecondPointerPressed;
+    this.isArtboardFocused = isArtboardFocused;
+    this.direction = direction;
   }
 
   public get name(): string {
-    return `${this.pointerType} ${this.button}${this.isSpaceHeld ? " with Space" : String.empty} on the ${this.target}`;
+    return [this.pointerType, this.button, this.keys, this.isSecondPointerPressed ? "with a pen pressed too" : String.empty,
+      this.isArtboardFocused ? "after focusing the artboard" : String.empty, `on the ${this.target}`].filter(t => t !== String.empty).join(" ");
   }
 }
 
@@ -145,65 +162,132 @@ class CanvasFrames {
   });
 
   public static readonly DRAGS: readonly StageDragPlan[] = [
-    new StageDragPlan("figcaption", "left", "mouse", false, "follows the pointer, pressed 1, grab, not ready, grabbing, ended"),
-    new StageDragPlan("figcaption", "left", "pen", false, "follows the pointer, pressed 1, grab, not ready, grabbing, ended"),
-    new StageDragPlan("figcaption", "middle", "mouse", false, "follows the pointer, pressed 1, grab, not ready, grabbing, ended"),
-    new StageDragPlan("iframe", "left", "mouse", true, "follows the pointer, pressed 1, grab, space ready, grabbing, ended"),
-    new StageDragPlan("iframe", "left", "mouse", false, "stays, pressed 0, grab, not ready, not grabbing, ended")
+    new StageDragPlan("figcaption", "left", "mouse", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended"),
+    new StageDragPlan("figcaption", "left", "pen", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended"),
+    new StageDragPlan("figcaption", "middle", "mouse", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended"),
+    new StageDragPlan("iframe", "left", "mouse", "space", "follows the pointer, pressed 1, grab, space ready, grabbing, script pans, ended"),
+    new StageDragPlan("iframe", "left", "mouse", "none", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended")
+  ];
+
+  public static readonly LEFT_ALONE: readonly StageDragPlan[] = [
+    new StageDragPlan("figcaption", "right", "mouse", "none", "stays, pressed 1, grab, not ready, not grabbing, script idle, ended"),
+    new StageDragPlan("figcaption", "left", "mouse", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended", true),
+    new StageDragPlan("figcaption", "left", "touch", "none", "follows the pointer, pressed 1, grab, not ready, not grabbing, script idle, ended"),
+    new StageDragPlan("scrollbar", "left", "mouse", "none", "scrolls against the pointer, pressed 1, grab, not ready, not grabbing, script idle, ended",
+      false, false, -1),
+    new StageDragPlan("iframe", "left", "mouse", "ctrl-space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
+    new StageDragPlan("iframe", "left", "mouse", "space-then-blur", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
+    new StageDragPlan("iframe", "left", "mouse", "space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended", false, true)
   ];
 
   public static readonly ZOOMS: readonly string[] = ["100%", "200%"];
 
   public static async dragAsync(app: TeamRunApp, plan: StageDragPlan): Promise<readonly StageDrag[]> {
-    const results = await app.electronApp.evaluate(async ({ webContents }, [stage, target, button, pointerType, isSpaceHeld]) => {
+    const results = await app.electronApp.evaluate(async ({ webContents },
+      [stage, window, target, button, pointerType, keys, isSecondPointerPressed, isArtboardFocused, direction]) => {
       const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
-      const found: number[][] = [];
+      const found: Record<string, number>[] = [];
       for (const view of views) {
         if (!view.debugger.isAttached())
           view.debugger.attach("1.3");
         const input = view.debugger;
-        const buttons = button === "middle" ? 4 : 1;
+        const buttons = button === "middle" ? 4 : button === "right" ? 2 : 1;
+        const sign = Number(direction);
+        const isTouch = pointerType === "touch";
         await view.executeJavaScript(`(() => {
           if (!Array.isArray(globalThis.stageSeen)) {
             globalThis.stageSeen = [];
             for (const name of ["pointerdown", "pointermove"])
-              addEventListener(name, event => globalThis.stageSeen.push([event.type, event.clientX, event.clientY]), true);
+              addEventListener(name, event => globalThis.stageSeen.push([event.type, event.pointerType, event.clientX, event.clientY]), true);
+            addEventListener("contextmenu", event => event.preventDefault(), true);
+            new MutationObserver(() => {
+              if (document.documentElement.classList.contains("is-panning"))
+                globalThis.stagePanned = true;
+            }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
           }
           scrollTo(0, 0);
           globalThis.stageSeen.length = 0;
+          globalThis.stagePanned = false;
         })()`);
         await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 10 });
-        const start: number[] = await view.executeJavaScript(`(() => {
-          const ratio = globalThis.stageSeen[globalThis.stageSeen.length - 1][1] / 10;
-          const box = document.querySelector("${String(target)}").getBoundingClientRect();
-          globalThis.stageSeen.length = 0;
-          const grab = getComputedStyle(document.body).cursor === "grab" ? 1 : 0;
-          return [(box.left + Math.min(box.width / 2, 100)) / ratio, (box.top + Math.min(box.height / 2, 100)) / ratio, grab];
-        })()`);
-        const x = Number(start[0]);
-        const y = Number(start[1]);
-        if (isSpaceHeld === true)
-          await input.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", code: "Space", key: " ", windowsVirtualKeyCode: 32 });
-        const ready: number = await view.executeJavaScript("document.documentElement.classList.contains('is-pan-ready') ? 1 : 0");
-        await input.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button, buttons, clickCount: 1, pointerType });
-        for (const step of [1, 2, 3, 4])
-          await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x - 25 * step, y: y - 10 * step, button, buttons, pointerType });
-        const grabbing: number = await view.executeJavaScript("getComputedStyle(document.body).cursor === 'grabbing' ? 1 : 0");
-        await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x: x - 100, y: y - 40, button, buttons: 0, clickCount: 1, pointerType });
-        if (isSpaceHeld === true)
-          await input.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", code: "Space", key: " ", windowsVirtualKeyCode: 32 });
-        const after: number[] = await view.executeJavaScript(`(() => {
+        const start: Record<string, number> = await view.executeJavaScript(`(() => {
           const seen = globalThis.stageSeen;
-          const presses = seen.filter(t => t[0] === "pointerdown");
-          const moved = presses.length === 1 ? [presses[0][1] - seen[seen.length - 1][1], presses[0][2] - seen[seen.length - 1][2]] : [0, 0];
+          const ratio = seen[seen.length - 1][2] / 10;
           const root = document.documentElement;
-          return [scrollX, scrollY, ...moved, presses.length, root.classList.contains("is-panning") ? 1 : 0,
-            Math.max(0, root.scrollWidth - root.clientWidth), Math.max(0, root.scrollHeight - root.clientHeight)];
+          const isScrollbar = "${String(target)}" === "scrollbar";
+          const box = document.querySelector(isScrollbar ? "main" : "${String(target)}").getBoundingClientRect();
+          seen.length = 0;
+          return {
+            x: (isScrollbar ? 30 : box.left + Math.min(box.width / 2, 100)) / ratio,
+            y: (isScrollbar ? (root.clientHeight + innerHeight) / 2 : box.top + Math.min(box.height / 2, 100)) / ratio,
+            grab: getComputedStyle(document.body).cursor === "grab" ? 1 : 0
+          };
         })()`);
-        found.push([...after.slice(0, 6), Number(start[2]), ready, grabbing, ...after.slice(6)]);
+        const x = Number(start["x"]);
+        const y = Number(start["y"]);
+        if (isArtboardFocused === true) {
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+        }
+        if (keys !== "none")
+          await input.sendCommand("Input.dispatchKeyEvent",
+            { type: "keyDown", code: "Space", key: " ", windowsVirtualKeyCode: 32, modifiers: keys === "ctrl-space" ? 2 : 0 });
+        if (keys === "space-then-blur") {
+          for (const other of webContents.getAllWebContents().filter(t => t.getURL() === String(window)))
+            other.focus();
+          for (let wait = 0; wait < 50 && await view.executeJavaScript("document.hasFocus()") === true; wait++)
+            await new Promise(resolve => setTimeout(resolve, 20));
+          view.focus();
+        }
+        const ready: number = await view.executeJavaScript("document.documentElement.classList.contains('is-pan-ready') ? 1 : 0");
+        if (isTouch)
+          await input.sendCommand("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        else
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button, buttons, clickCount: 1, pointerType });
+        for (const step of [1, 2, 3, 4]) {
+          if (isTouch)
+            await input.sendCommand("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - sign * 25 * step, y: y - sign * 10 * step }] });
+          else
+            await input.sendCommand("Input.dispatchMouseEvent",
+              { type: "mouseMoved", x: x - sign * 25 * step, y: y - sign * 10 * step, button, buttons, pointerType });
+          if (step === 2 && isSecondPointerPressed === true) {
+            await input.sendCommand("Input.dispatchMouseEvent",
+              { type: "mousePressed", x: x + 40, y, button: "left", buttons: 1, clickCount: 1, pointerType: "pen" });
+            await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 140, y: y + 40, button: "left", buttons: 1, pointerType: "pen" });
+            await input.sendCommand("Input.dispatchMouseEvent",
+              { type: "mouseReleased", x: x + 140, y: y + 40, button: "left", buttons: 0, clickCount: 1, pointerType: "pen" });
+          }
+        }
+        const grabbing: number = await view.executeJavaScript("getComputedStyle(document.body).cursor === 'grabbing' ? 1 : 0");
+        if (isTouch)
+          await input.sendCommand("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        else
+          await input.sendCommand("Input.dispatchMouseEvent",
+            { type: "mouseReleased", x: x - sign * 100, y: y - sign * 40, button, buttons: 0, clickCount: 1, pointerType });
+        if (keys === "space" || keys === "ctrl-space")
+          await input.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", code: "Space", key: " ", windowsVirtualKeyCode: 32 });
+        const after: Record<string, number> = await view.executeJavaScript(`(() => {
+          const seen = globalThis.stageSeen.filter(t => t[1] === "${String(pointerType)}");
+          const presses = seen.filter(t => t[0] === "pointerdown");
+          const last = seen[seen.length - 1];
+          const root = document.documentElement;
+          return {
+            scrolledX: scrollX,
+            scrolledY: scrollY,
+            movedX: presses.length === 1 ? presses[0][2] - last[2] : 0,
+            movedY: presses.length === 1 ? presses[0][3] - last[3] : 0,
+            presses: presses.length,
+            panned: globalThis.stagePanned ? 1 : 0,
+            stillPanning: root.classList.contains("is-panning") ? 1 : 0,
+            furthestX: Math.max(0, root.scrollWidth - root.clientWidth),
+            furthestY: Math.max(0, root.scrollHeight - root.clientHeight)
+          };
+        })()`);
+        found.push({ ...after, grab: Number(start["grab"]), ready, grabbing });
       }
       return found;
-    }, [CanvasFrames.STAGE, plan.target, plan.button, plan.pointerType, plan.isSpaceHeld]);
+    }, [CanvasFrames.STAGE, CanvasFrames.WINDOW, plan.target, plan.button, plan.pointerType, plan.keys, plan.isSecondPointerPressed, plan.isArtboardFocused,
+      plan.direction]);
     return results.map(t => new StageDrag(t));
   }
 
@@ -338,5 +422,16 @@ test("dragging the canvas stage's titles, or anywhere with Space held, pans it u
         expect(drags.map(t => t.summary), `${look} ${zoom} ${plan.name}: ${JSON.stringify(drags)}`).toEqual([plan.expected]);
       }
     }
+  }
+});
+
+test("the canvas stage leaves the right button, a second pointer, touch, its scrollbar, Space with Ctrl, Space held while it lost focus and Space "
+  + "inside a focused artboard to their own behaviour", async ({ app }) => {
+  await CanvasFrames.showCanvasAsync(app, CanvasFrames.DESIGN);
+  await expect.poll(() => CanvasFrames.placeOfAsync(app, 1), TeamRunApp.pollOf(60_000)).toEqual(new StagePlace(false, false, false));
+
+  for (const plan of CanvasFrames.LEFT_ALONE) {
+    const drags = await CanvasFrames.dragAsync(app, plan);
+    expect(drags.map(t => t.summary), `${plan.name}: ${JSON.stringify(drags)}`).toEqual([plan.expected]);
   }
 });
