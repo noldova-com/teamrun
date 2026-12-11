@@ -116,6 +116,7 @@ export class Resources {
   public static readonly contextTokensField: string = "contextTokens";
   public static readonly contextWindowField: string = "contextWindowTokens";
   public static readonly planWindowsField: string = "planWindows";
+  public static readonly modelsField: string = "models";
   public static readonly chosenContextWindowField: string = "contextWindow";
   public static readonly contextWindowsField: string = "contextWindows";
   public static readonly organizationsField: string = "organizations";
@@ -126,6 +127,8 @@ export class Resources {
   public static readonly chatsLabel: string = "chats: ";
   public static readonly answeringState: string = "answering";
   public static readonly detailIndent: string = "  ";
+  public static readonly modelsUnread: string = `${Resources.detailIndent}models: unread, as the provider didn't answer`;
+  public static readonly modelsNotListed: string = `${Resources.detailIndent}models: none listed yet`;
   public static readonly teammatesLabel: string = "teammates: ";
   public static readonly nameListSeparator: string = ", ";
   public static readonly noTeammates: string = "no teammates";
@@ -379,6 +382,10 @@ export class Resources {
     const bounds = Object.isNull(windows) ? ""
       : `, the model allows ${ProviderContextWindows.nameOf(windows.minimum)} to ${ProviderContextWindows.nameOf(windows.maximum)}`;
     return `${Resources.detailIndent}context window: ${named}${bounds}`;
+  }
+
+  public static formatListedModel(model: ProviderModel): string {
+    return `${Resources.detailIndent}model: ${Resources.formatModel(model)}`;
   }
 
   public static formatPlanWindows(windows: readonly PlanWindow[]): string {

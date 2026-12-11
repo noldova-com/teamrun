@@ -492,8 +492,18 @@ export class ProjectsViewComponent {
   }
 
   protected forget(project: Project): void {
-    const request = new ConfirmRequest(Resources.forgetTitle, Resources.formatForgetText(project.name), Resources.forgetConfirmLabel, null, true);
-    this.confirm(request, () => this.store.forgetProject(project.id));
+    const dialog = this.confirm(ProjectsViewComponent.forgetRequest(project.name, null), () => this.store.forgetProject(project.id));
+    void this.countCheckpointsAsync(dialog, project);
+  }
+
+  private async countCheckpointsAsync(dialog: DialogRef<unknown, ConfirmDialogComponent>, project: Project): Promise<void> {
+    let open = true;
+    dialog.closed.subscribe(() => {
+      open = false;
+    });
+    const checkpoints = await this.store.countProjectCheckpointsAsync(project.id);
+    if (open && !Object.isNull(checkpoints))
+      dialog.componentRef?.setInput("request", ProjectsViewComponent.forgetRequest(project.name, checkpoints));
   }
 
   private confirm(request: ConfirmRequest, action: () => Promise<void>): DialogRef<unknown, ConfirmDialogComponent> {
@@ -513,6 +523,10 @@ export class ProjectsViewComponent {
 
   private focusedRow(): TreeItemDirective | undefined {
     return this.treeItems().find(t => t.element === document.activeElement);
+  }
+
+  private static forgetRequest(name: string, checkpoints: number | null): ConfirmRequest {
+    return new ConfirmRequest(Resources.forgetTitle, Resources.formatForgetText(name, checkpoints), Resources.forgetConfirmLabel, null, true);
   }
 
   private static placed(ids: readonly string[], id: string, index: number): string[] {

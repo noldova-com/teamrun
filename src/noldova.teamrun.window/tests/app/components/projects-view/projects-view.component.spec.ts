@@ -1076,11 +1076,13 @@ describe("ProjectsViewComponent", () => {
     expect(looks).toEqual([true, true, true, false]);
   });
 
-  it("forgets a project only after the person confirms, which leaves its folder to the runtime part", async () => {
-    await create(t => t.answer(MethodName.ProjectForget, () => null));
+  it("forgets a project only after the person confirms, naming its checkpoints, which leaves its folder to the runtime part", async () => {
+    await create(t => t.answer(MethodName.ProjectForget, () => null).answer(MethodName.ProjectCheckpointCount, () => 37));
 
     await choose(projectRow(SampleData.otherProject.name), Resources.forgetProjectLabel);
-    expect(document.querySelector("nol-teamrun-confirm-dialog")?.textContent).toContain(Resources.formatForgetText(SampleData.otherProject.name));
+    const text = Resources.formatForgetText(SampleData.otherProject.name, 37);
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-confirm-dialog")?.textContent).toContain(text));
+    expect(ProjectIdParams.fromJson(requestOf(MethodName.ProjectCheckpointCount)).projectId).toBe("p2");
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
     expect(context.count(MethodName.ProjectForget)).toBe(0);
 
@@ -1089,6 +1091,35 @@ describe("ProjectsViewComponent", () => {
 
     expect(ProjectIdParams.fromJson(requestOf(MethodName.ProjectForget)).projectId).toBe("p2");
     await Wait.until(() => expect(projectNames()).toEqual([SampleData.project.name]));
+  });
+
+  it("opens Forget at once saying any checkpoints are deleted, names them once counted, leaves a closed dialog alone, and drops them for none", async () => {
+    let counting = new DeferredResponse();
+    await create(t => t.answer(MethodName.ProjectCheckpointCount, () => counting.promise));
+
+    await choose(projectRow(SampleData.otherProject.name), Resources.forgetProjectLabel);
+    await Wait.until(() => expect(dialogText()).toBe(`"${SampleData.otherProject.name}" and every chat under it are removed from TeamRun, and any checkpoints `
+      + "it has, the saved states of its files that a rewind can put back, are deleted from disk. The folder itself stays."));
+    counting.resolve(37);
+    await Wait.until(() => expect(dialogText()).toBe(Resources.formatForgetText(SampleData.otherProject.name, 37)));
+    await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
+
+    counting = new DeferredResponse();
+    await choose(projectRow(SampleData.otherProject.name), Resources.forgetProjectLabel);
+    await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
+    counting.resolve(5);
+    await fixture.whenStable();
+    const closed = document.querySelector("nol-teamrun-confirm-dialog");
+
+    counting = new DeferredResponse();
+    await choose(projectRow(SampleData.otherProject.name), Resources.forgetProjectLabel);
+    counting.resolve(0);
+    await Wait.until(() => expect(dialogText()).toBe(Resources.formatForgetText(SampleData.otherProject.name, 0)));
+    await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
+
+    expect(closed).toBeNull();
+    expect(context.count(MethodName.ProjectCheckpointCount)).toBe(3);
+    expect(context.count(MethodName.ProjectForget)).toBe(0);
   });
 
   it("names its navigation landmark Projects", async () => {
@@ -3075,6 +3106,25 @@ describe("ProjectsViewComponent", () => {
       expect(labels).toEqual(expect.arrayContaining([Resources.renameConversationLabel, Resources.deleteConversationLabel]));
       expect(labels).not.toContain(Resources.pinLabel);
       expect(labels).not.toContain(Resources.unpinLabel);
+    });
+
+    it("shows a deleted department's chats under its parent and a removed teammate's chats under Chats once Core invalidates the chats after the change", async () => {
+      conversations = [SampleData.conversation, scratch, placedChatOf("i1", null, "Cluster plan", at, OrganizationParent.department("infra")),
+        placedChatOf("a1", null, "Agy fix", at, OrganizationParent.teammate("agy"))];
+      await createOrganization();
+      const list = ".nol-teamrun-organization-list";
+      const placed = texts(`${list} .nol-teamrun-conversation-title`);
+
+      conversations = [SampleData.conversation, scratch, placedChatOf("i1", null, "Cluster plan", at, OrganizationParent.department("devops")),
+        new Chat("a1", null, "Agy fix", at, at)];
+      context.emit(EventName.OrganizationChanged, organization.withTree(organization.departments.filter(t => t.id !== "infra"),
+        organization.placements.filter(t => t.teammateId !== "agy").map(t => t.teammateId === "mia" ? placementOf("mia", "devops", 2) : t)).toJson());
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(chats()).toContain("Agy fix"));
+
+      expect(placed).toEqual(["Agy fix", "Cluster plan"]);
+      expect([texts(`${list} .nol-teamrun-conversation-title`), conversationRow("Cluster plan").getAttribute("aria-level"), chats()])
+        .toEqual([["Cluster plan"], "3", ["Agy fix", scratch.title]]);
     });
 
     it("folds a department's placed chats with the department", async () => {

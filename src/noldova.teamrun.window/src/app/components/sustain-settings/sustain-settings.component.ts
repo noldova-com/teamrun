@@ -72,11 +72,14 @@ export class SustainSettingsComponent {
   });
   protected readonly unavailable: Signal<string | null> = computed(() => {
     const kind = this.kinds().get(this.providerId());
+    const provider = this.providers().get(this.providerId());
+    if (!Object.isUndefined(provider) && !Object.isNull(provider.serverAddress))
+      return Resources.formatSustainUnavailable(provider.label);
     return Object.isUndefined(kind) || kind.reportsLimits ? null : Resources.formatSustainUnavailable(kind.displayName);
   });
   protected readonly listedProviders: Signal<readonly Provider[]> = computed(() => {
     const reading = new Set([...this.kinds()].filter(([, kind]) => kind.reportsLimits).map(([id]) => id));
-    return NameOrder.sort([...this.providers().values()].filter(t => reading.has(t.id)), t => this.providerLabel(t.id));
+    return NameOrder.sort([...this.providers().values()].filter(t => reading.has(t.id) && Object.isNull(t.serverAddress)), t => this.providerLabel(t.id));
   });
   protected readonly nextEntry: Signal<readonly TeammateFallback[]> = computed(() => {
     const entries = [new TeammateFallback(this.providerId(), this.model(), this.effort()), ...this.fallbacks()];

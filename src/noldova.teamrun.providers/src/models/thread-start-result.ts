@@ -17,8 +17,10 @@ export class ThreadStartResult {
   public readonly reasoningEffort: string | null;
   public readonly serviceTier: string | null | undefined;
   public readonly collaborationMode: string | null;
+  public readonly modelProvider: string | null;
 
-  public constructor(threadId: string, model: string, reasoningEffort: string | null, serviceTier?: string | null, collaborationMode: string | null = null) {
+  public constructor(threadId: string, model: string, reasoningEffort: string | null, serviceTier?: string | null, collaborationMode: string | null = null,
+    modelProvider: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(threadId, Resources.threadIdParameterName);
     ArgumentException.throwIfNullOrWhitespace(model, Resources.modelParameterName);
 
@@ -27,6 +29,7 @@ export class ThreadStartResult {
     this.reasoningEffort = reasoningEffort;
     this.serviceTier = serviceTier;
     this.collaborationMode = collaborationMode;
+    this.modelProvider = modelProvider;
   }
 
   public static fromJson(value: unknown, path?: string): ThreadStartResult {
@@ -37,7 +40,8 @@ export class ThreadStartResult {
     const serviceTier = reader.hasField(Resources.codexServiceTierField) ? reader.readNullableString(Resources.codexServiceTierField) : undefined;
 
     const collaboration = reader.hasField(Resources.codexCollaborationModeField) ? reader.readNullableObject(Resources.codexCollaborationModeField) : null;
+    const provider = reader.hasField(Resources.codexModelProviderField) ? reader.readNullableString(Resources.codexModelProviderField) : null;
     return new ThreadStartResult(threadId, reader.readNonBlankString(Resources.modelField), reasoningEffort, serviceTier,
-      collaboration?.readOptionalString(Resources.codexModeField) ?? null);
+      collaboration?.readOptionalString(Resources.codexModeField) ?? null, provider);
   }
 }

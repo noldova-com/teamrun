@@ -11,11 +11,14 @@ export class TurnWake {
   public readonly command: string | null;
   public readonly compaction: boolean;
   public readonly description: string | null;
+  public readonly precedesReply: boolean;
 
-  public constructor(taskId: string | null, command: string | null, compaction: boolean = false, description: string | null = null) {
+  public constructor(taskId: string | null, command: string | null, compaction: boolean = false, description: string | null = null,
+    precedesReply: boolean = false) {
     this.taskId = taskId;
     this.command = command;
     this.compaction = compaction;
     this.description = description;
+    this.precedesReply = precedesReply;
   }
 }

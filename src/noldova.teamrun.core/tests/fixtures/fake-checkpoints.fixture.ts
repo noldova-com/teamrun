@@ -18,12 +18,14 @@ import {
   ChangeSide,
   ChangeStatus,
   Checkpoint,
+  CheckpointList,
   CompareOutcome,
   type CompareRequest,
   CompareResult,
   DeleteFolderOutcome,
   type DeleteFolderRequest,
   DeleteFolderResult,
+  type ListRequest,
   PathKind,
   PreviewOutcome,
   type PreviewRequest,
@@ -54,6 +56,8 @@ export class FakeCheckpoints implements ICheckpointsService {
   public readonly previews: PreviewRequest[] = [];
   public readonly restores: RestoreRequest[] = [];
   public readonly deletes: DeleteFolderRequest[] = [];
+  public readonly lists: ListRequest[] = [];
+  public listError: Error | null = null;
   public deleteError: Error | null = null;
   public deleteOutcome: DeleteFolderOutcome = DeleteFolderOutcome.Deleted;
   public captureError: Error | null = null;
@@ -62,7 +66,7 @@ export class FakeCheckpoints implements ICheckpointsService {
   public restoreError: Error | null = null;
   public captureOutcome: CaptureOutcome | null = null;
   public compareOutcome: CompareOutcome | null = null;
-  public holds: "capture" | "compare" | "preview" | "restore" | "delete" | null = null;
+  public holds: "capture" | "compare" | "preview" | "restore" | "delete" | "list" | null = null;
   public isAbortIgnored: boolean = false;
   public previewGate: (() => Promise<void>) | null = null;
   public readonly signals: (AbortSignal | undefined)[] = [];
@@ -71,6 +75,7 @@ export class FakeCheckpoints implements ICheckpointsService {
   public restoreOutcome: RestoreOutcome | null = null;
   public readonly statuses: Map<string, ChangeStatus> = new Map();
   private readonly checkpoints: Map<string, Map<string, Buffer>> = new Map();
+  private readonly folders: Map<string, Checkpoint[]> = new Map();
   private readonly heldRestores: ((error: Error | null) => void)[] = [];
   private taken: number = 0;
 
@@ -90,6 +95,7 @@ export class FakeCheckpoints implements ICheckpointsService {
       return Promise.resolve(new CaptureResult(CaptureOutcome.FolderMissing, null, null, null));
     const checkpoint = this.take(request.label);
     this.checkpoints.set(checkpoint.id, FakeCheckpoints.filesOf(request.folder.path));
+    this.folders.set(request.folder.identity, [checkpoint, ...this.folders.get(request.folder.identity) ?? []]);
     return Promise.resolve(new CaptureResult(CaptureOutcome.Captured, checkpoint, null, null));
   }
 
@@ -198,6 +204,17 @@ export class FakeCheckpoints implements ICheckpointsService {
       }
     }
     return Promise.resolve(new RestoreResult(RestoreOutcome.Restored, this.before(), null));
+  }
+
+  public listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList> {
+    this.lists.push(request);
+    this.signals.push(signal);
+    ChangeSignal.notify();
+    if (this.holds === "list")
+      return this.holdAsync(signal);
+    if (!Object.isNull(this.listError))
+      return Promise.reject(this.listError);
+    return Promise.resolve(new CheckpointList(this.folders.get(request.folder.identity) ?? []));
   }
 
   public deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult> {

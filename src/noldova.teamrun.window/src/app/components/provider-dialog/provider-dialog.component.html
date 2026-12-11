@@ -92,7 +92,7 @@ LICENSE file in the root directory of this source tree.
       @if (addressMessage(); as message) {
         <nol-field-message class="nol-teamrun-server-address-message" [id]="serverHintId" [kind]="addressKind()">{{ message }}</nol-field-message>
       } @else {
-        <span class="nol-teamrun-muted nol-teamrun-server-address-hint" [id]="serverHintId">{{ resources.serverAddressHint }}</span>
+        <span class="nol-teamrun-muted nol-teamrun-server-address-hint" [id]="serverHintId">{{ serverHint() }}</span>
       }
     }
     @if (keyChoice(); as choice) {

@@ -1441,6 +1441,17 @@ export class ChatStoreService {
     return count;
   }
 
+  public async countProjectCheckpointsAsync(projectId: string): Promise<number | null> {
+    try {
+      const count = await this.request(MethodName.ProjectCheckpointCount, new ProjectIdParams(projectId).toJson());
+      return Object.isNumber(count) ? count : null;
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+      return null;
+    }
+  }
+
   public async deleteConversation(conversationId: string): Promise<void> {
     await this.perform(async () => {
       await this.request(MethodName.ChatDelete, new ChatIdParams(conversationId).toJson());
@@ -1928,7 +1939,7 @@ export class ChatStoreService {
   }
 
   public canSignOut(provider: Provider): boolean {
-    return provider.enabled && provider.authStatus === AuthStatus.LoggedIn &&
+    return provider.enabled && provider.authStatus === AuthStatus.LoggedIn && Object.isNull(provider.serverAddress) &&
       (this.kindsSignal().some(t => t.id === provider.kind && t.supportsSignOut) || !Object.isNull(this.signOutLaunchOf(provider)));
   }
 
@@ -1953,7 +1964,8 @@ export class ChatStoreService {
   }
 
   public canSignIn(provider: Provider): boolean {
-    return this.kindsSignal().some(t => t.id === provider.kind && t.supportsSignIn) || !Object.isNull(this.terminalLaunchOf(provider, true));
+    return Object.isNull(provider.serverAddress)
+      && (this.kindsSignal().some(t => t.id === provider.kind && t.supportsSignIn) || !Object.isNull(this.terminalLaunchOf(provider, true)));
   }
 
   public async signOutInTerminal(providerId: string, report: (message: string) => void = this.providerFailed(ChatAction.SignOut, providerId)): Promise<boolean | null> {
