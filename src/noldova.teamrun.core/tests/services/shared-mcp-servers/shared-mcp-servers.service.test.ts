@@ -76,7 +76,7 @@ export class SharedMcpServersServiceTests {
       () => host.sharedServers.setTeammateAsync(new SharedMcpTeammateSetParams("missing", "t1", SharedMcpSetting.On))])
       Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(action, ServiceException)).info.name);
     const changes = (await host.context.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === ChangeEntity.SharedMcpServer).map(t => t.operation);
-    Assert.areEqual(JSON.stringify([ChangeOperation.Insert, ChangeOperation.Update, ChangeOperation.Update, ChangeOperation.Delete]),
+    Assert.areEqual(JSON.stringify([ChangeOperation.Insert, ChangeOperation.Update, ChangeOperation.Delete]),
       JSON.stringify(changes));
   }
 

@@ -610,10 +610,10 @@ export class ProvidersServiceTests {
     const checked = await host.providers.checkAsync(new ProviderIdParams(provider.id));
 
     const disabled = await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    const last = (await host.context.database.changeFeed.readAfterAsync(0)).at(-1);
     const check = await ProvidersServiceTests.rejection(host.providers.checkAsync(new ProviderIdParams(provider.id)));
     const signIn = await ProvidersServiceTests.rejection(host.providers.signInAsync(new ProviderIdParams(provider.id)));
     const renamed = await host.providers.updateAsync(new ProviderUpdateParams(provider.id, "Personal", provider.profileDir));
-    const last = (await host.context.database.changeFeed.readAfterAsync(0)).at(-2);
     const enabled = await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, true));
 
     Assert.areEqual(JSON.stringify({ ...checked.toJson(), enabled: false }), JSON.stringify(disabled.toJson()));
