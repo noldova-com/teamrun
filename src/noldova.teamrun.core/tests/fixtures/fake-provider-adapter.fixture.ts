@@ -122,7 +122,6 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public steps: readonly (TurnDetail | (() => unknown))[] = [];
   public usage: ReplyUsage | null = null;
   public shutdowns: number = 0;
-  public releaseProviderAsync?: (provider: Provider) => Promise<void>;
   public readonly forkRequests: ForkRequest[] = [];
   public forkFailure: unknown = null;
   public forksWhenResuming: boolean = false;
