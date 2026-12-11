@@ -3001,7 +3001,7 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async listsItsModesAtAcceptEditsAndRunsATurnInTheChosenOneButNoUnlistedOne(): Promise<void> {
+  public async listsItsModesAtAcceptEditsAndRunsATurnInTheChosenOneAndAnUnlistedOneInManual(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     host.factory.next = new FakeClaudeQuery([]);
@@ -3020,7 +3020,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(list.modes.map(t => t.id).join(","), adapter.modes.map(t => t.id).join(","));
     Assert.areEqual("acceptEdits", adapter.defaultMode);
     Assert.areEqual("plan", adapter.explorerMode);
-    Assert.areEqual("acceptEdits:false|plan:false|auto:false|default:false|bypassPermissions:true|acceptEdits:false|plan:false",
+    Assert.areEqual("acceptEdits:false|plan:false|auto:false|default:false|bypassPermissions:true|default:false|plan:false",
       [await run(null), await run("plan"), await run("auto"), await run("default"), await run("bypassPermissions"), await run("unknown"),
         await run("plan", "fast")].join("|"));
   }

@@ -6273,6 +6273,22 @@ export declare class Resources {
   public static formatSustainResetTime(resetsAt: string, now: Date): string;
 
   /**
+   * An entry in `formatSustainAllOut` that Sustain skipped because none of its modes stays within the teammate's own.
+   * @param account The entry's account, as `formatStoppedAccount` names it.
+   * @param teammate The teammate's name.
+   * @returns The text.
+   */
+  public static formatSustainEntryModeUnkept(account: string, teammate: string): string;
+
+  /**
+   * The answer of a reply refused because the kind it would run on has no mode within the teammate's own mode.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The text.
+   */
+  public static formatModeCeilingUnkept(teammate: string, kind: string): string;
+
+  /**
    * An entry in `formatSustainAllOut` that the reply's chain already tried and whose limit has ended since.
    */
   public static formatSustainEntryTried(account: string): string;
@@ -14436,6 +14452,38 @@ export declare class LaunchServers {
    * @param shared The shared MCP servers.
    */
   public constructor(provider: Provider | null, shared: SharedMcpSelection);
+}
+
+/**
+ * How far a mode lets a run go, by the levels the hand-off check uses, and the translation of a teammate's mode to another kind's mode for
+ * a Sustain fallback: by what the mode allows, never by its id.
+ */
+export declare class ModeCeiling {
+  /**
+   * The level of a mode: read-only, asks before edits, edits unasked or unrestricted; a mode with none of those marks asks before edits.
+   * @param adapter The adapter whose modes the id names.
+   * @param id The mode, or `null` for the adapter's default.
+   * @returns The level, or read-only when the adapter doesn't list the mode.
+   */
+  public static levelOf(adapter: IProviderAdapter, id: string | null): number;
+
+  /**
+   * The mode of another kind that stays within a ceiling: one at the ceiling's level, the adapter's default first, else the highest below it.
+   * The adapter's plan mode is never chosen.
+   * @param adapter The adapter of the kind to run on.
+   * @param ceiling The highest level the run may have.
+   * @returns The mode's id, or `null` when none stays within the ceiling.
+   */
+  public static translate(adapter: IProviderAdapter, ceiling: number): string | null;
+
+  /**
+   * Tells whether a run's mode is one the adapter lists, other than its plan mode, within a ceiling.
+   * @param adapter The adapter the run launches on.
+   * @param id The run's mode, or `null` for the adapter's default.
+   * @param ceiling The highest level the run may have.
+   * @returns `true` when the run may launch in that mode.
+   */
+  public static allows(adapter: IProviderAdapter, id: string | null, ceiling: number): boolean;
 }
 
 /**

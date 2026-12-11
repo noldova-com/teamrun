@@ -17,6 +17,7 @@ import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMembe
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import { ModeMarks } from "../../fixtures/mode-marks.fixture.js";
 
 @TestClass
 export class ReplySustainTests {
@@ -1460,6 +1461,124 @@ export class ReplySustainTests {
 
     Assert.areEqual(`1|${work.id}|${MessageStatus.Failed}|0`, [stops.length, host.adapter.requests.map(t => t.provider?.id).join(","),
       (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","), (await ReplySustainTests.notesAsync(host, chat)).length].join("|"));
+  }
+
+  @TestMethod
+  public async movesAReadOnlyTeammateToTheOtherKindsReadOnlyModeAndNeverItsPlanMode(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ReplySustainTests.otherKind(host, ["accept", "plan", "look", "manual"], new ModeMarks(["accept"], ["plan", "look"], ["manual"]), "plan");
+    ReplySustainTests.ownModes(host, ["edit", "read"], new ModeMarks(["edit"], ["read"]));
+    const { chat, work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "read");
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await ReplySustainTests.ask(host, chat, bob, "two");
+
+    Assert.areEqual("read", host.adapter.requests.map(t => String(t.requested.mode)).join(","));
+    Assert.areEqual("look,look", other.requests.map(t => String(t.requested.mode)).join(","));
+  }
+
+  @TestMethod
+  public async keepsAChatsOwnModeOnTheOtherKindByWhatItAllowsAndGoesBelowItWhenTheKindHasNothingAtItsLevel(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ReplySustainTests.otherKind(host, ["write", "read", "all"], new ModeMarks(["write"], ["read"], [], ["all"]), null);
+    ReplySustainTests.ownModes(host, ["auto", "ask", "full"], new ModeMarks(["auto"], [], ["ask"], ["full"]));
+    const { chat, work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "full");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "ask"));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    Assert.areEqual("ask", host.adapter.requests.map(t => String(t.requested.mode)).join(","));
+    Assert.areEqual("read", other.requests.map(t => String(t.requested.mode)).join(","));
+  }
+
+  @TestMethod
+  public async skipsAFallbackWhoseOnlyReadOnlyModeIsItsPlanModeAndNamesWhyWhenNoEntryIsLeft(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ReplySustainTests.otherKind(host, ["accept", "plan"], new ModeMarks(["accept"], ["plan"]), "plan");
+    ReplySustainTests.ownModes(host, ["edit", "read"], new ModeMarks(["edit"], ["read"]));
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeKindsAsync(host, "read");
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await ReplySustainTests.ask(host, chat, bob, "two");
+
+    Assert.areEqual(0, other.requests.length);
+    Assert.areEqual(2, host.adapter.requests.length);
+    const texts = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.map(d => d.text));
+    Assert.isTrue(texts.some(t => t.includes(Resources.formatSustainEntryModeUnkept(Resources.formatStoppedAccount("Fake provider", spare.label), "Bob"))));
+  }
+
+  @TestMethod
+  public async keepsOutsideWorkWithinTheOwnKindsDefaultModeOnAFallback(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ReplySustainTests.otherKind(host, ["accept", "plan"], new ModeMarks(["accept"], ["plan"]), "plan");
+    ReplySustainTests.ownModes(host, ["read", "edit"], new ModeMarks(["edit"], ["read"]));
+    const { work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "edit");
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await host.engine.sendOutsideAsync(bob.id, "one", "Codex");
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, other.requests.length);
+    Assert.areEqual("read", host.adapter.requests.map(t => String(t.requested.mode)).join(","));
+  }
+
+  @TestMethod
+  public async refusesAMovedTurnWhoseModeNoLongerStaysWithinTheTeammatesOwnWhenItLaunches(): Promise<void> {
+    const lowered: { run: (() => Promise<void>) | null } = { run: null };
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, async () => {
+      await lowered.run?.();
+      return null;
+    });
+    const other = ReplySustainTests.otherKind(host, ["write", "look"], new ModeMarks(["write"], ["look"]), null);
+    ReplySustainTests.ownModes(host, ["edit", "read"], new ModeMarks(["edit"], ["read"]));
+    const { chat, work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "edit");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    lowered.run = async () => {
+      if (host.adapter.requests.length === 1)
+        await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+    };
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    Assert.areEqual(0, other.requests.length);
+    const texts = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.map(d => d.text));
+    Assert.isTrue(texts.includes(Resources.formatModeCeilingUnkept("Bob", "Fake provider")));
+  }
+
+  private static otherKind(host: CoreHost, ids: readonly string[], marks: ModeMarks, planMode: string | null): FakeProviderAdapter {
+    const other = new FakeProviderAdapter("other");
+    ReplySustainTests.mark(other, ids, marks);
+    other.planMode = planMode;
+    host.registry.register(other);
+    return other;
+  }
+
+  private static ownModes(host: CoreHost, ids: readonly string[], marks: ModeMarks): void {
+    ReplySustainTests.mark(host.adapter, ids, marks);
+  }
+
+  private static mark(adapter: FakeProviderAdapter, ids: readonly string[], marks: ModeMarks): void {
+    adapter.modeIds = ids;
+    adapter.editsUnaskedModes = marks.editsUnasked;
+    adapter.readOnlyModes = marks.readOnly;
+    adapter.asksBeforeEditsModes = marks.asks;
+    adapter.unrestrictedModes = marks.unrestricted;
+  }
+
+  private static async arrangeKindsAsync(host: CoreHost, mode: string): Promise<{ chat: Chat; work: Provider; spare: Provider; bob: Teammate }> {
+    const chat = await host.createChatAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("other", "Spare");
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Bob", "Implement carefully", work.id, Harness.Provider, "model-b", "low", null,
+      mode));
+    const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true,
+      fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
+    return { chat, work, spare, bob };
   }
 
   private static async repliesAsync(host: CoreHost, chat: Chat): Promise<readonly Message[]> {

@@ -175,6 +175,7 @@ import { McpToolCalls } from "./mcp-tool-calls.js";
 import { OutsideMessages } from "./outside-messages.js";
 import { PermissionAsks } from "./permission-asks.js";
 import { ChatTitles } from "./chat-titles.js";
+import { ModeCeiling } from "./mode-ceiling.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyRun } from "./reply-run.js";
 import { TurnMemories } from "./turn-memories.js";
@@ -322,6 +323,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       changeWork: () => this.changeWork(),
       requireTurn: token => this.requireTurn(token),
       chatModeOfAsync: (teammate, kind, chatId, outside, transaction) => this.chatModeOfAsync(teammate, kind, chatId, outside, transaction),
+      keepsModeAsync: (teammate, kind, chatId, outside) => this.keepsModeAsync(teammate, kind, chatId, outside),
+      modeCeilingRefusalAsync: (reply, requested) => this.modeCeilingRefusalAsync(reply, requested),
       answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
       plansFirstAsync: (chatId, kind, teammateId, transaction) => this.plansFirstAsync(chatId, kind, teammateId, transaction),
       prepareTeammateReplyAsync: (teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction) =>
@@ -929,6 +932,44 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null> {
+    const source = await this.ownKindOfAsync(teammate, transaction);
+    if (source === kind)
+      return this.ownModeOfAsync(teammate, kind, chatId, outside, transaction);
+    const adapter = this.registry.get(kind);
+    const translated = ModeCeiling.translate(adapter, await this.modeCeilingOfAsync(teammate, source, chatId, outside, transaction));
+    if (Object.isNull(translated))
+      throw new ServiceException(ErrorCode.Unauthorized, Resources.formatModeCeilingUnkept(teammate.name, adapter.descriptor.displayName), [teammate.id, kind]);
+    return translated;
+  }
+
+  private async keepsModeAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean): Promise<boolean> {
+    const source = await this.ownKindOfAsync(teammate);
+    return source === kind || !Object.isNull(ModeCeiling.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside)));
+  }
+
+  private async modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings): Promise<string | null> {
+    const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
+    if (Object.isNull(teammate) || requested.planFirst)
+      return null;
+    const source = await this.ownKindOfAsync(teammate);
+    if (source === requested.kind)
+      return null;
+    const adapter = this.registry.get(requested.kind);
+    const ceiling = await this.modeCeilingOfAsync(teammate, source, reply.chatId, await this.answersOutsideAsync(reply));
+    return ModeCeiling.allows(adapter, requested.mode, ceiling) ? null : Resources.formatModeCeilingUnkept(teammate.name, adapter.descriptor.displayName);
+  }
+
+  private async ownKindOfAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<string | null> {
+    const provider = await this.providers.findAsync(teammate.providerId, transaction);
+    return Object.isNull(provider) || !this.registry.has(provider.kind) ? null : provider.kind;
+  }
+
+  private async modeCeilingOfAsync(teammate: Teammate, source: string | null, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<number> {
+    return Object.isNull(source) ? Resources.handOffReadOnlyLevel
+      : ModeCeiling.levelOf(this.registry.get(source), await this.ownModeOfAsync(teammate, source, chatId, outside, transaction));
+  }
+
+  private async ownModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null> {
     const chosen = (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction))?.mode ?? null;
     const adapter = this.registry.get(kind);
     const own = await this.outside.isOutsideAsync(chatId, transaction);

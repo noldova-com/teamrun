@@ -1494,6 +1494,14 @@ export class Resources {
     return `${account} has no room for the chat's handover`;
   }
 
+  public static formatSustainEntryModeUnkept(account: string, teammate: string): string {
+    return `${account} has no mode that stays within ${teammate}'s own`;
+  }
+
+  public static formatModeCeilingUnkept(teammate: string, kind: string): string {
+    return `This reply didn't run on ${kind}: none of its modes stays within ${teammate}'s own mode.`;
+  }
+
   public static formatSustainEntryTried(account: string): string {
     return `${account} already stopped at a limit in this reply`;
   }

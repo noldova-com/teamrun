@@ -75,6 +75,7 @@ export class ReplyTurns {
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
+  private readonly modeCeilingRefusalAsync: IEngineCallbacks["modeCeilingRefusalAsync"];
   private readonly releaseAdopted: IReplyTurnsCallbacks["releaseAdopted"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, turns: IReplyTurnsCallbacks, replySustain: ReplySustain,
@@ -105,6 +106,7 @@ export class ReplyTurns {
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
+    this.modeCeilingRefusalAsync = callbacks.modeCeilingRefusalAsync;
     this.releaseAdopted = turns.releaseAdopted;
   }
 
@@ -144,7 +146,8 @@ export class ReplyTurns {
     this.state.continuing.add(reply.id);
     try {
       const adapter = this.registry.get(requested.kind);
-      const readOnly = ReadOnlyLaunch.isReadOnly(requested, adapter);
+      const ceilingRefusal = await this.modeCeilingRefusalAsync(reply, requested);
+      const readOnly = ReadOnlyLaunch.isReadOnly(requested, adapter) || !Object.isNull(ceilingRefusal);
       const { provider: launched, shared } = await ReadOnlyLaunch.serversAsync(readOnly, item.provider,
         provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));
       const descriptor = adapter.descriptor;
@@ -153,7 +156,7 @@ export class ReplyTurns {
       const moved = sustained?.note ?? null;
       const early = posted?.details.at(-1)?.sequence ?? null;
       const known = asked.get(requested);
-      const handOffRefusal = Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known;
+      const handOffRefusal = ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known);
       if (!Object.isNull(handOffRefusal))
         await (item.run.isCancelled ? run.endStoppedAsync() : run.answerAsync(handOffRefusal, moved, early));
       else if (!Object.isNull(refusal))

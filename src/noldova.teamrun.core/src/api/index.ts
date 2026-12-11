@@ -204,6 +204,7 @@ export { ProjectImageReader } from "../services/engine/project-image.reader.js";
 export { SharedImages } from "../services/engine/shared-images.js";
 export { ChatEngine } from "../services/engine/chat-engine.js";
 export { ParticipantContext } from "../services/engine/participant-context.js";
+export { ModeCeiling } from "../services/engine/mode-ceiling.js";
 export { ReadOnlyLaunch } from "../services/engine/read-only-launch.js";
 export { OfferedSettings } from "../models/offered-settings.js";
 export { SettingRefusal } from "../models/setting-refusal.js";

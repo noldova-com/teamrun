@@ -2879,6 +2879,17 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - When no entry has usage left at a turn's start, the turn runs on the first entry as today, and its limit failure shows as today.
 - With Sustain off, nothing here applies: every turn runs on the teammate's own choice.
 
+### The mode on another kind
+
+- A fallback of another kind never runs with more authority than the teammate has on its own provider (#1118).
+- The ceiling is the level of the teammate's effective mode there: the chat's own mode, else the teammate's mode, else the kind's default, with work from outside capped at the default, as on its own provider.
+- Levels are the hand-off check's: read-only, asks before edits, edits unasked and unrestricted; a mode with none of those marks asks before edits, and a mode its kind doesn't list is read-only.
+- `ModeCeiling.translate` picks the fallback's mode by what it allows, never by its id: one at the ceiling's level, the kind's default first, else the highest level below it.
+  A plan mode is never chosen, since it starts the plan's approval, so a Codex teammate in Read Only can't move to Claude, whose only read-only mode is Plan.
+- An entry with no mode within the ceiling is passed over like an entry out of usage; with none left, the stopped line names it as having no mode within the teammate's own.
+- Just before a moved turn launches, the engine checks the mode it launches in again, against the ceiling read then, and refuses the turn with a note when the kind doesn't list the mode, it is the plan mode, or it is above the ceiling.
+- Claude runs a mode id it doesn't know in Manual, not Accept edits, and no mode at all in its default, Accept edits.
+
 ### The continuation
 
 - A turn that ends on a usage limit keeps what it wrote and ends as failed, its error one line in the error colour that names the account, "Stopped: Claude · Work reached its usage limit", and then its reset, "It resets at 18:00", when the limit or a plan reading names one.
