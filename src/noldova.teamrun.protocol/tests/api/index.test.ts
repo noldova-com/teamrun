@@ -187,6 +187,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WrittenImageReadParams);
     Assert.isDefined(api.LinkedFolderListParams);
     Assert.isDefined(api.LinkedPaths);
+    Assert.isDefined(api.LinkedFileReadParams);
+    Assert.isDefined(api.LinkedFile);
     Assert.isDefined(api.Draft);
     Assert.isDefined(api.DraftDiscardParams);
     Assert.isDefined(api.DraftSaveParams);
