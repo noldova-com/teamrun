@@ -3185,6 +3185,11 @@ export declare class Resources {
    */
   public static formatHandOffModeUnlisted(mode: string): string;
   /**
+   * The name a hand-off's card gives a chat's default teammate, which has no name of its own, as a sender or as the teammate it starts.
+   * @param kind The provider kind of the default teammate's reply.
+   */
+  public static formatHandOffDefaultTeammate(kind: string): string;
+  /**
    * The title of the card a hand-off shows before it starts a teammate in a mode that allows more than the sender's.
    * @param name The teammate the hand-off starts.
    * @param mode The name of that teammate's mode.
@@ -14084,6 +14089,12 @@ export declare class ReplyWork {
   public get standsFor(): readonly Message[];
 
   /**
+   * The replies whose turn sent the message this reply answers from another chat, with what they stood in for, the hand-offs they had joined and
+   * the replies that sent their own message; a hand-off check reads their teammates' modes as the senders', as it does a hand-off's.
+   */
+  public get sentBy(): readonly Message[];
+
+  /**
    * Whether the reply's participant has started its turn.
    */
   public get isStarted(): boolean;
@@ -14118,6 +14129,13 @@ export declare class ReplyWork {
    * @param outgoing The reply whose message this one answers instead.
    */
   public standIn(outgoing: ReplyWork): void;
+
+  /**
+   * Records that the message this reply answers was sent from another chat by a teammate's turn, so that the sending teammate's mode, and those
+   * its reply stood in for, had joined or was sent by, bound what this reply may start in without asking, as a hand-off's does.
+   * @param origin The sending reply.
+   */
+  public sendFrom(origin: ReplyWork): void;
 
   /**
    * Adds the teammates a send with this reply's sender token went to.

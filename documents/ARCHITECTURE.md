@@ -1200,6 +1200,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The card names a mode its provider doesn't list by its id, as one TeamRun doesn't know, and only a reply with no mode set as its provider's default.
   A teammate that plans first ranks as read-only: a sender until its reply carries an approved plan, a target until its plan is approved.
   A reply that stands for several handing replies, such as a queued reply other hand-offs joined, or the teammate's that took over work after a usage limit, compares against the one that allows least.
+  A message a teammate's turn sends to another chat, which that chat stores as a person's message naming its sender, counts the same way: each reply it starts compares against the sending reply, and what that reply stood in for, had joined or was sent by.
+  A chat's default teammate, which has no name, counts the same way as the sender of a message and as the teammate a message starts, named on the card as "the default teammate (<provider kind>)" (`Resources.formatHandOffDefaultTeammate`).
   The handed-off reply shows the card, at high risk, before its turn starts, naming both teammates and their modes, and starts only once allowed; denied, it ends with a note that it didn't start, and no turn runs.
   A hand-off to a mode that ranks the same or lower asks nothing.
   A handed-off reply that continues after a usage limit on a fallback provider asks again when the fallback's mode ranks above both the sender's and the mode the reply ran in before.

@@ -115,7 +115,8 @@ export class WaitingSendsTests {
 
     const sent = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.User);
     Assert.areEqual(JSON.stringify(["Mine", ["From outside"], 1]), JSON.stringify([steers.join(), waiting, requested]));
-    Assert.areEqual(Resources.formatCommandLineModeRequest(host.adapter.descriptor.displayName, "its provider's default mode"), card.summary);
+    Assert.areEqual(Resources.formatCommandLineModeRequest(Resources.formatHandOffDefaultTeammate(host.adapter.descriptor.id), "its provider's default mode"),
+      card.summary);
     Assert.areEqual(JSON.stringify([null, null, MessageSender.fromCommandLine(chat.id).toJson()]),
       JSON.stringify(sent.map(t => Object.isNull(t.sender) ? null : t.sender.toJson())));
     Assert.areEqual("First,Mine,From outside", await WaitingSendsTests.sentAsync(host, chat.id));
@@ -736,6 +737,8 @@ export class WaitingSendsTests {
   @TestMethod
   public async sendsAQueuedMessageAfterTheAnswersToTheReplysQuestionsAndBeforeItsReadyWake(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);

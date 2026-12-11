@@ -270,10 +270,10 @@ export class ReplyTurns {
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
     const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
     const commandLine = !Object.isUndefined(sender) && sender.commandLine;
-    const name = item.message.teammateName ?? (commandLine ? this.registry.get(requested.kind).descriptor.displayName : null);
+    const name = ReplyTurns.handOffNameOf(item.message.teammateName, requested.kind);
     const to = this.modeOf(requested);
     const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ReplyTurns.levelOf(to, Resources.handOffUnrestrictedLevel);
-    if (Object.isNull(name) || Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
+    if (Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
       return null;
     const toName = ReplyTurns.modeNameOf(to, requested);
     const payload = new PermissionPayload(Resources.sendMessageModule, item.message.chatId, PermissionRisk.High, [
@@ -291,11 +291,11 @@ export class ReplyTurns {
 
   private sendersOf(item: ReplyWork): HandOffSender[] {
     const senders: HandOffSender[] = [];
-    for (const message of [item.trigger, ...item.handOffs, ...item.standsFor])
+    for (const message of [item.trigger, ...item.handOffs, ...item.standsFor, ...item.sentBy])
       if (message.author === MessageAuthor.User && !Object.isNull(message.sender) && message.sender.commandLine)
         senders.push(new HandOffSender(message.sender.name, Resources.commandLineHandOffSide, Resources.handOffReadOnlyLevel, true));
-      else if (message.author === MessageAuthor.Provider && !Object.isNull(message.teammateName) && !Object.isNull(message.provenance))
-        senders.push(this.senderOf(message.teammateName, message.provenance.requested, message));
+      else if (message.author === MessageAuthor.Provider && !Object.isNull(message.provenance))
+        senders.push(this.senderOf(ReplyTurns.handOffNameOf(message.teammateName, message.provenance.requested.kind), message.provenance.requested, message));
     return senders;
   }
 
@@ -304,6 +304,10 @@ export class ReplyTurns {
       return new HandOffSender(name, Resources.handOffPlanningFirst, Resources.handOffReadOnlyLevel);
     const mode = this.modeOf(requested);
     return new HandOffSender(name, ReplyTurns.modeNameOf(mode, requested), ReplyTurns.levelOf(mode, Resources.handOffReadOnlyLevel));
+  }
+
+  private static handOffNameOf(name: string | null, kind: string): string {
+    return Object.isNull(name) ? Resources.formatHandOffDefaultTeammate(kind) : name;
   }
 
   private static modeNameOf(mode: ProviderMode | null, requested: RequestedSettings): string {
