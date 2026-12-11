@@ -1479,6 +1479,23 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async keepsTheCeilingOnAPersonsDirectRequestThatNoHandOffCardChecks(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ReplySustainTests.otherKind(host, ["accept", "look"], new ModeMarks(["accept"], ["look"]), null);
+    ReplySustainTests.ownModes(host, ["edit", "read"], new ModeMarks(["edit"], ["read"]));
+    const { chat, work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "read");
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob change the file", null, null, [], [bob.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, (await ReplySustainTests.cardsAsync(host, chat, bob)).length);
+    const asked = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => Object.isNull(t.teammateId));
+    Assert.isTrue(asked.length > 0 && asked.every(t => Object.isNull(t.sender)));
+    Assert.areEqual("look", other.requests.map(t => String(t.requested.mode)).join(","));
+  }
+
+  @TestMethod
   public async keepsAChatsOwnModeOnTheOtherKindByWhatItAllowsAndGoesBelowItWhenTheKindHasNothingAtItsLevel(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ReplySustainTests.otherKind(host, ["write", "read", "all"], new ModeMarks(["write"], ["read"], [], ["all"]), null);
