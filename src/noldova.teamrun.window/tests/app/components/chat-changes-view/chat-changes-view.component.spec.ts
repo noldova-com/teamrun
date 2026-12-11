@@ -133,6 +133,24 @@ describe("ChatChangesViewComponent", () => {
     expect(context.lines.some(t => t.includes("Git failed."))).toBe(true);
   });
 
+  it("keeps the newest uncommitted lines when an older read ends later, and says why a read failed without an error", async () => {
+    await showAsync();
+    await Wait.until(() => expect(rows(".repository")).toEqual(["repo | 2 files, +9 −1"]));
+    let answer: (value: JsonValue) => void = () => undefined;
+    const reads = (): number => context.requests.filter(t => t.method === "git.diffTotals").length;
+    context.answerModule("git.diffTotals", () => new Promise<JsonValue>(resolve => {
+      answer = resolve;
+    }));
+    context.emitModule("git.changed", new GitChanged(folder).toJson());
+    await Wait.until(() => expect(reads()).toBe(2));
+
+    context.answerModule("git.diffTotals", () => Promise.reject("Git is busy."));
+    context.emitModule("git.changed", new GitChanged(folder).toJson());
+    await Wait.until(() => expect(rows(".repository")).toEqual(["repo | Couldn't read the changes"]));
+    answer(new DiffTotals(1, 2, 0).toJson());
+    expect(context.lines.some(t => t.includes("Git is busy."))).toBe(true);
+  });
+
   it("says when the chat has no pull request, when GitHub is signed out or its module is missing, and when the pull requests can't be read", async () => {
     pullRequests.clear();
     created = [];

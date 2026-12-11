@@ -201,6 +201,32 @@ describe("PullRequestWatch", () => {
     expect(reads().length).toBe(4);
   });
 
+  it("reads fresh a branch a notice names before its first read ends, and says why a read failed when it fails without an error", async () => {
+    let answer: (value: JsonValue) => void = () => undefined;
+    context.answerModule(method, () => new Promise<JsonValue>(resolve => {
+      answer = resolve;
+    }));
+    const read = watch.follow(feature);
+    await Wait.until(() => expect(reads()).toEqual(["feature"]));
+
+    context.answerModule(method, () => Promise.reject("offline"));
+    events.listeners.get("github.com/noldova-com/app")?.noticed(new HostEventKey("github.com", "noldova-com/app", HostEventKind.Checks, 7, null));
+    await Wait.until(() => expect(read()?.failure).toBe("offline"));
+    answer(new BranchPullRequest(itemOf(7), checks).toJson());
+    expect(reads()).toEqual(["feature", "feature"]);
+  });
+
+  it("keeps one watch for each window until the window releases it", () => {
+    const shared = new FakeWindowPartContext();
+    PullRequestWatch.release(shared);
+    const first = PullRequestWatch.of(shared);
+
+    expect(PullRequestWatch.of(shared)).toBe(first);
+    PullRequestWatch.release(shared);
+    expect(PullRequestWatch.of(shared)).not.toBe(first);
+    PullRequestWatch.release(shared);
+  });
+
   it("polls without notices by default", () => {
     const polled = new PolledHostEvents();
     polled.watch();

@@ -100,6 +100,8 @@ describe("ChatPullRequestIconsComponent", () => {
     const icons = element().querySelector(".icons");
     expect(icons?.getAttribute("aria-label")).toBe("2 open pull requests, 1 merged pull request, 1 closed pull request");
     expect([...element().querySelectorAll<HTMLElement>(".icon")].every(t => t.style.maskImage.startsWith("url(") && t.style.backgroundColor !== "")).toBe(true);
+    const cards = openCards();
+    await Wait.until(() => expect(cards.querySelectorAll(".fallback")).toHaveLength(4));
   });
 
   it("follows the chats it's given, and shows nothing for a chat without pull requests", async () => {

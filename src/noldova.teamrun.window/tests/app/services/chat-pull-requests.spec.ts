@@ -7,7 +7,7 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
-import { BranchPullRequest, BranchQuery, HostAccount, HostChanges, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind,
+import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostChanges, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind,
   ReferenceState } from "@noldova/git.hosting.protocol";
 import { GitChanged, GitFolderParams, GitRemote, GitRepositoryScan, GitStatus, RemoteTransport, ScanEnd } from "@noldova/git.protocol";
 import { ChatIdParams, ChatRewoundPayload, ChatWrittenFolders, ChatWrittenFoldersParams, CreatedPullRequest, CreatedPullRequestList, EventName, Message,
@@ -16,6 +16,7 @@ import { ChatIdParams, ChatRewoundPayload, ChatWrittenFolders, ChatWrittenFolder
 import { TeammateSourceState } from "../../../src/app/enums/teammate-source-state";
 import type { ChatPullRequestList } from "../../../src/app/models/chat-pull-request-list";
 import { ChatPullRequests } from "../../../src/app/services/chat-pull-requests";
+import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { PolledHostEvents } from "../../../src/app/services/polled-host-events";
 import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
@@ -204,5 +205,120 @@ describe("ChatPullRequests", () => {
 
     await Wait.until(() => expect([list().state, list().failure]).toEqual([TeammateSourceState.Failed, "offline"]));
     expect(context.lines.some(t => t.includes("closed"))).toBe(true);
+  });
+
+  it("ignores what doesn't concern a followed chat, keeps a pull request a chat opens twice once, and reads every chat again after a resync", async () => {
+    written.set("c2", []);
+    const list = lists.follow("c2");
+    lists.follow("c2");
+    await Wait.until(() => expect(shown(list())).toEqual(["app 7"]));
+
+    const opened = new CreatedPullRequest("c2", "github.com", "noldova-com/lib", 3, "fix", "https://github.com/noldova-com/lib/pull/3",
+      "2026-12-11T09:00:00.000Z");
+    context.emit(EventName.PullRequestCreated, opened.toJson());
+    context.emit(EventName.PullRequestCreated, opened.toJson());
+    context.emit(EventName.PullRequestCreated, new CreatedPullRequest("c9", "github.com", "noldova-com/lib", 4, "next",
+      "https://github.com/noldova-com/lib/pull/4", "2026-12-11T09:00:00.000Z").toJson());
+    await Wait.until(() => expect(shown(list())).toEqual(["app 7", "lib 3"]));
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c9", 0).toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c9").toJson());
+    context.emitModule("git-github.signInChanged", HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device",
+      Date.parse("2026-12-11T10:00:00.000Z"))).toJson());
+    context.changeDependency("terminal", true);
+    expect([count(signInMethod), count(writtenMethod)]).toEqual([1, 1]);
+
+    context.emit(EventName.StateResyncRequested, null);
+    await Wait.until(() => expect([count(writtenMethod), count(createdMethod)]).toEqual([2, 2]));
+  });
+
+  it("keeps the newest sign-in when an older read ends later", async () => {
+    let answer: (value: JsonValue) => void = () => undefined;
+    context.answerModule(signInMethod, () => new Promise<JsonValue>(resolve => {
+      answer = resolve;
+    }));
+    context.emitModule("git-github.signInChanged", signedIn);
+    await Wait.until(() => expect(count(signInMethod)).toBe(2));
+    context.answerModule(signInMethod, () => HostSignIn.signedOut().toJson());
+    context.emitModule("git-github.signInChanged", signedIn);
+    const list = lists.follow("c2");
+
+    await Wait.until(() => expect(list().state).toBe(TeammateSourceState.SignedOut));
+    answer(signedIn);
+    expect(list().state).toBe(TeammateSourceState.SignedOut);
+  });
+
+  it("shows the pull requests it has while others are still read, and says it's reading while none is", async () => {
+    let answer: (value: JsonValue) => void = () => undefined;
+    context.answerModule(pullRequestMethod, t => {
+      const query = BranchQuery.fromJson(t);
+      return query.branch === "feature" ? new Promise<JsonValue>(resolve => {
+        answer = resolve;
+      }) : new BranchPullRequest(pullRequests.get(`${query.path}:${query.branch}`) ?? null, []).toJson();
+    });
+    const first = lists.follow("c1");
+    const second = lists.follow("c2");
+
+    await Wait.until(() => expect(shown(first())).toEqual(["lib 3"]));
+    expect([first().state, second().state]).toEqual([TeammateSourceState.Shown, TeammateSourceState.Reading]);
+    answer(new BranchPullRequest(pullRequests.get("noldova-com/app:feature") ?? null, []).toJson());
+    await Wait.until(() => expect(shown(second())).toEqual(["app 7"]));
+  });
+
+  it("reads a repository's branch once for two chats reading it at once, and drops a read that ends after its chat closed", async () => {
+    let answer: (value: JsonValue) => void = () => undefined;
+    const status = (folder: string): JsonValue => new GitStatus(branches.get(folder) ?? null, "a".repeat(40), null, [], false, `f-${folder}`, null,
+      new GitRemote("origin", "github.com", `noldova-com/${folder.split("/").at(-1) ?? ""}`, RemoteTransport.Https)).toJson();
+    context.answerModule(statusMethod, t => new Promise<JsonValue>(resolve => {
+      answer = () => resolve(status(GitFolderParams.fromJson(t).folder));
+    }));
+    written.set("c1", [`${app}/src`]);
+    folders.set("c1", []);
+    const first = lists.follow("c2");
+    await Wait.until(() => expect(count(statusMethod)).toBe(1));
+    const second = lists.follow("c1");
+    await Wait.until(() => expect(count(scanMethod)).toBe(2));
+    lists.unfollow("c2");
+
+    answer(null);
+    await Wait.until(() => expect(shown(second())).toEqual(["app 7", "lib 3"]));
+    expect([count(statusMethod), first().items.length]).toEqual([1, 0]);
+  });
+
+  it("reads no repository while Git is off, and logs the scans, branches and opened pull requests it can't read", async () => {
+    context.changeDependency("git", false);
+    const off = lists.follow("c1");
+    await Wait.until(() => expect(count(pullRequestMethod)).toBe(1));
+    expect([count(scanMethod), off().state]).toEqual([0, TeammateSourceState.ModuleMissing]);
+    lists.unfollow("c1");
+
+    context.changeDependency("git", true);
+    context.answerModule(scanMethod, t => {
+      const folder = GitFolderParams.fromJson(t).folder;
+      if (folder.startsWith(app))
+        throw new Error("The index is locked.");
+      return new GitRepositoryScan(folder.startsWith(site) ? ScanEnd.Repository : ScanEnd.Complete, []).toJson();
+    });
+    context.answerModule(statusMethod, () => Promise.reject("Git is busy."));
+    context.answerModule(createdMethod, () => {
+      throw new Error("The database is locked.");
+    });
+    const list = lists.follow("c1");
+
+    await Wait.until(() => expect(context.lines.some(t => t.includes("Git is busy."))).toBe(true));
+    await Wait.until(() => expect(list().repositories).toEqual([`${site}/pages`]));
+    expect(context.lines.some(t => t.includes("The database is locked."))).toBe(true);
+    expect(count(scanMethod)).toBe(4);
+  });
+
+  it("keeps one list for each window until the window releases it", () => {
+    const shared = SampleData.createContext();
+    ChatPullRequests.release(shared);
+    const first = ChatPullRequests.of(shared);
+
+    expect(ChatPullRequests.of(shared)).toBe(first);
+    ChatPullRequests.release(shared);
+    expect(ChatPullRequests.of(shared)).not.toBe(first);
+    ChatPullRequests.release(shared);
+    ChatStoreService.release(shared);
   });
 });
