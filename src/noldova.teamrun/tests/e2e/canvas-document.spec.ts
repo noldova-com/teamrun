@@ -326,6 +326,11 @@ test("dragging the canvas stage's titles, or anywhere with Space held, pans it u
     await page.emulateMedia({ colorScheme: look });
     if (look === "dark")
       await CanvasFrames.darkenStageAsync(app);
+    await CanvasFrames.chooseAsync(page, "100%");
+    await CanvasFrames.attachAsync(app, testInfo, `before-drag-${look}`);
+    for (const plan of CanvasFrames.DRAGS.slice(0, 1))
+      expect((await CanvasFrames.dragAsync(app, plan)).map(t => t.summary), `${look} shot ${plan.name}`).toEqual([plan.expected]);
+    await CanvasFrames.attachAsync(app, testInfo, `dragged-${look}`);
     for (const zoom of CanvasFrames.ZOOMS) {
       await CanvasFrames.chooseAsync(page, zoom);
       for (const plan of CanvasFrames.DRAGS) {
@@ -333,6 +338,5 @@ test("dragging the canvas stage's titles, or anywhere with Space held, pans it u
         expect(drags.map(t => t.summary), `${look} ${zoom} ${plan.name}: ${JSON.stringify(drags)}`).toEqual([plan.expected]);
       }
     }
-    await CanvasFrames.attachAsync(app, testInfo, `dragged-${look}`);
   }
 });
