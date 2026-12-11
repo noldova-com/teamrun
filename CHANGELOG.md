@@ -25,12 +25,22 @@ That pull request also adds the release's notes for people who use the app to th
   The view at the bottom that lists a chat's edited files is now named Edited files.
   Teammates open it with `teamrun_open_panel` and `EditedFiles`, while `Changes` now opens the new Changes view.
 
+- **Group messages within:** Settings › TeamRun › Chat details › Group messages within sets how many minutes apart a sender's messages may be and still share one avatar and name, 10 by default; at 0 every message shows its own (#946).
+- **Show a message's footer:** Settings › TeamRun › Chat details › Show a message's footer shows every message's footer line always, in place of only on hover and focus (#946).
+
 ### Changed
 
+- **Chat messages line up with the composer:** message text now spans the same column as the composer, and on a wide window each sender's avatar sits in the margin to its left (#946).
+  A message's name line sits 0.5rem above its text, and its paragraphs, list items and code blocks are 0.5rem apart.
+  A follow-up message shows no time of its own; its date and time stay in its tooltip.
+- **A message's tools sit in a footer line under it:** how long a reply worked, Copy, the stats button and Stop sit on one line under the message's text, shown on hover and focus, and that line is the gap before the next message, so nothing moves when it shows (#946).
+- **Your own messages stay on the right:** your messages keep their bubble at the right side with no avatar or name, with Rewind to here and Copy in a footer line under the bubble (#946).
+- **Messages from other chats look like any teammate's message:** a message another chat's teammate sends, and each reply a chat's wake brings back, shows open under that teammate's avatar and name, with where it came from, a "reply" tag on a reply, and a button that opens that chat; a wake that brings back several replies shows each under its own teammate, a failed or interrupted one with its state and a line saying so (#946).
+- **Messages group within 10 minutes:** a sender's message joins their previous one under one avatar and name only when it comes within 10 minutes of it, up from 5 (#946).
 - **A teammate's status dot in place of the working spinners:** a chat's tab, its "Working for…" line, its row in Projects and Chats, a running sub-agent in the Sub-agents panel and an Organization card's running line show the teammate's status dot instead of a spinner (#1013).
   The dot pulses green while the teammate works, and in a chat's tab, its "Working for…" line and on the Organization card it turns a still amber while a reply waits for your approval.
   A chat's tab also says it waits for your answer while a reply waits for your approval.
-- **Noldova Desktop 0.0.46:** TeamRun ships Noldova Desktop 0.0.46, ui-components 0.0.74, Checkpoints 0.0.20, Browser 0.0.11 and Git 0.0.44 (#1029, #1058, #1071).
+- **Noldova Desktop 0.0.46:** TeamRun ships Noldova Desktop 0.0.46, ui-components 0.0.76, Checkpoints 0.0.20, Browser 0.0.11 and Git 0.0.44 (#1029, #1058, #1071, #1088).
 
 ### Fixed
 
@@ -39,6 +49,8 @@ That pull request also adds the release's notes for people who use the app to th
   A send whose answer is still too large now fails as too large, not as an internal error.
 - **Local models start without a PowerShell module search:** on Windows, the check for a leftover model server no longer searches the PowerShell modules installed on the computer, which took 12 to 15 seconds with large module sets (#1027).
   It gives up after 15 seconds.
+
+- **Local models' commands stop with everything they started:** a local model's server and the commands it runs now start through Noldova Desktop, so stopping a turn or a command that runs too long ends the command's whole process tree, and a model server TeamRun left after a crash ends when Desktop starts again (#1092).
 
 ### Security
 

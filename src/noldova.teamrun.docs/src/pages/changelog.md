@@ -9,8 +9,13 @@ Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitH
 
 *December 11, 2026*
 
-Pull requests in the Explorer and a new Changes view, cards for files in a chat's folder, teammates' status dots in place of spinners, panning a canvas by dragging, sub-agents that can't start sub-agents of their own, and more.
+A redesigned chat, pull requests in the Explorer and a new Changes view, cards for files in a chat's folder, teammates' status dots in place of spinners, panning a canvas by dragging, sub-agents that can't start sub-agents of their own, and more.
 
+- **A redesigned chat.**
+  Messages line up with the composer, with each sender's avatar in the margin on a wide window, and your own messages stay on the right in their bubble.
+  A message's tools, such as Copy, Stop and how long a reply worked, sit in a footer line under it that shows on hover and focus, so nothing moves when it shows.
+  Messages from other chats look like any teammate's message, with where they came from and a button that opens that chat.
+  A sender's messages group under one avatar and name within 10 minutes; Settings › TeamRun › Chat details sets that time and can show every footer always.
 - **Pull requests in the Explorer and the Changes view.**
   A chat's row in the Explorer and the Organization tree shows an icon for each state of the pull requests the chat opened or worked on, and resting the pointer on it shows each one's card.
   The new Changes view on the right lists the shown chat's pull requests with their checks, review and lines changed, and each repository's uncommitted lines.
@@ -28,7 +33,7 @@ Pull requests in the Explorer and a new Changes view, cards for files in a chat'
 - **TeamRun compacts Claude Code on small model servers.**
   Claude Code on a model server whose context length is under 100,000 tokens, which Claude Code never compacts itself, is compacted by TeamRun near that length.
 - **Fixes.**
-  On Windows, local models start without a slow search of the PowerShell modules, a message that's only a link no longer opens a second copy of its card, and adding a waiting message from the command line no longer fails on a long text.
+  On Windows, local models start without a slow search of the PowerShell modules, stopping a local model's command ends everything it started, a message that's only a link no longer opens a second copy of its card, and adding a waiting message from the command line no longer fails on a long text.
 
 ## 0.0.22
 
