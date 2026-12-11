@@ -85,6 +85,7 @@ export { AcpAgentsMigration } from "../models/migrations/acp-agents-migration.js
 export { ApiKeysMigration } from "../models/migrations/api-keys-migration.js";
 export { ReplyPanelIndexesMigration } from "../models/migrations/reply-panel-indexes-migration.js";
 export { OrganizationChatTitlesMigration } from "../models/migrations/organization-chat-titles-migration.js";
+export { CreatedPullRequestsMigration } from "../models/migrations/created-pull-requests-migration.js";
 export { ReplyIdentityMigration } from "../models/migrations/reply-identity-migration.js";
 export { WaitingMessagesMigration } from "../models/migrations/waiting-messages-migration.js";
 export { RunOutputsMigration } from "../models/migrations/run-outputs-migration.js";

@@ -19,7 +19,7 @@ export class RuntimeApiTests {
       "ModuleDatabaseProvider", "ModuleDatabaseSession", "PanelTool", "PermissionAnswerer", "ProviderCreateMethod", "ProviderKindRegistryFactory", "ProviderUpdateMethod", "ReplyFailureNotices", "ReplyWork", "ReplyAwake", "RequestedModeMethod", "Resources", "RuntimeAppDescriptions",
       "GitHubRepositoryQuery",
       "RuntimeCommandStarter", "RuntimePart", "RuntimeException", "RuntimePartException", "ProcessNotStartedException", "RuntimeProcessStarter", "RuntimeRememberedAppGrants", "RuntimeToolSession", "RuntimeToolSessions", "SendTool", "SessionResetTool", "ChatSettingsTool", "OrganizationPlaceTool", "OrganizationReadTool", "ReportTool", "ServedCall", "ServedCalls", "SharedMcpAccounts", "SharedMcpSavedSignIn", "SharedMcpOauth", "SubAgentTool",
-      "SubAgentMethod", "SubAgentTools", "CommandTools", "TeammateCommandFolder",
+      "SubAgentMethod", "SubAgentTools", "CommandTools", "CreatedPullRequests", "TeammateCommandFolder",
       "TeamRunChange", "TeamRunChanges", "TeamRunTool", "TeamRunTools", "ToolUpdateChecks", "WindowClient", "WindowClients", "WireContent", "WorkingMethod",
       "Pages", "TeamRunPagesHost"
     ];

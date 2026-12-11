@@ -489,7 +489,7 @@ describe("ReplyHistoryComponent", () => {
 
   it.each([
     { name: "Activity", view: ActivityViewComponent },
-    { name: "Changes", view: ChangesViewComponent }
+    { name: "Edited files", view: ChangesViewComponent }
   ])("empties $name, saying no chat is open, when the last chat in view closes, and shows the chat's replies again when it reopens", async ({ view }) => {
     await create(view);
     await Wait.until(() => expect(headers().length).toBeGreaterThan(0));
@@ -521,7 +521,7 @@ describe("ReplyHistoryComponent", () => {
 
   for (const [name, view, detail, mark] of [
     ["Activity", ActivityViewComponent, (): MessageDetail => command(0), null],
-    ["Changes", ChangesViewComponent, (i: number): MessageDetail => edit(0, `/repo/f${i}.ts`), "f11.ts"],
+    ["Edited files", ChangesViewComponent, (i: number): MessageDetail => edit(0, `/repo/f${i}.ts`), "f11.ts"],
     ["Plans", PlanViewComponent, (i: number): MessageDetail => planText(0, `Plan ${i}`), "Plan 11"]
   ] as const)
     it(`opens ${name} scrolled to its end, with the newest reply last and in view`, async () => {
@@ -925,7 +925,7 @@ describe("ReplyHistoryComponent", () => {
 
     for (const [name, view, detail] of [
       ["Activity", ActivityViewComponent, (): MessageDetail => command(0)],
-      ["Changes", ChangesViewComponent, (i: number): MessageDetail => edit(0, `/repo/f${i}.ts`)]
+      ["Edited files", ChangesViewComponent, (i: number): MessageDetail => edit(0, `/repo/f${i}.ts`)]
     ] as const)
       it(`scrolls ${name} over the whole panel, so the scrollbar runs along the panel's end edge from top to bottom, with the view's padding inside the feed`, async () => {
         replies = Array.from({ length: 12 }, (_, i) => reply(`r${i}`, i * 2, [detail(i)]));

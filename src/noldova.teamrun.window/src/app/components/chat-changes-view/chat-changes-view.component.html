@@ -1,0 +1,57 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (chatId() === null) {
+  <p class="note">{{ resources.noChatOpenText }}</p>
+} @else {
+  <section class="group" [attr.aria-label]="resources.chatPullRequestsHeading">
+    <h3 class="heading">{{ resources.chatPullRequestsHeading }}</h3>
+    @if (list().items.length > 0) {
+      <ul class="list">
+        @for (item of list().items; track item.item.url) {
+          @let group = groupOf(item);
+          <li>
+            <button type="button" class="pull-request" [attr.data-state]="group.state" (click)="open(item)">
+              <span class="icon" aria-hidden="true" [style.mask-image]="group.mask" [style.background-color]="group.color"></span>
+              <span class="body">
+                <span class="title">{{ titleOf(item) }}</span>
+                <span class="meta">
+                  @if (ciOf(item); as ci) {
+                    <span class="ci" [class]="ci.look"><span class="dot"></span>{{ ci.text }}</span>
+                  }
+                  <span class="muted">{{ reviewOf(item) }}</span>
+                  @if (linesOf(item); as lines) {
+                    <span class="lines">{{ lines }}</span>
+                  }
+                </span>
+              </span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+    @if (note(); as note) {
+      <p class="note">{{ note }}</p>
+    }
+  </section>
+  <section class="group" [attr.aria-label]="resources.chatUncommittedHeading">
+    <h3 class="heading">{{ resources.chatUncommittedHeading }}</h3>
+    @if (lines().length > 0) {
+      <ul class="list">
+        @for (repository of lines(); track repository.folder) {
+          <li class="repository" [attr.title]="repository.folder">
+            <span class="name">{{ nameOf(repository.folder) }}</span>
+            <span class="muted">{{ totalsOf(repository) }}</span>
+          </li>
+        }
+      </ul>
+    } @else if (list().state !== "Reading") {
+      <p class="note">{{ resources.chatNoRepositoriesText }}</p>
+    }
+  </section>
+}

@@ -73,6 +73,7 @@ import { ChangeSubjects } from "./change-subjects.js";
 import { ChatPagesRemover } from "./chat-pages-remover.js";
 import { ChatTerminalsCloser } from "./chat-terminals-closer.js";
 import { ClaudeMemorySetting } from "./claude-memory-setting.js";
+import { CreatedPullRequests } from "./created-pull-requests.js";
 import { CommandTool } from "./command-tool.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
@@ -287,7 +288,8 @@ export class RuntimePart implements IRuntimePart {
     const windows = new WindowsService(events, chats);
     const calls = new ServedCalls();
     const engine = new ChatEngine(database, projects, chats, messages, approvals, providers, teammates, registry, events, attachments,
-      HopLimitSetting.readerOf(context.settings), context.log, () => this.readCommandAsync(context, command), tasks, planUsage, new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls),
+      HopLimitSetting.readerOf(context.settings), context.log, () => this.readCommandAsync(context, command), tasks, planUsage,
+      new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls, new CreatedPullRequests(chats, events, context.log)),
       context.getService(Resources.checkpointsServiceName, CheckpointsService), sharedServers, null, new RuntimeCommandStarter(starter),
       TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings),
       ClaudeMemorySetting.readerOf(context.settings));

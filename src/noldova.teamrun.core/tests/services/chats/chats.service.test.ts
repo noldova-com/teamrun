@@ -18,7 +18,7 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity, Resources } from "@noldova/teamrun.core";
 import { ChatFindParams, ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatMemberParams, ChatPosition, Harness, ObservedSettings, Provenance, ReadingPositionSaveParams, RunOutput,
-  TeammateCreateParams, TeammateIdParams, TeammateUpdateParams, type MessageSearchHit } from "@noldova/teamrun.protocol";
+  TeammateCreateParams, TeammateIdParams, TeammateUpdateParams, type MessageSearchHit, CreatedPullRequest } from "@noldova/teamrun.protocol";
 import {
   Approval,
   ApprovalKind,
@@ -1187,6 +1187,28 @@ export class ChatsServiceTests {
     Assert.areEqual(deleted.length, changes.filter(t => deleted.some(d => d.entityId === t.entityId)).length);
     Assert.areEqual(ChangeEntity.Chat, changes.at(-1)?.entity);
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.chats.deleteAsync(new ChatIdParams(chat.id)), ServiceException)).info.name);
+  }
+
+  private static createdOf(chatId: string, number: number, at: string): CreatedPullRequest {
+    return new CreatedPullRequest(chatId, "github.com", "noldova-com/app", number, `b${number}`, `https://github.com/noldova-com/app/pull/${number}`, at);
+  }
+
+  @TestMethod
+  public async keepsEachCreatedPullRequestOncePerChatListsThemNewestFirstAndForgetsThemWithTheirChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const kept = await host.createChatAsync();
+    const first = await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 7, "2026-12-11T08:00:00.000Z"));
+    const again = await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 7, "2026-12-11T09:00:00.000Z"));
+    await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(kept.id, 7, "2026-12-11T08:30:00.000Z"));
+    await host.chats.recordPullRequestAsync(ChatsServiceTests.createdOf(chat.id, 8, "2026-12-11T10:00:00.000Z"));
+    const listed = (await host.chats.listPullRequestsAsync()).pullRequests.map(t => `${t.chatId === chat.id ? "chat" : "kept"}#${t.number}@${t.createdAt}`);
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
+
+    Assert.isTrue(first);
+    Assert.isFalse(again);
+    Assert.areEqual(["chat#8@2026-12-11T10:00:00.000Z", "kept#7@2026-12-11T08:30:00.000Z", "chat#7@2026-12-11T08:00:00.000Z"].join(), listed.join());
+    Assert.areEqual([kept.id].join(), (await host.chats.listPullRequestsAsync()).pullRequests.map(t => t.chatId).join());
   }
 
   @TestMethod

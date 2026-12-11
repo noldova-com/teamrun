@@ -251,6 +251,15 @@ export class Resources {
     "browser_wait_for", "browser_screenshot", "browser_console"];
   public static readonly gitTools: readonly string[] = ["git_status", "git_diff", "git_log", "git_branches", "git_stage", "git_unstage", "git_create_branch",
     "git_switch_branch", "git_commit", "git_push", "git_pull", "git_github_read", "git_github_pr_checks", "git_github_pr_create"];
+  public static readonly pullRequestCreateTool: string = "git_github_pr_create";
+  public static readonly referenceField: string = "reference";
+  public static readonly urlField: string = "url";
+  public static readonly changesField: string = "changes";
+  public static readonly headBranchField: string = "headBranch";
+  public static readonly ownerField: string = "owner";
+  public static readonly repositoryField: string = "repository";
+  public static readonly numberField: string = "number";
+  public static readonly createdPullRequestTextMissing: string = "The tool's answer has no text.";
   public static readonly gitFolderBinding: string = "git.folder";
   public static readonly browserPageBinding: string = "page";
   public static readonly browserProfileBinding: string = "profileKey";
@@ -352,7 +361,7 @@ export class Resources {
     + "the person focused last; for a view, it hides the dock that holds it, with the dock's other tabs, and changes nothing when the view isn't open or "
     + "isn't in a dock.";
   public static readonly panelDescription: string = "The panel: Teammates, Providers, Chat or Page with chat_id, or a view: Projects, Activity, Changes, Plan, "
-    + "SubAgents or BackgroundTasks. Page is the chat's own Browser page.";
+    + "SubAgents or BackgroundTasks. Page is the chat's own Browser page, and Changes the Edited files view.";
   public static readonly panelChatIdDescription: string = "The id of the chat, with the panels Chat and Page only.";
   public static readonly openProjectTool: string = "teamrun_open_project";
   public static readonly forgetProjectTool: string = "teamrun_forget_project";
@@ -705,6 +714,14 @@ export class Resources {
   public static readonly permissionExpired: string = "Nobody answered in time, so nothing changed.";
   public static readonly permissionWithdrawn: string = "The call ended before the person answered, so nothing changed.";
   public static readonly changeDone: string = "Done.";
+
+  public static formatCreatedPullRequestUnread(reason: string): string {
+    return `The pull request a teammate opened wasn't kept: its answer couldn't be read (${reason}).`;
+  }
+
+  public static formatCreatedPullRequestUnkept(url: string, reason: string): string {
+    return `The pull request ${url} a teammate opened wasn't kept: ${reason}`;
+  }
 
   public static formatReplyTooLarge(method: string, length: number, limit: number): string {
     return `The reply to ${method} is ${length} characters, over the frame limit of ${limit}, so it was not sent.`;

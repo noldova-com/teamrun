@@ -54,6 +54,17 @@ In the history, choose a commit to open it with its files.
 Fetch, Pull, Push, Stash, Stage all, Commit and New branch are commands too: Search finds them, and each can take a key in Settings › Keyboard shortcuts.
 See [Keyboard shortcuts](shortcuts.md#in-the-git-view) for the keys they start with.
 
+## A chat's pull requests
+
+A chat's row in the Explorer and in an organization shows an icon for each state of its pull requests, open, draft, merged or closed, with a count when there is more than one.
+A teammate's row in an organization shows those of the chats under it.
+Rest the pointer on the icons for a card of each pull request; choose one to open it.
+A chat's pull requests are those on the branches checked out in its folders and in the folders its replies wrote to, and those its teammates opened.
+
+The **Changes** view in the right dock lists the shown chat's pull requests with their checks, review and lines added and removed; choose one to open it.
+Under them, each of the chat's repositories shows its uncommitted files and lines.
+Without the GitHub module, or signed out of GitHub, the view says so.
+
 ## What teammates can do
 
 - **Git**, in the chat's folder: status, diff, log and branches; stage and unstage; create and switch a branch; commit, push and pull.
