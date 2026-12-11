@@ -163,10 +163,6 @@ export class TeamRunApp {
     return new PollTiming(timeout, TeamRunApp.POLL_INTERVALS);
   }
 
-  public static async savedLayoutAsync(page: Page): Promise<string> {
-    return JSON.stringify(await page.evaluate(() => window.desktop.readLayout()));
-  }
-
   public static tabOf(page: Page, name: string): Locator {
     return page.getByRole("tab", { name, exact: true, includeHidden: true });
   }
