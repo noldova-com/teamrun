@@ -254,7 +254,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "agent_thought_chunk",
           "content": {
@@ -268,7 +267,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 10306,
@@ -279,7 +277,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_1048318647159021500",
@@ -308,7 +305,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_1048318647159021500",
@@ -337,7 +333,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/request_permission",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "toolCall": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_1048318647159021500",
@@ -386,7 +381,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_1048318647159021500",
@@ -415,7 +409,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_1048318647159021500",
@@ -452,7 +445,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -466,7 +458,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -480,7 +471,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 10399,
@@ -494,7 +484,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 10567,
@@ -505,7 +494,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_9633470905488066378",
@@ -529,7 +517,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_9633470905488066378",
@@ -553,7 +540,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/request_permission",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "toolCall": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_9633470905488066378",
@@ -590,7 +576,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_9633470905488066378",
@@ -614,7 +599,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_9633470905488066378",
@@ -651,7 +635,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "agent_thought_chunk",
           "content": {
@@ -665,7 +648,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 11116,
@@ -676,7 +658,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_2682448719974726450",
@@ -702,7 +683,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_2682448719974726450",
@@ -728,7 +708,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/request_permission",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "toolCall": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_2682448719974726450",
@@ -767,7 +746,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_2682448719974726450",
@@ -793,7 +771,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -807,7 +784,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -821,7 +797,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 11513,
@@ -832,7 +807,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_2682448719974726450",
@@ -848,7 +822,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "available_commands_update",
           "availableCommands": [
@@ -903,7 +876,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 0,
@@ -914,7 +886,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "session_info_update",
           "title": "Call Echo Tool In Probe MCP"
@@ -924,7 +895,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 10417,
@@ -935,7 +905,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_18157872622280999974",
@@ -960,7 +929,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_18157872622280999974",
@@ -995,7 +963,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 10560,
@@ -1006,7 +973,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_7091828408544384224",
@@ -1034,7 +1000,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_7091828408544384224",
@@ -1062,7 +1027,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/request_permission",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "toolCall": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_7091828408544384224",
@@ -1103,7 +1067,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_7091828408544384224",
@@ -1131,7 +1094,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_7091828408544384224",
@@ -1169,7 +1131,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1183,7 +1144,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1197,7 +1157,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 10624,
@@ -1211,7 +1170,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_thought_chunk",
           "content": {
@@ -1225,7 +1183,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 10999,
@@ -1236,7 +1193,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_7412188152869311541",
@@ -1274,7 +1230,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_7412188152869311541",
@@ -1312,7 +1267,6 @@ export const AntigravityCliRecording: {
     {
       "method": "elicitation/create",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "toolCallId": "call_7412188152869311541",
         "mode": "form",
         "message": "The agent has a question.",
@@ -1346,7 +1300,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_7412188152869311541",
@@ -1384,7 +1337,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_7412188152869311541",
@@ -1422,7 +1374,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1436,7 +1387,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 11054,
@@ -1450,7 +1400,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_thought_chunk",
           "content": {
@@ -1464,7 +1413,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_thought_chunk",
           "content": {
@@ -1478,7 +1426,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 12138,
@@ -1489,7 +1436,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_5130878434616294013",
@@ -1513,7 +1459,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_5130878434616294013",
@@ -1537,7 +1482,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call",
           "toolCallId": "e70299ec-d1e6-4a05-b9f1-fb372129f357:call_15727954147890523247",
@@ -1561,7 +1505,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/request_permission",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "toolCall": {
           "sessionUpdate": "tool_call",
           "toolCallId": "e70299ec-d1e6-4a05-b9f1-fb372129f357:call_15727954147890523247",
@@ -1598,7 +1541,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "e70299ec-d1e6-4a05-b9f1-fb372129f357:call_15727954147890523247",
@@ -1622,7 +1564,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "e70299ec-d1e6-4a05-b9f1-fb372129f357:call_15727954147890523247",
@@ -1659,7 +1600,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_thought_chunk",
           "content": {
@@ -1673,7 +1613,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 12729,
@@ -1684,7 +1623,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call",
           "toolCallId": "call_4784538804339346066",
@@ -1708,7 +1646,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1722,7 +1659,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1736,7 +1672,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1750,7 +1685,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1764,7 +1698,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 13031,
@@ -1775,7 +1708,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "call_4784538804339346066",
@@ -1799,7 +1731,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1813,7 +1744,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1827,7 +1757,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1841,7 +1770,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1855,7 +1783,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "agent_message_chunk",
           "content": {
@@ -1869,7 +1796,6 @@ export const AntigravityCliRecording: {
     {
       "method": "session/update",
       "params": {
-        "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
         "update": {
           "sessionUpdate": "usage_update",
           "used": 13401,

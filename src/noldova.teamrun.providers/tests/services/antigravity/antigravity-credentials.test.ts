@@ -45,6 +45,6 @@ export class AntigravityCredentialsTests {
   }
 
   private static sourcesIn(folder: string): string[] {
-    return readdirSync(folder).filter(t => t.endsWith(".ts")).map(t => join(folder, t));
+    return readdirSync(folder).filter(t => /\.[jt]s$/u.test(t) && !t.endsWith(".d.ts")).map(t => join(folder, t));
   }
 }

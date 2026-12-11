@@ -385,6 +385,7 @@ export class FakeAcpAgent {
         return;
       }
       else if (process.env["TEAMRUN_FAKE_ACP_REQUIRE_AUTH"] === "1" && Object.isNull(this.authenticated)) { this.fail(id, "Authentication required", -32000); return; }
+      else if (process.env["TEAMRUN_FAKE_ACP_SIGNED_OUT"] === "1") { this.fail(id, "Authentication required", -32000); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "museLoggedOut") { this.fail(id, "Please log in to Muse before opening a session."); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "fail") { this.fail(id, "Session refused"); return; }
       else if (process.env["TEAMRUN_FAKE_ACP_NEW"] === "crash") process.exit(9);
@@ -905,7 +906,8 @@ export class FakeAcpAgent {
     }
     else if (method === "session/list") {
       if (process.env["TEAMRUN_FAKE_ACP_LIST"] === "fail") this.fail(id, "Listing refused");
-      else if (process.env["TEAMRUN_FAKE_ACP_REQUIRE_AUTH"] === "1" && Object.isNull(this.authenticated)) this.fail(id, "Authentication required", -32000);
+      else if ((process.env["TEAMRUN_FAKE_ACP_REQUIRE_AUTH"] === "1" && Object.isNull(this.authenticated)) || process.env["TEAMRUN_FAKE_ACP_SIGNED_OUT"] === "1")
+        this.fail(id, "Authentication required", -32000);
       else this.respond(id, { sessions: [] });
     }
     else this.fail(id, "Unknown method", -32601);
