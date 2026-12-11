@@ -603,7 +603,7 @@ export class Resources {
   public static readonly agentTextLinePrefix: string = "\u2502 ";
   public static readonly unseenControls: RegExp = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/u;
   public static readonly unseenFormats: RegExp =
-    /[\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ud800-\udfff\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/u;
+    /(?![\ufe00-\ufe0f\u{e0100}-\u{e01ef}])[\p{Default_Ignorable_Code_Point}\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0\ud800-\udfff]/u;
   public static readonly unappliedVariationSelectors: RegExp = /(?<![\p{Emoji}\p{Ideographic}])[\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/u;
   public static readonly unseenCharacters: RegExp =
     new RegExp(`${Resources.unseenControls.source}|${Resources.unseenFormats.source}|${Resources.unappliedVariationSelectors.source}`, "gu");

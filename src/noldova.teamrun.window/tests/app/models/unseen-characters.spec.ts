@@ -15,8 +15,17 @@ describe("UnseenCharacters", () => {
     expect(UnseenCharacters.escape(text)).toBe("\\u{206A} \\u{206F} \\u{FFF9} \\u{FFFB} \\u{D800} \\u{DBFF} \\u{DFFF}");
   });
 
+  it("escapes every default-ignorable and format character and the Hangul fillers", () => {
+    const text = [0x034f, 0x17b4, 0x17b5, 0x180b, 0x180d, 0x180f, 0x1bca0, 0x1bca3, 0x1d173, 0x1d17a, 0xe0080,
+      0xe0fff, 0x115f, 0x1160, 0x3164, 0xffa0, 0xfff8, 0x0600, 0x110bd, 0x2028, 0x2029].map(t => String.fromCodePoint(t)).join(" ");
+
+    expect(UnseenCharacters.escape(text)).toBe("\\u{034F} \\u{17B4} \\u{17B5} \\u{180B} \\u{180D} \\u{180F} \\u{1BCA0} \\u{1BCA3} \\u{1D173} \\u{1D17A} " +
+      "\\u{E0080} \\u{E0FFF} \\u{115F} \\u{1160} \\u{3164} \\u{FFA0} \\u{FFF8} \\u{0600} \\u{110BD} \\u{2028} \\u{2029}");
+  });
+
   it("keeps a whole character beyond the Basic Multilingual Plane and the characters next to the escaped ranges", () => {
-    const text = [0x1f600, 0x2065, 0x2070, 0xfff8, 0xfffc].map(t => String.fromCodePoint(t)).join(" ");
+    const text = [0x1f600, 0x2070, 0xfffc, 0x034e, 0x17b3, 0x17b6, 0x180a, 0x1bc9f, 0x1d172, 0x1d17b, 0x1161, 0x3163, 0xffa1]
+      .map(t => String.fromCodePoint(t)).join(" ");
 
     expect(UnseenCharacters.escape(text)).toBe(text);
   });
