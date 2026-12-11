@@ -48,6 +48,7 @@ import {
   ProviderProfileDiscovery,
   ProviderSignInCommand,
   ProviderTool,
+  ProjectsLayoutSaveParams,
   Resources as ProtocolResources,
   SignInLinkPayload,
   Teammate
@@ -73,6 +74,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { ClockService } from "../../../../src/app/services/clock.service";
 import { ComposerChoicesService } from "../../../../src/app/services/composer-choices.service";
 import { PanelRequests } from "../../../../src/app/services/panel-requests";
+import { ProjectsLayoutService } from "../../../../src/app/services/projects-layout.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -93,6 +95,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { StatusToneCase } from "../../../fixtures/status-tone-case.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { UnderNameCase } from "../../../fixtures/under-name-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -328,6 +331,8 @@ describe("ProvidersViewComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     ChatStoreService.release(context);
     vi.restoreAllMocks();
+    ProjectsLayoutService.release(context);
+    localStorage.removeItem(Resources.projectsLayoutStorageKey);
   });
 
   it("lists every provider under its kind's heading in Your providers, with no kind beside its name, above Add provider and Found on this computer, in the " +
@@ -335,7 +340,9 @@ describe("ProvidersViewComponent", () => {
     await create();
 
     expect(fixture.debugElement.injector.get(ChatStoreService)).toBe(store);
-    expect(texts(".nol-configuration-table-heading")).toEqual(["Providers", "Your providers", "Found on this computer"]);
+    expect(texts(".nol-configuration-table-heading")).toEqual(["Providers"]);
+    expect([texts(".nol-teamrun-your-providers .nol-section-header-heading"), texts(".nol-teamrun-found-providers .nol-section-header-label")])
+      .toEqual([["Your providers"], ["Found on this computer"]]);
     expect(texts(".nol-configuration-table-explanation")).toEqual(["TeamRun runs each provider's own tool, signed in to your subscription."]);
     expect(texts(".nol-teamrun-add")).toEqual(["Add provider"]);
     expect(element().querySelector("[role='table']")).toBeNull();
@@ -2309,6 +2316,62 @@ describe("ProvidersViewComponent", () => {
       expect([headNote("antigravity"), accountOf("Space")]).toEqual([["version 1.21.0 is available"], "The download failed its check."]);
     });
 
+  it("links which sites TeamRun checks for newer tools and when to the docs in the link colour, with how the person opened it, and not with the right button",
+    async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      await create();
+      const link = button(".nol-teamrun-found-providers .nol-teamrun-update-checks .nol-teamrun-update-sites");
+      expect(getComputedStyle(link).color).toBe(TokenColor.read("--nol-link", link));
+      expect(getComputedStyle(link).color).not.toBe(TokenColor.read("--nol-text", link));
+
+      link.dispatchEvent(new MouseEvent("click", { button: 0, bubbles: true }));
+      link.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }));
+      link.dispatchEvent(new MouseEvent("auxclick", { button: 2, bubbles: true }));
+      await settle();
+
+      expect([link.textContent?.trim(), context.links, context.linkGestures]).toEqual([Resources.updateSitesLabel,
+        Array(2).fill("https://teamrun.noldova.dev/providers/#which-sites-and-when"), [LinkGesture.Plain, LinkGesture.Middle]]);
+      context.linkFailure = "No browser opens links.";
+      link.click();
+      await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["No browser opens links."]));
+    });
+
+  it("folds Found on this computer from its header's chevron and keeps the fold in TeamRun's layout with the Explorer's folds, its search time and refresh " +
+    "staying in the header", async () => {
+    const saved: unknown[] = [];
+    await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson())
+      .answer(MethodName.ProjectsLayoutRead, () => ({ [Resources.collapsedGroupsField]: ["Chats"] }))
+      .answer(MethodName.ProjectsLayoutSave, u => {
+        const kept = ProjectsLayoutSaveParams.fromJson(u).layout;
+        saved.push(kept[Resources.collapsedGroupsField]);
+        return kept;
+      }));
+    const toggle = button(".nol-teamrun-found-providers .nol-teamrun-found-header .nol-section-header-toggle");
+    const body = element().querySelector<HTMLElement>(`#${Resources.foundProvidersBodyId}`);
+
+    expect([toggle.getAttribute("aria-expanded"), toggle.getAttribute("aria-controls"), body?.hidden, body?.getClientRects().length])
+      .toEqual(["true", Resources.foundProvidersBodyId, false, 1]);
+    toggle.click();
+    await settle();
+    expect([toggle.getAttribute("aria-expanded"), body?.hidden, body?.getClientRects().length, saved.at(-1),
+      texts(".nol-teamrun-found-header .nol-teamrun-searched"), button(".nol-teamrun-found-header .nol-teamrun-search-again").disabled])
+      .toEqual(["false", true, 0, ["Chats", "FoundProviders"], ["Searched just now"], false]);
+    toggle.click();
+    await settle();
+    expect([toggle.getAttribute("aria-expanded"), body?.hidden, saved]).toEqual(["true", false, [["Chats", "FoundProviders"], ["Chats"]]]);
+  });
+
+  it("opens Found on this computer folded when TeamRun's layout has it folded, and folds and opens it as the layout changes", async () => {
+    await create(t => t.answer(MethodName.ProjectsLayoutRead, () => ({ [Resources.collapsedGroupsField]: ["FoundProviders"] })));
+    const toggle = button(".nol-teamrun-found-header .nol-section-header-toggle");
+    const body = element().querySelector<HTMLElement>(`#${Resources.foundProvidersBodyId}`);
+
+    await Wait.until(() => expect([toggle.getAttribute("aria-expanded"), body?.hidden]).toEqual(["false", true]));
+    context.emit(EventName.ProjectsLayoutUpdated, { [Resources.collapsedGroupsField]: [] });
+    await Wait.until(() => expect([toggle.getAttribute("aria-expanded"), body?.hidden]).toEqual(["true", false]));
+  });
+
   it("says under Your providers where and when TeamRun looks for newer tools, and looks from Check for updates, off and busy while it looks, showing what it finds",
     async () => {
       const checked = new DeferredResponse();
@@ -2869,6 +2932,19 @@ describe("ProvidersViewComponent", () => {
       return found;
     };
     const style = (target: Element): CSSStyleDeclaration => getComputedStyle(target);
+    const titleText = (shown: ParentNode): Text => {
+      const walker = document.createTreeWalker(part(shown, ".nol-section-header-heading"), NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); !Object.isNull(node); node = walker.nextNode())
+        if (node instanceof Text && !String.isNullOrWhitespace(node.data))
+          return node;
+      throw new Error("The section header has no title.");
+    };
+    const titleBox = (shown: ParentNode): DOMRect => {
+      const range = document.createRange();
+      range.selectNodeContents(titleText(shown));
+      return range.getBoundingClientRect();
+    };
+    const parts: readonly string[] = [".nol-teamrun-your-providers", ".nol-teamrun-found-providers"];
     const lookOf = (css: string, property: keyof CSSStyleDeclaration): string => {
       const probe = element().appendChild(document.createElement("span"));
       probe.style.cssText = `display: block; ${css}`;
@@ -3031,7 +3107,7 @@ describe("ProvidersViewComponent", () => {
       providers.push(signedIn("c3", "codex", "Overnight builds"));
       await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab, spare]).toJson()));
 
-      for (const section of [".nol-teamrun-your-providers", ".nol-teamrun-found-providers"]) {
+      for (const section of parts) {
         const shown = part(element(), section);
         const groups = part(shown, ".nol-teamrun-provider-groups");
         const heads = [...groups.querySelectorAll<HTMLElement>(".nol-teamrun-group-head")];
@@ -3042,7 +3118,7 @@ describe("ProvidersViewComponent", () => {
           const list = lists[index] ?? head;
           const name = part(head, ".nol-teamrun-group-name");
           const count = part(head, ".nol-teamrun-group-count");
-          AppearanceFixture.expectPixels(box(head).left, box(part(shown, ".nol-configuration-table-heading")).left);
+          AppearanceFixture.expectPixels(box(head).left, titleBox(shown).left);
           AppearanceFixture.expectPixels(box(name).left, box(list).left);
           AppearanceFixture.expectPixels(box(head).left, box(list).left);
           AppearanceFixture.expectPixels(box(count).left - box(name).right, space(2));
@@ -3168,21 +3244,63 @@ describe("ProvidersViewComponent", () => {
       expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
     });
 
-    it("puts the tool update note in muted text on the found list's left edge a step under its rows, and Check for updates outlined at its right edge a step " +
-      "after the note, centred on it", async () => {
+    it("heads Found on this computer with the kit's section header, its chevron after the title, a square fill on hover and its time and refresh on the right",
+      async () => {
+        await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
+        const header = part(element(), ".nol-teamrun-found-header");
+        const label = part(header, ".nol-section-header-label");
+        const caret = part(header, ".nol-section-header-caret");
+        const time = part(header, ".nol-teamrun-part-time");
+        const list = part(element(), ".nol-teamrun-found-providers .nol-teamrun-provider-list");
+
+        expect([header.tagName, caret.textContent?.trim()]).toEqual(["NOL-SECTION-HEADER", "keyboard_arrow_down"]);
+        expect(box(caret).left).toBeGreaterThanOrEqual(box(label).right);
+        expect(box(caret).right).toBeLessThan(box(time).left);
+        AppearanceFixture.expectPixels(box(label).left, box(list).left);
+        expect(style(header).borderTopLeftRadius).toBe(lookOf("border-radius: var(--nol-radius-small)", "borderTopLeftRadius"));
+        header.setAttribute("data-nol-state", "Hover");
+        await settle();
+        if (forcedColors === "active")
+          expect(style(header).outlineStyle).toBe("dashed");
+        else
+          expect(style(header).backgroundColor).toBe(lookOf("background-color: var(--nol-hover)", "backgroundColor"));
+      });
+
+    it("titles Your providers and Found on this computer alike in the kit's section header, in one size and weight, with a chevron only on Found",
+      async () => {
+        await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
+        const [yours, found] = parts.map(t => part(element(), `${t} > nol-section-header`));
+        const looks = parts.map(t => {
+          const shown = titleText(part(element(), t)).parentElement;
+          return Object.isNull(shown) ? [] : [style(shown).fontSize, style(shown).fontWeight, style(shown).lineHeight, style(shown).fontFamily];
+        });
+
+        expect([yours?.tagName, found?.tagName, looks.at(0)?.length]).toEqual(["NOL-SECTION-HEADER", "NOL-SECTION-HEADER", 4]);
+        expect(looks.at(0)).toEqual(looks.at(1));
+        AppearanceFixture.expectPixels(titleBox(part(element(), ".nol-teamrun-your-providers")).height,
+          titleBox(part(element(), ".nol-teamrun-found-providers")).height);
+        expect([yours?.querySelector(".nol-section-header-caret, .nol-section-header-toggle"), found?.querySelector(".nol-section-header-caret")?.tagName])
+          .toEqual([null, "SPAN"]);
+      });
+
+    it("puts the tool update note in muted text on the found list's left edge a step under its rows, its docs link a step after it, and Check for updates " +
+      "outlined at the list's right edge, all centred on one line", async () => {
       await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
       const checks = part(element(), ".nol-teamrun-found-providers .nol-teamrun-update-checks");
       const list = part(element(), ".nol-teamrun-found-providers .nol-teamrun-provider-groups");
       const note = part(checks, ".nol-teamrun-update-checks-note");
+      const link = part(checks, ".nol-teamrun-update-sites");
       const check = part(checks, ".nol-teamrun-check-updates");
       const center = (target: Element): number => box(target).top + box(target).height / 2;
 
       AppearanceFixture.expectPixels(box(note).left, box(list).left);
+      AppearanceFixture.expectPixels(box(link).left - box(note).right, space(3));
       AppearanceFixture.expectPixels(box(check).right, box(list).right);
-      AppearanceFixture.expectPixels(box(check).left - box(note).right, space(3));
       AppearanceFixture.expectPixels(box(checks).top - box(list).bottom, space(3));
-      expect(Math.abs(center(note) - center(check))).toBeLessThanOrEqual(1);
-      expect([style(note).color, check.classList.contains("nol-button-outlined")]).toEqual([lookOf("color: var(--nol-text-muted)", "color"), true]);
+      expect(box(check).left - box(link).right).toBeGreaterThanOrEqual(space(3));
+      expect([Math.abs(center(note) - center(check)) <= 1, Math.abs(center(link) - center(check)) <= 1]).toEqual([true, true]);
+      expect([style(note).color, check.classList.contains("nol-button-outlined"), link.classList.contains("nol-button-text")])
+        .toEqual([lookOf("color: var(--nol-text-muted)", "color"), true, true]);
     });
 
     it("puts a kind's install line on the list's edges, its spinner half a rem before its text and Cancel at the end, centred, a step and a half above the list",
@@ -3381,17 +3499,17 @@ describe("ProvidersViewComponent", () => {
         await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
         const center = (target: Element): number => box(target).top + box(target).height / 2;
 
-        for (const selector of [".nol-teamrun-your-providers", ".nol-teamrun-found-providers"]) {
+        for (const selector of parts) {
           const shown = part(element(), selector);
-          const heading = part(shown, ".nol-configuration-table-heading");
+          const heading = titleBox(shown);
           const list = part(shown, ".nol-teamrun-provider-list");
           const refresh = part(shown, "button[nol-icon-button]");
           const time = part(shown, ".nol-teamrun-part-time");
-          AppearanceFixture.expectPixels(box(heading).left, box(list).left);
+          AppearanceFixture.expectPixels(heading.left, box(list).left);
           AppearanceFixture.expectPixels(box(refresh).right, box(list).right);
           expect(box(time).right).toBeLessThanOrEqual(box(refresh).left);
-          expect(Math.abs(center(refresh) - center(heading))).toBeLessThanOrEqual(1);
-          expect(Math.abs(center(time) - center(heading))).toBeLessThanOrEqual(1);
+          expect(Math.abs(center(refresh) - (heading.top + heading.height / 2))).toBeLessThanOrEqual(1);
+          expect(Math.abs(center(time) - (heading.top + heading.height / 2))).toBeLessThanOrEqual(1);
           expect(style(time).color).toBe(lookOf("color: var(--nol-text-muted)", "color"));
         }
       });
@@ -3401,7 +3519,7 @@ describe("ProvidersViewComponent", () => {
       await create(t => t.answer(MethodName.ProviderCheck, () => checked.promise).answer(MethodName.ProviderProfileDiscover, () => searched.promise));
       const placeOf = (selector: string, spinner: string): { width: number; height: number; gap: number; offset: number } => {
         const shown = part(element(), selector);
-        const heading = box(part(shown, ".nol-configuration-table-heading"));
+        const heading = titleBox(shown);
         const spun = box(part(shown, `${spinner} nol-spinner`));
         return { width: spun.width, height: spun.height, gap: box(part(shown, "button[nol-icon-button]")).left - spun.right,
           offset: spun.top + spun.height / 2 - (heading.top + heading.height / 2) };

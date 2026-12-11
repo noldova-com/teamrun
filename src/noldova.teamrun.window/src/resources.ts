@@ -1549,18 +1549,13 @@ export class Resources {
   public static readonly providersHint: string = "TeamRun runs each provider's own tool, signed in to your subscription.";
   public static readonly yourProvidersTitle: string = "Your providers";
   public static readonly foundProvidersTitle: string = "Found on this computer";
+  public static readonly foundProvidersBodyId: string = "nol-teamrun-found-providers-body";
   public static readonly providerKindOrder: readonly string[] = ["codex", "claude", "copilot", "cursor", "grok", "opencode", "antigravity"];
   public static readonly checkAllLabel: string = "Check every provider again";
   public static readonly checkUpdatesLabel: string = "Check for updates";
-  public static readonly toolUpdateChecksNote: string = "TeamRun looks for newer versions of Claude Code at downloads.claude.ai, of Codex at releases.openai.com "
-    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm at registry.npmjs.org, of "
-    + "the Antigravity CLI at Google's update feed, antigravity-cli-auto-updater-974169037036.us-central1.run.app, and of agents added from the ACP registry "
-    + "at cdn.agentclientprotocol.com, when "
-    + "Noldova Desktop's Check for updates setting allows it, once after TeamRun starts with Only at start, and whenever you choose Check for "
-    + "updates or Check every provider again. At those times, and when you install or update Codex here, it also downloads the app server Codex publishes for your Codex version "
-    + "from api.github.com and github.com, so TeamRun's Codex chats stay out of the Codex app's recent chats. Until Noldova Desktop tells it this "
-    + "device's choice, it counts the choice as Automatic, so with Only at start or Only when I ask it may still look before your choice arrives: "
-    + "github.com/noldova-com/desktop/issues/96.";
+  public static readonly toolUpdateChecksNote: string = "TeamRun checks each provider's own site for newer versions when updates are allowed.";
+  public static readonly updateSitesLabel: string = "Which sites and when";
+  public static readonly updateSitesLink: string = "https://teamrun.noldova.dev/providers/#which-sites-and-when";
   public static readonly searchAgainLabel: string = "Search this computer again";
   public static readonly searchingLabel: string = "Searching…";
   public static readonly checkingLabel: string = "Checking…";
