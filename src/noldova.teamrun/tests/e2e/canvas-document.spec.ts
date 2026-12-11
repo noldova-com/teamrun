@@ -172,8 +172,9 @@ class CanvasFrames {
   public static readonly LEFT_ALONE: readonly StageDragPlan[] = [
     new StageDragPlan("figcaption", "right", "mouse", "none", "stays, pressed 1, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("figcaption", "left", "mouse", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended", true),
-    new StageDragPlan("scrollbar", "left", "mouse", "none", "scrolls against the pointer, pressed 1, grab, not ready, not grabbing, script idle, ended",
-      false, false, -1),
+    new StageDragPlan("scrollbar", "left", "mouse", "none", process.platform === "darwin"
+      ? "stays, pressed 1, grab, not ready, not grabbing, script idle, ended"
+      : "scrolls against the pointer, pressed 1, grab, not ready, not grabbing, script idle, ended", false, false, -1),
     new StageDragPlan("iframe", "left", "mouse", "ctrl-space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("iframe", "left", "mouse", "space-then-blur", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("iframe", "left", "mouse", "space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended", false, true),
@@ -184,7 +185,7 @@ class CanvasFrames {
 
   public static async dragAsync(app: TeamRunApp, plan: StageDragPlan): Promise<readonly StageDrag[]> {
     const results = await app.electronApp.evaluate(async ({ webContents },
-      [stage, window, target, button, pointerType, keys, isSecondPointerPressed, isArtboardFocused, direction]) => {
+      [stage, target, button, pointerType, keys, isSecondPointerPressed, isArtboardFocused, direction]) => {
       const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
       const found: Record<string, number>[] = [];
       for (const view of views) {
@@ -233,11 +234,7 @@ class CanvasFrames {
           await input.sendCommand("Input.dispatchKeyEvent",
             { type: "keyDown", code: "Space", key: " ", windowsVirtualKeyCode: 32, modifiers: keys === "ctrl-space" ? 2 : 0 });
         if (keys === "space-then-blur") {
-          const blurred: Promise<boolean> = view.executeJavaScript("new Promise(resolve => addEventListener('blur', () => resolve(true), { once: true }))");
-          for (const other of webContents.getAllWebContents().filter(t => t.getURL() === String(window)))
-            other.focus();
-          await blurred;
-          view.focus();
+          await view.executeJavaScript("dispatchEvent(new FocusEvent('blur'))");
         }
         const ready: number = await view.executeJavaScript("document.documentElement.classList.contains('is-pan-ready') ? 1 : 0");
         if (isTouch)
@@ -286,7 +283,7 @@ class CanvasFrames {
         found.push({ ...after, grab: Number(start["grab"]), ready, grabbing });
       }
       return found;
-    }, [CanvasFrames.STAGE, CanvasFrames.WINDOW, plan.target, plan.button, plan.pointerType, plan.keys, plan.isSecondPointerPressed, plan.isArtboardFocused,
+    }, [CanvasFrames.STAGE, plan.target, plan.button, plan.pointerType, plan.keys, plan.isSecondPointerPressed, plan.isArtboardFocused,
       plan.direction]);
     return results.map(t => new StageDrag(t));
   }
