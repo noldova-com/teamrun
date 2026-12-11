@@ -321,6 +321,84 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
+  public async deletesAForgottenProjectsCheckpointsAndNoOtherProjectsWhileItsChatsComeAndGo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [forgotten, kept] = [await host.openProjectAsync("alpha"), await host.openProjectAsync("beta")];
+    const [gone, staying] = [await host.createChatAsync(forgotten), await host.createChatAsync(kept)];
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(gone.id).toJson());
+    await KeptSessionsTests.succeedAsync(host, MethodName.ChatDelete, new ChatIdParams(staying.id).toJson());
+    const before = host.checkpoints.deletes.length;
+
+    await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(forgotten.id).toJson());
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(JSON.stringify([[forgotten.id, forgotten.rootPath]]),
+      JSON.stringify(host.checkpoints.deletes.map(t => [t.folder.identity, t.folder.path])));
+    Assert.areEqual(String.empty, host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async keepsAndLogsAForgottenProjectsCheckpointsAnInterruptedRestoreHoldsUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    host.checkpoints.deleteOutcome = DeleteFolderOutcome.HeldUp;
+
+    await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
+
+    Assert.areEqual(project.id, host.checkpoints.deletes.map(t => t.folder.identity).join(","));
+    Assert.isNull(await host.projects.findAsync(project.id));
+    Assert.areEqual(Resources.formatProjectCheckpointsKept(project.id, Resources.checkpointsHeldUpForProject), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async keepsAndLogsAForgottenProjectsCheckpointsThatFailOrTakeTooLongToDelete(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [failing, slow] = [await host.openProjectAsync("alpha"), await host.openProjectAsync("beta")];
+
+    host.checkpoints.deleteError = new TypeError("held");
+    await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(failing.id).toJson());
+    host.checkpoints.deleteError = new TimeoutException(Resources.deleteTimedOut);
+    await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(slow.id).toJson());
+
+    Assert.areEqual([Resources.formatProjectCheckpointsKept(failing.id, "TypeError"),
+      Resources.formatProjectCheckpointsKept(slow.id, Resources.projectDeleteTimedOut)].join("\n"),
+      host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async countsAProjectsOwnCheckpointsForItsForgetAndRefusesAnUnknownProject(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [counted, other] = [await host.openProjectAsync("alpha"), await host.openProjectAsync("beta")];
+    const chat = await host.createChatAsync(counted);
+    await KeptSessionsTests.replyAsync(host, chat.id, "fake");
+    await KeptSessionsTests.replyAsync(host, chat.id, "fake");
+    await KeptSessionsTests.replyAsync(host, (await host.createChatAsync(other)).id, "fake");
+
+    const count = await KeptSessionsTests.succeedAsync(host, MethodName.ProjectCheckpointCount, new ProjectIdParams(counted.id).toJson());
+    const unknown = await host.dispatcher.dispatch(new Request("r1", MethodName.ProjectCheckpointCount, new ProjectIdParams("missing").toJson()));
+
+    Assert.areEqual(2, count);
+    Assert.areEqual(JSON.stringify([[counted.id, counted.rootPath]]), JSON.stringify(host.checkpoints.lists.map(t => [t.folder.identity, t.folder.path])));
+    Assert.areEqual(ErrorCode.NotFound, unknown.info?.name);
+  }
+
+  @TestMethod
+  public async countsNoCheckpointsAndLogsWhyWhenTheListFailsOrTakesTooLong(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+
+    host.checkpoints.listError = new TypeError("unreadable");
+    const failed = await KeptSessionsTests.succeedAsync(host, MethodName.ProjectCheckpointCount, new ProjectIdParams(project.id).toJson());
+    host.checkpoints.listError = new TimeoutException(Resources.listTimedOut);
+    const late = await KeptSessionsTests.succeedAsync(host, MethodName.ProjectCheckpointCount, new ProjectIdParams(project.id).toJson());
+
+    Assert.areEqual(JSON.stringify([null, null]), JSON.stringify([failed, late]));
+    Assert.areEqual([Resources.formatProjectCheckpointsUncounted(project.id, "TypeError"),
+      Resources.formatProjectCheckpointsUncounted(project.id, Resources.listTimedOut)]
+      .join("\n"), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async deletesTheFolderAloneWithoutTheCheckpointsModule(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
@@ -331,8 +409,13 @@ export class KeptSessionsTests {
     await host.chats.deleteAsync(new ChatIdParams(chat.id));
 
     await engine.releaseFolderAsync(chat.id);
+    const project = await host.openProjectAsync();
+    await engine.releaseProjectAsync(project);
+    const count = await engine.countProjectCheckpointsAsync(project);
 
     Assert.isFalse(existsSync(folder));
+    Assert.isNull(count);
+    Assert.areEqual(0, host.checkpoints.deletes.length + host.checkpoints.lists.length);
   }
 
   @TestMethod
@@ -510,9 +593,10 @@ export class KeptSessionsTests {
     return [...new Set(ids)].join(",");
   }
 
-  private static async succeedAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<void> {
+  private static async succeedAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {
     const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
     Assert.isFalse(response.hasErrors);
+    return response.payload;
   }
 
   private static async paramsAsync(host: CoreHost, chatId: string, text: string): Promise<MessageSendParams> {

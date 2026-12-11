@@ -98,6 +98,7 @@ import {
   MessageSendParams,
   MethodName,
   PanelAnsweredParams,
+  type Project,
   ProjectIdParams,
   ProjectOpenParams,
   ProjectsLayoutSaveParams,
@@ -480,9 +481,15 @@ export class RequestDispatcher {
         return (await this.projects.listAsync()).map(t => t.toJson());
       case MethodName.ProjectOpen:
         return (await this.projects.openAsync(ProjectOpenParams.fromJson(payload))).toJson();
-      case MethodName.ProjectForget:
-        await this.publishDeletedAsync(await this.projects.forgetAsync(ProjectIdParams.fromJson(payload)));
+      case MethodName.ProjectForget: {
+        const params = ProjectIdParams.fromJson(payload);
+        const project = await this.requireProjectAsync(params.projectId);
+        await this.publishDeletedAsync(await this.projects.forgetAsync(params));
+        await this.cleanUpAsync(() => this.engine.releaseProjectAsync(project));
         return null;
+      }
+      case MethodName.ProjectCheckpointCount:
+        return await this.engine.countProjectCheckpointsAsync(await this.requireProjectAsync(ProjectIdParams.fromJson(payload).projectId));
       case MethodName.ProjectsLayoutRead:
         return await this.projects.readLayoutAsync();
       case MethodName.ProjectsLayoutSave: {
@@ -848,6 +855,13 @@ export class RequestDispatcher {
 
   private publish(event: Event): void {
     this.events?.publish(event);
+  }
+
+  private async requireProjectAsync(projectId: string): Promise<Project> {
+    const project = await this.projects.findAsync(projectId);
+    if (Object.isNull(project))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatProjectNotFound(projectId), [projectId]);
+    return project;
   }
 
   private static require<T>(service: T | null, method: string): T {

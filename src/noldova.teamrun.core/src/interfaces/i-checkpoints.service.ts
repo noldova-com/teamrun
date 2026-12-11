@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { CaptureRequest, CaptureResult, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, PreviewRequest, PreviewResult,
-  ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 
 export interface ICheckpointsService {
   captureAsync(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureResult>;
@@ -16,4 +16,5 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }

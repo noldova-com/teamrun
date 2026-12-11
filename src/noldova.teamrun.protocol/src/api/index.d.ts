@@ -952,6 +952,11 @@ export declare enum MethodName {
    */
   ProjectForget = "ProjectForget",
   /**
+   * Counts a project's checkpoints, for the confirmation of its forget, which deletes them. Parameters: `ProjectIdParams`.
+   * Result: the number, or `null` when the checkpoints module isn't there or didn't answer.
+   */
+  ProjectCheckpointCount = "ProjectCheckpointCount",
+  /**
    * Reads the Projects view's layout: its pins, its order of projects and chats, and its collapsed projects.
    * Parameters: none. Result: the layout's JSON object, or `null` when none is kept.
    */
