@@ -273,25 +273,21 @@ export class OwnCompactionsTests {
     await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
     await Promise.all([closed, held.reached.promise]);
     host.adapter.usage = null;
-    const looked = Promise.withResolvers<void>();
-    const find = host.teammates.findAsync.bind(host.teammates);
-    host.teammates.findAsync = async (teammateId: string): Promise<Teammate | null> => {
-      const found = await find(teammateId);
-      looked.resolve();
-      return found;
-    };
     const sent = await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice and next?", alice);
     const [reply] = sent.replies;
     Assert.isDefined(reply);
-    await looked.promise;
-    await setImmediate();
+    while (OwnCompactionsTests.dueAt(host, Resources.ownCompactionWaitLimit) === 0)
+      await host.timer.delayed;
+    const ended = OwnCompactionsTests.turnClosed(host);
 
-    const stopped = await host.engine.cancelAsync(new MessageIdParams(reply.id));
+    await host.engine.cancelAsync(new MessageIdParams(reply.id));
+    await ended;
+    const stopped = await host.messages.findAsync(reply.id);
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, alice.id));
     held.released.resolve();
     await host.engine.waitForIdle();
 
-    Assert.areEqual(MessageStatus.Cancelled, stopped.status);
+    Assert.areEqual(MessageStatus.Cancelled, stopped?.status);
     Assert.isFalse(host.adapter.requests.some(t => !t.isolated && t.prompt.includes("and next?")));
     Assert.areEqual(0, compactions.length);
     Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
@@ -455,6 +451,51 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
+  public async leavesASessionWhoseToolIsRemovedDuringTheTurn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    host.adapter.usage = new ReplyUsage(95_000, 500, null, new ContextUsage(95_000, 100_000, null));
+    host.adapter.steps = [(): void => {
+      host.registry.unregister(host.adapter.descriptor.id);
+    }];
+
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice shorten them", alice);
+
+    Assert.areEqual(0, compactions.length);
+    Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+    Assert.isFalse(host.registry.has(host.adapter.descriptor.id));
+  }
+
+  @TestMethod
+  public async waitsForACompactionStillRunningBeforeTheEngineIsIdle(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+    const closed = OwnCompactionsTests.turnClosed(host);
+    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+    await Promise.all([closed, held.reached.promise]);
+    host.adapter.usage = null;
+    let idle = false;
+    const waited = host.engine.waitForIdle().then(() => {
+      idle = true;
+    });
+    await setImmediate();
+    const before = idle;
+
+    held.released.resolve();
+    await waited;
+
+    Assert.areEqual("false,1", [before, compactions.length].join(","));
+    Assert.isTrue(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+  }
+
+  @TestMethod
   public async compactsAtOnceOnCompactAndSaysSoWhenTheSummaryTurnGivesNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
@@ -582,6 +623,8 @@ export class OwnCompactionsTests {
       throw new Error("The fake provider runs no isolated turns.");
     const held = new HeldSummaries();
     host.adapter.askIsolated = async (request, listener, signal) => {
+      if (!request.prompt.startsWith(Resources.formatOwnSummaryPrompt(String.empty)))
+        return await ask(request, listener, signal);
       held.reached.resolve();
       await Promise.race([held.released.promise, new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }))]);
       return await ask(request, listener, signal);
