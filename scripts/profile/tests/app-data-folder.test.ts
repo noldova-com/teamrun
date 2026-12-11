@@ -49,7 +49,11 @@ describe("AppDataFolder", () => {
     assert.equal(reads.count, 0);
   });
 
-  it("reads the process's groups from whoami on Windows", { skip: process.platform !== "win32" }, () => {
+  it("reads the process's groups from Windows' own whoami, ahead of any other whoami on the path", { skip: process.platform !== "win32" }, () => {
     assert.match(AppDataFolder.readGroups(), /S-1-16-/);
+  });
+
+  it("refuses to read the groups when SystemRoot isn't set", () => {
+    assert.throws(() => AppDataFolder.readGroups({}), /SystemRoot isn't set/);
   });
 });
