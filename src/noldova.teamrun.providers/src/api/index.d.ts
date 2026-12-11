@@ -2615,6 +2615,10 @@ export declare class ThreadStartResult {
    * The collaboration mode a resumed thread reports, such as `plan` or `default`; `null` when the answer has none, as `thread/start`'s never does.
    */
   public readonly collaborationMode: string | null;
+  /**
+   * The model provider Codex runs the thread with, such as `openai` or `teamrun-server`; `null` when the answer has none.
+   */
+  public readonly modelProvider: string | null;
 
   /**
    * Initializes the result.
@@ -2623,9 +2627,11 @@ export declare class ThreadStartResult {
    * @param reasoningEffort The reasoning effort, or `null`.
    * @param serviceTier The service tier, `null` when none, or `undefined` when the answer leaves it out; `undefined` by default.
    * @param collaborationMode The thread's collaboration mode, or `null`; `null` by default.
+   * @param modelProvider The thread's model provider, or `null`; `null` by default.
    * @throws ArgumentException when the thread id or model is blank.
    */
-  public constructor(threadId: string, model: string, reasoningEffort: string | null, serviceTier?: string | null, collaborationMode?: string | null);
+  public constructor(threadId: string, model: string, reasoningEffort: string | null, serviceTier?: string | null, collaborationMode?: string | null,
+    modelProvider?: string | null);
 
   /**
    * Reads the result from JSON.
@@ -3465,6 +3471,43 @@ export declare class Resources {
    * `env` of the settings TeamRun passes too, which Claude Code applies after the person's own settings, so a global value can't cap it.
    */
   public static readonly claudeAutoCompactWindowVariable: string;
+  /** The variable that points a Claude Code provider with a server address at that model server. */
+  public static readonly claudeBaseUrlVariable: string;
+  /** The variable that holds Claude Code's token, which for a model server is `claudeKeylessServerToken`. */
+  public static readonly claudeAuthTokenVariable: string;
+  /**
+   * The variable that holds an Anthropic API key, which a model server's turn sets empty, as unset, so a key in the person's own settings
+   * never goes to the server.
+   */
+  public static readonly claudeApiKeyVariable: string;
+  /** The fixed word `local`, a placeholder token for a model server without a key, so Claude Code asks for no sign-in; it is no secret. */
+  public static readonly claudeKeylessServerToken: string;
+  /**
+   * The variable that tells Claude Code its host chooses the model provider, so the provider, endpoint and credential variables in the person's
+   * settings files can't send a model server's turn elsewhere; a model server's turn sets it.
+   */
+  public static readonly claudeHostManagedVariable: string;
+  /**
+   * The variables that list the hosts reached without a proxy. A model server's turn adds the server's host name to each, after the hosts the
+   * person's environment already lists, so a proxy in the person's environment or settings files never carries the turn, while their own tools
+   * keep the hosts they bypass.
+   */
+  public static readonly claudeNoProxyVariables: readonly string[];
+  /** The separator between the hosts of `claudeNoProxyVariables`. */
+  public static readonly claudeNoProxySeparator: string;
+  /**
+   * The variables a model server's turn sets empty, as unset: the switches and endpoints of Bedrock, Vertex, Foundry and Anthropic's cloud
+   * offerings, their keys and tokens, custom headers, a sign-in token and a client certificate, so nothing inherited sends the turn to another
+   * backend or hands the server a credential of the person's.
+   */
+  public static readonly claudeServerClearedVariables: readonly string[];
+  /**
+   * The variable that tells Claude Code the window of a model it doesn't know: on a model server, the context the person chose or else the one the
+   * server reports, so auto-compact keeps the chat within it even below `claudeAutoCompactWindowMinimum`, which only bounds the auto-compact window.
+   */
+  public static readonly claudeMaxContextTokensVariable: string;
+  /** The variables that name the model a turn runs on a model server: the main model, the opus, sonnet and haiku defaults and the sub-agent model. */
+  public static readonly claudeServerModelVariables: readonly string[];
   /**
    * The context windows offered by name, in tokens: 200K, 400K and 1M, each up to the model's window.
    */
@@ -3712,6 +3755,8 @@ export declare class Resources {
   public static readonly acpKillWait: number;
   public static readonly acpAlreadyStarted: string;
   public static readonly acpDisconnected: string;
+  /** What a provider's failure says when it gives no message and no detail. */
+  public static readonly unexplainedFailure: string;
   public static readonly acpTooManyRequests: string;
   public static readonly acpGatedRequestRefused: string;
   public static readonly acpDidNotStop: string;
@@ -3984,6 +4029,7 @@ export declare class Resources {
   public static readonly modelCatalogTooLarge: string;
   public static readonly modelDiscoveryTimedOut: string;
   public static readonly claudeDefaultModel: string;
+  public static readonly claudeStampingVersion: string;
   public static readonly claudeModelVersion: RegExp;
   public static readonly claudeModelNoteStart: string;
   public static readonly claudeModelVersionStart: RegExp;
@@ -4448,6 +4494,26 @@ export declare class Resources {
   public static readonly appServerArgument: string;
   public static readonly codexConfigArgument: string;
   public static readonly codexAppsOffArgument: string;
+  /** The id of the model provider a Codex provider with a server address runs on, set with `-c` settings on its app-server's command line. */
+  public static readonly codexServerProviderId: string;
+  public static readonly codexModelProviderSetting: string;
+  public static readonly codexServerNameSetting: string;
+  public static readonly codexServerName: string;
+  public static readonly codexServerBaseUrlSetting: string;
+  /** The path added to the server address for Codex's `base_url`, since `Provider.serverAddress` leaves `/v1` off. */
+  public static readonly codexServerApiPath: string;
+  public static readonly codexServerWireApiSetting: string;
+  /** Codex's wire API on a model server: the OpenAI Responses API. */
+  public static readonly codexServerWireApi: string;
+  /** Codex's setting that holds its model providers, which a model server's turn reads back to find TeamRun's entry. */
+  public static readonly codexModelProvidersSetting: string;
+  /**
+   * The only settings TeamRun's `teamrun-server` provider may hold: a profile's own entry of that name with any other, such as `env_key` or
+   * `http_headers`, could send the person's credential to the model server, so its turns are refused.
+   */
+  public static readonly codexServerProviderFields: readonly string[];
+  /** The field of `thread/start`'s and `thread/resume`'s answer that names the model provider Codex runs the thread with. */
+  public static readonly codexModelProviderField: string;
   public static readonly authArgument: string;
   public static readonly statusArgument: string;
   public static readonly logoutArgument: string;
@@ -6040,6 +6106,12 @@ export declare class Resources {
    * name can widen a rule into a pattern.
    */
   public static readonly approvedToolNamePattern: RegExp;
+  /** Terminal escape sequences, such as colors and window titles, that a Claude Code ask's reason drops. */
+  public static readonly terminalEscapes: RegExp;
+  /** Runs of whitespace, which a Claude Code ask's reason shows as one space. */
+  public static readonly spaceRuns: RegExp;
+  /** The field of a Claude Code ask's payload that says why Claude Code asks. */
+  public static readonly askReasonField: string;
   /** The control characters an approval's summary replaces with spaces: C0, DEL, C1 and the bidirectional controls. */
   public static readonly controlCharacters: RegExp;
   /**
@@ -6498,6 +6570,22 @@ export declare class Resources {
   public static readonly claudeWakeUnanswered: string;
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
+  /**
+   * Why Claude Code asks when an ask rule in the person's settings matched.
+   * @param rule The rule, as the tool or the tool with its content.
+   */
+  public static formatClaudeAskRule(rule: string): string;
+  /**
+   * An ask rule as Claude Code writes it, the tool with its content in parentheses.
+   * @param tool The rule's tool.
+   * @param content The rule's content.
+   */
+  public static formatClaudeAskRuleContent(tool: string, content: string): string;
+  /**
+   * Claude Code's own reason for an ask, such as its safety check's.
+   * @param reason The reason in plain words.
+   */
+  public static formatClaudeAskReason(reason: string): string;
   /**
    * The reason Claude Code gets for a sub-agent's tool use that TeamRun denies because the reply that started the sub-agent has ended and no reply in the
    * chat is running to ask in.
@@ -7499,6 +7587,20 @@ export declare class Resources {
   public static formatCodexSignInFailed(error: string): string;
 
   /**
+   * Says the ACP agent's connection closed, with what the agent last wrote to stderr when it wrote anything, such as a refusal of its `--model`.
+   * @param stderr The stderr tail.
+   * @returns The text.
+   */
+  public static formatAcpDisconnected(stderr: string): string;
+
+  /**
+   * Says a provider failed without saying why, with the JSON-RPC error code when there is one.
+   * @param code The error code, or `null`.
+   * @returns The text.
+   */
+  public static formatUnexplainedFailure(code: number | null): string;
+
+  /**
    * Formats the message for an app-server exit, with the stderr tail when there is one.
    * @param code The exit code, or `null`.
    * @param signal The signal, or `null`.
@@ -8122,6 +8224,18 @@ export declare class Resources {
    */
   public static formatClaudeWindowCappedNote(window: string, chosen: string): string;
   /**
+   * The error of a model server's turn whose Codex profile has its own `teamrun-server` provider with other settings.
+   * @param fields The entry's other settings, named without their values.
+   * @returns The error.
+   */
+  public static formatCodexServerProviderTaken(fields: readonly string[]): string;
+  /**
+   * The error of a model server's turn that Codex would run with another provider, such as one a managed requirement sets.
+   * @param provider The provider Codex chose, or `null` when it named none.
+   * @returns The error.
+   */
+  public static formatCodexProviderOverridden(provider: string | null): string;
+  /**
    * Says that a Codex `/` command that acts on the chat's session can't run before the chat has one.
    * @param command The command as shown, such as `/fork`.
    * @returns The note.
@@ -8182,6 +8296,11 @@ export declare class Resources {
    * The turn error when Anthropic refuses the API key the provider runs on, naming its label and never its value.
    */
   public static formatClaudeKeyRefused(label: string): string;
+  /**
+   * The turn error when the model server a provider runs on refuses Claude Code's request, naming the server rather than the provider's key or
+   * sign-in, which a model server's turn never sends.
+   */
+  public static formatClaudeServerRefused(address: string): string;
   /**
    * Why Claude Code is retrying, such as `HTTP 429: rate limit`, `HTTP 529: overloaded` or `No response`.
    */
@@ -8820,6 +8939,17 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Interrupts and aborts every running turn.
    */
   public shutdown(): Promise<void>;
+
+  /**
+   * Why Claude Code asks for a tool in plain words, for the card's "Why you're asked" line: the person's ask rule that matched, then
+   * Claude Code's own reason, such as its safety check's, each with terminal escape sequences removed, control characters as spaces and
+   * runs of spaces as one; the joined reason is cut once at `Resources.maximumSummaryLength`, never between the two halves of a character.
+   * @param decisionReason The SDK's `decisionReason`, or `undefined`.
+   * @param ruleTool The tool the SDK's `matchedAskRule` names, or `undefined` when no ask rule matched.
+   * @param ruleContent That rule's content, such as a command pattern, or `undefined` for a rule on the whole tool.
+   * @returns The reason, or `null` when the SDK gives none.
+   */
+  public static askReasonOf(decisionReason: string | undefined, ruleTool: string | undefined, ruleContent: string | undefined): string | null;
 }
 
 /**
@@ -9408,7 +9538,10 @@ export declare class ClaudeInput implements AsyncIterable<SDKUserMessage> {
  * One chat's Claude Code query, kept open so its background tasks run past the reply that started them. Each turn's message goes on its open
  * input, and each reply frame goes to the turn whose message's uuid it carries (`user_message_uuid`, or `user_message_uuids` for a batch). An
  * unstamped frame follows the frame before it; the first one of a reply goes to the turn waiting for its reply only while Claude Code has stamped none,
- * as an older Claude Code does, and otherwise belongs to a turn Claude Code started itself, such as one a task's end wakes. Such a turn asks the last
+ * as an older Claude Code does, and otherwise belongs to a turn Claude Code started itself, such as one a task's end wakes. A Claude Code that its init
+ * frame shows stamps (`claudeStampingVersion` or later) counts as stamping from that frame on, so on a query that resumes a session after a restart,
+ * the turn Claude Code first runs itself for the turn the restart cut, whose frames name no turn, gets a wake reply of its own, and the waiting turn's
+ * reply stays the one that answers its message. Such a turn asks the last
  * turn's listener for a wake reply (`onWake`), marked with the task that ended, and reports to it, with the tasks it starts; a wake reply that plans first
  * finds the query back in its plan mode, since the adapter returns it there as soon as the chat plans first again (`plansFirst`), and otherwise returns
  * it there before the turn goes on, or stops the turn if Claude Code refuses or doesn't answer in time; either way, the person's approval of the wake's
@@ -9628,9 +9761,11 @@ export declare class ClaudeChat {
    * @param signal The SDK's signal for the request.
    * @param toolUseId The SDK's id of the tool use.
    * @param agentId The SDK's id of the sub-agent asking, or `undefined` for the session's own request.
+   * @param reason Why Claude Code asks, which the request's payload carries; `null`, the default, when it gives no reason.
    * @returns The decision.
    */
-  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string): Promise<PermissionResult>;
+  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
+    reason?: string | null): Promise<PermissionResult>;
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
@@ -9687,10 +9822,12 @@ export declare class ClaudeTurn {
    * naming the key's label, never its value, and stops Claude Code's retries. Any other retry Claude Code reports goes to the listener's
    * `onRetrying` with its attempt, its maximum and why, and `null` once the turn goes on or ends. A result that succeeded but says it is an
    * error fails the turn with its text.
+   * @param server The address of the model server the turn runs on, or `null`, the default, for Anthropic's own service. A refusal on a model
+   * server fails the turn at once naming the server instead of a key or a sign-in, which a model server's turn never sends.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null);
+    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null);
 
   /**
    * Where the turn reports.
@@ -9795,10 +9932,11 @@ export declare class ClaudeTurn {
    * @param subAgent The description of the sub-agent asking, which the request's payload, or its questions' `QuestionAsk`, names; `null`, the default, for the
    * turn's own.
    * @param resultsIn The turn that reports the tool's result, whose detail a denial marks; `null`, the default, for this turn.
+   * @param reason Why Claude Code asks, which the request's payload carries in `Resources.askReasonField`; `null`, the default, when it gives none.
    * @returns Allow with the unchanged input, or with the answers, or deny.
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent?: string | null,
-    resultsIn?: ClaudeTurn | null): Promise<PermissionResult>;
+    resultsIn?: ClaudeTurn | null, reason?: string | null): Promise<PermissionResult>;
 
   /**
    * Builds the turn's result, with the turn's id: the uuid of its last top-level transcript entry, an assistant or user message, or `null`
@@ -9824,9 +9962,10 @@ export declare class AppServerClient {
    * @param starter Starts the process, and stops one that ignores its closed input.
    * @param timings The timeouts and grace periods.
    * @param log Where a notification handler's failure is written when it has no reply to note it in, or noting it there fails too.
+   * @param timer Times out each request.
    */
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings,
-    log?: ILog | null);
+    log?: ILog | null, timer?: ITimer);
 
   /**
    * Whether the process was started, has not exited and was not stopped for a reason of TeamRun's.

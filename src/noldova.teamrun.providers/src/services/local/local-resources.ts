@@ -220,6 +220,10 @@ export class LocalResources {
     return `There's no tool ${name}.`;
   }
 
+  public static formatServerEmpty(address: string): string {
+    return `The model server at ${address} has no models. Load one on the server, then try again.`;
+  }
+
   public static formatServerDown(address: string): string {
     return `The model server at ${address} isn't answering. Start it, or check the provider's server address in Providers.`;
   }

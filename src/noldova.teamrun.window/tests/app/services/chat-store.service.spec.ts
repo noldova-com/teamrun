@@ -86,6 +86,7 @@ import {
   PlanWindowName,
   Project,
   ProjectFolderChange,
+  ProjectIdParams,
   ProjectOpenParams,
   Provenance,
   Provider,
@@ -3046,6 +3047,30 @@ describe("ChatStoreService", () => {
     expect(ChatIdParams.fromJson(context.parametersOf(MethodName.ChatFolderCount) ?? null).chatId).toBe("c5");
   });
 
+  it("counts a project's checkpoints, and gives no count for an answer that isn't a number or a failed request", async () => {
+    const answers: JsonValue[] = [37, null];
+    let asked = 0;
+    context.answer(MethodName.ProjectCheckpointCount, () => Listed.at(answers, asked++));
+    await store.initialize();
+
+    const counts = [await store.countProjectCheckpointsAsync("p1"), await store.countProjectCheckpointsAsync("p1")];
+    context.fail(MethodName.ProjectCheckpointCount, "The checkpoints didn't answer.");
+    counts.push(await store.countProjectCheckpointsAsync("p1"));
+
+    expect(counts).toEqual([37, null, null]);
+    expect(ProjectIdParams.fromJson(context.parametersOf(MethodName.ProjectCheckpointCount)).projectId).toBe("p1");
+    expect(context.noticeText()).toBeNull();
+  });
+
+  it("rethrows a failure counting a project's checkpoints that isn't a failed read", async () => {
+    context.answer(MethodName.ProjectCheckpointCount, () => {
+      throw new TypeError("The store broke.");
+    });
+    await store.initialize();
+
+    await expect(store.countProjectCheckpointsAsync("p1")).rejects.toThrow("The store broke.");
+  });
+
   it("starts a chat without a project and lists it apart from each project's chats, also after a resync", async () => {
     const scratch = new Chat("c3", null, "Scratch", SampleData.timestamp, SampleData.timestamp, false, null, null, false, "/data/chats/c3");
     let stored: readonly Chat[] = [];
@@ -3686,6 +3711,8 @@ describe("ChatStoreService", () => {
       of("n1", "antigravity"), of("b1", "bare")];
 
     expect(listed.map(t => store.canSignOut(t))).toEqual([false, true, false, false, true, false, false, false]);
+    expect([store.canSignOut(of("g4", "grok").withServerAddress("http://127.0.0.1:11434")),
+      store.canSignIn(of("g5", "grok", AuthStatus.LoggedOut).withServerAddress("http://127.0.0.1:11434"))]).toEqual([false, false]);
     expect(listed.map(t => store.signOutCommandOf(t))).toEqual([null, null, null, null, "/logout", null, null, null]);
   });
 

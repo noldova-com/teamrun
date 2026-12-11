@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, type SpawnOptionsWithStdioTuple, type StdioNull, type StdioPipe } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import "@noldova/context.core";
@@ -146,7 +146,8 @@ export class LocalTools {
   private static commandAsync(command: string, folder: string, signal: AbortSignal, platform: string,
     environment: NodeJS.ProcessEnv): Promise<LocalToolResult> {
     return new Promise(done => {
-      const options = { cwd: folder, env: environment, signal, timeout: LocalTools.commandTimeout, windowsHide: true };
+      const options: SpawnOptionsWithStdioTuple<StdioNull, StdioPipe, StdioPipe> = { cwd: folder, env: environment, signal, timeout: LocalTools.commandTimeout,
+        windowsHide: true, stdio: ["ignore", "pipe", "pipe"] };
       const child = platform === LocalResources.windowsPlatform
         ? spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], options)
         : spawn("/bin/sh", ["-c", command], options);

@@ -2510,6 +2510,18 @@ describe("HistoryMessageComponent", () => {
       new SenderFold("false", Resources.collapsedIcon, false, false), "Message from First"]);
   });
 
+  it.each(["Folded", "Open"])("shows a message a teammate sent to its own chat open, with no chat line or chevron, with Messages from other chats set to %s",
+    async setting => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      context.changeSetting(Resources.otherChatMessagesSetting, setting);
+
+      render(sentFrom("c2"));
+      await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+
+      expect([[...one(".nol-message-header").children].map(t => t.textContent?.trim()), element().querySelector(".sender-toggle"),
+        element().querySelector(".sender-chat"), element().querySelector(".sender-chat-gone")]).toEqual([["CR", "Code Reviewer"], null, null, null]);
+    });
+
   it("folds a message sent from a deleted chat as one from a chat still there, and opens it with Messages from other chats set to Open", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c-gone"));
@@ -2559,6 +2571,25 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(element().querySelectorAll(".calls > li")).toHaveLength(1));
 
     expect([order, element().querySelector(".sent-text")]).toEqual([["Sending it on.", "To Bob", "in First", Resources.collapsedIcon, "Sent."], null]);
+  });
+
+  it.each([
+    { send: "a denied send", status: MessageStatus.Completed,
+      answer: [detail(2, DetailKind.Note, "Denied by the TeamRun user.", { toolUseId: "tu-1", isError: true, denied: true })] },
+    { send: "a failed send", status: MessageStatus.Completed, answer: [detail(2, DetailKind.Note, "No chat c9.", { toolUseId: "tu-1", isError: true })] },
+    { send: "a send waiting for the person's answer", status: MessageStatus.AwaitingApproval, answer: [] },
+    { send: "a send still running", status: MessageStatus.Running, answer: [] }
+  ])("shows no sent line for $send", async ({ status, answer }) => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(SampleData.withStatus(SampleData.reply, status, [
+      detail(0, DetailKind.Text, "Sending it on."),
+      SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text: "@Bob check the release" }),
+      ...answer
+    ]));
+
+    await Wait.until(() => expect(element().querySelector(".run-toggle")).not.toBeNull());
+
+    expect([element().querySelector("nol-teamrun-sent-message"), element().querySelector(".sent-line")]).toEqual([null, null]);
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {

@@ -54,6 +54,7 @@ import {
   type ChatMember,
   OrganizationChat,
   type OrganizationReportParams,
+  type Project,
   Provenance,
   type ProviderMode,
   type McpToolCallParams,
@@ -696,6 +697,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public releaseFolderAsync(chatId: string): Promise<void> {
     return this.keptSessions.releaseFolderAsync(chatId);
+  }
+
+  public releaseProjectAsync(project: Project): Promise<void> {
+    return this.keptSessions.releaseProjectAsync(project);
+  }
+
+  public countProjectCheckpointsAsync(project: Project): Promise<number | null> {
+    return this.keptSessions.countProjectCheckpointsAsync(project);
   }
 
   public requireNothingRunningAsync(chatId: string, change: string): Promise<void> {

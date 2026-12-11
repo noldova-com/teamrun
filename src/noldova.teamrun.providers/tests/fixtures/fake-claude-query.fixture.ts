@@ -269,6 +269,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
       throw new Error("The fake query has no options with canUseTool.");
 
     return canUseTool(step.toolName, step.input, { signal: step.controller.signal, toolUseID: step.toolUseId, requestId: "req-fake",
-      ...step.agentId === undefined ? {} : { agentID: step.agentId } });
+      ...step.agentId === undefined ? {} : { agentID: step.agentId }, ...step.decisionReason === undefined ? {} : { decisionReason: step.decisionReason },
+      ...step.matchedAskRule === undefined ? {} : { matchedAskRule: step.matchedAskRule } });
   }
 }

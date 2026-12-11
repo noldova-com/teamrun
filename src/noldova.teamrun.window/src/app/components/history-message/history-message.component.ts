@@ -29,8 +29,8 @@ import {
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, FileChangeReader, type FileEdit, MentionResolver, type Message, MessageAuthor, type MessageDetail, MessageStatus, type Page,
-  PermissionPayload, type ReplyPlan, Resources as ProtocolResources, TeammateMention, WrittenImageReader
+  ApprovalKind, ApprovalStatus, ContentClip, type Chat, DetailKind, FileChangeReader, type FileEdit, MentionResolver, type Message, MessageAuthor, type MessageDetail, type MessageSender, MessageStatus,
+  type Page, PermissionPayload, type ReplyPlan, Resources as ProtocolResources, TeammateMention, WrittenImageReader
 } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
@@ -227,7 +227,8 @@ export class HistoryMessageComponent implements OnInit {
     .filter(t => t.kind === ApprovalKind.Permission).map(t => PermissionPayload.fromJson(t.payload)));
   protected readonly segments: Signal<readonly ReplySegment[]> = computed(() => this.isPerson() ? [] : this.formatter.segments(this.message()));
   protected readonly activitySegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.kind === SegmentKind.Activity));
-  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => this.activitySegments().flatMap(t => HistoryMessageComponent.sentOf(t)));
+  protected readonly sentMessages: Signal<readonly SentMessage[]> = computed(() => this.activitySegments()
+    .flatMap(t => this.formatter.sentOf(this.message(), t.entries)));
   protected readonly errorSegments: Signal<readonly ReplySegment[]> = computed(() => this.segments().filter(t => t.detail?.kind === DetailKind.Error));
   protected readonly stoppedErrors: Signal<ReadonlySet<MessageDetail | null>> = computed(() =>
     new Set(this.message().details.filter(t => t.kind === DetailKind.Error && FormatterService.stopsSustain(t))));
@@ -437,8 +438,13 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly handOffNote: Signal<string | null> = computed(() => this.message().details.find(t => this.formatter.isHandOffNote(t))?.text ?? null);
   protected readonly steers: Signal<readonly Message[]> = computed(() => this.isPerson() ? [] : this.store.steersOf(this.message().id));
   protected readonly ownFlashStart: Signal<Date | null> = computed(() => Object.isNull(this.flashedSteerId()) ? this.flashStart() : null);
+  private readonly otherChatSender: Signal<MessageSender | null> = computed(() => {
+    const message = this.message();
+    const sender = message.sender;
+    return Object.isNull(sender) || (!sender.outside && sender.chatId === message.chatId) ? null : sender;
+  });
   protected readonly senderLine: Signal<string | null> = computed(() => {
-    const sender = this.message().sender;
+    const sender = this.otherChatSender();
     if (Object.isNull(sender))
       return null;
     if (sender.outside)
@@ -451,12 +457,12 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(place) ? Resources.formatSenderChat(chat.title) : Resources.formatOrganizationPlace(place);
   });
   protected readonly senderChat: Signal<Chat | null> = computed(() => {
-    const sender = this.message().sender;
+    const sender = this.otherChatSender();
     return Object.isNull(sender) || sender.outside ? null : this.store.conversation(sender.chatId);
   });
   protected readonly isSenderOpen: Signal<boolean> = computed(() => this.state().wakeChoice() ?? ChatDetails.otherChatsOpen());
   protected readonly senderToggleLabel: Signal<string | null> = computed(() => {
-    const sender = this.message().sender;
+    const sender = this.otherChatSender();
     return Object.isNull(sender) || sender.outside ? null : Resources.formatSenderToggleLabel(this.senderChat()?.title ?? null);
   });
   protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
@@ -866,7 +872,7 @@ export class HistoryMessageComponent implements OnInit {
       return [];
     if (segment.kind === SegmentKind.Activity)
       return [...this.fold().isLastTextOnly ? [] : [new MessageSlot(this.runSlotOf(segment.key))],
-        ...HistoryMessageComponent.sentOf(segment).map(t => new MessageSlot(Resources.formatSentSlot(t.sequence)))];
+        ...this.formatter.sentOf(this.message(), segment.entries).map(t => new MessageSlot(Resources.formatSentSlot(t.sequence)))];
     if (segment.detail?.kind === DetailKind.Error)
       return [new MessageSlot(this.errorSlotOf(segment)), ...this.clippedBlocks(segment.detail)];
     if (!Object.isNull(segment.detail) && this.formatter.isAnswer(segment.detail))
@@ -876,13 +882,6 @@ export class HistoryMessageComponent implements OnInit {
     if (this.generatedImages().has(segment.key) || this.missingImages().some(t => t.key === segment.key))
       return [new MessageSlot(this.imageSlotOf(segment.key))];
     return [];
-  }
-
-  private static sentOf(segment: ReplySegment): readonly SentMessage[] {
-    return segment.entries.flatMap(t => {
-      const sent = SentMessage.of(t);
-      return Object.isNull(sent) ? [] : [sent];
-    });
   }
 
   private planBlocks(key: number): readonly MessageBlock[] {

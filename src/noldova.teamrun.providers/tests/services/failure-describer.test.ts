@@ -9,7 +9,7 @@
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ErrorCode } from "@noldova/teamrun.protocol";
-import { AcpRequestException, FailureDescriber } from "@noldova/teamrun.providers";
+import { AcpRequestException, FailureDescriber, Resources } from "@noldova/teamrun.providers";
 
 @TestClass
 export class FailureDescriberTests {
@@ -27,6 +27,16 @@ export class FailureDescriberTests {
     for (const data of unnamed)
       Assert.areEqual("Invalid params", FailureDescriber.describe(new AcpRequestException("Invalid params", -32602, data)));
     Assert.areEqual("Invalid params", FailureDescriber.describe(new Error("Invalid params")));
+  }
+
+  @TestMethod
+  public saysWhatAnErrorWithNoMessageCarriesOrThatItGaveNoReason(): void {
+    Assert.areEqual("kimi-k3 does not offer the effort \"medium\"",
+      FailureDescriber.describe(new AcpRequestException("", -32603, { message: "kimi-k3 does not offer the effort \"medium\"" })));
+    Assert.areEqual("Model not available", FailureDescriber.describe(new AcpRequestException(" ", -32603, "Model not available")));
+    Assert.areEqual("The provider failed without saying why (code -32603).", FailureDescriber.describe(new AcpRequestException("", -32603, { message: " " })));
+    Assert.areEqual("The provider failed without saying why.", FailureDescriber.describe(new AcpRequestException("", null)));
+    Assert.areEqual(Resources.unexplainedFailure, FailureDescriber.describe(new Error("")));
   }
 
   @TestMethod
