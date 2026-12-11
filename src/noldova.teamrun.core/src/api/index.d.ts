@@ -536,6 +536,11 @@ export interface IProviderAdapter {
    * past its read-only mode; absent when the general reason fits.
    */
   readonly explorerUnavailable?: string;
+  /**
+   * Why no TeamRun sub-agent runs on the provider, a sentence the person sees in the refusal, for a provider that can't turn its own
+   * sub-agents off for one turn, so a sub-agent there could start sub-agents of its own; absent where every sub-agent's turn has them off.
+   */
+  readonly subAgentUnavailable?: string | undefined;
 
   /**
    * The line a teammate's instructions add on a provider whose own background sub-agents' results don't reach the chat after its turn, asking
@@ -2880,8 +2885,8 @@ export interface IChatEngine {
    * @param params The turn's sender token, `explorer` or `helper`, the row's title and the brief.
    * @returns The running row, whose `toolUseId` is the sub-agent's id.
    * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped; `InvalidParams` for
-   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit`
-   * sub-agents.
+   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason; `Unavailable` on a
+   * provider with a `subAgentUnavailable`, giving it as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit` sub-agents.
    */
   startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
 
@@ -5720,6 +5725,13 @@ export declare class Resources {
   public static formatSubAgentUnavailable(agent: string): string;
 
   /**
+   * The refusal of any sub-agent on a provider that can't turn its own sub-agents off for one turn, which names the provider and gives its reason.
+   * @param provider The provider's display name.
+   * @param reason The adapter's `subAgentUnavailable`.
+   */
+  public static formatSubAgentOnProviderUnavailable(provider: string, reason: string): string;
+
+  /**
    * The refusal of an Explorer on a provider with no read-only mode TeamRun can enforce, which names the provider and gives its reason.
    * @param provider The provider's display name.
    * @param reason The provider's own reason, as the adapter's `explorerUnavailable` gives it, or `null` for the general one.
@@ -7825,6 +7837,11 @@ export declare class TurnRequest {
    * leaves memory where the provider keeps it, such as a title's or a handover summary's. An adapter whose memory doesn't follow its profile ignores it.
    */
   public readonly memory: TurnMemory | null;
+  /**
+   * Whether the provider's own sub-agent tools stay on for the turn; `true` by default. A sub-agent's turn is `false`, so it starts no
+   * sub-agent of its own: each adapter turns its provider's delegation off at launch, or refuses its sub-agent call where it has no such switch.
+   */
+  public readonly delegates: boolean;
 
   /**
    * Initializes the request.
@@ -7850,6 +7867,7 @@ export declare class TurnRequest {
    * @param scratchDirectory The chat's scratch folder, or `null`, the default; a non-null path must not be blank.
    * @param extraDirectories The chat's extra folders that are present; none by default, and none may be blank.
    * @param memory Where the teammate's memory is kept, or `null`, the default.
+   * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -7874,7 +7892,8 @@ export declare class TurnRequest {
     compactsWhenIdle?: boolean,
     scratchDirectory?: string | null,
     extraDirectories?: readonly string[],
-    memory?: TurnMemory | null);
+    memory?: TurnMemory | null,
+    delegates?: boolean);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a

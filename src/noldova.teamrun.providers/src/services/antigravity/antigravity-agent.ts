@@ -67,6 +67,7 @@ export class AntigravityAgent implements IAcpAgent {
     Resources.antigravitySharedServersKeptShort);
   public readonly followsTasks: boolean = false;
   public readonly backgroundSubAgentsNote: string | null = Resources.acpBackgroundSubAgentsNote;
+  public readonly subAgentUnavailable: string | undefined = Resources.acpSubAgentUnavailable;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = false;
   public readonly usage: IAcpUsageReader | null = null;

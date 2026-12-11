@@ -86,6 +86,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public asksBeforeEditsModes: readonly string[] = [];
   public explorerMode?: string;
   public explorerUnavailable?: string;
+  public subAgentUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
   public planMode: string | null = null;
   public listModelsFailure: unknown = null;

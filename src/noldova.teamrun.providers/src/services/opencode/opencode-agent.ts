@@ -101,10 +101,11 @@ export class OpencodeAgent implements IAcpAgent {
   }
 
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null = null,
-    approvedTools: readonly string[] | null = null, environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false): AcpLaunch {
+    approvedTools: readonly string[] | null = null, environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false,
+    _titleSession: boolean = false, delegates: boolean = true): AcpLaunch {
     if (!Object.isNull(approvedTools))
       this.approvedTools = [...approvedTools];
-    return this.launchWith(Resources.opencodeArguments, provider, requested, environment, chatTurn, workingDirectory);
+    return this.launchWith(Resources.opencodeArguments, provider, requested, environment, chatTurn, workingDirectory, delegates);
   }
 
   public currentCommand(): ProcessCommand | null {
@@ -160,7 +161,7 @@ export class OpencodeAgent implements IAcpAgent {
   }
 
   private launchWith(args: readonly string[], provider: Provider | null, requested: RequestedSettings | null, environment: NodeJS.ProcessEnv,
-    chatTurn: boolean, workingDirectory: string | null): AcpLaunch {
+    chatTurn: boolean, workingDirectory: string | null, delegates: boolean = true): AcpLaunch {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.opencodeNotFound);
@@ -168,6 +169,6 @@ export class OpencodeAgent implements IAcpAgent {
     const directory = UsualFolder.startFolder(workingDirectory, this.launchDirectory);
     return new AcpLaunch(command.withArguments(...args),
       OpencodeEnvironment.build(environment, folder, this.data.isAdded(provider), requested?.mode ?? null, this.approvedTools,
-        chatTurn && provider?.ownMcpServers === true, chatTurn ? null : OpencodeMcpServers.names(environment, directory)), directory);
+        chatTurn && provider?.ownMcpServers === true, chatTurn ? null : OpencodeMcpServers.names(environment, directory), delegates), directory);
   }
 }

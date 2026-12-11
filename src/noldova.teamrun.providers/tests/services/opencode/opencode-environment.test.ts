@@ -180,6 +180,21 @@ export class OpencodeEnvironmentTests {
   }
 
   @TestMethod
+  @TestData(null)
+  @TestData("plan")
+  @TestData("allowAll")
+  public refusesOpencodesOwnSubAgentsInTheChatAgentsOfATurnThatDelegatesNothingOverThePersonsRulesAndLeavesThemOtherwise(mode: string | null): void {
+    const files = { agent: { build: { permission: { task: "allow" } } }, permission: { task: "allow" } };
+    const off = OpencodeEnvironment.build({}, "/data", false, mode, [], false, null, false);
+    const on = OpencodeEnvironment.build({}, "/data", false, mode, [], false, null);
+
+    for (const agent of ["general", "explore"]) {
+      Assert.areEqual("deny,deny", ["build", "plan"].map(t => OpencodeEnvironmentTests.decision(off, files, t, "task", agent)).join(","), agent);
+      Assert.areEqual("allow,allow", ["build", "plan"].map(t => OpencodeEnvironmentTests.decision(on, files, t, "task", agent)).join(","), agent);
+    }
+  }
+
+  @TestMethod
   public leavesAModeEntryForABuiltInSubAgentOverItsRulesAsTheArchitectureSays(): void {
     const files = { mode: { general: { permission: { bash: "allow" } } } };
     const environment = OpencodeEnvironment.build({}, "/data", false);
