@@ -101,9 +101,78 @@ export class PagesResources {
     ...PagesResources.refusalHeaders, "Content-Security-Policy": PagesResources.contentSecurityPolicy
   };
   public static readonly stageSecurityPolicy: string = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; style-src 'unsafe-inline'";
-  public static readonly stageHeaders: Readonly<Record<string, string>> = {
-    ...PagesResources.refusalHeaders, "Content-Security-Policy": PagesResources.stageSecurityPolicy
+  public static readonly nonceBytes: number = 16;
+  public static readonly nonceEncoding: "base64" = "base64";
+  public static readonly stageScriptPath: string = "/canvas-stage.js";
+  public static readonly scriptType: string = "text/javascript; charset=utf-8";
+  public static readonly stageScriptHeaders: Readonly<Record<string, string>> = {
+    ...PagesResources.refusalHeaders, "Cross-Origin-Resource-Policy": "same-origin", [PagesResources.contentTypeHeader]: PagesResources.scriptType
   };
+  public static readonly stageScript: string = [
+    "\"use strict\";",
+    "(() => {",
+    "  const root = document.documentElement;",
+    "  let held = false;",
+    "  let pointer = -1;",
+    "  let x = 0;",
+    "  let y = 0;",
+    "  const show = () => {",
+    "    root.classList.toggle(\"is-pan-ready\", held);",
+    "    root.classList.toggle(\"is-panning\", pointer >= 0);",
+    "  };",
+    "  const release = () => {",
+    "    held = false;",
+    "    show();",
+    "  };",
+    "  const inside = event => event.clientX < root.clientWidth && event.clientY < root.clientHeight;",
+    "  const end = event => {",
+    "    if (event.pointerId === pointer) {",
+    "      pointer = -1;",
+    "      show();",
+    "    }",
+    "  };",
+    "  root.classList.add(\"is-pannable\");",
+    "  addEventListener(\"keydown\", event => {",
+    "    if (event.code !== \"Space\" || event.ctrlKey || event.metaKey || event.altKey)",
+    "      return;",
+    "    event.preventDefault();",
+    "    held = true;",
+    "    show();",
+    "  });",
+    "  addEventListener(\"keyup\", event => {",
+    "    if (event.code === \"Space\")",
+    "      release();",
+    "  });",
+    "  addEventListener(\"blur\", release);",
+    "  addEventListener(\"mousedown\", event => {",
+    "    if (event.button < 2 && inside(event))",
+    "      event.preventDefault();",
+    "  });",
+    "  addEventListener(\"pointerdown\", event => {",
+    "    if (pointer >= 0 || event.pointerType === \"touch\" || event.button > 1 || !inside(event))",
+    "      return;",
+    "    event.preventDefault();",
+    "    if (document.activeElement instanceof HTMLIFrameElement)",
+    "      document.activeElement.blur();",
+    "    pointer = event.pointerId;",
+    "    x = event.clientX;",
+    "    y = event.clientY;",
+    "    root.setPointerCapture(pointer);",
+    "    show();",
+    "  });",
+    "  addEventListener(\"pointermove\", event => {",
+    "    if (event.pointerId !== pointer)",
+    "      return;",
+    "    scrollBy(x - event.clientX, y - event.clientY);",
+    "    x = event.clientX;",
+    "    y = event.clientY;",
+    "  });",
+    "  addEventListener(\"pointerup\", end);",
+    "  addEventListener(\"pointercancel\", end);",
+    "  addEventListener(\"lostpointercapture\", end);",
+    "})();",
+    String.empty
+  ].join("\n");
   public static readonly stagePadding: number = 48;
   public static readonly stageLabelHeight: number = 24;
   public static readonly artboardSandbox: string = "allow-scripts allow-modals allow-popups-to-escape-sandbox";
@@ -114,6 +183,10 @@ export class PagesResources {
     + ".artboard figcaption { height: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 24px; } "
     + ".artboard iframe { display: block; border: 0; background: Canvas; box-shadow: 0 0 0 1px rgb(0 0 0 / 12%); } "
     + ".empty { padding: 48px; } "
+    + ".is-pannable body { cursor: grab; user-select: none; } "
+    + ".is-pan-ready iframe, .is-panning iframe { pointer-events: none; } "
+    + ".is-pan-ready body, .is-pan-ready body * { cursor: grab; } "
+    + ".is-panning body, .is-panning body * { cursor: grabbing; } "
     + "@media (prefers-color-scheme: dark) { body { background: #1f1f1f; color: #cccccc; } "
     + ".artboard iframe { box-shadow: 0 0 0 1px rgb(255 255 255 / 16%); } }";
   public static readonly emptyCanvas: string = "This canvas has no artboards yet.";
@@ -293,8 +366,13 @@ export class PagesResources {
     return Object.isNull(version) ? address : `${address}&${PagesResources.versionParameter}=${String(version)}`;
   }
 
-  public static formatStage(title: string, width: number, height: number, artboards: string): string {
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><style>${PagesResources.stageStyle}</style></head>`
+  public static formatStageHeaders(nonce: string): Readonly<Record<string, string>> {
+    return { ...PagesResources.refusalHeaders, "Content-Security-Policy": `${PagesResources.stageSecurityPolicy}; script-src 'nonce-${nonce}'` };
+  }
+
+  public static formatStage(title: string, width: number, height: number, artboards: string, nonce: string): string {
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><style>${PagesResources.stageStyle}</style>`
+      + `<script src="${PagesResources.stageScriptPath}" nonce="${nonce}" defer></script></head>`
       + `<body><main class="stage" style="width: ${String(width)}px; height: ${String(height)}px">${artboards}</main></body></html>`;
   }
 
