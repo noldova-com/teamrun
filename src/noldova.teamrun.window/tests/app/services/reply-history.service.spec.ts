@@ -73,10 +73,12 @@ describe("ReplyHistoryService", () => {
     host.context.answer(MethodName.MessageChangesPage, () => new ReplyPage([], false, false).toJson());
 
     history.select("c1", ReplyPanel.Activity);
+    await Wait.until(() => expect(host.context.count(MethodName.MessageActivityPage)).toBe(1));
     history.select("c1", ReplyPanel.Changes);
     first.resolve(host.page());
     await Wait.until(() => expect(history.source()?.items).toEqual([]));
     history.select("c1", ReplyPanel.Activity);
+    await Wait.until(() => expect(host.context.count(MethodName.MessageActivityPage)).toBe(2));
     history.select("c1", ReplyPanel.Changes);
     second.reject(new Error("Too late."));
     await ReplyHistoryHost.settleAsync();
@@ -93,6 +95,25 @@ describe("ReplyHistoryService", () => {
 
     await Wait.until(() => expect(history.error()).toBe("The runtime stopped."));
     expect(history.source()).toBeNull();
+  });
+
+  it("asks for a panel's first page only once the chat's own first page is read", async () => {
+    const read = new DeferredResponse();
+    host.context.answer(MethodName.MessagePlanPage, () => new ReplyPage([], false, false).toJson()).answer(MethodName.MessagePage, () => read.promise);
+    await host.store.initialize();
+    const shown = host.store.conversationInView(SampleData.conversation.id);
+    await Wait.until(() => expect(host.context.count(MethodName.MessagePage)).toBe(1));
+
+    history.select(SampleData.conversation.id, ReplyPanel.Plan);
+    await ReplyHistoryHost.settleAsync();
+    expect(host.context.count(MethodName.MessagePlanPage)).toBe(0);
+    expect(history.loading()).toBe(true);
+    read.resolve(SampleData.page([], false, false).toJson());
+    await shown;
+
+    await Wait.until(() => expect(history.source()).not.toBeNull());
+    expect(host.context.count(MethodName.MessagePlanPage)).toBe(1);
+    expect(history.loading()).toBe(false);
   });
 
   it("reads older pages until one adds no reply, though it says there are more", async () => {

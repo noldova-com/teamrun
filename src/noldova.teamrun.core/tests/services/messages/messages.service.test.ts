@@ -185,7 +185,7 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
-  public async readsEachMessageOfAChatWithHundredsOfLargeRepliesWithoutPlansAtMostTwiceForItsPlanPage(): Promise<void> {
+  public async readsOnlyThePlanReplyOfAChatWithHundredsOfLargeRepliesWithoutPlansForItsPlanPage(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const plans = new PlanReplies(host);
@@ -221,7 +221,7 @@ export class MessagesServiceTests {
     }
 
     Assert.areEqual("reply-1", planned);
-    Assert.areEqual(messages.length, reads.size);
+    Assert.areEqual("reply-1", [...reads.keys()].join(","));
     Assert.areEqual("reply-1", await plans.idsAsync(chat.id));
     Assert.areEqual(989, (await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50))).messages.at(-1)?.sequence);
   }
@@ -636,6 +636,25 @@ export class MessagesServiceTests {
       const plan = await MessagesServiceTests.planOfAsync(connection, Resources.formatReplyPageQuery(ReplyPanel.SubAgents, ascending), ["c", 100, -1, 51]);
       Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX IX_messages_chatId_sequence_subAgents (chatId=?")), plan.join("; "));
     }
+  }
+
+  @TestMethod
+  public async readsAChatsPlanRepliesAndAPlansLaterReplyThroughThePlanIndex(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const connection = host.context.database.connection;
+
+    const pages = [
+      await MessagesServiceTests.planOfAsync(connection, Resources.formatReplyPageQuery(ReplyPanel.Plan, false), ["c", 100, -1, 51]),
+      await MessagesServiceTests.planOfAsync(connection, Resources.formatReplyPageQuery(ReplyPanel.Plan, true), ["c", 100, -1, 51]),
+      await MessagesServiceTests.planOfAsync(connection, Resources.selectPlanReplies, ["c"])
+    ];
+    const later = await MessagesServiceTests.planOfAsync(connection, Resources.selectLaterPlanReply, ["c", 1, "tm-ada", "p1"]);
+
+    for (const plan of pages) {
+      Assert.isTrue(plan.some(t => t.startsWith("SEARCH m USING INDEX IX_messages_chatId_sequence_plans (chatId=?")), plan.join("; "));
+      Assert.isTrue(plan.some(t => t.includes("SEARCH n USING INDEX IX_messages_chatId_sequence_plans (chatId=? AND sequence>?)")), plan.join("; "));
+    }
+    Assert.isTrue(later.some(t => t.startsWith("SEARCH n USING INDEX IX_messages_chatId_sequence_plans (chatId=? AND sequence>?)")), later.join("; "));
   }
 
   @TestMethod
