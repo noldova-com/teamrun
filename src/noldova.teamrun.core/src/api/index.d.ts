@@ -3582,7 +3582,13 @@ export declare class Resources {
   public static readonly deleteCreatedPullRequests: string;
   /** The listed approvals index migration's fixed id: `20261212100000_ListedApprovalsIndex`. */
   public static readonly listedApprovalsIndexMigrationId: string;
-  /** Indexes the approvals a chat lists, its pending ones and its questions, so `ApprovalList` reads them without walking the chat's messages. */
+  /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
+  public static readonly isListedApproval: string;
+  /** Adds the chat of each approval's message to the approvals table. */
+  public static readonly addApprovalChat: string;
+  /** Fills each stored approval's chat from its message, leaving it null when the message is gone. */
+  public static readonly fillApprovalChats: string;
+  /** Indexes the approvals a chat lists, its pending ones and its questions, by chat, so `ApprovalList` reads only that chat's rows. */
   public static readonly createListedApprovalsIndex: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
@@ -4664,7 +4670,7 @@ export declare class Resources {
    */
   public static readonly deleteApprovalsByChat: string;
   /**
-   * Inserts an approval: `id`, `messageId`, `status`, `json`, `createdAt`, `updatedAt`.
+   * Inserts an approval with its message's chat: `id`, `messageId`, `messageId` again for the chat, `status`, `json`, `createdAt`, `updatedAt`.
    */
   public static readonly insertApproval: string;
   /**
@@ -4676,7 +4682,7 @@ export declare class Resources {
    */
   public static readonly selectApprovalsByChat: string;
   /**
-   * Selects the JSON of the pending approvals of a conversation's messages: `chatId`.
+   * Selects the JSON of a chat's pending approvals and questions stored after an approval, in stored order: `chatId`, the approval id or an empty string.
    */
   public static readonly selectListedApprovalsByChat: string;
   /**
@@ -6703,12 +6709,6 @@ export declare class Resources {
    */
   public static formatHasPlanDetail(row: string | null): string;
 
-  /**
-   * Renders the SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_messageId_listed` indexes.
-   * @param row The approval row's name in the statement, or null for the table's own columns.
-   * @returns The condition.
-   */
-  public static formatIsListedApproval(row: string | null): string;
 
   /**
    * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
@@ -13553,7 +13553,7 @@ export declare class CreatedPullRequestsMigration extends SqlMigration {
 }
 
 /**
- * Adds the partial index of the approvals a chat lists, so `ApprovalList` reads them without walking every message of a long chat.
+ * Adds each approval's chat, filled from its message, and indexes the approvals a chat lists by chat, so `ApprovalList` reads only that chat's rows.
  */
 export declare class ListedApprovalsIndexMigration extends SqlMigration {
   /**

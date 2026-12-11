@@ -17,6 +17,8 @@ export class ListedApprovalsIndexMigration extends SqlMigration {
   }
 
   public override apply(builder: MigrationBuilder): void {
+    builder.executeSql(Resources.addApprovalChat);
+    builder.executeSql(Resources.fillApprovalChats);
     builder.executeSql(Resources.createListedApprovalsIndex);
   }
 }

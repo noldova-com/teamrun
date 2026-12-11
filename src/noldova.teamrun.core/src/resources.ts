@@ -258,8 +258,11 @@ export class Resources {
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
   public static readonly listedApprovalsIndexMigrationId: string = "20261212100000_ListedApprovalsIndex";
+  public static readonly isListedApproval: string = `(status = '${ApprovalStatus.Pending}' OR json_extract(json, '$.kind') = '${ApprovalKind.Question}')`;
+  public static readonly addApprovalChat: string = "ALTER TABLE approvals ADD COLUMN chatId TEXT";
+  public static readonly fillApprovalChats: string = "UPDATE approvals SET chatId = (SELECT chatId FROM messages WHERE id = approvals.messageId)";
   public static readonly createListedApprovalsIndex: string =
-    `CREATE INDEX IX_approvals_messageId_listed ON approvals (messageId) WHERE ${Resources.formatIsListedApproval(null)}`;
+    `CREATE INDEX IX_approvals_chatId_listed ON approvals (chatId) WHERE ${Resources.isListedApproval}`;
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -931,13 +934,14 @@ export class Resources {
   public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
   public static readonly deleteApprovalsByChat: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
-  public static readonly insertApproval: string = "INSERT INTO approvals (id, messageId, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)";
+  public static readonly insertApproval: string =
+    "INSERT INTO approvals (id, messageId, chatId, status, json, createdAt, updatedAt) VALUES (?, ?, (SELECT chatId FROM messages WHERE id = ?), ?, ?, ?, ?)";
   public static readonly selectApprovalById: string = "SELECT json FROM approvals WHERE id = ?";
   public static readonly selectApprovalsByChat: string =
     "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
   public static readonly selectListedApprovalsByChat: string =
-    `SELECT a.json FROM approvals a INDEXED BY IX_approvals_messageId_listed CROSS JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? `
-    + `AND ${Resources.formatIsListedApproval("a")} AND a.rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY a.rowid`;
+    `SELECT json FROM approvals INDEXED BY IX_approvals_chatId_listed WHERE chatId = ? AND ${Resources.isListedApproval} `
+    + "AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid";
   public static readonly selectPendingApprovalsByMessage: string = `SELECT json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
   public static readonly updateApproval: string = "UPDATE approvals SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
@@ -1753,11 +1757,6 @@ export class Resources {
   public static formatHasPlanDetail(row: string | null): string {
     const prefix = Object.isNull(row) ? "" : `${row}.`;
     return `instr(${prefix}json, '"kind":"${DetailKind.Plan}"') > 0`;
-  }
-
-  public static formatIsListedApproval(row: string | null): string {
-    const prefix = Object.isNull(row) ? "" : `${row}.`;
-    return `(${prefix}status = '${ApprovalStatus.Pending}' OR json_extract(${prefix}json, '$.kind') = '${ApprovalKind.Question}')`;
   }
 
   public static formatHasWrites(row: string | null): string {
