@@ -671,7 +671,7 @@ export class RequestDispatcherTests {
   @TestMethod
   public async refusesSustainAndHandOffsOnAProviderOnAModelServerWhoseKindReadsLimits(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true, null, true));
+    host.registry.register(new FakeProviderAdapter("limited", false, false, null, null, false, null, false, true, [], true));
     const work = await host.createProviderAsync("limited", "Work");
     const served = await host.providers.createAsync(new ProviderCreateParams("limited", "Ollama", join(host.directory.path, "served"),
       "http://127.0.0.1:11434"));

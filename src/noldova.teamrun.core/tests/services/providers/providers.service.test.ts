@@ -471,7 +471,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async setsAServerAddressOnlyForAKindThatTakesOneAndClearsItWhenEmpty(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, null, true));
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true));
     const provider = await host.createProviderAsync();
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       " http://127.0.0.1:11434/v1/ "));
@@ -1187,7 +1187,7 @@ export class ProvidersServiceTests {
   @TestMethod
   public async offersNoSignInOrSignOutToAProviderOnAModelServer(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.registry.register(new FakeProviderAdapter("served", true, true, null, null, true, null, false, false, null, true));
+    host.registry.register(new FakeProviderAdapter("served", true, true, null, null, true, null, false, false, [], true));
     const served = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served"),
       "http://127.0.0.1:11434"));
     const params = new ProviderIdParams(served.id);

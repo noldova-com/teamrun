@@ -672,7 +672,7 @@ describe("ProviderDialogComponent", () => {
 
   it("adds a provider of a type that takes a server address with the address, checks it, and refuses one that isn't an address", async () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, null, true);
+      false, false, true, false, [], true);
     await create(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), served.toJson()])
       .answer(MethodName.ProviderCreate, u => {
         const params = ProviderCreateParams.fromJson(u);
@@ -714,7 +714,7 @@ describe("ProviderDialogComponent", () => {
 
   it("adds a provider of a type that takes a server address without one when the field is left empty, and changes an address it has", async () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, null, true);
+      false, false, true, false, [], true);
     const provider = new Provider("a3", "local", "Ollama", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, true, false,
       null, null, "http://127.0.0.1:11434");
     await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()])
@@ -732,7 +732,7 @@ describe("ProviderDialogComponent", () => {
 
   it("doesn't check a provider again when a save keeps its server address", async () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, null, true);
+      false, false, true, false, [], true);
     const provider = new Provider("a3", "local", "Ollama", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, true, false,
       null, null, "http://127.0.0.1:11434");
     await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()]).answer(MethodName.ProviderList, () => [provider.toJson()])
@@ -749,7 +749,7 @@ describe("ProviderDialogComponent", () => {
 
   it("takes the server address only from its own field, and sends an empty one to clear it", async () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, null, true);
+      false, false, true, false, [], true);
     const provider = new Provider("a3", "local", "Folder", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
     await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()]).answer(MethodName.ProviderUpdate, () => provider.toJson()), provider);
 
