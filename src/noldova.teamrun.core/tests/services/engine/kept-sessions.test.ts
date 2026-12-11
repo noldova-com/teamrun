@@ -37,6 +37,7 @@ import {
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class KeptSessionsTests {
@@ -556,18 +557,18 @@ export class KeptSessionsTests {
     Assert.areEqual("session-2", (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.nativeSessionId);
     await host.engine.sendAsync(new MessageSendParams(chat.id, "After rewind", null, null, [], [], alice.id));
     await host.engine.waitForIdle();
-    Assert.isNull(host.adapter.requests[3]!.resumeNativeSessionId);
-    Assert.isTrue(host.adapter.requests[3]!.prompt.includes("User: @Alice @Bob first"));
+    Assert.isNull(Listed.at(host.adapter.requests, 3).resumeNativeSessionId);
+    Assert.isTrue(Listed.at(host.adapter.requests, 3).prompt.includes("User: @Alice @Bob first"));
     await host.chats.removeMemberAsync(member);
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice rejoin", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    Assert.isNull(host.adapter.requests[4]!.resumeNativeSessionId);
+    Assert.isNull(Listed.at(host.adapter.requests, 4).resumeNativeSessionId);
     const other = await host.createProviderAsync("fake", "Other");
     await host.teammates.updateAsync(new TeammateUpdateParams(alice.id, "Alice", null, other.id, Harness.Provider, null, null));
     await host.engine.sendAsync(new MessageSendParams(chat.id, "New provider", null, null, [], [], alice.id));
     await host.engine.waitForIdle();
-    Assert.isNull(host.adapter.requests[5]!.resumeNativeSessionId);
-    Assert.isTrue(host.adapter.requests[5]!.prompt.includes("User: @Alice @Bob first"));
+    Assert.isNull(Listed.at(host.adapter.requests, 5).resumeNativeSessionId);
+    Assert.isTrue(Listed.at(host.adapter.requests, 5).prompt.includes("User: @Alice @Bob first"));
     await host.teammates.deleteAsync(new TeammateIdParams(alice.id));
     await host.engine.rewindAsync(new ChatRewindParams(chat.id, first.sent.id, false));
   }

@@ -8,6 +8,7 @@
 import { ChangeOperation } from "@noldova/context.data";
 import { MigrationBuilder, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatLayoutNamesMigration, MigrationCatalog, Resources } from "@noldova/teamrun.core";
 
@@ -54,8 +55,8 @@ export class ChatLayoutNamesMigrationTests {
       await legacy.database.changeFeed.appendAsync("Preference", "other", ChangeOperation.Update, JSON.stringify(ChatLayoutNamesMigrationTests.other));
     }
     await using current = await TestDatabase.openAsync(directory.path);
-    const json = async (name: string): Promise<unknown> =>
-      JSON.parse((await current.database.connection.queryAsync(new SqlQuery(Resources.selectPreference, [name])))[0]?.readString(Resources.jsonColumn) ?? "null");
+    const json = async (name: string): Promise<unknown> => JsonReader.parseValue((await current.database.connection
+      .queryAsync(new SqlQuery(Resources.selectPreference, [name])))[0]?.readString(Resources.jsonColumn) ?? "null");
     const changes = await current.database.changeFeed.readAfterAsync(0);
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
@@ -95,6 +96,6 @@ export class ChatLayoutNamesMigrationTests {
     }
     await using current = await TestDatabase.openAsync(directory.path);
     const json = (await current.database.connection.queryAsync(new SqlQuery(Resources.selectPreference, [Resources.projectsLayoutPreference])))[0]?.readString(Resources.jsonColumn);
-    return [JSON.stringify(JSON.parse(json ?? "null")), (await current.database.changeFeed.readAfterAsync(0))[0]?.payload];
+    return [JSON.stringify(JsonReader.parseValue(json ?? "null")), (await current.database.changeFeed.readAfterAsync(0))[0]?.payload];
   }
 }

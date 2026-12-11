@@ -9,7 +9,7 @@
 import { join } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CompareOutcome, type CompareRequest } from "@noldova/checkpoints.protocol";
+import { CompareOutcome, CompareRequest, FolderReference } from "@noldova/checkpoints.protocol";
 import { ChatTitles, TitleModel } from "@noldova/teamrun.core";
 import { ChatCreateParams, Event, EventName, MessageSendParams, RequestedSettings } from "@noldova/teamrun.protocol";
 
@@ -202,7 +202,7 @@ export class ChangeSignalTests {
     host.checkpoints.compareOutcome = CompareOutcome.Compared;
     const waited = host.until("the compare", () => host.checkpoints.compares.length === 1);
 
-    await host.checkpoints.compareAsync({} as CompareRequest);
+    await host.checkpoints.compareAsync(new CompareRequest(new FolderReference("work", host.directory.path), "00000000-0000-7000-8000-000000000001", null));
 
     await waited;
   }
