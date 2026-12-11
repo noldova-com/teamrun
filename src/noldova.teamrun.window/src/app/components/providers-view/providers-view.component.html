@@ -32,38 +32,43 @@ LICENSE file in the root directory of this source tree.
     } @else {
       <nol-configuration-table [heading]="resources.providersTitle" [explanation]="resources.providersHint">
         <div class="nol-teamrun-providers-parts">
-          <nol-configuration-table class="nol-teamrun-your-providers" [heading]="resources.yourProvidersTitle" [level]="4">
-            @if (checking()) {
-              <span nolConfigurationTableAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-checking">
-                <nol-spinner [label]="resources.checkingLabel" />
-              </span>
-            } @else if (checked(); as when) {
-              <span nolConfigurationTableAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-checked">{{ when }}</span>
-            }
-            <button type="button" nol-icon-button nolConfigurationTableAction class="nol-teamrun-check-all" [icon]="resources.refreshGlyph" [label]="resources.checkAllLabel"
-              [disabled]="checking() || store.isBusy() || checkable().length === 0" (click)="checkAll()"></button>
-            @for (line of installs(); track line.installation.kind) {
-              <div class="nol-teamrun-install-line" [attr.data-kind]="line.installation.kind">
-                <nol-spinner />
-                <span class="nol-teamrun-install-text">{{ line.text }}</span>
-                @if (line.installation.cancellable) {
-                  <button type="button" nol-button class="nol-teamrun-cancel-install" [variant]="text"
-                    [attr.aria-label]="resources.formatKindAction(resources.cancelInstallLabel, line.name)" (click)="cancelInstall(line.installation.kind)">{{ resources.cancelInstallLabel }}</button>
-                }
-              </div>
-            }
-            <nol-teamrun-provider-list [label]="resources.yourProvidersTitle" [groups]="yourGroups()"
-              [empty]="found().length > 0 ? resources.noProvidersBesideFound : resources.noProviders" [kindActions]="kindActions" [rowStep]="rowStep"
-              [rowActions]="rowActions" [asking]="asking()" [question]="question()" />
-            @for (line of terminals(); track line.sessionId) {
-              <nol-teamrun-provider-terminal class="nol-teamrun-sign-in-terminal" [sessionId]="line.sessionId" [title]="line.title"
-                (closed)="hideTerminal(line.sessionId)" />
-            }
-            @for (line of installTerminals(); track line.sessionId) {
-              <nol-teamrun-provider-terminal class="nol-teamrun-install-terminal" [sessionId]="line.sessionId" [title]="line.title"
-                (closed)="hideTerminal(line.sessionId)" />
-            }
-          </nol-configuration-table>
+          <div class="nol-teamrun-providers-part nol-teamrun-your-providers">
+            <nol-section-header class="nol-teamrun-part-header" [label]="resources.yourProvidersTitle" [level]="4" [actionsShown]="true">
+              @if (checking()) {
+                <span nolSectionHeaderAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-checking">
+                  <nol-spinner [label]="resources.checkingLabel" />
+                </span>
+              } @else if (checked(); as when) {
+                <span nolSectionHeaderAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-checked">{{ when }}</span>
+              }
+              <button type="button" nol-icon-button nolSectionHeaderAction class="nol-teamrun-check-all" [icon]="resources.refreshGlyph"
+                [label]="resources.checkAllLabel" [disabled]="checking() || store.isBusy() || checkable().length === 0" (click)="checkAll()"></button>
+            </nol-section-header>
+            <nol-configuration-table class="nol-teamrun-part-body">
+              @for (line of installs(); track line.installation.kind) {
+                <div class="nol-teamrun-install-line" [attr.data-kind]="line.installation.kind">
+                  <nol-spinner />
+                  <span class="nol-teamrun-install-text">{{ line.text }}</span>
+                  @if (line.installation.cancellable) {
+                    <button type="button" nol-button class="nol-teamrun-cancel-install" [variant]="text"
+                      [attr.aria-label]="resources.formatKindAction(resources.cancelInstallLabel, line.name)"
+                      (click)="cancelInstall(line.installation.kind)">{{ resources.cancelInstallLabel }}</button>
+                  }
+                </div>
+              }
+              <nol-teamrun-provider-list [label]="resources.yourProvidersTitle" [groups]="yourGroups()"
+                [empty]="found().length > 0 ? resources.noProvidersBesideFound : resources.noProviders" [kindActions]="kindActions" [rowStep]="rowStep"
+                [rowActions]="rowActions" [asking]="asking()" [question]="question()" />
+              @for (line of terminals(); track line.sessionId) {
+                <nol-teamrun-provider-terminal class="nol-teamrun-sign-in-terminal" [sessionId]="line.sessionId" [title]="line.title"
+                  (closed)="hideTerminal(line.sessionId)" />
+              }
+              @for (line of installTerminals(); track line.sessionId) {
+                <nol-teamrun-provider-terminal class="nol-teamrun-install-terminal" [sessionId]="line.sessionId" [title]="line.title"
+                  (closed)="hideTerminal(line.sessionId)" />
+              }
+            </nol-configuration-table>
+          </div>
           @if (addOpen()) {
             <nol-teamrun-provider-add [store]="store" [chooseFolder]="chooseFolder" (closed)="closeAdd()" (chosenKind)="addKind.set($event)" />
           } @else {
@@ -71,9 +76,10 @@ LICENSE file in the root directory of this source tree.
               <button type="button" nol-button class="nol-teamrun-add" (click)="add()">{{ resources.addProviderLabel }}</button>
             </div>
           }
-          <div class="nol-teamrun-found-providers">
-            <nol-section-header class="nol-teamrun-found-header" [label]="resources.foundProvidersTitle" [level]="4" [collapsible]="true"
-              [actionsShown]="true" [controls]="resources.foundProvidersBodyId" [expanded]="foundOpen()" (expandedChange)="openFound($event)">
+          <div class="nol-teamrun-providers-part nol-teamrun-found-providers">
+            <nol-section-header class="nol-teamrun-part-header nol-teamrun-found-header" [label]="resources.foundProvidersTitle" [level]="4"
+              [collapsible]="true" [actionsShown]="true" [controls]="resources.foundProvidersBodyId" [expanded]="foundOpen()"
+              (expandedChange)="openFound($event)">
               @if (searching()) {
                 <span nolSectionHeaderAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-searching">
                   <nol-spinner [label]="resources.searchingLabel" />
@@ -84,7 +90,7 @@ LICENSE file in the root directory of this source tree.
               <button type="button" nol-icon-button nolSectionHeaderAction class="nol-teamrun-search-again" [icon]="resources.refreshGlyph"
                 [label]="resources.searchAgainLabel" [disabled]="searching() || !store.kindsLoaded()" (click)="search()"></button>
             </nol-section-header>
-            <nol-configuration-table class="nol-teamrun-found-body" [id]="resources.foundProvidersBodyId" [hidden]="!foundOpen()">
+            <nol-configuration-table class="nol-teamrun-part-body nol-teamrun-found-body" [id]="resources.foundProvidersBodyId" [hidden]="!foundOpen()">
               <nol-teamrun-provider-list [label]="resources.foundProvidersTitle" [groups]="foundGroups()" [empty]="foundEmpty()"
                 [foundActions]="foundActions" />
               <div class="nol-teamrun-update-checks" role="note">
