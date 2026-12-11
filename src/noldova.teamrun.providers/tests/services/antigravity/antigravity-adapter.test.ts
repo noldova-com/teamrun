@@ -574,10 +574,10 @@ export class AntigravityAdapterTests {
     for (const extra of [{}, { TEAMRUN_FAKE_ACP_SIGNED_OUT: "1" }, { TEAMRUN_FAKE_ACP_LIST: "fail" }])
       await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, _host, provider) => {
         const checked = await adapter.checkSignIn(provider);
-        checks.push(`${checked.authStatus} ${String(Object.isNull(checked.error))}`);
+        checks.push(`${checked.authStatus} ${checked.error === Resources.antigravitySignIn ? "sign-in" : String(Object.isNull(checked.error))}`);
       }, extra);
 
-    Assert.areEqual(`${AuthStatus.LoggedIn} true,${AuthStatus.LoggedOut} false,${AuthStatus.Error} false`, checks.join(","));
+    Assert.areEqual(`${AuthStatus.LoggedIn} true,${AuthStatus.LoggedOut} sign-in,${AuthStatus.Error} false`, checks.join(","));
     Assert.isFalse(new AntigravityAgent(() => null, process.platform, {}, "/data/default", "/data/tmp").authenticates);
   }
 
