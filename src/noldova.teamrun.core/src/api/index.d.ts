@@ -732,6 +732,14 @@ export interface IProviderAdapter {
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
 
   /**
+   * Says whether the tool compacts its own session in a model window of this size; where it doesn't, TeamRun compacts the session itself.
+   * Without it, the provider's Compacts on its own ability decides.
+   * @param windowTokens The model's context length in tokens.
+   * @returns Whether the tool compacts its session on its own in that window.
+   */
+  compactsOwnSessionAt?(windowTokens: number): boolean;
+
+  /**
    * Writes the answer to a question posted through `ITurnListener.onQuestionsPosted` as the prompt the provider reads it in;
    * without it, the teammate gets the answer as plain text.
    * @param replyTo The posted ask's `providerRequestId`.
@@ -4883,6 +4891,8 @@ export declare class Resources {
    * The payload field, `true`, that marks a provider's note that it compacted the session's context, which a Sustain handover's summary follows.
    */
   public static readonly compactionField: string;
+  /** The payload field of an own-compaction note that holds when its summary was asked, so a reply that ended after that isn't lost. */
+  public static readonly summaryAskedAtField: string;
   /**
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
@@ -6111,7 +6121,7 @@ export declare class Resources {
   public static formatOwnCompaction(name: string | null): string;
   public static formatOwnCompactionFailed(name: string | null, reason: string): string;
   public static formatOwnCompactionUnposted(chatId: string, reason: string): string;
-  public static formatOwnCompactionUnsupported(kind: string): string;
+  public static formatOwnCompactionReplaced(name: string | null): string;
 
   /**
    * The log line when a provider couldn't read a session's compaction summary for a handover, which then takes the chat from its beginning.

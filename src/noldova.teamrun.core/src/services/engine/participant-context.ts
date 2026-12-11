@@ -50,15 +50,39 @@ export class ParticipantContext {
     let done = false;
     let late: MessagePage | null = null;
     let lateRead = false;
+    let covered: HandoverSummary | null = null;
+    let coveredBy: Message | null = null;
+    let endedLate = false;
     while (!done) {
       const page: MessagePage = !Object.isNull(late) ? late
         : await this.messages.pageAsync(new MessagePageParams(reply.chatId, before, null, Resources.contextPageSize));
       late = null;
       await this.addTitlesAsync(titles, page.messages);
       for (const message of [...page.messages].reverse()) {
+        if (!endedLate && !Object.isNull(covered) && !Object.isNull(coveredBy) && message.sequence <= covered.through) {
+          const note: Message = coveredBy;
+          const askedAt = ParticipantContext.askedAtOf(note);
+          done = Object.isNull(askedAt);
+          endedLate = true;
+          if (!Object.isNull(askedAt))
+            late = new MessagePage((await this.messages.listEndedAfterAsync(reply.chatId, covered.through + 1, askedAt)).filter(t => t.id !== note.id),
+              false, false, page.count);
+          break;
+        }
         if (ParticipantContext.isResetOf(message, reply.teammateId)) {
           done = true;
           break;
+        }
+        const summary: HandoverSummary | null = Object.isNull(nativeSessionId) && Object.isNull(covered)
+          && ParticipantContext.notesOwnCompactionOf(message, reply.teammateId)
+          ? ParticipantContext.ownSummaryOf(message) : null;
+        if (!Object.isNull(summary)) {
+          covered = summary;
+          coveredBy = message;
+          const text = Resources.formatOwnCompactionSummary(summary.text);
+          lines.set(summary.through, text);
+          remaining = Math.max(0, remaining - text.length - Resources.transcriptSeparator.length);
+          continue;
         }
         if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)
           && !Object.isNull(message.startedAt)) {
@@ -357,6 +381,11 @@ export class ParticipantContext {
     return Object.isUndefined(point) ? null : new HandoverSummary(summary.text, ParticipantContext.throughOf(point), summary.author, summary.isCompaction);
   }
 
+  private static askedAtOf(note: Message): string | null {
+    const askedAt = note.details.map(t => ParticipantContext.fieldOf(t.payload, Resources.summaryAskedAtField)).find(t => Object.isString(t));
+    return Object.isString(askedAt) ? askedAt : null;
+  }
+
   private static ownSummaryOf(point: Message | undefined): HandoverSummary | null {
     const text = point?.details.map(t => ParticipantContext.fieldOf(t.payload, ProtocolResources.summaryField)).find(t => Object.isString(t));
     return Object.isUndefined(point) || !Object.isString(text) ? null : new HandoverSummary(text, ParticipantContext.throughOf(point), null, true);
@@ -379,7 +408,11 @@ export class ParticipantContext {
   }
 
   private static isOwnCompactionOf(message: Message, teammateId: string | null): boolean {
-    return message.author === MessageAuthor.TeamRun && message.details.some(t => t.kind === DetailKind.Note
+    return message.author === MessageAuthor.TeamRun && ParticipantContext.notesOwnCompactionOf(message, teammateId);
+  }
+
+  private static notesOwnCompactionOf(message: Message, teammateId: string | null): boolean {
+    return message.details.some(t => t.kind === DetailKind.Note
       && ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === ProtocolResources.sessionCompactedSource
       && ParticipantContext.fieldOf(t.payload, ProtocolResources.teammateIdField) === teammateId);
   }

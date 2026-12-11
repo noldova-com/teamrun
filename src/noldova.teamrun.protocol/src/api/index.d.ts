@@ -2018,6 +2018,11 @@ export declare class Resources {
    */
   public static readonly throughAtField: string;
   /**
+   * The newSession protocol field: in a compaction's divider, `true` when TeamRun couldn't rewrite the tool's session, so the next turn starts a new
+   * session from the summary.
+   */
+  public static readonly newSessionField: string;
+  /**
    * The byTeammateId protocol field: in a session reset's divider, the id of the teammate that reset, or `null` for the person.
    */
   public static readonly byTeammateIdField: string;
