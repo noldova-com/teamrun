@@ -32,10 +32,8 @@ export class LinkedFileHead {
     return null;
   }
 
-  private static async fileOfAsync(path: string, within: string, changed: Date): Promise<LinkedFile | null> {
-    const head = await LinkedFileHead.headOfAsync(path).catch(() => null);
-    if (Object.isNull(head))
-      return null;
+  private static async fileOfAsync(path: string, within: string, changed: Date): Promise<LinkedFile> {
+    const head = await LinkedFileHead.headOfAsync(path);
     const folder = [basename(within), ...relative(within, dirname(path)).split(sep)].filter(t => t.length > 0).join(Resources.linkedFileFolderSeparator);
     return new LinkedFile(basename(path), folder, LinkedFileHead.linesOf(head), changed.toISOString());
   }
