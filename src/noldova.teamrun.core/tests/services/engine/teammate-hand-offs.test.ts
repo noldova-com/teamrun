@@ -1343,6 +1343,28 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
+  public async tellsNoManagerWhenTheReportsReplyWaitsInTheManagersOwnChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const lead = await TeammateHandOffsTests.placedTeammateAsync(host, "Lead");
+    const report = await host.teammates.createAsync(new TeammateCreateParams("Report", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, report.id, OrganizationParent.teammate(lead.id), 0));
+    const leadChat = await TeammateHandOffsTests.organizationChatAsync(host, lead);
+    await host.chats.addMemberAsync(new ChatMemberParams(leadChat.id, report.id));
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null, [TeammateHandOffsTests.accept]);
+    const sent = await host.engine.sendAsync(new MessageSendParams(leadChat.id, "go", null, null, [], [], report.id));
+    const [reply] = sent.replies;
+    Assert.isDefined(reply);
+    await host.until("the report's ask", async () => (await host.approvals.listPendingAsync(reply.id)).length === 1, host.runs());
+
+    const [ask] = await host.approvals.listPendingAsync(reply.id);
+    Assert.isDefined(ask);
+    await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "accept"));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, (await TeammateHandOffsTests.chatAsync(host, leadChat.id)).filter(t => t.author === MessageAuthor.TeamRun).length);
+  }
+
+  @TestMethod
   public async tellsAReportsManagerWhenTheReportsReplyWaitsOnThePersonsAnswer(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const lead = await TeammateHandOffsTests.placedTeammateAsync(host, "Lead");
