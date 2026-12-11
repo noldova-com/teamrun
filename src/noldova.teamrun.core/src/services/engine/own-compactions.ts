@@ -75,10 +75,7 @@ export class OwnCompactions {
   }
 
   public mayCompact(kind: string): boolean {
-    if (!this.registry.has(kind))
-      return false;
-    const adapter = this.registry.get(kind);
-    return this.compactsItself(kind, null) || (!Object.isNullOrUndefined(adapter.askIsolated) && !Object.isNullOrUndefined(adapter.compactsOwnSessionAt));
+    return this.compactsItself(kind, null) || this.leavesWindowsToTeamRun(kind);
   }
 
   public async settledAsync(chatId: string, teammateId: string | null, signal: AbortSignal): Promise<void> {
@@ -150,6 +147,11 @@ export class OwnCompactions {
   public async idleAsync(): Promise<void> {
     while (this.pending.size > 0)
       await Promise.all([...this.pending.values()].map(t => t.work));
+  }
+
+  private leavesWindowsToTeamRun(kind: string): boolean {
+    return this.registry.has(kind) && !Object.isNullOrUndefined(this.registry.get(kind).askIsolated)
+      && !Object.isNullOrUndefined(this.registry.get(kind).compactsOwnSessionAt);
   }
 
   private async compactAfterAsync(reply: Message, provider: Provider, requested: RequestedSettings, folder: string, context: ParticipantContext,
