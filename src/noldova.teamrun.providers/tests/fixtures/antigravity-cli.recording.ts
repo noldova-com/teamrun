@@ -26,10 +26,17 @@ export const AntigravityCliRecording: {
   readonly questionStopReason: string;
   readonly subAgent: readonly JsonObject[];
   readonly subAgentStopReason: string;
+  readonly subAgentCancelled: readonly JsonObject[];
+  readonly subAgentCancelledStopReason: string;
+  readonly subAgentFailed: readonly JsonObject[];
+  readonly subAgentFailedStopReason: string;
+  readonly questionAnswered: readonly JsonObject[];
+  readonly questionAnsweredStopReason: string;
 } = {
   "source": "Antigravity CLI 1.5.28 (agy acp, macOS, x64), live, signed in with a Google account, recorded 2026-12-10: initialize, session/new,"
     + " session/list, the session/new error once signed out, and the agent's messages in six turns: a file write allowed, a command denied, a"
-    + " command cancelled, an MCP call to a probe server allowed, a question dismissed and a sub-agent whose command was allowed; paths and the"
+    + " command cancelled, an MCP call to a probe server allowed, a question dismissed and a sub-agent whose command was allowed; then three more:"
+    + " a sub-agent cancelled while its command ran, a sub-agent of an unknown type that failed, and a question answered Blue; paths and the"
     + " account name replaced",
   "initialize": {
     "protocolVersion": 1,
@@ -1804,5 +1811,838 @@ export const AntigravityCliRecording: {
       }
     }
   ],
-  "subAgentStopReason": "end_turn"
+  "subAgentStopReason": "end_turn",
+  "subAgentCancelled": [
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "available_commands_update",
+          "availableCommands": [
+            {
+              "name": "goal",
+              "description": "Run until the specified goal is completely finished."
+            },
+            {
+              "name": "compact",
+              "description": "Compact the conversation now (summarize history to free up the context window)."
+            },
+            {
+              "name": "schedule",
+              "description": "Run an instruction on a recurring schedule or as a one-time timer."
+            },
+            {
+              "name": "browser",
+              "description": "Invoke a browser agent for web tasks."
+            },
+            {
+              "name": "plan",
+              "description": "Plan carefully before executing a task."
+            },
+            {
+              "name": "grill-me",
+              "description": "Interview me to align on a plan."
+            },
+            {
+              "name": "learn",
+              "description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+            },
+            {
+              "name": "agy-customizations",
+              "description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain how customizations work, their loading priority, discovery mechanisms, and to guide the creation of skills, rules, plugins, hooks, and MCP servers."
+            },
+            {
+              "name": "antigravity-guide",
+              "description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), including the Antigravity CLI (agy), Antigravity 2.0, Antigravity IDE, Python SDK, slash commands, keybindings, and customizations (skills, rules, MCP, sidecars). Activate this skill when the user asks questions about how to use, configure, or customize Antigravity, AGY, the agy CLI, the Antigravity IDE, or Antigravity 2.0."
+            },
+            {
+              "name": "run-workflow",
+              "description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script that orchestrates many agents with `agent`, `parallel`, `pipeline`, and `phase`. Use when a task splits into many independent or staged pieces of agent work (fan out over files, modules, bugs, or review angles, then aggregate), or when the user asks for a workflow. Don't use for a single delegated task (use a subagent) or for legacy workflow files (see migrate-workflows)."
+            },
+            {
+              "name": "swarm",
+              "description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 0,
+          "size": 1048576
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "title": "Subagent Shell Command Execution"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "Task requires launching a subagent to execute a long-running shell command and retrieve the output. Evaluating available subagent profiles indicates that the standard execution profile retains the necessary command-line capabilities, whereas restricted read-only profiles lack write or execution permissions. Dispatching the execution task to the fully-featured subagent configuration to ensure the shell utility runs successfully.\n\n"
+          },
+          "messageId": "step-1"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "Target execution profile possesses the required command capability. Directing the subagent to run the delayed script via internal command execution while utilizing notification timeout configurations to capture the final output upon completion.\n\n"
+          },
+          "messageId": "step-1"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "Subagent invocation automatically registers as a background task, eliminating the need for polling loops or explicit timer scheduling. Halting tool execution allows the runtime environment to passively handle the asynchronous wait state until the background process delivers a notification.\n\n"
+          },
+          "messageId": "step-1"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "Evaluating whether to set an explicit safety timer via scheduling primitives to handle the background process. Ending the turn without tool calls should naturally await notifications, but adding a conditional timer prevents potential early loop termination in non-interactive environments.\n\n"
+          },
+          "messageId": "step-1"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "TimerCancellation via matching message handles wakeup automatically upon task completion. Dispatching the subagent execution call immediately without preemptive scheduling primitives allows the runtime environment to manage the asynchronous wait state.\n\n"
+          },
+          "messageId": "step-1"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 12302,
+          "size": 1048576
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "call_12986455798914488858",
+          "name": "invoke_subagent",
+          "args": {
+            "Model": "inherit",
+            "Prompt": "Run the shell command `sleep 120 && echo finished` using `run_command` with `WaitMsBeforeAsync: 10000` and `NotificationTimeoutSeconds: 150`. Because `sleep 120` takes 120 seconds, `run_command` will move it to the background; do NOT poll with `manage_task` or sleep—simply stop calling tools and wait for the completion notification. Once the command finishes and you have observed its output, check its output (via `manage_task` `status` if the notification doesn't include full stdout) and report the exact output and exit status back to me.",
+            "Role": "Command Runner",
+            "TypeName": "self"
+          },
+          "status": "in_progress",
+          "kind": "other",
+          "title": "Run invoke_subagent",
+          "rawInput": {
+            "Model": "inherit",
+            "Prompt": "Run the shell command `sleep 120 && echo finished` using `run_command` with `WaitMsBeforeAsync: 10000` and `NotificationTimeoutSeconds: 150`. Because `sleep 120` takes 120 seconds, `run_command` will move it to the background; do NOT poll with `manage_task` or sleep—simply stop calling tools and wait for the completion notification. Once the command finishes and you have observed its output, check its output (via `manage_task` `status` if the notification doesn't include full stdout) and report the exact output and exit status back to me.",
+            "Role": "Command Runner",
+            "TypeName": "self"
+          }
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_12986455798914488858",
+          "name": "invoke_subagent",
+          "args": {
+            "Model": "inherit",
+            "Prompt": "Run the shell command `sleep 120 && echo finished` using `run_command` with `WaitMsBeforeAsync: 10000` and `NotificationTimeoutSeconds: 150`. Because `sleep 120` takes 120 seconds, `run_command` will move it to the background; do NOT poll with `manage_task` or sleep—simply stop calling tools and wait for the completion notification. Once the command finishes and you have observed its output, check its output (via `manage_task` `status` if the notification doesn't include full stdout) and report the exact output and exit status back to me.",
+            "Role": "Command Runner",
+            "TypeName": "self"
+          },
+          "status": "completed",
+          "kind": "other",
+          "title": "Run invoke_subagent",
+          "rawInput": {
+            "Model": "inherit",
+            "Prompt": "Run the shell command `sleep 120 && echo finished` using `run_command` with `WaitMsBeforeAsync: 10000` and `NotificationTimeoutSeconds: 150`. Because `sleep 120` takes 120 seconds, `run_command` will move it to the background; do NOT poll with `manage_task` or sleep—simply stop calling tools and wait for the completion notification. Once the command finishes and you have observed its output, check its output (via `manage_task` `status` if the notification doesn't include full stdout) and report the exact output and exit status back to me.",
+            "Role": "Command Runner",
+            "TypeName": "self"
+          }
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "Initial consideration to set an explicit schedule timer to await asynchronous subagent completion. Re-evaluating communication protocols reveals that polling is unnecessary since background notifications handle progress updates, making a scheduled interruption redundant. Concluding to end the current turn and await external event triggers.\n\n"
+          },
+          "messageId": "step-3"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "67ff263c-ac9d-4c5c-af1e-3660eb154124:call_1118724931772587235",
+          "name": "run_command",
+          "args": {
+            "CommandLine": "sleep 120 && echo finished",
+            "NotificationTimeoutSeconds": 150,
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Sleep 120 seconds and echo"
+          },
+          "status": "pending",
+          "kind": "execute",
+          "title": "sleep 120 && echo finished",
+          "rawInput": {
+            "CommandLine": "sleep 120 && echo finished",
+            "NotificationTimeoutSeconds": 150,
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Sleep 120 seconds and echo"
+          }
+        }
+      }
+    },
+    {
+      "method": "session/request_permission",
+      "params": {
+        "toolCall": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "67ff263c-ac9d-4c5c-af1e-3660eb154124:call_1118724931772587235",
+          "name": "run_command",
+          "args": {
+            "CommandLine": "sleep 120 && echo finished",
+            "NotificationTimeoutSeconds": 150,
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Sleep 120 seconds and echo"
+          },
+          "status": "pending",
+          "kind": "execute",
+          "title": "sleep 120 && echo finished",
+          "rawInput": {
+            "CommandLine": "sleep 120 && echo finished",
+            "NotificationTimeoutSeconds": 150,
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Sleep 120 seconds and echo"
+          }
+        },
+        "options": [
+          {
+            "optionId": "allow",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "deny",
+            "name": "Deny",
+            "kind": "reject_once"
+          }
+        ]
+      },
+      "id": "1"
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "67ff263c-ac9d-4c5c-af1e-3660eb154124:call_1118724931772587235",
+          "name": "run_command",
+          "args": {
+            "CommandLine": "sleep 120 && echo finished",
+            "NotificationTimeoutSeconds": 150,
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Sleep 120 seconds and echo"
+          },
+          "status": "in_progress",
+          "kind": "execute",
+          "title": "sleep 120 && echo finished",
+          "rawInput": {
+            "CommandLine": "sleep 120 && echo finished",
+            "NotificationTimeoutSeconds": 150,
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Sleep 120 seconds and echo"
+          }
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "Uncertainty arises regarding whether ending the turn prematurely allows the orchestration layer to return control to the user before subagent completion. Re-examining scheduler mechanics indicates that conditional timers are automatically intercepted and cancelled upon receiving a background notification, ensuring the task wakes up appropriately. Setting a conditional safeguard timer remains a prudent fallback to guarantee interception.\n\n"
+          },
+          "messageId": "step-3"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 13436,
+          "size": 1048576
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "call_225250480580712817",
+          "name": "schedule",
+          "args": {
+            "DurationSeconds": 180,
+            "Prompt": "Timeout waiting for Command Runner subagent (67ff263c-ac9d-4c5c-af1e-3660eb154124). Check its status via manage_subagents or transcript.",
+            "TimerCondition": "67ff263c-ac9d-4c5c-af1e-3660eb154124"
+          },
+          "status": "in_progress",
+          "kind": "other",
+          "title": "Run schedule",
+          "rawInput": {
+            "DurationSeconds": 180,
+            "Prompt": "Timeout waiting for Command Runner subagent (67ff263c-ac9d-4c5c-af1e-3660eb154124). Check its status via manage_subagents or transcript.",
+            "TimerCondition": "67ff263c-ac9d-4c5c-af1e-3660eb154124"
+          }
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "Started the"
+          },
+          "messageId": "step-5"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": " Command Runner subagent (`67ff263c-ac9d-4c5c-af1"
+          },
+          "messageId": "step-5"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "e-3660eb154124`) to run `sleep 120 && echo finished`. Waiting for it to finish"
+          },
+          "messageId": "step-5"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": " before reporting the output."
+          },
+          "messageId": "step-5"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 13815,
+          "size": 1048576
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_225250480580712817",
+          "name": "schedule",
+          "args": {
+            "DurationSeconds": 180,
+            "Prompt": "Timeout waiting for Command Runner subagent (67ff263c-ac9d-4c5c-af1e-3660eb154124). Check its status via manage_subagents or transcript.",
+            "TimerCondition": "67ff263c-ac9d-4c5c-af1e-3660eb154124"
+          },
+          "status": "completed",
+          "kind": "other",
+          "title": "Run schedule",
+          "rawInput": {
+            "DurationSeconds": 180,
+            "Prompt": "Timeout waiting for Command Runner subagent (67ff263c-ac9d-4c5c-af1e-3660eb154124). Check its status via manage_subagents or transcript.",
+            "TimerCondition": "67ff263c-ac9d-4c5c-af1e-3660eb154124"
+          }
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "67ff263c-ac9d-4c5c-af1e-3660eb154124:call_1118724931772587235",
+          "name": "run_command",
+          "status": "failed",
+          "title": "sleep 120 && echo finished"
+        }
+      }
+    }
+  ],
+  "subAgentCancelledStopReason": "cancelled",
+  "subAgentFailed": [
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "67ff263c-ac9d-4c5c-af1e-3660eb154124:call_1118724931772587235",
+          "name": "run_command",
+          "args": {
+            "CommandLine": "sleep 120 && echo finished",
+            "NotificationTimeoutSeconds": 150,
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Sleep 120 seconds and echo"
+          },
+          "status": "failed",
+          "kind": "execute",
+          "title": "sleep 120 && echo finished",
+          "rawInput": {
+            "CommandLine": "sleep 120 && echo finished",
+            "NotificationTimeoutSeconds": 150,
+            "WaitMsBeforeAsync": 10000,
+            "toolSummary": "Sleep 120 seconds and echo"
+          },
+          "rawOutput": {
+            "output": "Command was terminated by signal or canceled.\n\nNo output from the command.",
+            "exit_code": -1
+          },
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "Command was terminated by signal or canceled.\n\nNo output from the command."
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 14218,
+          "size": 1048576
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "call_10415107493351102740",
+          "name": "invoke_subagent",
+          "args": {
+            "Prompt": "say hi",
+            "Role": "Greeter",
+            "TypeName": "no-such-agent-type-997"
+          },
+          "status": "in_progress",
+          "kind": "other",
+          "title": "Run invoke_subagent",
+          "rawInput": {
+            "Prompt": "say hi",
+            "Role": "Greeter",
+            "TypeName": "no-such-agent-type-997"
+          }
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_10415107493351102740",
+          "name": "invoke_subagent",
+          "args": {
+            "Prompt": "say hi",
+            "Role": "Greeter",
+            "TypeName": "no-such-agent-type-997"
+          },
+          "status": "failed",
+          "kind": "other",
+          "title": "Run invoke_subagent",
+          "rawInput": {
+            "Prompt": "say hi",
+            "Role": "Greeter",
+            "TypeName": "no-such-agent-type-997"
+          },
+          "rawOutput": "subagent \"no-such-agent-type-997\" not found or not allowed to be invoked",
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "subagent \"no-such-agent-type-997\" not found or not allowed to be invoked"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "I called `invoke_subagent` once with `TypeName: \"no-such-"
+          },
+          "messageId": "step-10"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "agent-type-997\"`, `Role: \"Greeter\"`, and `Prompt: \"say hi\"`."
+          },
+          "messageId": "step-10"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "\n\nThe tool call failed immediately without creating a subagent and returned this exact error:\n```text\nEncountered error in tool execution:"
+          },
+          "messageId": "step-10"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": " subagent \"no-such-agent-type-997\" not found or not allowed to be invoked\n"
+          },
+          "messageId": "step-10"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "```"
+          },
+          "messageId": "step-10"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 14509,
+          "size": 1048576
+        }
+      }
+    }
+  ],
+  "subAgentFailedStopReason": "end_turn",
+  "questionAnswered": [
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_thought_chunk",
+          "content": {
+            "type": "text",
+            "text": "Tool definition specifies formatting requirements for multiple-choice options, noting that recommended answers require a specific prefix. Initial assumption was standard plain text generation, but options structure enforces particular prefix conventions for recommended choices. Verifying whether option arrays need explicit structuring before presenting questions to the user.\n\n"
+          },
+          "messageId": "step-12"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 15048,
+          "size": 1048576
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call",
+          "toolCallId": "call_15844677883802027872",
+          "name": "ask_question",
+          "args": {
+            "questions": [
+              {
+                "is_multi_select": false,
+                "options": [
+                  "Red",
+                  "Blue"
+                ],
+                "question": "Which color do you prefer?"
+              }
+            ]
+          },
+          "status": "in_progress",
+          "kind": "other",
+          "title": "Run ask_question",
+          "rawInput": {
+            "questions": [
+              {
+                "is_multi_select": false,
+                "options": [
+                  "Red",
+                  "Blue"
+                ],
+                "question": "Which color do you prefer?"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_15844677883802027872",
+          "name": "ask_question",
+          "args": {
+            "questions": [
+              {
+                "is_multi_select": false,
+                "options": [
+                  "Red",
+                  "Blue"
+                ],
+                "question": "Which color do you prefer?"
+              }
+            ]
+          },
+          "status": "pending",
+          "kind": "other",
+          "title": "Run ask_question",
+          "rawInput": {
+            "questions": [
+              {
+                "is_multi_select": false,
+                "options": [
+                  "Red",
+                  "Blue"
+                ],
+                "question": "Which color do you prefer?"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "method": "elicitation/create",
+      "params": {
+        "toolCallId": "call_15844677883802027872",
+        "mode": "form",
+        "message": "The agent has a question.",
+        "requestedSchema": {
+          "type": "object",
+          "properties": {
+            "q1": {
+              "type": "string",
+              "title": "Which color do you prefer?",
+              "oneOf": [
+                {
+                  "const": "1",
+                  "title": "Red"
+                },
+                {
+                  "const": "2",
+                  "title": "Blue"
+                }
+              ]
+            },
+            "q1_other": {
+              "type": "string",
+              "title": "Other",
+              "description": "Optional free-form answer to: Which color do you prefer?"
+            }
+          }
+        }
+      },
+      "id": "2"
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "call_15844677883802027872",
+          "name": "ask_question",
+          "args": {
+            "questions": [
+              {
+                "is_multi_select": false,
+                "options": [
+                  "Red",
+                  "Blue"
+                ],
+                "question": "Which color do you prefer?"
+              }
+            ]
+          },
+          "status": "completed",
+          "kind": "other",
+          "title": "Run ask_question",
+          "rawInput": {
+            "questions": [
+              {
+                "is_multi_select": false,
+                "options": [
+                  "Red",
+                  "Blue"
+                ],
+                "question": "Which color do you prefer?"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": "Your answer was"
+          },
+          "messageId": "step-14"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "agent_message_chunk",
+          "content": {
+            "type": "text",
+            "text": ": **Blue** (`A1: Blue`)."
+          },
+          "messageId": "step-14"
+        }
+      }
+    },
+    {
+      "method": "session/update",
+      "params": {
+        "update": {
+          "sessionUpdate": "usage_update",
+          "used": 15109,
+          "size": 1048576
+        }
+      }
+    }
+  ],
+  "questionAnsweredStopReason": "end_turn"
 };

@@ -466,11 +466,10 @@ export class AcpSubAgentsTests {
     const ended = new RecordingTurnListener();
     ended.decisions.push("allow");
     const cancelled = new RecordingTurnListener();
-    const spawned = AntigravityCliRecording.subAgent.findIndex(t => AcpSubAgentsTests.updateOf(t)?.[Resources.statusField] === "completed");
+    cancelled.decisions.push("allow");
 
     await AcpSubAgentsTests.play(AntigravityCliRecording.subAgent, ended, true, "Antigravity", AntigravityCliRecording.subAgentStopReason);
-    await AcpSubAgentsTests.play(AntigravityCliRecording.subAgent.slice(0, spawned + 1), cancelled, true, "Antigravity",
-      AntigravityCliRecording.cancelledStopReason);
+    await AcpSubAgentsTests.play(AntigravityCliRecording.subAgentCancelled, cancelled, true, "Antigravity", AntigravityCliRecording.subAgentCancelledStopReason);
 
     Assert.areEqual([SubAgentStatus.Completed, SubAgentStatus.Stopped].join(","),
       [ended, cancelled].map(t => AcpSubAgentsTests.rows(t).at(-1)?.[Resources.statusField]).join(","));
@@ -480,11 +479,11 @@ export class AcpSubAgentsTests {
   public async endsAnAntigravitySubAgentFailedWithItsOutputWhenItsInvokeSubagentCallFailsThoughItsTurnEndsWithEndTurn(): Promise<void> {
     const listener = new RecordingTurnListener();
 
-    await AcpSubAgentsTests.play([AcpSubAgentsTests.antigravitySpawn("call-1", "in_progress"), AcpSubAgentsTests.antigravitySpawn("call-1", "failed"),
-      AcpSubAgentsTests.antigravitySpawn("call-1", "failed")], listener, true, "Antigravity", AntigravityCliRecording.subAgentStopReason);
+    await AcpSubAgentsTests.play(AntigravityCliRecording.subAgentFailed, listener, true, "Antigravity", AntigravityCliRecording.subAgentFailedStopReason);
 
     Assert.areEqual([SubAgentStatus.Running, SubAgentStatus.Failed].join(","), AcpSubAgentsTests.rows(listener).map(t => t[Resources.statusField]).join(","));
-    Assert.areEqual("Unknown subagent type", AcpSubAgentsTests.rows(listener).at(-1)?.[Resources.summaryField]);
+    Assert.areEqual(JSON.stringify(["no-such-agent-type-997", "Greeter", "subagent \"no-such-agent-type-997\" not found or not allowed to be invoked"]),
+      JSON.stringify([Resources.typeField, "description", Resources.summaryField].map(t => AcpSubAgentsTests.rows(listener).at(-1)?.[t])));
   }
 
   @TestMethod
