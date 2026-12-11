@@ -312,25 +312,29 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
-  public async removesAFolderItMadeWithWhatItsKindWroteButKeepsOneItReusedWhenItsKindCannotReadyIt(): Promise<void> {
+  public async removesAFolderItMadeWithWhatItsKindWroteAndOneItReusedOnlyWhileEmptyWhenItsKindCannotReadyIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const failure = new Error("Fixture prepare failed");
     host.adapter.prepareProfile = provider => {
-      writeFileSync(join(provider.profileDir, "marker.fixture"), String.empty);
+      if (provider.label !== "Untouched")
+        writeFileSync(join(provider.profileDir, "marker.fixture"), String.empty);
       throw failure;
     };
     const made = join(host.directory.path, "profiles", "fake", "Made");
     const reused = join(host.directory.path, "profiles", "fake", "Reused");
+    const untouched = join(host.directory.path, "profiles", "fake", "Untouched");
     mkdirSync(reused, { recursive: true });
+    mkdirSync(untouched);
 
-    const first = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Made", null)), Error);
-    const second = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Reused", null)), Error);
+    const thrown: Error[] = [];
+    for (const label of ["Made", "Reused", "Untouched"])
+      thrown.push(await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", label, null)), Error));
 
-    Assert.isTrue(first === failure);
-    Assert.isTrue(second === failure);
+    Assert.isTrue(thrown.every(t => t === failure));
     Assert.areEqual(0, (await host.providers.listAsync()).length);
     Assert.isFalse(existsSync(made));
     Assert.areEqual("marker.fixture", readdirSync(reused).join(","));
+    Assert.isFalse(existsSync(untouched));
   }
 
   @TestMethod
