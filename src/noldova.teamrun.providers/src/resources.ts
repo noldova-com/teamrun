@@ -631,6 +631,7 @@ export class Resources {
   public static readonly acpTerminalIdPrefix: string = "teamrun-terminal-";
   public static readonly acpTerminalCommandSeparator: string = " ";
   public static readonly acpTerminalOutputLimit: number = 1024 * 1024;
+  public static readonly acpTerminalExitWait: number = 5_000;
   public static readonly acpEndedToolStatuses: readonly string[] = ["completed", "failed"];
   public static readonly acpTerminalOtherSession: string = "This terminal request names a session other than the turn's.";
   public static readonly utf8ContinuationMask: number = 0xc0;
