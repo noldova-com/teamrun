@@ -62,7 +62,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - It takes the GitHub module's protocol packages, `@noldova/git.github.protocol` and `@noldova/git.hosting.protocol`, as optional peers the same way, at the version the app's `@noldova/git.github` brings, and the module manifest names `git-github` as an optional dependency, so the part may call its methods and follow its events, as the teammate card does to read pull requests.
   It takes Git's protocol package, `@noldova/git.protocol`, as an optional peer at the version the app's `@noldova/git` brings, with `git` an optional dependency in the module manifest.
 - The part gives every message's Markdown, a reply's and the person's own, and the wake and sub-agent texts, the link references the Git module's hosting modules provide for the chat's folder, or for no folder in a chat without one, through `GitLinkReferences.of` from `@noldova/git.window` (`ChatLinkReferences`).
-  A message whose whole text is one link to an item they know shows the item's card, the kit's `nol-link-reference-card`, in a slot after its text, once the item is read.
+  A message whose whole text is one link to an item they know shows the item's card, the kit's `nol-link-reference-card` in its in-message look, across the text column, in a slot after its text, once the item is read.
   So a link to an item on GitHub or Azure DevOps looks the same whoever wrote it, and the message's text stays as typed, so the composer, an edit and Copy keep the plain URL.
   The hosting modules read, sign in and draw the items; with no hosting module running, links stay plain.
   The module manifest names `git-github` and `git-azure-devops` as optional dependencies.

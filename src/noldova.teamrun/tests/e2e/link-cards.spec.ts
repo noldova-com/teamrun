@@ -21,8 +21,10 @@ const GITHUB_CARD: string = "nol-git-accounts [data-setting='git.account.git-git
 const PULL: string = "https://github.com/octocat/hello-world/pull/42";
 const ISSUE: string = "https://github.com/octocat/hello-world/issues/7";
 const LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
+const DOCKS: readonly string[] = ["left", "right"];
 
-test("a message that's only a link to a pull request or an issue shows its card under it, in light and dark, in a chat with no folder and in one with one",
+test("a message that's only a link to a pull request or an issue shows its card under it, in light and dark, in a chat with no folder and in one with one,"
+  + " with the side docks hidden",
   async ({ app }, testInfo) => {
   const log = path.join(app.work, "github.log");
   const page = await app.openChatAsync({ TEAMRUN_GITHUB_DOUBLE_CODE: USER_CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log }, [DOUBLE]);
@@ -46,8 +48,15 @@ test("a message that's only a link to a pull request or an issue shows its card 
       const projectId = /"id":"([0-9a-f-]{36})"/.exec(opened)?.[1];
       expect(projectId, opened).toBeDefined();
       app.run(["teamrun", "new-chat", String(projectId), "--title", "Hello world", "--json"]);
+      await page.getByRole("button", { name: "Show the left dock", exact: true }).filter({ visible: true }).first().click();
       await page.getByRole("treeitem", { name: /Hello world/ }).first().click({ timeout: 60_000 });
       await expect(cards).toHaveCount(0, { timeout: 30_000 });
+    }
+    for (const side of DOCKS) {
+      const hide = page.getByRole("button", { name: `Hide the ${side} dock`, exact: true }).filter({ visible: true });
+      if (await hide.count() > 0)
+        await hide.first().click();
+      await expect(hide).toHaveCount(0);
     }
     for (const [link, item, titles] of [[PULL, "pull", ["Fix the greeting"]], [ISSUE, "issue", ["Fix the greeting", "Add a README"]]] as const) {
       await page.emulateMedia({ colorScheme: "light" });

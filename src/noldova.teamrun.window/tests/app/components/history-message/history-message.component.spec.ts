@@ -6255,10 +6255,11 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(context.links).toEqual([pullUrl]));
     });
 
-    it("shows the item's card under a person's message that's only its link", async () => {
+    it("shows the item's card under a person's message that's only its link, in the card's look for a message", async () => {
       render(own(issueUrl));
 
       await Wait.until(() => expect(cardTitle()).toBe("Add a README"), MarkdownWait.coldImport);
+      expect(messageCard()?.classList.contains("nol-link-reference-card-in-message")).toBe(true);
     });
 
     it("shows no card under a message with more than one link's text, with a link no reference knows, or with a link whose read fails", async () => {
