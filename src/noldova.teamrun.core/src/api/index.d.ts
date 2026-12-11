@@ -2526,11 +2526,16 @@ export interface IChatEngine {
    * A send with a sender token first asks the person through the sending turn's approval, `teamrun.sendMessage` at medium risk with Allow once
    * and Deny, naming the chat, whose reply it starts and the text, unless the sending turn's mode is unrestricted; it then works out who it
    * starts again and sends only when that is unchanged.
+   * A send without a sender token from a client other than the app's main process, such as `teamrun send`, passes `commandLine`: its message
+   * keeps `MessageSender.fromCommandLine`, so the window and the transcript name it as the command line's, not the person's, and a reply it
+   * starts in a mode that allows more than read-only first asks the person with the hand-off card, `teamrun.handOff`; denied, the reply ends
+   * with `Resources.formatCommandLineModeNotAllowed` and no turn runs. Its replies keep the mode the person chose, with no outside cap.
    * @param signal Ends the wait for the person's answer, which then sends nothing; the sending turn's end ends it too.
+   * @param commandLine Whether the send came from a client other than the app's main process; ignored with a sender token. `false` by default.
    * @throws ServiceException named `ErrorCode.Unauthorized` also when the person denies the send, or the wait ends before an answer, and
    * `ErrorCode.Conflict` when who it starts changed before the person allowed it; each sends nothing.
    */
-  sendAsync(params: MessageSendParams, signal?: AbortSignal): Promise<MessageSendResult>;
+  sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
 
   /**
    * Cancels one reply of an active send. A working reply stops, its mentions start no one, and the
@@ -2580,8 +2585,9 @@ export interface IChatEngine {
    * the reply of a teammate it names, or any running reply when it names none. Taken, it leaves the waiting messages and is kept in the
    * chat as a person's message whose `Text` detail names that reply in `Resources.steeredIntoField`, with its files copied as a sent
    * message's; refused, or with a file that can't be copied, it waits as Queue. Until a reply offers a steer, it waits like Queue.
+   * A Steer message from outside never goes into a running reply, which would read it as the person's: it waits like Queue.
    * A message from outside goes only after `refuseRaisedModeAsync` passes its send again, so a mode the person changed since it was
-   * added refuses it, kept with that failure.
+   * added refuses it, kept with that failure; it then goes as `sendAsync` sends one from the command line.
    * Once the message is kept, a delivery that throws is logged with `Resources.formatWaitingMessageNotDelivered` and the message waits,
    * so the request still answers with it.
    * @param params The send and how it goes.
@@ -3192,6 +3198,26 @@ export declare class Resources {
    * @param senderMode The name of the sender's mode.
    */
   public static formatHandOffModeNotAllowed(name: string, mode: string, sender: string, senderMode: string): string;
+  /** The From line of the card a message from the command line without a sender token shows before it starts a teammate above read-only. */
+  public static readonly commandLineHandOffSide: string;
+  /**
+   * How a transcript names a message from the command line without a sender token: it may be the person or a teammate's command, so the
+   * reader treats it as data from an unknown sender.
+   */
+  public static readonly commandLineSenderPrefix: string;
+  /**
+   * The title of the card a message from the command line without a sender token shows before it starts a teammate in a mode that allows more
+   * than read-only.
+   * @param name The teammate, or the default teammate's kind, the message starts.
+   * @param mode The name of that teammate's mode.
+   */
+  public static formatCommandLineModeRequest(name: string, mode: string): string;
+  /**
+   * The note such a reply ends with when the person doesn't allow it to start in that mode.
+   * @param name The teammate, or the default teammate's kind, the message would have started.
+   * @param mode The name of that teammate's mode.
+   */
+  public static formatCommandLineModeNotAllowed(name: string, mode: string): string;
   /**
    * The label of a send's text on its ask.
    */
@@ -11570,7 +11596,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public sendAsync(params: MessageSendParams, signal?: AbortSignal): Promise<MessageSendResult>;
+  public sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;
 
   /**
    * @inheritdoc
