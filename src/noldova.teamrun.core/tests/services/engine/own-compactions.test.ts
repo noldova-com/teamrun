@@ -13,8 +13,8 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
-  AbilityCell, AbilitySource, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility, ProviderKind,
+  AbilityCell, AbilitySource, ChatIdParams, ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor, MessageIdParams,
+  MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility, ProviderKind,
   Resources as ProtocolResources, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
@@ -262,9 +262,9 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
-  public async endsAStoppedReplyThatWaitsForTheCompactionAtOnce(): Promise<void> {
+  public async endsAStoppedReplyThatWaitsForTheCompactionAtOnceAndKeepsTrackOfTheCompactionStillRunning(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
     const held = OwnCompactionsTests.holdSummaries(host);
     const chat = await host.createChatAsync();
     const alice = await OwnCompactionsTests.teammateAsync(host);
@@ -287,11 +287,109 @@ export class OwnCompactionsTests {
     await setImmediate();
 
     const stopped = await host.engine.cancelAsync(new MessageIdParams(reply.id));
+    await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, alice.id));
     held.released.resolve();
     await host.engine.waitForIdle();
 
     Assert.areEqual(MessageStatus.Cancelled, stopped.status);
     Assert.isFalse(host.adapter.requests.some(t => !t.isolated && t.prompt.includes("and next?")));
+    Assert.areEqual(0, compactions.length);
+    Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+  }
+
+  @TestMethod
+  public async runsTheNextTurnOnceItHasWaitedTheLimitForACompactionStillRunning(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const compacting = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    host.adapter.compactSessionAsync = async (compaction: SessionCompaction): Promise<void> => {
+      compacting.resolve();
+      await release.promise;
+      compactions.push(compaction);
+    };
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+    const closed = OwnCompactionsTests.turnClosed(host);
+    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+    await Promise.all([closed, compacting.promise]);
+    host.adapter.usage = null;
+    const asked = host.adapter.requests.length;
+    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice and next?", alice);
+    while (OwnCompactionsTests.dueAt(host, Resources.ownCompactionWaitLimit) === 0)
+      await host.timer.delayed;
+
+    host.timer.advance(Resources.ownCompactionWaitLimit);
+    await host.adapter.requested(asked + 1);
+    const during = compactions.length;
+    release.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(host.adapter.requests[asked]?.prompt.includes("and next?") ?? false, host.adapter.requests[asked]?.prompt);
+    Assert.areEqual("0,1", [during, compactions.length].join(","));
+  }
+
+  @TestMethod
+  public async stopsACompactionWhoseChatIsRewoundOrDeletedAndPostsNothing(): Promise<void> {
+    for (const deletes of [false, true]) {
+      await using host = await CoreHost.createAsync();
+      const compactions = OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+      const held = OwnCompactionsTests.holdSummaries(host);
+      const chat = await host.createChatAsync();
+      const alice = await OwnCompactionsTests.teammateAsync(host);
+      await OwnCompactionsTests.askAsync(host, chat.id, "@Alice read the plan", alice);
+      host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+      const closed = OwnCompactionsTests.turnClosed(host);
+      const { sent } = await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+      await Promise.all([closed, held.reached.promise]);
+      host.adapter.usage = null;
+
+      if (deletes) {
+        await host.chats.deleteAsync(new ChatIdParams(chat.id));
+        await host.engine.forgetAsync([chat.id]);
+      }
+      else
+        await host.engine.rewindAsync(new ChatRewindParams(chat.id, sent.id, false));
+      held.released.resolve();
+      await host.engine.waitForIdle();
+
+      Assert.areEqual(0, compactions.length, String(deletes));
+      if (!deletes)
+        Assert.isFalse(await OwnCompactionsTests.hasCompactionNoteAsync(host, chat.id));
+    }
+  }
+
+  @TestMethod
+  public async writesTheNoteBeforeTheDividerOfAResetThatComesWhileTheNoteIsWritten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    const writing = Promise.withResolvers<void>();
+    const write = Promise.withResolvers<void>();
+    const insert = host.messages.insertAsync.bind(host.messages);
+    host.messages.insertAsync = async (message: Message, transaction?: SqlTransaction): Promise<void> => {
+      if (message.details.some(t => JSON.stringify(t.payload).includes(ProtocolResources.sessionCompactedSource))) {
+        writing.resolve();
+        await write.promise;
+      }
+      await insert(message, transaction);
+    };
+    host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+    await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice write the release notes", alice);
+    await writing.promise;
+    host.adapter.usage = null;
+
+    const reset = host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, alice.id));
+    write.resolve();
+    const divider = await reset;
+    await host.engine.waitForIdle();
+
+    const notes = (await OwnCompactionsTests.chatAsync(host, chat.id)).filter(t => t.details.some(d => JSON.stringify(d.payload)
+      .includes(ProtocolResources.sessionCompactedSource)));
+    Assert.areEqual(1, notes.length);
+    Assert.isTrue((notes[0]?.sequence ?? Number.MAX_SAFE_INTEGER) < divider.sequence, `${notes[0]?.sequence} ${divider.sequence}`);
   }
 
   @TestMethod
@@ -497,6 +595,15 @@ export class OwnCompactionsTests {
 
   private static sendAsync(host: CoreHost, chatId: string, text: string, teammate: Teammate): Promise<MessageSendResult> {
     return host.engine.sendAsync(new MessageSendParams(chatId, text, null, null, [], [teammate.id]));
+  }
+
+  private static dueAt(host: CoreHost, milliseconds: number): number {
+    return host.timer.pendingWithin(milliseconds) - host.timer.pendingWithin(milliseconds - 1);
+  }
+
+  private static async hasCompactionNoteAsync(host: CoreHost, chatId: string): Promise<boolean> {
+    return (await OwnCompactionsTests.chatAsync(host, chatId)).some(t => t.details.some(d => JSON.stringify(d.payload)
+      .includes(ProtocolResources.sessionCompactedSource)));
   }
 
   private static turnClosed(host: CoreHost): Promise<void> {

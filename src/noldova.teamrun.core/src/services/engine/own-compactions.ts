@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import { AbilityAnswer, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, type Provider,
   ProviderAbility, Resources as ProtocolResources, type RequestedSettings } from "@noldova/teamrun.protocol";
@@ -19,12 +20,14 @@ import { Guid } from "../../models/guid.js";
 import { SessionCompaction } from "../../models/session-compaction.js";
 import { SummaryPrompt } from "../../models/summary-prompt.js";
 import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { HandoverSummaries } from "../sustain/handover-summaries.js";
 import type { ParticipantContext } from "./participant-context.js";
 import { PendingCompaction } from "./pending-compaction.js";
 
 export class OwnCompactions {
+  private readonly context: DatabaseContext;
   private readonly messages: IMessagesService;
   private readonly registry: ProviderKindRegistry;
   private readonly summaries: HandoverSummaries;
@@ -33,8 +36,9 @@ export class OwnCompactions {
   private readonly log: ILog | null;
   private readonly pending: Map<string, PendingCompaction> = new Map<string, PendingCompaction>();
 
-  public constructor(messages: IMessagesService, registry: ProviderKindRegistry, summaries: HandoverSummaries, events: IEventSink, timer: ITimer,
-    log: ILog | null) {
+  public constructor(context: DatabaseContext, messages: IMessagesService, registry: ProviderKindRegistry, summaries: HandoverSummaries, events: IEventSink,
+    timer: ITimer, log: ILog | null) {
+    this.context = context;
     this.messages = messages;
     this.registry = registry;
     this.summaries = summaries;
@@ -79,9 +83,9 @@ export class OwnCompactions {
   }
 
   public afterTurn(reply: Message, provider: Provider | null, requested: RequestedSettings, folder: string, context: ParticipantContext): void {
-    if (Object.isNull(provider) || !this.compactsItself(requested.kind))
-      return;
     const key = OwnCompactions.keyOf(reply.chatId, reply.teammateId);
+    if (Object.isNull(provider) || !this.compactsItself(requested.kind) || this.pending.has(key))
+      return;
     const pending = new PendingCompaction(reply.chatId);
     this.pending.set(key, pending);
     pending.work = this.compactAfterAsync(reply, provider, requested, folder, context, pending.stop.signal)
@@ -93,19 +97,19 @@ export class OwnCompactions {
   }
 
   public async compactAsync(reply: Message, triggerId: string | null, provider: Provider, requested: RequestedSettings, folder: string, session: string,
-    windowTokens: number | null, context: ParticipantContext, signal: AbortSignal, answerAsync: (text: string, payload: JsonObject) => Promise<void>)
-    : Promise<boolean> {
-    const name = reply.teammateName;
+    windowTokens: number | null, context: ParticipantContext, signal: AbortSignal,
+    answerAsync: (text: string, payload: JsonObject, keepAsync: (transaction?: SqlTransaction) => Promise<void>) => Promise<void>): Promise<boolean> {
     const compacted = await this.compactSessionAsync(reply, triggerId, provider, requested, folder, session, windowTokens, context, signal);
     if (signal.aborted)
       return false;
     if (Object.isString(compacted)) {
-      await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null));
+      await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null), () => Promise.resolve());
       return true;
     }
-    await answerAsync(Resources.formatOwnCompaction(name), OwnCompactions.payloadOf(reply, compacted.through, compacted.text));
-    if (!Object.isNull(reply.teammateId))
-      await this.summaries.keepAsync(reply.chatId, reply.teammateId, compacted.through, compacted.text, requested.kind);
+    const teammateId = reply.teammateId;
+    await answerAsync(Resources.formatOwnCompaction(reply.teammateName), OwnCompactions.payloadOf(reply, compacted.through, compacted.text),
+      transaction => Object.isNull(teammateId) ? Promise.resolve()
+        : this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction));
     return true;
   }
 
@@ -143,10 +147,8 @@ export class OwnCompactions {
     const used = usage?.usedTokens ?? OwnCompactions.estimateOf(await context.transcriptSinceCompactionAsync(done));
     if (used < OwnCompactions.thresholdOf(window))
       return;
-    await this.compactAsync(done, null, provider, requested, folder, session, window, context, signal, async (text, payload) => {
-      signal.throwIfAborted();
-      await this.postAsync(done, text, payload);
-    });
+    await this.compactAsync(done, null, provider, requested, folder, session, window, context, signal,
+      (text, payload, keepAsync) => this.postAsync(done, text, payload, keepAsync, signal));
   }
 
   private async compactSessionAsync(reply: Message, triggerId: string | null, provider: Provider, requested: RequestedSettings, folder: string,
@@ -176,12 +178,18 @@ export class OwnCompactions {
     }
   }
 
-  private async postAsync(reply: Message, text: string, payload: JsonObject): Promise<void> {
-    const now = new Date().toISOString();
-    const sequence = await this.messages.nextSequenceAsync(reply.chatId);
-    const divider = new Message(Guid.createVersion7().toString(), reply.chatId, sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
-      [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now);
-    await this.messages.insertAsync(divider);
+  private async postAsync(reply: Message, text: string, payload: JsonObject, keepAsync: (transaction: SqlTransaction) => Promise<void>,
+    signal: AbortSignal): Promise<void> {
+    const divider = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      signal.throwIfAborted();
+      const now = new Date().toISOString();
+      const sequence = await this.messages.nextSequenceAsync(reply.chatId, transaction);
+      const posted = new Message(Guid.createVersion7().toString(), reply.chatId, sequence, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Note, text, payload, now)], null, now, null, now);
+      await this.messages.insertAsync(posted, transaction);
+      await keepAsync(transaction);
+      return posted;
+    });
     this.events.publish(new Event(EventName.MessageCreated, divider.toJson()));
   }
 

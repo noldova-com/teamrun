@@ -158,7 +158,10 @@ export class ReplyTurns {
         await run.answerAsync(Resources.nothingToCompact, moved, early);
       else if (ownCompact && !Object.isNull(item.provider) && !Object.isNull(resume)) {
         if (!await this.compactNowAsync(item, item.provider, requested, folder, resume, context,
-          (text, payload) => run.answerAsync(text, moved, early, payload)))
+          async (text, payload, keepAsync) => {
+            await run.answerAsync(text, moved, early, payload);
+            await keepAsync();
+          }))
           await run.endStoppedAsync();
       }
       else {
@@ -248,7 +251,7 @@ export class ReplyTurns {
   }
 
   private async compactNowAsync(item: ReplyWork, provider: Provider, requested: RequestedSettings, folder: WorkFolder, session: string,
-    context: ParticipantContext, answerAsync: (text: string, payload: JsonValue) => Promise<void>): Promise<boolean> {
+    context: ParticipantContext, answerAsync: (text: string, payload: JsonValue, keepAsync: () => Promise<void>) => Promise<void>): Promise<boolean> {
     const window = await this.messages.findWindowTokensAsync(provider.id, requested.model) ?? requested.contextWindow;
     return await this.ownCompactions.compactAsync(item.message, item.trigger.id, provider, requested, folder.path, session, window, context,
       item.run.signal, answerAsync);

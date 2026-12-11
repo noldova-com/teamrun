@@ -1108,7 +1108,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window is the turn's reported `windowTokens`, which the Local models adapter takes from the model server's own context length before the chosen one, else the teammate's chosen context window; the used tokens are the reported ones, else four characters per token of the previous summary and the chat since it, with whole tool outputs.
   `/compact` takes the window the provider last reported for the model, through `MessagesService.findWindowTokensAsync`, else the chosen one.
   The compaction runs in the background as a `PendingCompaction` keyed by chat and teammate, the default teammate included, and the chat and teammate's next turn waits on it until it ends or that turn is stopped.
-  `ChatEngine` stops a chat's compactions on a session reset, a rewind and `forgetAsync`, stops and waits for all of them on `shutdown`, and `waitForIdle` waits for them; a stopped compaction posts nothing.
+  A turn that ends while the teammate's compaction still runs starts no second one.
+  `ChatEngine` stops a chat's compactions before a session reset or a rewind writes anything and in `forgetAsync`, stops and waits for all of them on `shutdown`, and `waitForIdle` waits for them; a stopped compaction posts nothing.
+  The note and the kept summary are written in one transaction that checks the stop first, so a reset can't come between them and its divider always follows the note.
   It then posts a TeamRun note whose payload has the `sessionCompacted` source, the teammate, the summary, `compaction: true`, and the covered reply's sequence and time as `throughSequence` and `throughAt`.
   `/compact` writes the same note as its reply's answer instead, through `ReplyRun.answerAsync`, and a stopped `/compact` reply ends as stopped.
   `ParticipantContext` takes the note as that teammate's latest compaction point, covering the chat up to `throughSequence`, so a message posted while the summary was written stays after it.

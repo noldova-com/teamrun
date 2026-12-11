@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { mkdirSync } from "node:fs";
-import { SqlQuery } from "@noldova/context.data.sql";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { type Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import type { ILog } from "../../interfaces/i-log.js";
@@ -76,8 +76,10 @@ export class HandoverSummaries {
     }
   }
 
-  public async keepAsync(chatId: string, teammateId: string, through: number, text: string, kind: string): Promise<void> {
-    await this.context.database.connection.executeAsync(new SqlQuery(Resources.upsertHandoverSummary, [chatId, teammateId, through, text, kind]));
+  public async keepAsync(chatId: string, teammateId: string, through: number, text: string, kind: string, transaction?: SqlTransaction)
+    : Promise<void> {
+    const query = new SqlQuery(Resources.upsertHandoverSummary, [chatId, teammateId, through, text, kind]);
+    await (transaction ?? this.context.database.connection).executeAsync(query);
   }
 
   public forgetFrom(chatId: string, fromSequence: number): void {

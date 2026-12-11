@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
