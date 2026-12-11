@@ -4151,7 +4151,7 @@ export class Resources {
   }
 
   public static formatDownloadMismatch(name: string): string {
-    return `The ${name} download failed its size or SHA-256 check. Nothing was installed.`;
+    return `The ${name} download failed its size or checksum check. Nothing was installed.`;
   }
 
   public static formatDownloadTooLarge(name: string, limit: number): string {

@@ -55,7 +55,7 @@ export class ReleaseDownloadTests {
           new AbortController().signal), Error);
         Assert.areEqual(message, failure.message, String(index));
       }
-      Assert.areEqual("The Claude Code download failed its size or SHA-256 check. Nothing was installed.", Resources.formatDownloadMismatch("Claude Code"));
+      Assert.areEqual("The Claude Code download failed its size or checksum check. Nothing was installed.", Resources.formatDownloadMismatch("Claude Code"));
       Assert.areEqual("Downloading Claude Code failed with HTTP status 404. Nothing was installed.", Resources.formatDownloadFailed("Claude Code", 404));
     });
   }

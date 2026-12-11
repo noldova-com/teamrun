@@ -7082,7 +7082,7 @@ export declare class Resources {
   public static formatDownloadFailed(name: string, status: number): string;
 
   /**
-   * Explains that a tool's download failed its size or SHA-256 check.
+   * Explains that a tool's download failed its size or checksum check: SHA-256, or SHA-512 where the maker publishes that.
    */
   public static formatAcpAgentArchiveInsecure(name: string): string;
   public static formatDownloadInsecure(name: string): string;
