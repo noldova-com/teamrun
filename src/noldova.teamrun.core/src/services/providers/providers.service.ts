@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import "@noldova/context.core";
@@ -109,19 +109,28 @@ export class ProvidersService implements IProvidersService {
     const serverAddress = Object.isNull(params.serverAddress) ? null : this.serverAddressOf(params.kind, params.serverAddress);
     const provider = new Provider(id, params.kind, params.label, profileDir, AuthStatus.Unknown, null, null, null, null, now, true, ownMcpServers, null,
       null, serverAddress);
-    await this.context.database.connection.runInTransactionAsync(async transaction => {
-      await this.requireFreeFolderAsync(profileDir, null, transaction);
-      await this.requireFreeKindAsync(params.kind, transaction);
-      const json = JSON.stringify(provider.toJson());
-      await transaction.executeAsync(new SqlQuery(Resources.insertProvider, [provider.id, provider.kind, json, now, now]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Insert, json, transaction);
-      if (Object.isNull(params.profileDir)) {
-        ProvidersService.makeProfileDir(params.label, profileDir);
-        this.prepareProfile(provider);
-      }
-      else
-        this.prepareChosenProfile(provider);
-    });
+    let made = false;
+    try {
+      await this.context.database.connection.runInTransactionAsync(async transaction => {
+        await this.requireFreeFolderAsync(profileDir, null, transaction);
+        await this.requireFreeKindAsync(params.kind, transaction);
+        const json = JSON.stringify(provider.toJson());
+        await transaction.executeAsync(new SqlQuery(Resources.insertProvider, [provider.id, provider.kind, json, now, now]));
+        await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Insert, json, transaction);
+        if (Object.isNull(params.profileDir)) {
+          ProvidersService.makeProfileDir(params.label, profileDir);
+          made = true;
+          this.registry.get(provider.kind).prepareProfile?.(provider);
+        }
+        else
+          this.prepareChosenProfile(provider);
+      });
+    }
+    catch (error) {
+      if (made)
+        rmSync(profileDir, { recursive: true, force: true });
+      throw error;
+    }
     return provider;
   }
 
@@ -318,15 +327,17 @@ export class ProvidersService implements IProvidersService {
   }
 
   public async deleteAsync(params: ProviderIdParams): Promise<void> {
-    await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const removed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const provider = await this.requireAsync(params.providerId, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteProvider, [provider.id]));
       await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [provider.id]));
       await this.context.recordDeletionAsync(ChangeEntity.Provider, provider.id, transaction);
       await this.forgetDefaultTeammateOfAsync(provider.id, transaction);
       await this.forgetFallbacksOnAsync(provider.id, transaction);
+      return provider;
     });
     this.signIns.get(params.providerId)?.abort();
+    this.removeEmptyOwnFolder(removed);
   }
 
   public async readFirstLaunchAsync(transaction?: SqlTransaction): Promise<FirstLaunch> {
@@ -423,13 +434,14 @@ export class ProvidersService implements IProvidersService {
     return join(this.context.dataDirectory, ProtocolResources.profilesDirectoryName, kind, name);
   }
 
-  private prepareProfile(provider: Provider): void {
+  private removeEmptyOwnFolder(provider: Provider): void {
+    if (!ProfileFolderPath.isSame(dirname(provider.profileDir), join(this.context.dataDirectory, ProtocolResources.profilesDirectoryName, provider.kind)))
+      return;
     try {
-      this.registry.get(provider.kind).prepareProfile?.(provider);
+      rmdirSync(provider.profileDir);
     }
-    catch (error) {
-      rmSync(provider.profileDir, { recursive: true, force: true });
-      throw error;
+    catch {
+      return;
     }
   }
 
@@ -453,6 +465,10 @@ export class ProvidersService implements IProvidersService {
       mkdirSync(profileDir, { mode: Resources.profileDirectoryMode });
     }
     catch (error) {
+      if (FileSystemErrors.isFileSystemError(error) && error.code === Resources.existsErrorCode && ProvidersService.isEmptyFolder(profileDir)) {
+        chmodSync(profileDir, Resources.profileDirectoryMode);
+        return;
+      }
       if (FileSystemErrors.isFileSystemError(error) && error.code === Resources.existsErrorCode)
         throw new ServiceException(ErrorCode.Conflict, Resources.formatProfileFolderExists(label, profileDir), [profileDir]);
       throw error;

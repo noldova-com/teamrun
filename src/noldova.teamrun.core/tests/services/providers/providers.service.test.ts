@@ -336,6 +336,60 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async addsNoProviderAndLeavesNoFolderWhenTheAddFailsAfterMakingIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const failure = new Error("Fixture commit failed");
+    const connection = host.context.database.connection;
+    const runs = connection.runInTransactionAsync;
+    const run = runs.bind(connection);
+    connection.runInTransactionAsync = work => run(async transaction => {
+      await work(transaction);
+      throw failure;
+    });
+    const leaf = join(host.directory.path, "profiles", "fake", "Personal");
+    let thrown: Error;
+    try {
+      thrown = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Personal", null)), Error);
+    }
+    finally {
+      connection.runInTransactionAsync = runs;
+    }
+    const listed = (await host.providers.listAsync()).length;
+    const left = existsSync(leaf);
+    const again = await host.providers.createAsync(new ProviderCreateParams("fake", "Personal", null));
+
+    Assert.isTrue(thrown === failure);
+    Assert.areEqual(0, listed);
+    Assert.isFalse(left);
+    Assert.areEqual(leaf, again.profileDir);
+  }
+
+  @TestMethod
+  public async takesOverAnEmptyFolderAtTheNewPlaceButRefusesOneWithFiles(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const prepared: string[] = [];
+    host.adapter.prepareProfile = provider => {
+      prepared.push(provider.label);
+    };
+    const personal = join(host.directory.path, "profiles", "fake", "Personal");
+    const kept = join(host.directory.path, "profiles", "fake", "Kept");
+    mkdirSync(personal, { recursive: true, mode: 0o755 });
+    mkdirSync(kept);
+    writeFileSync(join(kept, "settings.json"), "unchanged");
+
+    const added = await host.providers.createAsync(new ProviderCreateParams("fake", "Personal", null));
+    const refused = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Kept", null)), ServiceException);
+
+    Assert.areEqual(personal, added.profileDir);
+    Assert.areEqual("Personal", prepared.join(","));
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatProfileFolderExists("Kept", kept)} ${kept}`, `${refused.info.name} ${refused.info.message} ${refused.info.arguments.join()}`);
+    Assert.areEqual("settings.json", readdirSync(kept).join(","));
+    Assert.areEqual(added.id, (await host.providers.listAsync()).map(t => t.id).join(","));
+    if (process.platform !== "win32")
+      Assert.areEqual(0o700, statSync(personal).mode & 0o777);
+  }
+
+  @TestMethod
   public async logsAFailedSignInCheckByItsProviderAndKindButNeverItsText(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
@@ -841,6 +895,25 @@ export class ProvidersServiceTests {
     Assert.areEqual(ChangeEntity.Provider, last?.entity);
     Assert.areEqual(ChangeOperation.Delete, last?.operation);
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.providers.deleteAsync(new ProviderIdParams(provider.id)), ServiceException)).info.name);
+  }
+
+  @TestMethod
+  public async removesTheProfileFolderOfADeletedProviderOnlyWhenItIsItsOwnAndEmpty(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const empty = await host.providers.createAsync(new ProviderCreateParams("fake", "Empty", null));
+    const full = await host.providers.createAsync(new ProviderCreateParams("fake", "Full", null));
+    writeFileSync(join(full.profileDir, "settings.json"), "unchanged");
+    const chosen = join(host.directory.path, "chosen");
+    mkdirSync(chosen);
+    const other = await host.providers.createAsync(new ProviderCreateParams("fake", "Chosen", chosen));
+
+    for (const provider of [empty, full, other])
+      await host.providers.deleteAsync(new ProviderIdParams(provider.id));
+
+    Assert.isFalse(existsSync(empty.profileDir));
+    Assert.areEqual("settings.json", readdirSync(full.profileDir).join(","));
+    Assert.isTrue(existsSync(chosen));
+    Assert.areEqual(0, (await host.providers.listAsync()).length);
   }
 
   @TestMethod
