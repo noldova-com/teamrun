@@ -330,7 +330,7 @@ export class AcpSubAgents {
   }
 
   private running(): IAcpSubAgent[] {
-    return [...this.agents.values()].filter(t => t.agent.isRunning && this.inline.has(t.toolCallId));
+    return [...this.agents.values()].filter(t => t.agent.isRunning && (this.inline.has(t.toolCallId) || this.withTurn.has(t.toolCallId)));
   }
 
   private async endAsync(entry: IAcpSubAgent, changes: Parameters<SubAgent["with"]>[0]): Promise<boolean> {
