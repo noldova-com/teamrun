@@ -47,13 +47,18 @@
 }
 
 .nol-teamrun-update-checks-note {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
 }
 
+.nol-teamrun-update-sites,
 .nol-teamrun-check-updates {
   flex: none;
+}
+
+.nol-teamrun-update-sites {
+  margin-inline-end: auto;
 }
 
 .nol-teamrun-sign-in-terminal,

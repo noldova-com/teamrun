@@ -122,6 +122,26 @@ TeamRun never offers an older version than the one you have.
 
 Nothing of yours is sent when TeamRun looks; where it looks is on [Privacy and network](privacy.md).
 
+### Which sites and when
+
+TeamRun looks for newer versions when Noldova Desktop's **Check for updates** setting allows it, at the times in the table's last column:
+
+- **At start:** with **Only at start**, once after TeamRun starts; with **Automatically**, then and each time TeamRun lists your providers again.
+- **Check for updates** or **Check every provider again**, in the Providers tab, whenever you choose them.
+- **Install or update:** only for the Codex app server, when you install or update Codex here.
+
+| Provider | What TeamRun checks | Host | When |
+|---|---|---|---|
+| Claude Code | its newest version | `downloads.claude.ai` | At start, Check for updates, Check every provider again |
+| Codex | its newest version | `releases.openai.com`, and `api.github.com` if that fails | At start, Check for updates, Check every provider again |
+| Codex app server | the app server Codex publishes for your Codex version, which TeamRun downloads so its Codex chats stay out of the Codex app's recent chats | `api.github.com` and `github.com` | At start, Check for updates, Check every provider again, install or update Codex |
+| GitHub Copilot | its newest version | `api.github.com` | At start, Check for updates, Check every provider again |
+| Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm | their newest versions | `registry.npmjs.org` | At start, Check for updates, Check every provider again |
+| Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, Check for updates, Check every provider again |
+| ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, Check for updates, Check every provider again |
+
+Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as **Automatically**, so with **Only at start** or **Only when I ask** it may still look once before your choice arrives ([desktop#96](https://github.com/noldova-com/desktop/issues/96)).
+
 ## Claude Code
 
 - **Install:** TeamRun installs Claude Code from Claude Code's own releases, as its own installer does, and checks the download first.

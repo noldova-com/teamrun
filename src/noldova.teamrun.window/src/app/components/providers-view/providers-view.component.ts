@@ -34,6 +34,7 @@ import {
   ConfigurationTableActionDirective,
   ConfigurationTableComponent,
   IconButtonComponent,
+  LinkOpenEvent,
   SpinnerComponent
 } from "@noldova/ui.components.angular";
 
@@ -211,6 +212,14 @@ export class ProvidersViewComponent {
     this.searchedAt.set(this.clock.now());
     this.now.set(this.clock.now());
     this.searchRunning.set(false);
+  }
+
+  protected openUpdateSites(event: MouseEvent): void {
+    if (event.type === Resources.auxclickEventName && event.button !== Resources.middleButton)
+      return;
+    this.error.set(null);
+    const opened = new LinkOpenEvent(Resources.updateSitesLink, event);
+    void this.store.openPage(opened.url, opened.gesture, this.report);
   }
 
   protected async checkUpdates(): Promise<void> {

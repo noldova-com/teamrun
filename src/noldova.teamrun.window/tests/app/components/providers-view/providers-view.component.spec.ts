@@ -2309,6 +2309,22 @@ describe("ProvidersViewComponent", () => {
       expect([headNote("antigravity"), accountOf("Space")]).toEqual([["version 1.21.0 is available"], "The download failed its check."]);
     });
 
+  it("links which sites TeamRun checks for newer tools and when to the docs, with how the person opened it, and not with the right button", async () => {
+    await create();
+    const link = button(".nol-teamrun-found-providers .nol-teamrun-update-checks .nol-teamrun-update-sites");
+
+    link.dispatchEvent(new MouseEvent("click", { button: 0, bubbles: true }));
+    link.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }));
+    link.dispatchEvent(new MouseEvent("auxclick", { button: 2, bubbles: true }));
+    await settle();
+
+    expect([link.textContent?.trim(), context.links, context.linkGestures]).toEqual([Resources.updateSitesLabel,
+      Array(2).fill("https://teamrun.noldova.dev/providers/#which-sites-and-when"), [LinkGesture.Plain, LinkGesture.Middle]]);
+    context.linkFailure = "No browser opens links.";
+    link.click();
+    await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["No browser opens links."]));
+  });
+
   it("says under Your providers where and when TeamRun looks for newer tools, and looks from Check for updates, off and busy while it looks, showing what it finds",
     async () => {
       const checked = new DeferredResponse();
@@ -3168,21 +3184,24 @@ describe("ProvidersViewComponent", () => {
       expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
     });
 
-    it("puts the tool update note in muted text on the found list's left edge a step under its rows, and Check for updates outlined at its right edge a step " +
-      "after the note, centred on it", async () => {
+    it("puts the tool update note in muted text on the found list's left edge a step under its rows, its docs link a step after it, and Check for updates " +
+      "outlined at the list's right edge, all centred on one line", async () => {
       await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
       const checks = part(element(), ".nol-teamrun-found-providers .nol-teamrun-update-checks");
       const list = part(element(), ".nol-teamrun-found-providers .nol-teamrun-provider-groups");
       const note = part(checks, ".nol-teamrun-update-checks-note");
+      const link = part(checks, ".nol-teamrun-update-sites");
       const check = part(checks, ".nol-teamrun-check-updates");
       const center = (target: Element): number => box(target).top + box(target).height / 2;
 
       AppearanceFixture.expectPixels(box(note).left, box(list).left);
+      AppearanceFixture.expectPixels(box(link).left - box(note).right, space(3));
       AppearanceFixture.expectPixels(box(check).right, box(list).right);
-      AppearanceFixture.expectPixels(box(check).left - box(note).right, space(3));
       AppearanceFixture.expectPixels(box(checks).top - box(list).bottom, space(3));
-      expect(Math.abs(center(note) - center(check))).toBeLessThanOrEqual(1);
-      expect([style(note).color, check.classList.contains("nol-button-outlined")]).toEqual([lookOf("color: var(--nol-text-muted)", "color"), true]);
+      expect(box(check).left - box(link).right).toBeGreaterThanOrEqual(space(3));
+      expect([Math.abs(center(note) - center(check)) <= 1, Math.abs(center(link) - center(check)) <= 1]).toEqual([true, true]);
+      expect([style(note).color, check.classList.contains("nol-button-outlined"), link.classList.contains("nol-button-text")])
+        .toEqual([lookOf("color: var(--nol-text-muted)", "color"), true, true]);
     });
 
     it("puts a kind's install line on the list's edges, its spinner half a rem before its text and Cancel at the end, centred, a step and a half above the list",

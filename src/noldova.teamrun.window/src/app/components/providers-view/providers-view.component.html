@@ -85,6 +85,8 @@ LICENSE file in the root directory of this source tree.
               [foundActions]="foundActions" />
             <div class="nol-teamrun-update-checks" role="note">
               <p class="nol-teamrun-muted nol-teamrun-update-checks-note">{{ resources.toolUpdateChecksNote }}</p>
+              <button type="button" nol-button class="nol-teamrun-update-sites" [variant]="text" (click)="openUpdateSites($event)"
+                (auxclick)="openUpdateSites($event)">{{ resources.updateSitesLabel }}</button>
               <button type="button" nol-button class="nol-teamrun-check-updates" [variant]="outlined" [busy]="checkingUpdates()"
                 [disabled]="checkingUpdates() || store.isBusy()" (click)="checkUpdates()">{{ resources.checkUpdatesLabel }}</button>
             </div>
