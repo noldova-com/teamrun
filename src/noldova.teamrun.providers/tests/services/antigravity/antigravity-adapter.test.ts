@@ -494,11 +494,11 @@ export class AntigravityAdapterTests {
       Assert.areEqual("Gemini Fast,Gemini Pro,Partner Large", after.models.map(t => t.displayName).join(","));
       Assert.areEqual("gemini-fast", after.models.filter(t => t.isDefault).map(t => t.id).join(","));
       Assert.isTrue(after.models.every(t => t.effortLevels?.length === 0 && t.supportsImages === true));
-      Assert.areEqual(true, after.signedIn);
+      Assert.isNull(after.signedIn);
       Assert.areEqual(false, after.awaitsTurn);
       Assert.areEqual(0, signedOut.models.length);
-      Assert.areEqual(false, signedOut.signedIn);
-      Assert.areEqual(false, signedOut.awaitsTurn);
+      Assert.isNull(signedOut.signedIn);
+      Assert.areEqual(true, signedOut.awaitsTurn);
     }, {}, Resources.windowsPlatform);
   }
 
