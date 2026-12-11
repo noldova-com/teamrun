@@ -1337,6 +1337,8 @@ export class ChatWakesTests {
   public async wakesTheLeadOnceWithTheReplyToItsMessageOnlyWhenTheTurnTheReportsProviderStartsMeanwhilePrecedesThatReply(precedes: boolean, shown: string,
     hidden: string): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Release plan");
     const second = await host.createChatAsync(project, "Server");
