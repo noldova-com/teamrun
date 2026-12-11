@@ -29,7 +29,7 @@ const boxOf = (locator: Locator): Promise<IBox> => locator.evaluate(t => {
   return { left: box.left / rem, right: box.right / rem, top: box.top / rem, bottom: box.bottom / rem };
 });
 
-const LABELS: readonly string[] = ["Message:", "Files:", "Author:", "Hooks that will run:"];
+const STARTS: readonly string[] = ["\u2502 Say", "M README.md", "Author:", "Hooks that will run:"];
 
 const labelStartsOf = (locator: Locator): Promise<{ top: number; left: number }[]> => locator.evaluate((t, labels) => {
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -53,9 +53,9 @@ const labelStartsOf = (locator: Locator): Promise<{ top: number; left: number }[
     }
     return { top: Number.NaN, left: Number.NaN };
   });
-}, LABELS);
+}, STARTS);
 
-test("a teammate's commit asks with Git's own card, its details labelled one per line and its Always allow in Git's words, and commits only after Allow once", async ({ app }, testInfo) => {
+test("a teammate's commit asks with Git's card, message and files bare and Git's Always allow, and commits after Allow once", async ({ app }, testInfo) => {
   const page = await app.openChatAsync();
   const repository = GitRepository.create(app.work);
   repository.write("README.md", "# Site\n\nA small site.\n");
@@ -76,11 +76,11 @@ test("a teammate's commit asks with Git's own card, its details labelled one per
   await expect(card.locator(".nol-permission-card-option")).toHaveText(["Allow once", "Always allow in this repository", "Deny"]);
   await expect(card.getByRole("button", { name: /^Show all/ })).toHaveCount(0);
   await expect(card.locator(".nol-permission-card-code")).toHaveText(
-    [`Message: ${MESSAGE}`, "Files: M README.md", `Author: ${GitRepository.AUTHOR} (from your Git settings)`, "Hooks that will run: None"].join("\n"));
+    [`\u2502 ${MESSAGE}`, "M README.md", `Author: ${GitRepository.AUTHOR} (from your Git settings)`, "Hooks that will run: None"].join("\n\n"));
   const starts = await labelStartsOf(card.locator(".nol-permission-card-code"));
   for (const [index, start] of starts.slice(1).entries()) {
-    expect(start.top > (starts[index]?.top ?? Number.NaN), `${LABELS[index + 1]} starts below the detail before it`).toBe(true);
-    expect(Math.abs(start.left - (starts[0]?.left ?? Number.NaN)), `${LABELS[index + 1]} starts a line at the details' edge`).toBeLessThan(TOLERANCE_REM);
+    expect(start.top > (starts[index]?.top ?? Number.NaN), `${STARTS[index + 1]} starts below the detail before it`).toBe(true);
+    expect(Math.abs(start.left - (starts[0]?.left ?? Number.NaN)), `${STARTS[index + 1]} starts a line at the details' edge`).toBeLessThan(TOLERANCE_REM);
   }
   const panel = await boxOf(page.getByRole("tabpanel", { name: "Site work", exact: true }));
   const shown = await boxOf(card);
