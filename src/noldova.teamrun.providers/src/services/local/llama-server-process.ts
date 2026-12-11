@@ -6,18 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ChildProcessByStdio, execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import type { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
 import { LocalEndpoint } from "../../models/local-endpoint.js";
+import { ProcessCommand } from "../../models/process-command.js";
+import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
+import type { CommandRunner } from "../process/command-runner.js";
+import type { StartedProcess } from "../process/started-process.js";
 import { LocalResources } from "./local-resources.js";
 import type { LocalSources } from "./local-sources.js";
 
@@ -26,24 +28,21 @@ export class LlamaServerProcess {
   public readonly file: string;
   public readonly contextSize: number;
   public readonly vision: boolean;
-  private readonly child: ChildProcessByStdio<null, null, Readable>;
-  private readonly pidFile: string;
+  private readonly child: StartedProcess;
 
-  private constructor(child: ChildProcessByStdio<null, null, Readable>, endpoint: LocalEndpoint, file: string, contextSize: number, pidFile: string,
-    vision: boolean) {
+  private constructor(child: StartedProcess, endpoint: LocalEndpoint, file: string, contextSize: number, vision: boolean) {
     this.child = child;
     this.endpoint = endpoint;
     this.file = file;
     this.contextSize = contextSize;
-    this.pidFile = pidFile;
     this.vision = vision;
   }
 
   public get isRunning(): boolean {
-    return LlamaServerProcess.runs(this.child);
+    return !this.child.hasExited;
   }
 
-  public static endLeftover(pidFile: string, platform: string, environment: NodeJS.ProcessEnv): void {
+  public static async endLeftoverAsync(pidFile: string, platform: string, environment: NodeJS.ProcessEnv, runner: CommandRunner): Promise<void> {
     if (!existsSync(pidFile))
       return;
     const text = readFileSync(pidFile, "utf8");
@@ -54,11 +53,11 @@ export class LlamaServerProcess {
       const keyFile = launch.readNonBlankString(LocalResources.keyFileField);
       if (pid <= 0)
         return;
-      const listed = platform === LocalResources.windowsPlatform
-        ? execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", LocalResources.formatCommandLineQuery(pid)],
-          { encoding: "utf8", env: environment, timeout: LocalResources.leftoverTimeout, windowsHide: true })
-        : execFileSync("ps", ["-p", String(pid), "-o", "args="], { encoding: "utf8", env: environment, timeout: LocalResources.leftoverTimeout });
-      if (listed.includes(keyFile))
+      const query = platform === LocalResources.windowsPlatform
+        ? new ProcessCommand(Resources.powershellExecutable, ["-NoProfile", "-NonInteractive", "-Command", LocalResources.formatCommandLineQuery(pid)])
+        : new ProcessCommand(Resources.psExecutable, ["-p", String(pid), "-o", "args="]);
+      const listed = await runner.run(query, environment, LocalResources.leftoverTimeout);
+      if (listed.succeeded && listed.stdout.includes(keyFile))
         process.kill(pid);
     }
     catch {
@@ -73,31 +72,30 @@ export class LlamaServerProcess {
     if (!existsSync(command.executable))
       throw new Error(LocalResources.formatServerMissing(command.executable));
     mkdirSync(dirname(pidFile), { recursive: true });
-    LlamaServerProcess.endLeftover(pidFile, sources.platform, sources.environment);
+    await LlamaServerProcess.endLeftoverAsync(pidFile, sources.platform, sources.environment, sources.runner);
     const keyFolder = mkdtempSync(join(dirname(pidFile), LocalResources.keyFolderPrefix));
     try {
       const key = randomBytes(LocalResources.keyBytes).toString("hex");
       const keyFile = join(keyFolder, LocalResources.keyFileName);
-      LlamaServerProcess.writeKey(keyFolder, keyFile, key, sources.platform);
+      await LlamaServerProcess.writeKeyAsync(keyFolder, keyFile, key, sources);
       const args = [...command.arguments, "--model", modelFile, "--host", LocalResources.loopback, "--port", LocalResources.anyPort, "--ctx-size",
         String(contextSize), "--checkpoint-min-step", String(LocalResources.checkpointStep), "--threads", String(LocalResources.serverThreads),
         LocalResources.keyFileFlag, keyFile, ...LocalResources.serverFlags, ...Object.isNull(projectorFile) ? [] : ["--mmproj", projectorFile]];
-      const child = LlamaServerProcess.spawnServer(command.executable, args, LlamaServerProcess.environmentOf(sources.environment));
-      if (!Object.isUndefined(child.pid))
-        writeFileSync(pidFile, JSON.stringify({ [LocalResources.pidField]: child.pid, [LocalResources.keyFileField]: keyFile }));
-      return await LlamaServerProcess.waitAsync(child, key, modelFile, contextSize, pidFile, projectorFile, sources.startTimeout, signal);
+      const child = LlamaServerProcess.startServer(sources, new ProcessCommand(command.executable, args));
+      child.stdin.end();
+      return await LlamaServerProcess.waitAsync(child, key, modelFile, contextSize, projectorFile, sources.startTimeout, signal);
     }
     finally {
       rmSync(keyFolder, { recursive: true, force: true });
     }
   }
 
-  public stop(): void {
-    LlamaServerProcess.end(this.child, this.pidFile);
+  public stopAsync(): Promise<void> {
+    return this.child.stopAsync();
   }
 
-  private static async waitAsync(child: ChildProcessByStdio<null, null, Readable>, key: string, modelFile: string, contextSize: number, pidFile: string,
-    projectorFile: string | null, timeout: number, signal: AbortSignal): Promise<LlamaServerProcess> {
+  private static async waitAsync(child: StartedProcess, key: string, modelFile: string, contextSize: number, projectorFile: string | null,
+    timeout: number, signal: AbortSignal): Promise<LlamaServerProcess> {
     let log = String.empty;
     let port: string | null = null;
     child.stderr.setEncoding("utf8");
@@ -108,8 +106,9 @@ export class LlamaServerProcess {
         port = String(listening[1]);
     });
     const ended = new Promise<() => string>(resolve => {
-      child.once("exit", code => resolve(() => LocalResources.formatServerEnded(code, log.trim().split("\n").slice(-3).join(" | "))));
-      child.once("error", error => resolve(() => LocalResources.formatServerFailed(error.message)));
+      child.once(Resources.exitEvent, (code: number | null) =>
+        resolve(() => LocalResources.formatServerEnded(code, log.trim().split("\n").slice(-3).join(" | "))));
+      child.once(Resources.errorEvent, (error: Error) => resolve(() => LocalResources.formatServerFailed(error.message)));
     });
     const started = Date.now();
     try {
@@ -123,32 +122,25 @@ export class LlamaServerProcess {
         if (!Object.isNull(endpoint) && await LlamaServerProcess.answersAsync(endpoint, signal)) {
           const vision = !Object.isNull(projectorFile) && await LlamaServerProcess.seesImagesAsync(endpoint, signal);
           signal.throwIfAborted();
-          return new LlamaServerProcess(child, endpoint, modelFile, contextSize, pidFile, vision);
+          return new LlamaServerProcess(child, endpoint, modelFile, contextSize, vision);
         }
         if (Date.now() - started > timeout)
           throw new Error(LocalResources.formatServerSlow(timeout / 1000));
       }
     }
     catch (error) {
-      LlamaServerProcess.end(child, pidFile);
+      child.kill();
       throw error;
     }
   }
 
-  private static end(child: ChildProcessByStdio<null, null, Readable>, pidFile: string): void {
-    if (LlamaServerProcess.runs(child))
-      child.kill();
-    rmSync(pidFile, { force: true });
-  }
-
-  private static runs(child: ChildProcessByStdio<null, null, Readable>): boolean {
-    return child.exitCode === null && child.signalCode === null;
-  }
-
-  private static writeKey(folder: string, file: string, key: string, platform: string): void {
-    if (platform === LocalResources.windowsPlatform)
-      execFileSync("icacls", [folder, "/inheritance:r", "/grant:r", LocalResources.formatOwnerOnly(userInfo().username)],
-        { stdio: "ignore", windowsHide: true });
+  private static async writeKeyAsync(folder: string, file: string, key: string, sources: LocalSources): Promise<void> {
+    if (sources.platform === LocalResources.windowsPlatform) {
+      const granted = await sources.runner.run(new ProcessCommand(LocalResources.icaclsExecutable,
+        [folder, "/inheritance:r", "/grant:r", LocalResources.formatOwnerOnly(userInfo().username)]), sources.environment, LocalResources.leftoverTimeout);
+      if (!granted.succeeded)
+        throw new Error(LocalResources.formatKeyFolderUnguarded(granted.output));
+    }
     writeFileSync(file, key, { mode: LocalResources.keyFileMode, flag: LocalResources.newFileFlag });
   }
 
@@ -156,9 +148,9 @@ export class LlamaServerProcess {
     return Object.fromEntries(Object.entries(environment).filter(([name]) => LocalResources.serverVariables.includes(name.toUpperCase())));
   }
 
-  private static spawnServer(executable: string, args: readonly string[], environment: NodeJS.ProcessEnv): ChildProcessByStdio<null, null, Readable> {
+  private static startServer(sources: LocalSources, command: ProcessCommand): StartedProcess {
     try {
-      return spawn(executable, args, { cwd: dirname(executable), env: environment, stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+      return sources.starter.start(command, LlamaServerProcess.environmentOf(sources.environment), dirname(command.executable));
     }
     catch (error) {
       throw new Error(LocalResources.formatServerFailed(FailureDescriber.describe(error)), { cause: error });
