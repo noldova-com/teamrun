@@ -588,6 +588,7 @@ export class LocalAdapterTests {
       leftover.once("exit", () => resolve());
     });
     writeFileSync(turn.pidFile, JSON.stringify({ pid: leftover.pid, keyFile: leftoverKey }));
+    const startsBefore = turn.serverStarts;
     const together = await Promise.all([turn.runAsync({ managed: true }), turn.runAsync({ managed: true })]);
     await ended;
 
@@ -595,6 +596,7 @@ export class LocalAdapterTests {
     for (const result of [unread, unstarted, spared, ...together])
       Assert.areEqual("llama-server ended with 9 before it was ready: first line | last words", String(result.error));
     Assert.isTrue(strangerRuns);
+    Assert.areEqual(startsBefore + 1, turn.serverStarts);
     Assert.isFalse(existsSync(turn.pidFile));
     Assert.areEqual(0, readdirSync(turn.serverFolder).filter(name => name.startsWith("key-")).length);
   }

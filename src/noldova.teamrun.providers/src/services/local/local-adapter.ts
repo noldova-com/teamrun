@@ -204,8 +204,7 @@ export class LocalAdapter implements IProviderAdapter {
       if (Object.isNull(this.starting))
         break;
     }
-    await this.stopServerAsync();
-    const starting = LlamaServerProcess.startAsync(this.sources, file, model.projector, size, signal);
+    const starting = this.restartServerAsync(file, model.projector, size, signal);
     this.starting = starting;
     try {
       this.server = await starting;
@@ -215,6 +214,11 @@ export class LocalAdapter implements IProviderAdapter {
     finally {
       this.starting = null;
     }
+  }
+
+  private async restartServerAsync(file: string, projector: string | null, size: number, signal: AbortSignal): Promise<LlamaServerProcess> {
+    await this.stopServerAsync();
+    return await LlamaServerProcess.startAsync(this.sources, file, projector, size, signal);
   }
 
   private static nothing(): null {
