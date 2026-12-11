@@ -779,12 +779,12 @@ export class CodexAdapterTests {
       const result = await running;
 
       Assert.areEqual(0, pending);
-      Assert.isTrue(taken);
+      Assert.areEqual(true, taken);
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual(JSON.stringify([[DetailKind.Note, "Waiting up to 5m 0s"],
         [DetailKind.Text, JSON.stringify({ model: "gpt-persist", effort: "persistent" })]]),
         JSON.stringify(listener.details.slice(0, 2).map(t => [t.kind, t.text])));
-      Assert.isTrue(listener.details[2]?.text.includes("Wrap up"));
+      Assert.areEqual(true, listener.details[2]?.text.includes("Wrap up"));
       Assert.areEqual(3, listener.details.length);
     }
     finally {
