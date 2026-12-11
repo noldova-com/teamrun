@@ -469,6 +469,25 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
+  public async clearsTheApiKeyOfAProviderWhoseServerAddressComesOrGoesAndKeepsItWhenTheAddressMoves(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true));
+    const plain = await host.providers.createAsync(new ProviderCreateParams("served", "Ollama", join(host.directory.path, "profiles", "served")));
+    await host.providers.setApiKeyAsync(plain.id, "work");
+
+    const served = await host.providers.updateAsync(new ProviderUpdateParams(plain.id, "Ollama", plain.profileDir, null, null, "http://127.0.0.1:11434"));
+    await host.providers.setApiKeyAsync(plain.id, "server");
+    const moved = await host.providers.updateAsync(new ProviderUpdateParams(plain.id, "Ollama", plain.profileDir, null, null, "https://models.example.com"));
+    const renamed = await host.providers.updateAsync(new ProviderUpdateParams(plain.id, "Models", plain.profileDir));
+    const cleared = await host.providers.updateAsync(new ProviderUpdateParams(plain.id, "Models", plain.profileDir, null, null, String.empty));
+
+    Assert.areEqual(JSON.stringify([null, "server", "server", null]), JSON.stringify([served, moved, renamed, cleared].map(t => t.apiKeyId)));
+    const stored = await host.providers.findAsync(plain.id);
+    Assert.isNotNull(stored);
+    Assert.isNull(stored.apiKeyId);
+  }
+
+  @TestMethod
   public async setsAServerAddressOnlyForAKindThatTakesOneAndClearsItWhenEmpty(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.registry.register(new FakeProviderAdapter("served", false, false, null, null, false, null, false, false, [], true));

@@ -162,19 +162,46 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public checkSignIn(provider: Provider): Promise<SignInCheck> {
-    return Object.isNull(provider.serverAddress) ? this.check(provider, {}) : this.checkServer(provider.serverAddress);
+    return Object.isNull(provider.serverAddress) ? this.check(provider, {}) : this.checkServerAsync(provider, provider.serverAddress);
   }
 
   public async checkFoundSignIn(provider: Provider): Promise<SignInCheck> {
     if (!Object.isNull(provider.serverAddress))
-      return this.checkServer(provider.serverAddress);
+      return this.checkServerAsync(provider, provider.serverAddress);
     const check = await this.check(provider, { [Resources.claudeNonessentialTrafficVariable]: Resources.enabledValue });
     return new SignInCheck(check.authStatus, null, check.harnessVersion, check.error);
   }
 
-  private checkServer(address: string): Promise<SignInCheck> {
-    return Object.isNull(this.commands.current) ? Promise.resolve(new SignInCheck(AuthStatus.Error, null, null, Resources.claudeNotFound))
-      : ModelServer.checkAsync(address);
+  private async checkServerAsync(provider: Provider, address: string): Promise<SignInCheck> {
+    if (Object.isNull(this.commands.current))
+      return new SignInCheck(AuthStatus.Error, null, null, Resources.claudeNotFound);
+    let key: string | null;
+    try {
+      key = await this.serverKeyOfAsync(provider);
+    }
+    catch (error) {
+      return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
+    }
+    return await ModelServer.checkAsync(address, key);
+  }
+
+  private async serverKeyOfAsync(provider: Provider | null): Promise<string | null> {
+    return Object.isNull(provider) || Object.isNull(provider.serverAddress) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readAsync(provider);
+  }
+
+  private async listServerAsync(provider: Provider, address: string): Promise<ProviderModelList> {
+    let key: string | null;
+    try {
+      key = await this.serverKeyOfAsync(provider);
+    }
+    catch {
+      key = null;
+    }
+    return await ModelServer.listAsync(address, ClaudeModes.all, Resources.acceptEditsPermissionMode, key);
+  }
+
+  private async keyLabelOfAsync(provider: Provider | null): Promise<string | null> {
+    return Object.isNull(provider) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readLabelAsync(provider);
   }
 
   private async check(provider: Provider, quiet: NodeJS.ProcessEnv): Promise<SignInCheck> {
@@ -215,7 +242,7 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   public listModels(provider: Provider | null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
-      return ModelServer.listAsync(provider.serverAddress, ClaudeModes.all, Resources.acceptEditsPermissionMode);
+      return this.listServerAsync(provider, provider.serverAddress);
     return this.control(provider, Resources.modelDiscoveryTimedOut, async (query, timeout) => {
       const signedIn = query.accountInfo().then(t => this.signInReader.signedIn(t), () => null);
       const models = await Promise.race([query.supportedModels(), timeout]);
@@ -346,7 +373,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       return new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null);
     let served: ServedModel | null;
     try {
-      served = await ModelServer.servedAsync(listed, signal);
+      served = await ModelServer.servedAsync(listed, signal, await this.serverKeyOfAsync(listed.provider));
     }
     catch (error) {
       return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null)
@@ -442,8 +469,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     return { family, version: Object.isUndefined(minor) ? major : `${major}.${minor}` };
   }
 
-  private static serverEnvironmentOf(served: ServedModel | null, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
-    return Object.isNull(served) ? {} : ClaudeEnvironment.serverOf(served.address, served.model, served.window, environment);
+  private static serverEnvironmentOf(served: ServedModel | null, environment: NodeJS.ProcessEnv, keyed: boolean): Readonly<Record<string, string>> {
+    return Object.isNull(served) ? {} : ClaudeEnvironment.serverOf(served.address, served.model, served.window, environment, keyed);
   }
 
   private static windowsOf(reported: number | null): ProviderContextWindows | null {
@@ -510,7 +537,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     return new ProviderKind(Resources.claudeKindId, Resources.claudeDisplayName, true, false, null,
       new ProviderProfile(Resources.claudeConfigDirVariable, Resources.claudeSignInCommand, usual, null, {}, {}, [usual]),
       true, null, false, null, false, Resources.claudeOwnMcpServersNote, ProviderAbilityTable.claude, false, false, undefined,
-      Resources.claudeOwnMcpServersShortNote, false, true, true, false, [ApiKeyVendor.Anthropic], true);
+      Resources.claudeOwnMcpServersShortNote, false, true, true, false, [ApiKeyVendor.Anthropic, ApiKeyVendor.ModelServer], true);
   }
 
   private keySettingsOf(grant: ClaudeKeyGrant | null): Settings {
@@ -532,7 +559,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       await ServedToolNames.listAsync(request.tools, signal));
     let started = false;
     try {
-      const keyLabel = Object.isNull(request.provider) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readLabelAsync(request.provider);
+      const keyLabel = await this.keyLabelOfAsync(request.provider);
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
@@ -664,14 +691,14 @@ export class ClaudeAdapter implements IProviderAdapter {
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
         .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),
-      ...ClaudeAdapter.serverEnvironmentOf(model, base) };
+      ...ClaudeAdapter.serverEnvironmentOf(model, base, !Object.isNull(await this.keyLabelOfAsync(request.provider))) };
     let query: IClaudeQuery;
     try {
       const trusted = !request.isolated && await this.trustsAsync(request);
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
       if (shutdowns !== this.shutdowns)
         throw this.stoppedForShutdown();
-      grant = Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress) ? await this.keys.issueAsync(request.provider) : null;
+      grant = await this.keys.issueAsync(request.provider);
       query = this.queryFactory.start(chat.input, this.createOptions(command, request, model, resume, effort, chat, environment, trusted, memory, grant),
         this.originOf(request.provider));
     }
@@ -959,7 +986,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null
       : Math.min(chosen, Resources.claudeAutoCompactWindowMaximum);
     const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
-      ...ClaudeAdapter.serverEnvironmentOf(served, environment) };
+      ...ClaudeAdapter.serverEnvironmentOf(served, environment, !Object.isNull(grant)) };
     options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
       ...Object.keys(settingsEnvironment).length === 0 ? {} : { env: settingsEnvironment },
       ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...this.keySettingsOf(grant) };

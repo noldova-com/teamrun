@@ -17,9 +17,9 @@ import { LocalSources } from "./local-sources.js";
 import { ServedModel } from "./served-model.js";
 
 export class ModelServer {
-  public static async checkAsync(address: string): Promise<SignInCheck> {
+  public static async checkAsync(address: string, key: string | null): Promise<SignInCheck> {
     try {
-      await LocalSources.listIdsAsync(address, AbortSignal.timeout(LocalResources.checkTimeout));
+      await LocalSources.listIdsAsync(address, AbortSignal.timeout(LocalResources.checkTimeout), key);
       return new SignInCheck(AuthStatus.LoggedIn, null, null, null);
     }
     catch (error) {
@@ -27,10 +27,10 @@ export class ModelServer {
     }
   }
 
-  public static async listAsync(address: string, modes: readonly ProviderMode[], defaultMode: string | null): Promise<ProviderModelList> {
+  public static async listAsync(address: string, modes: readonly ProviderMode[], defaultMode: string | null, key: string | null): Promise<ProviderModelList> {
     let listed: readonly LocalModel[];
     try {
-      listed = await LocalSources.listServerAsync(address, AbortSignal.timeout(LocalResources.checkTimeout));
+      listed = await LocalSources.listServerAsync(address, AbortSignal.timeout(LocalResources.checkTimeout), key);
     }
     catch {
       return new ProviderModelList([], null, false, null, false, modes, defaultMode, false, null, true);
@@ -41,21 +41,21 @@ export class ModelServer {
   }
 
   public static async withModelAsync(request: TurnRequest, stop: AbortSignal): Promise<TurnRequest> {
-    const served = await ModelServer.servedAsync(request, stop);
+    const served = await ModelServer.servedAsync(request, stop, null);
     return Object.isNull(served) ? request : ModelServer.withServed(request, served);
   }
 
-  public static async servedAsync(request: TurnRequest, stop: AbortSignal): Promise<ServedModel | null> {
+  public static async servedAsync(request: TurnRequest, stop: AbortSignal, key: string | null): Promise<ServedModel | null> {
     const provider = request.provider;
     if (Object.isNull(provider) || Object.isNull(provider.serverAddress))
       return null;
     const requested = request.requested;
     const signal = AbortSignal.any([stop, AbortSignal.timeout(LocalResources.checkTimeout)]);
-    const model = Object.isNull(requested.model) ? (await LocalSources.listIdsAsync(provider.serverAddress, signal))[0] : requested.model;
+    const model = Object.isNull(requested.model) ? (await LocalSources.listIdsAsync(provider.serverAddress, signal, key))[0] : requested.model;
     if (Object.isUndefined(model))
       throw new Error(LocalResources.formatServerEmpty(provider.serverAddress));
     const window = Object.isNull(requested.contextWindow)
-      ? (await LocalModelFacts.readAsync(provider.serverAddress, model, signal)).contextLength : requested.contextWindow;
+      ? (await LocalModelFacts.readAsync(provider.serverAddress, model, signal, key)).contextLength : requested.contextWindow;
     return new ServedModel(provider.serverAddress, model, window);
   }
 

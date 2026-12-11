@@ -146,7 +146,8 @@ export class ProvidersService implements IProvidersService {
       const kept = moved.profileDir === current.profileDir ? moved : moved.withOwnMcpServers(false);
       const switched = Object.isNull(params.ownMcpServers) ? kept : kept.withOwnMcpServers(params.ownMcpServers);
       const pathed = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
-      const provider = Object.isNull(params.serverAddress) ? pathed : pathed.withServerAddress(serverAddress);
+      const addressed = Object.isNull(params.serverAddress) ? pathed : pathed.withServerAddress(serverAddress);
+      const provider = Object.isNull(addressed.serverAddress) === Object.isNull(current.serverAddress) ? addressed : addressed.withApiKey(null);
       if (provider.profileDir !== current.profileDir || provider.serverAddress !== current.serverAddress)
         await this.chats.resetProviderSessionsAsync(provider.id, transaction);
       if (provider.profileDir !== current.profileDir)

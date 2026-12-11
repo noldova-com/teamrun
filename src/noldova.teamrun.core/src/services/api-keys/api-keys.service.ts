@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ApiKey, type ApiKeyCreateParams, type ApiKeyIdParams, type ApiKeyRenameParams, ErrorCode, Event, EventName, type Provider,
+import { ApiKey, type ApiKeyCreateParams, type ApiKeyIdParams, type ApiKeyRenameParams, ErrorCode, Event, EventName, Provider,
   type ProviderApiKeySetParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -97,9 +97,10 @@ export class ApiKeysService implements IApiKeysService {
     if (!Object.isNull(params.apiKeyId)) {
       const stored = await this.store.requireAsync(params.apiKeyId);
       const descriptor = this.registry.get(provider.kind).descriptor;
-      if (!descriptor.apiKeyVendors.includes(stored.key.vendor))
-        throw new ServiceException(ErrorCode.InvalidParams, descriptor.apiKeyVendors.length === 0 ? Resources.formatApiKeysUnsupported(descriptor.displayName)
-          : Resources.formatApiKeyOfAnotherVendor(descriptor.displayName, descriptor.apiKeyVendors, stored.key.label), [stored.id]);
+      const vendors = descriptor.apiKeyVendors.filter(t => Provider.takesKeyOf(t, provider.serverAddress));
+      if (!vendors.includes(stored.key.vendor))
+        throw new ServiceException(ErrorCode.InvalidParams, vendors.length === 0 ? Resources.formatApiKeysUnsupported(descriptor.displayName)
+          : Resources.formatApiKeyOfAnotherVendor(descriptor.displayName, vendors, stored.key.label), [stored.id]);
     }
     return this.providers.setApiKeyAsync(provider.id, params.apiKeyId);
   }

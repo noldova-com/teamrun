@@ -261,12 +261,12 @@ export class CodexAdapter implements IProviderAdapter {
 
   private checkServer(address: string): Promise<SignInCheck> {
     return Object.isNull(this.commands.current) ? Promise.resolve(new SignInCheck(AuthStatus.Error, null, null, Resources.codexNotFound))
-      : ModelServer.checkAsync(address);
+      : ModelServer.checkAsync(address, null);
   }
 
   public async listModels(provider: Provider | null, _refresh: boolean = false, workingDirectory: string | null = null): Promise<ProviderModelList> {
     if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
-      return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode);
+      return ModelServer.listAsync(provider.serverAddress, CodexAdapter.modes, Resources.codexDefaultMode, null);
     return this.useClient(provider, async client => {
       const catalog = await this.readCatalog(client, workingDirectory,
         t => CodexAdapter.withWindows(t, this.reportedWindows.get(CodexAdapter.windowKey(provider, t.id)) ?? null));

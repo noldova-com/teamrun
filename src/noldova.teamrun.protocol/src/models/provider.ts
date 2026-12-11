@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
+import { ApiKeyVendor } from "../enums/api-key-vendor.js";
 import { AuthStatus } from "../enums/auth-status.js";
 import { Resources } from "../resources.js";
 import { ProviderIdentity } from "./provider-identity.js";
@@ -85,6 +86,10 @@ export class Provider {
       return false;
     const url = new URL(address);
     return url.protocol === Resources.httpProtocol && !Resources.loopbackHostPattern.test(url.hostname);
+  }
+
+  public static takesKeyOf(vendor: ApiKeyVendor, serverAddress: string | null): boolean {
+    return (vendor === ApiKeyVendor.ModelServer) === !Object.isNull(serverAddress);
   }
 
   public static serverAddressOf(text: string): string | null {

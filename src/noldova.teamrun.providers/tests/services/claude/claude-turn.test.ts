@@ -403,7 +403,7 @@ export class ClaudeTurnTests {
   }
 
   @TestMethod
-  public async failsAModelServersRefusalAtOnceNamingTheServerEvenWhenTheProviderHasAKey(): Promise<void> {
+  public async failsAModelServersRefusalAtOnceNamingTheServerAndTheKeyItRefused(): Promise<void> {
     const retriedListener = new RecordingTurnListener();
     const retried = new ClaudeTurn(retriedListener, null, new DeltaStream(retriedListener, 1), null, undefined, undefined, undefined, undefined, null,
       null, Resources.claudeDisplayName, new TerminalSecrets(), null, "http://127.0.0.1:11434");
@@ -418,7 +418,8 @@ export class ClaudeTurnTests {
       SdkMessages.erroredSuccess("s-2", "Invalid API key")]));
 
     const refused = Resources.formatClaudeServerRefused("http://127.0.0.1:11434");
-    Assert.areEqual(JSON.stringify([[TurnOutcome.Failed, refused, 1], [TurnOutcome.Failed, refused]]),
+    const keyRefused = Resources.formatClaudeServerKeyRefused("http://127.0.0.1:11434", "Work key");
+    Assert.areEqual(JSON.stringify([[TurnOutcome.Failed, refused, 1], [TurnOutcome.Failed, keyRefused]]),
       JSON.stringify([[retried.outcome, retried.toResult().error, retriedQuery.interruptCount], [answered.outcome, answered.toResult().error]]));
     Assert.areEqual(0, retriedListener.retries.length);
   }

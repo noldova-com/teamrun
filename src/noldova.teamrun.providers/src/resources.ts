@@ -3676,7 +3676,12 @@ export class Resources {
   }
 
   public static formatClaudeServerRefused(address: string): string {
-    return `The model server at ${address} refused Claude Code's request. TeamRun sends a model server no key, so choose a server that needs none.`;
+    return `The model server at ${address} refused Claude Code's request. If it wants an API key, add it in Settings, API keys, `
+      + "and choose it for the provider.";
+  }
+
+  public static formatClaudeServerKeyRefused(address: string, label: string): string {
+    return `The model server at ${address} refused the API key ${label}. Check the key in Settings, API keys.`;
   }
 
   public static formatClaudeRetryReason(status: number | null, error: string): string {

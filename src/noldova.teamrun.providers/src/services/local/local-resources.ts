@@ -84,6 +84,7 @@ export class LocalResources {
   public static readonly postMethod: string = "POST";
   public static readonly noRedirects: NonNullable<RequestInit["redirect"]> = "error";
   public static readonly jsonHeaders: Readonly<Record<string, string>> = { "content-type": "application/json" };
+  public static readonly refusedStatuses: readonly number[] = [401, 403];
   public static readonly studioModelsPath: string = "/api/v0/models";
   public static readonly studioTypeField: string = "type";
   public static readonly studioVisionType: string = "vlm";
@@ -223,6 +224,18 @@ export class LocalResources {
 
   public static formatServerEmpty(address: string): string {
     return `The model server at ${address} has no models. Load one on the server, then try again.`;
+  }
+
+  public static headersOf(key: string | null): Readonly<Record<string, string>> {
+    return Object.isNull(key) ? {} : { [LocalResources.authorizationHeader]: LocalResources.formatBearer(key) };
+  }
+
+  public static formatServerRefusedKey(address: string): string {
+    return `The model server at ${address} refused the provider's API key. Choose its key in Providers, or check it in Settings, API keys.`;
+  }
+
+  public static formatServerWantsKey(address: string): string {
+    return `The model server at ${address} wants an API key. Add it in Settings, API keys, and choose it for the provider in Providers.`;
   }
 
   public static formatServerDown(address: string): string {

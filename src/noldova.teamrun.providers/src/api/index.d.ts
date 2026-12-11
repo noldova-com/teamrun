@@ -8332,10 +8332,14 @@ export declare class Resources {
    */
   public static formatClaudeKeyRefused(label: string): string;
   /**
-   * The turn error when the model server a provider runs on refuses Claude Code's request, naming the server rather than the provider's key or
-   * sign-in, which a model server's turn never sends.
+   * The turn error when the model server a provider runs on without an API key refuses Claude Code's request, naming the server rather than
+   * the provider's sign-in, which a model server's turn never sends.
    */
   public static formatClaudeServerRefused(address: string): string;
+  /**
+   * The turn error when the model server a provider runs on refuses its API key, naming the server and the key's label, never its value.
+   */
+  public static formatClaudeServerKeyRefused(address: string, label: string): string;
   /**
    * Why Claude Code is retrying, such as `HTTP 429: rate limit`, `HTTP 529: overloaded` or `No response`.
    */

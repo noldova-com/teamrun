@@ -288,7 +288,8 @@ export class ClaudeTurn {
 
   private refuse(): void {
     if (!Object.isNull(this.server))
-      this.settle(TurnOutcome.Failed, Resources.formatClaudeServerRefused(this.server));
+      this.settle(TurnOutcome.Failed, Object.isNull(this.keyLabel) ? Resources.formatClaudeServerRefused(this.server)
+        : Resources.formatClaudeServerKeyRefused(this.server, this.keyLabel));
     else
       this.settle(TurnOutcome.Failed, Object.isNull(this.keyLabel) ? Resources.claudeSignInRefused : Resources.formatClaudeKeyRefused(this.keyLabel));
   }

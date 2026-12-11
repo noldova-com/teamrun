@@ -16,5 +16,6 @@ export enum ApiKeyVendor {
   Groq = "Groq",
   Moonshot = "Moonshot",
   ZAi = "Z.ai",
-  XAi = "xAI"
+  XAi = "xAI",
+  ModelServer = "Model server"
 }

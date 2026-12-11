@@ -6668,6 +6668,14 @@ export declare class Provider {
   public static isUnencryptedAddress(address: string): boolean;
 
   /**
+   * Whether a provider with or without a model server address takes API keys of a vendor.
+   * @param vendor The key's vendor.
+   * @param serverAddress The provider's model server address, or `null` for none.
+   * @returns `true` for a {@link ApiKeyVendor.ModelServer} key with an address, and for a key of any other vendor without one.
+   */
+  public static takesKeyOf(vendor: ApiKeyVendor, serverAddress: string | null): boolean;
+
+  /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `id`, `kind`, `label`, `profileDir`, `authStatus`, the nullable
    * `identity`, `harnessVersion`, `lastCheckedAt`, and `lastError`, `createdAt`, `enabled`, `ownMcpServers`, `binaryPath` and `serverAddress`.
@@ -7056,7 +7064,9 @@ export declare enum ApiKeyVendor {
   /** Z.ai. */
   ZAi = "Z.ai",
   /** xAI. */
-  XAi = "xAI"
+  XAi = "xAI",
+  /** A model server's own key, which only a provider with a server address takes and sends only to that server. */
+  ModelServer = "Model server"
 }
 
 /**
