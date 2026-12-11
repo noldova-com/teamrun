@@ -55,6 +55,28 @@ describe("CanvasDocumentComponent", () => {
     expect([tab.opens, tab.view.navigations.length]).toEqual([2, 1]);
   });
 
+  it("goes to its stage rather than reloading when the canvas changes before the view's first load reaches it", async () => {
+    context.pageViews.commits = false;
+    const tab = await CanvasTab.openAsync(context);
+
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(3).toJson());
+
+    await Wait.until(() => expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress, PagesWindow.canvasAddress]));
+    expect(tab.view.calls.filter(t => t === "reload")).toEqual([]);
+  });
+
+  it("goes back to its stage when its view shows another page, stays for its stage at an artboard, and then reloads in place on a change", async () => {
+    const tab = await CanvasTab.openAsync(context);
+
+    for (const address of ["about:blank", String.empty, `${PagesWindow.canvasAddress}#artboard-a1`])
+      tab.view.emit(WebViewEventKind.State, { address, title: String.empty, isLoading: false, canGoBack: false, canGoForward: false });
+    await Wait.until(() => expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress, PagesWindow.canvasAddress]));
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(3).toJson());
+
+    await Wait.until(() => expect(tab.view.calls.filter(t => t === "reload")).toEqual(["reload"]));
+    expect(tab.view.navigations).toHaveLength(2);
+  });
+
   it("covers its view when the canvas stops or its view crashes, and Reload asks for the canvas again and shows it", async () => {
     const tab = await CanvasTab.openAsync(context);
 
