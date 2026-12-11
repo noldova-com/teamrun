@@ -333,6 +333,7 @@ export class PageServerTests {
       Assert.areEqual("nosniff,no-referrer,no-store",
         [script.headers["x-content-type-options"], script.headers["referrer-policy"], script.headers["cache-control"]].join(","));
       Assert.isUndefined(script.headers["access-control-allow-origin"]);
+      Assert.areEqual("same-origin", script.headers["cross-origin-resource-policy"]);
       Assert.isTrue(script.body.startsWith("\"use strict\";") && script.body.includes("scrollBy(x - event.clientX, y - event.clientY);"));
       Assert.isFalse(PageServerTests.unsafeScript.test(script.body));
       for (const answer of refused)

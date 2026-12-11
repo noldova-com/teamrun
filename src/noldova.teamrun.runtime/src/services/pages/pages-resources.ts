@@ -105,6 +105,9 @@ export class PagesResources {
   public static readonly nonceEncoding: "base64" = "base64";
   public static readonly stageScriptPath: string = "/canvas-stage.js";
   public static readonly scriptType: string = "text/javascript; charset=utf-8";
+  public static readonly stageScriptHeaders: Readonly<Record<string, string>> = {
+    ...PagesResources.refusalHeaders, "Cross-Origin-Resource-Policy": "same-origin", [PagesResources.contentTypeHeader]: PagesResources.scriptType
+  };
   public static readonly stageScript: string = [
     "\"use strict\";",
     "(() => {",

@@ -87,8 +87,7 @@ export class PageServer {
     }
     const url = String(request.url);
     if (url === PagesResources.stageScriptPath) {
-      response.writeHead(PagesResources.okStatus, { ...PagesResources.refusalHeaders, [PagesResources.contentTypeHeader]: PagesResources.scriptType })
-        .end(PagesResources.stageScript);
+      response.writeHead(PagesResources.okStatus, PagesResources.stageScriptHeaders).end(PagesResources.stageScript);
       return;
     }
     const page = this.wanted(url, PagesResources.pagePath);
