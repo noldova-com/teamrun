@@ -169,7 +169,7 @@ LICENSE file in the root directory of this source tree.
           <button type="button" nol-menu-item [label]="note" [disabled]="true"></button>
         }
         @if (!selectedModel() && chosenModel(); as model) {
-          <button type="button" nol-menu-item [label]="resources.formatUnlisted(model)" [checked]="true" [disabled]="true"></button>
+          <button type="button" nol-menu-item [label]="resources.formatUnlistedModel(model)" [checked]="true" [disabled]="true"></button>
         }
         @if (chosenDescriptor(); as descriptor) {
           <button type="button" nol-menu-item [label]="resources.formatProviderDefault(descriptor.displayName, defaultModelName())"
@@ -180,7 +180,7 @@ LICENSE file in the root directory of this source tree.
             <button type="button" nol-menu-item class="nol-teamrun-unavailable-model" [label]="resources.formatModelUnavailable(choice.displayName, reason)" [checked]="false" [disabled]="true"></button>
           } @else {
             <button type="button" nol-menu-item [label]="choice.displayName" [checked]="chosenModel() !== null && choice.matches(chosenModel())" [disabled]="modelsLoading()"
-              (triggered)="selectModel(choice.id)"></button>
+              [nolTooltip]="choice.id" [nolTooltipDisabled]="!choice.isFile" (triggered)="selectModel(choice.id)"></button>
           }
         }
       </nol-menu-group>

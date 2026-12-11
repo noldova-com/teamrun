@@ -31,7 +31,7 @@ LICENSE file in the root directory of this source tree.
         @if (catalogOf(teammate); as catalog) {
           <nol-menu-group [label]="resources.chatModelGroupLabel">
             @for (model of catalog.choices; track model.id) {
-              <button nol-menu-item [label]="model.displayName" [checked]="isChosenModel(teammate, model)"
+              <button nol-menu-item [label]="model.displayName" [checked]="isChosenModel(teammate, model)" [nolTooltip]="model.id" [nolTooltipDisabled]="!model.isFile"
                 (triggered)="chooseModel(teammate, catalog, model)"></button>
             }
           </nol-menu-group>

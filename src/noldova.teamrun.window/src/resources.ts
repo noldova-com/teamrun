@@ -11,7 +11,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
-  PlanWindowName, type ProviderKindInstallation, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
+  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -2233,7 +2233,7 @@ export class Resources {
   }
 
   public static formatOrganizationModel(model: string, effort: string | null): string {
-    return [model, effort].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
+    return [ProviderModel.nameOf(model), effort].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
   }
 
   public static formatOrganizationDetailsLabel(name: string): string {
@@ -2735,6 +2735,10 @@ export class Resources {
 
   public static formatUnlisted(value: string): string {
     return `${value} (not in the current catalog)`;
+  }
+
+  public static formatUnlistedModel(model: string): string {
+    return Resources.formatUnlisted(ProviderModel.nameOf(model));
   }
 
   public static formatUnrestrictedModeTitle(mode: string): string {
