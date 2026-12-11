@@ -839,7 +839,7 @@ describe("ProviderDialogComponent", () => {
     const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
 
     await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
-      .toEqual([["", "Its own sign-in"], ["k1", "The Anthropic API key Team"], ["k3", "The OpenRouter API key Router"]]));
+      .toEqual([["", "Its own sign-in"], ["k3", "The OpenRouter API key Router"], ["k1", "The Anthropic API key Team"]]));
     expect(Required.of(field(".nol-teamrun-provider-api-key-hint").textContent).trim())
       .toBe("An API key replaces the provider's own sign-in. Add Anthropic, OpenRouter or xAI keys under Settings, API keys.");
   });
