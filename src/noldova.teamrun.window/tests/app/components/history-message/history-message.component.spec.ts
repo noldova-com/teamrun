@@ -5850,30 +5850,40 @@ describe("HistoryMessageComponent", () => {
         const drawn = (): CSSStyleDeclaration => getComputedStyle(target, layer);
         const resting = paint(drawn().backgroundColor);
 
-        const flashFrom = async (start: Date): Promise<CSSAnimation[]> => {
-          fixture.componentRef.setInput("flashStart", start);
-          await fixture.whenStable();
-          await new Promise(resolve => requestAnimationFrame(resolve));
-          const shown = target
-            .getAnimations({ subtree: true })
-            .filter((t): t is CSSAnimation => t instanceof CSSAnimation && t.animationName.startsWith("nol-message-flash"));
-          for (const animation of shown)
-            animation.pause();
-          return shown;
+        const flashFrom = async (back: number): Promise<CSSAnimation[]> => {
+          const held = document.createElement("style");
+          held.textContent = "*, *::before, *::after { animation-play-state: paused !important; }";
+          document.head.append(held);
+          vi.useFakeTimers({ toFake: ["Date"] });
+          try {
+            fixture.componentRef.setInput("flashStart", new Date(Date.now() - back));
+            await fixture.whenStable();
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const shown = target
+              .getAnimations({ subtree: true })
+              .filter((t): t is CSSAnimation => t instanceof CSSAnimation && t.animationName.startsWith("nol-message-flash"));
+            for (const animation of shown)
+              animation.pause();
+            return shown;
+          }
+          finally {
+            vi.useRealTimers();
+            held.remove();
+          }
         };
         const went = (animation: CSSAnimation | undefined): number => {
           const running = Required.of(animation);
           return Number(running.currentTime) - Number(Required.of(running.effect).getTiming().delay ?? 0);
         };
-        const earlier = await flashFrom(new Date(Date.now() - 400));
+        const earlier = await flashFrom(400);
         const gone = went(earlier[0]);
-        const animations = await flashFrom(new Date());
+        const animations = await flashFrom(0);
         const flash = Required.of(animations[0]);
         flash.effect?.updateTiming({ delay: 0 });
         flash.currentTime = 0;
 
         expect([earlier.length, animations.length]).toEqual([1, 1]);
-        expect(gone).toBeGreaterThanOrEqual(400);
+        expect(gone).toBeCloseTo(400);
         expect(flash.effect?.getComputedTiming().duration).toBe(Resources.flashMilliseconds);
         expect([element().getAnimations(), paint(getComputedStyle(element()).backgroundColor)[3], getComputedStyle(element()).outlineStyle])
           .toEqual([[], 0, "none"]);

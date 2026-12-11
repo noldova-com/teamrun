@@ -1784,8 +1784,8 @@ export interface IMessagesService {
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.
    * @param transaction The transaction to read in, or none.
-   * @returns The native session identifier, or null when no compatible session is recorded that the
-   * provider hasn't forgotten.
+   * @returns The native session identifier, or null when no compatible session is recorded, after the chat's last reset of the default
+   * teammate's session, that the provider hasn't forgotten.
    * @remarks Queries the database directly without loading transcript details.
    */
   findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
@@ -9314,8 +9314,8 @@ export declare class MessagesService implements IMessagesService {
    * @param chatId The conversation to search.
    * @param kind The kind identifier.
    * @param providerId The provider identifier, or null for the default provider.
-   * @returns The native session identifier, or null when no compatible session is recorded that the
-   * provider hasn't forgotten.
+   * @returns The native session identifier, or null when no compatible session is recorded, after the chat's last reset of the default
+   * teammate's session, that the provider hasn't forgotten.
    * @remarks Queries the database directly without loading transcript details.
    */
   public findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
@@ -11126,6 +11126,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param steerable Called when the turn offers a steer, so the chat's waiting Steer messages can go into it; none by default.
    * @param account The account the reply runs on, as `Resources.formatStoppedAccount` names it, which a turn stopped at a usage limit names in its
    * error; none by default, when the error says the turn failed as any other.
+   * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
+   * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
    */
   public constructor(
     message: Message,
@@ -11145,7 +11147,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     sharedFailures?: ReportedSharedMcpFailures,
     titles?: ChatTitles | null,
     steerable?: (() => Promise<void>) | null,
-    account?: string | null);
+    account?: string | null,
+    chain?: string | null);
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
@@ -14131,7 +14134,8 @@ export declare class ParticipantContext {
 
   /**
    * Returns the first prompt of a new session that a Sustain move starts: the chat before the reply, or before the reply a continuation goes
-   * on from, chosen by `Handover.build` within the target's window, each message with its author, a tool call as one line and a long result
+   * on from, after the teammate's last session reset before the reply, so a reset that lands after the continued reply leaves no earlier history,
+   * chosen by `Handover.build` within the target's window, each message with its author, a tool call as one line and a long result
    * cut by `Handover.cut`; then the message it answers, the closes `createAsync` writes, and for a continuation what the failed reply wrote, whole; a hand-off
    * quoted whole in its close is left out of the history, its tool calls and results with it, since the close carries only its text, and the
    * window leaves room for the opening line and the closes.

@@ -15,16 +15,25 @@ import { SessionResets } from "../../fixtures/session-resets.fixture";
 
 describe("SessionResetNote", () => {
 
-  it("reads whose session a TeamRun divider reset, who reset it and when, and a missing or unreadable name as none", () => {
+  it("reads whose session a TeamRun divider reset in which chat, who reset it and when, and a missing or unreadable name as none", () => {
     expect([
-      SessionResetNote.of(SessionResets.message(MessageAuthor.TeamRun, SessionResets.note(SessionResets.payload({ teammateName: "Alice", byName: "Bob" })))),
+      SessionResetNote.of(SessionResets.message(MessageAuthor.TeamRun,
+        SessionResets.note(SessionResets.payload({ teammateName: "Alice", byName: "Bob", teammateId: "t1" })))),
       SessionResetNote.of(SessionResets.message(MessageAuthor.TeamRun, SessionResets.note(SessionResets.payload({ teammateName: null })))),
       SessionResetNote.of(SessionResets.message(MessageAuthor.TeamRun, SessionResets.note(SessionResets.payload({ teammateName: 4, byName: false }))))
     ]).toEqual([
-      new SessionResetNote("Alice", "Bob", SampleData.timestamp),
-      new SessionResetNote(null, null, SampleData.timestamp),
-      new SessionResetNote(null, null, SampleData.timestamp)
+      new SessionResetNote("Alice", "Bob", SampleData.timestamp, "c1", "t1"),
+      new SessionResetNote(null, null, SampleData.timestamp, "c1"),
+      new SessionResetNote(null, null, SampleData.timestamp, "c1")
     ]);
+  });
+
+  it("keeps the newest reset of each teammate's session in each chat", () => {
+    const first = new SessionResetNote(null, null, SampleData.timestamp, "c1", "alice", 3);
+    const later = new SessionResetNote(null, null, SampleData.timestamp, "c1", "alice", 7);
+    const other = new SessionResetNote(null, null, SampleData.timestamp, "c1", null, 5);
+
+    expect(SessionResetNote.merge(SessionResetNote.merge(SessionResetNote.merge([first], other), later), first)).toEqual([other, later]);
   });
 
   it("reads no divider from a message of another author, or from a detail that isn't a reset note", () => {

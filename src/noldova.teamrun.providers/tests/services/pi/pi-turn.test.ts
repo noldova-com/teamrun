@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome } from "@noldova/teamrun.core";
+import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApprovalKind, ContextUsage, DetailKind, QuestionAnswer } from "@noldova/teamrun.protocol";
 import { DeltaStream, InvalidOperationException, PiTurn, Resources, UsageValues } from "@noldova/teamrun.providers";
 
@@ -428,14 +429,17 @@ export class PiTurnTests {
     const listener = new RecordingTurnListener();
     const held = Promise.withResolvers<readonly QuestionAnswer[] | null>();
     listener.heldAnswer = held.promise;
-    const turn = PiTurnTests.turn(listener, replies);
+    const timer = new ManualTimer();
+    const turn = new PiTurn(listener, new DeltaStream(listener, 1000), message => replies.push(message), [], null, timer);
     const timeout = Resources.piDialogTimeoutMargin + 50;
-    const started = Date.now();
 
     PiTurnTests.feed(turn, { type: "extension_ui_request", id: "i1", method: "input", title: "Name?", timeout });
-    await Wait.until(() => listener.signals[0]?.aborted === true, "The card did not close.", timeout * 2);
+    await Wait.until(() => timer.pending === 1, "The card's close was not scheduled.");
+    const scheduled = [timer.pendingWithin(49), timer.pendingWithin(50)];
+    timer.advance(50);
+    await Wait.until(() => listener.signals[0]?.aborted === true, "The card did not close.");
 
-    Assert.isTrue(Date.now() - started < timeout, "The card stayed open until Pi's own timeout.");
+    Assert.areEqual("0,1", scheduled.join(","));
     held.resolve(null);
     await Wait.until(() => listener.texts.length === 1, "The timeout was not noted.");
     Assert.areEqual(JSON.stringify([Resources.formatPiDialogTimedOut("", "Name?")]), JSON.stringify(listener.texts));

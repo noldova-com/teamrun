@@ -13117,9 +13117,10 @@ export declare class PiTurn {
    * @param approvedTools TeamRun's tools the person approved, whose confirms the turn answers without asking.
    * @param scratch The chat's scratch folder, or `null`, the default; a file tool's confirm whose absolute `path` lies in it is answered
    * without asking.
+   * @param timer Closes a timed dialog's card the margin before Pi gives up on it.
    */
   public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools?: readonly string[],
-    scratch?: string | null);
+    scratch?: string | null, timer?: ITimer);
 
   /** How the turn ended, or `null` while it runs. */
   public get outcome(): TurnOutcome | null;
