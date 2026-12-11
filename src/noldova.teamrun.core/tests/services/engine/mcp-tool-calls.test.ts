@@ -673,6 +673,79 @@ export class McpToolCallsTests {
   }
 
   @TestMethod
+  public async offersAndCallsOnlyTheToolsItsModulesDeclareAsReadsInAReadOnlyModeWhateverTheListingsHintSaysAndEveryToolInAnotherMode(): Promise<void> {
+    const tools = new FakeTurnToolSessions(McpToolCallsTests.url);
+    await using host = await McpToolCallsTests.hostAsync(tools);
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.holdUntilAbort = true;
+    const chat = await host.createChatAsync();
+    const offered: string[] = [];
+    const answers: string[] = [];
+    const signal = new AbortController().signal;
+
+    for (const mode of ["plan", "ask"]) {
+      const before = host.adapter.requests.length;
+      const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, mode),
+        (await host.providerOfAsync()).id));
+      await host.adapter.requested(before + 1);
+      const turnTools = McpToolCallsTests.toolsOf(host, -1);
+      const token = McpToolCallsTests.tokenOf(turnTools);
+      const session = Listed.at(tools.opened, -1);
+      session.listed = [{ name: "git_status" }, { name: "terminal_run", annotations: { readOnlyHint: true } },
+        { name: "teamrun_list_chats", annotations: { readOnlyHint: true } }, { name: "git_commit", annotations: { readOnlyHint: false } }];
+      session.reads = ["git_status", "teamrun_list_chats", "teamrun_list_projects"];
+      offered.push((await host.engine.listMcpToolsAsync(new McpToolListParams(token))).map(t => String(t["name"])).join());
+      offered.push((await turnTools.host.listToolsAsync(signal)).map(t => String(t["name"])).join());
+      for (const name of ["git_status", "terminal_run"])
+        answers.push(JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(token, name, {}))));
+      await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
+      await host.engine.waitForIdle();
+    }
+
+    const all = "git_status,terminal_run,teamrun_list_chats,git_commit";
+    Assert.areEqual(JSON.stringify(["git_status,teamrun_list_chats", "git_status,teamrun_list_chats", all, all]), JSON.stringify(offered));
+    Assert.areEqual(JSON.stringify({
+      content: [{ type: "text", text: `Denied (teamrun.readOnlyMode): ${Resources.formatReadOnlyModeRefused("terminal_run", "plan")}` }], isError: true
+    }), Listed.at(answers, 1));
+    Assert.isFalse([0, 2, 3].some(t => Listed.at(answers, t).includes("readOnlyMode")));
+    Assert.areEqual("git_status|git_status,terminal_run", tools.opened.map(t => t.calls.map(u => u.name).join()).join("|"));
+  }
+
+  @TestMethod
+  public async offersAndCallsOnlyTheDeclaredReadsWhilePlanningFirstInAPlanModeNotMarkedReadOnly(): Promise<void> {
+    const tools = new FakeTurnToolSessions(McpToolCallsTests.url);
+    await using host = await McpToolCallsTests.hostAsync(tools);
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.holdUntilAbort = true;
+    const chat = await host.createChatAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const signal = new AbortController().signal;
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"),
+      (await host.providerOfAsync()).id));
+    await host.adapter.requested(1);
+    const turnTools = McpToolCallsTests.toolsOf(host, -1);
+    const token = McpToolCallsTests.tokenOf(turnTools);
+    const session = Listed.at(tools.opened, -1);
+    session.listed = [{ name: "git_status" }, { name: "terminal_run" }, { name: "git_push" }];
+    session.reads = ["git_status"];
+    const offered = [(await host.engine.listMcpToolsAsync(new McpToolListParams(token))).map(t => String(t["name"])).join(),
+      (await turnTools.host.listToolsAsync(signal)).map(t => String(t["name"])).join()];
+    const answer = JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(token, "git_push", {})));
+    await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(Listed.at(host.adapter.requests, -1).requested.planFirst);
+    Assert.areEqual(JSON.stringify(["git_status", "git_status"]), JSON.stringify(offered));
+    Assert.areEqual(JSON.stringify({
+      content: [{ type: "text", text: `Denied (teamrun.readOnlyMode): ${Resources.formatReadOnlyModeRefused("git_push", "plan")}` }], isError: true
+    }), answer);
+    Assert.areEqual("", Listed.at(tools.opened, -1).calls.map(t => t.name).join());
+  }
+
+  @TestMethod
   public async deniesATokenItDidNotIssueAndAMembersKeptTokenOnceItLeavesTheChatOrTheChatIsDeleted(): Promise<void> {
     const tools = new FakeTurnToolSessions(McpToolCallsTests.url);
     await using host = await McpToolCallsTests.hostAsync(tools);

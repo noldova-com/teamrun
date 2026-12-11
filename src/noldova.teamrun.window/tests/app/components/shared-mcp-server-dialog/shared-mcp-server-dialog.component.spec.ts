@@ -590,12 +590,12 @@ describe("SharedMcpServerDialogComponent", () => {
   describe("after a save that a refusal left open", () => {
     const refusingAll = async (): Promise<void> => {
       await create(docs, t => {
-        const keep = t.secretStore.saveAsync.bind(t.secretStore);
-        t.secretStore.saveAsync = async (name: string, text: string): Promise<void> => {
+        t.secretStore.answer("saveAsync", (name, text) => {
           if (text !== value)
-            throw new Error(refusal);
-          await keep(name, text);
-        };
+            return Promise.reject(new Error(refusal));
+          t.secretStore.values.set(name, text);
+          return Promise.resolve();
+        });
       });
       await type("variables", "DOCS_KEY\nDOCS_REGION");
       await pick("DOCS_KEY", SharedMcpVariableSource.Saved);
@@ -691,12 +691,12 @@ describe("SharedMcpServerDialogComponent", () => {
 
   it("shows Saved at once when another secret's refusal keeps it open", async () => {
     await create(docs, t => {
-      const save = t.secretStore.saveAsync.bind(t.secretStore);
-      t.secretStore.saveAsync = async (name: string, text: string): Promise<void> => {
+      t.secretStore.answer("saveAsync", (name, text) => {
         if (text !== value)
-          throw new Error(refusal);
-        await save(name, text);
-      };
+          return Promise.reject(new Error(refusal));
+        t.secretStore.values.set(name, text);
+        return Promise.resolve();
+      });
     });
     await type("variables", "DOCS_KEY\nDOCS_REGION");
     await pick("DOCS_KEY", SharedMcpVariableSource.Saved);

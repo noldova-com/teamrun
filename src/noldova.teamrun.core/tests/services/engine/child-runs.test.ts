@@ -54,6 +54,8 @@ import {
   type MessageSendResult,
   MessageStatus,
   MethodName,
+  OwnMcpServer,
+  OwnMcpServerState,
   QuestionAnswer,
   QuestionOption,
   ReplyUsage,
@@ -73,6 +75,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
 @TestClass
 export class ChildRunsTests {
@@ -1463,6 +1466,67 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify(["Working", Resources.formatExplorerDenied("Run rm a.txt")]),
       JSON.stringify(stored.details.filter(t => t.parentSequence === row.sequence && t.kind === DetailKind.Note).map(t => t.text)));
     Assert.areEqual(0, (await host.approvals.listPendingAsync(stored.id)).length);
+  }
+
+  @TestMethod
+  public async startsTheHelpersOfAReadOnlyTurnAndEveryExplorerWithNoSharedServersAndTheirProvidersOwnOff(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["default", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.explorerMode = "plan";
+    host.adapter.sharedServerUnavailable = () => null;
+    const provider = await host.createProviderAsync();
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
+    const chat = await host.createChatAsync();
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      const mode = String(request.requested.mode);
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check", `Check in ${mode}.`));
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "explorer", "Find", `Look in ${mode}.`));
+      for (let left = 1; left > 0;)
+        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
+    };
+
+    for (const mode of ["default", "plan"]) {
+      await host.engine.sendAsync(new MessageSendParams(chat.id, mode, new RequestedSettings("fake", null, null, null, mode), provider.id));
+      await host.engine.waitForIdle();
+    }
+
+    Assert.isTrue(provider.ownMcpServers);
+    Assert.areEqual(JSON.stringify([["Check in default.", "default", true, "search"], ["Check in plan.", "plan", false, ""], ["Look in default.", "plan", false, ""],
+      ["Look in plan.", "plan", false, ""]]),
+    JSON.stringify(host.adapter.requests.filter(t => /^(?:Check|Look) in /u.test(t.prompt)).toSorted((a, b) => a.prompt.localeCompare(b.prompt))
+      .map(t => [t.prompt, t.requested.mode, t.provider?.ownMcpServers, t.sharedServers.map(u => u.name).join()])));
+  }
+
+  @TestMethod
+  public async startsAnExplorerInThePlanModeOfAProviderThatCantTurnItsOwnServersOffTrustingThatModeWithNoSharedServers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const stuck = new FakeProviderAdapter("stuck", false, false, null, "it always runs them");
+    stuck.modeIds = ["ask", "plan"];
+    stuck.planMode = "plan";
+    stuck.explorerMode = "plan";
+    stuck.listOwnMcpServers = () => Promise.resolve([new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
+    host.registry.register(stuck);
+    const provider = await host.createProviderAsync("stuck", "Stuck");
+    const chat = await host.createChatAsync();
+    stuck.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "explorer", "Find", "Look."));
+      for (let left = 1; left > 0;)
+        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "ask", new RequestedSettings("stuck", null, null, null, "ask"), provider.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Look.", "plan", 0]]),
+      JSON.stringify(stuck.requests.filter(t => t.prompt === "Look.").map(t => [t.prompt, t.requested.mode, t.sharedServers.length])));
   }
 
   @TestMethod

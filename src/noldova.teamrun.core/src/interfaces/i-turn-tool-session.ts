@@ -10,5 +10,6 @@ import type { IMcpToolHost } from "@noldova/teamrun.protocol";
 
 export interface ITurnToolSession extends IMcpToolHost {
   readonly id: string;
+  readTools(): readonly string[];
   end(): void;
 }
