@@ -26,6 +26,7 @@ export class RecordingWebView implements IWebViewHandle {
   public isClosed: boolean = false;
   public zoom: number = 1;
   public failNavigation: boolean = false;
+  public commits: boolean = true;
   public readonly goBackAsync: IWebViewHandle["goBackAsync"] = RecordingWebView.unused;
   public readonly goForwardAsync: IWebViewHandle["goForwardAsync"] = RecordingWebView.unused;
   public readonly stopAsync: IWebViewHandle["stopAsync"] = RecordingWebView.unused;
@@ -79,7 +80,8 @@ export class RecordingWebView implements IWebViewHandle {
     this.record(`navigate ${url}`);
     if (this.failNavigation)
       return Promise.reject(new Error("The view refused the navigation."));
-    this.emit(WebViewEventKind.State, { address: url, title: String.empty, isLoading: false, canGoBack: false, canGoForward: false });
+    if (this.commits)
+      this.emit(WebViewEventKind.State, { address: url, title: String.empty, isLoading: false, canGoBack: false, canGoForward: false });
     return Promise.resolve(RecordingWebView.STARTED);
   }
 
@@ -153,11 +155,13 @@ export class RecordingWebViews implements IWindowWebViews {
   public readonly opened: RecordingWebView[] = [];
   public failure: Error | null = null;
   public waiting: Promise<void> = Promise.resolve();
+  public commits: boolean = true;
 
   public openAsync(pane: WebViewPane, profileKey: string): Promise<IWebViewHandle> {
     if (!Object.isNull(this.failure))
       return Promise.reject(this.failure);
     const view = new RecordingWebView(`view-${String(this.opened.length + 1)}`, pane, profileKey);
+    view.commits = this.commits;
     this.opened.push(view);
     return this.waiting.then(() => view);
   }

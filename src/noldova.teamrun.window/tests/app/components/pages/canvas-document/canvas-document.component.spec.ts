@@ -55,6 +55,60 @@ describe("CanvasDocumentComponent", () => {
     expect([tab.opens, tab.view.navigations.length]).toEqual([2, 1]);
   });
 
+  it("goes to its stage rather than reloading when the canvas changes before the view's first load reaches it", async () => {
+    context.pageViews.commits = false;
+    const tab = await CanvasTab.openAsync(context);
+
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(3).toJson());
+
+    await Wait.until(() => expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress, PagesWindow.canvasAddress]));
+    expect(tab.view.calls.filter(t => t === "reload")).toEqual([]);
+  });
+
+  it("goes back to its stage when its view shows another page, stays for its stage at an artboard, and then reloads in place on a change", async () => {
+    const tab = await CanvasTab.openAsync(context);
+
+    for (const address of ["about:blank", String.empty, `${PagesWindow.canvasAddress}#artboard-a1`])
+      tab.view.emit(WebViewEventKind.State, { address, title: String.empty, isLoading: false, canGoBack: false, canGoForward: false });
+    await Wait.until(() => expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress, PagesWindow.canvasAddress]));
+    context.emitModule("teamrun.pageUpdated", PagesWindow.canvas(3).toJson());
+
+    await Wait.until(() => expect(tab.view.calls.filter(t => t === "reload")).toEqual(["reload"]));
+    expect(tab.view.navigations).toHaveLength(2);
+  });
+
+  it("says it couldn't be opened when its view shows another page and refuses to go back to its stage", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    tab.view.failNavigation = true;
+
+    tab.view.emit(WebViewEventKind.State, { address: "about:blank", title: String.empty, isLoading: false, canGoBack: false, canGoForward: false });
+
+    await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
+    expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress, PagesWindow.canvasAddress]);
+  });
+
+  it("leaves its view where it is when the view reports a page before the canvas answers, and then goes to its stage once", async () => {
+    const answer = new DeferredResponse();
+    context.answerModule("teamrun.canvasOpen", () => answer.promise);
+    const tab = CanvasTab.create(context);
+    await Wait.until(() => expect(tab.opens).toBe(1));
+
+    tab.view.emit(WebViewEventKind.State, { address: "about:blank", title: String.empty, isLoading: false, canGoBack: false, canGoForward: false });
+    expect(tab.view.navigations).toEqual([]);
+    answer.resolve(PagesWindow.canvasView().toJson());
+
+    await Wait.until(() => expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress]));
+  });
+
+  it("leaves its view and its state as they are when the view sends an event the tab has no part in", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    const calls = [...tab.view.calls];
+
+    tab.view.emit(WebViewEventKind.ProfileCleared, { profileKey: "teamrun" });
+
+    expect([tab.view.calls, tab.heading]).toEqual([calls, undefined]);
+  });
+
   it("covers its view when the canvas stops or its view crashes, and Reload asks for the canvas again and shows it", async () => {
     const tab = await CanvasTab.openAsync(context);
 
