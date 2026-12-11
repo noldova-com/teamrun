@@ -128,7 +128,7 @@ export class WakeLineComponent {
   }
 
   protected openLink(opened: LinkOpenEvent): void {
-    this.links.openLink(opened.url, opened.gesture);
+    this.links.openLink(opened.url, opened.gesture, this.folder());
   }
 
   protected openFile(target: string): void {

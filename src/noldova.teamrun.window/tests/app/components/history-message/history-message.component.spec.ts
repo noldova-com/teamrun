@@ -72,8 +72,8 @@ import {
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 import { TerminalRunBusy, TerminalRunEnd, TerminalRunNotTypedException, TerminalRunOutcome, TerminalShellKind } from "@noldova/terminal.window";
-import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceState,
-  MessageComponent, ShellRun, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
+import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkReference, LinkReferenceAction, LinkReferenceColor, LinkReferenceImage,
+  LinkReferenceState, MessageComponent, ShellRun, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -6201,6 +6201,8 @@ describe("HistoryMessageComponent", () => {
     const pullUrl = "https://github.com/octocat/hello-world/pull/42";
     const issueUrl = "https://github.com/octocat/hello-world/issues/7";
     const repositoryUrl = "https://github.com/octocat/hello-world";
+    const workItemUrl = "https://dev.azure.com/octo/hello/_workitems/edit/12";
+    const branchUrl = `${FakeGitLinkReferences.hostScheme}create-branch?item=12`;
     const icon = new LinkReferenceImage(
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==");
     const replyText = `It closes ${pullUrl} and [the README issue](${issueUrl}), as https://example.com/a says.`;
@@ -6210,7 +6212,10 @@ describe("HistoryMessageComponent", () => {
       [pullUrl, new LinkReference("octocat/hello-world#42", "Pull request", icon,
         { state: open, title: "Fix the greeting", location: "octocat/hello-world #42", itemHref: pullUrl, locationHref: repositoryUrl })],
       [issueUrl, new LinkReference("octocat/hello-world#7", "Issue", icon,
-        { state: open, title: "Add a README", location: "octocat/hello-world #7", itemHref: issueUrl, locationHref: repositoryUrl })]
+        { state: open, title: "Add a README", location: "octocat/hello-world #7", itemHref: issueUrl, locationHref: repositoryUrl })],
+      [workItemUrl, new LinkReference("hello#12", "Work item", icon,
+        { state: open, title: "Greet in French", location: "octo/hello #12", itemHref: workItemUrl,
+          action: new LinkReferenceAction("Create a branch", branchUrl) })]
     ]);
     const marks = new Map([["octocat/hello-world#42", pullUrl], ["octocat/hello-world#7", issueUrl]]);
     const reply = (text: string = replyText): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, text)]);
@@ -6263,6 +6268,23 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
       Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a") ?? null).click();
       await Wait.until(() => expect(context.links).toEqual([pullUrl]));
+    });
+
+    it("hands a card's link of a Git host's own to Git with the chat's folder, and to the window in a chat without one", async () => {
+      render(reply(workItemUrl));
+      await Wait.until(() => expect(cardTitle()).toBe("Greet in French"), MarkdownWait.coldImport);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action") ?? null).click();
+      await Wait.until(() => expect(references.opened).toEqual([`${SampleData.project.rootPath} ${branchUrl}`]));
+      expect(context.links).toEqual([]);
+      fixture.destroy();
+
+      render(SampleData.withStatus(new Message("r9", "c9", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [detail(0, DetailKind.Text, workItemUrl)]));
+      await Wait.until(() => expect(cardTitle()).toBe("Greet in French"), MarkdownWait.coldImport);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action") ?? null).click();
+
+      await Wait.until(() => expect(context.links).toEqual([branchUrl]));
+      expect(references.opened).toEqual([`${SampleData.project.rootPath} ${branchUrl}`]);
     });
 
     it("shows the item's card under a person's message that's only its link, in the card's look for a message", async () => {

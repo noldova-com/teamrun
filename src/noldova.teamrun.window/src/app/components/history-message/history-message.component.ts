@@ -713,7 +713,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected openLink(opened: LinkOpenEvent): void {
-    this.links.openLink(opened.url, opened.gesture);
+    this.links.openLink(opened.url, opened.gesture, this.rootPath());
   }
 
   protected showChatPage(): void {

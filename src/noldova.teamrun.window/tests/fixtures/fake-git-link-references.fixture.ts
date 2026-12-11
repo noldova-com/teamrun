@@ -10,7 +10,10 @@ import type { IGitLinkReferences } from "@noldova/git.window";
 import type { ILinkReferenceSource } from "@noldova/ui.components.angular";
 
 export class FakeGitLinkReferences implements IGitLinkReferences {
+  public static readonly hostScheme: string = "git-azure-devops:";
+
   public readonly folders: (string | null)[] = [];
+  public readonly opened: string[] = [];
   private readonly source: ILinkReferenceSource;
 
   public constructor(source: ILinkReferenceSource) {
@@ -20,5 +23,12 @@ export class FakeGitLinkReferences implements IGitLinkReferences {
   public referencesFor(folder: string | null): ILinkReferenceSource | null {
     this.folders.push(folder);
     return this.source;
+  }
+
+  public opens(folder: string, url: string): boolean {
+    if (!url.startsWith(FakeGitLinkReferences.hostScheme))
+      return false;
+    this.opened.push(`${folder} ${url}`);
+    return true;
   }
 }
