@@ -289,9 +289,9 @@ export class ParticipantContext {
 
   private async chatBeforeAsync(reply: Message, continued: Message | null): Promise<readonly Message[]> {
     const end = continued ?? reply;
-    const chat = (await this.messages.listAsync(new MessageListParams(reply.chatId, null))).filter(t => t.sequence < end.sequence);
+    const chat = (await this.messages.listAsync(new MessageListParams(reply.chatId, null))).filter(t => t.sequence < reply.sequence);
     const reset = chat.findLastIndex(t => ParticipantContext.isResetOf(t, reply.teammateId));
-    return chat.slice(reset + 1);
+    return chat.slice(reset + 1).filter(t => t.sequence < end.sequence);
   }
 
   private async teammatesAsync(): Promise<ReadonlyMap<string, Teammate>> {
