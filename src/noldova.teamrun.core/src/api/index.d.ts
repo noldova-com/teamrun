@@ -2202,7 +2202,9 @@ export interface IProvidersService {
    * Creates a provider for a profile directory the provider tooling will own; the sign-in status
    * starts unknown. Without a directory, it makes a new, empty one, private to the person, at
    * `profiles/<kind>/<name>` in the data directory, in the same transaction as the provider, and has the kind's `prepareProfile` ready
-   * it; when that throws, the folder is removed and the error passes on. A directory the person chose that is empty gets the same
+   * it; a folder already there that is empty is taken over and made private. When the transaction fails after that, `prepareProfile`
+   * included, a folder this add made is removed with what was written into it, and a folder it took over only while it is empty;
+   * the error passes on. A directory the person chose that is empty gets the same
    * `prepareProfile`, and is kept when it throws. The
    * name is the label with `<>:"/\|?*` and control characters as `-`, without leading or trailing
    * dots and spaces, cut to 60 characters, and with `_` before a name Windows reserves, such as
@@ -2212,7 +2214,8 @@ export interface IProvidersService {
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered,
    * `ErrorCode.InvalidParams` when the directory is not absolute or the label leaves no folder name,
    * and `ErrorCode.Conflict`, with the directory as its argument, when another provider already uses the directory, compared as
-   * `ProfileFolderPath` compares folders, or when the new directory already exists, and, with the kind's
+   * `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode, as a case-insensitive
+   * file system or a link makes it, or when the new directory already exists and is not an empty folder, and, with the kind's
    * `singleAccount` as its message and the kind as its argument, when the kind has a `singleAccount` and a provider of it exists;
    * and whatever the kind's `prepareProfile` throws.
    */
@@ -2230,7 +2233,8 @@ export interface IProvidersService {
    * `choosesServerPath`, or the switch turns on the servers of a kind whose
    * `ownMcpServersUnavailable` says why they can't be, with that reason as the message, and `ErrorCode.Conflict` when the
    * directory changes while a reply on the provider is open, or, with the directory as its argument, when another provider already uses
-   * the directory, compared as `ProfileFolderPath` compares folders; and whatever the kind's `prepareProfile` throws, with the provider
+   * the directory, compared as `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode;
+   * and whatever the kind's `prepareProfile` throws, with the provider
    * left as it was.
    */
   updateAsync(params: ProviderUpdateParams): Promise<Provider>;
@@ -2333,7 +2337,8 @@ export interface IProvidersService {
   discoverAsync(params: ProviderProfileDiscoverParams): Promise<ProviderProfileDiscovery>;
 
   /**
-   * Forgets a provider, stopping its sign-in if one runs; the profile directory is left in place.
+   * Forgets a provider, stopping its sign-in if one runs. Its profile directory is removed when it is at `profiles/<kind>/<name>` in the
+   * data directory and empty, and is otherwise left in place, as it is when the system refuses to remove it.
    * In the same transaction it forgets the default teammate's provider when it is this one, and removes the provider's Sustain entries from
    * every teammate's `fallbacks`, each changed teammate going out on the change feed.
    * @param params The provider id.
