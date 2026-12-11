@@ -105,6 +105,7 @@ import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { RightClick } from "../../../fixtures/right-click.fixture";
 import { MentionCase } from "../../../fixtures/mention-case.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
@@ -146,6 +147,7 @@ import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
 import { ActivityEntry } from "../../../../src/app/models/activity-entry";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
+import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -6318,6 +6320,32 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(context.shownInFolder).toEqual(["D:\\repo\\documents"]));
       expect([place.textContent?.trim(), place.tabIndex, context.openedFiles, context.links])
         .toEqual(["repo/documents", 0, ["D:\\repo\\documents/ARCHITECTURE.md"], []]);
+    });
+
+    it("opens a menu of Open and the system's folder item on a right-click on a file's chip or its card's place, and leaves a web link's chip and a plain link"
+      + " to the window's own menu", async () => {
+      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === "D:\\repo\\documents")).toJson());
+      render(reply("[the architecture](documents/ARCHITECTURE.md)"));
+      await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
+
+      const onChip = RightClick.on(Required.of(chips()[0]));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+      Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-show")).click();
+      await Wait.until(() => expect(context.shownInFolder).toEqual(["D:\\repo\\documents/ARCHITECTURE.md"]));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
+      RightClick.on(Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-location a")));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+      Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-open")).click();
+      await Wait.until(() => expect(context.shownInFolder).toEqual(["D:\\repo\\documents/ARCHITECTURE.md", "D:\\repo\\documents"]));
+      fixture.destroy();
+      render(reply());
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+
+      const plain = Required.of(element().querySelector<HTMLElement>("a.nol-markdown-link:not(.nol-link-reference-chip)"));
+      const onWeb = [RightClick.on(Required.of(chips()[0])), RightClick.on(plain)];
+
+      expect([onChip.defaultPrevented, onWeb.map(t => t.defaultPrevented), RightClick.menuRows(), context.openedFiles]).toEqual([true, [false, false], [], []]);
     });
 
     it("draws no file chip or card in a person's own message, and no card under a reply that's only a link to a web page Git doesn't know", async () => {

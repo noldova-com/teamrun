@@ -22,6 +22,8 @@ const PULL: string = "https://github.com/octocat/hello-world/pull/42";
 const ISSUE: string = "https://github.com/octocat/hello-world/issues/7";
 const LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
 const DOCKS: readonly string[] = ["left", "right"];
+const FOLDER_ITEM: string = process.platform === "darwin" ? "Show in Finder"
+  : process.platform === "win32" ? "Show in File Explorer" : "Open containing folder";
 
 test("a message that's only a link to a pull request or an issue shows its card under it, in light and dark, in a chat with no folder and in one with one,"
   + " with the side docks hidden",
@@ -119,6 +121,7 @@ test("a reply's link to a file in the chat's folder shows as its chip with its c
     await page.mouse.move(0, 0);
     await place.hover();
     await expect(place.locator(".nol-link-reference-card-place-part").first()).toHaveCSS("text-decoration-line", "underline");
+    await expect(page.getByRole("tooltip").filter({ visible: true })).toHaveText(FOLDER_ITEM, { timeout: 10_000 });
     await testInfo.attach(`file-cards-folder-hover-${look}`, { body: await page.screenshot(), contentType: "image/png" });
   }
   await page.mouse.move(0, 0);
@@ -136,5 +139,15 @@ test("a reply's link to a file in the chat's folder shows as its chip with its c
     const hovered = page.locator("nol-link-reference-card:not(.nol-link-reference-card-in-message)").filter({ visible: true });
     await expect(hovered.locator(".nol-link-reference-card-title")).toHaveText("ARCHITECTURE.md", { timeout: 10_000 });
     await testInfo.attach(`file-cards-hover-${look}`, { body: await page.screenshot(), contentType: "image/png" });
+  }
+  const rows = page.getByRole("menuitem").filter({ visible: true });
+  for (const look of LOOKS) {
+    await page.emulateMedia({ colorScheme: look });
+    await page.mouse.move(0, 0);
+    await chips.last().click({ button: "right" });
+    await expect(rows).toHaveText(["Open", FOLDER_ITEM], { timeout: 10_000 });
+    await testInfo.attach(`file-cards-menu-${look}`, { body: await page.screenshot(), contentType: "image/png" });
+    await page.keyboard.press("Escape");
+    await expect(rows).toHaveCount(0);
   }
 });

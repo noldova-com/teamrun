@@ -24,6 +24,7 @@ import {
   type Signal,
   signal,
   untracked,
+  viewChild,
   type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
@@ -38,14 +39,18 @@ import {
   ButtonVariant,
   ChipComponent,
   ChipKind,
+  ContextMenuTriggerDirective,
   DialogService,
   IconButtonComponent,
   type ILinkReferenceSource,
   type LinkReference,
   LinkReferenceCardComponent,
+  type LinkMenuEvent,
   LinkOpenEvent,
   MarkdownLinkSchemes,
   type MentionCandidate,
+  MenuComponent,
+  MenuItemComponent,
   MessageActionDirective,
   MessageAttachment as AttachmentBlock,
   MessageAuthor as Author,
@@ -78,6 +83,8 @@ import { SegmentKind } from "../../enums/segment-kind";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
 import { LinkCard } from "../../models/link-card";
+import { FileMenuTarget } from "../../models/file-menu-target";
+import { FolderShowLabel } from "../../models/folder-show-label";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
@@ -139,8 +146,9 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
 @Component({
   selector: "nol-teamrun-history-message",
   imports: [
-    ActivityBlockComponent, ButtonComponent, ChipComponent, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent, InlineTerminalComponent,
-    LinkReferenceCardComponent, MessageActionDirective, MessageComponent, MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective,
+    ActivityBlockComponent, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
+    InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
+    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
     ShellRunOutputDirective, SpinnerComponent, TooltipDirective, WakeLineComponent
   ],
@@ -164,6 +172,9 @@ export class HistoryMessageComponent implements OnInit {
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly terminals: ChatTerminals | null = ChatTerminals.of(this.context);
   private readonly injector: Injector = inject(Injector);
+  private readonly fileMenu: Signal<ContextMenuTriggerDirective> = viewChild.required(ContextMenuTriggerDirective);
+  protected readonly fileMenuTarget: WritableSignal<FileMenuTarget | null> = signal<FileMenuTarget | null>(null);
+  protected readonly folderShowLabel: string = FolderShowLabel.of(navigator.platform);
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly hasStepLine: Signal<boolean> = computed(() => !Object.isNull(this.latestStep()));
   private readonly motion: MotionPreferenceService = inject(MotionPreferenceService);
@@ -736,6 +747,26 @@ export class HistoryMessageComponent implements OnInit {
       this.openFile(opened.url);
     else
       this.openLink(opened);
+  }
+
+  protected openFileMenu(asked: LinkMenuEvent): void {
+    const rootPath = this.rootPath();
+    const target = asked.event.target;
+    if (!asked.isReference || Object.isNull(rootPath) || !(target instanceof HTMLElement))
+      return;
+    const path = ChatFileReferences.pathOf(asked.url, rootPath);
+    if (Object.isNull(path))
+      return;
+    this.fileMenuTarget.set(new FileMenuTarget(asked.url, path));
+    this.fileMenu().openAtPointer(asked.event, target);
+  }
+
+  protected openMenuFile(target: FileMenuTarget): void {
+    this.openFile(target.url);
+  }
+
+  protected showMenuFile(target: FileMenuTarget): void {
+    this.links.showInFolder(target.path, this.message());
   }
 
   protected openLink(opened: LinkOpenEvent): void {

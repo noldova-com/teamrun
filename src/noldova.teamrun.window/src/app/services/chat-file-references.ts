@@ -13,6 +13,7 @@ import { type LinkedFile, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { type ILinkReferenceSource, LinkReference, LinkReferenceColor, LinkReferenceImage, LinkReferenceState } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
+import { FolderShowLabel } from "../models/folder-show-label";
 import type { ChatStoreService } from "./chat-store.service";
 
 export class ChatFileReferences implements ILinkReferenceSource {
@@ -20,6 +21,7 @@ export class ChatFileReferences implements ILinkReferenceSource {
     new LinkReferenceColor(Resources.fileReferenceLightColor, Resources.fileReferenceLightBackground),
     new LinkReferenceColor(Resources.fileReferenceDarkColor, Resources.fileReferenceDarkBackground));
   private static readonly icon: LinkReferenceImage = new LinkReferenceImage(Resources.fileReferenceIcon);
+  private static readonly folderLabel: string = FolderShowLabel.of(navigator.platform);
   private readonly store: ChatStoreService;
   private readonly chatId: string;
   private readonly rootPath: string;
@@ -54,13 +56,13 @@ export class ChatFileReferences implements ILinkReferenceSource {
   }
 
   private static referenceOf(file: LinkedFile, url: string, path: string): LinkReference {
-    const footnote = Object.isNull(file.lines) ? null
-      : file.lines.split(Resources.fileReferenceLineBreak).filter(t => !String.isNullOrWhitespace(t)).slice(0, 1).join(String.empty);
     const isAtTop = file.folder.length === 0;
     const folder = path.slice(0, Math.max(path.lastIndexOf(Resources.slash), path.lastIndexOf(Resources.backslash)));
+    const locationHref = isAtTop || folder.includes(Resources.fileReferenceEscape) ? null : folder;
     return new LinkReference(isAtTop ? file.name : file.folder, Resources.fileReferenceKind, ChatFileReferences.icon, {
-      state: ChatFileReferences.state, title: isAtTop ? null : file.name, location: isAtTop ? null : file.folder, time: new Date(file.changedAt), footnote,
-      itemHref: url, locationHref: isAtTop || folder.includes(Resources.fileReferenceEscape) ? null : folder
+      state: ChatFileReferences.state, title: isAtTop ? null : file.name, location: isAtTop ? null : file.folder, time: new Date(file.changedAt),
+      excerpt: Object.isNull(file.lines) ? null : file.lines.replace(Resources.leadingBlankLinesPattern, String.empty), itemHref: url, locationHref,
+      locationTooltip: Object.isNull(locationHref) ? null : ChatFileReferences.folderLabel
     });
   }
 

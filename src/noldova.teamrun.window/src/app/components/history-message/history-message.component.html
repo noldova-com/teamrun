@@ -8,7 +8,8 @@ LICENSE file in the root directory of this source tree.
 
 <nol-message [author]="author()" [time]="time()" [blocks]="blocks()" [status]="status()" [key]="message().id" [labelId]="labelId()" [layout]="gutter" [continuation]="grouped()" [flashStart]="ownFlashStart()"
   [timeFormat]="clockTime" [mentions]="mentions()" [copyText]="copyText()" [copySource]="copySource()" [fileLinks]="!isPerson()" [math]="!isPerson()" [shellRuns]="runsShell()" [linkSchemes]="chatLinkSchemes" [references]="references()" (linkOpen)="openLink($event)"
-  [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)" (attachmentOpen)="openAttachment($event)" (shellRun)="runShell($event)"
+  (linkMenu)="openFileMenu($event)" [folderLinks]="folderLinks()" [authorDescription]="authorDescription()" (fileActivate)="openFile($event)"
+  (filePathsChange)="markFolders($event)" (attachmentOpen)="openAttachment($event)" (shellRun)="runShell($event)"
   [shellRunOutputs]="bodyRunOutputs()" [shellRunStates]="bodyRunStates()">
   <ng-template nolShellRunOutput let-block>
     <nol-teamrun-inline-terminal [owner]="terminalOwner()" [messageId]="message().id" [site]="resources.runBodySite" [block]="block" />
@@ -147,7 +148,8 @@ LICENSE file in the root directory of this source tree.
       <nol-teamrun-activity-block [message]="message()" [entries]="stepEntries()" [rootPath]="rootPath()" [expansion]="state().expansion"
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()"
         [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
-        (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" (shellRun)="runStepShell($event)" />
+        (linkMenu)="openFileMenu($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()"
+        (shellRun)="runStepShell($event)" />
     }
   </ng-template>
   @for (segment of activitySegments(); track segment.key) {
@@ -161,7 +163,8 @@ LICENSE file in the root directory of this source tree.
           <nol-teamrun-activity-block [message]="message()" [entries]="segment.entries" [hasSummary]="false" [rootPath]="rootPath()" [expansion]="state().expansion"
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
-            (linkOpen)="openLink($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" />
+            (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
+            [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" />
         }
       }
     </ng-template>
@@ -232,7 +235,8 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       @if (linkCard(); as card) {
         <div class="link-card">
-          <nol-link-reference-card [reference]="card.reference" [state]="card.state" [isInMessage]="true" (linkActivate)="openCardLink($event)" />
+          <nol-link-reference-card [reference]="card.reference" [state]="card.state" [isInMessage]="true" (linkActivate)="openCardLink($event)"
+            (linkMenu)="openFileMenu($event)" />
         </div>
       }
     }
@@ -318,6 +322,15 @@ LICENSE file in the root directory of this source tree.
     </ng-template>
   }
 </nol-message>
+<span [nolContextMenuTriggerFor]="fileMenuItems"></span>
+<ng-template #fileMenuItems>
+  @if (fileMenuTarget(); as target) {
+    <nol-menu>
+      <button type="button" nol-menu-item class="nol-teamrun-file-menu-open" [label]="resources.fileMenuOpenLabel" (triggered)="openMenuFile(target)"></button>
+      <button type="button" nol-menu-item class="nol-teamrun-file-menu-show" [label]="folderShowLabel" (triggered)="showMenuFile(target)"></button>
+    </nol-menu>
+  }
+</ng-template>
 <ng-template #statsPanel>
   @if (stats(); as shown) {
     <nol-teamrun-reply-stats [label]="resources.replyStatsLabel" [stats]="shown" />
