@@ -30,7 +30,7 @@ A layout you changed stays as you left it.
 
 A chat row shows a mark while something happens in it:
 
-- a spinner: **Working**;
+- a pulsing green dot: **Working**;
 - a hand: **Waiting for permission**;
 - a question mark: **Waiting for your answer**.
 

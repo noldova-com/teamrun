@@ -87,6 +87,8 @@ nol-section-header + p.nol-teamrun-row,
     --nol-icon-color: HighlightText;
     --nol-spinner-forced-arc: HighlightText;
     --nol-spinner-forced-ring: HighlightText;
+    --nol-status-ok: HighlightText;
+    --nol-badge: HighlightText;
 
     color: HighlightText;
     forced-color-adjust: none;
@@ -184,6 +186,10 @@ nol-section-header + p.nol-teamrun-row,
 .nol-teamrun-working {
   display: flex;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--nol-spinner);
+  height: var(--nol-spinner);
   color: var(--nol-text);
 }
 

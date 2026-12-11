@@ -38,8 +38,13 @@
   min-height: var(--nol-pointer-target);
 }
 
-.activity-spinner {
+.activity-dot {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--nol-spinner);
+  height: var(--nol-spinner);
 }
 
 .hand-off-note {

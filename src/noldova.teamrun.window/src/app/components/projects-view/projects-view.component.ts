@@ -27,13 +27,13 @@ import {
   OverlaySide,
   SectionHeaderActionDirective,
   SectionHeaderComponent,
-  SpinnerComponent,
   TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { ChatAction } from "../../enums/chat-action";
 import { ProjectsGroup } from "../../enums/projects-group";
+import { TeammateStatus } from "../../enums/teammate-status";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { OrganizationExplorer } from "../../models/organization-explorer";
 import type { OrganizationExplorerDepartment } from "../../models/organization-explorer-department";
@@ -56,13 +56,14 @@ import { TreeItemDirective } from "./tree-item.directive";
 @Component({
   selector: "nol-teamrun-projects-view",
   imports: [CdkDrag, CdkDragHandle, CdkDropList, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent,
-    MenuTriggerDirective, NgTemplateOutlet, OrganizationTypeIconComponent, SectionHeaderActionDirective, SectionHeaderComponent, SpinnerComponent, TeammateStatusComponent, TooltipDirective, TreeItemDirective],
+    MenuTriggerDirective, NgTemplateOutlet, OrganizationTypeIconComponent, SectionHeaderActionDirective, SectionHeaderComponent, TeammateStatusComponent, TooltipDirective, TreeItemDirective],
   providers: [ChatStoreService.provider, ProjectsLayoutService.provider],
   templateUrl: "./projects-view.component.html",
   styleUrl: "./projects-view.component.css"
 })
 export class ProjectsViewComponent {
   protected readonly resources: typeof Resources = Resources;
+  protected readonly workingStatus: TeammateStatus = TeammateStatus.Working;
   protected readonly beside: OverlaySide = OverlaySide.end;
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   protected readonly layout: ProjectsLayoutService = inject(ProjectsLayoutService);
