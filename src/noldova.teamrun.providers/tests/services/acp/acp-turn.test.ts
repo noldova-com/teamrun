@@ -14,8 +14,8 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { ApprovalAsk, QuestionAsk, TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTurn, GrokToolGate, type IAcpPlanReader, Resources, SavedImage, StartedProcess }
-  from "@noldova/teamrun.providers";
+import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTurn, AntigravityAgent, GrokToolGate, type IAcpPlanReader, Resources, SavedImage,
+  StartedProcess } from "@noldova/teamrun.providers";
 import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
 import { ClosedRunError } from "../../fixtures/closed-run-error.fixture.js";
 import { CopilotApprovedToolRecording } from "../../fixtures/copilot-approved-tool.recording.js";
@@ -434,7 +434,7 @@ export class AcpTurnTests {
     listener.answers.push([new QuestionAnswer("q1", ["Blue"], "Teal too"), new QuestionAnswer("tags", ["b"], null), new QuestionAnswer("note_other", [], "n"),
       new QuestionAnswer("size", ["s"], null), new QuestionAnswer("size_other", [], "3"), new QuestionAnswer("mode", [], "fast"),
       new QuestionAnswer("mode_other", [], "slow")]);
-    listener.answers.push([new QuestionAnswer("q1", [], "Green"), new QuestionAnswer("tags", [], " ")]);
+    listener.answers.push([new QuestionAnswer("q1", [], "Green")]);
     await turn.beginAsync(asked.readString("sessionId"), false, new ObservedSettings("antigravity", null, null, null));
     const params = JsonReader.fromValue({ ...asked.toJson(), requestedSchema: { type: "object", properties } });
 
@@ -778,6 +778,19 @@ export class AcpTurnTests {
       "Write-Output 'background wait done'; Get-Date > wait.log", "CALL");
 
     Assert.areEqual("[\"found.txt\"]|[\"sleep.log\"]|[\"wait.log\"]", [antigravity, copilot, grok].join("|"));
+  }
+
+  @TestMethod
+  public async servesAntigravitysMcpCallToTeamRunWithItsArgumentsAndShowsACallToAnotherServerAsAnMcpStepNotACommand(): Promise<void> {
+    const served = await AcpTurnTests.antigravityMcpStepAsync("\"ServerName\":\"probe\",\"ToolName\":\"echo\"",
+      "\"ServerName\":\"teamrun\",\"ToolName\":\"teamrun_list_chats\"");
+    const other = await AcpTurnTests.antigravityMcpStepAsync("probe", "probe");
+
+    Assert.areEqual(JSON.stringify([DetailKind.Note, "teamrun_list_chats", { text: "hi" }, false]), JSON.stringify([served?.kind,
+      AcpTurnTests.payloadOf(served).toJson()[ProtocolResources.servedToolField], AcpTurnTests.payloadOf(served).toJson()[ProtocolResources.servedInputField],
+      AcpTurnTests.payloadOf(served).hasField(ProtocolResources.writesField)]));
+    Assert.areEqual(JSON.stringify([DetailKind.Note, "MCP Tool echo", false, false]), JSON.stringify([other?.kind, other?.text,
+      AcpTurnTests.payloadOf(other).hasField(ProtocolResources.servedToolField), AcpTurnTests.payloadOf(other).hasField(ProtocolResources.writesField)]));
   }
 
   @TestMethod
@@ -1327,7 +1340,7 @@ export class AcpTurnTests {
     await turn.beginAsync(`${kind}-session`, false, new ObservedSettings(kind, null, null, null));
     for (const message of messages.map(t => JsonReader.parse(JSON.stringify(t).replaceAll(recorded, redirected)))) {
       const method = message.readNonBlankString("method");
-      const params = JsonReader.fromValue({ ...message.readObject("params").toJson(), [Resources.sessionIdField]: `${kind}-session` });
+      const params = JsonReader.fromValue({ [Resources.sessionIdField]: `${kind}-session`, ...message.readObject("params").toJson() });
       if (message.hasField("id"))
         await turn.onRequest(message.readNonBlankString("id"), method, params);
       else
@@ -1335,6 +1348,22 @@ export class AcpTurnTests {
     }
     const shown = listener.details.filter(t => t.kind === DetailKind.Command && t.providerItemId?.endsWith(toolCallId) === true).at(-1);
     return JSON.stringify(AcpTurnTests.payloadOf(shown).toJson()[ProtocolResources.outputWritesField] ?? null);
+  }
+
+  private static async antigravityMcpStepAsync(recorded: string, renamed: string): Promise<TurnDetail | undefined> {
+    const listener = new RecordingTurnListener();
+    const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
+    const turn = new AcpTurn("antigravity", "Antigravity", "Antigravity tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined,
+      undefined, null, null, undefined, [], t => agent.mcpToolOf(t));
+    await turn.beginAsync("antigravity-session", false, new ObservedSettings("antigravity", null, null, null));
+    for (const message of AntigravityCliRecording.mcp.map(t => JsonReader.parse(JSON.stringify(t).replaceAll(recorded, renamed)))) {
+      const params = JsonReader.fromValue({ [Resources.sessionIdField]: "antigravity-session", ...message.readObject("params").toJson() });
+      if (message.hasField("id"))
+        await turn.onRequest(message.readNonBlankString("id"), message.readNonBlankString("method"), params);
+      else
+        await turn.onNotificationAsync(message.readNonBlankString("method"), params);
+    }
+    return listener.details.filter(t => t.providerItemId === "antigravity-tool-call_7091828408544384224").at(-1);
   }
 
   private static async playCopilotApprovals(listener: RecordingTurnListener): Promise<JsonValue[]> {

@@ -856,6 +856,7 @@ export class Resources {
   public static readonly antigravityMcpToolName: string = "call_mcp_tool";
   public static readonly antigravityMcpServerField: string = "ServerName";
   public static readonly antigravityMcpToolField: string = "ToolName";
+  public static readonly antigravityMcpArgumentsField: string = "Arguments";
   public static readonly antigravityModelsFile: string = ".teamrun-models.json";
   public static readonly antigravityModelsField: string = "models";
   public static readonly antigravityTempKeyLength: number = 12;

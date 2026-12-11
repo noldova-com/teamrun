@@ -34,8 +34,8 @@ export class AntigravityAgentTests {
       { ...recorded, rawInput: { ServerName: "probe", ToolName: null } },
       { ...recorded, name: "run_command", _meta: { mcp: { server: "probe", tool: "echo" } } }];
 
-    Assert.areEqual(JSON.stringify({ server: "probe", tool: "echo" }), AntigravityAgentTests.mcpTool(agent, recorded));
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats" }), AntigravityAgentTests.mcpTool(agent,
+    Assert.areEqual(JSON.stringify({ server: "probe", tool: "echo", input: { text: "hi" } }), AntigravityAgentTests.mcpTool(agent, recorded));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats", input: {} }), AntigravityAgentTests.mcpTool(agent,
       { ...recorded, rawInput: { ServerName: "teamrun", ToolName: "teamrun_list_chats" } }));
     for (const call of refused)
       Assert.areEqual("null", AntigravityAgentTests.mcpTool(agent, call), JSON.stringify(call));

@@ -3924,6 +3924,7 @@ export declare class Resources {
   public static readonly antigravityMcpServerField: string;
   /** The field of a `call_mcp_tool` input that names the server's tool: `ToolName`. */
   public static readonly antigravityMcpToolField: string;
+  public static readonly antigravityMcpArgumentsField: string;
   /** The Antigravity CLI's program name outside Windows, `agy`, on `PATH`, in `~/.local/bin` and in TeamRun's version folders. */
   public static readonly antigravityExecutableName: string;
   /** The Antigravity CLI's program name on Windows, `agy.exe`. */
@@ -14672,11 +14673,13 @@ export declare class AcpMcpTool {
   public readonly server: string;
   /** The tool's name on that server. */
   public readonly tool: string;
+  /** The call's arguments when the agent wraps them beside the server and tool, as Antigravity's `Arguments`; `null` when the call's raw input is them. */
+  public readonly input: JsonValue | null;
 
   /**
    * @throws ArgumentException when a part is blank.
    */
-  public constructor(server: string, tool: string);
+  public constructor(server: string, tool: string, input?: JsonValue | null);
 
   /**
    * Returns the server and tool, or `null` unless both are strings that aren't blank.
@@ -14685,9 +14688,10 @@ export declare class AcpMcpTool {
 
   /**
    * Reads the server and tool from the object found by following `path`'s fields from a permission request's tool call, or `null`
-   * when a field on the way is missing, `null` or not an object, or when either part isn't a string that isn't blank.
+   * when a field on the way is missing, `null` or not an object, or when either part isn't a string that isn't blank. With `input`, the
+   * arguments are that field of the same object, `{}` when it is missing.
    */
-  public static read(call: JsonReader, path: readonly string[], server: string, tool: string): AcpMcpTool | null;
+  public static read(call: JsonReader, path: readonly string[], server: string, tool: string, input?: string | null): AcpMcpTool | null;
 }
 
 /**

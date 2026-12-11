@@ -1068,7 +1068,7 @@ export class FakeAcpAgent {
 
   private replay(messages: readonly JsonObject[]): void {
     for (const message of messages)
-      this.write({ jsonrpc: "2.0", ...message, params: { ...JsonReader.fromValue(message).hasField("params") ? FakeAcpAgent.field(message, "params") : {}, sessionId: this.sessionId } });
+      this.write({ jsonrpc: "2.0", ...message, params: { sessionId: this.sessionId, ...JsonReader.fromValue(message).hasField("params") ? FakeAcpAgent.field(message, "params") : {} } });
   }
 
   public static fxStatus(): void {
