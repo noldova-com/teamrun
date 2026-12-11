@@ -183,6 +183,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   So do the chat's Members avatar tooltips, the default teammate's and each member's.
   The composer reloads this list quietly on window focus and at a reply's end, past the cache, as the configuration can change at any time, and keeps the list it has when such a reload fails.
   A list read while `config/read` fails is marked partial, and doesn't clear a teammate's choices.
+  A model may also carry a note for a level, in `effortNotes`, which the composer's Effort menu and a chat member's effort menu show under its name: Codex's `persistent` level says it can run for hours and uses much more of the plan.
+  A `persistent` turn has no time limit of its own in TeamRun: it runs until Codex ends it, a steer reaches it through `turn/steer`, and Stop ends it through `turn/interrupt`.
+  Codex's `sleep` item shows as a "Waiting up to" note when it starts, with the longest it waits, and adds nothing when it ends.
 - A model's speeds come from its provider, and TeamRun keeps no list of them; every provider's are one Speed row in the composer's menu and one Speed field in the teammate dialog, each offering that provider's own choices.
   Claude's are Standard and Fast, for a model that supports fast mode, with Standard its default.
   Codex's are its service tiers, by Codex's names for them, with a Standard tier of TeamRun's, which a thread asks for as no tier.

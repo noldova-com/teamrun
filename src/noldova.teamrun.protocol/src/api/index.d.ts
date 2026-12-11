@@ -13086,15 +13086,21 @@ export declare class ProviderModel {
    */
   public readonly configuredEffort: string | null;
   /**
-   * Creates metadata and retains a copy of effort choices, names and speeds.
-   * @throws ArgumentException when the id, the display name, a level, a name, the unavailable reason or the configured effort is blank, when the
-   * default isn't one of the effort levels, when a named level is neither one of them nor the configured effort, when two speeds share an id, or when the
-   * default speed isn't one of the speeds.
+   * A short note for some of `effortLevels`, by level, that the effort menus show under the level's name, such as that a level can run for
+   * hours; empty when there is none, and the wire leaves it out then.
+   */
+  public readonly effortNotes: Readonly<Record<string, string>>;
+  /**
+   * Creates metadata and retains a copy of effort choices, names, notes and speeds.
+   * @throws ArgumentException when the id, the display name, a level, a name, a note, the unavailable reason or the configured effort is blank,
+   * when the default isn't one of the effort levels, when a named level is neither one of them nor the configured effort, when a level with a note
+   * isn't one of them, when two speeds share an id, or when the default speed isn't one of the speeds.
    */
   public constructor(id: string, displayName: string, description: string, effortLevels: readonly string[] | null,
     isDefault: boolean, resolvedModel: string | null, supportsImages: boolean | null, defaultEffort?: string | null,
     effortNames?: Readonly<Record<string, string>>, speeds?: readonly ProviderSpeed[], defaultSpeed?: string | null,
-    contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null);
+    contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null,
+    effortNotes?: Readonly<Record<string, string>>);
   /** Reads validated wire metadata. */
   public static fromJson(value: unknown, path?: string): ProviderModel;
   /** Whether the id is an absolute file path, as a model server such as llama-server names its model. */

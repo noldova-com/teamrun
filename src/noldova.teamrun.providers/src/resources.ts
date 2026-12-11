@@ -443,6 +443,7 @@ export class Resources {
   public static readonly grokFallbackModels: readonly string[] = ["grok-4.6", "grok-4.5"];
   public static readonly codexDefaultReasoningEffortField: string = "defaultReasoningEffort";
   public static readonly codexEffortNames: Readonly<Record<string, string>> = { xhigh: "Extra high" };
+  public static readonly codexEffortNotes: Readonly<Record<string, string>> = { persistent: "Can run for hours and uses much more of your plan." };
   public static readonly codexServiceTiersField: string = "serviceTiers";
   public static readonly codexSpeedTiersField: string = "additionalSpeedTiers";
   public static readonly codexDefaultServiceTierField: string = "defaultServiceTier";
@@ -3578,6 +3579,16 @@ export class Resources {
 
   public static formatToolCall(tool: string): string {
     return `Tool ${tool}`;
+  }
+
+  public static formatSleep(milliseconds: number | null): string {
+    if (Object.isNull(milliseconds))
+      return "Waiting";
+    const seconds = Math.max(0, Math.round(milliseconds / 1000));
+    if (seconds < 60)
+      return `Waiting up to ${seconds}s`;
+    const minutes = Math.floor(seconds / 60);
+    return minutes < 60 ? `Waiting up to ${minutes}m ${seconds % 60}s` : `Waiting up to ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   }
 
   public static formatWebSearch(query: string): string {

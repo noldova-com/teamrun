@@ -34,6 +34,20 @@ export class CodexItemReaderTests {
   }
 
   @TestMethod
+  @TestData(300000, "Waiting up to 5m 0s")
+  @TestData(45000, "Waiting up to 45s")
+  @TestData(5400000, "Waiting up to 1h 30m")
+  @TestData("soon", "Waiting")
+  public showsASleepAsAWaitWhenItStartsAndNothingWhenItEnds(duration: unknown, expected: string): void {
+    const started = CodexItemReaderTests.reader.readStarted(JsonReader.fromValue({ id: "nap", type: "sleep", durationMs: duration }));
+    const completed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ id: "nap", type: "sleep", durationMs: duration }));
+
+    Assert.areEqual(JSON.stringify([DetailKind.Note, expected, "nap"]), JSON.stringify([started?.kind, started?.text, started?.providerItemId]));
+    Assert.areEqual(JSON.stringify({ itemType: "sleep", durationMs: typeof duration === "number" ? duration : null }), JSON.stringify(started?.payload));
+    Assert.isNull(completed);
+  }
+
+  @TestMethod
   @TestData("/bin/bash -lc \"sed -n '315,345p' src/resources.ts\"", "ts")
   @TestData("pwsh -Command 'Get-Content package.json'", "json")
   @TestData("/bin/bash -lc 'cat a.ts b.ts'", null)

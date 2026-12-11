@@ -39,7 +39,8 @@ LICENSE file in the root directory of this source tree.
             @if (levels.length > 0) {
               <nol-menu-group [label]="resources.chatEffortGroupLabel">
                 @for (level of levels; track level) {
-                  <button nol-menu-item [label]="catalog.effortName(chosenModelOf(teammate), level)" [checked]="level === chosenEffortOf(teammate, catalog)"
+                  <button nol-menu-item [label]="catalog.effortName(chosenModelOf(teammate), level)"
+                    [description]="catalog.effortNote(chosenModelOf(teammate), level)" [checked]="level === chosenEffortOf(teammate, catalog)"
                     (triggered)="chooseEffort(teammate, catalog, level)"></button>
                 }
               </nol-menu-group>

@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -50,6 +51,9 @@ class ResumeNoteStoppingListener extends RecordingTurnListener {
 @TestClass
 export class CodexAdapterTests {
   private static readonly stopWaitsForTheWindow: string = "the row says can't, and making the Stop control and stop tool read it isn't built yet";
+  private static readonly persistentModels: string = JSON.stringify({ data: [
+    { model: "gpt-persist", hidden: false, displayName: "Persist", description: "Fixture", isDefault: true, defaultReasoningEffort: "medium",
+      supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "persistent" }] }], nextCursor: null });
   private static readonly configuredModels: string = JSON.stringify({ data: [
     { model: "gpt-5.6-sol", hidden: false, displayName: "Sol", description: "Fixture", isDefault: true, defaultReasoningEffort: "low",
       supportedReasoningEfforts: [{ reasoningEffort: "high" }, { reasoningEffort: "low" }] },
@@ -752,6 +756,55 @@ export class CodexAdapterTests {
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       const expected = [{ type: "text", text: "attachments", text_elements: [] }, { type: "localImage", path: request.attachments[0]!.path }];
       Assert.areEqual(JSON.stringify(expected), listener.details.find(t => t.kind === DetailKind.Text)?.text);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async runsAPersistentTurnPastEveryRequestTimeoutShowingItsWaitAndUpdatesUntilASteerEndsIt(): Promise<void> {
+    using host = new CodexTestHost();
+    const timings = new ProviderTimings(5000, 5000, 5000, 500, 1000, 300, 500, 500, 200, 1, 20);
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels }, host.command, timings);
+    const listener = new RecordingTurnListener();
+    const offers: (((steer: TurnSteer) => Promise<boolean>) | null)[] = [];
+    listener.onSteerable = t => offers.push(t);
+    try {
+      const running = adapter.runTurn(host.createRequest("persistent", null, null, "gpt-persist", "persistent"), listener, new AbortController().signal);
+      await Wait.untilOrSettled(() => offers.length === 1 && listener.details.length === 2, running);
+      await delay(timings.requestTimeout * 3);
+      const pending = host.idleTimer.pendingWithin(timings.silenceLimit);
+      const taken = await offers[0]?.(new TurnSteer("Wrap up", []));
+      const result = await running;
+
+      Assert.areEqual(0, pending);
+      Assert.isTrue(taken);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(JSON.stringify([[DetailKind.Note, "Waiting up to 5m 0s"],
+        [DetailKind.Text, JSON.stringify({ model: "gpt-persist", effort: "persistent" })]]),
+        JSON.stringify(listener.details.slice(0, 2).map(t => [t.kind, t.text])));
+      Assert.isTrue(listener.details[2]?.text.includes("Wrap up"));
+      Assert.areEqual(3, listener.details.length);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async stopsAPersistentTurnThroughTurnInterrupt(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MODELS: CodexAdapterTests.persistentModels });
+    const listener = new RecordingTurnListener();
+    const controller = new AbortController();
+    try {
+      const running = adapter.runTurn(host.createRequest("persistent", null, null, "gpt-persist", "persistent"), listener, controller.signal);
+      await Wait.untilOrSettled(() => listener.details.length === 2, running);
+      controller.abort();
+      const result = await running;
+
+      Assert.areEqual(TurnOutcome.Interrupted, result.outcome);
     }
     finally {
       await adapter.shutdown();
