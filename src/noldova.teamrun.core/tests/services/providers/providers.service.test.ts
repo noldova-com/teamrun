@@ -1383,7 +1383,7 @@ export class ProvidersServiceTests {
     await using host = await CoreHost.createAsync();
     const adapter = ProvidersServiceTests.leaving(host);
     await host.createProviderAsync();
-    const left = await host.createProviderAsync("leaving");
+    const left = await host.createProviderAsync("leaving", "Leaving");
     const released: string[] = [];
     adapter.releaseProviderAsync = provider => {
       released.push(provider.id);
