@@ -10,6 +10,7 @@ import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { SentMessage } from "../../../../src/app/models/sent-message";
@@ -41,6 +42,26 @@ describe("SentMessageComponent", () => {
     await Wait.until(() => expect(part.context.openedDocuments.length).toBe(opened + 1));
     expect([part.text(".sent-toggle"), part.text(".sent-chat"), part.text(".sent-chevron"), PartReads.one(part.root, ".sent-toggle").getAttribute("aria-label"),
       part.context.openedDocuments.at(-1)?.instance]).toEqual(["To Bob, Carol", "in First", Resources.collapsedIcon, "Message to First", "c1"]);
+  });
+
+  it("draws its names muted at the line's weight, not bold, with its names, chat link and chevron one space-1 apart, as the approved design does", async () => {
+    part = await SentMessagePart.createAsync(toFirst);
+    const line = PartReads.one(part.root, ".sent-line");
+    const toggle = PartReads.one(part.root, ".sent-toggle");
+    const chat = PartReads.one(part.root, ".sent-chat");
+    const chevron = PartReads.one(part.root, ".sent-chevron");
+    const probe = line.appendChild(document.createElement("span"));
+    probe.style.color = "var(--nol-text-muted)";
+
+    try {
+      expect([getComputedStyle(toggle).color, getComputedStyle(toggle).fontWeight, getComputedStyle(toggle).textDecorationLine])
+        .toEqual([getComputedStyle(probe).color, getComputedStyle(line).fontWeight, "none"]);
+      AppearanceFixture.expectPixels(chat.getBoundingClientRect().left - toggle.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
+      AppearanceFixture.expectPixels(chevron.getBoundingClientRect().left - chat.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
+    }
+    finally {
+      probe.remove();
+    }
   });
 
   it("folds to its line, and opens and folds from its names with a click or Enter, or from its chevron", async () => {

@@ -14,7 +14,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--nol-space-1) var(--nol-space-2);
+  gap: var(--nol-space-1);
   min-height: var(--nol-pointer-target);
   margin: 0;
   color: var(--nol-text-muted);
@@ -43,15 +43,7 @@
   overflow-wrap: anywhere;
 }
 
-.sent-toggle {
-  color: var(--nol-text-strong);
-  font-weight: var(--nol-weight-emphasis);
-}
-
-.sent-toggle:hover {
-  text-decoration: underline;
-}
-
+.sent-toggle:hover,
 .sent-chevron:hover {
   color: var(--nol-text);
 }

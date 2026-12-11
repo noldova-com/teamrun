@@ -1986,6 +1986,34 @@ describe("HistoryComponent", () => {
       expect(texts.map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)])).toEqual([[false, 1], [true, 0], [false, 1], [false, 1], [true, 0], [false, 1], [false, 1]]);
     });
 
+    it("joins a same-sender message exactly 5 minutes on, but keeps its own avatar and name line on one with a state chip, a running task, or a send from another chat or from outside",
+      async () => {
+        const [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain] = ["First pass done.", "Five minutes on.", "Stopped there.",
+          "Running the checks.", "Can you look?", "Still there?", "From the other chat.", "From outside.", "Outside again."] as const;
+        const texts = [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain];
+        const alice = WakeChat.fromChat("c1", "alice", "Alice");
+        const codex = WakeChat.fromOutside("c1", "Codex on alpha");
+        const messages = [WakeChat.asked("q0", 0, "Review the branch.", 0), WakeChat.reply("r1", 1, "q0", first, 10, 5, []),
+          WakeChat.reply("r2", 2, "q0", onTime, 310, 5, []), WakeChat.stopped("r3", 3, "q0", stopped, 320), WakeChat.reply("r4", 4, "q0", checking, 330, 5, []),
+          WakeChat.sent("s5", 5, asked, 340, alice), WakeChat.sent("s6", 6, again, 350, alice),
+          WakeChat.sent("s7", 7, elsewhere, 360, WakeChat.fromChat("c2", "alice", "Alice")),
+          WakeChat.sent("s8", 8, outside, 370, codex), WakeChat.sent("s9", 9, outsideAgain, 380, codex)];
+        context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+        const running = new BackgroundTask("b1", "c3", "r4", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(332), null, "");
+        context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running]));
+        context.answer(MethodName.MessagePage,
+          t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 10).toJson() : listed.pageOf(t));
+
+        fixture.componentRef.setInput("chatId", "c3");
+        await feed.openAsync("c3");
+        await Wait.until(() => expect(rows.replyOf(outsideAgain)).toBeDefined());
+        await Wait.until(() => expect(rows.replyOf(checking)?.querySelector(".nol-teamrun-running-tasks")).not.toBeNull());
+        await feed.settleAsync();
+
+        expect(texts.map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)]))
+          .toEqual([[false, 1], [true, 0], [false, 1], [false, 1], [false, 1], [false, 1], [false, 1], [false, 1], [false, 1]]);
+      });
+
     it("joins a wake reply that comes while the chat is open to the message it continues, with its time, spinner and step line on that message's line, and opens its steps from there, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const woke = new MessageDetail(0, DetailKind.Note, "Started when the background task Run the tests ended.", { source: "wake", description: "Run the tests" }, WakeChat.at(0));

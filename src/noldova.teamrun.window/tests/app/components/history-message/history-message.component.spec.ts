@@ -5413,7 +5413,7 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("draws a chat's wake's header as a sent message's: the names, the chat's link one header gap on, then the chevron, in the header's size and colours", async () => {
+    it("draws a chat's wake's line in the header's sizes and link colour, its names muted as its chevron and its chat's link one space-1 on, as the approved design does", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const sent = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
@@ -5423,10 +5423,10 @@ describe("HistoryMessageComponent", () => {
         detail(1, DetailKind.Text, "Thanks.")
       ]));
 
-      expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(sent);
+      expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(HeaderLook.muted(sent, AppearanceFixture.measureLook("space-1")));
     });
 
-    it("draws a sent message's line in a reply as a received message's header: the names, the chat's link one header gap on, then the chevron", async () => {
+    it("draws a sent message's line in a reply in the header's sizes and link colour, its names muted as its chevron and its chat's link one space-1 on, as the approved design does", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const received = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
@@ -5438,7 +5438,7 @@ describe("HistoryMessageComponent", () => {
       ]));
       await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());
 
-      expect(HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"))).toEqual(received);
+      expect(HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"))).toEqual(HeaderLook.muted(received, AppearanceFixture.measureLook("space-1")));
     });
 
     it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {
