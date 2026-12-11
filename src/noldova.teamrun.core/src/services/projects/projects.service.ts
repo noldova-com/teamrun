@@ -14,7 +14,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AttachedFolderState, type Chat, ChatIdParams, ChatListParams, ErrorCode, Event, EventName, Project, ProjectFolderChange, type ProjectIdParams, ProjectListing, type ProjectOpenParams,
-  type ProjectsLayoutSaveParams } from "@noldova/teamrun.protocol";
+  type ProjectsLayoutSaveParams, type LinkedFile } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { FolderState } from "../../enums/folder-state.js";
@@ -90,6 +90,10 @@ export class ProjectsService implements IProjectsService {
 
   public checkLinkedFolderAsync(path: string, within: string | null = null): Promise<FolderState> {
     return this.folders.checkLinkedAsync(path, within);
+  }
+
+  public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null> {
+    return this.folders.readLinkedFileAsync(path, within);
   }
 
   public async findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null> {

@@ -20,6 +20,7 @@ What each provider can do once it runs is on [What each provider can do](provide
 ![The Providers tab's Add provider panel with the provider cards, the Name field and Add and sign in](/screenshots/providers-add.png)
 
 A provider you already use outside TeamRun shows under **Found on this computer**: **Add** on it adds it as it is, with its sign-in.
+The arrow after its title folds the section away, and TeamRun keeps it folded, as it does the sidebar's sections.
 
 In the Add provider dialog, which the composer and a provider's **Edit…** open, a kind with no provider yet and nothing found on this computer also offers **Get a subscription**; Pi and Antigravity don't.
 
@@ -121,6 +122,28 @@ Refreshing **Your providers** checks for newer versions too.
 TeamRun never offers an older version than the one you have.
 
 Nothing of yours is sent when TeamRun looks; where it looks is on [Privacy and network](privacy.md).
+
+### Which sites and when
+
+TeamRun looks for newer versions when Noldova Desktop's **Check for updates** setting allows it, at the times in the table's last column:
+
+- **At start:** with **Only at start**, once after TeamRun starts; with **Automatically**, then and each time TeamRun lists your providers again.
+- **Check for updates** or **Check every provider again**, in the Providers tab, whenever you choose them.
+- **Install or update:** right after you install or update a provider here, TeamRun looks for that provider's newer version, with **Automatically**, or with **Only at start** if it hasn't looked yet.
+  Installing or updating Codex here also fetches the Codex app server for the new version, whatever the setting.
+- **Setting change:** when you change the setting so that it allows a look, such as from **Only when I ask** to **Automatically**, or to **Only at start** before its one look, TeamRun looks for every provider it has listed at once.
+
+| Provider | What TeamRun checks | Host | When |
+|---|---|---|---|
+| Claude Code | its newest version | `downloads.claude.ai` | At start, Check for updates, Check every provider again, install or update, setting change |
+| Codex | its newest version | `releases.openai.com`, and `api.github.com` if that fails | At start, Check for updates, Check every provider again, install or update, setting change |
+| Codex app server | the app server Codex publishes for your Codex version, which TeamRun downloads so its Codex chats stay out of the Codex app's recent chats | `api.github.com` and `github.com` | At start, Check for updates, Check every provider again, install or update Codex, setting change |
+| GitHub Copilot | its newest version | `api.github.com` | At start, Check for updates, Check every provider again, install or update, setting change |
+| Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm | their newest versions | `registry.npmjs.org` | At start, Check for updates, Check every provider again, install or update, setting change |
+| Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, Check for updates, Check every provider again, install or update, setting change |
+| ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, Check for updates, Check every provider again, install or update, setting change |
+
+Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as **Automatically**, so with **Only at start** or **Only when I ask** it may still look once before your choice arrives ([desktop#96](https://github.com/noldova-com/desktop/issues/96)).
 
 ## Claude Code
 

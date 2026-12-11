@@ -13,7 +13,9 @@ import {
 import "@noldova/context.core";
 import { DetailKind, type FileChangeSummary, type Message, MessageDetail, type PermissionPayload } from "@noldova/teamrun.protocol";
 import {
-  ButtonComponent, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkOpenEvent, MarkdownLinkSchemes, type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState, TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
+  ButtonComponent, ButtonVariant, GraphemeText, type ILinkReferenceSource, type LinkMenuEvent, type LinkOpenEvent, MarkdownLinkSchemes,
+  type MentionCandidate, type Plan, PlanComponent, ShellRunOutputDirective, type ShellRunState,
+  TextReveal, type ToolCall, ToolCallComponent, ToolCallOutputDirective,
   ToolCallStatus, ToolCallViews
 } from "@noldova/ui.components.angular";
 import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
@@ -85,6 +87,7 @@ export class ActivityBlockComponent implements OnInit {
   public readonly shellRuns: InputSignal<boolean> = input<boolean>(false);
   public readonly chatTitleOf: InputSignal<(chatId: string) => string | null> = input<(chatId: string) => string | null>(() => null);
   public readonly linkOpen: OutputEmitterRef<LinkOpenEvent> = output<LinkOpenEvent>();
+  public readonly linkMenu: OutputEmitterRef<LinkMenuEvent> = output<LinkMenuEvent>();
   public readonly fileActivate: OutputEmitterRef<string> = output<string>();
   public readonly pageActivate: OutputEmitterRef<void> = output<void>();
   public readonly runBlocks: InputSignal<ReadonlyMap<string, ReadonlySet<number>>> = input<ReadonlyMap<string, ReadonlySet<number>>>(new Map());
