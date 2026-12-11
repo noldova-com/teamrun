@@ -172,12 +172,12 @@ class CanvasFrames {
   public static readonly LEFT_ALONE: readonly StageDragPlan[] = [
     new StageDragPlan("figcaption", "right", "mouse", "none", "stays, pressed 1, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("figcaption", "left", "mouse", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended", true),
-    new StageDragPlan("figcaption", "left", "touch", "none", "scrolls on its own, pressed 1, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("scrollbar", "left", "mouse", "none", "scrolls against the pointer, pressed 1, grab, not ready, not grabbing, script idle, ended",
       false, false, -1),
     new StageDragPlan("iframe", "left", "mouse", "ctrl-space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
     new StageDragPlan("iframe", "left", "mouse", "space-then-blur", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
-    new StageDragPlan("iframe", "left", "mouse", "space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended", false, true)
+    new StageDragPlan("iframe", "left", "mouse", "space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended", false, true),
+    new StageDragPlan("figcaption", "left", "touch", "none", "scrolls on its own, pressed 1, grab, not ready, not grabbing, script idle, ended")
   ];
 
   public static readonly ZOOMS: readonly string[] = ["100%", "200%"];
