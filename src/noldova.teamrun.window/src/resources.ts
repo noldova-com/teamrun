@@ -1781,7 +1781,7 @@ export class Resources {
   ]);
   public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
   public static readonly unencryptedServerWarning: string = "This address isn't on this computer and isn't https://, so chats go over the network unencrypted.";
-  public static readonly binaryPathHint: string = "Leave it empty to run TeamRun's own copy, or a compatible server on PATH when TeamRun hasn't installed one.";
+  public static readonly binaryPathHint: string = "Leave it empty to let TeamRun choose which copy to run, or enter the path of the program to run instead.";
   public static readonly checkProviderLabel: string = "Check again";
   public static readonly editProviderMenuLabel: string = "Edit…";
   public static readonly removeProviderLabel: string = "Remove…";
