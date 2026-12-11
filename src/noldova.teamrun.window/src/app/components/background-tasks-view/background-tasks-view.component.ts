@@ -101,19 +101,15 @@ export class BackgroundTasksViewComponent {
     this.follower.see(this.host);
   }
 
-  protected viewsOf(task: BackgroundTask): ToolCallViews {
+  protected viewsOf(task: BackgroundTask, call: ToolCall): ToolCallViews {
     const views = this.views().get(task.id) ?? ToolCallViews.empty;
-    const call = this.calls().get(task.id);
-    if (Object.isUndefined(call))
-      return views;
     const folded = this.folds().get(task.id);
     return !Object.isUndefined(folded) ? views.withExpanded(call, !folded)
       : task.status === BackgroundTaskStatus.Failed ? views.withExpanded(call, ChatDetails.openFailedSteps()) : views;
   }
 
-  protected remember(task: BackgroundTask, views: ToolCallViews): void {
-    const call = this.calls().get(task.id);
-    if (!Object.isUndefined(call) && this.viewsOf(task).isExpanded(call) !== views.isExpanded(call))
+  protected remember(task: BackgroundTask, call: ToolCall, views: ToolCallViews): void {
+    if (this.viewsOf(task, call).isExpanded(call) !== views.isExpanded(call))
       this.folds.update(t => new Map([...t, [task.id, !views.isExpanded(call)]]));
     this.views.update(t => new Map([...t, [task.id, views]]));
   }
