@@ -190,9 +190,28 @@ class CanvasFrames {
 
   public static readonly ZOOMS: readonly string[] = ["100%", "200%"];
 
+  public static readonly PREPARE_STAGE: string = `(() => {
+    if (!Array.isArray(globalThis.stageSeen)) {
+      globalThis.stageSeen = [];
+      for (const name of ["pointerdown", "pointermove"])
+        addEventListener(name, event => globalThis.stageSeen.push([event.type, event.pointerType, event.clientX, event.clientY]), true);
+      addEventListener("contextmenu", event => event.preventDefault(), true);
+      new MutationObserver(() => {
+        if (document.documentElement.classList.contains("is-panning"))
+          globalThis.stagePanned = true;
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    }
+    scrollTo(0, 0);
+    globalThis.stageSeen.length = 0;
+    globalThis.stagePanned = false;
+  })()`;
+
   public static async dragAsync(app: TeamRunApp, plan: StageDragPlan): Promise<readonly StageDrag[]> {
+    if (plan.target === "iframe")
+      await expect.poll(() => CanvasFrames.reachesArtboardAsync(app), { message: "a move at the press point reaches the artboard, not the stage",
+        ...TeamRunApp.pollOf(5_000) }).toBe(true);
     const results = await app.electronApp.evaluate(async ({ webContents },
-      [stage, target, button, pointerType, keys, isSecondPointerPressed, isArtboardFocused, direction]) => {
+      [stage, button, pointerType, keys, isSecondPointerPressed, isArtboardFocused, direction, prepare, measure]) => {
       const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
       const found: Record<string, number>[] = [];
       for (const view of views) {
@@ -202,36 +221,9 @@ class CanvasFrames {
         const buttons = button === "middle" ? 4 : button === "right" ? 2 : 1;
         const sign = Number(direction);
         const isTouch = pointerType === "touch";
-        await view.executeJavaScript(`(() => {
-          if (!Array.isArray(globalThis.stageSeen)) {
-            globalThis.stageSeen = [];
-            for (const name of ["pointerdown", "pointermove"])
-              addEventListener(name, event => globalThis.stageSeen.push([event.type, event.pointerType, event.clientX, event.clientY]), true);
-            addEventListener("contextmenu", event => event.preventDefault(), true);
-            new MutationObserver(() => {
-              if (document.documentElement.classList.contains("is-panning"))
-                globalThis.stagePanned = true;
-            }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-          }
-          scrollTo(0, 0);
-          globalThis.stageSeen.length = 0;
-          globalThis.stagePanned = false;
-        })()`);
+        await view.executeJavaScript(String(prepare));
         await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 10 });
-        const start: Record<string, number> = await view.executeJavaScript(`(() => {
-          const seen = globalThis.stageSeen;
-          const ratio = seen[seen.length - 1][2] / 10;
-          const root = document.documentElement;
-          const isScrollbar = "${String(target)}" === "scrollbar";
-          const box = document.querySelector(isScrollbar ? "main" : "${String(target)}").getBoundingClientRect();
-          seen.length = 0;
-          return {
-            x: (isScrollbar ? 30 : box.left + Math.min(box.width / 2, 100)) / ratio,
-            y: (isScrollbar ? (root.clientHeight + innerHeight) / 2 : box.top + Math.min(box.height / 2, 100)) / ratio,
-            grab: getComputedStyle(document.body).cursor === "grab" ? 1 : 0,
-            scrollbarHeight: innerHeight - root.clientHeight
-          };
-        })()`);
+        const start: Record<string, number> = await view.executeJavaScript(String(measure));
         const x = Number(start["x"]);
         const y = Number(start["y"]);
         if (isArtboardFocused === true) {
@@ -291,9 +283,49 @@ class CanvasFrames {
         found.push({ ...after, grab: Number(start["grab"]), scrollbarHeight: Number(start["scrollbarHeight"]), ready, grabbing });
       }
       return found;
-    }, [CanvasFrames.STAGE, plan.target, plan.button, plan.pointerType, plan.keys, plan.isSecondPointerPressed, plan.isArtboardFocused,
-      plan.direction]);
+    }, [CanvasFrames.STAGE, plan.button, plan.pointerType, plan.keys, plan.isSecondPointerPressed, plan.isArtboardFocused, plan.direction,
+      CanvasFrames.PREPARE_STAGE, CanvasFrames.startScriptOf(plan.target)]);
     return results.map(t => new StageDrag(t));
+  }
+
+  public static async reachesArtboardAsync(app: TeamRunApp): Promise<boolean> {
+    return app.electronApp.evaluate(async ({ webContents }, [stage, prepare, measure]) => {
+      const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
+      const reached: boolean[] = [];
+      for (const view of views) {
+        if (!view.debugger.isAttached())
+          view.debugger.attach("1.3");
+        const input = view.debugger;
+        await view.executeJavaScript(String(prepare));
+        await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 10 });
+        const start: Record<string, number> = await view.executeJavaScript(String(measure));
+        const artboards = view.mainFrame.framesInSubtree.filter(t => t !== view.mainFrame);
+        await Promise.all(artboards.map(t => t.executeJavaScript("if (globalThis.artboardMoves === undefined) "
+          + "addEventListener('pointermove', () => { globalThis.artboardMoves++; }, true); globalThis.artboardMoves = 0;")));
+        await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: Number(start["x"]), y: Number(start["y"]) });
+        const moves: unknown[] = await Promise.all(artboards.map(t => t.executeJavaScript("globalThis.artboardMoves")));
+        const isStageHit: boolean = await view.executeJavaScript("globalThis.stageSeen.splice(0).some(t => t[0] === 'pointermove')");
+        reached.push(!isStageHit && moves.some(t => Number(t) > 0));
+      }
+      return reached.every(t => t);
+    }, [CanvasFrames.STAGE, CanvasFrames.PREPARE_STAGE, CanvasFrames.startScriptOf("iframe")]);
+  }
+
+  public static startScriptOf(target: string): string {
+    return `(() => {
+      const seen = globalThis.stageSeen;
+      const ratio = seen[seen.length - 1][2] / 10;
+      const root = document.documentElement;
+      const isScrollbar = "${target}" === "scrollbar";
+      const box = document.querySelector(isScrollbar ? "main" : "${target}").getBoundingClientRect();
+      seen.length = 0;
+      return {
+        x: (isScrollbar ? 30 : box.left + Math.min(box.width / 2, 100)) / ratio,
+        y: (isScrollbar ? (root.clientHeight + innerHeight) / 2 : box.top + Math.min(box.height / 2, 100)) / ratio,
+        grab: getComputedStyle(document.body).cursor === "grab" ? 1 : 0,
+        scrollbarHeight: innerHeight - root.clientHeight
+      };
+    })()`;
   }
 
   public static async seenAsync(app: TeamRunApp): Promise<readonly string[]> {
