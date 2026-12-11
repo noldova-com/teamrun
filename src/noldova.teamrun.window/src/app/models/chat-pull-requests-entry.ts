@@ -17,6 +17,7 @@ export class ChatPullRequestsEntry {
   public readonly reads: WritableSignal<readonly Signal<PullRequestRead | null>[]> = signal([]);
   public readonly repositories: WritableSignal<readonly string[]> = signal([]);
   public readonly sourced: WritableSignal<boolean> = signal(false);
+  public readonly failures: WritableSignal<readonly string[]> = signal([]);
   public written: readonly string[] | null = null;
   public folderKey: string | null = null;
   public holders: number = 0;

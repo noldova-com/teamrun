@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import type { IPullRequestTimer } from "../../src/app/interfaces/i-pull-request-timer";
 
 export class ManualPullRequestTimer implements IPullRequestTimer {
@@ -39,5 +41,13 @@ export class ManualPullRequestTimer implements IPullRequestTimer {
     this.ticks.clear();
     for (const tick of ticks)
       tick();
+  }
+
+  public fireFirst(): void {
+    const [first] = this.ticks;
+    if (Object.isUndefined(first))
+      return;
+    this.ticks.delete(first[0]);
+    first[1]();
   }
 }

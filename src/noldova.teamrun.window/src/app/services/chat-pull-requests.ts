@@ -9,12 +9,13 @@
 import { computed, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import type { IWindowPartContext } from "@noldova/desktop.window";
+import { JsonException } from "@noldova/context.json";
+import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { HostSignIn, ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
-import { GitChanged, GitFolderParams, GitNames, GitRepositoryScan, GitStatus, ScanEnd } from "@noldova/git.protocol";
+import { GitChanged, GitFolderParams, GitNames, GitRepositoryScan, GitStatus, ProtocolException as GitProtocolException, ScanEnd } from "@noldova/git.protocol";
 import { ChatIdParams, ChatRewoundPayload, ChatWrittenFolders, ChatWrittenFoldersParams, CreatedPullRequest, CreatedPullRequestList, EventName, Message,
-  MethodName } from "@noldova/teamrun.protocol";
+  MethodName, ProtocolException } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { TeammateSourceState } from "../enums/teammate-source-state";
@@ -22,7 +23,6 @@ import type { ChatPullRequest } from "../models/chat-pull-request";
 import { ChatPullRequestList } from "../models/chat-pull-request-list";
 import { ChatPullRequestsEntry } from "../models/chat-pull-requests-entry";
 import { PullRequestBranch } from "../models/pull-request-branch";
-import type { PullRequestRead } from "../models/pull-request-read";
 import { ChatStoreService } from "./chat-store.service";
 import { EngineResync } from "./engine-resync";
 import { GitHubReferenceLinks } from "./github-reference-links";
@@ -38,6 +38,7 @@ export class ChatPullRequests {
   private readonly watch: PullRequestWatch;
   private readonly access: WritableSignal<TeammateSourceState> = signal(TeammateSourceState.Reading);
   private readonly accessFailure: WritableSignal<string | null> = signal(null);
+  private readonly createdFailure: WritableSignal<string | null> = signal(null);
   private readonly entries: Map<string, ChatPullRequestsEntry> = new Map();
   private readonly roots: Map<string, Promise<string | null>> = new Map();
   private readonly branchReads: Map<string, Promise<PullRequestBranch | null>> = new Map();
@@ -138,7 +139,8 @@ export class ChatPullRequests {
       if (!Object.isNull(read) && !Object.isNull(read.pullRequest) && !items.has(read.pullRequest.item.url))
         items.set(read.pullRequest.item.url, read.pullRequest);
     const sorted = [...items.values()].sort((a, b) => ChatPullRequests.compare(a, b));
-    const failure = ChatPullRequests.failureOf(reads);
+    const failure = ChatPullRequests.failureOf([...entry.failures(), ...ChatPullRequests.listed(this.createdFailure()),
+      ...reads.flatMap(t => Object.isNull(t) ? [] : ChatPullRequests.listed(t.failure))]);
     if (reads.some(t => Object.isNull(t)) && sorted.length === 0)
       return new ChatPullRequestList(TeammateSourceState.Reading, [], repositories);
     if (sorted.length === 0 && !Object.isNull(failure))
@@ -146,11 +148,12 @@ export class ChatPullRequests {
     return new ChatPullRequestList(TeammateSourceState.Shown, sorted, repositories, failure);
   }
 
-  private static failureOf(reads: readonly (PullRequestRead | null)[]): string | null {
-    for (const read of reads)
-      if (!Object.isNull(read) && !Object.isNull(read.failure))
-        return read.failure;
-    return null;
+  private static failureOf(failures: readonly string[]): string | null {
+    return failures.length === 0 ? null : failures.join(Resources.chatPullRequestFailureSeparator);
+  }
+
+  private static listed(failure: string | null): readonly string[] {
+    return Object.isNull(failure) ? [] : [failure];
   }
 
   private onMessage(message: Message): void {
@@ -225,16 +228,22 @@ export class ChatPullRequests {
     const read = ++this.accessRead;
     let state: TeammateSourceState;
     let failure: string | null = null;
-    if (!this.context.isDependencyActive(GitNames.moduleId) || !this.context.isDependencyActive(GitHubNames.moduleId))
+    const hasGit = this.context.isDependencyActive(GitNames.moduleId);
+    const hasGitHub = this.context.isDependencyActive(GitHubNames.moduleId);
+    if (!hasGit || !hasGitHub) {
       state = TeammateSourceState.ModuleMissing;
+      failure = Resources.formatChatPullRequestsModuleMissing(hasGit, hasGitHub);
+    }
     else
       try {
         const signIn = HostSignIn.fromJson(await this.context.requestAsync(GitHubNames.readSignInMethod, null));
         state = signIn.state === SignInState.SignedIn ? TeammateSourceState.Shown : TeammateSourceState.SignedOut;
       }
       catch (error) {
+        if (!ChatPullRequests.isReadFailure(error))
+          throw error;
         state = TeammateSourceState.Failed;
-        failure = ChatPullRequests.messageOf(error);
+        failure = error.message;
       }
     if (read !== this.accessRead)
       return;
@@ -244,7 +253,8 @@ export class ChatPullRequests {
 
   private async refreshAsync(entry: ChatPullRequestsEntry, messageId: string | null): Promise<void> {
     const reading = ++entry.reading;
-    const written = await this.readWrittenAsync(entry, messageId);
+    const failures: string[] = [];
+    const written = await this.readWrittenAsync(entry, messageId, failures);
     await this.readCreatedAsync();
     if (reading !== entry.reading)
       return;
@@ -256,13 +266,13 @@ export class ChatPullRequests {
     for (const folder of folders) {
       if (repositories.some(t => ChatPullRequests.isWithin(folder, t)))
         continue;
-      const root = await this.rootOfAsync(folder);
+      const root = await this.rootOfAsync(folder, failures);
       if (!Object.isNull(root) && !repositories.includes(root))
         repositories.push(root);
     }
     const branches = new Map<string, PullRequestBranch>();
     for (const repository of repositories) {
-      const branch = await this.branchOfAsync(repository);
+      const branch = await this.branchOfAsync(repository, failures);
       if (!Object.isNull(branch))
         branches.set(branch.key, branch);
     }
@@ -274,6 +284,7 @@ export class ChatPullRequests {
       return;
     this.followBranches(entry, [...branches.values()]);
     entry.repositories.set(repositories);
+    entry.failures.set(failures);
     entry.sourced.set(true);
   }
 
@@ -286,7 +297,7 @@ export class ChatPullRequests {
     entry.reads.set(reads);
   }
 
-  private async readWrittenAsync(entry: ChatPullRequestsEntry, messageId: string | null): Promise<readonly string[]> {
+  private async readWrittenAsync(entry: ChatPullRequestsEntry, messageId: string | null, failures: string[]): Promise<readonly string[]> {
     const known = entry.written;
     const asked = Object.isNull(known) ? null : messageId;
     if (!Object.isNull(known) && Object.isNull(asked))
@@ -297,7 +308,9 @@ export class ChatPullRequests {
       return Object.isNull(known) ? folders : [...new Set([...known, ...folders])];
     }
     catch (error) {
-      this.context.log(Resources.formatChatPullRequestFoldersUnread(entry.chatId, ChatPullRequests.messageOf(error)));
+      if (!ChatPullRequests.isReadFailure(error))
+        throw error;
+      failures.push(this.logged(Resources.formatChatPullRequestFoldersUnread(error.message)));
       return known ?? [];
     }
   }
@@ -313,62 +326,80 @@ export class ChatPullRequests {
       const created = new Map<string, CreatedPullRequest[]>();
       for (const pullRequest of list.pullRequests)
         created.set(pullRequest.chatId, [...created.get(pullRequest.chatId) ?? [], pullRequest]);
+      for (const [chatId, arrived] of this.created) {
+        const listed = created.get(chatId) ?? [];
+        created.set(chatId, [...arrived.filter(t => !listed.some(u => u.url === t.url)), ...listed]);
+      }
       this.created = created;
+      this.createdFailure.set(null);
     }
     catch (error) {
       this.createdRead = null;
-      this.context.log(Resources.formatCreatedPullRequestsUnread(ChatPullRequests.messageOf(error)));
+      if (!ChatPullRequests.isReadFailure(error))
+        throw error;
+      this.createdFailure.set(this.logged(Resources.formatCreatedPullRequestsUnread(error.message)));
     }
   }
 
-  private rootOfAsync(folder: string): Promise<string | null> {
+  private async rootOfAsync(folder: string, failures: string[]): Promise<string | null> {
     let root = this.roots.get(folder);
     if (Object.isUndefined(root)) {
       root = this.scanAsync(folder);
       this.roots.set(folder, root);
     }
-    return root;
+    try {
+      return await root;
+    }
+    catch (error) {
+      this.roots.delete(folder);
+      if (!ChatPullRequests.isReadFailure(error))
+        throw error;
+      failures.push(this.logged(Resources.formatChatRepositoryUnread(folder, error.message)));
+      return null;
+    }
   }
 
   private async scanAsync(folder: string): Promise<string | null> {
     if (!this.context.isDependencyActive(GitNames.moduleId))
       return null;
-    try {
-      const scan = GitRepositoryScan.fromJson(await this.context.requestAsync(GitNames.scanRepositoriesMethod, new GitFolderParams(folder).toJson()));
-      return scan.end === ScanEnd.Repository ? scan.repositories[0] ?? folder : null;
-    }
-    catch {
-      this.roots.delete(folder);
-      return null;
-    }
+    const scan = GitRepositoryScan.fromJson(await this.context.requestAsync(GitNames.scanRepositoriesMethod, new GitFolderParams(folder).toJson()));
+    return scan.end === ScanEnd.Repository ? scan.repositories[0] ?? folder : null;
   }
 
-  private branchOfAsync(repository: string): Promise<PullRequestBranch | null> {
+  private async branchOfAsync(repository: string, failures: string[]): Promise<PullRequestBranch | null> {
     let read = this.branchReads.get(repository);
     if (Object.isUndefined(read)) {
       read = this.readBranchAsync(repository).finally(() => this.branchReads.delete(repository));
       this.branchReads.set(repository, read);
     }
-    return read;
+    try {
+      return await read;
+    }
+    catch (error) {
+      if (!ChatPullRequests.isReadFailure(error))
+        throw error;
+      failures.push(this.logged(Resources.formatChatBranchUnread(repository, error.message)));
+      return null;
+    }
   }
 
   private async readBranchAsync(repository: string): Promise<PullRequestBranch | null> {
-    try {
-      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(repository).toJson()));
-      const home = GitHubReferenceLinks.homeOf(status.remote);
-      return Object.isNull(home) || Object.isNull(status.branch) ? null : new PullRequestBranch(Resources.gitHubReferenceHost, home, status.branch);
-    }
-    catch (error) {
-      this.context.log(Resources.formatTeammateFolderUnread(repository, ChatPullRequests.messageOf(error)));
-      return null;
-    }
+    const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(repository).toJson()));
+    const home = GitHubReferenceLinks.homeOf(status.remote);
+    return Object.isNull(home) || Object.isNull(status.branch) ? null : new PullRequestBranch(Resources.gitHubReferenceHost, home, status.branch);
+  }
+
+  private logged(failure: string): string {
+    this.context.log(failure);
+    return failure;
   }
 
   private static isWithin(folder: string, root: string): boolean {
     return folder === root || folder.startsWith(`${root}/`) || folder.startsWith(`${root}\\`);
   }
 
-  private static messageOf(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
+  private static isReadFailure(error: unknown): error is Error {
+    return error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof GitProtocolException
+      || error instanceof ProtocolException;
   }
 }

@@ -63,7 +63,8 @@ A chat's pull requests are those on the branches checked out in its folders and 
 
 The **Changes** view in the right dock lists the shown chat's pull requests with their checks, review and lines added and removed; choose one to open it.
 Under them, each of the chat's repositories shows its uncommitted files and lines.
-Without the GitHub module, or signed out of GitHub, the view says so.
+Without the Git or GitHub module, or signed out of GitHub, the view says so.
+When a read fails, it says which, under the pull requests it could read.
 
 ## What teammates can do
 

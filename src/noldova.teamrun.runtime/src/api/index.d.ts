@@ -142,6 +142,22 @@ export declare class ProcessNotStartedException extends RuntimeException {
 }
 
 /**
+ * The answer of the tool that opened a pull request can't be read as one, so the pull request isn't kept for the chat.
+ */
+export declare class CreatedPullRequestUnreadException extends RuntimeException {
+  /**
+   * The exception's name, `"CreatedPullRequestUnreadException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * Initializes the exception.
+   * @param message What of the answer couldn't be read.
+   */
+  public constructor(message: string);
+}
+
+/**
  * TeamRun's runtime part cannot do what was asked in its state.
  */
 export declare class RuntimePartException extends RuntimeException {

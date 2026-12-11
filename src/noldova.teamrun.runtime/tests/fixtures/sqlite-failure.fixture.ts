@@ -6,9 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { HostEventKey } from "../models/host-event-key";
-
-export interface IHostEventsListener {
-  noticed(key: HostEventKey): void;
-  reconnected(host: string): void;
+export class SqliteFailure extends Error {
+  public readonly code: string = "ERR_SQLITE_ERROR";
 }

@@ -6,73 +6,45 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostChanges, HostCheck, HostingNames, HostItem, HostPerson, HostReference, HostSignIn,
-  ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostCheck, HostingNames, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
-import { HostEventKind } from "../../../src/app/enums/host-event-kind";
-import type { IHostEvents } from "../../../src/app/interfaces/i-host-events";
-import type { IHostEventsListener } from "../../../src/app/interfaces/i-host-events-listener";
-import { HostEventKey } from "../../../src/app/models/host-event-key";
 import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
-import { PolledHostEvents } from "../../../src/app/services/polled-host-events";
 import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
+import { UndecidedBranchPullRequest } from "../../fixtures/undecided-branch-pull-request.fixture";
+import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
-
-class RecordingHostEvents implements IHostEvents {
-  public covered: boolean = false;
-  public readonly watched: string[] = [];
-  public readonly listeners: Map<string, IHostEventsListener> = new Map();
-
-  public covers(): boolean {
-    return this.covered;
-  }
-
-  public watch(host: string, path: string, listener: IHostEventsListener): void {
-    this.watched.push(`+${host}/${path}`);
-    this.listeners.set(`${host}/${path}`, listener);
-  }
-
-  public unwatch(host: string, path: string): void {
-    this.watched.push(`-${host}/${path}`);
-    this.listeners.delete(`${host}/${path}`);
-  }
-}
 
 describe("PullRequestWatch", () => {
   const method = "git-github.readBranchPullRequest";
   const feature = new PullRequestBranch("github.com", "noldova-com/app", "feature");
   const other = new PullRequestBranch("github.com", "noldova-com/site", "fix");
+  const third = new PullRequestBranch("github.com", "noldova-com/app", "next");
   let context: FakeWindowPartContext;
   let timer: ManualPullRequestTimer;
-  let events: RecordingHostEvents;
   let watch: PullRequestWatch;
   let state: ReferenceState;
   let checks: readonly HostCheck[];
-  let failure: Error | null;
-
-  const itemOf = (number: number): HostItem =>
-    new HostItem(new HostReference("git-github", "noldova-com", "app", number), ReferenceKind.PullRequest, state, `Change ${number}`,
-      `https://github.com/noldova-com/app/pull/${number}`, new HostPerson("dev", null, null), Date.parse("2026-11-20T09:00:00.000Z"),
-      state === ReferenceState.Merged ? Date.parse("2026-11-20T10:00:00.000Z") : null, 0, new HostChanges(3, 1, 2, "feature", "main", "a".repeat(40)));
-  const reads = (): readonly string[] => context.requests.filter(t => t.method === method).map(t => BranchQuery.fromJson(t.parameters).branch);
+  let failure: RuntimeRequestException | null;
 
   beforeEach(() => {
     state = ReferenceState.Open;
     checks = [new HostCheck("build", CheckState.Succeeded, null)];
     failure = null;
     timer = new ManualPullRequestTimer();
-    events = new RecordingHostEvents();
     context = new FakeWindowPartContext().answerModule(method, (parameters: JsonValue) => {
       if (!Object.isNull(failure))
         throw failure;
-      return BranchQuery.fromJson(parameters).branch === "feature" ? new BranchPullRequest(itemOf(7), checks).toJson()
+      return BranchQuery.fromJson(parameters).branch === "feature" ? new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson()
         : new BranchPullRequest(null, []).toJson();
     });
-    watch = new PullRequestWatch(context, events, timer);
+    watch = new PullRequestWatch(context, timer);
   });
 
   afterEach(() => {
@@ -85,7 +57,7 @@ describe("PullRequestWatch", () => {
 
     await Wait.until(() => expect(first()?.pullRequest?.item.title).toBe("Change 7"));
     expect(second()).toBe(first());
-    expect(reads()).toEqual(["feature"]);
+    expect(context.requests.map(t => BranchQuery.fromJson(t.parameters).branch)).toEqual(["feature"]);
     expect(context.requests[0]?.parameters).toEqual(new BranchQuery("github.com", "noldova-com/app", "feature", null).toJson());
   });
 
@@ -106,23 +78,20 @@ describe("PullRequestWatch", () => {
     timer.focused = false;
     timer.fire();
     await Wait.until(() => expect(timer.waits).toEqual([60_000, 180_000, 1_800_000, 720_000]));
-    expect(reads()).toEqual(["feature", "feature", "feature", "feature"]);
+    expect(context.requestCount(method)).toBe(4);
   });
 
-  it("reads a branch with no pull request every five minutes and a repository the relay covers only as a safety read", async () => {
+  it("reads a branch with no pull request every five minutes", async () => {
     watch.follow(other);
-    await Wait.until(() => expect(timer.waits).toEqual([300_000]));
 
-    events.covered = true;
-    timer.fire();
-    await Wait.until(() => expect(timer.waits).toEqual([300_000, 600_000]));
+    await Wait.until(() => expect(timer.waits).toEqual([300_000]));
   });
 
   it("keeps the last pull request on a failed read and waits twice as long after each failure, up to half an hour", async () => {
     const read = watch.follow(feature);
     await Wait.until(() => expect(timer.waits).toEqual([180_000]));
 
-    failure = new Error("offline");
+    failure = PullRequestSamples.failure("offline");
     timer.fire();
     await Wait.until(() => expect(read()?.failure).toBe("offline"));
     expect(read()?.pullRequest?.item.title).toBe("Change 7");
@@ -139,81 +108,76 @@ describe("PullRequestWatch", () => {
     expect(read()?.failure).toBeNull();
   });
 
-  it("waits for every branch until GitHub's rate limit resets once one read finds it used up", async () => {
+  it("holds every branch until GitHub's rate limit resets once one read finds it used up, sending nothing in the meantime", async () => {
     watch.follow(feature);
-    await Wait.until(() => expect(timer.waits).toEqual([180_000]));
-    failure = new RuntimeRequestException("Unavailable", "limit", { [HostingNames.rateLimitedUntilDetail]: timer.time + 2_400_000 });
-    timer.fire();
-    await Wait.until(() => expect(timer.waits).toEqual([180_000, 2_400_000]));
+    watch.follow(other);
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 300_000]));
+    failure = new RuntimeRequestException("Unavailable", "The rate limit is used up.", { [HostingNames.rateLimitedUntilDetail]: timer.time + 2_400_000 });
+
+    timer.fireFirst();
+    await Wait.until(() => expect(timer.waits).toEqual([180_000, 300_000, 2_400_000, 2_400_000]));
+    const held = watch.follow(third);
+    context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
+    expect(context.requestCount(method)).toBe(3);
+    expect(held()?.failure).toBe("The rate limit is used up.");
 
     failure = null;
-    watch.follow(other);
-    await Wait.until(() => expect(timer.waits).toEqual([180_000, 2_400_000, 2_400_000]));
+    timer.time += 2_400_000;
+    timer.fire();
+    await Wait.until(() => expect(context.requestCount(method)).toBe(6));
+    await Wait.until(() => expect(held()?.failure).toBeNull());
   });
 
-  it("watches each repository once while a branch in it is followed, reads fresh the branches a notice names, and all on its host on reconnect", async () => {
-    const third = new PullRequestBranch("github.com", "noldova-com/app", "next");
-    watch.follow(feature);
-    watch.follow(third);
-    watch.follow(other);
-    await Wait.until(() => expect(reads()).toEqual(["feature", "next", "fix"]));
-    expect(events.watched).toEqual(["+github.com/noldova-com/app", "+github.com/noldova-com/site"]);
-    const listener = events.listeners.get("github.com/noldova-com/app");
-    const fresh = (): readonly string[] => context.requests.filter(t => t.method === method).map(t => BranchQuery.fromJson(t.parameters))
-      .filter(t => t.isFresh).map(t => t.branch);
+  it("shows an answer it can't read as a failed read", async () => {
+    context.answerModule(method, () => new UndecidedBranchPullRequest(7, ReferenceState.Open).toJson());
+    const read = watch.follow(feature);
 
-    listener?.noticed(new HostEventKey("github.com", "noldova-com/app", HostEventKind.Checks, 7, "a".repeat(40)));
-    await Wait.until(() => expect(fresh()).toEqual(["feature", "next"]));
-    listener?.noticed(new HostEventKey("github.com", "noldova-com/app", HostEventKind.PullRequest, 8, null));
-    listener?.noticed(new HostEventKey("github.com", "noldova-com/app", HostEventKind.Push, null, "b".repeat(40)));
-    listener?.noticed(new HostEventKey("gitlab.com", "noldova-com/app", HostEventKind.Push, null, null));
-    await Wait.until(() => expect(fresh()).toEqual(["feature", "next", "next", "next"]));
-    listener?.noticed(new HostEventKey("github.com", "noldova-com/app", HostEventKind.Checks, 7, "c".repeat(40)));
-    listener?.noticed(new HostEventKey("github.com", "noldova-com/app", HostEventKind.PullRequest, 7, "c".repeat(40)));
-    await Wait.until(() => expect(fresh()).toEqual(["feature", "next", "next", "next", "next", "feature", "next"]));
-    listener?.reconnected("gitlab.com");
-    listener?.reconnected("github.com");
-    await Wait.until(() => expect(fresh().length).toBe(10));
-    expect(Object.values(HostEventKind)).toEqual(["PullRequest", "Checks", "Push"]);
+    await Wait.until(() => expect(read()?.failure).toContain("reviewDecision"));
+    expect(read()?.pullRequest).toBeNull();
+  });
 
-    watch.unfollow(third);
-    watch.unfollow(feature);
-    watch.unfollow(feature);
-    expect(events.watched).toEqual(["+github.com/noldova-com/app", "+github.com/noldova-com/site", "-github.com/noldova-com/app"]);
-    watch.stop();
-    expect(events.watched.at(-1)).toBe("-github.com/noldova-com/site");
+  it("passes on a failure that isn't a read's", async () => {
+    const failures = UnhandledRejections.catch();
+    try {
+      context.answerModule(method, () => Promise.reject(new TypeError("readBranchPullRequest is not a function")));
+      const read = watch.follow(feature);
+
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+      expect([read(), timer.pending]).toEqual([null, 0]);
+    }
+    finally {
+      failures.stop();
+    }
   });
 
   it("reads every branch again on sign-in, not while signing in, and stops once no chat follows", async () => {
     watch.follow(feature);
     watch.follow(other);
-    await Wait.until(() => expect(reads()).toEqual(["feature", "fix"]));
+    await Wait.until(() => expect(context.requestCount(method)).toBe(2));
 
     context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
-    await Wait.until(() => expect(reads().length).toBe(4));
+    await Wait.until(() => expect(context.requestCount(method)).toBe(4));
     context.emitModule("git-github.signInChanged", HostSignIn.waiting(new DeviceCode("WDJB-MJHT", "https://github.com/login/device",
       Date.parse("2026-11-20T10:00:00.000Z"))).toJson());
 
     watch.unfollow(feature);
     watch.unfollow(other);
+    watch.unfollow(other);
     expect(timer.pending).toBe(0);
     watch.readAll();
-    expect(reads().length).toBe(4);
+    expect(context.requestCount(method)).toBe(4);
   });
 
-  it("reads fresh a branch a notice names before its first read ends, and says why a read failed when it fails without an error", async () => {
-    let answer: (value: JsonValue) => void = () => undefined;
-    context.answerModule(method, () => new Promise<JsonValue>(resolve => {
-      answer = resolve;
-    }));
+  it("drops a read that ends after no chat follows its branch any more", async () => {
+    const answer = new DeferredResponse();
+    context.answerModule(method, () => answer.promise);
     const read = watch.follow(feature);
-    await Wait.until(() => expect(reads()).toEqual(["feature"]));
+    await Wait.until(() => expect(context.requestCount(method)).toBe(1));
 
-    context.answerModule(method, () => Promise.reject("offline"));
-    events.listeners.get("github.com/noldova-com/app")?.noticed(new HostEventKey("github.com", "noldova-com/app", HostEventKind.Checks, 7, null));
-    await Wait.until(() => expect(read()?.failure).toBe("offline"));
-    answer(new BranchPullRequest(itemOf(7), checks).toJson());
-    expect(reads()).toEqual(["feature", "feature"]);
+    watch.unfollow(feature);
+    answer.resolve(new BranchPullRequest(PullRequestSamples.item("app", 7, state), checks).toJson());
+    await answer.promise;
+    expect([read(), timer.pending]).toEqual([null, 0]);
   });
 
   it("keeps one watch for each window until the window releases it", () => {
@@ -225,13 +189,5 @@ describe("PullRequestWatch", () => {
     PullRequestWatch.release(shared);
     expect(PullRequestWatch.of(shared)).not.toBe(first);
     PullRequestWatch.release(shared);
-  });
-
-  it("polls without notices by default", () => {
-    const polled = new PolledHostEvents();
-    polled.watch();
-    polled.unwatch();
-
-    expect(polled.covers()).toBe(false);
   });
 });

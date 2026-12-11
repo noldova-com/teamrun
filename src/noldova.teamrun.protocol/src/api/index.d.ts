@@ -12235,9 +12235,13 @@ export declare enum PanelName {
    */
   Activity = "Activity",
   /**
-   * The Changes view of the chat the window shows.
+   * The Changes view of the chat the window shows: its pull requests and its repositories' uncommitted lines.
    */
   Changes = "Changes",
+  /**
+   * The Edited files view of the chat the window shows.
+   */
+  EditedFiles = "EditedFiles",
   /**
    * The Plan view, whose tab is Plans, of the chat the window shows.
    */

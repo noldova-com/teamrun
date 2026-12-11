@@ -9,38 +9,34 @@
 import type { Signal } from "@angular/core";
 
 import "@noldova/context.core";
+import { JsonException } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
-import { BranchPullRequest, BranchQuery, HostingNames, HostSignIn, ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, HostingNames, HostingProtocolException, HostSignIn, ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
-import { HostEventKind } from "../enums/host-event-kind";
-import type { IHostEvents } from "../interfaces/i-host-events";
-import type { IHostEventsListener } from "../interfaces/i-host-events-listener";
-import type { HostEventKey } from "../models/host-event-key";
+import { ReviewDecisionMissingException } from "../exceptions/review-decision-missing.exception";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
 import { ChatPullRequest } from "../models/chat-pull-request";
 import type { PullRequestBranch } from "../models/pull-request-branch";
 import { PullRequestRead } from "../models/pull-request-read";
 import { PullRequestWatchEntry } from "../models/pull-request-watch-entry";
-import { PolledHostEvents } from "./polled-host-events";
 import { PullRequestTimer } from "./pull-request-timer";
 
-export class PullRequestWatch implements IHostEventsListener {
+export class PullRequestWatch {
   private static readonly watches: WeakMap<IWindowPartContext, PullRequestWatch> = new WeakMap();
   private static readonly settledStates: readonly ReferenceState[] = [ReferenceState.Merged, ReferenceState.Closed, ReferenceState.ClosedDone,
     ReferenceState.ClosedNotPlanned];
 
   private readonly context: IWindowPartContext;
-  private readonly events: IHostEvents;
   private readonly timer: IPullRequestTimer;
   private readonly entries: Map<string, PullRequestWatchEntry> = new Map();
   private readonly releases: readonly (() => void)[];
   private limitedUntil: number = 0;
+  private limitedFailure: string = "";
 
-  public constructor(context: IWindowPartContext, events: IHostEvents, timer: IPullRequestTimer) {
+  public constructor(context: IWindowPartContext, timer: IPullRequestTimer) {
     this.context = context;
-    this.events = events;
     this.timer = timer;
     this.releases = [
       context.onEvent(GitHubNames.signInChangedEvent, t => this.onSignIn(HostSignIn.fromJson(t).state))
@@ -51,7 +47,7 @@ export class PullRequestWatch implements IHostEventsListener {
     const found = PullRequestWatch.watches.get(context);
     if (!Object.isUndefined(found))
       return found;
-    const watch = new PullRequestWatch(context, new PolledHostEvents(), new PullRequestTimer());
+    const watch = new PullRequestWatch(context, new PullRequestTimer());
     PullRequestWatch.watches.set(context, watch);
     return watch;
   }
@@ -67,8 +63,6 @@ export class PullRequestWatch implements IHostEventsListener {
     let entry = this.entries.get(branch.key);
     if (Object.isUndefined(entry)) {
       entry = new PullRequestWatchEntry(branch);
-      if (!this.isWatched(branch))
-        this.events.watch(branch.host, branch.path, this);
       this.entries.set(branch.key, entry);
       void this.readAsync(entry);
     }
@@ -83,8 +77,6 @@ export class PullRequestWatch implements IHostEventsListener {
     PullRequestWatch.cancel(entry);
     entry.reading++;
     this.entries.delete(branch.key);
-    if (!this.isWatched(branch))
-      this.events.unwatch(branch.host, branch.path, this);
   }
 
   public readAll(): void {
@@ -92,30 +84,14 @@ export class PullRequestWatch implements IHostEventsListener {
       void this.readAsync(entry);
   }
 
-  public noticed(key: HostEventKey): void {
-    for (const entry of this.entries.values())
-      if (entry.branch.host === key.host && entry.branch.path === key.path && PullRequestWatch.isNoticed(entry, key))
-        void this.readAsync(entry, true);
-  }
-
-  public reconnected(host: string): void {
-    for (const entry of this.entries.values())
-      if (entry.branch.host === host)
-        void this.readAsync(entry, true);
-  }
-
   public stop(): void {
     for (const release of this.releases)
       release();
-    const repositories = new Map<string, PullRequestBranch>();
     for (const entry of this.entries.values()) {
       PullRequestWatch.cancel(entry);
       entry.reading++;
-      repositories.set(entry.branch.repository, entry.branch);
     }
     this.entries.clear();
-    for (const branch of repositories.values())
-      this.events.unwatch(branch.host, branch.path, this);
   }
 
   private onSignIn(state: SignInState): void {
@@ -123,72 +99,87 @@ export class PullRequestWatch implements IHostEventsListener {
       this.readAll();
   }
 
-  private isWatched(branch: PullRequestBranch): boolean {
-    for (const entry of this.entries.values())
-      if (entry.branch.repository === branch.repository)
-        return true;
-    return false;
-  }
-
-  private async readAsync(entry: PullRequestWatchEntry, isFresh: boolean = false): Promise<void> {
+  private async readAsync(entry: PullRequestWatchEntry): Promise<void> {
     PullRequestWatch.cancel(entry);
     const reading = ++entry.reading;
+    if (this.timer.now() < this.limitedUntil) {
+      this.holdUntilLimitEnds(entry);
+      return;
+    }
     const { host, path, branch } = entry.branch;
     let read: PullRequestRead;
+    let isLimited = false;
     try {
       const answer = BranchPullRequest.fromJson(await this.context.requestAsync(GitHubNames.readBranchPullRequestMethod,
-        new BranchQuery(host, path, branch, null, isFresh).toJson()));
+        new BranchQuery(host, path, branch, null).toJson()));
       read = new PullRequestRead(ChatPullRequest.of(answer));
       entry.failures = 0;
     }
     catch (error) {
+      if (!PullRequestWatch.isExpected(error))
+        throw error;
       const until = PullRequestWatch.limitedUntilOf(error);
-      if (!Object.isNull(until))
-        this.limitedUntil = Math.max(this.limitedUntil, until);
+      if (!Object.isNull(until) && until > this.limitedUntil) {
+        this.limitedUntil = until;
+        this.limitedFailure = error.message;
+        isLimited = true;
+      }
       entry.failures++;
       const previous = entry.read();
-      read = new PullRequestRead(Object.isNull(previous) ? null : previous.pullRequest, error instanceof Error ? error.message : String(error));
+      read = new PullRequestRead(Object.isNull(previous) ? null : previous.pullRequest, error.message);
     }
+    if (isLimited)
+      this.holdAll();
     if (reading !== entry.reading)
       return;
     entry.read.set(read);
     this.schedule(entry, read);
   }
 
+  private holdAll(): void {
+    for (const entry of this.entries.values())
+      if (!Object.isNull(entry.cancel)) {
+        PullRequestWatch.cancel(entry);
+        this.holdUntilLimitEnds(entry);
+      }
+  }
+
+  private holdUntilLimitEnds(entry: PullRequestWatchEntry): void {
+    const previous = entry.read();
+    if (Object.isNull(previous))
+      entry.read.set(new PullRequestRead(null, this.limitedFailure));
+    this.wait(entry, this.limitedUntil - this.timer.now());
+  }
+
   private schedule(entry: PullRequestWatchEntry, read: PullRequestRead): void {
-    const delay = PullRequestWatch.delayOf(read.pullRequest, this.events.covers(entry.branch.host, entry.branch.path), entry.failures, this.timer.isFocused());
-    const wait = Math.max(delay, this.limitedUntil - this.timer.now());
-    entry.cancel = this.timer.after(wait, () => {
+    const delay = PullRequestWatch.delayOf(read.pullRequest, entry.failures, this.timer.isFocused());
+    this.wait(entry, Math.max(delay, this.limitedUntil - this.timer.now()));
+  }
+
+  private wait(entry: PullRequestWatchEntry, delay: number): void {
+    entry.cancel = this.timer.after(delay, () => {
       entry.cancel = null;
       void this.readAsync(entry);
     });
   }
 
-  private static delayOf(pullRequest: ChatPullRequest | null, covered: boolean, failures: number, focused: boolean): number {
-    const usual = covered ? Resources.pullRequestSafetyReadInterval
-      : Object.isNull(pullRequest) ? Resources.pullRequestBranchReadInterval
-        : PullRequestWatch.settledStates.includes(pullRequest.item.state) ? Resources.pullRequestSettledReadInterval
-          : pullRequest.isChecking ? Resources.pullRequestCheckingReadInterval : Resources.pullRequestOpenReadInterval;
+  private static delayOf(pullRequest: ChatPullRequest | null, failures: number, focused: boolean): number {
+    const usual = Object.isNull(pullRequest) ? Resources.pullRequestBranchReadInterval
+      : PullRequestWatch.settledStates.includes(pullRequest.item.state) ? Resources.pullRequestSettledReadInterval
+        : pullRequest.isChecking ? Resources.pullRequestCheckingReadInterval : Resources.pullRequestOpenReadInterval;
     const backedOff = failures === 0 ? usual : Math.min(usual * 2 ** failures, Resources.pullRequestLongestReadInterval);
     return focused ? backedOff : Math.min(backedOff * Resources.pullRequestUnfocusedFactor, Resources.pullRequestLongestReadInterval);
   }
 
-  private static limitedUntilOf(error: unknown): number | null {
+  private static isExpected(error: unknown): error is Error {
+    return error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof HostingProtocolException
+      || error instanceof ReviewDecisionMissingException;
+  }
+
+  private static limitedUntilOf(error: Error): number | null {
     const details = error instanceof RuntimeRequestException ? error.details : undefined;
     const until: unknown = Object.isUndefined(details) ? undefined : details[HostingNames.rateLimitedUntilDetail];
     return Object.isNumber(until) && Number.isSafeInteger(until) ? until : null;
-  }
-
-  private static isNoticed(entry: PullRequestWatchEntry, key: HostEventKey): boolean {
-    const read = entry.read();
-    const pullRequest = Object.isNull(read) ? null : read.pullRequest;
-    if (Object.isNull(pullRequest))
-      return true;
-    if (key.kind === HostEventKind.Push)
-      return false;
-    const changes = pullRequest.item.changes;
-    return (Object.isNull(key.pullRequest) || key.pullRequest === pullRequest.item.reference.number)
-      && (key.kind === HostEventKind.PullRequest || Object.isNull(key.commit) || Object.isNull(changes) || key.commit === changes.headCommit);
   }
 
   private static cancel(entry: PullRequestWatchEntry): void {

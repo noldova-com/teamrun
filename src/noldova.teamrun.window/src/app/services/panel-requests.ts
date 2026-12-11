@@ -34,7 +34,8 @@ export class PanelRequests {
   private static readonly views: ReadonlyMap<PanelName, string> = new Map([
     [PanelName.Projects, Resources.projectsViewName],
     [PanelName.Activity, Resources.activityViewName],
-    [PanelName.Changes, Resources.changesViewName],
+    [PanelName.Changes, Resources.chatChangesViewName],
+    [PanelName.EditedFiles, Resources.changesViewName],
     [PanelName.Plan, Resources.planViewName],
     [PanelName.SubAgents, Resources.subAgentsViewName],
     [PanelName.BackgroundTasks, Resources.backgroundTasksViewName]

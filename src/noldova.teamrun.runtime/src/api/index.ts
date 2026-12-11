@@ -10,6 +10,7 @@ export { ChangeGuard } from "../enums/change-guard.js";
 export { RuntimeException } from "../exceptions/runtime.exception.js";
 export { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 export { ProcessNotStartedException } from "../exceptions/process-not-started.exception.js";
+export { CreatedPullRequestUnreadException } from "../exceptions/created-pull-request-unread.exception.js";
 export type { IAppWindowChanges } from "../interfaces/i-app-window-changes.js";
 export type { IAwakeContext } from "../interfaces/i-awake-context.js";
 export type { IChatPages } from "../interfaces/i-chat-pages.js";

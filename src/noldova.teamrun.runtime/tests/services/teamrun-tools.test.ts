@@ -32,7 +32,8 @@ export class TeamRunToolsTests {
     const panels = [TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => (JSON.parse(JSON.stringify(t.inputSchema)) as { properties: { panel: { enum: string[] } } })
       .properties.panel.enum);
 
-    Assert.areEqual(JSON.stringify(Array(2).fill(["Teammates", "Providers", "Chat", "Projects", "Activity", "Changes", "Plan", "SubAgents", "BackgroundTasks", "Page"])), JSON.stringify(panels));
+    Assert.areEqual(JSON.stringify(Array(2).fill(["Teammates", "Providers", "Chat", "Projects", "Activity", "Changes", "EditedFiles", "Plan", "SubAgents",
+      "BackgroundTasks", "Page"])), JSON.stringify(panels));
     Assert.isTrue(TeamRunTools.closePanel.description.includes("for a view, it hides the dock that holds it, with the dock's other tabs"));
     Assert.isTrue(TeamRunTools.openPanel.description.includes("A view shows where the person keeps it, and its dock shows too"));
   }

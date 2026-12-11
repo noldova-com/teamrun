@@ -11,6 +11,7 @@ import { GitHubLooks } from "@noldova/git.github.window";
 import { ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
+import { PullRequestLookMissingException } from "../exceptions/pull-request-look-missing.exception";
 import type { ChatPullRequest } from "../models/chat-pull-request";
 import { PullRequestIconGroup } from "../models/pull-request-icon-group";
 
@@ -29,9 +30,9 @@ export class PullRequestLooks {
 
   public static groupOf(state: ReferenceState, count: number): PullRequestIconGroup {
     const look = GitHubLooks.of(ReferenceKind.PullRequest, state);
-    return Object.isNull(look) ? new PullRequestIconGroup(state, count, Resources.formatCssUrl(Resources.pullRequestFallbackIcon),
-      Resources.pullRequestFallbackColor)
-      : new PullRequestIconGroup(state, count, Resources.formatCssUrl(look.icon), Resources.formatLightDark(look.light.color, look.dark.color));
+    if (Object.isNull(look))
+      throw new PullRequestLookMissingException(state);
+    return new PullRequestIconGroup(state, count, Resources.formatCssUrl(look.icon), Resources.formatLightDark(look.light.color, look.dark.color));
   }
 
   public static labelOf(groups: readonly PullRequestIconGroup[]): string {

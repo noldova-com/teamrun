@@ -399,15 +399,11 @@ export class Resources {
   public static readonly pullRequestCheckingReadInterval: number = 60_000;
   public static readonly pullRequestOpenReadInterval: number = 180_000;
   public static readonly pullRequestBranchReadInterval: number = 300_000;
-  public static readonly pullRequestSafetyReadInterval: number = 600_000;
   public static readonly pullRequestSettledReadInterval: number = 1_800_000;
   public static readonly pullRequestLongestReadInterval: number = 1_800_000;
   public static readonly pullRequestUnfocusedFactor: number = 4;
   public static readonly pullRequestCountSeparator: string = ", ";
   public static readonly pullRequestFolderKeySeparator: string = "\n";
-  public static readonly pullRequestFallbackIcon: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E"
-    + "%3Ccircle cx='8' cy='8' r='5'/%3E%3C/svg%3E";
-  public static readonly pullRequestFallbackColor: string = "var(--nol-text-muted)";
   public static readonly chatPullRequestsCardsLabel: string = "Pull requests";
   public static readonly pullRequestStateWords: Readonly<Record<ReferenceState, string>> = {
     [ReferenceState.Open]: "open",
@@ -434,7 +430,7 @@ export class Resources {
   public static readonly chatNoRepositoriesText: string = "No Git repository in this chat's folders.";
   public static readonly chatNoUncommittedText: string = "No uncommitted changes";
   public static readonly chatLinesUnreadText: string = "Couldn't read the changes";
-  public static readonly chatPullRequestsModuleMissingText: string = "The GitHub module isn't installed, so pull requests don't show.";
+  public static readonly chatPullRequestFailureSeparator: string = " ";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -2027,12 +2023,33 @@ export class Resources {
     return `#${number}`;
   }
 
-  public static formatChatPullRequestFoldersUnread(chatId: string, reason: string): string {
-    return `The folders chat ${chatId} wrote in couldn't be read for its pull requests: ${reason}`;
+  public static formatChatPullRequestFoldersUnread(reason: string): string {
+    return `Couldn't read the folders this chat wrote in: ${reason}`;
+  }
+
+  public static formatChatRepositoryUnread(folder: string, reason: string): string {
+    return `Couldn't read the Git repository of ${folder}: ${reason}`;
+  }
+
+  public static formatChatBranchUnread(repository: string, reason: string): string {
+    return `Couldn't read the branch of ${repository}: ${reason}`;
+  }
+
+  public static formatChatPullRequestsModuleMissing(hasGit: boolean, hasGitHub: boolean): string {
+    return !hasGit && !hasGitHub ? "The Git and GitHub modules aren't installed, so pull requests don't show."
+      : `The ${hasGit ? "GitHub" : "Git"} module isn't installed, so pull requests don't show.`;
+  }
+
+  public static formatReviewDecisionMissing(url: string): string {
+    return `GitHub gave no review decision for ${url}.`;
+  }
+
+  public static formatPullRequestLookMissing(state: string): string {
+    return `The GitHub module has no look for a ${state} pull request.`;
   }
 
   public static formatCreatedPullRequestsUnread(reason: string): string {
-    return `The pull requests teammates opened couldn't be read: ${reason}`;
+    return `Couldn't read the pull requests teammates opened: ${reason}`;
   }
 
   public static formatPullRequestCount(state: ReferenceState, count: number): string {

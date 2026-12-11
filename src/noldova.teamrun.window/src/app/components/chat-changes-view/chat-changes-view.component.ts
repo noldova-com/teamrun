@@ -9,8 +9,9 @@
 import { Component, computed, DestroyRef, effect, inject, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { DiffScope, DiffScopeKind, DiffTotals, GitChanged, GitDiffParams, GitNames } from "@noldova/git.protocol";
+import { JsonException } from "@noldova/context.json";
+import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { DiffScope, DiffScopeKind, DiffTotals, GitChanged, GitDiffParams, GitNames, ProtocolException } from "@noldova/git.protocol";
 import { ReferenceState } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../../resources";
@@ -46,7 +47,7 @@ export class ChatChangesViewComponent {
   });
   protected readonly note: Signal<string | null> = computed(() => {
     const { state, items, failure } = this.list();
-    if (!Object.isNull(failure) && items.length === 0)
+    if (!Object.isNull(failure))
       return failure;
     if (state === TeammateSourceState.Shown)
       return items.length === 0 ? Resources.chatNoPullRequestsText : null;
@@ -135,19 +136,14 @@ export class ChatChangesViewComponent {
       return new RepositoryLines(folder, DiffTotals.fromJson(await this.context.requestAsync(GitNames.diffTotalsMethod, params.toJson())));
     }
     catch (error) {
-      this.context.log(Resources.formatChatLinesUnread(folder, error instanceof Error ? error.message : String(error)));
+      if (!(error instanceof RuntimeRequestException || error instanceof JsonException || error instanceof ProtocolException))
+        throw error;
+      this.context.log(Resources.formatChatLinesUnread(folder, error.message));
       return new RepositoryLines(folder, null);
     }
   }
 
   private static noteOf(state: TeammateSourceState): string {
-    switch (state) {
-      case TeammateSourceState.ModuleMissing:
-        return Resources.chatPullRequestsModuleMissingText;
-      case TeammateSourceState.SignedOut:
-        return Resources.teammateGitHubSignedOut;
-      default:
-        return Resources.teammateWorkReading;
-    }
+    return state === TeammateSourceState.SignedOut ? Resources.teammateGitHubSignedOut : Resources.teammateWorkReading;
   }
 }

@@ -8,10 +8,11 @@
 
 import type { ToolResult } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
+import { JsonException, JsonReader } from "@noldova/context.json";
 import type { IEventSink, ILog } from "@noldova/teamrun.core";
 import { CreatedPullRequest, Event, EventName } from "@noldova/teamrun.protocol";
 
+import { CreatedPullRequestUnreadException } from "../exceptions/created-pull-request-unread.exception.js";
 import type { ICreatedPullRequestStore } from "../interfaces/i-created-pull-request-store.js";
 import { Resources } from "../resources.js";
 
@@ -34,7 +35,9 @@ export class CreatedPullRequests {
       pullRequest = this.read(chatId, result);
     }
     catch (error) {
-      this.log.write(Resources.formatCreatedPullRequestUnread(CreatedPullRequests.messageOf(error)));
+      if (!(error instanceof CreatedPullRequestUnreadException || error instanceof JsonException))
+        throw error;
+      this.log.write(Resources.formatCreatedPullRequestUnread(error.message));
       return;
     }
     try {
@@ -42,25 +45,29 @@ export class CreatedPullRequests {
         this.events.publish(new Event(EventName.PullRequestCreated, pullRequest.toJson()));
     }
     catch (error) {
-      this.log.write(Resources.formatCreatedPullRequestUnkept(pullRequest.url, CreatedPullRequests.messageOf(error)));
+      if (!CreatedPullRequests.isDatabaseFailure(error))
+        throw error;
+      this.log.write(Resources.formatCreatedPullRequestUnkept(pullRequest.url, error.message));
     }
   }
 
   private read(chatId: string, result: ToolResult): CreatedPullRequest {
     const [text] = result.content.filter(t => Object.isNull(t.mimeType));
     if (Object.isUndefined(text))
-      throw new Error(Resources.createdPullRequestTextMissing);
+      throw new CreatedPullRequestUnreadException(Resources.createdPullRequestTextMissing);
     const item = JsonReader.parse(text.value);
     const reference = item.readObject(Resources.referenceField);
     const url = item.readNonBlankString(Resources.urlField);
     const branch = item.readObject(Resources.changesField).readNonBlankString(Resources.headBranchField);
+    if (!URL.canParse(url))
+      throw new CreatedPullRequestUnreadException(Resources.formatCreatedPullRequestAddressInvalid(url));
     return new CreatedPullRequest(chatId, new URL(url).host,
       `${reference.readNonBlankString(Resources.ownerField)}/${reference.readNonBlankString(Resources.repositoryField)}`,
       reference.readInteger(Resources.numberField), branch, url, this.clock().toISOString());
   }
 
-  private static messageOf(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
+  private static isDatabaseFailure(error: unknown): error is Error {
+    return error instanceof Error && "code" in error && error.code === Resources.sqliteErrorCode;
   }
 
   private static now(): Date {

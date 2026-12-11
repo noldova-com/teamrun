@@ -6,20 +6,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type IToolDescriptor, ToolContent, ToolDescriptor, ToolFailure, ToolFailureCode, ToolFailureException, ToolResult,
-  ToolRisk } from "@noldova/desktop.runtime";
+import { ToolContent, ToolDescriptor, ToolFailure, ToolFailureCode, ToolResult } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { IEventSink } from "@noldova/teamrun.core";
 import { type CreatedPullRequest, type Event, EventName } from "@noldova/teamrun.protocol";
 import { CreatedPullRequests, type ICreatedPullRequestStore, RuntimeToolSessions } from "@noldova/teamrun.runtime";
 
+import { AwaitedCreatedPullRequests } from "../fixtures/awaited-created-pull-requests.fixture.js";
+import { PullRequestToolDescriptor } from "../fixtures/pull-request-tool-descriptor.fixture.js";
+import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { RecordingTool } from "../fixtures/recording-tool.fixture.js";
 import { RegistryToolsContext } from "../fixtures/registry-tools-context.fixture.js";
+import { SqliteFailure } from "../fixtures/sqlite-failure.fixture.js";
 
 class KeptPullRequests implements ICreatedPullRequestStore {
   public readonly kept: CreatedPullRequest[] = [];
-  public failure: unknown = null;
+  public failure: Error | null = null;
 
   public recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean> {
     if (!Object.isNull(this.failure))
@@ -51,8 +54,8 @@ export class CreatedPullRequestsTests {
   public async keepsThePullRequestForTheChatOnceAndTellsTheWindowsAboutANewOne(): Promise<void> {
     const store = new KeptPullRequests();
     const events = new PublishedEvents();
-    const logged: string[] = [];
-    const keeper = new CreatedPullRequests(store, events, { write: t => logged.push(t) }, CreatedPullRequestsTests.at);
+    const log = new RecordingLog();
+    const keeper = new CreatedPullRequests(store, events, log, CreatedPullRequestsTests.at);
     const result = new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, "https://github.com")]);
 
     await keeper.keepAsync("c1", result);
@@ -62,67 +65,66 @@ export class CreatedPullRequestsTests {
       url: "https://github.com/noldova-com/app/pull/7", createdAt: "2026-12-11T08:00:00.000Z" }]), JSON.stringify(store.kept.map(t => t.toJson())));
     Assert.areEqual([EventName.PullRequestCreated].join(), events.events.map(t => t.name).join());
     Assert.areEqual(JSON.stringify(store.kept[0]?.toJson()), JSON.stringify(events.events[0]?.payload));
-    Assert.areEqual(0, logged.length);
+    Assert.areEqual(0, log.lines.length);
   }
 
   @TestMethod
-  public async writesAnAnswerItCantReadOrKeepToTheLogAndKeepsNothing(): Promise<void> {
+  public async writesAnAnswerItCantReadOrADatabaseFailureToTheLogAndKeepsNothing(): Promise<void> {
     const store = new KeptPullRequests();
     const events = new PublishedEvents();
-    const logged: string[] = [];
-    const keeper = new CreatedPullRequests(store, events, { write: t => logged.push(t) });
+    const log = new RecordingLog();
+    const keeper = new CreatedPullRequests(store, events, log);
+    const invalid = CreatedPullRequestsTests.ANSWER.replace("https://github.com/noldova-com/app/pull/7", "pull 7");
 
     await keeper.keepAsync("c1", new ToolResult([]));
     await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText("{\"url\":\"https://github.com/o/r/pull/1\"}", null)]));
-    store.failure = new Error("The database is closed.");
-    await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)]));
-    store.failure = "The database is locked.";
+    await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(invalid, null)]));
+    store.failure = new SqliteFailure("database is locked");
     await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)]));
 
     Assert.areEqual(0, store.kept.length);
     Assert.areEqual(0, events.events.length);
-    Assert.areEqual(4, logged.length);
-    Assert.isTrue(logged[0]?.includes("The tool's answer has no text.") ?? false);
-    Assert.isTrue(logged[1]?.includes("couldn't be read") ?? false);
-    Assert.areEqual("The pull request https://github.com/noldova-com/app/pull/7 a teammate opened wasn't kept: The database is closed.", logged[2]);
-    Assert.isTrue(logged[3]?.endsWith("wasn't kept: The database is locked.") ?? false);
+    Assert.areEqual(4, log.lines.length);
+    Assert.areEqual(JSON.stringify([
+      "The pull request a teammate opened wasn't kept: its answer couldn't be read (The tool's answer has no text.).",
+      "The pull request a teammate opened wasn't kept: its answer couldn't be read (The pull request's address pull 7 isn't a URL.).",
+      "The pull request https://github.com/noldova-com/app/pull/7 a teammate opened wasn't kept: database is locked"
+    ]), JSON.stringify([log.lines[0], log.lines[2], log.lines[3]]));
+    Assert.isTrue(log.lines[1]?.startsWith("The pull request a teammate opened wasn't kept: its answer couldn't be read (") ?? false);
+  }
+
+  @TestMethod
+  public async passesOnAFailureThatIsntTheDatabases(): Promise<void> {
+    const store = new KeptPullRequests();
+    const log = new RecordingLog();
+    const keeper = new CreatedPullRequests(store, new PublishedEvents(), log);
+    store.failure = new TypeError("recordPullRequestAsync is not a function");
+
+    await Assert.throwsAsync(() => keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)])), TypeError);
+    Assert.areEqual(0, log.lines.length);
   }
 
   @TestMethod
   public async keepsWhatASessionsPullRequestToolOpenedForItsChatAndNothingFromAFailedCall(): Promise<void> {
     const store = new KeptPullRequests();
-    const events = new PublishedEvents();
-    const context = new RegistryToolsContext("teamrun", { write: () => undefined }, []);
-    const answer = new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)]);
-    const tool: RecordingTool = new RecordingTool((): Promise<ToolResult> => tool.calls.length === 1 ? Promise.resolve(answer)
-      : Promise.reject(new ToolFailureException(new ToolFailure(ToolFailureCode.Unavailable, "A pull request is already open.", null, []))));
-    context.registry.register("git-github", new ToolDescriptor(CreatedPullRequestsTests.descriptor("git_github_pr_create"), ["git_github_pr_create"]),
-      tool, ["git_github_pr_create"], { write: () => undefined });
-    const sessions = new RuntimeToolSessions(context, [], null, null, undefined, undefined, new CreatedPullRequests(store, events, { write: () => undefined }));
+    const log = new RecordingLog();
+    const context = new RegistryToolsContext("teamrun", new RecordingLog(), []);
+    const tool = RecordingTool.inTurn([new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)]),
+      new ToolFailure(ToolFailureCode.Unavailable, "A pull request is already open.", null, [])]);
+    const name = PullRequestToolDescriptor.toolName;
+    context.registry.register("git-github", new ToolDescriptor(new PullRequestToolDescriptor(), [name]), tool, [name], new RecordingLog());
+    const keeper = new AwaitedCreatedPullRequests(store, new PublishedEvents(), log);
+    const sessions = new RuntimeToolSessions(context, [], null, null, undefined, undefined, keeper);
     const session = sessions.open("c2/t1", "c2", "/work/app", "p1", "Ada", () => undefined);
 
-    await session.callToolAsync("git_github_pr_create", { title: "Change" }, new AbortController().signal);
-    await session.callToolAsync("git_github_pr_create", { title: "Change" }, new AbortController().signal);
-    await CreatedPullRequestsTests.settledAsync(store);
+    await session.callToolAsync(name, { title: "Change" }, new AbortController().signal);
+    await session.callToolAsync(name, { title: "Change" }, new AbortController().signal);
+    await Promise.all(keeper.keeping);
     session.end();
 
     Assert.areEqual(["c2#7"].join(), store.kept.map(t => `${t.chatId}#${t.number}`).join());
-  }
-
-  private static async settledAsync(store: KeptPullRequests): Promise<void> {
-    for (let turn = 0; turn < 10 && store.kept.length === 0; turn++)
-      await Promise.resolve();
-  }
-
-  private static descriptor(name: string): IToolDescriptor {
-    return {
-      name,
-      description: "Opens a pull request.",
-      inputSchema: { type: "object" },
-      hints: { isReadOnly: true },
-      risk: { default: ToolRisk.Low, maximum: ToolRisk.Low },
-      deadline: { default: 5_000, maximum: 10_000 }
-    };
+    Assert.areEqual(1, keeper.keeping.length);
+    Assert.areEqual(0, log.lines.length);
   }
 
   private static at(): Date {

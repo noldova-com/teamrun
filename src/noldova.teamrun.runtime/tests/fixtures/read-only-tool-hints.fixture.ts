@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export enum HostEventKind {
-  PullRequest = "PullRequest",
-  Checks = "Checks",
-  Push = "Push"
+import type { IToolHints } from "@noldova/desktop.runtime";
+
+export class ReadOnlyToolHints implements IToolHints {
+  public readonly isReadOnly: boolean = true;
 }

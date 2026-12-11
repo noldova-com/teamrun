@@ -30,6 +30,17 @@ export class RecordingTool implements IToolHandler {
     return new RecordingTool(() => Promise.reject(new ToolFailureException(failure)));
   }
 
+  public static inTurn(answers: readonly (ToolResult | ToolFailure)[]): RecordingTool {
+    const calls: ToolCall[] = [];
+    return new RecordingTool(() => RecordingTool.answerOf(answers[calls.length - 1]), calls);
+  }
+
+  private static answerOf(answer: ToolResult | ToolFailure | undefined): Promise<ToolResult> {
+    if (Object.isUndefined(answer))
+      return Promise.resolve(new ToolResult([]));
+    return answer instanceof ToolResult ? Promise.resolve(answer) : Promise.reject(new ToolFailureException(answer));
+  }
+
   public handleAsync(call: ToolCall): Promise<ToolResult> {
     this.calls.push(call);
 
