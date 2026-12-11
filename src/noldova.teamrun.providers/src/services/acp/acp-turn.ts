@@ -944,7 +944,7 @@ export class AcpTurn implements IAcpClientListener {
       const message = params.readNonBlankString(Resources.messageField);
       const properties = params.readObject(Resources.acpRequestedSchemaField).readObject(Resources.acpPropertiesField);
       const fields = Object.keys(properties.toJson()).map(t => AcpField.read(t, properties.readObject(t), message));
-      return fields.length === 0 ? null : fields;
+      return fields.length === 0 ? null : AcpField.fold(fields);
     }
     catch {
       return null;
@@ -954,10 +954,10 @@ export class AcpTurn implements IAcpClientListener {
   private static toContent(fields: readonly AcpField[], answers: readonly QuestionAnswer[]): JsonObject | null {
     const content: Record<string, JsonValue> = {};
     for (const answer of answers) {
-      const value = fields.find(t => t.question.id === answer.questionId)?.toValue(answer);
+      const value = fields.find(t => t.question.id === answer.questionId)?.contentOf(answer);
       if (Object.isUndefined(value))
         return null;
-      content[answer.questionId] = value;
+      Object.assign(content, value);
     }
     return content;
   }

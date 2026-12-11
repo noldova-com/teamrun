@@ -424,6 +424,34 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async asksAntigravitysQuestionWithItsOtherFieldAsItsOwnWordsAndSendsTheChoiceAndTheWordsUnderTheirNames(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("antigravity", "Antigravity", "Antigravity tool", listener, new AbortController().signal, 1);
+    const asked = JsonReader.fromValue(AntigravityCliRecording.question.find(t => t["method"] === "elicitation/create")).readObject("params");
+    const properties = { ...asked.readObject("requestedSchema").readObject("properties").toJson(),
+      tags: { type: "array", items: { type: "string", enum: ["a", "b"] } }, tags_other: { type: "string" }, note_other: { type: "string" },
+      size: { type: "string", enum: ["s"] }, size_other: { type: "integer" }, mode: { type: "string" }, mode_other: { type: "string" } };
+    listener.answers.push([new QuestionAnswer("q1", ["Blue"], "Teal too"), new QuestionAnswer("tags", ["b"], null), new QuestionAnswer("note_other", [], "n"),
+      new QuestionAnswer("size", ["s"], null), new QuestionAnswer("size_other", [], "3"), new QuestionAnswer("mode", [], "fast"),
+      new QuestionAnswer("mode_other", [], "slow")]);
+    listener.answers.push([new QuestionAnswer("q1", [], "Green"), new QuestionAnswer("tags", [], " ")]);
+    await turn.beginAsync(asked.readString("sessionId"), false, new ObservedSettings("antigravity", null, null, null));
+    const params = JsonReader.fromValue({ ...asked.toJson(), requestedSchema: { type: "object", properties } });
+
+    const picked = await turn.onRequest("2", "elicitation/create", params);
+    const ownWords = await turn.onRequest("3", "elicitation/create", params);
+
+    Assert.areEqual(JSON.stringify({ action: "accept", content: { q1: "2", q1_other: "Teal too", tags: ["b"], note_other: "n", size: "s", size_other: 3,
+      mode: "fast", mode_other: "slow" } }), JSON.stringify(picked));
+    Assert.areEqual(JSON.stringify({ action: "accept", content: { q1_other: "Green" } }), JSON.stringify(ownWords));
+    Assert.areEqual(["q1::Which color do you prefer, red or blue?:Red,Blue:false:true", "tags::The agent has a question.:a,b:true:true",
+      "note_other:note_other:The agent has a question.::false:true", "size:size:The agent has a question.:s:false:false",
+      "size_other:size_other:The agent has a question.::false:true", "mode:mode:The agent has a question.::false:true",
+      "mode_other:mode_other:The agent has a question.::false:true"].join("|"),
+      listener.questionAsks[0]?.questions.map(t => [t.id, t.header, t.text, t.options.map(u => u.label).join(","), t.multiple, t.other].join(":")).join("|"));
+  }
+
+  @TestMethod
   public async opensNoApprovalForAPlanWhoseCancelArrivesWhileItsPlanIsShown(): Promise<void> {
     const listener = new RecordingTurnListener();
     const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: true,

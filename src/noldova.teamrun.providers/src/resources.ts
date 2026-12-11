@@ -648,6 +648,8 @@ export class Resources {
   public static readonly acpBooleanType: string = "boolean";
   public static readonly acpNumberType: string = "number";
   public static readonly acpIntegerType: string = "integer";
+  public static readonly acpStringType: string = "string";
+  public static readonly acpOtherSuffix: string = "_other";
   public static readonly acpActionField: string = "action";
   public static readonly acpAcceptAction: string = "accept";
   public static readonly acpDeclineAction: string = "decline";

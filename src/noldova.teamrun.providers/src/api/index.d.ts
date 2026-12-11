@@ -3704,6 +3704,8 @@ export declare class Resources {
   public static readonly acpBooleanType: string;
   public static readonly acpNumberType: string;
   public static readonly acpIntegerType: string;
+  public static readonly acpStringType: string;
+  public static readonly acpOtherSuffix: string;
   public static readonly acpActionField: string;
   public static readonly acpAcceptAction: string;
   public static readonly acpDeclineAction: string;
@@ -14782,8 +14784,12 @@ export declare class AcpField {
    */
   public readonly values: readonly string[];
   public readonly question: ApprovalQuestion;
+  /**
+   * The name of the form's free string `<name>_other` folded into this choice field as the person's own words, or `null`.
+   */
+  public readonly other: string | null;
 
-  public constructor(type: string, values: readonly string[], question: ApprovalQuestion);
+  public constructor(type: string, values: readonly string[], question: ApprovalQuestion, other: string | null);
 
   /**
    * Reads one property of a form's `requestedSchema`; the question is the property's name, headed by its
@@ -14791,6 +14797,19 @@ export declare class AcpField {
    * @throws Exception when the property has no type, or when its choices don't make a question.
    */
   public static read(name: string, field: JsonReader, message: string): AcpField;
+
+  /**
+   * Folds each free string field `<name>_other` into the choice field `<name>` beside it, as Antigravity's CLI asks: the choice
+   * field's question takes the person's own words and is worded by its title, and the string field is not asked.
+   */
+  public static fold(fields: readonly AcpField[]): readonly AcpField[];
+
+  /**
+   * Returns an answer as the form's content for this field: its value under the field's name, and with a folded `_other`
+   * field, the chosen value only when a choice was picked and the person's own words under the `_other` name.
+   * @returns The content, or `undefined` when the answer is not a value of the field.
+   */
+  public contentOf(answer: QuestionAnswer): JsonObject | undefined;
 
   /**
    * Returns an answer as the field's value: the chosen choice's value, every chosen value for an array, `true`
