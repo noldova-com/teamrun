@@ -178,7 +178,7 @@ A secret answer shows as hidden and is never stored.
 Which providers ask this way:
 
 - **Claude Code**, **Codex**, **Grok**, **Antigravity** and added ACP agents ask with a card, and so do **Pi**'s extensions; Pi itself asks in its reply's text.
-  Antigravity offers one choice and no text of your own.
+  Antigravity asks each question as one choice, with an optional answer in your own words beside it.
 - **GitHub Copilot**, **OpenCode** and **fx** ask in plain text in their reply, and you answer with a message.
 - **Cursor** sends no questions today.
 

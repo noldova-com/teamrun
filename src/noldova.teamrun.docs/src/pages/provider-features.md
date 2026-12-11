@@ -26,7 +26,8 @@ For OpenCode, fx and Pi, **Install** works by running the tool's own installer i
 - **GitHub Copilot:** compaction, plan and read-only modes and plan usage meters; no rewind within its session, and it doesn't ask you questions.
 - **Pi:** rewind, compaction, a read-only mode and messages into a running reply; no plan mode.
 - **OpenCode and Cursor:** plan and read-only modes; no rewind within their sessions, and no plan usage meters.
-- **fx and Antigravity:** no plan mode and no read-only mode.
+- **fx:** no plan mode and no read-only mode.
+- **Antigravity:** a plan mode, but no read-only mode, and no rewind within its session yet.
 - **Muse Code:** most of it isn't checked yet.
 
 The tables below have every ability: read down your provider's column.
@@ -37,18 +38,18 @@ The tables below have every ability: read down your provider's column.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Run and stop a turn | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Resume a chat | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
-| Rewind within the provider's session | Works | Works | Works | Can't | Can't | Can't | Can't | Can't | Works | Can't | Can't |
+| Rewind within the provider's session | Works | Works | Works | Can't | Can't | Can't | Can't | Not built yet | Works | Can't | Can't |
 | Compact the context | Works | Works | Works | Works | Works | Can't | Works | Works | Works | Not checked yet | Works |
 | Images in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Files in a message | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
-| Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Can't | Works | Can't | Not checked yet |
+| Extra folders beside the main folder | Works | Works | Can't | Works | Can't | Not checked yet | Not checked yet | Not built yet | Works | Can't | Not checked yet |
 | Steer a message into a running turn | Works | Can't | Works | Can't | Can't | Can't | Not checked yet | Can't | Works | Can't | Can't |
 | Chat title written by the model | Works | Works | Works | Works | Can't | Works | Works | Works | Works | Can't | Can't |
 | Choose a model | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works |
 | Choose an effort | Works | Works | Works | Works | Works | Can't | Works | Works | Works | Works | Works |
 | Choose a fast speed | Works | Works | Works | Works | Not built yet | Can't | Works | Can't | Can't | Can't | Can't |
 | Choose a context size | Works | Works | Can't | Not built yet | Not built yet | Can't | Can't | Can't | Can't | Can't | Can't |
-| Plan mode | Works | Works | Works | Works | Works | Works | Can't | Can't | Can't | Can't | Can't |
+| Plan mode | Works | Works | Works | Works | Works | Works | Can't | Works | Can't | Can't | Can't |
 | Read-only mode | Works | Works | Works | Works | Works | Works | Can't | Can't | Works | Can't | Can't |
 | Unrestricted mode | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works | Works |
 | Permission cards | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
@@ -70,7 +71,7 @@ The tables below have every ability: read down your provider's column.
 | List the person's own servers | Works | Works | Works | Works | Can't | Works | Works | Can't | Works | Works | Can't |
 | Sign in from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 | Sign out from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
-| Several accounts | Works | Works | Works | Works | Works | Works; macOS: Can't | Can't | Works | Works | Not checked yet; macOS: Can't | Can't |
+| Several accounts | Works | Works | Works | Works | Works | Works; macOS: Can't | Can't | Can't | Works | Not checked yet; macOS: Can't | Can't |
 | Show the signed-in account | Works | Works | Works | Works | Not built yet | Works | Can't | Can't | Can't | Can't | Can't |
 | Install and update from TeamRun | Works | Works | Works | Works | Works | Works | Works | Works | Works | Not checked yet | Works |
 
@@ -135,13 +136,13 @@ Commands you type in the composer starting with `/`.
 
 **Antigravity**
 
-- No rewind: its server offers none.
+- No rewind yet: the Antigravity CLI can copy a session, but TeamRun doesn't use that yet.
 - It compacts on its own near the model's context limit, and `/compact` compacts at once.
-- No plan mode: its `/plan` is a command, not a mode, and doesn't wait for your approval.
-- No plan checklist: its server sends none.
+- No plan checklist: it writes its plan's steps as plain text.
 - No shared MCP servers: Antigravity keeps their values in its own session store.
-- No account shown: Antigravity doesn't name the account.
-- No extra folders: its server documents no option for them.
+- No account shown: the CLI keeps its sign-in in your computer's keychain, which TeamRun never reads, and doesn't name the account.
+- No extra folders yet: the CLI takes them, but TeamRun doesn't pass them yet.
+- One account per computer: the CLI keeps one sign-in in your computer's keychain, shared by every Antigravity profile and your own `agy`, so TeamRun takes one Antigravity provider per computer.
 
 **Pi**
 

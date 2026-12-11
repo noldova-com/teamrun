@@ -30,13 +30,15 @@ TeamRun's own tools follow the chat's mode too.
 | Cursor | **Agent**, Ask (read-only), Plan (read-only), Allow all (unrestricted) |
 | fx | **Auto**, Ask, Full access (unrestricted) |
 | Pi | **Ask first**, Read only, Allow all (unrestricted) |
-| Antigravity | **Default**, Auto Edit, YOLO (unrestricted) |
+| Antigravity | **Default**, Accept edits, Auto, Plan, YOLO (unrestricted) |
 | Muse Code and ACP agents | The modes the agent itself lists. |
 
 Two of these are TeamRun's own:
 
 - Cursor has no mode that asks nothing, so its **Allow all** is TeamRun's: Cursor runs in Agent, and TeamRun allows each of its requests.
 - Pi has no permission system of its own, so all three of its modes are TeamRun's.
+
+Antigravity's **YOLO** starts the Antigravity CLI with its own `--dangerously-skip-permissions`, and its session stays in Default.
 
 ## Unrestricted modes
 
