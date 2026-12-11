@@ -184,6 +184,9 @@ export class FakeCodexAppServer {
       case "config/read":
         this.handleConfigRead(id, params);
         break;
+      case "configRequirements/read":
+        this.handleRequirementsRead(id);
+        break;
       case "thread/start":
         if (process.env["TEAMRUN_FAKE_CODEX_THREAD_START"] === "hold" && FakeCodexAppServer.claim(join(String(process.env["CODEX_HOME"]), "thread-start-held"))) {
           FakeCodexAppServer.holdUntilReleased("thread-start", id, () => this.handleThreadStart(id, params));
@@ -340,8 +343,18 @@ export class FakeCodexAppServer {
       FakeCodexAppServer.mark("login-starts", String(this.loginCounter));
     const completed = (success: boolean, error: string | null): void => this.notify("account/login/completed", { loginId: "login-1", success, error });
     if (params["type"] === "apiKey") {
+      FakeCodexAppServer.mark("api-key-login", "sent");
+      const store = { ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed() }["cli_auth_credentials_store"];
+      if (store !== "ephemeral")
+        writeFileSync(join(String(process.env["CODEX_HOME"]), "auth.json"), JSON.stringify({ OPENAI_API_KEY: params["apiKey"] }));
       if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "refuse")
         this.fail(id, -32600, "API key login is disabled. Use ChatGPT login instead.");
+      else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "echo")
+        this.fail(id, -32600, `Invalid API key ${String(params["apiKey"])}`);
+      else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "exit") {
+        process.stderr.write(`rejected ${String(params["apiKey"])}\n`);
+        process.exit(1);
+      }
       else {
         this.loginApiKey = String(params["apiKey"]);
         this.respond(id, { type: "apiKey" });
@@ -452,6 +465,7 @@ export class FakeCodexAppServer {
     const settings = process.argv.flatMap((t, index, all) => t === "-c" ? [String(all[index + 1])] : []);
     const prefix = "model_providers.teamrun-server.";
     const entry: Json = {};
+    const pinned: Json = {};
     let provider: unknown = null;
     for (const setting of settings) {
       const name = setting.slice(0, setting.indexOf("="));
@@ -460,13 +474,29 @@ export class FakeCodexAppServer {
         provider = value;
       else if (name.startsWith(prefix))
         entry[name.slice(prefix.length)] = value;
+      else if (name === "openai_base_url" || name === "cli_auth_credentials_store")
+        pinned[name] = value;
     }
     if (provider === null)
       return {};
+    if (provider === "openai")
+      return { model_provider: "openai", ...pinned };
     const own = JSON.parse(process.env["TEAMRUN_FAKE_CODEX_OWN_PROVIDER"] ?? "{}") as Json;
     const chosen = process.env["TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER"] ?? provider;
     const providers = { "teamrun-server": { ...own, ...entry } };
     return chosen === "" ? { model_providers: providers } : { model_provider: chosen, model_providers: providers };
+  }
+
+  private static managed(): Json {
+    return JSON.parse(process.env["TEAMRUN_FAKE_CODEX_MANAGED_CONFIG"] ?? "{}") as Json;
+  }
+
+  private handleRequirementsRead(id: number | string): void {
+    const requirements = process.env["TEAMRUN_FAKE_CODEX_REQUIREMENTS"];
+    if (requirements === "fail")
+      this.fail(id, -32000, "requirements unreadable");
+    else
+      this.respond(id, { supportsIndependentSpeedModes: true, requirements: requirements === undefined ? null : JSON.parse(requirements) });
   }
 
   private static threadProvider(): string {
@@ -484,7 +514,7 @@ export class FakeCodexAppServer {
       this.fail(id, -32000, "config unreadable");
     else
       this.respond(id, { config: { ...servers === undefined ? { model: null } : { model: null, mcp_servers: JSON.parse(servers) },
-        ...FakeCodexAppServer.configured(params["cwd"] ?? null), ...FakeCodexAppServer.routed() }, origins: {} });
+        ...FakeCodexAppServer.configured(params["cwd"] ?? null), ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed() }, origins: {} });
     const pending = this.pendingResume;
     this.pendingResume = null;
     pending?.();

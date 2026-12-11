@@ -1630,10 +1630,6 @@ export class Resources {
     return `The sign-in check of ${kind} for a profile folder TeamRun found failed: ${failureKind}.`;
   }
 
-  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string {
-    return `Releasing ${kind} for ${Resources.formatLoggedProvider(providerId)} failed: ${failureKind}.`;
-  }
-
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string {
     return `The sign-in check of ${kind} for ${Resources.formatLoggedProvider(providerId)} failed: ${failureKind}.`;
   }
@@ -2570,6 +2566,10 @@ export class Resources {
 
   public static formatSignOutFailed(kind: string, providerId: string, failureKind: string): string {
     return `The sign-out of ${kind} for ${Resources.formatLoggedProvider(providerId)} failed: ${failureKind}.`;
+  }
+
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string {
+    return `Stopping the ${kind} programs of ${Resources.formatLoggedProvider(providerId)} failed: ${failureKind}.`;
   }
 
   public static formatSignInTimedOut(label: string): string {

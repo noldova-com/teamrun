@@ -755,9 +755,10 @@ export interface IProviderAdapter {
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
 
   /**
-   * Stops every session and server the adapter holds for the provider, including one still starting, and removes what it keeps for the provider
-   * outside TeamRun, such as Pi's `auth.json` entry for an API key; returns once they're stopped. `ProvidersService` calls it when a provider's key
-   * changes or the provider is disabled, deleted or moved, and for each provider at startup.
+   * Stops the programs and servers the adapter keeps for one provider, including one still starting, so none outlives a credential the provider
+   * no longer uses, and removes what it keeps for the provider outside TeamRun, such as Pi's `auth.json` entry for an API key. `ProvidersService`
+   * calls it after its key changes, it is turned off or deleted, or a keyed provider's profile or server address changes, and for each provider at
+   * startup, and logs a failure by the provider's kind and id only.
    * @param provider The provider as it was before the change.
    */
   releaseProviderAsync?(provider: Provider): Promise<void>;
@@ -6463,8 +6464,13 @@ export declare class Resources {
   /**
    * Composes the log line for a sign-in check that failed, with its kind, its provider and the failure's kind.
    */
-  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string;
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for an adapter that failed to stop a provider's programs, after the provider changed or at startup, with its kind, its
+   * provider and the failure's kind.
+   */
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string;
 
   /**
    * Composes the log line for a found profile folder whose sign-in check failed, with its kind and the failure's kind only.

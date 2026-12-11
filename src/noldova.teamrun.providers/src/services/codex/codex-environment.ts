@@ -16,7 +16,7 @@ export class CodexEnvironment {
     for (const [name, value] of Object.entries(base)) {
       if (CodexEnvironment.withholds(name))
         continue;
-      if (name === Resources.codexHomeVariable && !Object.isNull(profileDir))
+      if (CodexEnvironment.isNamed(name, Resources.codexHomeVariable) && !Object.isNull(profileDir))
         continue;
 
       environment[name] = value;
@@ -28,6 +28,10 @@ export class CodexEnvironment {
   }
 
   public static withholds(name: string): boolean {
-    return Resources.codexCredentialVariables.includes(name);
+    return Resources.codexCredentialVariables.some(t => CodexEnvironment.isNamed(name, t));
+  }
+
+  private static isNamed(name: string, wanted: string): boolean {
+    return name.toUpperCase() === wanted.toUpperCase();
   }
 }

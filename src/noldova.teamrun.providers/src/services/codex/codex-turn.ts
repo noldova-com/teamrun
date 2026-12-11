@@ -267,7 +267,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
       return;
     }
     this.full ||= CodexTurn.isContextFull(error);
-    const message = error.readString(Resources.messageField);
+    const message = Object.isNull(this.keyLabel) ? error.readString(Resources.messageField) : CodexTurn.keyedTextOf(error);
     const willRetry = params.readBoolean(Resources.willRetryField);
     this.limited ||= !willRetry && CodexTurn.isUsageLimit(error);
     const text = `${willRetry ? Resources.retryableErrorPrefix : Resources.errorPrefix}${message}`;
@@ -292,8 +292,27 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     this.limited ||= !Object.isNull(error) && CodexTurn.isUsageLimit(error);
     if (this.full || (!Object.isNull(error) && CodexTurn.isContextFull(error)))
       this.settle(TurnOutcome.Failed, Resources.formatContextFull(Resources.codexDisplayName));
+    else if (Object.isNull(error))
+      this.settle(TurnOutcome.Failed, Resources.formatTurnStatus(status));
+    else if (Object.isNull(this.keyLabel))
+      this.settle(TurnOutcome.Failed, error.readString(Resources.messageField));
     else
-      this.settle(TurnOutcome.Failed, Object.isNull(error) ? Resources.formatTurnStatus(status) : error.readString(Resources.messageField));
+      this.settle(TurnOutcome.Failed, CodexTurn.isUnauthorized(error) ? Resources.formatCodexKeyRefused(this.keyLabel) : CodexTurn.keyedTextOf(error));
+  }
+
+  private static keyedTextOf(error: JsonReader): string {
+    const info = error.hasField(Resources.codexErrorInfoField) ? error.readValue(Resources.codexErrorInfoField) : null;
+    if (Object.isString(info))
+      return Resources.formatCodexKeyedFailure(info, null);
+    if (!Object.isPlainObject(info))
+      return Resources.formatCodexKeyedFailure(null, null);
+    const entries = Object.entries(JsonReader.fromValue(info).toJson());
+    const first = entries.at(0);
+    if (Object.isUndefined(first))
+      return Resources.formatCodexKeyedFailure(null, null);
+    const [kind, detail] = first;
+    const status = Object.isPlainObject(detail) ? JsonReader.fromValue(detail).toJson()[Resources.httpStatusCodeField] : null;
+    return Resources.formatCodexKeyedFailure(kind, Object.isNumber(status) ? status : null);
   }
 
   private static isUsageLimit(error: JsonReader): boolean {

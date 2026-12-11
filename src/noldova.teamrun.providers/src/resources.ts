@@ -1277,6 +1277,28 @@ export class Resources {
   public static readonly codexConfigArgument: string = "-c";
   public static readonly codexAppsOffArgument: string = "features.apps=false";
   public static readonly codexEphemeralCredentialsArgument: string = "cli_auth_credentials_store=\"ephemeral\"";
+  public static readonly codexOpenAiProviderId: string = "openai";
+  public static readonly codexOpenAiBaseUrl: string = "https://api.openai.com/v1";
+  public static readonly codexOpenAiBaseUrlSetting: string = "openai_base_url";
+  public static readonly codexCredentialsStoreSetting: string = "cli_auth_credentials_store";
+  public static readonly codexEphemeralStore: string = "ephemeral";
+  public static readonly codexKeyRouteArguments: readonly string[] = ["-c", "model_provider=\"openai\"", "-c", "openai_base_url=\"https://api.openai.com/v1\"",
+    "-c", "cli_auth_credentials_store=\"ephemeral\""];
+  public static readonly configRequirementsReadMethod: string = "configRequirements/read";
+  public static readonly requirementsField: string = "requirements";
+  public static readonly cliAuthCredentialsStoreField: string = "cliAuthCredentialsStore";
+  public static readonly modelProviderField: string = "modelProvider";
+  public static readonly allowedModelProvidersField: string = "allowedModelProviders";
+  public static readonly codexKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store, so it didn't start Codex. "
+    + "Check the key in Settings, API keys.";
+  public static readonly codexKeyRouteManaged: string = "Codex's managed requirements set where its requests go or where it keeps its sign-in, "
+    + "so TeamRun didn't hand Codex the provider's API key.";
+  public static readonly codexKeyRouteUnread: string = "TeamRun couldn't read Codex's settings, so it didn't hand Codex the provider's API key.";
+  public static readonly codexKeyLoginRefused: string = "Codex refused the API key sign-in. Check the key in Settings, API keys.";
+  public static readonly codexKeyLoginFailed: string = "Codex stopped or didn't answer while TeamRun signed it in with the provider's API key.";
+  public static readonly codexKeyedStopFailed: string = "TeamRun couldn't confirm that Codex stopped after its API key sign-in failed; "
+    + "it stops Codex again when TeamRun closes.";
+  public static readonly codexUnnamedKey: string = "of this provider";
   public static readonly codexLogoutArgument: string = "logout";
   public static readonly codexServerProviderId: string = "teamrun-server";
   public static readonly codexModelProviderSetting: string = "model_provider";
@@ -3705,6 +3727,16 @@ export class Resources {
 
   public static formatCodexKeyRefused(label: string): string {
     return `OpenAI refused the API key ${label}. Check the key in Settings, API keys.`;
+  }
+
+  public static formatCodexKeyRouteChanged(setting: string): string {
+    return `Codex's ${setting} setting sends its requests or keeps its sign-in elsewhere, so TeamRun didn't hand Codex the provider's API key.`;
+  }
+
+  public static formatCodexKeyedFailure(kind: string | null, status: number | null): string {
+    const named = Object.isNull(kind) ? "an error" : `the error ${kind}`;
+    const coded = Object.isNull(status) ? "" : ` (HTTP ${status})`;
+    return `Codex reported ${named}${coded}. TeamRun doesn't show Codex's own text for a provider that runs on an API key.`;
   }
 
   public static formatClaudeKeyRefused(label: string): string {
