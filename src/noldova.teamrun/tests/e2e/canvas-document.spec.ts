@@ -235,13 +235,17 @@ class CanvasFrames {
         const x = Number(start["x"]);
         const y = Number(start["y"]);
         const routedBy = Date.now() + 5_000;
-        while (target === "iframe") {
-          await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+        const artboards = view.mainFrame.framesInSubtree.filter(t => t !== view.mainFrame);
+        for (let attempt = 0; target === "iframe"; attempt++) {
+          await Promise.all(artboards.map(t => t.executeJavaScript("if (globalThis.artboardMoves === undefined) "
+            + "addEventListener('pointermove', () => { globalThis.artboardMoves++; }, true); globalThis.artboardMoves = 0;")));
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + attempt % 2, y });
+          const moves: unknown[] = await Promise.all(artboards.map(t => t.executeJavaScript("globalThis.artboardMoves")));
           const isStageHit: boolean = await view.executeJavaScript("globalThis.stageSeen.splice(0).some(t => t[0] === 'pointermove')");
-          if (!isStageHit)
+          if (!isStageHit && moves.some(t => Number(t) > 0))
             break;
           if (Date.now() > routedBy)
-            throw new Error(`The browser still sent a move at ${String(x)}, ${String(y)} to the stage, not the artboard, after 5 s.`);
+            throw new Error(`The browser still didn't send a move at ${String(x)}, ${String(y)} to the artboard after 5 s.`);
           await new Promise(resolve => setTimeout(resolve, 50));
         }
         if (isArtboardFocused === true) {
