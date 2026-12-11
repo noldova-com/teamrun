@@ -2619,7 +2619,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("keeps a woken reply's note on one line for a long command, cut at its end, and shows the whole command in a tooltip, taking focus for it", async () => {
-    const command = `node scripts/probe.ts ${"--target noldova-test-linux ".repeat(20)}\nnode scripts/report.ts`;
+    const command = `node scripts/probe.ts ${"--target example-linux-host ".repeat(20)}\nnode scripts/report.ts`;
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
       detail(0, DetailKind.Note, `Started when the background task \`${command}\` ended.`, { source: "wake", taskId: "t1", command }),
       detail(1, DetailKind.Text, "The probes ran.")
