@@ -6302,16 +6302,22 @@ describe("HistoryMessageComponent", () => {
       expect(chips()).toEqual([]);
     });
 
-    it("draws a reply's link to a file in the chat's folder as its chip, shows its card under a reply that's only that link, and opens the file", async () => {
+    it("draws a reply's link to a file in the chat's folder as its chip, shows its card under a reply that's only that link, opens the file from the card,"
+      + " and shows the file's folder in the file manager from the card's place", async () => {
       context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === "D:\\repo\\documents")).toJson());
       render(reply("[the architecture](documents/ARCHITECTURE.md)"));
 
       await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
       expect(chips().map(t => t.textContent?.trim())).toEqual(["repo/documents · ARCHITECTURE.md"]);
       Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a")).click();
-
       await Wait.until(() => expect(context.openedFiles).toEqual(["D:\\repo\\documents/ARCHITECTURE.md"]));
-      expect(context.links).toEqual([]);
+      const place = Required.of(messageCard()?.querySelector<HTMLAnchorElement>(".nol-link-reference-card-location a"));
+      place.click();
+
+      await Wait.until(() => expect(context.shownInFolder).toEqual(["D:\\repo\\documents"]));
+      expect([place.textContent?.trim(), place.tabIndex, context.openedFiles, context.links])
+        .toEqual(["repo/documents", 0, ["D:\\repo\\documents/ARCHITECTURE.md"], []]);
     });
 
     it("draws no file chip or card in a person's own message, and no card under a reply that's only a link to a web page Git doesn't know", async () => {

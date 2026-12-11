@@ -49,17 +49,18 @@ export class ChatFileReferences implements ILinkReferenceSource {
       return known;
     const reference = signal<LinkReference | null>(null);
     this.found.set(url, reference);
-    void this.store.readLinkedFileAsync(this.chatId, path).then(t => reference.set(Object.isNull(t) ? null : ChatFileReferences.referenceOf(t, url)));
+    void this.store.readLinkedFileAsync(this.chatId, path).then(t => reference.set(Object.isNull(t) ? null : ChatFileReferences.referenceOf(t, url, path)));
     return reference;
   }
 
-  private static referenceOf(file: LinkedFile, url: string): LinkReference {
+  private static referenceOf(file: LinkedFile, url: string, path: string): LinkReference {
     const footnote = Object.isNull(file.lines) ? null
       : file.lines.split(Resources.fileReferenceLineBreak).filter(t => !String.isNullOrWhitespace(t)).slice(0, 1).join(String.empty);
     const isAtTop = file.folder.length === 0;
+    const folder = path.slice(0, Math.max(path.lastIndexOf(Resources.slash), path.lastIndexOf(Resources.backslash)));
     return new LinkReference(isAtTop ? file.name : file.folder, Resources.fileReferenceKind, ChatFileReferences.icon, {
       state: ChatFileReferences.state, title: isAtTop ? null : file.name, location: isAtTop ? null : file.folder, time: new Date(file.changedAt), footnote,
-      itemHref: url
+      itemHref: url, locationHref: isAtTop || folder.includes(Resources.fileReferenceEscape) ? null : folder
     });
   }
 

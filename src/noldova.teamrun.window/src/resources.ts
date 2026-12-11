@@ -356,6 +356,7 @@ export class Resources {
   public static readonly fileUrlPattern: RegExp = /^file:/iu;
   public static readonly fileReferenceKind: string = "File";
   public static readonly fileReferenceLineBreak: string = "\n";
+  public static readonly fileReferenceEscape: string = "%";
   public static readonly fileReferenceIcon: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' "
     + "stroke='black' stroke-width='1.25' stroke-linejoin='round'%3E%3Cpath d='M3.5 1.5h6L13 5v9.5H3.5z'/%3E%3Cpath d='M9.5 1.5V5H13'/%3E%3C/svg%3E";
   public static readonly fileReferenceLightColor: string = "#59636E";

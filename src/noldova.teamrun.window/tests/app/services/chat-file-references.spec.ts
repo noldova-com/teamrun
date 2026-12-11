@@ -42,7 +42,7 @@ describe("ChatFileReferences", () => {
       .toEqual(["D:\\repo\\documents/ARCHITECTURE.md", "D:/repo/notes.md", "E:\\other\\notes.md", null, null]);
   });
 
-  it("finds a file link as being read, then as the file's reference with its name, folder, first line, time and link", async () => {
+  it("finds a file link as being read, then as the file's reference with its name, folder, first line, time, link and the folder's link", async () => {
     context.answer(MethodName.LinkedFileRead, () => architecture.toJson());
 
     const found = files.find("documents/ARCHITECTURE.md");
@@ -52,9 +52,9 @@ describe("ChatFileReferences", () => {
 
     expect(reading).toBeNull();
     expect([reference?.reference, reference?.kind, reference?.title, reference?.location, reference?.footnote, reference?.time?.toISOString(),
-      reference?.itemHref, reference?.state?.label])
+      reference?.itemHref, reference?.locationHref, reference?.state?.label])
       .toEqual(["repo/documents", "File", "ARCHITECTURE.md", "repo/documents", "# Architecture", "2026-12-09T15:30:00.000Z",
-      "documents/ARCHITECTURE.md", "File"]);
+      "documents/ARCHITECTURE.md", "D:\\repo\\documents", "File"]);
     expect(context.requests.filter(t => t.method === "teamrun.linkedFileRead").map(t => LinkedFileReadParams.fromJson(t.parameters).path))
       .toEqual(["D:\\repo\\documents/ARCHITECTURE.md"]);
   });
@@ -67,8 +67,18 @@ describe("ChatFileReferences", () => {
     const again = new ChatFileReferences(store, "c1", root).find("D:\\blank.txt");
     await Wait.until(() => expect(again?.()).not.toBeNull());
 
-    expect([found?.()?.reference, found?.()?.title, found?.()?.location, found?.()?.footnote, files.find("D:\\blank.txt") === found,
-      context.requests.filter(t => t.method === "teamrun.linkedFileRead").length]).toEqual(["blank.txt", null, null, null, true, 1]);
+    expect([found?.()?.reference, found?.()?.title, found?.()?.location, found?.()?.locationHref, found?.()?.footnote, files.find("D:\\blank.txt") === found,
+      context.requests.filter(t => t.method === "teamrun.linkedFileRead").length]).toEqual(["blank.txt", null, null, null, null, true, 1]);
+  });
+
+  it("gives no folder link for a folder whose path has a percent sign, which a link's address would read as an escape", async () => {
+    context.answer(MethodName.LinkedFileRead, () => new LinkedFile("notes.md", "repo/100%", "# Notes", "2026-12-09T15:30:00.000Z").toJson());
+
+    const found = files.find("100%25/notes.md");
+    await Wait.until(() => expect(found?.()).not.toBeNull());
+    const read = context.requests.filter(t => t.method === "teamrun.linkedFileRead").map(t => LinkedFileReadParams.fromJson(t.parameters).path);
+
+    expect([found?.()?.location, found?.()?.locationHref, read]).toEqual(["repo/100%", null, ["D:\\repo\\100%/notes.md"]]);
   });
 
   it("leaves a web address to the other sources and a file Core can't read as a plain link", async () => {

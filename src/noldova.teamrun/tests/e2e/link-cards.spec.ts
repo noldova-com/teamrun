@@ -112,6 +112,16 @@ test("a reply's link to a file in the chat's folder shows as its chip with its c
     await cards.last().scrollIntoViewIfNeeded();
     await testInfo.attach(`file-cards-open-${look}`, { body: await page.screenshot(), contentType: "image/png" });
   }
+  const place = cards.last().locator(".nol-link-reference-card-location a");
+  await expect(place).toHaveText("site/documents");
+  for (const look of LOOKS) {
+    await page.emulateMedia({ colorScheme: look });
+    await page.mouse.move(0, 0);
+    await place.hover();
+    await expect(place.locator(".nol-link-reference-card-place-part").first()).toHaveCSS("text-decoration-line", "underline");
+    await testInfo.attach(`file-cards-folder-hover-${look}`, { body: await page.screenshot(), contentType: "image/png" });
+  }
+  await page.mouse.move(0, 0);
 
   await page.emulateMedia({ colorScheme: "light" });
   await app.sendAsync("reply: The parts are in [the architecture notes](documents/ARCHITECTURE.md), and [the notes elsewhere](../elsewhere.md) stay out.");
