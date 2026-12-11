@@ -18,6 +18,7 @@ export class CoreExceptionTests {
       new OwnSummaryUnansweredException(TurnOutcome.Failed), new GuidFormatException()];
 
     Assert.isTrue(exceptions.every(t => t instanceof CoreException && t instanceof Exception));
-    Assert.isTrue(exceptions.every(t => Object.isUndefined(t.cause)));
+    for (const exception of exceptions)
+      Assert.isUndefined(exception.cause, exception.name);
   }
 }
