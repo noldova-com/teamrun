@@ -1186,7 +1186,8 @@ describe("ReplyHistoryComponent", () => {
         .find(t => t.querySelector(".nol-markdown-view")?.textContent?.includes(`Plan ${id.slice(1)}`))?.querySelector("nol-message")?.getBoundingClientRect();
 
       store.focusPlan(replies[4] as Message);
-      await Wait.until(() => expect(message("r5")).toBeDefined());
+      await Wait.until(() => expect(Math.abs((message("r5")?.top ?? Number.NaN) - inner().top - AppearanceFixture.measureLook("space-2")))
+        .toBeLessThanOrEqual(0.5));
       await settle();
       expect(Math.abs((message("r5") as DOMRect).top - inner().top - AppearanceFixture.measureLook("space-2"))).toBeLessThanOrEqual(0.5);
 
