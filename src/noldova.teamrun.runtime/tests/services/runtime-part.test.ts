@@ -133,6 +133,7 @@ import {
   ProviderMode,
   ProviderModel,
   ProviderModelList,
+  ProviderSpeed,
   ProviderProfile,
   ReplyPage,
   ReplyPlan,
@@ -3158,7 +3159,8 @@ class ChangingAdapter implements IProviderAdapter {
   }
 
   public listModels(_provider: Provider | null): Promise<ProviderModelList> {
-    return Promise.resolve(new ProviderModelList([new ProviderModel("model", "model", "Fixture", ["high"], true, null, true)], true));
+    const model = new ProviderModel("model", "model", "Fixture", ["high"], true, null, true, null, {}, [new ProviderSpeed("fast")]);
+    return Promise.resolve(new ProviderModelList([model], true));
   }
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
