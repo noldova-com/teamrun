@@ -37,13 +37,13 @@
     "@noldova/context.exceptions": ">=0.0.20 <0.1.0",
     "@noldova/context.json": ">=0.0.20 <0.1.0",
     "@noldova/desktop.window": ">=0.0.43 <0.1.0",
-    "@noldova/git.github.protocol": "0.0.39",
-    "@noldova/git.github.window": "0.0.39",
-    "@noldova/git.hosting.protocol": "0.0.39",
-    "@noldova/git.protocol": "0.0.39",
-    "@noldova/git.window": "0.0.39",
-    "@noldova/terminal.window": "0.0.22",
-    "@noldova/ui.components.angular": ">=0.0.71 <0.1.0"
+    "@noldova/git.github.protocol": "0.0.40",
+    "@noldova/git.github.window": "0.0.40",
+    "@noldova/git.hosting.protocol": "0.0.40",
+    "@noldova/git.protocol": "0.0.40",
+    "@noldova/git.window": "0.0.40",
+    "@noldova/terminal.window": "0.0.23",
+    "@noldova/ui.components.angular": ">=0.0.72 <0.1.0"
   },
   "peerDependenciesMeta": {
     "@angular/cdk": {

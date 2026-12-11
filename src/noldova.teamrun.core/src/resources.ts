@@ -243,6 +243,19 @@ export class Resources {
     `CREATE INDEX IX_messages_chatId_sequence_subAgents ON messages (chatId, sequence) WHERE ${Resources.formatHasSubAgent(null)}`;
   public static readonly createWrittenRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_written ON messages (chatId, sequence) WHERE ${Resources.formatHasWrites(null)}`;
+  public static readonly organizationChatTitlePrefix: string = "Organization · ";
+  public static readonly organizationChatTitlesMigrationId: string = "20261211020000_OrganizationChatTitles";
+  public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
+    + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
+    + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
+    + "WHERE json_extract(json, '$.organizationChat.teammateId') IN (SELECT id FROM teammates) AND json_extract(json, '$.titleChosen') IS NOT 1";
+  public static readonly matchOrganizationChatTitlesInChanges: string = "UPDATE __changes SET payload = json_set(payload, '$.title', "
+    + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
+    + "WHERE teammates.id = json_extract(__changes.payload, '$.organizationChat.teammateId'))) "
+    + "WHERE entity = 'Chat' AND json_valid(payload) AND json_extract(payload, '$.organizationChat.teammateId') IN (SELECT id FROM teammates) "
+    + "AND json_extract(payload, '$.titleChosen') IS NOT 1";
+  public static readonly selectTeammateOrganizationChatIds: string = "SELECT id FROM chats WHERE json_extract(json, '$.organizationChat.teammateId') = ? "
+    + "ORDER BY createdAt, rowid";
   public static readonly apiKeysTable: string = "apiKeys";
   public static readonly selectApiKeys: string = "SELECT id, json, reference FROM apiKeys ORDER BY createdAt, id";
   public static readonly insertApiKey: string = "INSERT INTO apiKeys (id, json, reference, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
@@ -684,6 +697,14 @@ export class Resources {
   public static readonly titleTurnNotDeniable: string = "A title session asked for something it can't refuse.";
   public static readonly handoverDefaultWindowTokens: number = 128_000;
   public static readonly handoverProviderRoomTokens: number = 16_000;
+  public static readonly ownCompactionHeadroomShare: number = 0.15;
+  public static readonly ownCompactionReserve: number = 16_000;
+  public static readonly ownCompactionKeptTokens: number = 20_000;
+  public static readonly ownCompactionKeptDivisor: number = 4;
+  public static readonly charactersPerToken: number = 4;
+  public static readonly ownCompactionUnanswered: string = "its summary turn gave no summary";
+  public static readonly ownCompactionNoRoom: string = "its context length leaves no room for a summary turn";
+  public static readonly ownCompactionWaitLimit: number = 480_000;
   public static readonly handoverProviderRoomShare: number = 4;
   public static readonly handoverImageTokens: number = 8_192;
   public static readonly handoverFileTokens: number = 4_096;
@@ -1378,6 +1399,26 @@ export class Resources {
       + `and what is still open, in at most 3,000 words. Answer with the summary alone; use no tools.${Resources.transcriptSeparator}${history}`;
   }
 
+  public static formatOwnCompactionSummary(summary: string): string {
+    return `This session was compacted. TeamRun's summary of the work before it:${Resources.transcriptSeparator}${summary}`;
+  }
+
+  public static formatOwnCompaction(name: string | null): string {
+    return `TeamRun compacted ${name ?? "the default teammate"}'s session: a summary stands in for the earlier messages, and the latest turns stay whole.`;
+  }
+
+  public static formatOwnCompactionFailed(name: string | null, reason: string): string {
+    return `TeamRun couldn't compact ${name ?? "the default teammate"}'s session (${reason}), so it keeps its session as it was.`;
+  }
+
+  public static formatOwnCompactionUnposted(chatId: string, reason: string): string {
+    return `TeamRun's compaction of a session in chat ${chatId} ended without its note or summary kept (${reason}).`;
+  }
+
+  public static formatOwnCompactionUnsupported(kind: string): string {
+    return `${kind} gives TeamRun no way to compact its session`;
+  }
+
   public static formatOwnSummaryUnanswered(outcome: string): string {
     return `The summary request ended ${outcome} without a summary.`;
   }
@@ -1856,7 +1897,7 @@ export class Resources {
   }
 
   public static formatOrganizationChatTitle(name: string): string {
-    return `Organization · ${name}`;
+    return `${Resources.organizationChatTitlePrefix}${name}`;
   }
 
   public static formatOrganizationLeader(department: string): string {

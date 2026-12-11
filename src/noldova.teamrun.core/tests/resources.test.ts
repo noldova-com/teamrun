@@ -40,6 +40,13 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesTheDefaultTeammateInTeamRunsOwnCompactionNotesWhenTheReplyNamesNone(): void {
+    Assert.isTrue(Resources.formatOwnCompaction(null).startsWith("TeamRun compacted the default teammate's session:"));
+    Assert.areEqual("TeamRun couldn't compact the default teammate's session (it broke), so it keeps its session as it was.",
+      Resources.formatOwnCompactionFailed(null, "it broke"));
+  }
+
+  @TestMethod
   public namesTheFilesAChatsFolderHoldsNowInTheSingularForOneFile(): void {
     Assert.areEqual("The chat's folder holds 1 file now, not the 0 counted before, so nothing changed.", Resources.formatChatFilesChanged(0, 1));
     Assert.areEqual("The chat's folder holds 2 files now, not the 1 counted before, so nothing changed.", Resources.formatChatFilesChanged(1, 2));

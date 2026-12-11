@@ -1539,6 +1539,15 @@ export interface IChatsService extends IGitHubAccountAnswers {
   countFolderFilesAsync(params: ChatIdParams): Promise<number>;
 
   /**
+   * Checks that a chat's main folder could be attached now, as `attachFolderAsync` checks before it changes anything, without holding the folder or
+   * changing the chat, so a caller can refuse before it asks the person.
+   * @param params The chat and the folder's absolute path.
+   * @throws ServiceException named `ErrorCode.InvalidParams` when the path isn't absolute, `ErrorCode.NotFound` for an unknown chat, and
+   * `ErrorCode.Conflict` for a chat in a project, while a reply runs in the chat, or while a turn or rewind holds the folder or its repository.
+   */
+  requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
+
+  /**
    * Attaches an existing folder to a chat without a project, or replaces the one attached, so that its teammates work in it, in place,
    * from the next turn; nothing is copied, and the chat's own folder stays for a detach. The chat's replies keep no checkpoint, since
    * theirs were taken of the folder before, so a rewind to one of them restores no files.
@@ -3495,6 +3504,16 @@ export declare class Resources {
   public static readonly createSubAgentRepliesIndex: string;
   /** Indexes a chat's messages that may have written a file by sequence, so `ChatWrittenFolders` reads them without scanning the chat. */
   public static readonly createWrittenRepliesIndex: string;
+  /** The start of an Organization chat's default title, `Organization · `, followed by its teammate's name. */
+  public static readonly organizationChatTitlePrefix: string;
+  /** The Organization chat titles migration's fixed id: `20261211020000_OrganizationChatTitles`. */
+  public static readonly organizationChatTitlesMigrationId: string;
+  /** Titles each Organization chat whose title the person didn't choose after its teammate's current name. */
+  public static readonly matchOrganizationChatTitles: string;
+  /** Titles the change feed's payloads of those chats the same way. */
+  public static readonly matchOrganizationChatTitlesInChanges: string;
+  /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
+  public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
   public static readonly selectApiKeys: string;
   public static readonly insertApiKey: string;
@@ -3699,6 +3718,14 @@ export declare class Resources {
   public static readonly textColumn: string;
   public static readonly summarySessionsDirectoryName: string;
   public static readonly ownSummaryTimeout: number;
+  public static readonly ownCompactionHeadroomShare: number;
+  public static readonly ownCompactionReserve: number;
+  public static readonly ownCompactionKeptTokens: number;
+  public static readonly ownCompactionKeptDivisor: number;
+  public static readonly charactersPerToken: number;
+  public static readonly ownCompactionUnanswered: string;
+  public static readonly ownCompactionNoRoom: string;
+  public static readonly ownCompactionWaitLimit: number;
   public static readonly summaryTurnNotDeniable: string;
   public static readonly titleTurnNotDeniable: string;
   /**
@@ -6049,6 +6076,11 @@ export declare class Resources {
    * The log line when TeamRun's own summary couldn't be written, so the handover takes the chat from its beginning.
    */
   public static formatOwnSummaryFailed(providerId: string, reason: string): string;
+  public static formatOwnCompactionSummary(summary: string): string;
+  public static formatOwnCompaction(name: string | null): string;
+  public static formatOwnCompactionFailed(name: string | null, reason: string): string;
+  public static formatOwnCompactionUnposted(chatId: string, reason: string): string;
+  public static formatOwnCompactionUnsupported(kind: string): string;
 
   /**
    * The log line when a provider couldn't read a session's compaction summary for a handover, which then takes the chat from its beginning.
@@ -9127,6 +9159,11 @@ export declare class ChatsService implements IChatsService {
    * @inheritdoc
    */
   public countFolderFilesAsync(params: ChatIdParams): Promise<number>;
+
+  /**
+   * @inheritdoc
+   */
+  public requireAttachableAsync(params: ChatFolderAttachParams): Promise<void>;
 
   /**
    * @inheritdoc
@@ -12362,6 +12399,8 @@ export interface ITeammatesService {
    * With `checked`, the teammate as its context window was checked, an update is refused with `Conflict` when its provider, model or
    * context window has changed since, so a size checked for one model never lands on another.
    * A provider change requires idle memberships and resets their sessions.
+   * A rename retitles the teammate's Organization chats to `Organization · <name>`, in the same transaction, except one whose title the
+   * person chose.
    */
   updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
 
@@ -12437,7 +12476,8 @@ export declare class TeammatesService implements ITeammatesService {
   public createAsync(params: TeammateCreateParams): Promise<Teammate>;
 
   /**
-   * Updates settings; a provider change requires idle memberships and resets their sessions.
+   * Updates settings; a provider change requires idle memberships and resets their sessions, and a rename retitles the teammate's
+   * Organization chats whose title the person didn't choose.
    */
   public updateAsync(params: TeammateUpdateParams, checked?: Teammate | null): Promise<Teammate>;
 
@@ -13360,6 +13400,22 @@ export declare class ReplyPanelIndexesMigration extends SqlMigration {
 
   /**
    * Creates both indexes.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Brings each Organization chat whose title the person didn't choose in line with its teammate's current name, `Organization · <name>`,
+ * in the chats and the change feed, so a teammate renamed before titles followed renames no longer shows its old name.
+ */
+export declare class OrganizationChatTitlesMigration extends SqlMigration {
+  /**
+   * Uses the fixed Organization chat titles migration id.
+   */
+  public constructor();
+
+  /**
+   * Retitles the chats and their change feed payloads.
    */
   public override apply(builder: MigrationBuilder): void;
 }
