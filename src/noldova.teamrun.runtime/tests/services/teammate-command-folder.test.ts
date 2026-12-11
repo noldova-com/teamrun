@@ -10,6 +10,7 @@ import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TeammateCommandFolder } from "@noldova/teamrun.runtime";
 
@@ -133,11 +134,11 @@ export class TeammateCommandFolderTests {
 
     const shells = TeammateCommandFolderTests.shells();
     for (const [name, run] of shells) {
-      const result = JSON.parse(run(TeammateCommandFolderTests.SEND, directory.path, environment)) as { arguments: string[]; input: string; runAsNode: string; crashPipe: string | null };
-      Assert.areEqual(expected.join(" ").replaceAll("\\", "/"), result.arguments.join(" ").replaceAll("\\", "/"), name);
-      Assert.areEqual(`${TeammateCommandFolderTests.MESSAGE}\n`, result.input.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n"), name);
-      Assert.areEqual("1", result.runAsNode, name);
-      Assert.isNull(result.crashPipe, name);
+      const result = JsonReader.parse(run(TeammateCommandFolderTests.SEND, directory.path, environment));
+      Assert.areEqual(expected.join(" ").replaceAll("\\", "/"), result.readStringArray("arguments").join(" ").replaceAll("\\", "/"), name);
+      Assert.areEqual(`${TeammateCommandFolderTests.MESSAGE}\n`, result.readString("input").replace(/^\uFEFF/, "").replaceAll("\r\n", "\n"), name);
+      Assert.areEqual("1", result.readString("runAsNode"), name);
+      Assert.isNull(result.readNullableString("crashPipe"), name);
     }
     Assert.areEqual(process.platform === "win32" ? "powershell,cmd,bash" : process.platform === "darwin" ? "sh,bash,zsh" : "sh,bash",
       shells.map(([name]) => name).join(","));

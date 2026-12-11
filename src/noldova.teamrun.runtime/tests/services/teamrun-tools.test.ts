@@ -7,6 +7,8 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { JsonReader } from "@noldova/context.json";
+import type { IToolDescriptor } from "@noldova/desktop.runtime";
 import { TeamRunTools } from "@noldova/teamrun.runtime";
 
 @TestClass
@@ -24,16 +26,22 @@ export class TeamRunToolsTests {
       ["teamrun_list_teammates", reading], ["teamrun_open_panel", panel], ["teamrun_close_panel", panel]
     ]), JSON.stringify(tools.map(t => [t.name, t.hints])));
     Assert.areEqual("teamrun_check_provider",
-      tools.filter(t => t.hints!.isReadOnly !== true && (t.hints!.isDestructive !== false || t.hints!.isOpenWorld !== false)).map(t => t.name).join(","));
+      tools.filter(t => TeamRunToolsTests.asksThePerson(t)).map(t => t.name).join(","));
   }
 
   @TestMethod
   public offersThePagesAChatAndEveryViewWithoutInstancesAsPanelsAndSaysWhatClosingAViewDoes(): void {
-    const panels = [TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => (JSON.parse(JSON.stringify(t.inputSchema)) as { properties: { panel: { enum: string[] } } })
-      .properties.panel.enum);
+    const panels = [TeamRunTools.openPanel, TeamRunTools.closePanel]
+      .map(t => JsonReader.parse(JSON.stringify(t.inputSchema)).readObject("properties").readObject("panel").readStringArray("enum"));
 
     Assert.areEqual(JSON.stringify(Array(2).fill(["Teammates", "Providers", "Chat", "Projects", "Activity", "Changes", "Plan", "SubAgents", "BackgroundTasks", "Page"])), JSON.stringify(panels));
     Assert.isTrue(TeamRunTools.closePanel.description.includes("for a view, it hides the dock that holds it, with the dock's other tabs"));
     Assert.isTrue(TeamRunTools.openPanel.description.includes("A view shows where the person keeps it, and its dock shows too"));
+  }
+
+  private static asksThePerson(tool: IToolDescriptor): boolean {
+    const hints = tool.hints;
+    Assert.isDefined(hints, `${tool.name} has no hints.`);
+    return hints.isReadOnly !== true && (hints.isDestructive !== false || hints.isOpenWorld !== false);
   }
 }
