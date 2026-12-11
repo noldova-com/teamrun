@@ -29,7 +29,7 @@ const FEED_ADDRESS: RegExp = /antigravityFeedAddress: string = "([^"]+)"/u;
 const FEED: string = feedOf(readFileSync(RESOURCES, "utf8"));
 const MANIFEST: string = `${FEED}linux_amd64.json`;
 const UNSERVED_FEED: string = `${new URL(FEED).origin}/unlisted.json`;
-const MANIFEST_SCRIPT: string = `fetch(${JSON.stringify(MANIFEST)}).then(t => t.json()).then(t => console.log(t.version, t.url, t.sha512.length))`;
+const MANIFEST_SCRIPT: string = `fetch(${JSON.stringify(MANIFEST)}).then(t => t.json()).then(t => console.log([t.version, t.url, t.sha512.length].join(" ")))`;
 const UNSERVED_FEED_SCRIPT: string = `fetch(${JSON.stringify(UNSERVED_FEED)}).then(() => console.log("fetched"), error => console.log(error.message))`;
 
 function feedOf(source: string): string {
