@@ -3677,6 +3677,11 @@ export declare class Resources {
   public static readonly acpTerminalIdPrefix: string;
   public static readonly acpTerminalCommandSeparator: string;
   public static readonly acpTerminalOutputLimit: number;
+  /**
+   * How long, in milliseconds, a kill of an ACP client terminal waits for its process's exit once it has ended the process, so the kill answers once the
+   * system shows the process gone: on Windows a process taskkill or a tree's end has just terminated can still show as running for a moment.
+   */
+  public static readonly acpTerminalExitWait: number;
   public static readonly acpEndedToolStatuses: readonly string[];
   public static readonly acpTerminalOtherSession: string;
   public static readonly utf8ContinuationMask: number;

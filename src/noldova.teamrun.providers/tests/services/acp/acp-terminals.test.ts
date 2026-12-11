@@ -81,7 +81,7 @@ export class AcpTerminalsTests {
   }
 
   @TestMethod
-  public async killsATerminalByEndingTheTreeItStartedFromItsSpawnAndNeitherSweepsNorStopsItAfter(): Promise<void> {
+  public async killsATerminalByEndingTheTreeItStartedFromItsSpawnAnswersOnceItHasExitedAndNeitherSweepsNorStopsItAfter(): Promise<void> {
     const timer = new ManualTimer();
     const started = new StartedProcess();
     const asked: (readonly [number, number])[] = [];
@@ -99,9 +99,40 @@ export class AcpTerminalsTests {
     started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => { after.push("stop"); return Promise.resolve(); });
     timer.advance(5);
 
-    const killed = await terminals.request("terminal/kill", JsonReader.fromValue({ sessionId: "s", terminalId }));
+    let answered = false;
+    const killing = terminals.request("terminal/kill", JsonReader.fromValue({ sessionId: "s", terminalId })).finally(() => { answered = true; });
+    await Wait.until(() => asked.length === 1, "The tree was not ended.");
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeExit = answered;
+    started.end(null, "SIGTERM");
+    const killed = await killing;
 
-    Assert.areEqual(JSON.stringify([{}, [[7, spawned]], []]), JSON.stringify([killed, asked, after]));
+    Assert.areEqual(JSON.stringify([false, {}, [[7, spawned]], []]), JSON.stringify([beforeExit, killed, asked, after]));
+  }
+
+  @TestMethod
+  public async answersAKillOnceItsExitWaitHasPassedWhenTheEndedProcessShowsNoExit(): Promise<void> {
+    const timer = new ManualTimer();
+    const started = new StartedProcess();
+    const tree: IProcessTree = { endTree: () => Promise.resolve(true), endOwnTree: () => Promise.resolve(true), endDescendants: () => Promise.resolve(),
+      endLeftovers: () => Promise.resolve() };
+    const terminals = new AcpTerminals(new RecordingTurnListener(), "Agent", { start: () => started, readEnvironmentAsync: own => Promise.resolve(own) }, timer,
+      process.cwd(), () => ({}), null, tree, "linux");
+    terminals.begin("s", () => undefined, () => undefined);
+    const created = await terminals.request("terminal/create", JsonReader.fromValue({ sessionId: "s", command: "node" }));
+    const terminalId = JsonReader.fromValue(created).readNonBlankString("terminalId");
+    started.attach(7, new PassThrough(), new PassThrough(), new PassThrough(), () => Promise.resolve());
+
+    let answered = false;
+    const killing = terminals.request("terminal/kill", JsonReader.fromValue({ sessionId: "s", terminalId })).finally(() => { answered = true; });
+    await Wait.until(() => timer.pendingWithin(Resources.acpTerminalExitWait) === 1, "The kill did not wait for the exit.");
+    timer.advance(Resources.acpTerminalExitWait - 1);
+    await new Promise(resolve => setImmediate(resolve));
+    const beforeWait = answered;
+    timer.advance(1);
+    const killed = await killing;
+
+    Assert.areEqual(JSON.stringify([false, {}]), JSON.stringify([beforeWait, killed]));
   }
 
   @TestMethod
