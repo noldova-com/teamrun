@@ -147,6 +147,7 @@ export class ApiKeysServiceTests {
 
     const listed = await keys.listAsync();
     await keys.listAsync();
+    const unlogged = await new ApiKeyStore(host.context, host.secrets).readAllAsync();
     const refusals = [
       await Assert.throwsAsync(() => keys.renameAsync(new ApiKeyRenameParams(old.id, "Older")), ServiceException),
       await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(provider.id, old.id)), ServiceException)
@@ -155,6 +156,7 @@ export class ApiKeysServiceTests {
     await Promise.resolve();
 
     Assert.areEqual(JSON.stringify([["Old", null], ["Work", ApiKeyVendor.Anthropic]]), JSON.stringify(listed.map(t => [t.label, t.vendor]).sort()));
+    Assert.areEqual(2, unlogged.length);
     Assert.areEqual(JSON.stringify([`The API key ${old.id} is kept but not used: TeamRun no longer offers its vendor Google.`]),
       JSON.stringify(host.log.lines));
     Assert.areEqual(JSON.stringify([
