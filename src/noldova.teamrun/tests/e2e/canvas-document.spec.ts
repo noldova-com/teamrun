@@ -178,7 +178,7 @@ class CanvasFrames {
           const box = document.querySelector("${String(target)}").getBoundingClientRect();
           globalThis.stageSeen.length = 0;
           const grab = getComputedStyle(document.body).cursor === "grab" ? 1 : 0;
-          return [(box.left + box.width / 2) / ratio, (box.top + Math.min(box.height / 2, 60)) / ratio, grab];
+          return [(box.left + box.width / 2) / ratio, (box.top + Math.min(box.height / 2, 150)) / ratio, grab];
         })()`);
         const x = Number(start[0]);
         const y = Number(start[1]);
