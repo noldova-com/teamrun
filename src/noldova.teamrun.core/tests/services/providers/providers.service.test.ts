@@ -1436,6 +1436,9 @@ export class ProvidersServiceTests {
     await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
     adapter.releaseProviderAsync = () => Promise.reject(new TypeError("release failed"));
     await host.providers.deleteAsync(new ProviderIdParams(provider.id));
+    const orphan = await host.createProviderAsync("leaving", "Orphan");
+    host.registry.unregister("leaving");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(orphan.id, false));
 
     Assert.areEqual([`null:true:${basename(provider.profileDir)}`, `k1:true:${basename(provider.profileDir)}`, "k1:true:moved"].join(","), released.join(","));
     Assert.isTrue(host.log.lines.includes(Resources.formatProviderReleaseFailed("leaving", provider.id, "TypeError")), JSON.stringify(host.log.lines));
@@ -1469,17 +1472,22 @@ export class ProvidersServiceTests {
     const adapter = ProvidersServiceTests.leaving(host);
     const provider = await host.createProviderAsync("leaving");
     await host.providers.setApiKeyAsync(provider.id, "k1");
-    adapter.checkFoundSignIn = checked => {
-      adapter.foundCheckedProviders.push(checked);
-      return Promise.resolve(new SignInCheck(AuthStatus.LoggedOut, null, null, null));
+    const keyless: (string | null)[] = [];
+    adapter.checkSignIn = checked => {
+      keyless.push(checked.apiKeyId);
+      return Promise.resolve(new SignInCheck(Object.isNull(checked.apiKeyId) ? AuthStatus.LoggedOut : AuthStatus.LoggedIn, null, null, null));
     };
 
     const signedOut = await host.providers.signOutAsync(new ProviderIdParams(provider.id));
-    adapter.checkFoundSignIn = () => Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    adapter.checkSignIn = checked => Object.isNull(checked.apiKeyId) ? Promise.reject(new TypeError("check failed"))
+      : Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const unread = await host.providers.signOutAsync(new ProviderIdParams(provider.id));
+    adapter.checkSignIn = () => Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
     const refused = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
 
-    Assert.areEqual(`${AuthStatus.LoggedIn} k1`, `${signedOut.authStatus} ${signedOut.apiKeyId}`);
-    Assert.isNull(adapter.foundCheckedProviders[0]?.apiKeyId);
+    Assert.areEqual(`${AuthStatus.LoggedIn} k1|${AuthStatus.LoggedIn} k1`,
+      `${signedOut.authStatus} ${signedOut.apiKeyId}|${unread.authStatus} ${unread.apiKeyId}`);
+    Assert.areEqual(JSON.stringify(["k1", null]), JSON.stringify(keyless));
     Assert.areEqual(ErrorCode.Unavailable, refused.info.name);
   }
 

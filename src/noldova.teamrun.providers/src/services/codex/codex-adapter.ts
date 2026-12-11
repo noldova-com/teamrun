@@ -682,23 +682,24 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async releaseProviderAsync(provider: Provider): Promise<void> {
+    const keys = new Set([CodexAdapter.keyOf(provider)]);
     const current = this.keys.get(provider.id);
-    const left = this.leftKeys.get(provider.id);
-    const keys = new Set([CodexAdapter.keyOf(provider), ...Object.isUndefined(current) ? [] : [current], ...Object.isUndefined(left) ? [] : left]);
+    if (!Object.isUndefined(current))
+      keys.add(current);
     this.keys.delete(provider.id);
     this.leftKeys.delete(provider.id);
-    const stops: Promise<void>[] = [];
+    const starting: Promise<AppServerClient>[] = [];
     for (const key of keys) {
-      const starting = this.clients.get(key);
-      if (Object.isUndefined(starting))
-        continue;
+      const client = this.clients.get(key);
+      if (!Object.isUndefined(client))
+        starting.push(client);
       this.clients.delete(key);
-      stops.push(starting.then(client => this.stopReleasedAsync(client), () => undefined));
     }
-    for (const client of new Set([...this.retired, ...this.leased]))
-      if (this.clientProviders.get(client) === provider.id)
-        stops.push(this.stopReleasedAsync(client));
-    await Promise.all(stops);
+    const released = new Set([...this.retired, ...this.leased].filter(t => this.clientProviders.get(t) === provider.id));
+    for (const result of await Promise.allSettled(starting))
+      if (result.status === Resources.fulfilledStatus)
+        released.add(result.value);
+    await Promise.all([...released].map(t => this.stopReleasedAsync(t)));
   }
 
   private async stopReleasedAsync(client: AppServerClient): Promise<void> {
@@ -1317,7 +1318,9 @@ export class CodexAdapter implements IProviderAdapter {
     try {
       const answer = await client.request(Resources.configRequirementsReadMethod, null, this.timings.requestTimeout);
       const required = JsonReader.fromValue(answer, Resources.resultPath);
-      requirements = required.hasField(Resources.requirementsField) ? required.readNullableObject(Resources.requirementsField) : null;
+      requirements = null;
+      if (required.hasField(Resources.requirementsField))
+        requirements = required.readNullableObject(Resources.requirementsField);
       const read = await client.request(Resources.configReadMethod, Object.isNull(workingDirectory) ? {} : { [Resources.cwdField]: workingDirectory },
         this.timings.requestTimeout);
       config = JsonReader.fromValue(read, Resources.resultPath).readObject(Resources.configField);
@@ -1333,8 +1336,7 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private static checkPinned(config: JsonReader, setting: string, wanted: string): void {
-    const value = config.hasField(setting) ? config.readValue(setting) : null;
-    if (!Object.isNull(value) && value !== wanted)
+    if (config.hasField(setting) && !Object.isNull(config.readValue(setting)) && config.readValue(setting) !== wanted)
       throw new SignInException(Resources.formatCodexKeyRouteChanged(setting));
   }
 

@@ -345,8 +345,7 @@ export class ProvidersService implements IProvidersService {
       return provider.authStatus;
     const profile = provider.withApiKey(null);
     try {
-      const check = Object.isUndefined(adapter.checkFoundSignIn) ? await adapter.checkSignIn(profile) : await adapter.checkFoundSignIn(profile);
-      return check.authStatus;
+      return (await adapter.checkSignIn(profile)).authStatus;
     }
     catch {
       return AuthStatus.Unknown;

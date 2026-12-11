@@ -4521,6 +4521,8 @@ export declare class Resources {
   public static readonly codexEphemeralCredentialsArgument: string;
   /** The id of Codex's built-in OpenAI provider, the only one a provider running on an API key may use. */
   public static readonly codexOpenAiProviderId: string;
+  /** The status of a settled promise that fulfilled. */
+  public static readonly fulfilledStatus: "fulfilled";
   /** OpenAI's API address, the only one a provider running on an API key may send requests to. */
   public static readonly codexOpenAiBaseUrl: string;
   /** The setting that moves the built-in OpenAI provider to another address. */

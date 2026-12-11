@@ -13,6 +13,7 @@ export class NamedApiKeys implements IProviderApiKeys {
   public readonly unreadable: Set<string> = new Set();
   public readonly unlabeled: Set<string> = new Set();
   public readonly blank: Set<string> = new Set();
+  public readonly nameless: Set<string> = new Set();
   public reads: number = 0;
 
   public static valueOf(apiKeyId: string): string {
@@ -31,6 +32,6 @@ export class NamedApiKeys implements IProviderApiKeys {
   public readLabelAsync(provider: Provider): Promise<string | null> {
     if (!Object.isNull(provider.apiKeyId) && this.unlabeled.has(provider.apiKeyId))
       return Promise.reject(new Error("The label can't be read."));
-    return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : `label-${provider.apiKeyId}`);
+    return Promise.resolve(Object.isNull(provider.apiKeyId) || this.nameless.has(provider.apiKeyId) ? null : `label-${provider.apiKeyId}`);
   }
 }

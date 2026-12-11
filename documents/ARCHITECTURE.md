@@ -563,7 +563,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A turn on the Codex sign-in reports such an error as before, since its sign-in may refresh.
   Any other failure of a keyed turn, in an `error` notification or only in a failed `turn/completed`, shows Codex's error kind and HTTP status only (`Resources.formatCodexKeyedFailure`), never its text, and the key's label is read before the turn takes its MCP grant or its thread's hold.
   When a provider's key changes, it is turned off or deleted, or a keyed provider's profile or server address changes, `ProvidersService` calls `IProviderAdapter.releaseProviderAsync` with the provider as it was, after the change is saved, and Codex stops that provider's app-servers, idle, in use or still starting; a failure is logged by the provider's kind and id only.
-  A check commits only if the provider still has the key it was checked with, and a sign-out of a keyed provider is verified by its own sign-in (`checkFoundSignIn`, `codex login status`), since the key still signs it in.
+  A check commits only if the provider still has the key it was checked with, and a sign-out of a keyed provider is verified by a check of the provider without its key, since the key still signs it in.
   The window's Server address hint for Codex says that an empty address uses the Codex sign-in or the key under Signs in with.
   The provider's row in `teamrun.sqlite` keeps the answer, as `authStatus` and `identity`:
 

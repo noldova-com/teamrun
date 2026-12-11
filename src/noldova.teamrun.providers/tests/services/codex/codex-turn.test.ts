@@ -87,7 +87,8 @@ export class CodexTurnTests {
     const marker = "placeholder-marker-1019";
     const errors: JsonValue[] = [{ message: `a ${marker}` }, { message: `b ${marker}`, codexErrorInfo: "usageLimitExceeded" },
       { message: `c ${marker}`, codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 502 } } },
-      { message: `d ${marker}`, codexErrorInfo: { httpConnectionFailed: 401 } }, { message: `e ${marker}`, codexErrorInfo: [401] }];
+      { message: `d ${marker}`, codexErrorInfo: { httpConnectionFailed: 401 } }, { message: `e ${marker}`, codexErrorInfo: [401] },
+      { message: `g ${marker}`, codexErrorInfo: {} }];
 
     for (const error of errors)
       await keyed.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
@@ -96,7 +97,7 @@ export class CodexTurnTests {
 
     Assert.areEqual([Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure("usageLimitExceeded", null),
       Resources.formatCodexKeyedFailure("httpConnectionFailed", 502), Resources.formatCodexKeyedFailure("httpConnectionFailed", null),
-      Resources.formatCodexKeyedFailure(null, null), "f"].join(","),
+      Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure(null, null), "f"].join(","),
       listener.texts.map(t => t.replace(Resources.retryableErrorPrefix, String.empty)).join(","));
     Assert.isFalse(listener.texts.some(t => t.includes(marker)));
     Assert.isFalse(keyed.isComplete || signedIn.isComplete);

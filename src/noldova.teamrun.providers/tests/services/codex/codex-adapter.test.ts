@@ -1025,6 +1025,44 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async stopsAKeyedProvidersAppServerWhileItRunsATurnWhenItIsReleasedAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    const listener = new RecordingTurnListener();
+    try {
+      const running = adapter.runTurn(host.createRequest("hold", keyed), listener, new AbortController().signal);
+      await Wait.untilOrSettled(() => listener.details.length === 1, running);
+      await adapter.releaseProviderAsync(keyed);
+      const result = await running;
+      await host.programs.endedAt(1);
+
+      Assert.areNotEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual(0, adapter.clientCount);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async namesNoKeyInTheRefusalOfAKeyedTurnWhoseKeyHasNoLabelAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    keys.nameless.add("k1");
+    const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    try {
+      const result = await adapter.runTurn(host.createRequest("keyRefused", host.createProvider().withApiKey("k1")), new RecordingTurnListener(),
+        new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Failed} ${Resources.formatCodexKeyRefused(Resources.codexUnnamedKey)}`, `${result.outcome} ${result.error}`);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async failsAKeyedTurnWhoseKeyLabelCannotBeReadBeforeItTakesAThreadAndRunsTheNextTurnAsync(): Promise<void> {
     using host = new CodexTestHost();
     const keys = new NamedApiKeys();
