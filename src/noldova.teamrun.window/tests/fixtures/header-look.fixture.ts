@@ -29,4 +29,8 @@ export class HeaderLook {
     const gap = Math.round(link.getBoundingClientRect().left - name.getBoundingClientRect().right);
     return new HeaderLook(gap, named.fontSize, named.color, linked.fontSize, linked.color, getComputedStyle(chevron).color);
   }
+
+  public static muted(header: HeaderLook, gap: number): HeaderLook {
+    return new HeaderLook(Math.round(gap), header.nameSize, header.chevronColor, header.linkSize, header.linkColor, header.chevronColor);
+  }
 }

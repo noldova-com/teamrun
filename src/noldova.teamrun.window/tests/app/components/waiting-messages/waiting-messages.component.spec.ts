@@ -158,10 +158,10 @@ describe("WaitingMessagesComponent", () => {
 
       AppearanceFixture.expectPixels(box.width, Math.min(AppearanceFixture.toPixels(width), AppearanceFixture.toPixels(55)));
       AppearanceFixture.expectPixels(box.left - Waiting.box(list.root).left, (Waiting.box(list.root).width - box.width) / 2);
-      AppearanceFixture.expectPixels(Waiting.box(list.section?.querySelector("h2")).left, box.left);
+      AppearanceFixture.expectPixels(Waiting.box(list.section?.querySelector("h2")).left, box.left + Waiting.gutterInset());
       for (const edge of ["left", "top", "right", "bottom"] as const)
         AppearanceFixture.expectPixels(Waiting.present(note)[edge], Waiting.present(chip)[edge]);
-      AppearanceFixture.expectPixels(Waiting.present(chip).left, box.left);
+      AppearanceFixture.expectPixels(Waiting.present(chip).left, box.left + Waiting.gutterInset());
       AppearanceFixture.expectPixels(Waiting.present(menu).right, box.right);
       AppearanceFixture.expectPixels(Waiting.present(text).left, Waiting.present(chip).right + Waiting.space(2));
       AppearanceFixture.expectPixels(Waiting.present(files).left, Waiting.present(text).right + Waiting.space(2));

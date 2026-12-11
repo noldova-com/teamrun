@@ -40,6 +40,11 @@ export class ReplyGroups {
     return followers;
   }
 
+  public shownBeforeOf(message: Message): Message | null {
+    this.revision();
+    return this.shownBefore(message.sequence, null);
+  }
+
   public headOf(message: Message): Message {
     this.revision();
     let head = message;

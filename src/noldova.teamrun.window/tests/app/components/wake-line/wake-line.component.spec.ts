@@ -84,6 +84,27 @@ describe("WakeLineComponent", () => {
     expect([part.text(".wake-toggle, .wake-label"), part.root.querySelector(".wake-line-sender") !== null]).toEqual([name, true]);
   });
 
+  it("draws a chat's wake names muted at the line's weight, not bold, one space-1 before its chat link, as the approved design does", async () => {
+    const message = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null, SampleData.timestamp, [], null, null, [],
+      new MessageSender("c1", "carol", "Carol"));
+    part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null), message);
+    await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
+    const line = PartReads.one(part.root, ".wake-line-sender");
+    const toggle = PartReads.one(part.root, ".wake-toggle");
+    const chat = PartReads.one(part.root, ".wake-chat");
+    const probe = line.appendChild(document.createElement("span"));
+    probe.style.color = "var(--nol-text-muted)";
+
+    try {
+      expect([getComputedStyle(toggle).color, getComputedStyle(toggle).fontWeight, getComputedStyle(toggle).textDecorationLine])
+        .toEqual([getComputedStyle(probe).color, getComputedStyle(line).fontWeight, "none"]);
+      AppearanceFixture.expectPixels(chat.getBoundingClientRect().left - toggle.getBoundingClientRect().right, AppearanceFixture.measureLook("space-1"));
+    }
+    finally {
+      probe.remove();
+    }
+  });
+
   it("names a task's wake by its task alone, outside a sent message's header", async () => {
     part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeCommandTask, "npm test", "exit 0", "All passed")));
 
