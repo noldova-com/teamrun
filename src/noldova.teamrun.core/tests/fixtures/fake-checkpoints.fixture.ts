@@ -41,6 +41,7 @@ import {
   RestoreStep,
   UnreadReason
 } from "@noldova/checkpoints.protocol";
+import { Assert } from "@noldova/context.testing";
 import type { ICheckpointsService } from "@noldova/teamrun.core";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
@@ -84,7 +85,7 @@ export class FakeCheckpoints implements ICheckpointsService {
     this.signals.push(signal);
     ChangeSignal.notify();
     if (signal?.aborted === true)
-      return Promise.reject(signal.reason as Error);
+      return Promise.reject(signal.reason);
     if (this.holds === "capture")
       return this.holdAsync(signal);
     if (!Object.isNull(this.captureError))
@@ -104,7 +105,7 @@ export class FakeCheckpoints implements ICheckpointsService {
     this.signals.push(signal);
     ChangeSignal.notify();
     if (signal?.aborted === true)
-      return Promise.reject(signal.reason as Error);
+      return Promise.reject(signal.reason);
     if (!Object.isNull(this.compareError))
       return Promise.reject(this.compareError);
     if (this.holds === "compare")
@@ -131,7 +132,7 @@ export class FakeCheckpoints implements ICheckpointsService {
     this.signals.push(signal);
     ChangeSignal.notify();
     if (signal?.aborted === true)
-      return Promise.reject(signal.reason as Error);
+      return Promise.reject(signal.reason);
     const before = this.checkpoints.get(request.checkpoint)?.get(request.path) ?? null;
     const location = join(request.folder.path, request.path);
     const after = existsSync(location) ? readFileSync(location) : null;
@@ -193,14 +194,17 @@ export class FakeCheckpoints implements ICheckpointsService {
       return Promise.resolve(new RestoreResult(this.restoreOutcome, [RestoreOutcome.Restored, RestoreOutcome.RolledBack].includes(this.restoreOutcome) ? this.before() : null, null,
         tooLarge ? FakeCheckpoints.CONTENT_LIMIT + 1 : null, tooLarge ? FakeCheckpoints.CONTENT_LIMIT : null));
     }
-    const files = this.checkpoints.get(request.plan.checkpoint)!;
+    const files = this.checkpoints.get(request.plan.checkpoint);
     for (const step of request.plan.steps) {
       const location = join(request.folder.path, step.path);
       if (step.action === RestoreAction.Delete)
         rmSync(location);
       else {
         mkdirSync(dirname(location), { recursive: true });
-        writeFileSync(location, files.get(step.path)!);
+        Assert.isDefined(files);
+        const content = files.get(step.path);
+        Assert.isDefined(content);
+        writeFileSync(location, content);
       }
     }
     return Promise.resolve(new RestoreResult(RestoreOutcome.Restored, this.before(), null));
@@ -245,7 +249,7 @@ export class FakeCheckpoints implements ICheckpointsService {
   private holdAsync<T>(signal: AbortSignal | undefined): Promise<T> {
     return new Promise((_, reject) => {
       if (!this.isAbortIgnored)
-        signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
     });
   }
 

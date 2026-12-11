@@ -7,8 +7,14 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, ApprovalNotDeniableException, DenyingTurn, type ITurnListener, TitleTurn, TurnDetail, TurnOutcome, TurnRequest, TurnResult } from "@noldova/teamrun.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, DetailKind, ObservedSettings, RequestedSettings } from "@noldova/teamrun.protocol";
+import {
+  ApprovalAsk, ApprovalNotDeniableException, DenyingTurn, type ITurnListener, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart,
+  TitleTurn, TurnDetail, TurnOutcome, TurnRequest, TurnResult, TurnStart, TurnWake
+} from "@noldova/teamrun.core";
+import {
+  ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, QuestionOption,
+  ReplyUsage, RequestedSettings
+} from "@noldova/teamrun.protocol";
 
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 
@@ -75,20 +81,22 @@ export class TitleTurnTests {
       Assert.areEqual("no", await listener.onApprovalRequested(TitleTurnTests.approval([allow, deny])));
       const refused = await Assert.throwsAsync(() => listener.onApprovalRequested(TitleTurnTests.approval([allow])), ApprovalNotDeniableException);
       Assert.areEqual(`${DenyingTurn.Title}|Run a command`, `${refused.turn}|${refused.summary}`);
-      Assert.isNull(await listener.onQuestionsAsked(null as never));
-      Assert.isNull(await listener.onWakeAsync(null as never));
+      const questions = new QuestionAsk("req-2", "AskUserQuestion",
+        [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Desktop app", "The window")], false, false, false)]);
+      Assert.isNull(await listener.onQuestionsAsked(questions));
+      Assert.isNull(await listener.onWakeAsync(new TurnWake("t1", "npm start")));
       Assert.isUndefined(listener.onTitleAsync);
-      await listener.onStartedAsync(null as never);
+      await listener.onStartedAsync(new TurnStart("native-1", true));
       listener.onThinking();
       listener.onCompacting(true);
-      await listener.onQuestionsPostedAsync(null as never);
+      await listener.onQuestionsPostedAsync(questions);
       await listener.onObservedAsync(TitleTurnTests.observed);
-      await listener.onUsageAsync(null as never);
+      await listener.onUsageAsync(new ReplyUsage(10, 20, null, null));
       await listener.onPlanUsageAsync([], "t1");
-      await listener.onTaskStartedAsync(null as never);
+      await listener.onTaskStartedAsync(new TaskStart("t", "npm run dev", () => Promise.resolve()));
       listener.onTaskOutput("t", "text");
-      await listener.onTaskEndedAsync(null as never);
-      await listener.onSharedServerFailedAsync(null as never);
+      await listener.onTaskEndedAsync(new TaskEnd("t", BackgroundTaskStatus.Failed, 2));
+      await listener.onSharedServerFailedAsync(new SharedMcpFailure("p-codex", "Work", "docs", SharedMcpFailureKind.Connection));
       return TurnOutcome.Completed;
     });
   }

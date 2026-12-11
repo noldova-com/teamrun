@@ -8,6 +8,7 @@
 
 import { join } from "node:path";
 
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind, MessageStatus } from "@noldova/teamrun.protocol";
@@ -62,7 +63,7 @@ export class StressChatScenarioTests {
 
     Assert.areEqual("read-3,read-3,grep-3,glob-3,websearch-3,webfetch-3,task-3", steps.slice(1, 8).map(t => StressChatScenarioTests.field(t, "toolUseId")).join(","));
     Assert.areEqual(`Read ${example}`, steps[1]?.text);
-    Assert.areEqual(example, (StressChatScenarioTests.field(steps[1], "input") as { file_path: string }).file_path);
+    Assert.areEqual(example, JsonReader.fromValue(StressChatScenarioTests.field(steps[1], "input")).readString("file_path"));
     Assert.areEqual("bash-3 false", `${StressChatScenarioTests.field(StressChatScenarioTests.detailsOf("Command output")[1], "toolUseId")} `
       + `${StressChatScenarioTests.field(StressChatScenarioTests.detailsOf("Command output")[1], "isError")}`);
     Assert.areEqual("bash-3 true", `${StressChatScenarioTests.field(failure[1], "toolUseId")} ${StressChatScenarioTests.field(failure[1], "isError")}`);
@@ -93,7 +94,8 @@ export class StressChatScenarioTests {
     return StressChatScenario.all.find(t => t.name === name)?.detailsOf(3, StressChatScenarioTests.ROOT) ?? [];
   }
 
-  private static field(detail: TurnDetail | undefined, name: string): unknown {
-    return (detail?.payload as Record<string, unknown> | undefined)?.[name];
+  private static field(detail: TurnDetail | undefined, name: string): JsonValue {
+    Assert.isDefined(detail, `No detail carries ${name}.`);
+    return JsonReader.fromValue(detail.payload).readValue(name);
   }
 }

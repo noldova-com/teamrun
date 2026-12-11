@@ -32,6 +32,7 @@ export class EventNameTests {
     Assert.areEqual("SignInLink", EventName.SignInLink);
     Assert.areEqual("ChatRewound", EventName.ChatRewound);
     Assert.areEqual("ChatDeleted", EventName.ChatDeleted);
+    Assert.areEqual("PullRequestCreated", EventName.PullRequestCreated);
     Assert.areEqual("BackgroundTaskUpdated", EventName.BackgroundTaskUpdated);
     Assert.areEqual("BackgroundTaskOutput", EventName.BackgroundTaskOutput);
     Assert.areEqual("ProjectsLayoutUpdated", EventName.ProjectsLayoutUpdated);

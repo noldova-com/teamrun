@@ -9,6 +9,7 @@
 import { ChangeOperation } from "@noldova/context.data";
 import { MigrationBuilder, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MigrationCatalog, ProviderNamesMigration, Resources } from "@noldova/teamrun.core";
 import {
@@ -35,11 +36,17 @@ import { LegacyDatabaseContext } from "../../fixtures/legacy-database-context.fi
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 import { TestDatabase } from "../../fixtures/test-database.fixture.js";
 
-type JsonRecord = Record<string, unknown>;
+interface IStoredModel {
+  toJson(): JsonObject;
+}
+
+interface IStoredModelType {
+  fromJson(value: unknown): IStoredModel;
+}
 
 @TestClass
 export class ProviderNamesMigrationTests {
-  private static readonly toolPayload: JsonRecord = { provider: "aws", input: { provider: "gcp", providerAccountId: "theirs" } };
+  private static readonly toolPayload: JsonObject = { provider: "aws", input: { provider: "gcp", providerAccountId: "theirs" } };
 
   @TestMethod
   public renamesTheTableItsColumnAndIndexAndEachKnownFieldUnderItsOwnId(): void {
@@ -71,7 +78,7 @@ export class ProviderNamesMigrationTests {
     const requested = new RequestedSettings("claude", "opus", null);
     const conversation = new Chat("c1", "pr1", "Chat", "t", "t", false, new ForkedSession("claude", "p1", "s1"), new ChatResponder(null, requested, "p1"));
     const message = new Message("m1", "c1", 1, MessageAuthor.Provider, null, MessageStatus.Completed,
-      [new MessageDetail(1, DetailKind.Text, "Done", ProviderNamesMigrationTests.toolPayload as never, "t")],
+      [new MessageDetail(1, DetailKind.Text, "Done", ProviderNamesMigrationTests.toolPayload, "t")],
       new Provenance("p1", requested, new ObservedSettings("claude", "opus", null, "2.1"), "s1", false), "t", "t", "t");
     const defaultTeammate = new DefaultTeammate(requested, "p1");
     const old = {
@@ -111,8 +118,8 @@ export class ProviderNamesMigrationTests {
     Assert.areEqual(JSON.stringify(conversation.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM chats"), Chat));
     Assert.areEqual(JSON.stringify(message.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM messages"), Message));
     Assert.areEqual(JSON.stringify(defaultTeammate.toJson()), ProviderNamesMigrationTests.read(await json("SELECT json FROM preferences"), DefaultTeammate));
-    const details = (JSON.parse(await json("SELECT json FROM messages")) as { details: { payload: unknown }[] }).details;
-    Assert.areEqual(JSON.stringify(ProviderNamesMigrationTests.toolPayload), JSON.stringify(details[0]?.payload));
+    const details = JsonReader.parse(await json("SELECT json FROM messages")).readObjectArray("details");
+    Assert.areEqual(JSON.stringify(ProviderNamesMigrationTests.toolPayload), JSON.stringify(details[0]?.readValue("payload")));
     const changes = await current.database.changeFeed.readAfterAsync(0);
     Assert.areEqual("Provider,Message,Preference,Approval", changes.map(t => t.entity).join(","));
     Assert.areEqual(JSON.stringify(provider.toJson()), ProviderNamesMigrationTests.read(changes[0]?.payload ?? "", Provider));
@@ -121,42 +128,45 @@ export class ProviderNamesMigrationTests {
     Assert.areEqual(JSON.stringify({ input: { provider: "theirs" }, provider: "theirs" }), changes[3]?.payload);
   }
 
-  private static read(json: string, model: { fromJson(value: unknown): { toJson(): unknown } }): string {
-    return JSON.stringify(model.fromJson(JSON.parse(json)).toJson());
+  private static read(json: string, model: IStoredModelType): string {
+    return JSON.stringify(model.fromJson(JsonReader.parseValue(json)).toJson());
   }
 
-  private static oldConversation(conversation: Chat): JsonRecord {
-    const json = conversation.toJson() as JsonRecord;
-    const responder = json["responder"] as JsonRecord;
+  private static oldConversation(conversation: Chat): JsonObject {
+    const json = JsonReader.fromValue(conversation.toJson());
+    const responder = json.readObject("responder");
+    const requested = ProviderNamesMigrationTests.renamed(responder.readObject("requested").toJson(), "kind", "provider");
     return {
-      ...json,
-      forkedSession: ProviderNamesMigrationTests.renamed(ProviderNamesMigrationTests.renamed(json["forkedSession"] as JsonRecord, "kind", "provider"),
+      ...json.toJson(),
+      forkedSession: ProviderNamesMigrationTests.renamed(ProviderNamesMigrationTests.renamed(json.readObject("forkedSession").toJson(), "kind", "provider"),
         "providerId", "providerAccountId"),
-      responder: ProviderNamesMigrationTests.renamed({ ...responder, requested: ProviderNamesMigrationTests.renamed(responder["requested"] as JsonRecord, "kind", "provider") },
-        "providerId", "providerAccountId")
+      responder: ProviderNamesMigrationTests.renamed({ ...responder.toJson(), requested }, "providerId", "providerAccountId")
     };
   }
 
-  private static oldMessage(message: Message): JsonRecord {
-    const json = message.toJson() as JsonRecord;
-    const provenance = json["provenance"] as JsonRecord;
+  private static oldMessage(message: Message): JsonObject {
+    const json = JsonReader.fromValue(message.toJson());
+    const provenance = json.readObject("provenance");
     return {
-      ...json,
+      ...json.toJson(),
       provenance: ProviderNamesMigrationTests.renamed({
-        ...provenance,
-        requested: ProviderNamesMigrationTests.renamed(provenance["requested"] as JsonRecord, "kind", "provider"),
-        observed: ProviderNamesMigrationTests.renamed(provenance["observed"] as JsonRecord, "kind", "provider")
+        ...provenance.toJson(),
+        requested: ProviderNamesMigrationTests.renamed(provenance.readObject("requested").toJson(), "kind", "provider"),
+        observed: ProviderNamesMigrationTests.renamed(provenance.readObject("observed").toJson(), "kind", "provider")
       }, "providerId", "providerAccountId")
     };
   }
 
-  private static oldDefault(defaultTeammate: DefaultTeammate): JsonRecord {
-    const json = defaultTeammate.toJson() as JsonRecord;
-    return ProviderNamesMigrationTests.renamed({ ...json, requested: ProviderNamesMigrationTests.renamed(json["requested"] as JsonRecord, "kind", "provider") },
-      "providerId", "providerAccountId");
+  private static oldDefault(defaultTeammate: DefaultTeammate): JsonObject {
+    const json = JsonReader.fromValue(defaultTeammate.toJson());
+    const requested = ProviderNamesMigrationTests.renamed(json.readObject("requested").toJson(), "kind", "provider");
+    return ProviderNamesMigrationTests.renamed({ ...json.toJson(), requested }, "providerId", "providerAccountId");
   }
 
-  private static renamed(value: unknown, from: string, to: string): JsonRecord {
-    return Object.fromEntries(Object.entries(value as JsonRecord).map(([key, item]) => [key === from ? to : key, item]));
+  private static renamed(value: JsonObject, from: string, to: string): JsonObject {
+    const renamed: Record<string, JsonValue> = {};
+    for (const [key, item] of Object.entries(value))
+      renamed[key === from ? to : key] = item;
+    return renamed;
   }
 }

@@ -39,7 +39,7 @@ export class SessionCompactedLineComponent {
     if (Object.isNull(note.summary))
       return Resources.formatSessionCompactionFailedLine(note.text, time);
     const through = Object.isNull(note.throughAt) ? null : formatDate(note.throughAt, Resources.noteLineTimeFormat, this.locale);
-    return Resources.formatSessionCompactedLine(note.teammateName, through, time);
+    return Resources.formatSessionCompactedLine(note.teammateName, through, time, note.newSession);
   });
 
   public constructor() {

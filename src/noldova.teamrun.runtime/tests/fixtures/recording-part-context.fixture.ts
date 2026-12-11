@@ -8,6 +8,7 @@
 
 import { homedir } from "node:os";
 
+import "@noldova/context.core";
 import type { NotificationPost } from "@noldova/desktop.protocol";
 import {
   type AttachedPseudoTerminal,
@@ -63,7 +64,6 @@ export class RecordingPartContext implements IRuntimePartContext {
   public readonly services: ReadonlyMap<string, object>;
   public readonly requests: ProcessRequest[] = [];
   public settings: IModuleSettings = new DeclaredSettings();
-  public environment: Readonly<Record<string, string>> = process.env as Readonly<Record<string, string>>;
   public startProcess: (request: ProcessRequest) => Promise<OwnedProcess> = () => Promise.reject(new Error("The fixture starts no programs."));
   public refusedMethod: string | null = null;
   public onPublished: ((name: string, payload: JsonValue) => void) | null = null;
@@ -85,6 +85,7 @@ export class RecordingPartContext implements IRuntimePartContext {
   private readonly ownServices: Map<string, object> = new Map();
   private readonly lineWaiters: { readonly line: string; readonly resolve: () => void }[] = [];
   private readonly eventWaiters: { readonly name: string; readonly resolve: (payload: JsonValue) => void }[] = [];
+  private chosenEnvironment: Readonly<Record<string, string>> | null = null;
 
   public constructor(moduleFolder: string, database: IModuleDatabase, workFolder: string = moduleFolder, services: ReadonlyMap<string, object> = new Map(),
     permissionsModule: string = "teamrun", moduleId: string = "teamrun", declaredTools?: readonly string[]) {
@@ -95,6 +96,14 @@ export class RecordingPartContext implements IRuntimePartContext {
     this.database = database;
     this.workFolder = workFolder;
     this.services = services;
+  }
+
+  public get environment(): Readonly<Record<string, string>> {
+    return Object.isNull(this.chosenEnvironment) ? RecordingPartContext.processEnvironment() : this.chosenEnvironment;
+  }
+
+  public set environment(value: Readonly<Record<string, string>>) {
+    this.chosenEnvironment = value;
   }
 
   public get webViews(): IRuntimeWebViews {
@@ -275,6 +284,14 @@ export class RecordingPartContext implements IRuntimePartContext {
     this.lines.push(line);
     for (const waiter of this.lineWaiters.filter(t => t.line === line))
       waiter.resolve();
+  }
+
+  private static processEnvironment(): Readonly<Record<string, string>> {
+    const environment: Record<string, string> = {};
+    for (const [name, value] of Object.entries(process.env))
+      if (!Object.isUndefined(value))
+        environment[name] = value;
+    return environment;
   }
 
   private static viewsWithNone(): FakeRuntimeWebViews {

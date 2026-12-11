@@ -48,13 +48,13 @@ export class CanvasStage {
     return new CanvasStage(content.canvas.title, width, height, frames, artboards, left, top);
   }
 
-  public htmlOf(addressOf: (pageId: string, version: number) => string): string {
+  public htmlOf(addressOf: (pageId: string, version: number) => string, nonce: string): string {
     const title = CanvasStage.escape(this.title);
     if (this.artboards.length === 0)
       return PagesResources.formatEmptyStage(title);
     const placed = this.artboards.map(t => PagesResources.formatStageArtboard(CanvasStage.escape(PagesResources.formatArtboardAnchor(t.id)),
       CanvasStage.escape(t.title), t.x - this.left, t.y - this.top, t.width, t.height, CanvasStage.escape(addressOf(t.pageId, t.pageVersion))));
-    return PagesResources.formatStage(title, this.width, this.height, placed.join(String.empty));
+    return PagesResources.formatStage(title, this.width, this.height, placed.join(String.empty), nonce);
   }
 
   private static escape(text: string): string {

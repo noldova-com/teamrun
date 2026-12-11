@@ -27,14 +27,14 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@a4a2439a7fd4343f6e00dbb0a4c4036e1bbb2aab # v2.66.0
     permissions: {}
     with:
       targets: linux-x64 linux-arm64 windows-x64 windows-arm64 macos-x64 macos-arm64
 
   build-and-test:
     name: Build and test
-    uses: noldova-com/.github/.github/workflows/build-and-test.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
+    uses: noldova-com/.github/.github/workflows/build-and-test.yml@a4a2439a7fd4343f6e00dbb0a4c4036e1bbb2aab # v2.66.0
     permissions:
       contents: read
       packages: read
@@ -49,6 +49,7 @@ jobs:
         src/.vitest/attachments
       end-to-end: e2e
       end-to-end-targets: *targets
+      end-to-end-shards: ${{ github.event_name == 'push' && 'macos-x64=3' || '' }}
       end-to-end-prepare: npm run install:app && npm run build:app
       end-to-end-report: _build/e2e
       timeout-minutes: 55
@@ -68,7 +69,7 @@ jobs:
     steps:
       - name: Move the checkout, npm's temporary files and its cache off the system disk on Windows arm64
         if: matrix.target == 'Windows arm64'
-        uses: noldova-com/.github/.github/actions/dev-drive@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
+        uses: noldova-com/.github/.github/actions/dev-drive@a4a2439a7fd4343f6e00dbb0a4c4036e1bbb2aab # v2.66.0
         with:
           path: ${{ env.CHECKOUT }}
 

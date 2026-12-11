@@ -8,24 +8,24 @@
 
 import { CliCommandResult, type ICliCommandConsole, type ICliCommandHandler, UsageException } from "@noldova/desktop.cli";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
-import { MethodFailureException, ToolCall, ToolFailureException } from "@noldova/desktop.runtime";
+import { MethodFailureException, ToolCall, type ToolContent, ToolFailureException, type ToolResult } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { CommandTool, TeamRunTools } from "@noldova/teamrun.runtime";
+import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
+import { CommandTool, type TeamRunTool, TeamRunTools } from "@noldova/teamrun.runtime";
 
 @TestClass
 export class CommandToolTests {
   @TestMethod
   public async answersWithTheCommandsTextAsUntrustedTextFromTheTool(): Promise<void> {
     const handler = new ScriptedCommand(() => Promise.resolve(new CliCommandResult([], "c1  Release  no teammates  idle")));
-    const tool = TeamRunTools.all.find(t => t.descriptor.name === "teamrun_list_chats")!;
+    const tool = CommandToolTests.toolNamed("teamrun_list_chats");
 
     const result = await new CommandTool("teamrun", tool, handler).handleAsync(CommandToolTests.callOf({ project_id: "p1" }));
 
     Assert.areEqual(JSON.stringify([{ project: "p1" }]), JSON.stringify(handler.values));
-    Assert.areEqual("c1  Release  no teammates  idle", result.content[0]!.value);
-    Assert.areEqual("teamrun:teamrun_list_chats", result.content[0]!.origin);
-    Assert.isTrue(result.content[0]!.isUntrusted);
+    Assert.areEqual("c1  Release  no teammates  idle", CommandToolTests.firstContentOf(result).value);
+    Assert.areEqual("teamrun:teamrun_list_chats", CommandToolTests.firstContentOf(result).origin);
+    Assert.isTrue(CommandToolTests.firstContentOf(result).isUntrusted);
   }
 
   @TestMethod
@@ -39,17 +39,17 @@ export class CommandToolTests {
       return new CliCommandResult(null, "Replied.");
     });
 
-    const result = await new CommandTool("teamrun", TeamRunTools.all[0]!, handler).handleAsync(CommandToolTests.callOf({}));
+    const result = await new CommandTool("teamrun", CommandToolTests.firstTool(), handler).handleAsync(CommandToolTests.callOf({}));
 
-    Assert.areEqual("Sent to c1.\nWaiting for the reply.\nReplied.", result.content[0]!.value);
+    Assert.areEqual("Sent to c1.\nWaiting for the reply.\nReplied.", CommandToolTests.firstContentOf(result).value);
     Assert.areEqual(JSON.stringify([null]), JSON.stringify(heard));
   }
 
   @TestMethod
   public async givesAMessagesLimitByDefaultAndPassesAFlagOnlyWhenItIsSet(): Promise<void> {
     const handler = new ScriptedCommand(() => Promise.resolve(new CliCommandResult(null, "(none)")));
-    const messages = TeamRunTools.all.find(t => t.descriptor.name === "teamrun_list_messages")!;
-    const approvals = TeamRunTools.all.find(t => t.descriptor.name === "teamrun_list_approvals")!;
+    const messages = CommandToolTests.toolNamed("teamrun_list_messages");
+    const approvals = CommandToolTests.toolNamed("teamrun_list_approvals");
 
     await new CommandTool("teamrun", messages, handler).handleAsync(CommandToolTests.callOf({ chat_id: "c1" }));
     await new CommandTool("teamrun", messages, handler).handleAsync(CommandToolTests.callOf({ chat_id: "c1", before: 9, limit: 3 }));
@@ -64,8 +64,8 @@ export class CommandToolTests {
   @TestMethod
   public async readsAMessagesLongStringOrCutByItsPathAndDetailWithAHundredThousandCharactersByDefault(): Promise<void> {
     const handler = new ScriptedCommand(() => Promise.resolve(new CliCommandResult(null, "abc")));
-    const content = TeamRunTools.all.find(t => t.descriptor.name === "teamrun_read_content")!;
-    const cut = TeamRunTools.all.find(t => t.descriptor.name === "teamrun_read_cut")!;
+    const content = CommandToolTests.toolNamed("teamrun_read_content");
+    const cut = CommandToolTests.toolNamed("teamrun_read_cut");
     const path = "$.\"payload\".\"output\"";
 
     await new CommandTool("teamrun", content, handler).handleAsync(CommandToolTests.callOf({ message_id: "m1", path, detail: 2 }));
@@ -76,7 +76,7 @@ export class CommandToolTests {
       { length: 100_000, messageId: "m1", path, detail: 2 }, { length: 5, messageId: "m1", path, detail: 2, offset: 100_000 }, { messageId: "m1", path, detail: 2, offset: 7 }
     ]), JSON.stringify(handler.values));
     Assert.areEqual(JSON.stringify([["message_id", "path", "detail"], 1_048_576]), JSON.stringify([content.descriptor.inputSchema["required"],
-      (content.descriptor.inputSchema["properties"] as Record<string, Record<string, unknown>>)["length"]?.["maximum"]]));
+      JsonReader.fromValue(content.descriptor.inputSchema).readObject("properties").readObject("length").readValue("maximum")]));
   }
 
   @TestMethod
@@ -93,7 +93,7 @@ export class CommandToolTests {
     ];
 
     for (const [error, expected] of cases) {
-      const tool = new CommandTool("teamrun", TeamRunTools.all[0]!, new ScriptedCommand(() => Promise.reject(error)));
+      const tool = new CommandTool("teamrun", CommandToolTests.firstTool(), new ScriptedCommand(() => Promise.reject(error)));
       const failure = await Assert.throwsAsync(() => tool.handleAsync(CommandToolTests.callOf({})), ToolFailureException);
       Assert.areEqual(expected, `${failure.failure.code} ${failure.failure.moduleCode} ${failure.failure.message}`);
     }
@@ -115,6 +115,24 @@ export class CommandToolTests {
 
     Assert.areEqual(JSON.stringify([{ caller: "t7" }, { caller: "" }, {}]), JSON.stringify(handler.values));
     Assert.areEqual("Refused", refused.failure.code);
+  }
+
+  private static toolNamed(name: string): TeamRunTool {
+    const tool = TeamRunTools.all.find(t => t.descriptor.name === name);
+    Assert.isDefined(tool, `No tool is named ${name}.`);
+    return tool;
+  }
+
+  private static firstTool(): TeamRunTool {
+    const tool = TeamRunTools.all[0];
+    Assert.isDefined(tool, "TeamRun has no tools.");
+    return tool;
+  }
+
+  private static firstContentOf(result: ToolResult): ToolContent {
+    const content = result.content[0];
+    Assert.isDefined(content, "The result has no content.");
+    return content;
   }
 
   private static callOf(input: JsonObject): ToolCall {

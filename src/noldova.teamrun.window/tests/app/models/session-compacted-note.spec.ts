@@ -26,6 +26,14 @@ describe("SessionCompactedNote", () => {
     ]);
   });
 
+  it("reads whether the next turn starts a new session from the summary", () => {
+    const replaced = SessionResets.note({ source: "sessionCompacted", teammateName: "Alice", summary: "Notes done.", newSession: true });
+    const kept = SessionResets.note({ source: "sessionCompacted", teammateName: "Alice", summary: "Notes done.", newSession: "yes" });
+
+    expect([SessionCompactedNote.of(SessionResets.message(MessageAuthor.TeamRun, replaced)),
+      SessionCompactedNote.of(SessionResets.message(MessageAuthor.TeamRun, kept))].map(t => Object.isNull(t) ? null : t.newSession)).toEqual([true, false]);
+  });
+
   it("reads a reply that answered /compact, and a compaction that failed with its note and no summary", () => {
     const answered = SessionResets.note({ source: "sessionCompacted", teammateName: "Alice", summary: "Notes done." });
     const failed = SessionResets.note({ source: "sessionCompacted", teammateName: "Alice", summary: null });

@@ -61,6 +61,7 @@ export class MethodNameTests {
     Assert.areEqual("ChatSearch", MethodName.ChatSearch);
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
+    Assert.areEqual("CreatedPullRequestList", MethodName.CreatedPullRequestList);
     Assert.areEqual("ChatFolderAttach", MethodName.ChatFolderAttach);
     Assert.areEqual("ChatFolderDetach", MethodName.ChatFolderDetach);
     Assert.areEqual("ChatFolderAdd", MethodName.ChatFolderAdd);

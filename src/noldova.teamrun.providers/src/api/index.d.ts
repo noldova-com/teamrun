@@ -3677,6 +3677,11 @@ export declare class Resources {
   public static readonly acpTerminalIdPrefix: string;
   public static readonly acpTerminalCommandSeparator: string;
   public static readonly acpTerminalOutputLimit: number;
+  /**
+   * How long, in milliseconds, a kill of an ACP client terminal waits for its process's exit once it has ended the process, so the kill answers once the
+   * system shows the process gone: on Windows a process taskkill or a tree's end has just terminated can still show as running for a moment.
+   */
+  public static readonly acpTerminalExitWait: number;
   public static readonly acpEndedToolStatuses: readonly string[];
   public static readonly acpTerminalOtherSession: string;
   public static readonly utf8ContinuationMask: number;
@@ -8908,6 +8913,14 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @returns The windows Claude Code's experimental usage read reports, through a control query it closes again, none when it says it has none, each under its own name, or `null` when Claude Code was not found, or the read fails, misses the timeout or answers in another shape; a figure is never estimated.
    */
   public readPlanUsage(provider: Provider | null): Promise<PlanReading | null>;
+
+  /**
+   * Says whether Claude Code compacts its own session in a model window of this size: it takes an auto-compact window of 100,000 tokens or more,
+   * so in a smaller window, such as a model server's, it never compacts and TeamRun compacts the session itself.
+   * @param windowTokens The model's context length in tokens.
+   * @returns Whether the window is at least `claudeAutoCompactWindowMinimum`.
+   */
+  public compactsOwnSessionAt(windowTokens: number): boolean;
 
   /**
    * Reads the summary Claude Code wrote when it last compacted a session's context.

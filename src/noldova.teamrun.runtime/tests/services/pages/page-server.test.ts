@@ -27,7 +27,11 @@ export class PageServerTests {
   private static readonly add: string = "teamrun_canvas_add_artboard";
   private static readonly frame: RegExp = new RegExp("<figure class=\"artboard\" id=\"[^\"]+\" style=\"([^\"]*)\"><figcaption>([^<]*)</figcaption>"
     + "<iframe title=\"[^\"]*\" src=\"([^\"]*)\"", "gu");
-  private static readonly stagePolicy: string = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; style-src 'unsafe-inline'";
+  private static readonly stagePolicy: RegExp =
+    /^default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-([A-Za-z0-9+/]{22}==)'$/u;
+  private static readonly unsafeScript: RegExp = new RegExp("eval|Function\\(|setTimeout|setInterval|postMessage|\"message\"|innerHTML|outerHTML"
+    + "|insertAdjacent|document\\.write|contentWindow|parent|\\btop\\b|opener|fetch|XMLHttpRequest|WebSocket|import\\(|location|cookie|Storage|nonce", "u");
+  private static readonly stageScriptTag: RegExp = /<script src="\/canvas-stage\.js" nonce="([^"]*)" defer><\/script><\/head>/gu;
   private static readonly policy: string = "sandbox allow-scripts allow-modals allow-popups-to-escape-sandbox; default-src 'none'; base-uri 'none'; "
     + "form-action 'none'; frame-src 'none'; connect-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com; "
     + "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; media-src data: blob:";
@@ -232,7 +236,7 @@ export class PageServerTests {
       const artboards = await Promise.all(sources.map(t => PagesServing.getAsync(t)));
 
       Assert.areEqual(200, stage.status);
-      Assert.areEqual(PageServerTests.stagePolicy, stage.headers["content-security-policy"]);
+      Assert.isTrue(PageServerTests.stagePolicy.test(String(stage.headers["content-security-policy"])));
       Assert.areEqual("nosniff,no-referrer,no-store",
         [stage.headers["x-content-type-options"], stage.headers["referrer-policy"], stage.headers["cache-control"]].join(","));
       Assert.isTrue(stage.body.includes("<title>Plans &amp; &lt;options&gt;</title>"));
@@ -293,6 +297,47 @@ export class PageServerTests {
       for (const answer of answers)
         PageServerTests.expectRefused(answer, 404);
       PageServerTests.expectRefused(await PagesServing.getAsync(address), 500);
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
+  public async allowsTheStageOnlyItsOwnScriptByANonceNewToEachAnswerAndServesThatScriptAsAStaticFileWithoutHandlersEvalOrMessages(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<p>a</p>");
+    const canvas = (await harness.callAsync("teamrun_canvas_create", { title: "Options" })).readObject("canvas").readString("id");
+    await harness.callAsync(PageServerTests.add, { canvas_id: canvas, base_version: 1, path: "a.html", title: "A" });
+    const serving = new PagesServing();
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    try {
+      const address = (await PageServerTests.openCanvasAsync(serving, canvas, null)).address;
+      const stages = [await PagesServing.getAsync(address), await PagesServing.getAsync(address), await PagesServing.getAsync(address)];
+      const empty = await PagesServing.getAsync((await PageServerTests.openCanvasAsync(serving, canvas, 1)).address);
+      const origin = new URL(address).origin;
+      const script = await PagesServing.getAsync(`${origin}/canvas-stage.js`);
+      const refused = await Promise.all([`${origin}/canvas-stage.js?k=1`, `${origin}/canvas-stage.js/`, `${origin}/pages/canvas-stage.js`]
+        .map(t => PagesServing.getAsync(t)));
+      const policies = stages.map(t => PageServerTests.stagePolicy.exec(String(t.headers["content-security-policy"]))?.[1] ?? String.empty);
+      const tags = stages.map(t => [...t.body.matchAll(PageServerTests.stageScriptTag)].map(m => m[1]).join(","));
+
+      Assert.isTrue(policies.every(t => t.length === 24));
+      Assert.areEqual(policies.join(","), tags.join(","));
+      Assert.areEqual(3, new Set(policies).size);
+      Assert.isTrue(stages.every(t => t.body.split("<script").length === 2 && !/\son[a-z]+=/u.test(t.body)));
+      Assert.isTrue(PageServerTests.stagePolicy.test(String(empty.headers["content-security-policy"])));
+      Assert.isFalse(empty.body.includes("<script"));
+      Assert.areEqual(200, script.status);
+      Assert.areEqual("text/javascript; charset=utf-8", script.headers["content-type"]);
+      Assert.areEqual("nosniff,no-referrer,no-store",
+        [script.headers["x-content-type-options"], script.headers["referrer-policy"], script.headers["cache-control"]].join(","));
+      Assert.isUndefined(script.headers["access-control-allow-origin"]);
+      Assert.areEqual("same-origin", script.headers["cross-origin-resource-policy"]);
+      Assert.isTrue(script.body.startsWith("\"use strict\";") && script.body.includes("scrollBy(x - event.clientX, y - event.clientY);"));
+      Assert.isFalse(PageServerTests.unsafeScript.test(script.body));
+      for (const answer of refused)
+        PageServerTests.expectRefused(answer, 404);
     }
     finally {
       await harness.pages.closeAsync();

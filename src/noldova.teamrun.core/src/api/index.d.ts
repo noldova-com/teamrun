@@ -58,6 +58,8 @@ import type {
   ChatRewindScope,
   ChatSearchParams,
   ChatSearchResult,
+  CreatedPullRequest,
+  CreatedPullRequestList,
   ChatFindParams,
   ChatFolderAttachParams,
   ChatFindResult,
@@ -732,6 +734,14 @@ export interface IProviderAdapter {
    * @throws Error when the session is unknown, so the caller hands over to a new session instead.
    */
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+
+  /**
+   * Says whether the tool compacts its own session in a model window of this size; where it doesn't, TeamRun compacts the session itself.
+   * Without it, the provider's Compacts on its own ability decides.
+   * @param windowTokens The model's context length in tokens.
+   * @returns Whether the tool compacts its session on its own in that window.
+   */
+  compactsOwnSessionAt?(windowTokens: number): boolean;
 
   /**
    * Writes the answer to a question posted through `ITurnListener.onQuestionsPosted` as the prompt the provider reads it in;
@@ -1465,6 +1475,19 @@ export interface IChatsService extends IGitHubAccountAnswers {
    * @returns The first such chat, or `null` when there is none.
    */
   findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null>;
+
+  /**
+   * Keeps a pull request a teammate opened in a chat through the GitHub module's tool, once per chat and page.
+   * @param pullRequest The pull request.
+   * @returns `true` when it is new, `false` when the chat already kept it.
+   */
+  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+
+  /**
+   * Lists every chat's kept pull requests, the newest first.
+   * @returns The pull requests.
+   */
+  listPullRequestsAsync(): Promise<CreatedPullRequestList>;
 
   /**
    * Renames a conversation and marks it edited.
@@ -3556,6 +3579,10 @@ export declare class Resources {
   public static readonly createSubAgentRepliesIndex: string;
   /** Indexes a chat's messages that may have written a file by sequence, so `ChatWrittenFolders` reads them without scanning the chat. */
   public static readonly createWrittenRepliesIndex: string;
+  /** The plan replies index migration's fixed id: `20261211150000_PlanRepliesIndex`. */
+  public static readonly planRepliesIndexMigrationId: string;
+  /** Indexes a chat's messages with a `Plan` detail by sequence, so the Plans page reads them without scanning the chat. */
+  public static readonly createPlanRepliesIndex: string;
   /** The start of an Organization chat's default title, `Organization · `, followed by its teammate's name. */
   public static readonly organizationChatTitlePrefix: string;
   /** The Organization chat titles migration's fixed id: `20261211020000_OrganizationChatTitles`. */
@@ -3564,6 +3591,16 @@ export declare class Resources {
   public static readonly matchOrganizationChatTitles: string;
   /** Titles the change feed's payloads of those chats the same way. */
   public static readonly matchOrganizationChatTitlesInChanges: string;
+  /** The created pull requests migration's fixed id: `20261212090000_CreatedPullRequests`. */
+  public static readonly createdPullRequestsMigrationId: string;
+  /** The table of the pull requests teammates opened through the GitHub module's tool: one row per chat and page, with its `CreatedPullRequest` JSON. */
+  public static readonly createdPullRequestsTable: string;
+  /** Keeps a created pull request once per chat and page, leaving a kept one as it is. */
+  public static readonly insertCreatedPullRequest: string;
+  /** Reads every chat's created pull requests, the newest first. */
+  public static readonly selectCreatedPullRequests: string;
+  /** Forgets a deleted chat's created pull requests. */
+  public static readonly deleteCreatedPullRequests: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -3713,6 +3750,8 @@ export declare class Resources {
   public static readonly deleteClearedPlans: string;
   /** Lists a chat's provider replies that the Plan panel shows, oldest first, with their details. */
   public static readonly selectPlanReplies: string;
+  /** Finds a later reply of the same teammate in the chat with a plan of its own, which replaces an unfinished plan. */
+  public static readonly selectLaterPlanReply: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
   /** Inserts "My organization", with no folder, first in the list, only when the database already has departments or placements, so a database with neither gets no organization. */
@@ -4924,6 +4963,8 @@ export declare class Resources {
    * The payload field, `true`, that marks a provider's note that it compacted the session's context, which a Sustain handover's summary follows.
    */
   public static readonly compactionField: string;
+  /** The payload field of an own-compaction note that holds when its summary was asked, so a reply that ended after that isn't lost. */
+  public static readonly summaryAskedAtField: string;
   /**
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
@@ -6152,7 +6193,7 @@ export declare class Resources {
   public static formatOwnCompaction(name: string | null): string;
   public static formatOwnCompactionFailed(name: string | null, reason: string): string;
   public static formatOwnCompactionUnposted(chatId: string, reason: string): string;
-  public static formatOwnCompactionUnsupported(kind: string): string;
+  public static formatOwnCompactionReplaced(name: string | null): string;
 
   /**
    * The log line when a provider couldn't read a session's compaction summary for a handover, which then takes the chat from its beginning.
@@ -6690,6 +6731,13 @@ export declare class Resources {
    * @returns The condition.
    */
   public static formatHasSubAgent(row: string | null): string;
+
+  /**
+   * Renders the SQL condition that a message row's JSON holds a `Plan` detail, the condition `IX_messages_chatId_sequence_plans` indexes.
+   * @param row The message row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatHasPlanDetail(row: string | null): string;
 
   /**
    * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
@@ -9195,6 +9243,16 @@ export declare class ChatsService implements IChatsService {
    * @inheritdoc
    */
   public findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null>;
+
+  /**
+   * @inheritdoc
+   */
+  public recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+
+  /**
+   * @inheritdoc
+   */
+  public listPullRequestsAsync(): Promise<CreatedPullRequestList>;
 
   /**
    * @inheritdoc
@@ -13514,6 +13572,37 @@ export declare class OrganizationChatTitlesMigration extends SqlMigration {
 
   /**
    * Retitles the chats and their change feed payloads.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Adds the partial index the Plans page and a plan's later-reply check read a chat's plan replies through, so neither scans a long chat.
+ */
+export declare class PlanRepliesIndexMigration extends SqlMigration {
+  /**
+   * Uses the fixed plan replies index migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the index.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Creates the `createdPullRequests` table: the pull requests teammates opened through the GitHub module's tool, one row per chat and
+ * page, removed with their chat.
+ */
+export declare class CreatedPullRequestsMigration extends SqlMigration {
+  /**
+   * Uses the fixed created pull requests migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
    */
   public override apply(builder: MigrationBuilder): void;
 }

@@ -247,8 +247,16 @@ export class Resources {
     `CREATE INDEX IX_messages_chatId_sequence_subAgents ON messages (chatId, sequence) WHERE ${Resources.formatHasSubAgent(null)}`;
   public static readonly createWrittenRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_written ON messages (chatId, sequence) WHERE ${Resources.formatHasWrites(null)}`;
+  public static readonly planRepliesIndexMigrationId: string = "20261211150000_PlanRepliesIndex";
+  public static readonly createPlanRepliesIndex: string =
+    `CREATE INDEX IX_messages_chatId_sequence_plans ON messages (chatId, sequence) WHERE ${Resources.formatHasPlanDetail(null)}`;
   public static readonly organizationChatTitlePrefix: string = "Organization · ";
   public static readonly organizationChatTitlesMigrationId: string = "20261211020000_OrganizationChatTitles";
+  public static readonly createdPullRequestsMigrationId: string = "20261212090000_CreatedPullRequests";
+  public static readonly createdPullRequestsTable: string = "createdPullRequests";
+  public static readonly insertCreatedPullRequest: string = "INSERT OR IGNORE INTO createdPullRequests (chatId, url, json, createdAt) VALUES (?, ?, ?, ?)";
+  public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
+  public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -1000,6 +1008,7 @@ export class Resources {
   public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
+  public static readonly summaryAskedAtField: string = "summaryAskedAt";
   public static readonly idleCompactionNote: string = "Compacted while idle, before the prompt cache expired, so the next message starts from a summary.";
   public static readonly wakeIdField: string = "wakeId";
   public static readonly wakeSourceMessageField: string = "wakeSourceMessageId";
@@ -1228,12 +1237,12 @@ export class Resources {
     + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.SubAgent}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)";
 
-  private static readonly planReplyPredicate: string = `(CASE WHEN ${Resources.formatHasPlan("m")}`
-    + ` THEN NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence", "json_extract(m.json, '$.teammateId')",
-      "json_extract(m.json, '$.provenance.providerId')")}))`
+  private static readonly planReplyPredicate: string = `(${Resources.formatHasPlanDetail("m")} AND ${Resources.formatHasPlan("m")}`
+    + ` AND NOT (${Resources.formatUnfinishedPlan("m")} AND EXISTS (${Resources.formatLaterPlanReply("m.chatId", "m.sequence",
+      "json_extract(m.json, '$.teammateId')", "json_extract(m.json, '$.provenance.providerId')")}))`
     + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
-    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' AND json_type(d.value, '$.parentSequence') IS NULL))`
-    + " ELSE 0 END)";
+    + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
+    + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
@@ -1424,8 +1433,9 @@ export class Resources {
     return `TeamRun's compaction of a session in chat ${chatId} ended without its note or summary kept (${reason}).`;
   }
 
-  public static formatOwnCompactionUnsupported(kind: string): string {
-    return `${kind} gives TeamRun no way to compact its session`;
+  public static formatOwnCompactionReplaced(name: string | null): string {
+    return `TeamRun compacted ${name ?? "the default teammate"}'s session: its tool can't rewrite a session, so the next turn starts a new session `
+      + "from TeamRun's summary, with the latest messages whole.";
   }
 
   public static formatOwnSummaryUnanswered(outcome: string): string {
@@ -1742,6 +1752,11 @@ export class Resources {
   public static formatHasSubAgent(row: string | null): string {
     const prefix = Object.isNull(row) ? "" : `${row}.`;
     return `instr(${prefix}json, '"kind":"${DetailKind.SubAgent}"') > 0`;
+  }
+
+  public static formatHasPlanDetail(row: string | null): string {
+    const prefix = Object.isNull(row) ? "" : `${row}.`;
+    return `instr(${prefix}json, '"kind":"${DetailKind.Plan}"') > 0`;
   }
 
   public static formatHasWrites(row: string | null): string {
@@ -2832,7 +2847,7 @@ export class Resources {
     return `SELECT 1 FROM messages n WHERE n.chatId = ${chatId} AND n.sequence > ${sequence} AND json_extract(n.json, '$.author') = '${MessageAuthor.Provider}' `
       + `AND json_extract(n.json, '$.teammateId') IS ${teammateId} `
       + `AND (json_extract(n.json, '$.teammateId') IS NOT NULL OR json_extract(n.json, '$.provenance.providerId') IS ${providerId}) `
-      + `AND ${Resources.formatHasPlan("n")} LIMIT 1`;
+      + `AND ${Resources.formatHasPlanDetail("n")} AND ${Resources.formatHasPlan("n")} LIMIT 1`;
   }
 
   private static otherChatsMessagesNote(): string {

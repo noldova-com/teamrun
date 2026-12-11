@@ -563,6 +563,8 @@ export class RequestDispatcher {
         const params = ChatWrittenFoldersParams.fromJson(payload);
         return (await this.messages.listWrittenFoldersAsync(params.chatId, params.messageId)).toJson();
       }
+      case MethodName.CreatedPullRequestList:
+        return (await this.chats.listPullRequestsAsync()).toJson();
       case MethodName.MessageSearch:
         return (await this.chats.searchMessagesAsync(ChatSearchParams.fromJson(payload))).toJson();
       case MethodName.MessageList:
