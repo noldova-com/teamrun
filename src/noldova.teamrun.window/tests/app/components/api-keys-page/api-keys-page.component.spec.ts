@@ -135,6 +135,21 @@ describe("ApiKeysPageComponent", () => {
     expect([page.context.count(MethodName.ApiKeyRename), page.field(".nol-teamrun-api-key-new-name", page.row("k1")).value]).toEqual([1, "home"]);
   });
 
+  it("keeps a key of a vendor TeamRun no longer offers listed as not used, with Remove and no Rename", async () => {
+    page.keys = [work, ApiKey.fromJson({ ...home.toJson(), vendor: "Google" })];
+    await page.openAsync();
+
+    expect(page.texts(".nol-teamrun-api-key-description")).toEqual([
+      "Not used: TeamRun no longer offers this vendor",
+      `Anthropic key ••••••••. Used by ${SampleData.provider.label}.`
+    ]);
+    expect(page.row("k2").querySelector(".nol-teamrun-api-key-rename-start")).toBeNull();
+    await userEvent.click(page.one(".nol-teamrun-api-key-remove", page.row("k2")));
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-api-key-name")).toEqual(["Work"]));
+    expect(ApiKeyIdParams.fromJson(Required.of(page.context.parametersOf(MethodName.ApiKeyRemove))).apiKeyId).toBe("k2");
+  });
+
   it("says why a key can't be removed and keeps it listed", async () => {
     await page.openAsync();
     page.context.refuse(MethodName.ApiKeyRemove, ErrorCode.NotFound, "That key is gone.");

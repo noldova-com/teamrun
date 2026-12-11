@@ -124,9 +124,7 @@ export class ProviderDialogComponent {
   });
   protected readonly keyChoice: Signal<ProviderKeyChoice | null> = computed(() => {
     const vendors = this.keyVendors();
-    return vendors.length === 0 ? null : new ProviderKeyChoice([new SelectOption(String.empty, Resources.providerOwnSignInOption),
-      ...(this.store().apiKeys() ?? []).filter(t => vendors.includes(t.vendor)).map(t => new SelectOption(t.id, vendors.length === 1
-        ? Resources.formatProviderApiKeyOption(t.label) : Resources.formatProviderVendorApiKeyOption(t.label, Resources.apiKeyVendorNames[t.vendor])))],
+    return vendors.length === 0 ? null : new ProviderKeyChoice([new SelectOption(String.empty, Resources.providerOwnSignInOption), ...this.keyOptions(vendors)],
       Resources.formatProviderApiKeyHint(this.kind(), vendors.map(t => Resources.apiKeyVendorNames[t])));
   });
   protected readonly makesFolder: Signal<boolean> = computed(() => Object.isNull(this.provider()) && this.folderChoice() === this.newFolderChoice);
@@ -281,5 +279,14 @@ export class ProviderDialogComponent {
     this.saving.set(false);
     if (saved)
       this.closed.emit();
+  }
+
+  private keyOptions(vendors: readonly ApiKeyVendor[]): SelectOption[] {
+    const options: SelectOption[] = [];
+    for (const key of this.store().apiKeys() ?? [])
+      if (!Object.isNull(key.vendor) && vendors.includes(key.vendor))
+        options.push(new SelectOption(key.id, vendors.length === 1
+          ? Resources.formatProviderApiKeyOption(key.label) : Resources.formatProviderVendorApiKeyOption(key.label, Resources.apiKeyVendorNames[key.vendor])));
+    return options;
   }
 }

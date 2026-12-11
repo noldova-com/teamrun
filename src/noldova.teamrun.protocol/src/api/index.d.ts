@@ -7093,8 +7093,8 @@ export declare enum ApiKeyVendor {
 export declare class ApiKey {
   /** The key's id. */
   public readonly id: string;
-  /** Its vendor. */
-  public readonly vendor: ApiKeyVendor;
+  /** Its vendor, or null for a vendor TeamRun no longer offers; such a key is kept but not used. */
+  public readonly vendor: ApiKeyVendor | null;
   /** The name the person gave it. */
   public readonly label: string;
   /** When it was added. */
@@ -7102,9 +7102,11 @@ export declare class ApiKey {
   /** When it was last renamed, or added. */
   public readonly updatedAt: string;
   /** Creates a validated immutable value; throws `ArgumentException` for a blank id, label or time, or a vendor that isn't an `ApiKeyVendor`. */
-  public constructor(id: string, vendor: ApiKeyVendor, label: string, createdAt: string, updatedAt: string);
-  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public constructor(id: string, vendor: ApiKeyVendor | null, label: string, createdAt: string, updatedAt: string);
+  /** Reads a wire value and reports malformed fields at their JSON path; a vendor TeamRun no longer offers reads as null. */
   public static fromJson(value: unknown, path?: string): ApiKey;
+  /** The `ApiKeyVendor` of that name, or null for a missing name or one TeamRun no longer offers. */
+  public static vendorOf(name: string | null): ApiKeyVendor | null;
   /** Returns the wire representation, with `id`, `vendor`, `label`, `createdAt` and `updatedAt`. */
   public toJson(): JsonObject;
 }

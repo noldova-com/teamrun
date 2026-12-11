@@ -1065,6 +1065,7 @@ export class Resources {
   public static readonly noApiKeys: string = "No API keys yet.";
   public static readonly readingApiKeys: string = "Reading the API keys…";
   public static readonly apiKeyUnused: string = "No provider uses it.";
+  public static readonly apiKeyVendorDropped: string = "Not used: TeamRun no longer offers this vendor";
   public static readonly renameApiKeyLabel: string = "Rename";
   public static readonly providerApiKeyLabel: string = "Signs in with";
   public static readonly providerOwnSignInOption: string = "Its own sign-in";

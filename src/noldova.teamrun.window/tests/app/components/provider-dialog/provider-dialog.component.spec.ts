@@ -833,7 +833,8 @@ describe("ProviderDialogComponent", () => {
       [ApiKeyVendor.Anthropic, ApiKeyVendor.OpenAI]);
     const provider = new Provider("p1", "pi", "Work", "D:\\profiles\\pi", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
     const keys = [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp),
-      new ApiKey("k2", ApiKeyVendor.OpenAI, "Other", SampleData.timestamp, SampleData.timestamp)];
+      new ApiKey("k2", ApiKeyVendor.OpenAI, "Other", SampleData.timestamp, SampleData.timestamp),
+      new ApiKey("k3", null, "Gone", SampleData.timestamp, SampleData.timestamp)];
     await create(t => t.answer(MethodName.ProviderKindList, () => [pi.toJson()]).answer(MethodName.ApiKeyList, () => keys.map(u => u.toJson())), provider);
     const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
 

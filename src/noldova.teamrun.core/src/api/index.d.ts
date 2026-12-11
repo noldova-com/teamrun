@@ -3626,6 +3626,8 @@ export declare class Resources {
   /** Refusal of a key whose saved value another key already refers to. */
   public static readonly apiKeyReferenceTaken: string;
   public static formatApiKeySecretKept(label: string, reason: string): string;
+  public static formatApiKeyVendorDropped(vendor: string | null, apiKeyId: string): string;
+  public static formatApiKeyVendorGone(label: string): string;
   public static formatApiKeyNotFound(apiKeyId: string): string;
   public static formatApiKeysUnsupported(displayName: string): string;
   public static formatApiKeyOfAnotherVendor(displayName: string, vendors: readonly string[], label: string): string;
@@ -13714,8 +13716,9 @@ export interface IProviderApiKeys {
  * only the database and the store, so the adapters can have it before the services.
  */
 export declare class ApiKeyStore implements IProviderApiKeys {
-  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets);
-  /** The stored keys, oldest first. */
+  /** Logs a key whose vendor TeamRun no longer offers by its vendor and id, once per key. */
+  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets, log?: ILog | null);
+  /** The stored keys, oldest first, including one whose vendor TeamRun no longer offers, whose `vendor` is null. */
   public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredApiKey[]>;
   /**
    * The stored key.

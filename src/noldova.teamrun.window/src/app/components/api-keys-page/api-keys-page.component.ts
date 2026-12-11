@@ -74,6 +74,8 @@ export class ApiKeysPageComponent {
   }
 
   protected describe(key: ApiKey): string {
+    if (Object.isNull(key.vendor))
+      return Resources.apiKeyVendorDropped;
     const names = this.store.providers().filter(t => t.apiKeyId === key.id).map(t => t.label);
     return Resources.formatApiKeyDescription(Resources.apiKeyVendorNames[key.vendor],
       names.length === 0 ? Resources.apiKeyUnused : Resources.formatApiKeyUsedBy(names));

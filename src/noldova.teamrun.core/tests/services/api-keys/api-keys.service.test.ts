@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApiKeyStore, ApiKeysService } from "@noldova/teamrun.core";
+import { ApiKeyStore, ApiKeysService, Resources } from "@noldova/teamrun.core";
 import { ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, ErrorCode, EventName, ProviderApiKeySetParams, ProviderCreateParams }
   from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -31,7 +32,7 @@ export class ApiKeysServiceTests {
   }
 
   private static store(host: CoreHost): ApiKeyStore {
-    return new ApiKeyStore(host.context, host.secrets);
+    return new ApiKeyStore(host.context, host.secrets, host.log);
   }
 
   @TestMethod
@@ -131,6 +132,37 @@ export class ApiKeysServiceTests {
     Assert.isTrue(host.log.lines.includes("The value of the API key Home couldn't be removed from the secret store: The keyring is locked."));
     Assert.isTrue(host.log.lines.includes("The value of the API key Spare couldn't be removed from the secret store: The keyring is locked."));
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => keys.removeAsync(new ApiKeyIdParams(work.id)), ServiceException)).info.name);
+  }
+
+  @TestMethod
+  public async keepsAKeyOfAVendorTeamRunNoLongerOffersUnusedLogsItByVendorAndIdOnceAndOnlyRemovesIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const keys = ApiKeysServiceTests.keyed(host);
+    const work = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", ApiKeysServiceTests.work));
+    host.secrets.values.set(ApiKeysServiceTests.home, ApiKeysServiceTests.value);
+    const old = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.OpenAI, "Old", ApiKeysServiceTests.home));
+    const json = JSON.stringify({ ...old.toJson(), vendor: "Google" });
+    await host.context.database.connection.executeAsync(new SqlQuery(Resources.updateApiKey, [json, old.updatedAt, old.id]));
+    const provider = await host.providers.createAsync(new ProviderCreateParams("keyed", "Work", null));
+
+    const listed = await keys.listAsync();
+    await keys.listAsync();
+    const refusals = [
+      await Assert.throwsAsync(() => keys.renameAsync(new ApiKeyRenameParams(old.id, "Older")), ServiceException),
+      await Assert.throwsAsync(() => keys.setProviderKeyAsync(new ProviderApiKeySetParams(provider.id, old.id)), ServiceException)
+    ];
+    await keys.removeAsync(new ApiKeyIdParams(old.id));
+    await Promise.resolve();
+
+    Assert.areEqual(JSON.stringify([["Old", null], ["Work", ApiKeyVendor.Anthropic]]), JSON.stringify(listed.map(t => [t.label, t.vendor]).sort()));
+    Assert.areEqual(JSON.stringify([`The API key ${old.id} is kept but not used: TeamRun no longer offers its vendor Google.`]),
+      JSON.stringify(host.log.lines));
+    Assert.areEqual(JSON.stringify([
+      [ErrorCode.InvalidParams, "TeamRun no longer offers the vendor of Old, so it can only be removed."],
+      [ErrorCode.InvalidParams, "Fake provider runs on Anthropic API keys, and Old isn't one."]
+    ]), JSON.stringify(refusals.map(t => [t.info.name, t.info.message])));
+    Assert.areEqual(JSON.stringify([work.id]), JSON.stringify((await keys.listAsync()).map(t => t.id)));
+    Assert.areEqual(JSON.stringify([ApiKeysServiceTests.home]), JSON.stringify(host.secrets.removed));
   }
 
   @TestMethod

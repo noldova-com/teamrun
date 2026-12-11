@@ -529,6 +529,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - API keys: Settings, API keys lists, adds, renames and removes keys by vendor, and a provider whose tool takes one can be set to sign in with a key of one of its vendors instead of its own sign-in.
   A kind lists those vendors as `ProviderKind.apiKeyVendors`, from `ApiKeyVendor`'s Anthropic and OpenAI; Claude Code's is Anthropic, Codex's is OpenAI, Pi's are both, and the other kinds take none yet.
   Settings offers a new key only of a vendor some kind lists, and lists every key kept.
+  A key of a vendor TeamRun no longer offers, such as Google, is still read and kept: `ApiKey.vendor` is null, Settings lists it as not used with only Remove, no provider can be set to it, and `ApiKeyStore` logs its vendor and id once.
   The provider dialog offers the keys of each listed vendor, naming each key's vendor when the kind lists more than one.
   The window saves a key's value in Noldova Desktop's module secrets under a new name, `teamrun.apiKey` and 32 hex digits, and sends `ApiKeyCreate` only the vendor, the name and that reference; a refused create removes the value again (`ChatStoreService.createApiKey`).
   The window never reads a value back and shows each key masked, with the providers that use it.
