@@ -1624,6 +1624,9 @@ export declare class Resources {
   public static readonly mentionNextWordPattern: RegExp;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]>;
   public static readonly mentionQuoteWordPattern: RegExp;
+  public static readonly modelFilePathPattern: RegExp;
+  public static readonly modelFileNamePattern: RegExp;
+  public static readonly modelFileExtensionPattern: RegExp;
   public static readonly mentionAddressLeadPattern: RegExp;
   public static readonly mentionAddressJoinPattern: RegExp;
   /**
@@ -13042,6 +13045,19 @@ export declare class ProviderModel {
     contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null);
   /** Reads validated wire metadata. */
   public static fromJson(value: unknown, path?: string): ProviderModel;
+  /** Whether the id is an absolute file path, as a model server such as llama-server names its model. */
+  public get isFile(): boolean;
+  /**
+   * Whether a model id is an absolute file path: it starts with `/`, a drive letter and `\` or `/`, or `\\`.
+   * @param id The model id.
+   */
+  public static isFilePath(id: string): boolean;
+  /**
+   * The name to show for a model id: an absolute file path's file name without its extension, or its file name when that is
+   * all extension; any other id as it is.
+   * @param id The model id.
+   */
+  public static nameOf(id: string): string;
   /** Matches a selected id, resolved alias, or null for the provider default. */
   public matches(id: string | null): boolean;
   /** Returns the wire representation. */

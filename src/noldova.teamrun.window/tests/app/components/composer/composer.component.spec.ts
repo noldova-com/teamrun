@@ -4077,6 +4077,25 @@ describe("ComposerComponent", () => {
     expect(context.count(MethodName.ProviderModelCatalog)).toBe(2);
   });
 
+  it("names a model whose id is a file path by its file name, listed or remembered, with a listed one's path in its tooltip", async () => {
+    const path = "/models/Qwen3-4B-Q4_K_M.gguf";
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true),
+      new ProviderModel(path, ProviderModel.nameOf(path), "", null, false, null, true)]));
+    await prepare();
+    remember(new ComposerSettings("codex", "/models/gone.gguf", null, SampleData.provider.id));
+    await render();
+    await ready();
+    expect(summary()).toContain("gone not available");
+
+    await choose();
+    const listed = Required.of(rowsOf("models").find(t => labelOf(t) === "Qwen3-4B-Q4_K_M"));
+    expect(rowsOf("models").map(labelOf)).toContain("gone (not in the current catalog)");
+    await userEvent.hover(listed);
+    await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe(path));
+    await userEvent.unhover(listed);
+    await close();
+  });
+
   it("drops a model list that answers after the provider changed", async () => {
     const codexModels = new DeferredResponse();
     context.answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).kind === "codex" ? codexModels.promise

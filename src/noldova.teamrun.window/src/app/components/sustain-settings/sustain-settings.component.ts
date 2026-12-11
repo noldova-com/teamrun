@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 
 import "@noldova/context.core";
-import { NameOrder, type Provider, type ProviderKind, TeammateFallback } from "@noldova/teamrun.protocol";
+import { NameOrder, type Provider, type ProviderKind, ProviderModel, TeammateFallback } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -96,7 +96,7 @@ export class SustainSettingsComponent {
   protected readonly ownProvider: Signal<string> = computed(() => this.providerLabel(this.providerId()));
   protected readonly ownModel: Signal<string> = computed(() => {
     const chosen = this.model();
-    return Object.isNull(chosen) ? this.defaultModelOf(this.providerId()) : this.catalogs().get(this.providerId())?.modelOf(chosen)?.displayName ?? chosen;
+    return Object.isNull(chosen) ? this.defaultModelOf(this.providerId()) : this.catalogs().get(this.providerId())?.modelOf(chosen)?.displayName ?? ProviderModel.nameOf(chosen);
   });
   protected readonly ownEffort: Signal<string> = computed(() => ModelCatalog.effortNameIn(this.catalogs().get(this.providerId()), this.model(), this.effort()));
 
@@ -123,7 +123,7 @@ export class SustainSettingsComponent {
 
   protected modelOptions(entry: TeammateFallback): readonly SelectOption[] {
     const listed = (this.catalogs().get(entry.providerId)?.choices ?? []).map(t => new SelectOption(t.id, t.displayName));
-    const unlisted = Object.isNull(entry.model) || listed.some(t => t.value === entry.model) ? [] : [new SelectOption(entry.model, Resources.formatUnlisted(entry.model))];
+    const unlisted = Object.isNull(entry.model) || listed.some(t => t.value === entry.model) ? [] : [new SelectOption(entry.model, Resources.formatUnlistedModel(entry.model))];
     return [new SelectOption(String.empty, this.defaultModelOf(entry.providerId)), ...unlisted, ...listed];
   }
 
