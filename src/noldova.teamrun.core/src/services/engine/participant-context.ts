@@ -50,15 +50,26 @@ export class ParticipantContext {
     let done = false;
     let late: MessagePage | null = null;
     let lateRead = false;
+    let covered: HandoverSummary | null = null;
     while (!done) {
       const page: MessagePage = !Object.isNull(late) ? late
         : await this.messages.pageAsync(new MessagePageParams(reply.chatId, before, null, Resources.contextPageSize));
       late = null;
       await this.addTitlesAsync(titles, page.messages);
       for (const message of [...page.messages].reverse()) {
-        if (ParticipantContext.isResetOf(message, reply.teammateId)) {
+        if (ParticipantContext.isResetOf(message, reply.teammateId) || (!Object.isNull(covered) && message.sequence <= covered.through)) {
           done = true;
           break;
+        }
+        const summary: HandoverSummary | null = Object.isNull(nativeSessionId) && Object.isNull(covered)
+          && ParticipantContext.notesOwnCompactionOf(message, reply.teammateId)
+          ? ParticipantContext.ownSummaryOf(message) : null;
+        if (!Object.isNull(summary)) {
+          covered = summary;
+          const text = Resources.formatOwnCompactionSummary(summary.text);
+          lines.set(summary.through, text);
+          remaining = Math.max(0, remaining - text.length - Resources.transcriptSeparator.length);
+          continue;
         }
         if (!lateRead && !Object.isNull(nativeSessionId) && ParticipantContext.isPreviousReply(message, reply, nativeSessionId, forked)
           && !Object.isNull(message.startedAt)) {
@@ -379,7 +390,11 @@ export class ParticipantContext {
   }
 
   private static isOwnCompactionOf(message: Message, teammateId: string | null): boolean {
-    return message.author === MessageAuthor.TeamRun && message.details.some(t => t.kind === DetailKind.Note
+    return message.author === MessageAuthor.TeamRun && ParticipantContext.notesOwnCompactionOf(message, teammateId);
+  }
+
+  private static notesOwnCompactionOf(message: Message, teammateId: string | null): boolean {
+    return message.details.some(t => t.kind === DetailKind.Note
       && ParticipantContext.fieldOf(t.payload, ProtocolResources.sourceField) === ProtocolResources.sessionCompactedSource
       && ParticipantContext.fieldOf(t.payload, ProtocolResources.teammateIdField) === teammateId);
   }

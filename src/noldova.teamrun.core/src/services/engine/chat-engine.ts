@@ -367,7 +367,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
-    this.ownCompactions = new OwnCompactions(context, messages, registry, this.summaries, events, timer, log);
+    this.ownCompactions = new OwnCompactions(context, messages, chats, registry, this.summaries, events, timer, log);
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions);
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,

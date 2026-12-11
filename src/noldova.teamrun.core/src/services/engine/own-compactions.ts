@@ -9,9 +9,10 @@
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
-import { AbilityAnswer, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, type Provider,
+import { AbilityAnswer, ChatMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus, type Provider,
   ProviderAbility, Resources as ProtocolResources, type RequestedSettings } from "@noldova/teamrun.protocol";
 
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
@@ -29,6 +30,7 @@ import { PendingCompaction } from "./pending-compaction.js";
 export class OwnCompactions {
   private readonly context: DatabaseContext;
   private readonly messages: IMessagesService;
+  private readonly chats: IChatsService;
   private readonly registry: ProviderKindRegistry;
   private readonly summaries: HandoverSummaries;
   private readonly events: IEventSink;
@@ -36,10 +38,11 @@ export class OwnCompactions {
   private readonly log: ILog | null;
   private readonly pending: Map<string, PendingCompaction> = new Map<string, PendingCompaction>();
 
-  public constructor(context: DatabaseContext, messages: IMessagesService, registry: ProviderKindRegistry, summaries: HandoverSummaries, events: IEventSink,
-    timer: ITimer, log: ILog | null) {
+  public constructor(context: DatabaseContext, messages: IMessagesService, chats: IChatsService, registry: ProviderKindRegistry, summaries: HandoverSummaries,
+    events: IEventSink, timer: ITimer, log: ILog | null) {
     this.context = context;
     this.messages = messages;
+    this.chats = chats;
     this.registry = registry;
     this.summaries = summaries;
     this.events = events;
@@ -60,12 +63,22 @@ export class OwnCompactions {
     return Math.ceil(text.length / Resources.charactersPerToken);
   }
 
-  public compactsItself(kind: string): boolean {
+  public compactsItself(kind: string, windowTokens: number | null): boolean {
     if (!this.registry.has(kind))
       return false;
     const adapter = this.registry.get(kind);
-    return !Object.isNullOrUndefined(adapter.compactSessionAsync) && !Object.isNullOrUndefined(adapter.askIsolated)
-      && adapter.descriptor.abilities?.cellOf(ProviderAbility.AutoCompact).answer === AbilityAnswer.Cannot;
+    if (Object.isNullOrUndefined(adapter.askIsolated))
+      return false;
+    if (adapter.descriptor.abilities?.cellOf(ProviderAbility.AutoCompact).answer === AbilityAnswer.Cannot)
+      return true;
+    return !Object.isNull(windowTokens) && !Object.isNullOrUndefined(adapter.compactsOwnSessionAt) && !adapter.compactsOwnSessionAt(windowTokens);
+  }
+
+  public mayCompact(kind: string): boolean {
+    if (!this.registry.has(kind))
+      return false;
+    const adapter = this.registry.get(kind);
+    return this.compactsItself(kind, null) || (!Object.isNullOrUndefined(adapter.askIsolated) && !Object.isNullOrUndefined(adapter.compactsOwnSessionAt));
   }
 
   public async settledAsync(chatId: string, teammateId: string | null, signal: AbortSignal): Promise<void> {
@@ -84,7 +97,7 @@ export class OwnCompactions {
 
   public afterTurn(reply: Message, provider: Provider | null, requested: RequestedSettings, folder: string, context: ParticipantContext): void {
     const key = OwnCompactions.keyOf(reply.chatId, reply.teammateId);
-    if (Object.isNull(provider) || !this.compactsItself(requested.kind) || this.pending.has(key))
+    if (Object.isNull(provider) || !this.mayCompact(requested.kind) || this.pending.has(key))
       return;
     const pending = new PendingCompaction(reply.chatId);
     this.pending.set(key, pending);
@@ -103,13 +116,18 @@ export class OwnCompactions {
     if (signal.aborted)
       return false;
     if (Object.isString(compacted)) {
-      await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null), () => Promise.resolve());
+      await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null, false), () => Promise.resolve());
       return true;
     }
     const teammateId = reply.teammateId;
-    await answerAsync(Resources.formatOwnCompaction(reply.teammateName), OwnCompactions.payloadOf(reply, compacted.through, compacted.text),
-      transaction => Object.isNull(teammateId) ? Promise.resolve()
-        : this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction));
+    const replaces = !this.editsInPlace(requested.kind);
+    await answerAsync(replaces ? Resources.formatOwnCompactionReplaced(reply.teammateName) : Resources.formatOwnCompaction(reply.teammateName),
+      OwnCompactions.payloadOf(reply, compacted.through, compacted.text, replaces), async transaction => {
+        if (!Object.isNull(teammateId))
+          await this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction);
+        if (replaces)
+          await this.replaceSessionAsync(reply.chatId, teammateId, transaction);
+      });
     return true;
   }
 
@@ -142,7 +160,7 @@ export class OwnCompactions {
       return;
     const usage = done.provenance?.usage?.context;
     const window = usage?.windowTokens ?? requested.contextWindow;
-    if (Object.isNull(window))
+    if (Object.isNull(window) || !this.compactsItself(requested.kind, window))
       return;
     const used = usage?.usedTokens ?? OwnCompactions.estimateOf(await context.transcriptSinceCompactionAsync(done));
     if (used < OwnCompactions.thresholdOf(window))
@@ -165,10 +183,9 @@ export class OwnCompactions {
       if (Object.isNull(summary))
         return Resources.formatOwnCompactionFailed(name, Resources.ownCompactionUnanswered);
       const adapter = this.registry.get(requested.kind);
-      if (Object.isUndefined(adapter.compactSessionAsync))
-        return Resources.formatOwnCompactionFailed(name, Resources.formatOwnCompactionUnsupported(adapter.descriptor.displayName));
-      await adapter.compactSessionAsync(new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary),
-        OwnCompactions.keptTokensOf(window)), limited);
+      if (!Object.isUndefined(adapter.compactSessionAsync))
+        await adapter.compactSessionAsync(new SessionCompaction(provider, session, folder, Resources.formatOwnCompactionSummary(summary),
+          OwnCompactions.keptTokensOf(window)), limited);
       return new SummaryPrompt(prompt.through, summary);
     }
     catch (error) {
@@ -193,7 +210,21 @@ export class OwnCompactions {
     this.events.publish(new Event(EventName.MessageCreated, divider.toJson()));
   }
 
-  private static payloadOf(reply: Message, through: number | null, summary: string | null): JsonObject {
+  private editsInPlace(kind: string): boolean {
+    return !Object.isUndefined(this.registry.get(kind).compactSessionAsync);
+  }
+
+  private async replaceSessionAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<void> {
+    if (Object.isNull(teammateId)) {
+      await this.chats.setSessionResetAsync(chatId, true, transaction);
+      return;
+    }
+    const member = new ChatMemberParams(chatId, teammateId);
+    if (!Object.isNull(await this.chats.findMemberAsync(member, transaction)))
+      await this.chats.setMemberSessionAsync(member, null, false, null, transaction);
+  }
+
+  private static payloadOf(reply: Message, through: number | null, summary: string | null, newSession: boolean): JsonObject {
     return {
       [ProtocolResources.sourceField]: ProtocolResources.sessionCompactedSource,
       [ProtocolResources.teammateIdField]: reply.teammateId,
@@ -201,6 +232,7 @@ export class OwnCompactions {
       [ProtocolResources.throughSequenceField]: through,
       [ProtocolResources.throughAtField]: Object.isNull(through) ? null : reply.createdAt,
       [ProtocolResources.summaryField]: summary,
+      [ProtocolResources.newSessionField]: newSession,
       [Resources.compactionField]: !Object.isNull(summary)
     };
   }

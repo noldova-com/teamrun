@@ -1419,8 +1419,9 @@ export class Resources {
     return `TeamRun's compaction of a session in chat ${chatId} ended without its note or summary kept (${reason}).`;
   }
 
-  public static formatOwnCompactionUnsupported(kind: string): string {
-    return `${kind} gives TeamRun no way to compact its session`;
+  public static formatOwnCompactionReplaced(name: string | null): string {
+    return `TeamRun compacted ${name ?? "the default teammate"}'s session: its tool can't rewrite a session, so the next turn starts a new session `
+      + "from TeamRun's summary, with the latest messages whole.";
   }
 
   public static formatOwnSummaryUnanswered(outcome: string): string {
