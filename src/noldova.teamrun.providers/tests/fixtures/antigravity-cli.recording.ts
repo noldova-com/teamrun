@@ -8,37 +8,13 @@
 
 import type { JsonObject } from "@noldova/context.json";
 
-export const AntigravityCliRecording: {
-  readonly source: string;
-  readonly initialize: JsonObject;
-  readonly sessionNew: JsonObject;
-  readonly sessionList: JsonObject;
-  readonly signedOut: JsonObject;
-  readonly write: readonly JsonObject[];
-  readonly writeStopReason: string;
-  readonly denied: readonly JsonObject[];
-  readonly deniedStopReason: string;
-  readonly cancelled: readonly JsonObject[];
-  readonly cancelledStopReason: string;
-  readonly mcp: readonly JsonObject[];
-  readonly mcpStopReason: string;
-  readonly question: readonly JsonObject[];
-  readonly questionStopReason: string;
-  readonly subAgent: readonly JsonObject[];
-  readonly subAgentStopReason: string;
-  readonly subAgentCancelled: readonly JsonObject[];
-  readonly subAgentCancelledStopReason: string;
-  readonly subAgentFailed: readonly JsonObject[];
-  readonly subAgentFailedStopReason: string;
-  readonly questionAnswered: readonly JsonObject[];
-  readonly questionAnsweredStopReason: string;
-} = {
-  "source": "Antigravity CLI 1.5.28 (agy acp, macOS, x64), live, signed in with a Google account, recorded 2026-12-10: initialize, session/new,"
+export class AntigravityCliRecording {
+  public static readonly source: string = "Antigravity CLI 1.5.28 (agy acp, macOS, x64), live, signed in with a Google account, recorded 2026-12-10: initialize, session/new,"
     + " session/list; the error session/list, session/load and session/new each answered after logout, the same in a new process and with a"
     + " fresh --gemini-dir; and the agent's messages in six turns: a file write allowed, a command denied, a command cancelled, an MCP call to a"
     + " probe server allowed, a question dismissed and a sub-agent whose command was allowed; then three more: a sub-agent cancelled while its"
-    + " command ran, a sub-agent of an unknown type that failed, and a question answered Blue; paths and the account name replaced",
-  "initialize": {
+    + " command ran, a sub-agent of an unknown type that failed, and a question answered Blue; paths and the account name replaced";
+  public static readonly initialize: JsonObject = {
     "protocolVersion": 1,
     "agentCapabilities": {
       "loadSession": true,
@@ -109,8 +85,8 @@ export const AntigravityCliRecording: {
         "description": "Use Gemini Enterprise Agent Platform (formerly Vertex AI) with Application Default Credentials"
       }
     ]
-  },
-  "sessionNew": {
+  };
+  public static readonly sessionNew: JsonObject = {
     "sessionId": "384fcff1-93df-4310-aee3-556e9f71b4a6",
     "models": {
       "availableModels": [
@@ -236,8 +212,8 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  },
-  "sessionList": {
+  };
+  public static readonly sessionList: JsonObject = {
     "sessions": [
       {
         "sessionId": "37724141-7c32-4d5c-82ec-9497d550a287",
@@ -252,12 +228,12 @@ export const AntigravityCliRecording: {
         "updatedAt": "2026-12-11T01:36:44Z"
       }
     ]
-  },
-  "signedOut": {
+  };
+  public static readonly signedOut: JsonObject = {
     "code": -32000,
     "message": "Authentication required"
-  },
-  "write": [
+  };
+  public static readonly write: readonly JsonObject[] = [
     {
       "method": "session/update",
       "params": {
@@ -485,9 +461,9 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  ],
-  "writeStopReason": "end_turn",
-  "denied": [
+  ];
+  public static readonly writeStopReason: string = "end_turn";
+  public static readonly denied: readonly JsonObject[] = [
     {
       "method": "session/update",
       "params": {
@@ -636,9 +612,9 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  ],
-  "deniedStopReason": "end_turn",
-  "cancelled": [
+  ];
+  public static readonly deniedStopReason: string = "end_turn";
+  public static readonly cancelled: readonly JsonObject[] = [
     {
       "method": "session/update",
       "params": {
@@ -823,9 +799,9 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  ],
-  "cancelledStopReason": "cancelled",
-  "mcp": [
+  ];
+  public static readonly cancelledStopReason: string = "cancelled";
+  public static readonly mcp: readonly JsonObject[] = [
     {
       "method": "session/update",
       "params": {
@@ -1171,9 +1147,9 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  ],
-  "mcpStopReason": "end_turn",
-  "question": [
+  ];
+  public static readonly mcpStopReason: string = "end_turn";
+  public static readonly question: readonly JsonObject[] = [
     {
       "method": "session/update",
       "params": {
@@ -1401,9 +1377,9 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  ],
-  "questionStopReason": "end_turn",
-  "subAgent": [
+  ];
+  public static readonly questionStopReason: string = "end_turn";
+  public static readonly subAgent: readonly JsonObject[] = [
     {
       "method": "session/update",
       "params": {
@@ -1810,9 +1786,9 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  ],
-  "subAgentStopReason": "end_turn",
-  "subAgentCancelled": [
+  ];
+  public static readonly subAgentStopReason: string = "end_turn";
+  public static readonly subAgentCancelled: readonly JsonObject[] = [
     {
       "method": "session/update",
       "params": {
@@ -2255,9 +2231,9 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  ],
-  "subAgentCancelledStopReason": "cancelled",
-  "subAgentFailed": [
+  ];
+  public static readonly subAgentCancelledStopReason: string = "cancelled";
+  public static readonly subAgentFailed: readonly JsonObject[] = [
     {
       "method": "session/update",
       "params": {
@@ -2437,9 +2413,9 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  ],
-  "subAgentFailedStopReason": "end_turn",
-  "questionAnswered": [
+  ];
+  public static readonly subAgentFailedStopReason: string = "end_turn";
+  public static readonly questionAnswered: readonly JsonObject[] = [
     {
       "method": "session/update",
       "params": {
@@ -2643,6 +2619,6 @@ export const AntigravityCliRecording: {
         }
       }
     }
-  ],
-  "questionAnsweredStopReason": "end_turn"
-};
+  ];
+  public static readonly questionAnsweredStopReason: string = "end_turn";
+}

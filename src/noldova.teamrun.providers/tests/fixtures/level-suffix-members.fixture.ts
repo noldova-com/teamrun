@@ -16,8 +16,15 @@ export class LevelSuffixMembers {
   public static memberOf(value: string, name: string): AcpModelMember | null {
     const id = LevelSuffixMembers.idPattern.exec(value);
     const label = LevelSuffixMembers.namePattern.exec(name);
-    if (Object.isNull(id) || Object.isNull(label) || id[2] !== label[2]!.toLowerCase())
+    if (Object.isNull(id) || Object.isNull(label) || LevelSuffixMembers.groupOf(id, 2) !== LevelSuffixMembers.groupOf(label, 2).toLowerCase())
       return null;
-    return new AcpModelMember(id[1]!, label[1]!, label[2]!);
+    return new AcpModelMember(LevelSuffixMembers.groupOf(id, 1), LevelSuffixMembers.groupOf(label, 1), LevelSuffixMembers.groupOf(label, 2));
+  }
+
+  private static groupOf(match: RegExpExecArray, index: number): string {
+    const group = match[index];
+    if (Object.isUndefined(group))
+      throw new Error(`The match "${match[0]}" has no group ${String(index)}.`);
+    return group;
   }
 }

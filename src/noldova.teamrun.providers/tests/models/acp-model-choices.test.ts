@@ -26,7 +26,9 @@ export class AcpModelChoicesTests {
 
     Assert.areEqual("gemini-flash:Gemini Flash:gemini-flash-high,gemini-flash-medium,gemini-flash-low:null:gemini-flash-medium:true|gemini-pro-high:Gemini Pro (High)::null:null:false",
       AcpModelChoicesTests.describe(models));
-    Assert.areEqual("High,Medium,Low", Object.values(models[0]!.effortNames).join(","));
+    const first = models[0];
+    Assert.isDefined(first);
+    Assert.areEqual("High,Medium,Low", Object.values(first.effortNames).join(","));
     Assert.areEqual("gemini-flash-low:true|gemini-flash-medium:true|gemini-flash-medium:true|gemini-pro-high:false", [choices.resolve("gemini-flash", "gemini-flash-low"),
       choices.resolve("gemini-flash", null), choices.resolve(null, "elsewhere"), choices.resolve("gemini-pro-high", null)].map(t => t.join(":")).join("|"));
     Assert.areEqual("gemini-flash|null", [choices.familyOf("gemini-flash-low"), String(choices.familyOf("other"))].join("|"));
@@ -45,12 +47,18 @@ export class AcpModelChoicesTests {
 
   @TestMethod
   public offersTheAntigravityClisRecordedModelOnceWithItsThinkingLevelsExtraAmongThemAndTheSessionsLevel(): void {
-    const [model, levels] = AcpConfigOption.readAll(JsonReader.fromValue(AntigravityCliRecording.sessionNew))!;
-    const models = new AcpModelChoices(model!, (value, name) => LevelSuffixMembers.memberOf(value, name)).models(true, levels);
+    const options = AcpConfigOption.readAll(JsonReader.fromValue(AntigravityCliRecording.sessionNew));
+    Assert.isNotNull(options);
+    const [model, levels] = options;
+    Assert.isDefined(model);
+    Assert.isDefined(levels);
+    const models = new AcpModelChoices(model, (value, name) => LevelSuffixMembers.memberOf(value, name)).models(true, levels);
 
-    Assert.areEqual("thought_level", levels!.id);
+    Assert.areEqual("thought_level", levels.id);
     Assert.areEqual("gemini-4-hydrogen:Gemini 4 Hydrogen:low,medium,high,xhigh:high:null:true", AcpModelChoicesTests.describe(models));
-    Assert.areEqual("Low,Medium,High,Extra", Object.values(models[0]!.effortNames).join(","));
+    const first = models[0];
+    Assert.isDefined(first);
+    Assert.areEqual("Low,Medium,High,Extra", Object.values(first.effortNames).join(","));
   }
 
   @TestMethod
@@ -66,7 +74,9 @@ export class AcpModelChoicesTests {
     Assert.areEqual("flash:Flash:flash-low,flash-high:null:flash-high:true|pro:pro:pro-low,pro-high:null:pro-low:false|one:One::null:null:false|"
       + "solo-high:Solo (High)::null:null:false|gemini-fast:Gemini Fast::null:null:false|gemini-pro:Gemini Pro::null:null:false",
       AcpModelChoicesTests.describe(models));
-    Assert.areEqual("Low,High", Object.values(models[0]!.effortNames).join(","));
+    const first = models[0];
+    Assert.isDefined(first);
+    Assert.areEqual("Low,High", Object.values(first.effortNames).join(","));
     Assert.areEqual("pro-low:true|pro-high:true", [choices.resolve("pro", null), choices.resolve("pro", "pro-high")].map(t => t.join(":")).join("|"));
   }
 
@@ -78,7 +88,9 @@ export class AcpModelChoicesTests {
 
     Assert.areEqual("alpha:Alpha:alpha,alpha-high,alpha-low:alpha:alpha:true|mixed-high:Alpha (High)::null:null:false|mixed-low:Beta (Low)::null:null:false|"
       + "taken-high:Taken (High)::null:null:false|taken-low:Taken (Low)::null:null:false|taken:Other::null:null:false", AcpModelChoicesTests.describe(models));
-    Assert.areEqual("Standard,High,Low", Object.values(models[0]!.effortNames).join(","));
+    const first = models[0];
+    Assert.isDefined(first);
+    Assert.areEqual("Standard,High,Low", Object.values(first.effortNames).join(","));
     Assert.areEqual("alpha-low:true|alpha:true|mixed-low:false", [choices.resolve("alpha", "alpha-low"), choices.resolve("alpha", null), choices.resolve("mixed-low", null)]
       .map(t => t.join(":")).join("|"));
   }
@@ -116,7 +128,9 @@ export class AcpModelChoicesTests {
     Assert.areEqual("google-flash-high:Gemini Flash (High)::null:null:false|google-pro-high:Gemini Pro (High)::null:null:false|claude-sonnet:Claude Sonnet::null:null:false|"
       + "claude-opus:Claude Opus::null:null:false|flash:Gemini Flash:gemini-flash-low,gemini-flash-high:null:gemini-flash-high:true|mixed-low:Low::null:null:false|"
       + "mixed-big:Mixed Big::null:null:false", AcpModelChoicesTests.describe(models));
-    Assert.areEqual("Low,XHigh", Object.values(models[4]!.effortNames).join(","));
+    const fifth = models[4];
+    Assert.isDefined(fifth);
+    Assert.areEqual("Low,XHigh", Object.values(fifth.effortNames).join(","));
     Assert.areEqual("google-pro-high:false|gemini-flash-low:true", [choices.resolve("google-pro-high", null), choices.resolve("flash", "gemini-flash-low")]
       .map(t => t.join(":")).join("|"));
   }
