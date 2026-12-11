@@ -431,9 +431,8 @@ export class RuntimePart implements IRuntimePart {
     }
   }
 
-  private static async sendOutsideAsync(engine: ChatEngine, dispatched: IMethodHandler, request: RequestContext): Promise<JsonValue> {
-    const params = MessageSendParams.fromJson(request.payload);
-    return Object.isNull(params.senderToken) ? (await engine.sendAsync(params, request.signal, true)).toJson() : await dispatched.handleAsync(request);
+  private static async sendOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
+    return (await engine.sendAsync(MessageSendParams.fromJson(request.payload), request.signal, true)).toJson();
   }
 
   private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,
@@ -445,7 +444,7 @@ export class RuntimePart implements IRuntimePart {
         Resources.serverAddressField), providers)
       : RuntimePart.MODE_SETTING.has(method) ? new MainProcessMethod(dispatched, Resources.modeField)
       : method === MethodName.MessageSend ? new RequestedModeMethod(dispatched, engine, t => MessageSendParams.fromJson(t),
-        t => RuntimePart.sendOutsideAsync(engine, dispatched, t))
+        t => RuntimePart.sendOutsideAsync(engine, t))
       : method === MethodName.WaitingMessageAdd ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageAddParams.fromJson(t).message,
         async t => (await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(t.payload), true)).toJson())
       : method === MethodName.WaitingMessageEdit ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageEditParams.fromJson(t).message,
