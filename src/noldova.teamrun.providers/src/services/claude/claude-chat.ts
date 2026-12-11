@@ -12,8 +12,8 @@ import type { PermissionMode, PermissionResult, SDKAssistantMessage, SDKMessage,
   SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type ILog, type ITimer, type ITurnListener, NodeTimer, Resources as CoreResources, TimeoutException, TurnDetail, type TurnTools, TurnWake, type WakeTurn }
-  from "@noldova/teamrun.core";
+import { type ILog, type ITimer, type ITurnListener, NodeTimer, Resources as CoreResources, SemanticVersion, TimeoutException, TurnDetail, type TurnTools,
+  TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
@@ -279,7 +279,8 @@ export class ClaudeChat {
       await turn.finishAsync();
   }
 
-  public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string): Promise<PermissionResult> {
+  public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
+    reason: string | null = null): Promise<PermissionResult> {
     const subAgent = this.subAgents.ofTask(agentId);
     const owner = subAgent?.owner;
     const asked = new Set<ClaudeTurn>();
@@ -292,7 +293,7 @@ export class ClaudeChat {
       }
       asked.add(turn);
       try {
-        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null);
+        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null, reason);
       }
       catch (error) {
         if (Object.isUndefined(subAgent) || signal.aborted || !FailureDescriber.isClosedRun(error))
@@ -513,6 +514,8 @@ export class ClaudeChat {
     }
     if (message.subtype === Resources.initSubtype) {
       this.init = message;
+      if (SemanticVersion.parse(message.claude_code_version).compareTo(SemanticVersion.parse(Resources.claudeStampingVersion)) >= 0)
+        this.stamped = true;
       this.commands = message.slash_commands.map(t => ClaudeChat.nameOf(t)).flatMap(t => [t, ...this.aliases.get(t) ?? []]);
       this.currentSessionId = message.session_id;
     }
@@ -534,8 +537,9 @@ export class ClaudeChat {
   private async startWake(query: IClaudeQuery): Promise<void> {
     if (!Object.isNull(this.pending) && Object.isNull(this.pending.held))
       this.pending.taken = true;
-    const ended = this.ended.length === 1 ? this.ended.at(0)?.wake : undefined;
-    const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(ended ?? new TurnWake(null, null)) : null) ?? null;
+    const cause = (this.ended.length === 1 ? this.ended.at(0)?.wake : undefined) ?? new TurnWake(null, null);
+    const reason = Object.isNull(this.pending) ? cause : new TurnWake(cause.taskId, cause.command, cause.compaction, cause.description, true);
+    const wake = (Object.isNull(this.stopping) ? await this.listener?.onWakeAsync(reason) : null) ?? null;
     this.ended = [];
     this.notified = false;
     this.keepOpen();

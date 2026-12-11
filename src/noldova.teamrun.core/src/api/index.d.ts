@@ -13,8 +13,8 @@ import { DbContext, type DbContextOptions } from "@noldova/context.data";
 import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import type { CaptureRequest, CaptureResult, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, PreviewRequest, PreviewResult,
-  ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
@@ -2693,6 +2693,21 @@ export interface IChatEngine {
   releaseFolderAsync(chatId: string): Promise<void>;
 
   /**
+   * Deletes a forgotten project's checkpoints through the checkpoints module, the only time a project's checkpoints are deleted.
+   * Checkpoints held up by an interrupted restore, or that the module fails to delete, are kept and logged with why. Never rejects.
+   * @param project The forgotten project.
+   */
+  releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
+   * or doesn't give within `Resources.checkpointListDeadline`, is logged with why. Never rejects.
+   * @param project The project.
+   * @returns The number of checkpoints, or `null` without the checkpoints module or when it gave no count.
+   */
+  countProjectCheckpointsAsync(project: Project): Promise<number | null>;
+
+  /**
    * Finds a teammate's Organization chat in an organization, or makes it, titled with
    * `Resources.formatOrganizationChatTitle` and with the teammate as its member, without sending anything.
    * @param chat The organization and the teammate.
@@ -2978,6 +2993,10 @@ export declare class Resources {
    * The field of a browser_type call's input that holds the typed text.
    */
   public static readonly browserTextField: string;
+  /**
+   * The parameter name of a setting refusal's field, `field`.
+   */
+  public static readonly fieldParameterName: string;
   /**
    * The parameter name of a shared MCP refusal's few words, `short`.
    */
@@ -4038,6 +4057,10 @@ export declare class Resources {
    */
   public static readonly checkpointsDeleted: string;
   /**
+   * Why a forgotten project's checkpoints were kept while they are held up.
+   */
+  public static readonly checkpointsHeldUpForProject: string;
+  /**
    * Why a chat folder was kept while its checkpoints are held up.
    */
   public static readonly checkpointsHeldUp: string;
@@ -4863,6 +4886,10 @@ export declare class Resources {
    */
   public static readonly checkpointDeleteDeadline: number;
   /**
+   * How long a count of a project's checkpoints may take, in milliseconds: 10 seconds.
+   */
+  public static readonly checkpointListDeadline: number;
+  /**
    * The message of the `TimeoutException` a capture past `checkpointDeadline` ends with.
    */
   public static readonly captureTimedOut: string;
@@ -4887,6 +4914,14 @@ export declare class Resources {
    * Why a chat's folder was kept when its checkpoints weren't deleted within `checkpointDeleteDeadline`.
    */
   public static readonly deleteTimedOut: string;
+  /**
+   * Why a project's checkpoints weren't counted when the list took longer than `checkpointListDeadline`.
+   */
+  public static readonly listTimedOut: string;
+  /**
+   * Why a forgotten project's checkpoints were kept when their delete took longer than `checkpointDeleteDeadline`.
+   */
+  public static readonly projectDeleteTimedOut: string;
   /**
    * Why a rewind restored no files when no checkpoint was taken before the reply.
    */
@@ -6638,6 +6673,22 @@ export declare class Resources {
   public static formatQuestionReplyNotSent(chatId: string, reason: string): string;
 
   /**
+   * The log line of a project's checkpoints that weren't counted.
+   * @param projectId The project id.
+   * @param reason Why, in plain words or by the failure's name.
+   * @returns The line.
+   */
+  public static formatProjectCheckpointsUncounted(projectId: string, reason: string): string;
+
+  /**
+   * The log line of a forgotten project's checkpoints that were kept.
+   * @param projectId The project id.
+   * @param reason Why, in plain words or by the failure's name.
+   * @returns The line.
+   */
+  public static formatProjectCheckpointsKept(projectId: string, reason: string): string;
+
+  /**
    * The log line of a chat folder that was kept.
    * @param chatId The conversation id.
    * @param reason Why, in plain words or by the failure's name.
@@ -8057,8 +8108,13 @@ export declare class TurnWake {
    * The task's short description, such as `Run the probes`, or `null` when the provider gave none.
    */
   public readonly description: string | null;
+  /**
+   * Whether the provider began the turn while a message sent to it still waits for its reply's first frame, as Claude Code does on a query that resumes
+   * a session after a restart; such a turn doesn't go on the chain of the waiting reply's lead, so the lead is woken by the reply to its message.
+   */
+  public readonly precedesReply: boolean;
 
-  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null);
+  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean);
 }
 
 /**
@@ -10309,6 +10365,7 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
 
 /**
@@ -10703,6 +10760,16 @@ export declare class ReplyCheckpoints {
    * @returns A promise of how it ended once it settles, the module's outcome or the failure's kind, which never rejects; or null when none runs.
    */
   public lateRestoreOf(workFolder: WorkFolder): Promise<string> | null;
+
+  /**
+   * Counts the work folder's checkpoints.
+   * @param folder The work folder.
+   * @param signal Ends the list when it aborts, as the checkpoints module's `List` does.
+   * @returns The number of checkpoints the module lists for the folder.
+   * @throws {Error} When the module fails to list them, or the signal aborts the list.
+   * @throws {TimeoutException} When the list takes longer than `Resources.checkpointListDeadline`, with `Resources.listTimedOut`.
+   */
+  public countAsync(folder: WorkFolder, signal?: AbortSignal): Promise<number>;
 
   /**
    * Deletes all of the work folder's checkpoints.
@@ -11606,6 +11673,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IConversationEngine.releaseFolderAsync}.
    */
   public releaseFolderAsync(chatId: string): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.releaseProjectAsync}.
+   */
+  public releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.countProjectCheckpointsAsync}.
+   */
+  public countProjectCheckpointsAsync(project: Project): Promise<number | null>;
 
   /**
    * See {@link IConversationEngine.openOrganizationChatAsync}.
@@ -14006,6 +14083,40 @@ export declare class OfferedSettings {
    */
   public static refusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
     ownSpeed?: string | null): string | null;
+  /**
+   * Gives the setting a provider doesn't take and why, as `refusalOf` does, or `null` when it takes them or its list can't tell.
+   * A model matches the list by its id or the name it resolves to.
+   * @param provider The provider's label, for the reason.
+   * @param list The provider's model list.
+   * @param ownModel The teammate's own model, or `null` for the provider's default.
+   * @param settings The settings to check.
+   * @param ownEffort The teammate's own effort, which fills in an effort the settings leave out; none by default.
+   * @param ownSpeed The teammate's own speed, which fills in a speed the settings leave out; none by default.
+   * @returns The refused setting's field, `model`, `effort` or `speed`, with the reason, or `null`.
+   */
+  public static settingRefusalOf(provider: string, list: ProviderModelList, ownModel: string | null, settings: ChatMemberSettings, ownEffort?: string | null,
+    ownSpeed?: string | null): SettingRefusal | null;
+}
+
+/**
+ * A setting a provider doesn't take: the setting's field, and why, naming what the provider offers.
+ */
+export declare class SettingRefusal {
+  /**
+   * The refused setting's field: `model`, `effort` or `speed`.
+   */
+  public readonly field: string;
+  /**
+   * Why the provider doesn't take it, naming what it offers.
+   */
+  public readonly reason: string;
+  /**
+   * Creates a validated immutable value.
+   * @param field The refused setting's field.
+   * @param reason Why the provider doesn't take it.
+   * @throws ArgumentException when `field` or `reason` are blank.
+   */
+  public constructor(field: string, reason: string);
 }
 
 /**

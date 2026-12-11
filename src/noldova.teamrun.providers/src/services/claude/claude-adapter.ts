@@ -49,6 +49,8 @@ import { SharedMcpLaunch } from "../mcp/shared-mcp-launch.js";
 import { ReadOnlyMcpTools } from "../mcp/read-only-mcp-tools.js";
 import { ServedToolNames } from "../mcp/served-tool-names.js";
 import type { CommandRunner } from "../process/command-runner.js";
+import { ModelServer } from "../local/model-server.js";
+import type { ServedModel } from "../local/served-model.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
 import { ClaudeKeyCommand } from "./claude-key-command.js";
 import { ClaudeKeyServer } from "./claude-key-server.js";
@@ -160,12 +162,19 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public checkSignIn(provider: Provider): Promise<SignInCheck> {
-    return this.check(provider, {});
+    return Object.isNull(provider.serverAddress) ? this.check(provider, {}) : this.checkServer(provider.serverAddress);
   }
 
   public async checkFoundSignIn(provider: Provider): Promise<SignInCheck> {
+    if (!Object.isNull(provider.serverAddress))
+      return this.checkServer(provider.serverAddress);
     const check = await this.check(provider, { [Resources.claudeNonessentialTrafficVariable]: Resources.enabledValue });
     return new SignInCheck(check.authStatus, null, check.harnessVersion, check.error);
+  }
+
+  private checkServer(address: string): Promise<SignInCheck> {
+    return Object.isNull(this.commands.current) ? Promise.resolve(new SignInCheck(AuthStatus.Error, null, null, Resources.claudeNotFound))
+      : ModelServer.checkAsync(address);
   }
 
   private async check(provider: Provider, quiet: NodeJS.ProcessEnv): Promise<SignInCheck> {
@@ -205,6 +214,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public listModels(provider: Provider | null): Promise<ProviderModelList> {
+    if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
+      return ModelServer.listAsync(provider.serverAddress, ClaudeModes.all, Resources.acceptEditsPermissionMode);
     return this.control(provider, Resources.modelDiscoveryTimedOut, async (query, timeout) => {
       const signedIn = query.accountInfo().then(t => this.signInReader.signedIn(t), () => null);
       const models = await Promise.race([query.supportedModels(), timeout]);
@@ -227,6 +238,8 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public async readPlanUsage(provider: Provider | null): Promise<PlanReading | null> {
+    if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
+      return null;
     try {
       const windows = await this.control(provider, Resources.planUsageTimedOut, async (query, timeout) => ClaudeUsageReader.readPlan(
         await Promise.race([query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }), timeout])));
@@ -328,9 +341,18 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (Object.isNull(command))
       return ClaudeAdapter.fail(Resources.claudeNotFound);
 
-    const request = await this.withListedSpeed(asked, signal);
-    if (Object.isNull(request))
+    const listed = await this.withListedSpeed(asked, signal);
+    if (Object.isNull(listed))
       return new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null);
+    let served: ServedModel | null;
+    try {
+      served = await ModelServer.servedAsync(listed, signal);
+    }
+    catch (error) {
+      return signal.aborted ? new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings(Resources.claudeKindId, null, null, null), null)
+        : ClaudeAdapter.fail(FailureDescriber.describe(error));
+    }
+    const request = Object.isNull(served) ? listed : ModelServer.withServed(listed, served);
 
     const effort = request.requested.effort as EffortLevel | null;
 
@@ -342,14 +364,14 @@ export class ClaudeAdapter implements IProviderAdapter {
     if (request.compacts && Object.isNull(resume))
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, new ObservedSettings(Resources.claudeKindId, null, null, null));
     const prompt = request.compacts ? CoreResources.compactCommand : request.prompt;
-    const turn = await this.runQuery(command, request, resume, prompt, effort, profileDir, listener, signal, shutdowns);
+    const turn = await this.runQuery(command, request, served, resume, prompt, effort, profileDir, listener, signal, shutdowns);
     if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
       return this.remember(request, turn);
 
     if (request.compacts)
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, turn.toResult().observed);
     await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(turn.error!), Resources.resumeNotePayload, null));
-    const fresh = await this.runQuery(command, request, null, request.freshPrompt ?? request.prompt, effort, profileDir, listener, signal, shutdowns);
+    const fresh = await this.runQuery(command, request, served, null, request.freshPrompt ?? request.prompt, effort, profileDir, listener, signal, shutdowns);
     return this.remember(request, fresh);
   }
 
@@ -420,6 +442,10 @@ export class ClaudeAdapter implements IProviderAdapter {
     return { family, version: Object.isUndefined(minor) ? major : `${major}.${minor}` };
   }
 
+  private static serverEnvironmentOf(served: ServedModel | null, environment: NodeJS.ProcessEnv): Readonly<Record<string, string>> {
+    return Object.isNull(served) ? {} : ClaudeEnvironment.serverOf(served.address, served.model, served.window, environment);
+  }
+
   private static windowsOf(reported: number | null): ProviderContextWindows | null {
     const ceiling = Math.min(reported ?? Resources.claudeAutoCompactWindowMaximum, Resources.claudeAutoCompactWindowMaximum);
     return ceiling < Resources.claudeAutoCompactWindowMinimum ? null
@@ -484,7 +510,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     return new ProviderKind(Resources.claudeKindId, Resources.claudeDisplayName, true, false, null,
       new ProviderProfile(Resources.claudeConfigDirVariable, Resources.claudeSignInCommand, usual, null, {}, {}, [usual]),
       true, null, false, null, false, Resources.claudeOwnMcpServersNote, ProviderAbilityTable.claude, false, false, undefined,
-      Resources.claudeOwnMcpServersShortNote, false, true, true, false, ApiKeyVendor.Anthropic);
+      Resources.claudeOwnMcpServersShortNote, false, true, true, false, ApiKeyVendor.Anthropic, true);
   }
 
   private keySettingsOf(grant: ClaudeKeyGrant | null): Settings {
@@ -500,9 +526,9 @@ export class ClaudeAdapter implements IProviderAdapter {
     return Object.isNull(profileDir) || ProfileFolderPath.isSame(profileDir, usual) ? null : profileDir;
   }
 
-  private async runQuery(command: ProcessCommand, request: TurnRequest, resume: string | null, text: string, effort: EffortLevel | null,
-    profileDir: string | null, listener: ITurnListener, signal: AbortSignal, shutdowns: number): Promise<ClaudeTurn> {
-    const [chat, settle] = await this.openChat(command, request, resume, effort, profileDir, listener, shutdowns,
+  private async runQuery(command: ProcessCommand, request: TurnRequest, served: ServedModel | null, resume: string | null, text: string,
+    effort: EffortLevel | null, profileDir: string | null, listener: ITurnListener, signal: AbortSignal, shutdowns: number): Promise<ClaudeTurn> {
+    const [chat, settle] = await this.openChat(command, request, served, resume, effort, profileDir, listener, shutdowns,
       await ServedToolNames.listAsync(request.tools, signal));
     let started = false;
     try {
@@ -511,7 +537,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
         this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
-          ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel);
+          ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address);
       const asked = request.compacts ? null : request.command;
       const listed = Object.isNull(asked) ? [] : await chat.listedCommands(signal);
       const alone = !Object.isNull(asked) && listed.includes(AcpCommands.nameOf(asked)) ? asked : null;
@@ -582,7 +608,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       this.plans.delete(this.plans.keys().next().value!);
   }
 
-  private async openChat(command: ProcessCommand, request: TurnRequest, resume: string | null, effort: EffortLevel | null,
+  private async openChat(command: ProcessCommand, request: TurnRequest, model: ServedModel | null, resume: string | null, effort: EffortLevel | null,
     profileDir: string | null, listener: ITurnListener, shutdowns: number, tools: readonly string[] | null): Promise<readonly [ClaudeChat, ((signal: AbortSignal) => Promise<void>) | null]> {
     const endpoint = request.tools?.endpoint ?? null;
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
@@ -637,15 +663,16 @@ export class ClaudeAdapter implements IProviderAdapter {
       this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit);
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
-        .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)) };
+        .filter(([name]) => (Object.isNull(served) && !withheld) || name !== ProtocolResources.senderTokenVariable)),
+      ...ClaudeAdapter.serverEnvironmentOf(model, base) };
     let query: IClaudeQuery;
     try {
       const trusted = !request.isolated && await this.trustsAsync(request);
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
       if (shutdowns !== this.shutdowns)
         throw this.stoppedForShutdown();
-      grant = await this.keys.issueAsync(request.provider);
-      query = this.queryFactory.start(chat.input, this.createOptions(command, request, resume, effort, chat, environment, trusted, memory, grant),
+      grant = Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress) ? await this.keys.issueAsync(request.provider) : null;
+      query = this.queryFactory.start(chat.input, this.createOptions(command, request, model, resume, effort, chat, environment, trusted, memory, grant),
         this.originOf(request.provider));
     }
     catch (error) {
@@ -864,7 +891,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       request.instructions, request.requested.model, effort, request.requested.speed, request.requested.mode, request.requested.planFirst,
       request.requested.contextWindow, environment,
       request.sharedServers.map(t => t.toJson()), request.provider?.ownMcpServers === true, tools, request.scratchDirectory,
-      request.extraDirectories, request.memory?.followsTeammate ?? null]);
+      request.extraDirectories, request.memory?.followsTeammate ?? null, Object.isNull(request.provider) ? null : request.provider.serverAddress]);
   }
 
   private static writesScratch(scratch: string | null, toolName: string, input: Record<string, unknown>): boolean {
@@ -875,6 +902,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private createOptions(
     command: ProcessCommand,
     request: TurnRequest,
+    served: ServedModel | null,
     resume: string | null,
     effort: EffortLevel | null,
     chat: ClaudeChat,
@@ -905,7 +933,8 @@ export class ClaudeAdapter implements IProviderAdapter {
           return { behavior: Resources.denyBehavior, message: Resources.claudeOtherMcpToolDenied };
         return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
           ? { behavior: Resources.allowBehavior, updatedInput: input }
-          : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID);
+          : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,
+            ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent));
       },
       permissionMode: ClaudeAdapter.startModeOf(request),
       allowDangerouslySkipPermissions: mode === Resources.bypassPermissionMode,
@@ -926,9 +955,13 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.maxTurns = 1;
       options.systemPrompt = String.empty;
     }
-    const window = request.requested.contextWindow;
-    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed,
-      ...Object.isNull(window) ? {} : { autoCompactWindow: window, env: { [Resources.claudeAutoCompactWindowVariable]: String(window) } },
+    const chosen = request.requested.contextWindow;
+    const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null
+      : Math.min(chosen, Resources.claudeAutoCompactWindowMaximum);
+    const settingsEnvironment = { ...Object.isNull(window) ? {} : { [Resources.claudeAutoCompactWindowVariable]: String(window) },
+      ...ClaudeAdapter.serverEnvironmentOf(served, environment) };
+    options.settings = { fastMode: request.requested.speed === Resources.claudeFastSpeed, ...Object.isNull(window) ? {} : { autoCompactWindow: window },
+      ...Object.keys(settingsEnvironment).length === 0 ? {} : { env: settingsEnvironment },
       ...Object.isNull(memory) ? {} : { autoMemoryDirectory: memory }, ...this.keySettingsOf(grant) };
     if (!Object.isNull(resume))
       options.resume = resume;
@@ -944,6 +977,28 @@ export class ClaudeAdapter implements IProviderAdapter {
   private static async runsWithoutAskingAsync(tools: TurnTools, toolName: string, signal: AbortSignal): Promise<boolean> {
     const tool = toolName.slice(toolName.lastIndexOf(Resources.claudeMcpNameSeparator) + Resources.claudeMcpNameSeparator.length);
     return tools.approvedTools.includes(tool) || (await ReadOnlyMcpTools.listAsync(tools, signal).catch((): readonly string[] => [])).includes(tool);
+  }
+
+  public static askReasonOf(decisionReason: string | undefined, ruleTool: string | undefined, ruleContent: string | undefined): string | null {
+    const reasons: string[] = [];
+    const rule = Object.isUndefined(ruleTool) ? null : ClaudeAdapter.plainOf(Object.isUndefined(ruleContent) ? ruleTool
+      : Resources.formatClaudeAskRuleContent(ruleTool, ruleContent));
+    if (!Object.isNull(rule))
+      reasons.push(Resources.formatClaudeAskRule(rule));
+    const said = Object.isUndefined(decisionReason) ? null : ClaudeAdapter.plainOf(decisionReason);
+    if (!Object.isNull(said))
+      reasons.push(Resources.formatClaudeAskReason(said));
+    return reasons.length === 0 ? null : ClaudeAdapter.cutOf(reasons.join(" "));
+  }
+
+  private static plainOf(text: string): string | null {
+    const plain = text.replace(Resources.terminalEscapes, String.empty).replace(Resources.controlCharacters, " ").replace(Resources.spaceRuns, " ").trim();
+    return plain.length === 0 ? null : plain;
+  }
+
+  private static cutOf(text: string): string {
+    const cut = text.slice(0, Resources.maximumSummaryLength);
+    return cut.isWellFormed() ? cut : cut.slice(0, -1);
   }
 
   private static mcpServerOf(toolName: string): string | null {

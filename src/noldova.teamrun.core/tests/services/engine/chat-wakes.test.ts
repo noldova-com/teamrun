@@ -29,6 +29,7 @@ import {
   OrganizationChat,
   OrganizationParent,
   OrganizationReportParams,
+  Provenance,
   ProviderEnabledParams,
   RequestedSettings,
   SenderEnvironment,
@@ -1327,6 +1328,54 @@ export class ChatWakesTests {
     Assert.isTrue(wakes[0]?.details[0]?.text.includes("Carol checked.") ?? false, wakes[0]?.details[0]?.text);
     Assert.isFalse(wakes[0]?.details[0]?.text.includes("Starting the server.") ?? true, wakes[0]?.details[0]?.text);
     Assert.areEqual(4, host.adapter.requests.length);
+    Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  @TestData(true, "Carried on.", "Two background tasks")
+  @TestData(false, "Two background tasks", "Asked.")
+  public async wakesTheLeadOnceWithTheReplyToItsMessageOnlyWhenTheTurnTheReportsProviderStartsMeanwhilePrecedesThatReply(precedes: boolean, shown: string,
+    hidden: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Server");
+    const [alice, bob] = await ChatWakesTests.teamAsync(host, "Alice", "Bob");
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const sequence = await host.messages.nextSequenceAsync(second.id);
+    await host.messages.insertAsync(new Message("cut", second.id, sequence, MessageAuthor.Provider, null, MessageStatus.Running, [], provenance, "t", "t", null,
+      [], bob!.id, bob!.name));
+    await host.engine.reconcileAsync();
+    host.adapter.turnTexts = [["Asked."], ["Carried on."], ["Thanks."]];
+    const sends: Promise<MessageSendResult>[] = [];
+    const woken: Promise<void>[] = [];
+    host.adapter.steps = [async () => {
+      if (host.adapter.requests.length !== 2)
+        return;
+      const wake = (await host.adapter.lastListener!.onWakeAsync(new TurnWake(null, null, false, null, precedes)))!;
+      woken.push(wake.onDetailAsync(new TurnDetail(DetailKind.Text, "Two background tasks didn't finish.", null, "w-1"))
+        .finally(() => wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null))));
+    }];
+    host.adapter.afterDetails = async () => {
+      if (host.adapter.requests.length === 1)
+        sends.push(host.engine.sendAsync(ChatWakesTests.from(host.adapter.requests[0]!, second.id, "@Bob carry on", [bob!])));
+      await Promise.allSettled(sends);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice!.id]));
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+    await Promise.all([...sends, ...woken]);
+
+    const replies = await ChatWakesTests.repliesAsync(host, second.id);
+    const wakes = (await ChatWakesTests.chatAsync(host, first.id)).filter(t => ChatWakesTests.isWake(t));
+    Assert.areEqual(JSON.stringify([[MessageStatus.Interrupted, String.empty], [MessageStatus.Completed, "Carried on."], [MessageStatus.Completed,
+      "Two background tasks didn't finish."]]), JSON.stringify(replies.map(t => [t.status, ChatWakesTests.lastTextOf(t)])));
+    Assert.areEqual(replies[1]?.id, replies[2]?.inReplyTo);
+    Assert.areEqual(1, wakes.length);
+    Assert.isTrue(wakes[0]?.details[0]?.text.includes(shown) ?? false, wakes[0]?.details[0]?.text);
+    Assert.isFalse(wakes[0]?.details[0]?.text.includes(hidden) ?? true, wakes[0]?.details[0]?.text);
+    Assert.areEqual(3, host.adapter.requests.length);
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
   }
 

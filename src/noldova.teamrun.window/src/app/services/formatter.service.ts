@@ -26,6 +26,7 @@ import type { ChatThread } from "../models/chat-thread";
 import { MissingImage } from "../models/missing-image";
 import { ModelCatalog } from "../models/model-catalog";
 import { ReplySegment } from "../models/reply-segment";
+import { SentMessage } from "../models/sent-message";
 import { SustainHandover } from "../models/sustain-handover";
 import { WakeReceived } from "../models/wake-received";
 import { WakeReply } from "../models/wake-reply";
@@ -501,6 +502,14 @@ export class FormatterService {
 
   public pageOf(message: Message, sequence: number): string | null {
     return FormatterService.browserStepOf(message, sequence)?.pageUrl ?? null;
+  }
+
+  public sentOf(message: Message, entries: readonly ActivityEntry[]): readonly SentMessage[] {
+    const succeeded = new Set(this.callsOf(message, entries, null).filter(t => t.status === ToolCallStatus.Succeeded).map(t => t.id));
+    return entries.flatMap(t => {
+      const sent = succeeded.has(String(t.detail.sequence)) ? SentMessage.of(t) : null;
+      return Object.isNull(sent) ? [] : [sent];
+    });
   }
 
   public allowedWithoutAsking(message: Message): readonly string[] {

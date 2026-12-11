@@ -53,9 +53,12 @@ export class ApprovalPermission {
     if (approval.kind === ApprovalKind.Permission)
       return ApprovalPermission.permissionOf(approval, requester, options, answer, chatTitle);
     const subAgent = ApprovalPermission.subAgentOf(approval);
+    const reason = ApprovalPermission.payloadTextOf(approval, Resources.askReasonField);
+    const lines = [UnseenCharacters.escape(ApprovalPermission.shownSummaryOf(approval)),
+      ...Object.isNull(reason) ? [] : [Resources.formatPermissionDetail(Resources.askReasonLabel, UnseenCharacters.escape(reason))]];
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
-      details: ApprovalPermission.withNativeKind([UnseenCharacters.escape(ApprovalPermission.shownSummaryOf(approval))], approval.nativeKind),
+      details: ApprovalPermission.withNativeKind(lines, approval.nativeKind),
       ...Object.isNull(subAgent) ? {} : { description: Resources.formatSubAgentAsks(UnseenCharacters.escape(subAgent)) },
       options,
       ...ApprovalPermission.state(answer)
@@ -63,9 +66,13 @@ export class ApprovalPermission {
   }
 
   public static subAgentOf(approval: Approval): string | null {
+    return ApprovalPermission.payloadTextOf(approval, Resources.subAgentField);
+  }
+
+  private static payloadTextOf(approval: Approval, field: string): string | null {
     const payload = approval.kind === ApprovalKind.Permission ? null : approval.payload;
-    const name = ApprovalPermission.isJsonObject(payload) ? payload[Resources.subAgentField] : null;
-    return Object.isString(name) && !String.isNullOrWhitespace(name) ? name : null;
+    const text = ApprovalPermission.isJsonObject(payload) ? payload[field] : null;
+    return Object.isString(text) && !String.isNullOrWhitespace(text) ? text : null;
   }
 
   private static textOf(detail: PermissionDetail): string {

@@ -18,7 +18,13 @@ export class FailureDescriber {
       return String(error);
     const data = error instanceof AcpRequestException ? error.data : null;
     const detail = FailureDescriber.isJsonObject(data) ? data[Resources.messageField] : null;
-    return Object.isString(detail) && !String.isNullOrWhitespace(detail) && !error.message.includes(detail) ? `${error.message}: ${detail}` : error.message;
+    const said = Object.isString(detail) && !String.isNullOrWhitespace(detail) ? detail : null;
+    if (!String.isNullOrWhitespace(error.message))
+      return !Object.isNull(said) && !error.message.includes(said) ? `${error.message}: ${said}` : error.message;
+    if (!Object.isNull(said))
+      return said;
+    return Object.isString(data) && !String.isNullOrWhitespace(data) ? data
+      : Resources.formatUnexplainedFailure(error instanceof AcpRequestException ? error.code : null);
   }
 
   public static isClosedRun(error: unknown): boolean {

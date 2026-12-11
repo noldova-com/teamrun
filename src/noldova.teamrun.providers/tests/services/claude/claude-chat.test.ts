@@ -765,6 +765,62 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  @TestData("2.1.246", true)
+  @TestData("2.2.0", false)
+  public async answersTheFirstMessageAfterARestartInItsReplyAndGivesClaudeCodesOwnTurnForTheCutOneAWakeReply(version: string, says: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const said = SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Two background tasks didn't finish.")], "claude-opus-5");
+    const own = says ? [said] : [];
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-949", "none", null, [], version),
+      ...own,
+      SdkMessages.success("s-949", String.empty),
+      new StampedStep(SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Carrying on.")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-949", "Carrying on.")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const woken = new RecordingTurnListener();
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    const wake = listener.wakeTurn.follow(woken, new AbortController().signal);
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("TeamRun restarted. Carry on.", null, "s-949"), listener, new AbortController().signal);
+      const ended = await wake;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["Carrying on."], 1, true, TurnOutcome.Completed,
+        says ? ["Two background tasks didn't finish."] : []]),
+        JSON.stringify([result.outcome, listener.texts, listener.wakes.length, listener.wakes[0]?.precedesReply, ended.outcome, woken.texts]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async endsTheWaitingReplyWithTheResultThatNamesNoTurnFromAClaudeCodeOlderThanTheFirstThatNamesThem(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-950", "none", null, [], "2.1.245"),
+      SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Done.")], "claude-opus-5"),
+      SdkMessages.success("s-950", "Done."),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+
+    try {
+      const result = await adapter.runTurn(host.createRequest("Finish it."), listener, new AbortController().signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, ["Done."], 0]), JSON.stringify([result.outcome, listener.texts, listener.wakes.length]));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async startsNoWakeForTheCompactionSummaryClaudeCodeSendsBeforeAReplysFirstFrame(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

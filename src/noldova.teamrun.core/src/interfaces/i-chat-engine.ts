@@ -15,6 +15,7 @@ import type {
   ChatCreateParams,
   OrganizationReportParams,
   OrganizationChat,
+  Project,
   AttachmentContent,
   AttachmentInput,
   AttachmentReadParams,
@@ -81,6 +82,8 @@ export interface IChatEngine {
   rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult>;
   rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
   releaseFolderAsync(chatId: string): Promise<void>;
+  releaseProjectAsync(project: Project): Promise<void>;
+  countProjectCheckpointsAsync(project: Project): Promise<number | null>;
   openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
   createChatAsync(params: ChatCreateParams): Promise<Chat>;
   placeChatAsync(params: ChatPlaceParams): Promise<Chat>;

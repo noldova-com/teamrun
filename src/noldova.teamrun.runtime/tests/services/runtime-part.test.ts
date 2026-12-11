@@ -133,6 +133,7 @@ import {
   ProviderMode,
   ProviderModel,
   ProviderModelList,
+  ProviderSpeed,
   ProviderProfile,
   ReplyPage,
   ReplyPlan,
@@ -1133,6 +1134,42 @@ export class RuntimePartTests {
     Assert.areEqual("TEAMRUN_SENDER_TOKEN", Object.keys(adapter.environments[0] ?? {}).join(","));
     Assert.isTrue(context.lines.some(t => /^Teammates can't reach other chats: TeamRun's command for them could not be written \(Error E[A-Z]+\)\.$/.test(t)),
       context.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async keepsTheComputerAwakeWhileATeammateRepliesAndLetsItSleepOnceTheReplyEnds(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    registry.register(new MentioningAdapter());
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const project = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path })).readString("id");
+    const chat = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project, title: null })).readString("id");
+    const provider = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+      { kind: MentioningAdapter.id, label: "Work", profileDir: join(directory.path, "profile") }, ShellClients.mainProcess)).readString("id");
+    const alice = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Alice", "Alice", provider, Harness.Provider, null, null).toJson())).readString("id");
+    const before = [...context.awakeAsks];
+
+    const begun = context.whenWorkBegins();
+    const asleep = context.whenAwakeEnds();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice start", null, null, [], [alice]).toJson());
+    await begun;
+    const during = [...context.openAwake];
+    try {
+      if (during.length > 0)
+        await asleep;
+    } finally {
+      await part.deactivateAsync();
+    }
+
+    Assert.areEqual("", before.join(","));
+    Assert.areEqual(RuntimeResources.replyAwake, during.join(","));
+    Assert.areEqual(RuntimeResources.replyAwake, context.awakeAsks.join(","));
+    Assert.areEqual(0, context.openAwake.size);
   }
 
   @TestMethod
@@ -3122,7 +3159,8 @@ class ChangingAdapter implements IProviderAdapter {
   }
 
   public listModels(_provider: Provider | null): Promise<ProviderModelList> {
-    return Promise.resolve(new ProviderModelList([new ProviderModel("model", "model", "Fixture", ["high"], true, null, true)], true));
+    const model = new ProviderModel("model", "model", "Fixture", ["high"], true, null, true, null, {}, [new ProviderSpeed("fast")]);
+    return Promise.resolve(new ProviderModelList([model], true));
   }
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {

@@ -45,16 +45,17 @@ type Uuid = SDKAssistantMessage["uuid"];
 type ResultUsage = SDKResultMessage["usage"];
 
 export class SdkMessages {
-  private static readonly VERSION: string = "2.1.263";
+  private static readonly VERSION: string = "2.1.244";
   private static readonly MODEL: string = "claude-sonnet-5";
   private static readonly ZERO_UUID: Uuid = "00000000-0000-0000-0000-000000000000";
 
-  public static init(sessionId: string, apiKeySource: ApiKeySource, effort: EffortLevel | null, servers: readonly { name: string; status: string }[]): SDKSystemMessage {
+  public static init(sessionId: string, apiKeySource: ApiKeySource, effort: EffortLevel | null, servers: readonly { name: string; status: string }[],
+    version: string = SdkMessages.VERSION): SDKSystemMessage {
     const message: SDKSystemMessage = {
       type: "system",
       subtype: "init",
       apiKeySource,
-      claude_code_version: SdkMessages.VERSION,
+      claude_code_version: version,
       cwd: "D:/work",
       tools: ["Read", "Bash"],
       mcp_servers: [...servers],
