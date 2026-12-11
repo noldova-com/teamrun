@@ -8,7 +8,8 @@
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
-import type { AttachedFolderState, LinkedFile, Project, ProjectIdParams, ProjectListing, ProjectOpenParams, ProjectsLayoutSaveParams } from "@noldova/teamrun.protocol";
+import type { AttachedFolderState, LinkedFile, Project, ProjectIdParams,
+  ProjectListing, ProjectOpenParams, ProjectsLayoutSaveParams } from "@noldova/teamrun.protocol";
 
 import type { FolderState } from "../enums/folder-state.js";
 

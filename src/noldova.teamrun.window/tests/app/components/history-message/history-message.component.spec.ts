@@ -42,6 +42,7 @@ import {
   Harness,
   Message,
   LinkedFolderListParams,
+  LinkedFile,
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
@@ -6299,6 +6300,31 @@ describe("HistoryMessageComponent", () => {
 
       await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
       expect(chips()).toEqual([]);
+    });
+
+    it("draws a reply's link to a file in the chat's folder as its chip, shows its card under a reply that's only that link, and opens the file", async () => {
+      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      render(reply("[the architecture](documents/ARCHITECTURE.md)"));
+
+      await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
+      expect(chips().map(t => t.textContent?.trim())).toEqual(["repo/documents · ARCHITECTURE.md"]);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a")).click();
+
+      await Wait.until(() => expect(context.openedFiles).toEqual(["D:\\repo\\documents/ARCHITECTURE.md"]));
+      expect(context.links).toEqual([]);
+    });
+
+    it("draws no file chip or card in a person's own message, and no card under a reply that's only a link to a web page Git doesn't know", async () => {
+      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      render(own("[the architecture](documents/ARCHITECTURE.md)"));
+      await Wait.until(() => expect(element().textContent).toContain("the architecture"), MarkdownWait.coldImport);
+      expect([chips(), element().querySelector(".link-card")]).toEqual([[], null]);
+      fixture.destroy();
+
+      render(reply("[a page](https://example.com/a)"));
+
+      await Wait.until(() => expect(plainLinks()).toEqual(["a page"]), MarkdownWait.coldImport);
+      expect(element().querySelector(".link-card")).toBeNull();
     });
 
     it("turns a chip back into the link as written when its read fails", async () => {

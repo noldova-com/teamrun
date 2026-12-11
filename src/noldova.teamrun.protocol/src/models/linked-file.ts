@@ -37,6 +37,8 @@ export class LinkedFile {
   }
 
   public toJson(): JsonObject {
-    return { [Resources.nameField]: this.name, [Resources.folderField]: this.folder, [Resources.linesField]: this.lines, [Resources.changedAtField]: this.changedAt };
+    return {
+      [Resources.nameField]: this.name, [Resources.folderField]: this.folder, [Resources.linesField]: this.lines, [Resources.changedAtField]: this.changedAt
+    };
   }
 }

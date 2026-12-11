@@ -105,6 +105,7 @@ import type { WakeReceived } from "../../models/wake-received";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
+import { ChatFileReferences } from "../../services/chat-file-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
@@ -284,7 +285,11 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly clippedChanges: Signal<readonly number[]> = computed(() =>
     this.message().details.filter(t => t.kind === DetailKind.FileChange && t.isPartial).map(t => t.sequence));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
-  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath);
+  private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
+    const rootPath = this.rootPath();
+    return this.isPerson() || Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
+  });
+  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath, this.fileReferences);
   protected readonly linkCard: Signal<LinkCard | null> = computed(() => HistoryMessageComponent.cardOf(this.onlyLinkRead()));
   protected readonly pageCards: Signal<readonly { readonly pageId: string; readonly page: Page | null }[]> = computed(() => {
     const message = this.message();
@@ -484,7 +489,13 @@ export class HistoryMessageComponent implements OnInit {
   private readonly onlyLinkRead: Signal<Signal<LinkReference | null> | null> = computed(() => {
     const text = this.copyTextOf(this.message()).trim();
     const references = this.references();
-    return Object.isNull(references) || !Resources.webAddressPattern.test(text) ? null : references.find(text, text);
+    if (Object.isNull(references))
+      return null;
+    if (Resources.webAddressPattern.test(text))
+      return references.find(text, text);
+    const link = Resources.onlyMarkdownLinkPattern.exec(text);
+    const files = this.fileReferences();
+    return Object.isNull(link) || Object.isNull(files) ? null : files.find(String(link[2]), String(link[1]));
   });
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isFolded())
@@ -718,6 +729,13 @@ export class HistoryMessageComponent implements OnInit {
 
   protected runStepShell(at: IShellRunAt): void {
     this.runShell(at.run, at.site);
+  }
+
+  protected openCardLink(opened: LinkOpenEvent): void {
+    if (this.linkCard()?.reference.kind === Resources.fileReferenceKind)
+      this.openFile(opened.url);
+    else
+      this.openLink(opened);
   }
 
   protected openLink(opened: LinkOpenEvent): void {

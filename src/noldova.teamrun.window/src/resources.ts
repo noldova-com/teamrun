@@ -352,6 +352,16 @@ export class Resources {
   public static readonly markdownImageKey: string = "markdown";
   public static readonly dataImageUrlPattern: RegExp = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/]+={0,2})$/i;
   public static readonly webAddressPattern: RegExp = /^https?:\/\/\S+$/i;
+  public static readonly onlyMarkdownLinkPattern: RegExp = /^\[([^\]\n]*)\]\(<?([^()<>\s]+)>?\)$/u;
+  public static readonly fileUrlPattern: RegExp = /^file:/iu;
+  public static readonly fileReferenceKind: string = "File";
+  public static readonly fileReferenceLineBreak: string = "\n";
+  public static readonly fileReferenceIcon: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' "
+    + "stroke='black' stroke-width='1.25' stroke-linejoin='round'%3E%3Cpath d='M3.5 1.5h6L13 5v9.5H3.5z'/%3E%3Cpath d='M9.5 1.5V5H13'/%3E%3C/svg%3E";
+  public static readonly fileReferenceLightColor: string = "#59636E";
+  public static readonly fileReferenceDarkColor: string = "#9198A1";
+  public static readonly fileReferenceLightBackground: string = "color-mix(in srgb, #59636E 14%, transparent)";
+  public static readonly fileReferenceDarkBackground: string = "color-mix(in srgb, #9198A1 18%, transparent)";
   public static readonly whitespacePattern: RegExp = /\s+/g;
   public static readonly middleButton: number = 1;
   public static readonly auxclickEventName: string = "auxclick";

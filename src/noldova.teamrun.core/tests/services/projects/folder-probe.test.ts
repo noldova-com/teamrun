@@ -175,8 +175,8 @@ export class FolderProbeTests {
     const read = await probe.readLinkedFileAsync(file, root);
     const top = await probe.readLinkedFileAsync(join(root, "top.txt"), root);
 
-    Assert.areEqual(JSON.stringify(new LinkedFile("ARCHITECTURE.md", "app/documents", "# Architecture\n\nOne\nTwo\nThree\nFour", statSync(file).mtime.toISOString())),
-      JSON.stringify(read));
+    const expected = new LinkedFile("ARCHITECTURE.md", "app/documents", "# Architecture\n\nOne\nTwo\nThree\nFour", statSync(file).mtime.toISOString());
+    Assert.areEqual(JSON.stringify(expected), JSON.stringify(read));
     Assert.areEqual("app Top", `${top?.folder} ${top?.lines}`);
   }
 
