@@ -409,6 +409,13 @@ Every pull request into `main` must pass both checks before it merges.
 | Check / Linked issue | The organization's shared check, which `.github/workflows/require-linked-issue.yml` calls from its `check` job, named "Check": the PR description has a standalone `Issue: #N`, `Issue #N` or closing reference, such as `Closes #N`, that names an issue in this repository. |
 | All targets | The shared build and test, with every target's job, the Linux x64 Angular tests and the end-to-end test on each target, the Angular tests and app on every other target with the merge of their parts, the docs site's tests, and the unsigned package passed. |
 
+The "Module range" workflow, `.github/workflows/module-range.yml`, checks that TeamRun still builds and passes its tests with the newest Noldova Desktop that `src/noldova.teamrun/module.json` accepts.
+It runs on each pull request into `main`, each night and by hand, through Noldova Desktop's shared `module-range.yml` at the Desktop version its `uses:` line pins.
+That workflow moves every `@noldova/desktop.*` package to the newest version in the range and runs `npm run build`, which builds and type-checks the packages.
+It then runs the runtime's package tests and the window's Angular specs: `npm test -- --filter @noldova/teamrun.runtime --filter noldova.teamrun.window/`.
+The bottom of the range is the version the packages pin, which "Build and test" covers.
+A failing nightly run opens or updates an issue, and the workflow isn't a required check.
+
 The "Build and test" job calls the organization's shared `build-and-test.yml` workflow at the `.github` repository's version its `uses:` lines pin, which a pin PR moves, and runs each target in a job of its own, such as "Build and test / Windows x64": it builds and runs `npm test -- --skip-test-details --skip-coverage-details` with `NOLDOVA_SEPARATE_TEST=angular`, which leaves the Angular tests and coverage out.
 Its "Separate test" job runs `npm run test:angular`, the Angular tests and coverage alone, on Linux x64, and its end-to-end jobs, one per target, such as "End-to-end test (Windows x64)", run the [end-to-end test](#end-to-end-test).
 On every other target, "<target>, Angular tests and app" installs and builds, runs `npm run test:angular`, and then installs and builds the app; the unsigned package installs and builds the app on Linux x64.
