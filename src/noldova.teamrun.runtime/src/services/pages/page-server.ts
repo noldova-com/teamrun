@@ -19,13 +19,13 @@ import { PagesResources } from "./pages-resources.js";
 export class PageServer {
   private readonly server: Server;
   private readonly readAsync: (id: string, version: number | null) => Promise<string>;
-  private readonly readStageAsync: (id: string, version: number | null) => Promise<string>;
+  private readonly readStageAsync: (id: string, version: number | null, nonce: string) => Promise<string>;
   private readonly failed: (error: unknown) => void;
   private readonly secret: Buffer = randomBytes(PagesResources.secretBytes);
   private port: number = 0;
 
   public constructor(readAsync: (id: string, version: number | null) => Promise<string>,
-    readStageAsync: (id: string, version: number | null) => Promise<string>, failed: (error: unknown) => void, server: Server = createServer()) {
+    readStageAsync: (id: string, version: number | null, nonce: string) => Promise<string>, failed: (error: unknown) => void, server: Server = createServer()) {
     this.readAsync = readAsync;
     this.readStageAsync = readStageAsync;
     this.failed = failed;
@@ -86,6 +86,11 @@ export class PageServer {
       return;
     }
     const url = String(request.url);
+    if (url === PagesResources.stageScriptPath) {
+      response.writeHead(PagesResources.okStatus, { ...PagesResources.refusalHeaders, [PagesResources.contentTypeHeader]: PagesResources.scriptType })
+        .end(PagesResources.stageScript);
+      return;
+    }
     const page = this.wanted(url, PagesResources.pagePath);
     if (!Object.isNull(page)) {
       await PageServer.answerAsync(response, this.readAsync(page.pageId, page.version), PagesResources.pageHeaders);
@@ -96,7 +101,8 @@ export class PageServer {
       PageServer.refuse(response, PagesResources.notFoundStatus);
       return;
     }
-    await PageServer.answerAsync(response, this.readStageAsync(stage.pageId, stage.version), PagesResources.stageHeaders);
+    const nonce = randomBytes(PagesResources.nonceBytes).toString(PagesResources.nonceEncoding);
+    await PageServer.answerAsync(response, this.readStageAsync(stage.pageId, stage.version, nonce), PagesResources.formatStageHeaders(nonce));
   }
 
   private wanted(url: string, path: RegExp): PageRequest | null {
