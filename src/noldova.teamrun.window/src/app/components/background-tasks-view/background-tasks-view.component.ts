@@ -17,6 +17,7 @@ import { ButtonComponent, ButtonVariant, IconButtonComponent, ScrollEndFollower,
 
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
+import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 
 @Component({
@@ -100,7 +101,12 @@ export class BackgroundTasksViewComponent {
   }
 
   protected viewsOf(task: BackgroundTask): ToolCallViews {
-    return this.views().get(task.id) ?? ToolCallViews.empty;
+    const views = this.views().get(task.id);
+    if (!Object.isUndefined(views))
+      return views;
+    const call = this.calls().get(task.id);
+    return Object.isUndefined(call) || task.status !== BackgroundTaskStatus.Failed || ChatDetails.openFailedSteps() ? ToolCallViews.empty
+      : ToolCallViews.empty.withExpanded(call, false);
   }
 
   protected remember(task: BackgroundTask, views: ToolCallViews): void {

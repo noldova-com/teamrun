@@ -28,6 +28,7 @@ import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldov
 
 import { BackgroundTasksViewComponent } from "../../../../src/app/components/background-tasks-view/background-tasks-view.component";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
+import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -49,6 +50,7 @@ describe("BackgroundTasksViewComponent", () => {
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<BackgroundTasksViewComponent>;
   let tasks: BackgroundTask[];
+  let details: FakeWindowPartContext | null = null;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const texts = (selector: string, within: ParentNode = element()): string[] => [...within.querySelectorAll(selector)].map(t => t.textContent?.trim() ?? "");
@@ -101,6 +103,14 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
     return host;
   };
+  const followOpenFailedSteps = (on: boolean): FakeWindowPartContext => {
+    const followed = SampleData.createContext();
+    followed.changeSetting(Resources.openFailedStepsSetting, on);
+    ChatDetails.register(followed);
+    details = followed;
+    return followed;
+  };
+  const expandedOf = (command: string): string | null => one(".nol-tool-call-toggle", row(command)).getAttribute("aria-expanded");
   const startAsync = async (id: string, command: string, seconds: number): Promise<void> => {
     context.emit(EventName.BackgroundTaskUpdated, task(id, command, BackgroundTaskStatus.Running, null, seconds, null).toJson());
     await Wait.until(() => expect(titles(running()).at(-1)).toBe(command));
@@ -119,13 +129,17 @@ describe("BackgroundTasksViewComponent", () => {
   });
 
   afterEach(() => {
+    if (!Object.isNull(details))
+      ChatDetails.release(details);
+    details = null;
     ChatStoreService.release(context);
     BackgroundTaskStoreService.release(context);
     AppearanceFixture.reset();
     vi.useRealTimers();
   });
 
-  it("groups the open chat's tasks under Finished, first ended first, and Running below it, oldest first, each a tool call with its command, status and time", async () => {
+  it("groups the open chat's tasks under Finished, first ended first, and Running below it, oldest first, each a tool call with its command, status and time, the failed one open with Open failed steps on", async () => {
+    followOpenFailedSteps(true);
     await create();
 
     await Wait.until(() => expect(titles(running())).toEqual(["npm run dev", "npm test -- --watch"]));
@@ -187,6 +201,7 @@ describe("BackgroundTasksViewComponent", () => {
   });
 
   it("shows a task's output in the colors its command printed, never its escapes, and copies it without them", async () => {
+    followOpenFailedSteps(true);
     tasks = [task("t1", "npm test", BackgroundTaskStatus.Failed, 1, -30, -10, "\u001b[32m\u2714\u001b[0m parses\n\u001b[31m\u2718 fails\u001b[0m\n")];
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     await create();
@@ -206,7 +221,8 @@ describe("BackgroundTasksViewComponent", () => {
     await Wait.until(() => expect(clipboard().texts.at(-1)).toBe("\u2714 parses\n\u2718 fails\n"));
   });
 
-  it("opens a failed task with no output to its exit code, with a toggle that closes it", async () => {
+  it("opens a failed task with no output to its exit code with Open failed steps on, with a toggle that closes it", async () => {
+    followOpenFailedSteps(true);
     tasks.push(task("t6", "exit 2", BackgroundTaskStatus.Failed, 2, -50, -40));
     await create();
     await Wait.until(() => expect(titles(finished())).toContain("exit 2"));
@@ -222,6 +238,29 @@ describe("BackgroundTasksViewComponent", () => {
 
     await Wait.until(() => expect(toggle().getAttribute("aria-expanded")).toBe("false"));
     expect(body().hidden).toBe(true);
+  });
+
+  it("keeps a failed task folded with Open failed steps off, its Failed status on its line, opens it with the switch on, and keeps one opened by hand", async () => {
+    tasks = [task("t6", "exit 2", BackgroundTaskStatus.Failed, 2, -50, -40, "boom\n"),
+      task("t8", "exit 3", BackgroundTaskStatus.Failed, 3, -45, -42, "bang\n")];
+    const followed = followOpenFailedSteps(false);
+    await create();
+    await Wait.until(() => expect([...titles(finished())].sort()).toEqual(["exit 2", "exit 3"]));
+    const off = [expandedOf("exit 2"), expandedOf("exit 3")];
+    const hidden = one(".nol-tool-call-body", row("exit 2")).hidden;
+    const status = texts(".nol-tool-call-status", row("exit 2"));
+
+    one<HTMLButtonElement>(".nol-tool-call-toggle", row("exit 3")).click();
+    await settle();
+    followed.changeSetting(Resources.openFailedStepsSetting, true);
+    await settle();
+    const on = [expandedOf("exit 2"), expandedOf("exit 3")];
+    followed.changeSetting(Resources.openFailedStepsSetting, false);
+    await settle();
+
+    expect([off, hidden, status]).toEqual([["false", "false"], true, [`Failed, ${Resources.formatExitCode(2)}`]]);
+    expect(on).toEqual(["true", "true"]);
+    expect([expandedOf("exit 2"), expandedOf("exit 3")]).toEqual(["false", "true"]);
   });
 
   it("draws a finished task with no output and exit 0 as its title alone, with no twistie and no toggle, and keeps the twistie of one with output", async () => {
@@ -258,7 +297,8 @@ describe("BackgroundTasksViewComponent", () => {
     expect(row("tail -f log").querySelector(".nol-tool-call-output")?.textContent).toBe("first\nearly\nlate");
   });
 
-  it("reads the output of a failed task that shows open, with no request for one that says it has none", async () => {
+  it("reads the output of a failed task that shows open with Open failed steps on, with no request for one that says it has none", async () => {
+    followOpenFailedSteps(true);
     tasks = [task("t6", "exit 2", BackgroundTaskStatus.Failed, 2, -50, -40, null), task("t7", "true", BackgroundTaskStatus.Completed, 0, -60, -55)];
     const reads: string[] = [];
     await create(t => {
