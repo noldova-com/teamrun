@@ -2194,7 +2194,7 @@ export interface IProvidersService {
    * starts unknown. Without a directory, it makes a new, empty one, private to the person, at
    * `profiles/<kind>/<name>` in the data directory, in the same transaction as the provider, and has the kind's `prepareProfile` ready
    * it; a folder already there that is empty is taken over and made private. When the transaction fails after that, `prepareProfile`
-   * included, the folder is removed and the error passes on. A directory the person chose that is empty gets the same
+   * included, the folder is removed while it is empty, never with anything in it, and the error passes on. A directory the person chose that is empty gets the same
    * `prepareProfile`, and is kept when it throws. The
    * name is the label with `<>:"/\|?*` and control characters as `-`, without leading or trailing
    * dots and spaces, cut to 60 characters, and with `_` before a name Windows reserves, such as
@@ -2204,7 +2204,8 @@ export interface IProvidersService {
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered,
    * `ErrorCode.InvalidParams` when the directory is not absolute or the label leaves no folder name,
    * and `ErrorCode.Conflict`, with the directory as its argument, when another provider already uses the directory, compared as
-   * `ProfileFolderPath` compares folders, or when the new directory already exists and is not an empty folder, and, with the kind's
+   * `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode, as a case-insensitive
+   * file system or a link makes it, or when the new directory already exists and is not an empty folder, and, with the kind's
    * `singleAccount` as its message and the kind as its argument, when the kind has a `singleAccount` and a provider of it exists;
    * and whatever the kind's `prepareProfile` throws.
    */
@@ -2222,7 +2223,8 @@ export interface IProvidersService {
    * `choosesServerPath`, or the switch turns on the servers of a kind whose
    * `ownMcpServersUnavailable` says why they can't be, with that reason as the message, and `ErrorCode.Conflict` when the
    * directory changes while a reply on the provider is open, or, with the directory as its argument, when another provider already uses
-   * the directory, compared as `ProfileFolderPath` compares folders; and whatever the kind's `prepareProfile` throws, with the provider
+   * the directory, compared as `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode;
+   * and whatever the kind's `prepareProfile` throws, with the provider
    * left as it was.
    */
   updateAsync(params: ProviderUpdateParams): Promise<Provider>;

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import fs, { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
 import { mock } from "node:test";
@@ -312,27 +312,48 @@ export class ProvidersServiceTests {
   }
 
   @TestMethod
-  public async addsNoProviderAndLeavesNoFolderWhenItsKindCannotReadyTheNewOne(): Promise<void> {
+  public async addsNoProviderAndRemovesTheNewFolderOnlyWhileItIsEmptyWhenItsKindCannotReadyIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const failure = new Error("Fixture prepare failed");
-    let calls = 0;
+    let writes = false;
     host.adapter.prepareProfile = provider => {
-      writeFileSync(join(provider.profileDir, "marker.fixture"), String.empty);
-      if (++calls === 1)
-        throw failure;
+      if (writes)
+        writeFileSync(join(provider.profileDir, "marker.fixture"), String.empty);
+      throw failure;
     };
-    const leaf = join(host.directory.path, "profiles", "fake", "Work");
+    const empty = join(host.directory.path, "profiles", "fake", "Empty");
+    const written = join(host.directory.path, "profiles", "fake", "Written");
 
-    const thrown = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Work", null)), Error);
-    const listed = (await host.providers.listAsync()).length;
-    const left = existsSync(leaf);
-    const again = await host.providers.createAsync(new ProviderCreateParams("fake", "Work", null));
+    const first = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Empty", null)), Error);
+    writes = true;
+    const second = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Written", null)), Error);
 
-    Assert.isTrue(thrown === failure);
-    Assert.areEqual(0, listed);
-    Assert.isFalse(left);
-    Assert.areEqual(leaf, again.profileDir);
-    Assert.areEqual(again.id, (await host.providers.listAsync()).map(t => t.id).join(","));
+    Assert.isTrue(first === failure);
+    Assert.isTrue(second === failure);
+    Assert.areEqual(0, (await host.providers.listAsync()).length);
+    Assert.isFalse(existsSync(empty));
+    Assert.areEqual("marker.fixture", readdirSync(written).join(","));
+  }
+
+  @TestMethod
+  public async refusesANewProviderWhoseFolderIsAnotherProvidersOnDiskAndNeverRemovesThatFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.providers.createAsync(new ProviderCreateParams("fake", "Work", null));
+    const folded = existsSync(join(dirname(work.profileDir), "WORK"));
+    const linked = join(host.directory.path, "linked");
+    symlinkSync(work.profileDir, linked, "junction");
+
+    const viaLink = await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "Linked", linked)), ServiceException);
+    const lower = folded ? await Assert.throwsAsync(() => host.providers.createAsync(new ProviderCreateParams("fake", "work", null)), ServiceException) : null;
+    const separate = folded ? null : await host.providers.createAsync(new ProviderCreateParams("fake", "work", null));
+
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatProfileFolderInUse("Work", linked)}`, `${viaLink.info.name} ${viaLink.info.message}`);
+    if (!Object.isNull(lower))
+      Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatProfileFolderInUse("Work", join(dirname(work.profileDir), "work"))}`, `${lower.info.name} ${lower.info.message}`);
+    if (!Object.isNull(separate))
+      Assert.areEqual(join(dirname(work.profileDir), "work"), separate.profileDir);
+    Assert.areEqual([work.id, ...(Object.isNull(separate) ? [] : [separate.id])].sort().join(), (await host.providers.listAsync()).map(t => t.id).sort().join());
+    Assert.isTrue(existsSync(work.profileDir));
   }
 
   @TestMethod

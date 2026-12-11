@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import "@noldova/context.core";
@@ -128,7 +128,7 @@ export class ProvidersService implements IProvidersService {
     }
     catch (error) {
       if (made)
-        rmSync(profileDir, { recursive: true, force: true });
+        ProvidersService.removeEmptyFolder(profileDir);
       throw error;
     }
     return provider;
@@ -437,11 +437,26 @@ export class ProvidersService implements IProvidersService {
   private removeEmptyOwnFolder(provider: Provider): void {
     if (!ProfileFolderPath.isSame(dirname(provider.profileDir), join(this.context.dataDirectory, ProtocolResources.profilesDirectoryName, provider.kind)))
       return;
+    ProvidersService.removeEmptyFolder(provider.profileDir);
+  }
+
+  private static removeEmptyFolder(folder: string): void {
     try {
-      rmdirSync(provider.profileDir);
+      rmdirSync(folder);
     }
     catch {
       return;
+    }
+  }
+
+  private static isSameFolder(first: string, second: string): boolean {
+    try {
+      const one = statSync(first, { bigint: true });
+      const other = statSync(second, { bigint: true });
+      return one.dev === other.dev && one.ino === other.ino;
+    }
+    catch {
+      return false;
     }
   }
 
@@ -565,7 +580,8 @@ export class ProvidersService implements IProvidersService {
   }
 
   private async requireFreeFolderAsync(profileDir: string, providerId: string | null, transaction: SqlTransaction): Promise<void> {
-    const owner = (await this.listAsync(transaction)).find(t => t.id !== providerId && ProfileFolderPath.isSame(t.profileDir, profileDir));
+    const owner = (await this.listAsync(transaction)).find(t => t.id !== providerId
+      && (ProfileFolderPath.isSame(t.profileDir, profileDir) || ProvidersService.isSameFolder(t.profileDir, profileDir)));
     if (!Object.isUndefined(owner))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatProfileFolderInUse(owner.label, profileDir), [profileDir]);
   }
