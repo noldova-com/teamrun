@@ -5845,6 +5845,16 @@ export declare class Resources {
   public static readonly codexUsageLimitExceeded: string;
 
   /**
+   * The `codexErrorInfo` of a Codex turn error whose request the model's service refused for its credentials: `unauthorized`.
+   */
+  public static readonly codexUnauthorized: string;
+
+  /**
+   * The field of a `codexErrorInfo` HTTP failure that holds the response's status: `httpStatusCode`.
+   */
+  public static readonly httpStatusCodeField: string;
+
+  /**
    * The type of the Claude Agent SDK message that reports the account's rate limit: `rate_limit_event`.
    */
   public static readonly rateLimitEventType: "rate_limit_event";
@@ -8313,6 +8323,10 @@ export declare class Resources {
    * @param errors The errors, possibly empty.
    * @returns The text.
    */
+  /**
+   * The turn error when OpenAI refuses the API key a Codex provider runs on, naming its label and never its value.
+   */
+  public static formatCodexKeyRefused(label: string): string;
   /**
    * The turn error when Anthropic refuses the API key the provider runs on, naming its label and never its value.
    */
@@ -10998,15 +11012,22 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
   public readonly threadId: string;
 
   /**
+   * The label of the API key the turn runs on, whose first refusal fails the turn and stops Codex's retries, or `null`.
+   */
+  public readonly keyLabel: string | null;
+
+  /**
    * Initializes the turn.
    * @param threadId The thread.
    * @param listener Where progress is reported.
    * @param observed What was observed when the thread started.
    * @param itemReader Converts items into details.
    * @param stream Accumulates the agent message deltas.
+   * @param keyLabel The label of the API key the turn runs on, or `null` when it runs on the Codex sign-in or a model server.
    * @throws ArgumentException when the thread id is blank.
    */
-  public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream);
+  public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
+    keyLabel?: string | null);
 
   /**
    * The turn id once `turn/start` answered, or `null`.

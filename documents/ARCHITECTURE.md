@@ -557,7 +557,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An app-server that refuses the key, as one whose configuration allows only ChatGPT sign-in does, is stopped, and its check or turn fails with Codex's reason.
   An app-server is kept per provider, profile, server address and `apiKeyId`, so a change of key starts a new one, and a provider on a server address takes no key, as Claude Code's doesn't.
   A key has no plan, so plan usage reads nothing for such a provider without starting Codex, and a sign-out runs `codex logout` in the provider's `CODEX_HOME`, which signs out its own sign-in and leaves the key, so its next check still reads it signed in.
-  Codex retries a request OpenAI refused with 401 five times over each transport, and the turn fails with OpenAI's message once it gives up; failing it on the first refusal with the key's label, as Claude's turns do, is still to come.
+  Codex retries a request OpenAI refused with 401 five times over each transport, about 40 s in all, sending an `error` notification with `willRetry` for each, so a keyed turn (`CodexTurn.keyLabel`) fails on the first one whose `codexErrorInfo` is `unauthorized` or an HTTP failure with `httpStatusCode` 401, naming the key's label (`Resources.formatCodexKeyRefused`), as Claude's turns do, and interrupts Codex so its retries stop.
+  A turn on the Codex sign-in reports such an error as before, since its sign-in may refresh.
+  The window's Server address hint for Codex says that an empty address uses the Codex sign-in or the key under Signs in with.
   The provider's row in `teamrun.sqlite` keeps the answer, as `authStatus` and `identity`:
 
   | Kind | How the check asks | `identity` holds |

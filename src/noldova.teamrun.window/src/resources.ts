@@ -1784,7 +1784,8 @@ export class Resources {
   public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
-    ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. Leave it empty to use your Codex sign-in."]
+    ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
+      + "Leave it empty to use your Codex sign-in or the API key under Signs in with."]
   ]);
   public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
   public static readonly unencryptedServerWarning: string = "This address isn't on this computer and isn't https://, so chats go over the network unencrypted.";

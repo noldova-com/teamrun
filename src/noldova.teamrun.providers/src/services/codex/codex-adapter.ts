@@ -559,7 +559,8 @@ export class CodexAdapter implements IProviderAdapter {
     await listener.onObservedAsync(observed);
     await client.runInOrderAsync(() => statuses.followAsync(started.threadId));
 
-    const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval));
+    const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval),
+      await this.readKeyLabel(request.provider));
     const resumes = started.threadId === request.resumeNativeSessionId;
     const sender = resumes ? resumed?.sender ?? null : null;
     if (!Object.isNull(sender) && !request.adoptSender(sender))
@@ -977,7 +978,8 @@ export class CodexAdapter implements IProviderAdapter {
         await this.refuseSenderAsync(target, parent.threadId);
       await target.onStartedAsync(new TurnStart(parent.threadId, true, null));
       await target.onObservedAsync(parent.observed);
-      const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval));
+      const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval),
+        parent.keyLabel);
       target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(Resources.codexWakePrompt)],
         this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null, target.planFirst ? Resources.codexPlanMode : target.mode ?? held.mode, held.model, held.effort, held.cwd, held.params, null, null, held.roots));
     }
@@ -1258,6 +1260,11 @@ export class CodexAdapter implements IProviderAdapter {
     }
 
     return client;
+  }
+
+  private readKeyLabel(provider: Provider | null): Promise<string | null> {
+    return Object.isNull(provider) || !Object.isNull(provider.serverAddress) || Object.isNull(this.apiKeys) ? Promise.resolve(null)
+      : this.apiKeys.readLabelAsync(provider);
   }
 
   private readApiKey(provider: Provider | null): Promise<string | null> {

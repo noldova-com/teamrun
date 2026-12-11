@@ -27,6 +27,7 @@ import type { CodexItemReader } from "./codex-item.reader.js";
 
 export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public readonly threadId: string;
+  public readonly keyLabel: string | null;
   private readonly listener: ITurnListener;
   private readonly declined: Set<string> = new Set();
   private readonly toolCalls: Map<string, string> = new Map();
@@ -47,7 +48,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private interrupting: boolean = false;
   private followUps: number = 0;
 
-  public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream) {
+  public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
+    keyLabel: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(threadId, Resources.threadIdParameterName);
 
     this.threadId = threadId;
@@ -55,6 +57,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     this.currentObserved = observed;
     this.itemReader = itemReader;
     this.stream = stream;
+    this.keyLabel = keyLabel;
   }
 
   public get turnId(): string | null {
@@ -258,6 +261,11 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   private async handleErrorAsync(params: JsonReader): Promise<void> {
     const error = params.readObject(Resources.errorField);
+    if (!Object.isNull(this.keyLabel) && CodexTurn.isUnauthorized(error)) {
+      this.stopping = true;
+      this.settle(TurnOutcome.Failed, Resources.formatCodexKeyRefused(this.keyLabel));
+      return;
+    }
     this.full ||= CodexTurn.isContextFull(error);
     const message = error.readString(Resources.messageField);
     const willRetry = params.readBoolean(Resources.willRetryField);
@@ -290,6 +298,18 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   private static isUsageLimit(error: JsonReader): boolean {
     return error.hasField(Resources.codexErrorInfoField) && error.readValue(Resources.codexErrorInfoField) === Resources.codexUsageLimitExceeded;
+  }
+
+  private static isUnauthorized(error: JsonReader): boolean {
+    const info = error.hasField(Resources.codexErrorInfoField) ? error.readValue(Resources.codexErrorInfoField) : null;
+    if (info === Resources.codexUnauthorized)
+      return true;
+    if (!Object.isPlainObject(info))
+      return false;
+    for (const failure of Object.values(JsonReader.fromValue(info).toJson()))
+      if (Object.isPlainObject(failure) && JsonReader.fromValue(failure).toJson()[Resources.httpStatusCodeField] === Resources.unauthorizedStatus)
+        return true;
+    return false;
   }
 
   private static isContextFull(error: JsonReader): boolean {

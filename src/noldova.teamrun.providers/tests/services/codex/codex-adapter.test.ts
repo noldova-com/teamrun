@@ -893,6 +893,24 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async failsAKeyedTurnAtTheFirstRefusalOfItsKeyNamingItsLabelAndInterruptsCodexsRetriesAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(host.starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    const counted = new RecordingTurnListener();
+    try {
+      const result = await adapter.runTurn(host.createRequest("keyRefused", keyed), new RecordingTurnListener(), new AbortController().signal);
+      await adapter.runTurn(host.createRequest("interrupts", keyed), counted, new AbortController().signal);
+
+      Assert.areEqual(`${TurnOutcome.Failed} OpenAI refused the API key label-k1. Check the key in Settings, API keys.`, `${result.outcome} ${result.error}`);
+      Assert.areEqual("1", counted.details.find(t => t.kind === DetailKind.Text)?.text);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
   public async leavesTheKeyOutOfAProviderThatRunsOnAModelServerAsync(): Promise<void> {
     using host = new CodexTestHost();
     await using server = await LocalChatServer.start();

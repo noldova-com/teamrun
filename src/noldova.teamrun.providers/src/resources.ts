@@ -2307,6 +2307,8 @@ export class Resources {
   public static readonly codexErrorInfoField: string = "codexErrorInfo";
   public static readonly codexContextWindowExceeded: string = "contextWindowExceeded";
   public static readonly codexUsageLimitExceeded: string = "usageLimitExceeded";
+  public static readonly codexUnauthorized: string = "unauthorized";
+  public static readonly httpStatusCodeField: string = "httpStatusCode";
   public static readonly imageGenerationItemType: string = "imageGeneration";
   public static readonly collabAgentToolCallItemType: string = "collabAgentToolCall";
   public static readonly subAgentActivityItemType: string = "subAgentActivity";
@@ -3663,6 +3665,10 @@ export class Resources {
 
   public static formatClaudeModeSwitchTimedOut(mode: string, timeout: number): string {
     return `Claude Code didn't switch to its ${mode} mode within ${timeout} ms.`;
+  }
+
+  public static formatCodexKeyRefused(label: string): string {
+    return `OpenAI refused the API key ${label}. Check the key in Settings, API keys.`;
   }
 
   public static formatClaudeKeyRefused(label: string): string {

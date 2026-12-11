@@ -1002,6 +1002,11 @@ export class FakeCodexAppServer {
           aggregatedOutput: "Failed to create unified exec process: setup refresh had errors" } });
         this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
         break;
+      case "keyRefused":
+        this.holding.set(threadId, turnId);
+        this.notify("error", { threadId, turnId,
+          error: { message: "unexpected status 401 Unauthorized", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 401 } } }, willRetry: true });
+        break;
       case "interrupts":
         this.notify("item/completed", { ...turn, item: { id: "interrupts", type: "agentMessage", text: String(this.interrupts) } });
         this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
