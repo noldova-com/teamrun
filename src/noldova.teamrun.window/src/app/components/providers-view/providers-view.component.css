@@ -25,6 +25,25 @@
   gap: var(--nol-space-6);
 }
 
+.nol-teamrun-found-providers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-3);
+}
+
+.nol-teamrun-found-providers > .nol-teamrun-found-header {
+  margin-inline: calc(var(--nol-space-2) * -1);
+  padding-inline-end: var(--nol-space-2);
+}
+
+.nol-teamrun-found-header .nol-teamrun-part-time {
+  margin-inline-end: var(--nol-space-1);
+}
+
+.nol-teamrun-found-body[hidden] {
+  display: none;
+}
+
 .nol-teamrun-part-time {
   display: inline-flex;
   align-items: center;

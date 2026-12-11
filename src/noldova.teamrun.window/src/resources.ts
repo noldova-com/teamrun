@@ -70,6 +70,8 @@ export class Resources {
   public static readonly composerChoicesStorageKey: string = "teamrun.composerChoices";
   public static readonly pageHideEvent: string = "pagehide";
   public static readonly keptComposerDraftsStorageKey: string = "teamrun.keptComposerDrafts";
+  public static readonly foundProvidersFoldedStorageKey: string = "teamrun.foundProvidersFolded";
+  public static readonly foldedStorageValue: string = "folded";
   public static readonly defaultChoiceField: string = "defaultChoice";
   public static readonly chatChoicesField: string = "chats";
   public static readonly legacyChatChoicesField: string = "conversations";
@@ -1534,6 +1536,7 @@ export class Resources {
   public static readonly providersHint: string = "TeamRun runs each provider's own tool, signed in to your subscription.";
   public static readonly yourProvidersTitle: string = "Your providers";
   public static readonly foundProvidersTitle: string = "Found on this computer";
+  public static readonly foundProvidersBodyId: string = "nol-teamrun-found-providers-body";
   public static readonly providerKindOrder: readonly string[] = ["codex", "claude", "copilot", "cursor", "grok", "opencode", "antigravity"];
   public static readonly checkAllLabel: string = "Check every provider again";
   public static readonly checkUpdatesLabel: string = "Check for updates";

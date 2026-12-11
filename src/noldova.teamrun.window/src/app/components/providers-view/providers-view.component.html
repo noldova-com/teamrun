@@ -71,26 +71,31 @@ LICENSE file in the root directory of this source tree.
               <button type="button" nol-button class="nol-teamrun-add" (click)="add()">{{ resources.addProviderLabel }}</button>
             </div>
           }
-          <nol-configuration-table class="nol-teamrun-found-providers" [heading]="resources.foundProvidersTitle" [level]="4">
-            @if (searching()) {
-              <span nolConfigurationTableAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-searching">
-                <nol-spinner [label]="resources.searchingLabel" />
-              </span>
-            } @else {
-              <span nolConfigurationTableAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-searched">{{ searched() }}</span>
-            }
-            <button type="button" nol-icon-button nolConfigurationTableAction class="nol-teamrun-search-again" [icon]="resources.refreshGlyph"
-              [label]="resources.searchAgainLabel" [disabled]="searching() || !store.kindsLoaded()" (click)="search()"></button>
-            <nol-teamrun-provider-list [label]="resources.foundProvidersTitle" [groups]="foundGroups()" [empty]="foundEmpty()"
-              [foundActions]="foundActions" />
-            <div class="nol-teamrun-update-checks" role="note">
-              <p class="nol-teamrun-muted nol-teamrun-update-checks-note">{{ resources.toolUpdateChecksNote }}</p>
-              <button type="button" nol-button class="nol-teamrun-update-sites" [variant]="text" (click)="openUpdateSites($event)"
-                (auxclick)="openUpdateSites($event)">{{ resources.updateSitesLabel }}</button>
-              <button type="button" nol-button class="nol-teamrun-check-updates" [variant]="outlined" [busy]="checkingUpdates()"
-                [disabled]="checkingUpdates() || store.isBusy()" (click)="checkUpdates()">{{ resources.checkUpdatesLabel }}</button>
-            </div>
-          </nol-configuration-table>
+          <div class="nol-teamrun-found-providers">
+            <nol-section-header class="nol-teamrun-found-header" [label]="resources.foundProvidersTitle" [level]="4" [collapsible]="true"
+              [actionsShown]="true" [controls]="resources.foundProvidersBodyId" [expanded]="foundOpen()" (expandedChange)="openFound($event)">
+              @if (searching()) {
+                <span nolSectionHeaderAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-searching">
+                  <nol-spinner [label]="resources.searchingLabel" />
+                </span>
+              } @else {
+                <span nolSectionHeaderAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-searched">{{ searched() }}</span>
+              }
+              <button type="button" nol-icon-button nolSectionHeaderAction class="nol-teamrun-search-again" [icon]="resources.refreshGlyph"
+                [label]="resources.searchAgainLabel" [disabled]="searching() || !store.kindsLoaded()" (click)="search()"></button>
+            </nol-section-header>
+            <nol-configuration-table class="nol-teamrun-found-body" [id]="resources.foundProvidersBodyId" [hidden]="!foundOpen()">
+              <nol-teamrun-provider-list [label]="resources.foundProvidersTitle" [groups]="foundGroups()" [empty]="foundEmpty()"
+                [foundActions]="foundActions" />
+              <div class="nol-teamrun-update-checks" role="note">
+                <p class="nol-teamrun-muted nol-teamrun-update-checks-note">{{ resources.toolUpdateChecksNote }}</p>
+                <button type="button" nol-button class="nol-teamrun-update-sites" [variant]="text" (click)="openUpdateSites($event)"
+                  (auxclick)="openUpdateSites($event)">{{ resources.updateSitesLabel }}</button>
+                <button type="button" nol-button class="nol-teamrun-check-updates" [variant]="outlined" [busy]="checkingUpdates()"
+                  [disabled]="checkingUpdates() || store.isBusy()" (click)="checkUpdates()">{{ resources.checkUpdatesLabel }}</button>
+              </div>
+            </nol-configuration-table>
+          </div>
         </div>
       </nol-configuration-table>
       <div class="nol-teamrun-muted nol-teamrun-notice">{{ resources.namesNotice }}</div>

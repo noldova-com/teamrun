@@ -35,6 +35,8 @@ import {
   ConfigurationTableComponent,
   IconButtonComponent,
   LinkOpenEvent,
+  SectionHeaderActionDirective,
+  SectionHeaderComponent,
   SpinnerComponent
 } from "@noldova/ui.components.angular";
 
@@ -60,7 +62,8 @@ import { ProviderTerminalComponent } from "../provider-terminal/provider-termina
 @Component({
   selector: "nol-teamrun-providers-view",
   imports: [ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, FirstTeammateComponent, IconButtonComponent, ProviderAddComponent,
-    ProviderListComponent, ProviderMenuComponent, ProviderStepComponent, ProviderTerminalComponent, SpinnerComponent],
+    ProviderListComponent, ProviderMenuComponent, ProviderStepComponent, ProviderTerminalComponent, SectionHeaderActionDirective, SectionHeaderComponent,
+    SpinnerComponent],
   providers: [ChatStoreService.provider],
   templateUrl: "./providers-view.component.html",
   styleUrls: ["../settings-view.css", "../failure-row.css", "./providers-view.component.css"]
@@ -112,6 +115,7 @@ export class ProvidersViewComponent {
   });
   protected readonly searching: Signal<boolean> = computed(() => this.searchRunning() || (!this.store.kindsLoaded() && !this.store.kindsFailed()));
   protected readonly checking: WritableSignal<boolean> = signal(false);
+  protected readonly foundOpen: WritableSignal<boolean> = signal(ProvidersViewComponent.readFoundOpen());
   protected readonly checkingUpdates: WritableSignal<boolean> = signal(false);
   protected readonly adding: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly lookingFor: Signal<string> = computed(() => Resources.formatLookingFor(this.store.kinds().map(t => t.displayName)));
@@ -212,6 +216,19 @@ export class ProvidersViewComponent {
     this.searchedAt.set(this.clock.now());
     this.now.set(this.clock.now());
     this.searchRunning.set(false);
+  }
+
+  protected openFound(open: boolean): void {
+    this.foundOpen.set(open);
+    try {
+      if (open)
+        globalThis.localStorage.removeItem(Resources.foundProvidersFoldedStorageKey);
+      else
+        globalThis.localStorage.setItem(Resources.foundProvidersFoldedStorageKey, Resources.foldedStorageValue);
+    }
+    catch {
+      return;
+    }
   }
 
   protected openUpdateSites(event: MouseEvent): void {
@@ -356,5 +373,14 @@ export class ProvidersViewComponent {
 
   private agoOf(at: number): string {
     return Resources.formatAgo(Math.max(0, Math.floor((this.now() - at) / Resources.minuteMilliseconds)));
+  }
+
+  private static readFoundOpen(): boolean {
+    try {
+      return globalThis.localStorage.getItem(Resources.foundProvidersFoldedStorageKey) !== Resources.foldedStorageValue;
+    }
+    catch {
+      return true;
+    }
   }
 }

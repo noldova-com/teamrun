@@ -97,6 +97,9 @@ import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { UnderNameCase } from "../../../fixtures/under-name-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
+const titledParts: readonly (readonly [string, string])[] = [[".nol-teamrun-your-providers", ".nol-configuration-table-heading"],
+  [".nol-teamrun-found-providers", ".nol-section-header-label"]];
+
 describe("ProvidersViewComponent", () => {
   const home = new Provider("a2", "grok", "Home", "D:\\profiles\\grok", AuthStatus.Error, new ProviderIdentity("person@example.com"),
     null, SampleData.timestamp, "grok was not found", SampleData.timestamp);
@@ -329,6 +332,7 @@ describe("ProvidersViewComponent", () => {
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     ChatStoreService.release(context);
     vi.restoreAllMocks();
+    localStorage.removeItem(Resources.foundProvidersFoldedStorageKey);
   });
 
   it("lists every provider under its kind's heading in Your providers, with no kind beside its name, above Add provider and Found on this computer, in the " +
@@ -336,7 +340,8 @@ describe("ProvidersViewComponent", () => {
     await create();
 
     expect(fixture.debugElement.injector.get(ChatStoreService)).toBe(store);
-    expect(texts(".nol-configuration-table-heading")).toEqual(["Providers", "Your providers", "Found on this computer"]);
+    expect(texts(".nol-configuration-table-heading")).toEqual(["Providers", "Your providers"]);
+    expect(texts(".nol-teamrun-found-providers .nol-section-header-label")).toEqual(["Found on this computer"]);
     expect(texts(".nol-configuration-table-explanation")).toEqual(["TeamRun runs each provider's own tool, signed in to your subscription."]);
     expect(texts(".nol-teamrun-add")).toEqual(["Add provider"]);
     expect(element().querySelector("[role='table']")).toBeNull();
@@ -2331,6 +2336,49 @@ describe("ProvidersViewComponent", () => {
       await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["No browser opens links."]));
     });
 
+  it("folds Found on this computer from its header's chevron and keeps it folded on this device, its search time and refresh staying in the header",
+    async () => {
+      await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
+      const toggle = button(".nol-teamrun-found-providers .nol-teamrun-found-header .nol-section-header-toggle");
+      const body = element().querySelector<HTMLElement>(`#${Resources.foundProvidersBodyId}`);
+
+      expect([toggle.getAttribute("aria-expanded"), toggle.getAttribute("aria-controls"), body?.hidden, body?.getClientRects().length])
+        .toEqual(["true", Resources.foundProvidersBodyId, false, 1]);
+      toggle.click();
+      await settle();
+      expect([toggle.getAttribute("aria-expanded"), body?.hidden, body?.getClientRects().length, localStorage.getItem(Resources.foundProvidersFoldedStorageKey),
+        texts(".nol-teamrun-found-header .nol-teamrun-searched"), button(".nol-teamrun-found-header .nol-teamrun-search-again").disabled])
+        .toEqual(["false", true, 0, Resources.foldedStorageValue, ["Searched just now"], false]);
+      toggle.click();
+      await settle();
+      expect([toggle.getAttribute("aria-expanded"), body?.hidden, localStorage.getItem(Resources.foundProvidersFoldedStorageKey)])
+        .toEqual(["true", false, null]);
+    });
+
+  it("opens Found on this computer folded when this device folded it last", async () => {
+    localStorage.setItem(Resources.foundProvidersFoldedStorageKey, Resources.foldedStorageValue);
+    await create();
+
+    expect([button(".nol-teamrun-found-header .nol-section-header-toggle").getAttribute("aria-expanded"),
+      element().querySelector<HTMLElement>(`#${Resources.foundProvidersBodyId}`)?.hidden]).toEqual(["false", true]);
+  });
+
+  it("opens Found on this computer and still folds it when this device's storage refuses to read or write", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("Storage is off.");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Storage is off.");
+    });
+    await create();
+    const toggle = button(".nol-teamrun-found-header .nol-section-header-toggle");
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    toggle.click();
+    await settle();
+    expect([toggle.getAttribute("aria-expanded"), element().querySelector<HTMLElement>(`#${Resources.foundProvidersBodyId}`)?.hidden]).toEqual(["false", true]);
+  });
+
   it("says under Your providers where and when TeamRun looks for newer tools, and looks from Check for updates, off and busy while it looks, showing what it finds",
     async () => {
       const checked = new DeferredResponse();
@@ -3053,7 +3101,7 @@ describe("ProvidersViewComponent", () => {
       providers.push(signedIn("c3", "codex", "Overnight builds"));
       await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab, spare]).toJson()));
 
-      for (const section of [".nol-teamrun-your-providers", ".nol-teamrun-found-providers"]) {
+      for (const [section, title] of titledParts) {
         const shown = part(element(), section);
         const groups = part(shown, ".nol-teamrun-provider-groups");
         const heads = [...groups.querySelectorAll<HTMLElement>(".nol-teamrun-group-head")];
@@ -3064,7 +3112,7 @@ describe("ProvidersViewComponent", () => {
           const list = lists[index] ?? head;
           const name = part(head, ".nol-teamrun-group-name");
           const count = part(head, ".nol-teamrun-group-count");
-          AppearanceFixture.expectPixels(box(head).left, box(part(shown, ".nol-configuration-table-heading")).left);
+          AppearanceFixture.expectPixels(box(head).left, box(part(shown, title)).left);
           AppearanceFixture.expectPixels(box(name).left, box(list).left);
           AppearanceFixture.expectPixels(box(head).left, box(list).left);
           AppearanceFixture.expectPixels(box(count).left - box(name).right, space(2));
@@ -3189,6 +3237,28 @@ describe("ProvidersViewComponent", () => {
       expect([style(long).textOverflow, long.scrollWidth > long.clientWidth]).toEqual(["ellipsis", true]);
       expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
     });
+
+    it("heads Found on this computer with the kit's section header, its chevron after the title, a square fill on hover and its time and refresh on the right",
+      async () => {
+        await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
+        const header = part(element(), ".nol-teamrun-found-header");
+        const label = part(header, ".nol-section-header-label");
+        const caret = part(header, ".nol-section-header-caret");
+        const time = part(header, ".nol-teamrun-part-time");
+        const list = part(element(), ".nol-teamrun-found-providers .nol-teamrun-provider-list");
+
+        expect([header.tagName, caret.textContent?.trim()]).toEqual(["NOL-SECTION-HEADER", "keyboard_arrow_down"]);
+        expect(box(caret).left).toBeGreaterThanOrEqual(box(label).right);
+        expect(box(caret).right).toBeLessThan(box(time).left);
+        AppearanceFixture.expectPixels(box(label).left, box(list).left);
+        expect(style(header).borderTopLeftRadius).toBe(lookOf("border-radius: var(--nol-radius-small)", "borderTopLeftRadius"));
+        header.setAttribute("data-nol-state", "Hover");
+        await settle();
+        if (forcedColors === "active")
+          expect(style(header).outlineStyle).toBe("dashed");
+        else
+          expect(style(header).backgroundColor).toBe(lookOf("background-color: var(--nol-hover)", "backgroundColor"));
+      });
 
     it("puts the tool update note in muted text on the found list's left edge a step under its rows, its docs link a step after it, and Check for updates " +
       "outlined at the list's right edge, all centred on one line", async () => {
@@ -3406,9 +3476,9 @@ describe("ProvidersViewComponent", () => {
         await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
         const center = (target: Element): number => box(target).top + box(target).height / 2;
 
-        for (const selector of [".nol-teamrun-your-providers", ".nol-teamrun-found-providers"]) {
+        for (const [selector, title] of titledParts) {
           const shown = part(element(), selector);
-          const heading = part(shown, ".nol-configuration-table-heading");
+          const heading = part(shown, title);
           const list = part(shown, ".nol-teamrun-provider-list");
           const refresh = part(shown, "button[nol-icon-button]");
           const time = part(shown, ".nol-teamrun-part-time");
@@ -3424,20 +3494,20 @@ describe("ProvidersViewComponent", () => {
     it("spins the check's spinner as large as the search's and as far before its refresh, centred on its heading", async () => {
       const [checked, searched] = [new DeferredResponse(), new DeferredResponse()];
       await create(t => t.answer(MethodName.ProviderCheck, () => checked.promise).answer(MethodName.ProviderProfileDiscover, () => searched.promise));
-      const placeOf = (selector: string, spinner: string): { width: number; height: number; gap: number; offset: number } => {
+      const placeOf = (selector: string, title: string, spinner: string): { width: number; height: number; gap: number; offset: number } => {
         const shown = part(element(), selector);
-        const heading = box(part(shown, ".nol-configuration-table-heading"));
+        const heading = box(part(shown, title));
         const spun = box(part(shown, `${spinner} nol-spinner`));
         return { width: spun.width, height: spun.height, gap: box(part(shown, "button[nol-icon-button]")).left - spun.right,
           offset: spun.top + spun.height / 2 - (heading.top + heading.height / 2) };
       };
 
-      const search = placeOf(".nol-teamrun-found-providers", ".nol-teamrun-searching");
+      const search = placeOf(".nol-teamrun-found-providers", ".nol-section-header-label", ".nol-teamrun-searching");
       searched.resolve(new ProviderProfileDiscovery([]).toJson());
       await settle();
       button(".nol-teamrun-check-all").click();
       await settle();
-      const check = placeOf(".nol-teamrun-your-providers", ".nol-teamrun-checking");
+      const check = placeOf(".nol-teamrun-your-providers", ".nol-configuration-table-heading", ".nol-teamrun-checking");
       checked.resolve(SampleData.provider.toJson());
       await settle();
 
