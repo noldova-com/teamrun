@@ -77,6 +77,29 @@ describe("CanvasDocumentComponent", () => {
     expect(tab.view.navigations).toHaveLength(2);
   });
 
+  it("says it couldn't be opened when its view shows another page and refuses to go back to its stage", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    tab.view.failNavigation = true;
+
+    tab.view.emit(WebViewEventKind.State, { address: "about:blank", title: String.empty, isLoading: false, canGoBack: false, canGoForward: false });
+
+    await Wait.until(() => expect(tab.heading).toBe("This canvas couldn't be opened"));
+    expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress, PagesWindow.canvasAddress]);
+  });
+
+  it("leaves its view where it is when the view reports a page before the canvas answers, and then goes to its stage once", async () => {
+    const answer = new DeferredResponse();
+    context.answerModule("teamrun.canvasOpen", () => answer.promise);
+    const tab = CanvasTab.create(context);
+    await Wait.until(() => expect(tab.opens).toBe(1));
+
+    tab.view.emit(WebViewEventKind.State, { address: "about:blank", title: String.empty, isLoading: false, canGoBack: false, canGoForward: false });
+    expect(tab.view.navigations).toEqual([]);
+    answer.resolve(PagesWindow.canvasView().toJson());
+
+    await Wait.until(() => expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress]));
+  });
+
   it("covers its view when the canvas stops or its view crashes, and Reload asks for the canvas again and shows it", async () => {
     const tab = await CanvasTab.openAsync(context);
 
