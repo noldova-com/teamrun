@@ -11,8 +11,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { CommandRunner, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator, Resources } from "@noldova/teamrun.providers";
+import { CommandRunner, LocalAcpCommand, NodeProcessStarter, ProcessCommand, ProcessSecret, ProcessTerminator, Resources,
+  type StartedProcess } from "@noldova/teamrun.providers";
 
+import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
@@ -112,11 +114,29 @@ export class NodeProcessStarterTests {
       NodeProcessStarterTests.minimalEnvironment(), null);
     child.stdout.resume();
     child.stderr.resume();
-    const [error] = await once(child, "error");
-    await once(child, "close");
+    const ended = await NodeProcessStarterTests.endOfAsync(child);
 
-    Assert.isInstanceOf(error, Error);
-    Assert.areEqual(Resources.processSecretUndelivered, error.message);
+    Assert.areEqual(`${Resources.processSecretUndelivered}|close`, ended);
+    Assert.isUndefined(child.pid);
+  }
+
+  @TestMethod
+  public async stopsAProgramWhoseStartIsAbortedWhileItsSecretIsStillBeingWrittenAndReportsTheFailureBeforeTheClose(): Promise<void> {
+    const script = "setTimeout(() => undefined, 30000);";
+    const terminator = new ControlledProcessTerminator(process.platform, 200);
+    terminator.ignores = true;
+    const starter = new NodeProcessStarter(terminator);
+    const launch = new AbortController();
+    const secret = new ProcessSecret("k".repeat(8_000_000));
+
+    const child = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(secret), NodeProcessStarterTests.minimalEnvironment(), null,
+      launch.signal);
+    const ended = NodeProcessStarterTests.endOfAsync(child);
+    await Wait.until(() => secret.isSpent, "The starter did not take the secret.");
+    launch.abort();
+
+    Assert.areEqual(`${Resources.processSecretUndelivered}|close`, await ended);
+    Assert.areEqual(1, terminator.calls);
     Assert.isUndefined(child.pid);
   }
 
@@ -131,17 +151,13 @@ export class NodeProcessStarterTests {
     const script = "setTimeout(() => undefined, 30000);";
 
     const first = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(spent), NodeProcessStarterTests.minimalEnvironment(), null);
-    const [spentError] = await once(first, "error");
-    await once(first, "close");
+    const spentEnd = await NodeProcessStarterTests.endOfAsync(first);
     const second = starter.start(new ProcessCommand(process.execPath, ["-e", script]).withSecret(unread), NodeProcessStarterTests.minimalEnvironment(), null,
       aborted.signal);
-    const [abortedError] = await once(second, "error");
-    await once(second, "close");
+    const abortedEnd = await NodeProcessStarterTests.endOfAsync(second);
 
-    Assert.isInstanceOf(spentError, Error);
-    Assert.isInstanceOf(abortedError, Error);
-    Assert.areEqual(Resources.processSecretSpent, spentError.message);
-    Assert.areEqual(Resources.processSecretUndelivered, abortedError.message);
+    Assert.areEqual(`${Resources.processSecretSpent}|close`, spentEnd);
+    Assert.areEqual(`${Resources.processSecretUndelivered}|close`, abortedEnd);
     Assert.isFalse(unread.isSpent);
   }
 
@@ -155,6 +171,13 @@ export class NodeProcessStarterTests {
 
     Assert.isInstanceOf(error, Error);
     Assert.isUndefined(child.pid);
+  }
+
+  private static async endOfAsync(child: StartedProcess): Promise<string> {
+    const seen: string[] = [];
+    child.on("error", (error: Error) => seen.push(error.message));
+    await new Promise(resolve => child.once("close", resolve));
+    return [...seen, "close"].join("|");
   }
 
   private static minimalEnvironment(): NodeJS.ProcessEnv {

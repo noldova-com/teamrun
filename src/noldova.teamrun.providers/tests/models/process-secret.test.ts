@@ -31,6 +31,19 @@ export class ProcessSecretTests {
   }
 
   @TestMethod
+  public keepsItsValueOutOfACopyAndOfAnInspectionWithoutTheHiddenForm(): void {
+    const secret = new ProcessSecret("sk-vaulted");
+    const shown = `${inspect(secret, { customInspect: false, showHidden: true })}${inspect({ ...secret }, { customInspect: false, showHidden: true })}`;
+
+    const copied = Object.getOwnPropertyNames({ ...secret });
+
+    Assert.isFalse(shown.includes("sk-vaulted"));
+    Assert.areEqual(0, copied.length);
+    Assert.areEqual(0, Object.getOwnPropertyNames(secret).length);
+    Assert.areEqual("sk-vaulted", secret.take());
+  }
+
+  @TestMethod
   public givesNothingOnceRevoked(): void {
     const secret = new ProcessSecret("sk-revoked");
 

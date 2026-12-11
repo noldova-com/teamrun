@@ -34,6 +34,7 @@ import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, Question
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { EditPatch } from "../../models/edit-patch.js";
 import { ReadStep } from "../../models/read-step.js";
+import type { SecretMask } from "../../models/secret-mask.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
@@ -91,6 +92,7 @@ export class ClaudeTurn {
   private readonly modelName: string;
   private readonly keyLabel: string | null;
   private readonly server: string | null;
+  private readonly keyMask: SecretMask | null;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
   private compacting: boolean = false;
@@ -100,7 +102,7 @@ export class ClaudeTurn {
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<void>) | null = null, chosenWindow: number | null = null,
     modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
-    keyLabel: string | null = null, server: string | null = null) {
+    keyLabel: string | null = null, server: string | null = null, keyMask: SecretMask | null = null) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -115,6 +117,7 @@ export class ClaudeTurn {
     this.terminalSecrets = terminalSecrets;
     this.keyLabel = keyLabel;
     this.server = server;
+    this.keyMask = keyMask;
   }
 
   public get turnListener(): ITurnListener {
@@ -603,7 +606,7 @@ export class ClaudeTurn {
     }
 
     this.currentOutcome = outcome;
-    this.currentError = error;
+    this.currentError = Object.isNull(error) || Object.isNull(this.keyMask) ? error : this.keyMask.hide(error);
   }
 
   private async ask(requestId: string, input: Record<string, unknown>, payload: JsonValue, signal: AbortSignal, subAgent: string | null): Promise<PermissionResult> {

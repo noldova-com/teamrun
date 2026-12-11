@@ -8,6 +8,7 @@
 import "@noldova/context.core";
 import {
   AuthStatus,
+  ClaudeKeyGate,
   type DiscoveredProfile,
   NameOrder,
   type PlanUsage,
@@ -150,31 +151,16 @@ export class ProviderRows {
     const limits = Object.isNull(plan) ? [] : this.usage.limitsOf(plan);
     const limitsNote = Object.isNull(plan) || limits.length > 0 ? null : Resources.formatNoLimits(this.kindNameOf(provider.kind));
     const apiKey = Object.isNull(provider.apiKeyId) ? null
-      : Resources.formatProviderApiKeyInUse(this.store.apiKeys()?.find(t => t.id === provider.apiKeyId)?.label ?? null, this.usesKeyHelper(provider));
+      : Resources.formatProviderApiKeyInUse(this.store.apiKeys()?.find(t => t.id === provider.apiKeyId)?.label ?? null, this.usesKeyHelper(provider),
+        this.usesKeyHelper(provider) && !this.platform.startsWith(Resources.windowsPlatformPrefix));
     return new ProviderRow(provider, status, dot, account, detail, isNote, isFailed, isError, announcement, sameAccountAs, tag, limits, limitsNote, warning,
       command, apiKey);
   }
 
   private usesKeyHelper(provider: Provider): boolean {
-    if (provider.kind !== Resources.claudeKind || !Object.isNull(provider.serverAddress) || this.platform.startsWith(Resources.windowsPlatformPrefix))
+    if (provider.kind !== Resources.claudeKind || !Object.isNull(provider.serverAddress))
       return false;
-    const version = Object.isNull(provider.harnessVersion) ? null : Resources.dottedVersionPattern.exec(provider.harnessVersion);
-    if (Object.isNull(version))
-      return true;
-    const parts = version[0].split(Resources.versionSeparator).map(Number);
-    const gate = ProtocolResources.claudeKeyDescriptorVersion.split(Resources.versionSeparator).map(Number);
-    for (let at = 0; at < gate.length; at++) {
-      const part = ProviderRows.partOf(parts, at);
-      const wanted = ProviderRows.partOf(gate, at);
-      if (part !== wanted)
-        return part < wanted;
-    }
-    return false;
-  }
-
-  private static partOf(parts: readonly number[], at: number): number {
-    const part = parts.at(at);
-    return Object.isUndefined(part) ? 0 : part;
+    return this.platform.startsWith(Resources.windowsPlatformPrefix) || !ClaudeKeyGate.readsDescriptor(provider.harnessVersion);
   }
 
   private static planOf(identity: ProviderIdentity | null, usage: PlanUsage | null): string | null {

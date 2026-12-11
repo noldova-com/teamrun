@@ -6,16 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { Settings } from "@anthropic-ai/claude-agent-sdk";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ClaudeKeyHandoff, ClaudeKeyHandoffs, ClaudeKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
+import { RefusingServer } from "../../fixtures/refusing-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
 @TestClass
@@ -43,13 +43,14 @@ export class ClaudeKeyHandoffsTests {
   }
 
   @TestMethod
-  public async usesTheHelperOnWindowsBelowTheGateAndForAnUnreadVersionUntilTheHandoffIsRevoked(): Promise<void> {
+  public async usesTheHelperOnWindowsBelowTheGateAndForAnUnreadVersionWithTheKeyItReadUntilTheHandoffIsRevoked(): Promise<void> {
     using host = new ClaudeTestHost();
     using folder = new TemporaryDirectory();
-    const handoffs = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("keys"), process.platform, undefined, undefined,
-      ClaudeKeyHandoffsTests.noManaged);
+    const keys = new FixedApiKeys();
+    const handoffs = new ClaudeKeyHandoffs(keys, folder.resolve("keys"), process.platform, undefined, undefined, ClaudeKeyHandoffsTests.noManaged);
 
     const handoff = await handoffs.handOffAsync(host.createProvider().withApiKey("k1"), "2.0.0");
+    keys.stored = "changed-value-not-a-key";
     const helper = String(handoff.settings.apiKeyHelper);
     const before = await KeyCommandRun.runAsync(helper);
     const tokenFolder = Object.isNull(handoff.grant) ? String.empty : dirname(handoff.grant.tokenFile);
@@ -106,8 +107,8 @@ export class ClaudeKeyHandoffsTests {
       new ClaudeKeyHandoffs(null, folder.resolve("none"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
       new ClaudeKeyHandoffs(new FixedApiKeys(null, null), folder.resolve("empty"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
       new ClaudeKeyHandoffs(failing, folder.resolve("failing"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged),
-      new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("server"), "win32", new ClaudeKeyServer(failing, folder.resolve("server")), undefined,
-        ClaudeKeyHandoffsTests.noManaged)
+      new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("server"), "win32", new ClaudeKeyServer(folder.resolve("server"), new RefusingServer()),
+        undefined, ClaudeKeyHandoffsTests.noManaged)
     ];
 
     const messages: string[] = [];
@@ -123,16 +124,26 @@ export class ClaudeKeyHandoffsTests {
     using host = new ClaudeTestHost();
     using folder = new TemporaryDirectory();
     const keyed = host.createProvider().withApiKey("k1");
-    const rerouted = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("a"), "linux", undefined, undefined,
-      () => Promise.resolve([{ env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:9" } }]));
+    const environments: NodeJS.ProcessEnv[] = [];
+    const routes = [Resources.claudePolicyReroutes, Resources.claudePolicyHelper, "unknown"].map(t => new ClaudeKeyHandoffs(new FixedApiKeys(),
+      folder.resolve(t), "linux", undefined, undefined, (environment: NodeJS.ProcessEnv) => Promise.resolve(t).finally(() => environments.push(environment))));
     const unread = new ClaudeKeyHandoffs(new FixedApiKeys(), folder.resolve("b"), "linux", undefined, undefined,
       () => Promise.reject(new Error(ClaudeKeyHandoffsTests.MARKER)));
 
-    const reroutedError = await Assert.throwsAsync(() => rerouted.handOffAsync(keyed, "99.0.0"), InvalidOperationException);
+    const messages: string[] = [];
+    for (const route of routes)
+      messages.push((await Assert.throwsAsync(() => route.handOffAsync(keyed, "99.0.0", { CLAUDE_CONFIG_DIR: "/profiles/work" }), InvalidOperationException))
+        .message);
     const unreadError = await Assert.throwsAsync(() => unread.handOffAsync(keyed, "99.0.0"), InvalidOperationException);
 
-    Assert.areEqual(Resources.claudeManagedRoute, reroutedError.message);
+    Assert.areEqual(JSON.stringify([Resources.claudeManagedRoute, Resources.claudeManagedHelper, Resources.claudeManagedRouteUnread]),
+      JSON.stringify(messages));
+    Assert.isTrue(environments.every(t => t["CLAUDE_CONFIG_DIR"] === "/profiles/work"));
     Assert.areEqual(Resources.claudeManagedRouteUnread, unreadError.message);
+    Assert.isTrue(Resources.claudeManagedHelper.includes("profile's own sign-in") && Resources.claudeManagedHelper.includes("administrator"));
+    Assert.areEqual(Resources.claudePolicyReroutes, ClaudeKeyHandoffs.verdictOf([{ policyHelper: { path: "/opt/helper" } }, { apiKeyHelper: "echo other" }]));
+    Assert.areEqual(Resources.claudePolicyHelper, ClaudeKeyHandoffs.verdictOf([{ model: "opus" }, { policyHelper: { path: "/opt/helper" } }]));
+    Assert.areEqual(Resources.claudePolicyClear, ClaudeKeyHandoffs.verdictOf([{ model: "opus" }]));
     Assert.isTrue(ClaudeKeyHandoffs.reroutes({ apiKeyHelper: "echo other" }));
     Assert.isTrue(ClaudeKeyHandoffs.reroutes({ env: { ANTHROPIC_AUTH_TOKEN: "other" } }));
     Assert.isFalse(ClaudeKeyHandoffs.reroutes({ env: { ANTHROPIC_BASE_URL: "https://api.anthropic.com", OTHER: "1" } }));
@@ -157,6 +168,25 @@ export class ClaudeKeyHandoffsTests {
   }
 
   @TestMethod
+  public async readsThePolicyInAChildProcessWithTheEnvironmentClaudeCodeGetsAndRefusesAnyOtherAnswer(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const script = folder.resolve("policy.mjs");
+    writeFileSync(script, "process.stdout.write(process.env.ELECTRON_RUN_AS_NODE !== '1' ? 'no-node' "
+      + ": String(process.env.CLAUDE_CONFIG_DIR).endsWith('work') ? 'reroutes\\n' : 'clear');");
+    const odd = folder.resolve("odd.mjs");
+    writeFileSync(odd, "process.stdout.write('maybe');");
+
+    const work = await ClaudeKeyHandoffs.readPolicyAsync({ ...process.env, CLAUDE_CONFIG_DIR: folder.resolve("work") }, script);
+    const home = await ClaudeKeyHandoffs.readPolicyAsync({ ...process.env, CLAUDE_CONFIG_DIR: folder.resolve("home") }, script);
+    const own = await ClaudeKeyHandoffs.readPolicyAsync({ ...process.env, CLAUDE_CONFIG_DIR: folder.resolve("profile") });
+    const refused = await Assert.throwsAsync(() => ClaudeKeyHandoffs.readPolicyAsync(process.env, odd), InvalidOperationException);
+
+    Assert.areEqual(`${Resources.claudePolicyReroutes}|${Resources.claudePolicyClear}`, `${work}|${home}`);
+    Assert.isTrue(Resources.claudePolicyVerdicts.includes(own), own);
+    Assert.areEqual(Resources.claudeManagedRouteUnread, refused.message);
+  }
+
+  @TestMethod
   public async readsTheManagedTierThroughTheAgentSdk(): Promise<void> {
     const managed = await ClaudeKeyHandoffs.readManagedAsync();
     const given = await ClaudeKeyHandoffs.readManagedAsync({ settingSources: [], managedSettings: { permissions: { deny: ["Bash(teamrun-managed:*)"] } } });
@@ -165,7 +195,7 @@ export class ClaudeKeyHandoffsTests {
     Assert.isTrue(JSON.stringify(given).includes("Bash(teamrun-managed:*)"), JSON.stringify(given));
   }
 
-  private static noManaged(): Promise<readonly Settings[]> {
-    return Promise.resolve([]);
+  private static noManaged(): Promise<string> {
+    return Promise.resolve(Resources.claudePolicyClear);
   }
 }

@@ -2936,6 +2936,95 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async hidesTheKeyInAStructuredFailureAndInSignInOutputThatCrossesTheSummaryEnd(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const environment = { ...host.environment, TEAMRUN_FAKE_CLAUDE_OUTPUT: "key-at-summary-end" };
+    const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"), "linux");
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+    const value = FixedApiKeys.value;
+
+    const check = await adapter.checkSignIn(keyed);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", "high", []), SdkMessages.failure("s-1", "error_during_execution",
+      [`The key ${value} was refused.`])]);
+    const failed = await adapter.runTurn(host.createRequest("Hi", keyed), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(AuthStatus.Error, check.authStatus);
+    Assert.isTrue(String(check.error).includes(`${"x".repeat(495)}[secr`), String(check.error));
+    Assert.isFalse(String(check.error).includes(`x${value.slice(0, 5)}`), String(check.error));
+    Assert.areEqual(TurnOutcome.Failed, failed.outcome);
+    Assert.isTrue(String(failed.error).includes(`The key ${Resources.hiddenProcessSecret} was refused.`), String(failed.error));
+    Assert.isFalse(String(failed.error).includes(value));
+  }
+
+  @TestMethod
+  public async startsNothingWhenTheTurnIsCancelledWhileTheKeyIsRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = new FixedApiKeys();
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, keys, data.resolve("keys", "claude"), "linux");
+    const cancel = new AbortController();
+    keys.beforeRead = async () => cancel.abort();
+
+    const ended = await adapter.runTurn(host.createRequest("Hi", host.createProvider("acc-1", "keyed").withApiKey("k1")), new RecordingTurnListener(),
+      cancel.signal).then(t => String(t.outcome), (error: unknown) => error instanceof Error ? error.name : String(error));
+    await adapter.shutdown();
+
+    Assert.areEqual("AbortError", ended);
+    Assert.areEqual(0, host.factory.optionsList.length);
+    Assert.areEqual(0, adapter.activeRunCount);
+  }
+
+  @TestMethod
+  public async stopsAKeyedSignInCheckWhenTheAdapterShutsDownWhileItRunsAndStartsNoneWhenItShutsDownWhileTheKeyIsRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const keys = new FixedApiKeys();
+    const environment = { ...host.environment, TEAMRUN_FAKE_CLAUDE_HANG: "1", TEAMRUN_FAKE_CLAUDE_VERSION: "2.0.0 (Claude Code)" };
+    const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader,
+      new ProviderTimings(5000, 60000, 1, 1, 1, 1, 1, 1, 1, 1, 20), host.timer, undefined, undefined, undefined, null, host.idleTimer, keys,
+      data.resolve("keys", "claude"), process.platform);
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+
+    const running = adapter.checkSignIn(keyed);
+    await Wait.until(() => host.starter.started.some(t => t.arguments.includes("auth")), "The sign-in check did not start.");
+    await adapter.shutdown();
+    const stoppedWhileRunning = await Wait.within(running, 10000, () => "The sign-in check did not stop.");
+    keys.beforeRead = async () => adapter.shutdown();
+    const startedBefore = host.starter.started.length;
+    const stoppedBefore = await adapter.checkSignIn(keyed);
+
+    Assert.areEqual(AuthStatus.Error, stoppedWhileRunning.authStatus);
+    Assert.areEqual(Resources.formatStoppedForShutdown(adapter.descriptor.displayName), stoppedBefore.error);
+    Assert.areEqual(startedBefore + 1, host.starter.started.length);
+  }
+
+  @TestMethod
+  public async readsAgainAfterAnUnreadVersionAndKeepsTheVersionASignInCheckReadForTheSameProgram(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const reader = new StampedVersionReader();
+    reader.versions = [null, "2.0.0 (Claude Code)"];
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, reader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"), "linux");
+
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", "high", []), SdkMessages.success("s-1", "done")]);
+    await adapter.runTurn(host.createRequest("Hi", keyed), new RecordingTurnListener(), new AbortController().signal);
+    const check = await adapter.checkSignIn(keyed);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-2", "none", "high", []), SdkMessages.success("s-2", "done")]);
+    await adapter.runTurn(host.createRequest("Hi", keyed), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(2, reader.given);
+    Assert.areEqual(0, reader.reads);
+    Assert.areEqual("2.0.0 (Claude Code)", check.harnessVersion);
+  }
+
+  @TestMethod
   public async hidesTheKeyInAKeyedSignInCheckThatFailsWithoutAnAccount(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();

@@ -91,6 +91,11 @@ export class FakeClaude {
       return;
     }
 
+    if (output === "key-at-summary-end") {
+      process.stdout.write(`${"x".repeat(495)}${FakeClaude.keyOf()}\n`);
+      return;
+    }
+
     process.stdout.write(`${output ?? "{\"loggedIn\":false}"}\n`);
   }
 

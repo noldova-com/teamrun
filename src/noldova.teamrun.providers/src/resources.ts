@@ -1403,9 +1403,18 @@ export class Resources {
     + "so TeamRun didn't hand Claude Code the provider's API key.";
   public static readonly claudeManagedRouteUnread: string = "TeamRun couldn't read Claude Code's managed settings, "
     + "so it didn't hand Claude Code the provider's API key.";
+  public static readonly claudeManagedHelper: string = "Claude Code's managed settings run an administrator's policy helper, which TeamRun can't check, "
+    + "so TeamRun didn't hand Claude Code the provider's API key. Use the profile's own sign-in instead of the key, or ask your administrator.";
+  public static readonly claudePolicyClear: string = "clear";
+  public static readonly claudePolicyReroutes: string = "reroutes";
+  public static readonly claudePolicyHelper: string = "helper";
+  public static readonly claudePolicyVerdicts: readonly string[] = [Resources.claudePolicyClear, Resources.claudePolicyReroutes, Resources.claudePolicyHelper];
+  public static readonly claudePolicyTimeout: number = 30_000;
+  public static readonly electronRunAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly secretMaskBase: number = 257;
   public static readonly secretMaskModulus: number = 1_000_000_007;
   public static readonly processSecretSpent: string = "The program's secret was already handed to a process, so it can't be handed over again.";
+  public static readonly processStopGrace: number = 5000;
   public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";
   public static readonly apiKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store. "
     + "Check the key in Settings, API keys.";
@@ -2752,6 +2761,7 @@ export class Resources {
 
   public static readonly executableParameterName: string = "executable";
   public static readonly valueParameterName: string = "value";
+  public static readonly keyParameterName: string = "key";
   public static readonly pathParameterName: string = "path";
   public static readonly kindParameterName: string = "kind";
   public static readonly nameParameterName: string = "name";

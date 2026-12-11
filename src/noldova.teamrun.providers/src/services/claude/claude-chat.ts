@@ -21,6 +21,7 @@ import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { EndedClaudeTask } from "../../models/ended-claude-task.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
+import type { SecretMask } from "../../models/secret-mask.js";
 import { Resources } from "../../resources.js";
 import { Deadline } from "../deadline.js";
 import { DeltaStream } from "../delta-stream.js";
@@ -921,6 +922,10 @@ export class ClaudeChat {
 
   public keepKeyHandoff(handoff: ClaudeKeyHandoff): void {
     this.keyHandoff = handoff;
+  }
+
+  public get keyMask(): SecretMask | null {
+    return this.keyHandoff.mask;
   }
 
   private describe(error: unknown): string {

@@ -33,7 +33,7 @@ export class CommandRunner {
       ArgumentOutOfRangeException.throwIfNotPositiveInteger(timeoutMilliseconds, Resources.timeoutParameterName);
 
     return new Promise((resolve, reject) => {
-      const child = this.starter.start(command, environment, directory);
+      const child = this.starter.start(command, environment, directory, cancel);
       child.stdin.end();
       const stdout = new BoundedOutput(this.maximumOutputLength);
       const stderr = new BoundedOutput(this.maximumOutputLength);

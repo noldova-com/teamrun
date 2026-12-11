@@ -14,7 +14,7 @@ export class FixedApiKeys implements IProviderApiKeys {
   public static readonly value: string = "placeholder-value-not-a-key";
   public static readonly label: string = "Work key";
   public readonly failure: Error | null;
-  public readonly stored: string | null;
+  public stored: string | null;
   public beforeRead: (() => Promise<void>) | null = null;
 
   public constructor(failure: Error | null = null, stored: string | null = FixedApiKeys.value) {

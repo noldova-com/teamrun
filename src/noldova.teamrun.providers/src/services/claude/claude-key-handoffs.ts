@@ -6,11 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
 import { resolveSettings, type ResolveSettingsOptions, type Settings } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { type IProviderApiKeys, SemanticVersion } from "@noldova/teamrun.core";
-import type { Provider } from "@noldova/teamrun.protocol";
+import type { IProviderApiKeys } from "@noldova/teamrun.core";
+import { ClaudeKeyGate, type Provider } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { ClaudeKeyGrant } from "../../models/claude-key-grant.js";
@@ -22,25 +25,47 @@ import { ClaudeKeyCommand } from "./claude-key-command.js";
 import { ClaudeKeyServer } from "./claude-key-server.js";
 
 export class ClaudeKeyHandoffs {
+  private static readonly POLICY_SCRIPT: URL = new URL("./read-claude-policy.js", import.meta.url);
+
   private readonly apiKeys: IProviderApiKeys | null;
   private readonly platform: string;
   private readonly server: ClaudeKeyServer;
   private readonly command: ClaudeKeyCommand;
-  private readonly readManaged: () => Promise<readonly Settings[]>;
+  private readonly readPolicy: (environment: NodeJS.ProcessEnv) => Promise<string>;
 
   public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform: string = process.platform,
-    server: ClaudeKeyServer = new ClaudeKeyServer(apiKeys, folder), command: ClaudeKeyCommand = new ClaudeKeyCommand(platform),
-    readManaged: () => Promise<readonly Settings[]> = ClaudeKeyHandoffs.readManagedAsync) {
+    server: ClaudeKeyServer = new ClaudeKeyServer(folder), command: ClaudeKeyCommand = new ClaudeKeyCommand(platform),
+    readPolicy: (environment: NodeJS.ProcessEnv) => Promise<string> = ClaudeKeyHandoffs.readPolicyAsync) {
     this.apiKeys = apiKeys;
     this.platform = platform;
     this.server = server;
     this.command = command;
-    this.readManaged = readManaged;
+    this.readPolicy = readPolicy;
   }
 
   public static async readManagedAsync(options: ResolveSettingsOptions = { settingSources: [] }): Promise<readonly Settings[]> {
     const resolved = await resolveSettings(options);
     return resolved.sources.filter(t => t.source === Resources.claudeManagedSource).map(t => t.settings);
+  }
+
+  public static readPolicyAsync(environment: NodeJS.ProcessEnv, script: string = fileURLToPath(ClaudeKeyHandoffs.POLICY_SCRIPT)): Promise<string> {
+    const options = { env: { ...environment, [Resources.electronRunAsNodeVariable]: Resources.enabledValue }, timeout: Resources.claudePolicyTimeout,
+      windowsHide: true, encoding: Resources.utf8Encoding };
+    return new Promise<string>((resolve, reject) => {
+      execFile(process.execPath, [script], options, (error: Error | null, stdout: string) => {
+        const verdict = stdout.trim();
+        if (Object.isNull(error) && Resources.claudePolicyVerdicts.includes(verdict))
+          resolve(verdict);
+        else
+          reject(new InvalidOperationException(Resources.claudeManagedRouteUnread));
+      });
+    });
+  }
+
+  public static verdictOf(managed: readonly Settings[]): string {
+    if (managed.some(t => ClaudeKeyHandoffs.reroutes(t)))
+      return Resources.claudePolicyReroutes;
+    return managed.some(t => !Object.isUndefined(t.policyHelper)) ? Resources.claudePolicyHelper : Resources.claudePolicyClear;
   }
 
   public static reroutes(settings: Settings): boolean {
@@ -53,19 +78,17 @@ export class ClaudeKeyHandoffs {
   }
 
   public static readsDescriptor(platform: string, version: string | null): boolean {
-    if (platform === Resources.windowsPlatform || Object.isNull(version))
-      return false;
-    return SemanticVersion.parse(version).compareTo(SemanticVersion.parse(Resources.claudeKeyDescriptorVersion)) >= 0;
+    return platform !== Resources.windowsPlatform && ClaudeKeyGate.readsDescriptor(version);
   }
 
-  public async handOffAsync(provider: Provider | null, version: string | null): Promise<ClaudeKeyHandoff> {
+  public async handOffAsync(provider: Provider | null, version: string | null, environment: NodeJS.ProcessEnv = process.env): Promise<ClaudeKeyHandoff> {
     if (Object.isNull(provider) || Object.isNull(provider.apiKeyId))
       return ClaudeKeyHandoff.none;
-    await this.refuseManagedRouteAsync();
+    await this.refuseManagedRouteAsync(environment);
     const key = await this.readAsync(provider);
     const mask = new SecretMask(key);
     if (!ClaudeKeyHandoffs.readsDescriptor(this.platform, version)) {
-      const grant = await this.issueAsync(provider);
+      const grant = await this.issueAsync(key);
       return new ClaudeKeyHandoff(grant, null, this.command.settingsOf(grant), Resources.claudeKeyRoute, {}, mask);
     }
     return new ClaudeKeyHandoff(null, new ProcessSecret(key), {}, Resources.claudeKeyRoute,
@@ -78,16 +101,17 @@ export class ClaudeKeyHandoffs {
     return this.server.revokeAsync(handoff.grant);
   }
 
-  private async refuseManagedRouteAsync(): Promise<void> {
-    let managed: readonly Settings[];
+  private async refuseManagedRouteAsync(environment: NodeJS.ProcessEnv): Promise<void> {
+    let verdict: string;
     try {
-      managed = await this.readManaged();
+      verdict = await this.readPolicy(environment);
     }
     catch {
       throw new InvalidOperationException(Resources.claudeManagedRouteUnread);
     }
-    if (managed.some(t => ClaudeKeyHandoffs.reroutes(t)))
-      throw new InvalidOperationException(Resources.claudeManagedRoute);
+    if (verdict !== Resources.claudePolicyClear)
+      throw new InvalidOperationException(verdict === Resources.claudePolicyReroutes ? Resources.claudeManagedRoute
+        : verdict === Resources.claudePolicyHelper ? Resources.claudeManagedHelper : Resources.claudeManagedRouteUnread);
   }
 
   private async readAsync(provider: Provider): Promise<string> {
@@ -103,16 +127,12 @@ export class ClaudeKeyHandoffs {
     return key;
   }
 
-  private async issueAsync(provider: Provider): Promise<ClaudeKeyGrant> {
-    let grant: ClaudeKeyGrant | null;
+  private async issueAsync(key: string): Promise<ClaudeKeyGrant> {
     try {
-      grant = await this.server.issueAsync(provider);
+      return await this.server.issueAsync(key);
     }
     catch {
-      grant = null;
-    }
-    if (Object.isNull(grant))
       throw new InvalidOperationException(Resources.apiKeyUnreadable);
-    return grant;
+    }
   }
 }

@@ -3553,12 +3553,33 @@ export declare class Resources {
   public static readonly processSecretSpent: string;
   /** Why a starter stops a program whose secret it couldn't write, or whose start was aborted before it was written. */
   public static readonly processSecretUndelivered: string;
+  /** How long `ProcessTerminator.stopAsync` waits for a process to exit after each step, in milliseconds: 5000. */
+  public static readonly processStopGrace: number;
   /** How a secret shows in JSON, when inspected, and where `SecretMask` hides it: `[secret]`. */
   public static readonly hiddenProcessSecret: string;
   /** Why no key is handed over when Claude Code's managed settings set an `apiKeyHelper` or another value for a variable of `claudeKeyRoute`. */
   public static readonly claudeManagedRoute: string;
   /** Why no key is handed over when Claude Code's managed settings can't be read. */
   public static readonly claudeManagedRouteUnread: string;
+  /**
+   * Why no key is handed over when Claude Code's managed settings run an administrator's `policyHelper`: says to use the profile's own sign-in or
+   * ask the administrator.
+   */
+  public static readonly claudeManagedHelper: string;
+  /** The policy reader's verdict when no managed setting reroutes the key or runs a policy helper. */
+  public static readonly claudePolicyClear: string;
+  /** The policy reader's verdict when a managed setting reroutes the key. */
+  public static readonly claudePolicyReroutes: string;
+  /** The policy reader's verdict when a managed setting runs a policy helper. */
+  public static readonly claudePolicyHelper: string;
+  /** The policy reader's three verdicts. */
+  public static readonly claudePolicyVerdicts: readonly string[];
+  /** How long the policy reader may run, in milliseconds: 30 seconds. */
+  public static readonly claudePolicyTimeout: number;
+  /** The variable that has TeamRun's runtime run a script as Node. */
+  public static readonly electronRunAsNodeVariable: string;
+  /** The key `ClaudeKeyServer.issueAsync` refuses when blank. */
+  public static readonly keyParameterName: string;
   /**
    * The variable that tells Claude Code the window of a model it doesn't know: on a model server, the context the person chose or else the one the
    * server reports, so auto-compact keeps the chat within it even below `claudeAutoCompactWindowMinimum`, which only bounds the auto-compact window.
@@ -9158,20 +9179,39 @@ export declare class SecretMask {
 
 /**
  * Hands a provider's API key to one Claude Code process: on Windows, and for a Claude Code below `Resources.claudeKeyDescriptorVersion` or whose
- * version is unread, through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`; elsewhere as a secret on file descriptor 3, read once when
- * the process starts. It refuses the key when Claude Code's managed settings reroute it, and when the key can't be read.
+ * version is unread, through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper` with the key it read; elsewhere as a secret on file
+ * descriptor 3, read once when the process starts. It refuses the key when Claude Code's managed settings, as the process's own environment and
+ * profile folder resolve them, reroute it or run an administrator's policy helper, and when they or the key can't be read.
  */
 export declare class ClaudeKeyHandoffs {
   /**
    * @param apiKeys Reads a provider's key; `null` when TeamRun has none.
    * @param folder Where the key server keeps its token folders on Windows.
    * @param platform The platform whose route the key takes; this process's by default.
-   * @param server The key server; a new one over `apiKeys` and `folder` by default.
+   * @param server The key server; a new one over `folder` by default.
    * @param command Writes the `apiKeyHelper` command; one for `platform` by default.
-   * @param readManaged Reads Claude Code's managed settings; `readManagedAsync` by default.
+   * @param readPolicy Reads the verdict on Claude Code's managed settings for a process's environment; `readPolicyAsync` by default.
    */
   public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ClaudeKeyServer, command?: ClaudeKeyCommand,
-    readManaged?: () => Promise<readonly Settings[]>);
+    readPolicy?: (environment: NodeJS.ProcessEnv) => Promise<string>);
+
+  /**
+   * Runs `ClaudePolicyReader` as `read-claude-policy.js` through TeamRun's runtime as Node, in the environment Claude Code gets, so the Agent SDK
+   * resolves the managed settings of that process's profile folder, its cached remote settings among them, as Claude Code would.
+   * @param environment The environment Claude Code gets.
+   * @param script The reader's script; the one beside this class by default.
+   * @returns `Resources.claudePolicyClear`, `claudePolicyReroutes` or `claudePolicyHelper`.
+   * @throws InvalidOperationException with `Resources.claudeManagedRouteUnread` when the reader fails, runs out of time or answers anything else.
+   */
+  public static readPolicyAsync(environment: NodeJS.ProcessEnv, script?: string): Promise<string>;
+
+  /**
+   * Gives the verdict on managed settings: `Resources.claudePolicyReroutes` when one `reroutes`, else `claudePolicyHelper` when one sets a
+   * `policyHelper`, whose settings the Agent SDK doesn't resolve, else `claudePolicyClear`.
+   * @param managed The managed settings, each source's own.
+   * @returns The verdict.
+   */
+  public static verdictOf(managed: readonly Settings[]): string;
 
   /**
    * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
@@ -9196,13 +9236,14 @@ export declare class ClaudeKeyHandoffs {
   public static readsDescriptor(platform: string, version: string | null): boolean;
 
   /**
-   * Reads the provider's key and hands it over by its route; nothing is handed over when the managed settings reroute the key or can't be read, or
-   * when the key can't be read, and each throws an `InvalidOperationException` with a fixed message.
+   * Reads the provider's key and hands it over by its route; nothing is handed over when the managed settings reroute the key, run a policy
+   * helper or can't be read, or when the key can't be read, and each throws an `InvalidOperationException` with a fixed message.
    * @param provider The provider whose key the process gets; `null` for none.
    * @param version Claude Code's version output; `null` when unread, which takes the helper route.
+   * @param environment The environment Claude Code gets, whose profile folder's managed settings are checked; this process's by default.
    * @returns The handoff, or `ClaudeKeyHandoff.none` when the provider is `null` or has no key.
    */
-  public handOffAsync(provider: Provider | null, version: string | null): Promise<ClaudeKeyHandoff>;
+  public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.
@@ -9212,26 +9253,26 @@ export declare class ClaudeKeyHandoffs {
 }
 
 /**
- * Hands a provider's API key to the Claude Code process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /`
- * with a granted token as a bearer, the loopback host and no origin, reads the key of that grant's provider at that moment, and answers 404 to
- * anything else. Its server doesn't keep TeamRun running.
+ * Hands an API key to the Claude Code process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /` with a
+ * granted token as a bearer, the loopback host and no origin with the key that grant was issued for, and answers 404 to anything else. Its server
+ * doesn't keep TeamRun running.
  */
 export declare class ClaudeKeyServer {
   /**
-   * @param apiKeys Reads a provider's key; `null` when TeamRun has none.
    * @param folder Where each grant's token folder goes: made owner-only when the server starts, which also clears the token folders a
    * process that ended without revoking left there.
    * @param server The HTTP server; a new one by default.
    */
-  public constructor(apiKeys: IProviderApiKeys | null, folder: string, server?: Server);
+  public constructor(folder: string, server?: Server);
 
   /**
-   * Reads the provider's key and, when it has one, starts listening the first time, then grants one process a new random token for that
-   * provider's key and writes the token to an owner-only file; a failed read throws, and nothing is granted.
-   * @param provider The provider whose key the process may read; `null` for none.
-   * @returns The grant, or `null` when there are no API keys, no provider or the provider has no key.
+   * Starts listening the first time, then grants one process a new random token for the key and writes the token to an owner-only file; the
+   * grant serves that key until it is revoked, whatever the key store holds later.
+   * @param key The key the process may read, already read and checked.
+   * @returns The grant.
+   * @throws ArgumentException when the key is blank.
    */
-  public issueAsync(provider: Provider | null): Promise<ClaudeKeyGrant | null>;
+  public issueAsync(key: string): Promise<ClaudeKeyGrant>;
 
   /**
    * Drops the grant's token, so it reads nothing more, and removes its token folder; called when its process ends.
@@ -9270,6 +9311,25 @@ export declare class ClaudeKeyPrinter {
    * @param args The port and the token file.
    */
   public runAsync(main: boolean, args: readonly string[]): Promise<void>;
+}
+
+/**
+ * Claude Code's managed-settings check for a chosen API key, run as `read-claude-policy.js` in the environment Claude Code gets: it resolves the
+ * managed settings through the Agent SDK, prints `ClaudeKeyHandoffs.verdictOf` them and exits with 0, or prints nothing and exits with 1 when they
+ * can't be read.
+ */
+export declare class ClaudePolicyReader {
+  /**
+   * @param host Its process; `process` by default.
+   * @param readManaged Reads the managed settings; `ClaudeKeyHandoffs.readManagedAsync` by default.
+   */
+  public constructor(host?: IClaudeKeyPrinterHost, readManaged?: () => Promise<readonly Settings[]>);
+
+  /**
+   * Prints the verdict, or exits with 1; does nothing when the script was only loaded.
+   * @param main Whether the script is the process's entry.
+   */
+  public runAsync(main: boolean): Promise<void>;
 }
 
 /**
@@ -9921,6 +9981,9 @@ export declare class ClaudeChat {
    */
   public keepKeyHandoff(handoff: ClaudeKeyHandoff): void;
 
+  /** The mask of the kept key handoff, which hides the key in the chat's turns' errors; `null` for a chat without a key. */
+  public get keyMask(): SecretMask | null;
+
   /**
    * Gives the session's `/` command names, aliases among them: the Agent SDK's initialize list until the session's `system/init` names its
    * `slash_commands`, then that list, with the aliases the last full list gave each name, replaced by each `commands_changed`; an initialize list
@@ -10070,10 +10133,13 @@ export declare class ClaudeTurn {
    * error fails the turn with its text.
    * @param server The address of the model server the turn runs on, or `null`, the default, for Anthropic's own service. A refusal on a model
    * server fails the turn at once naming the server instead of a key or a sign-in, which a model server's turn never sends.
+   * @param keyMask Hides the API key the turn's process was handed in the turn's error, a structured failure's and a failed result's text among
+   * them, so the key shows as `[secret]`; `null`, the default, for none.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null);
+    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
+    keyMask?: SecretMask | null);
 
   /**
    * Where the turn reports.
@@ -12195,7 +12261,8 @@ export declare class NodeProcessStarter implements IProcessStarter {
    * @param command How to run the program.
    * @param environment The program's environment, as `SharedMcpLauncher.environmentToStart` gives it for this platform.
    * @param directory The program's working directory, or `null` for this process's.
-   * @param signal Stops the program when aborted; a secret is refused once it is, or when it can't be written, and the program is stopped.
+   * @param signal Stops the program when aborted; a secret is refused once it is, also while its write is pending, or when it can't be written, and
+   * the program is stopped with `ProcessTerminator.stopAsync` before the failure is reported, and its close after that.
    * @returns The process.
    */
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
@@ -12239,14 +12306,22 @@ export declare class ProcessTerminator {
   /**
    * Initializes the terminator.
    * @param platform The platform, as `process.platform`.
+   * @param stopGrace How long `stopAsync` waits for the process to exit after each step, in milliseconds; `Resources.processStopGrace` by default.
    */
-  public constructor(platform: string);
+  public constructor(platform: string, stopGrace?: number);
 
   /**
    * Terminates the process; a process that never started or already exited is left alone.
    * @param child The process.
    */
   public terminate(child: ChildProcess): Promise<void>;
+
+  /**
+   * Terminates the process and waits for it to exit; one still running after the grace is killed, and waited for once more for the grace. A
+   * process that never started or already exited is left alone.
+   * @param child The process.
+   */
+  public stopAsync(child: ChildProcess): Promise<void>;
 }
 
 /**

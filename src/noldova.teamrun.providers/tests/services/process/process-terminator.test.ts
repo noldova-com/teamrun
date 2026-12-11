@@ -11,6 +11,8 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ProcessTerminator } from "@noldova/teamrun.providers";
 
+import { ControlledProcessTerminator } from "../../fixtures/controlled-process-terminator.fixture.js";
+
 @TestClass
 export class ProcessTerminatorTests {
   private static readonly SLEEP_SCRIPT: string = "setTimeout(() => {}, 60000)";
@@ -59,6 +61,39 @@ export class ProcessTerminatorTests {
 
     Assert.isTrue(await failed);
     Assert.isUndefined(unstarted.pid);
+  }
+
+  @TestMethod
+  public async stopsARunningChildAndWaitsForItToExitAndLeavesAnEndedOrUnstartedOneAlone(): Promise<void> {
+    const child = ProcessTerminatorTests.spawnSleeper();
+    const finished = spawn(process.execPath, ["-e", "0"], { windowsHide: true });
+    await ProcessTerminatorTests.waitForExit(finished);
+    const unstarted = spawn("teamrun-no-such-executable", [], { windowsHide: true });
+    unstarted.on("error", () => undefined);
+    const terminator = new ProcessTerminator(process.platform);
+
+    await terminator.stopAsync(child);
+    await terminator.stopAsync(finished);
+    await terminator.stopAsync(unstarted);
+
+    Assert.isFalse(Object.isNull(child.exitCode) && Object.isNull(child.signalCode));
+    Assert.areNotEqual("SIGKILL", child.signalCode);
+  }
+
+  @TestMethod
+  public async killsAChildThatOutlastsItsGraceOrWhoseTerminationFails(): Promise<void> {
+    const outlasting = ProcessTerminatorTests.spawnSleeper();
+    const failing = ProcessTerminatorTests.spawnSleeper();
+    const ignoring = new ControlledProcessTerminator(process.platform, 200);
+    ignoring.ignores = true;
+    const throwing = new ControlledProcessTerminator(process.platform, 200);
+    throwing.ignores = true;
+    throwing.failures = 1;
+
+    await Promise.all([ignoring.stopAsync(outlasting), throwing.stopAsync(failing)]);
+
+    Assert.areEqual("SIGKILL|SIGKILL", `${outlasting.signalCode}|${failing.signalCode}`);
+    Assert.areEqual(2, ignoring.calls + throwing.calls);
   }
 
   @TestMethod

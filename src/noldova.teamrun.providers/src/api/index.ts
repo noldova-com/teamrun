@@ -168,6 +168,7 @@ export { ClaudeKeyPrinter } from "../services/claude/claude-key-printer.js";
 export { ClaudeKeyCommand } from "../services/claude/claude-key-command.js";
 export { ClaudeKeyServer } from "../services/claude/claude-key-server.js";
 export { ClaudeKeyHandoffs } from "../services/claude/claude-key-handoffs.js";
+export { ClaudePolicyReader } from "../services/claude/claude-policy-reader.js";
 export { ClaudeInput } from "../services/claude/claude-input.js";
 export { ClaudePlan } from "../services/claude/claude-plan.js";
 export { ClaudePrompt } from "../services/claude/claude-prompt.js";

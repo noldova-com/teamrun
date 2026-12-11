@@ -76,6 +76,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.NameOrder);
     Assert.isDefined(api.TextCut);
     Assert.isDefined(api.ProfileFolderName);
+    Assert.isDefined(api.ClaudeKeyGate);
     Assert.isDefined(api.ProfileFolderPath);
     Assert.isDefined(api.DiscoveredProfile);
     Assert.isDefined(api.ProviderProfileDiscoverParams);

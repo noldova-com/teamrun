@@ -17,6 +17,8 @@ export class StampedVersionReader extends ExecutableVersionReader {
 
   public stamp: string | null = "1";
   public ended: number = 0;
+  public versions: readonly (string | null)[] = [];
+  public given: number = 0;
 
   public constructor(starter: WatchingProcessStarter = new WatchingProcessStarter(() => undefined)) {
     super(new CommandRunner(starter), 5000);
@@ -28,6 +30,11 @@ export class StampedVersionReader extends ExecutableVersionReader {
   }
 
   public override async read(command: ProcessCommand, environment: NodeJS.ProcessEnv, cancel: AbortSignal | null = null): Promise<string | null> {
+    if (this.given < this.versions.length) {
+      const version = this.versions[this.given];
+      this.given += 1;
+      return Object.isUndefined(version) ? null : version;
+    }
     try {
       return await super.read(command, environment, cancel);
     }

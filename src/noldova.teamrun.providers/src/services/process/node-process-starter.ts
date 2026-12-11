@@ -22,6 +22,7 @@ import { StartedProcess } from "./started-process.js";
 
 export class NodeProcessStarter implements IProcessStarter {
   private readonly terminator: ProcessTerminator;
+  private readonly refusals: WeakMap<StartedProcess, Promise<void>> = new WeakMap();
 
   public constructor(terminator: ProcessTerminator) {
     this.terminator = terminator;
@@ -39,7 +40,7 @@ export class NodeProcessStarter implements IProcessStarter {
     });
     child.once(Resources.spawnEvent, () => this.attach(started, child, command.secret, signal));
     child.on(Resources.errorEvent, (error: Error) => started.fail(error));
-    child.once(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => started.end(code, signal));
+    child.once(Resources.closeEvent, (code: number | null, signal: NodeJS.Signals | null) => this.end(started, code, signal));
 
     return started;
   }
@@ -63,9 +64,19 @@ export class NodeProcessStarter implements IProcessStarter {
       this.refuse(started, child, Resources.processSecretSpent);
       return;
     }
+    const delivered = new AbortController();
+    if (!Object.isNull(signal))
+      signal.addEventListener(Resources.abortEvent, () => {
+        delivered.abort();
+        pipe.destroy();
+        this.refuse(started, child, Resources.processSecretUndelivered);
+      }, { once: true, signal: delivered.signal });
     pipe.on(Resources.errorEvent, NodeProcessStarter.ignore);
     pipe.end(`${value}${Resources.lineSeparator}`, (error?: Error | null) => {
-      if (!Object.isNullOrUndefined(error) || NodeProcessStarter.isAborted(signal))
+      if (delivered.signal.aborted)
+        return;
+      delivered.abort();
+      if (!Object.isNullOrUndefined(error))
         this.refuse(started, child, Resources.processSecretUndelivered);
       else
         this.announce(started, child);
@@ -86,8 +97,15 @@ export class NodeProcessStarter implements IProcessStarter {
       started.attach(Number(child.pid), stdin, stdout, stderr, () => this.terminator.terminate(child));
   }
 
+  private end(started: StartedProcess, code: number | null, signal: NodeJS.Signals | null): void {
+    const refusal = this.refusals.get(started);
+    if (Object.isUndefined(refusal))
+      started.end(code, signal);
+    else
+      void refusal.then(() => started.end(code, signal));
+  }
+
   private refuse(started: StartedProcess, child: ChildProcess, reason: string): void {
-    void this.terminator.terminate(child).catch(NodeProcessStarter.ignore);
-    started.fail(new InvalidOperationException(reason));
+    this.refusals.set(started, this.terminator.stopAsync(child).then(() => started.fail(new InvalidOperationException(reason))));
   }
 }
