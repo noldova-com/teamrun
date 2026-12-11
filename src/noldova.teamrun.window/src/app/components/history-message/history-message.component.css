@@ -198,6 +198,11 @@
   margin: var(--nol-space-2) 0;
 }
 
+.link-card {
+  container-type: inline-size;
+  margin: var(--nol-space-2) 0;
+}
+
 .pages {
   display: flex;
   flex-direction: column;

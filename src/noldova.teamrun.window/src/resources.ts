@@ -620,6 +620,7 @@ export class Resources {
   public static readonly clippedDiffsNote: string = "Some diffs show only their first part.";
   public static readonly clippedPlanNote: string = "The plan shows only its first part.";
   public static readonly pagesSlot: string = "pages";
+  public static readonly linkCardSlot: string = "linkCard";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly readingRestSlot: string = "readingRest";
   public static readonly readingRestNote: string = "Reading this reply's earlier steps…";

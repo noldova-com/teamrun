@@ -14,10 +14,6 @@ import type { ILinkReferenceSource } from "@noldova/ui.components.angular";
 
 export class ChatLinkReferences {
   public static of(folder: Signal<string | null>): Signal<ILinkReferenceSource | null> {
-    return computed(() => ChatLinkReferences.inFolder(folder()));
-  }
-
-  private static inFolder(folder: string | null): ILinkReferenceSource | null {
-    return Object.isNull(folder) ? null : GitLinkReferences.of(folder);
+    return computed(() => GitLinkReferences.of(folder()));
   }
 }

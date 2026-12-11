@@ -6209,6 +6209,8 @@ describe("HistoryMessageComponent", () => {
     const chips = (): HTMLAnchorElement[] => [...element().querySelectorAll<HTMLAnchorElement>("a.nol-link-reference-chip")];
     const plainLinks = (): string[] => [...element().querySelectorAll("a.nol-markdown-link:not(.nol-link-reference-chip)")].map(t => Required.of(t.textContent).trim());
     const card = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-link-reference-card");
+    const messageCard = (): HTMLElement | null => element().querySelector<HTMLElement>(".link-card nol-link-reference-card");
+    const cardTitle = (): string | undefined => messageCard()?.querySelector(".nol-link-reference-card-title")?.textContent?.trim();
     let source: FakeLinkReferenceSource;
     let references: FakeGitLinkReferences;
     let withdraw: () => void;
@@ -6231,7 +6233,7 @@ describe("HistoryMessageComponent", () => {
       expect([plainLinks(), chips().map(t => t.getAttribute("href"))]).toEqual([["https://example.com/a"], [pullUrl, issueUrl]]);
     });
 
-    it("asks for the link references of the chat's folder, and gives a reply in a chat with no folder none", async () => {
+    it("asks for the link references of the chat's folder, and of no folder for a reply in a chat without one", async () => {
       render(reply());
       await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
       expect([...new Set(references.folders)]).toEqual([SampleData.project.rootPath]);
@@ -6241,8 +6243,39 @@ describe("HistoryMessageComponent", () => {
       render(SampleData.withStatus(new Message("r9", "c9", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
         SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [detail(0, DetailKind.Text, replyText)]));
 
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
-      expect([chips(), references.folders]).toEqual([[], []]);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      expect([...new Set(references.folders)]).toEqual([null]);
+    });
+
+    it("shows the item's card under a reply that's only its link, and opens the card's links through the app's link path", async () => {
+      render(reply(` ${pullUrl}\n`));
+
+      await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a") ?? null).click();
+      await Wait.until(() => expect(context.links).toEqual([pullUrl]));
+    });
+
+    it("shows the item's card under a person's message that's only its link", async () => {
+      render(own(issueUrl));
+
+      await Wait.until(() => expect(cardTitle()).toBe("Add a README"), MarkdownWait.coldImport);
+    });
+
+    it("shows no card under a message with more than one link's text, with a link no reference knows, or with a link whose read fails", async () => {
+      render(reply());
+      await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
+      expect(element().querySelector(".link-card")).toBeNull();
+      fixture.destroy();
+      render(reply("https://example.com/a"));
+      await Wait.until(() => expect(plainLinks()).toEqual(["https://example.com/a"]), MarkdownWait.coldImport);
+      expect(element().querySelector(".link-card")).toBeNull();
+      fixture.destroy();
+      render(reply(pullUrl));
+      await Wait.until(() => expect(messageCard()).not.toBeNull(), MarkdownWait.coldImport);
+
+      source.fail(pullUrl);
+
+      await Wait.until(() => expect(element().querySelector(".link-card")).toBeNull());
     });
 
     it("leaves every link plain when no hosting module gives link references", async () => {
