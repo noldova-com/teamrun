@@ -99,6 +99,23 @@ export class ProviderModel {
     return Object.fromEntries(Object.keys(names?.toJson() ?? {}).map(t => [t, names!.readNonBlankString(t)]));
   }
 
+  public get isFile(): boolean {
+    return ProviderModel.isFilePath(this.id);
+  }
+
+  public static isFilePath(id: string): boolean {
+    return Resources.modelFilePathPattern.test(id);
+  }
+
+  public static nameOf(id: string): string {
+    const path = id.replace(Resources.modelFileTrailingSeparatorsPattern, String.empty);
+    const file = ProviderModel.isFilePath(id) ? Resources.modelFileNamePattern.exec(path)?.[0] ?? null : null;
+    if (Object.isNull(file))
+      return id;
+    const extension = Resources.modelFileExtensions.find(t => file.length > t.length && file.toLowerCase().endsWith(t));
+    return Object.isUndefined(extension) ? file : file.slice(0, -extension.length);
+  }
+
   public matches(id: string | null): boolean {
     return Object.isNull(id) ? this.isDefault : id === this.id || id === this.resolvedModel;
   }

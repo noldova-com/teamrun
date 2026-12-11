@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
+import { ProviderModel } from "@noldova/teamrun.protocol";
 
 import { ProcessCommand } from "../../models/process-command.js";
 import { GgufHeader } from "./gguf-header.js";
@@ -109,7 +110,7 @@ export class LocalSources {
 
   private static async serverModelAsync(address: string, id: string, signal: AbortSignal): Promise<LocalModel> {
     const facts = await LocalModelFacts.readAsync(address, id, signal);
-    return new LocalModel(id, id, LocalResources.formatServerDescription(address), address, id, String.empty, null, facts);
+    return new LocalModel(id, ProviderModel.nameOf(id), LocalResources.formatServerDescription(address), address, id, String.empty, null, facts);
   }
 
   private static unanswered(): null {

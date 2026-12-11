@@ -167,6 +167,8 @@ import type {
   WindowIdParams,
   WrittenImageReadParams,
   LinkedFolderListParams,
+  LinkedFileReadParams,
+  LinkedFile,
   LinkedPaths,
   Department,
   DepartmentCreateParams,
@@ -1248,6 +1250,13 @@ export interface IProjectsService {
    * @returns What the check found.
    */
   checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
+  /**
+   * Reads the head of a file a message links to, through the probe's limit on such reads.
+   * @param path The file's path.
+   * @param within The folder the file lies in, whose entries on the way to it are read without following a symbolic link.
+   * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
+   */
+  readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 
   /**
    * Finds a project by id.
@@ -2193,7 +2202,9 @@ export interface IProvidersService {
    * Creates a provider for a profile directory the provider tooling will own; the sign-in status
    * starts unknown. Without a directory, it makes a new, empty one, private to the person, at
    * `profiles/<kind>/<name>` in the data directory, in the same transaction as the provider, and has the kind's `prepareProfile` ready
-   * it; when that throws, the folder is removed and the error passes on. A directory the person chose that is empty gets the same
+   * it; a folder already there that is empty is taken over and made private. When the transaction fails after that, `prepareProfile`
+   * included, a folder this add made is removed with what was written into it, and a folder it took over only while it is empty;
+   * the error passes on. A directory the person chose that is empty gets the same
    * `prepareProfile`, and is kept when it throws. The
    * name is the label with `<>:"/\|?*` and control characters as `-`, without leading or trailing
    * dots and spaces, cut to 60 characters, and with `_` before a name Windows reserves, such as
@@ -2203,7 +2214,8 @@ export interface IProvidersService {
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered,
    * `ErrorCode.InvalidParams` when the directory is not absolute or the label leaves no folder name,
    * and `ErrorCode.Conflict`, with the directory as its argument, when another provider already uses the directory, compared as
-   * `ProfileFolderPath` compares folders, or when the new directory already exists, and, with the kind's
+   * `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode, as a case-insensitive
+   * file system or a link makes it, or when the new directory already exists and is not an empty folder, and, with the kind's
    * `singleAccount` as its message and the kind as its argument, when the kind has a `singleAccount` and a provider of it exists;
    * and whatever the kind's `prepareProfile` throws.
    */
@@ -2221,7 +2233,8 @@ export interface IProvidersService {
    * `choosesServerPath`, or the switch turns on the servers of a kind whose
    * `ownMcpServersUnavailable` says why they can't be, with that reason as the message, and `ErrorCode.Conflict` when the
    * directory changes while a reply on the provider is open, or, with the directory as its argument, when another provider already uses
-   * the directory, compared as `ProfileFolderPath` compares folders; and whatever the kind's `prepareProfile` throws, with the provider
+   * the directory, compared as `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode;
+   * and whatever the kind's `prepareProfile` throws, with the provider
    * left as it was.
    */
   updateAsync(params: ProviderUpdateParams): Promise<Provider>;
@@ -2324,7 +2337,8 @@ export interface IProvidersService {
   discoverAsync(params: ProviderProfileDiscoverParams): Promise<ProviderProfileDiscovery>;
 
   /**
-   * Forgets a provider, stopping its sign-in if one runs; the profile directory is left in place.
+   * Forgets a provider, stopping its sign-in if one runs. Its profile directory is removed when it is at `profiles/<kind>/<name>` in the
+   * data directory and empty, and is otherwise left in place, as it is when the system refuses to remove it.
    * In the same transaction it forgets the default teammate's provider when it is this one, and removes the provider's Sustain entries from
    * every teammate's `fallbacks`, each changed teammate going out on the change feed.
    * @param params The provider id.
@@ -2498,6 +2512,18 @@ export interface IChatEngine {
    * @throws ServiceException NotFound when the link wasn't clicked and the chat doesn't exist.
    */
   listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
+
+  /**
+   * Reads the head of a file a chat's message links to, for the card the window shows under the link.
+   * @param params The chat and the file's absolute path, as the window resolved it from the link.
+   * @returns The file's name, its folder from the chat's folder it lies in, its first `Resources.maximumLinkedFileLines` lines within
+   * its first `Resources.maximumLinkedFileBytes` bytes, or none for a file that isn't text, and when it last changed.
+   * @throws ServiceException NotFound when the chat doesn't exist, or the path isn't absolute, names a network share, holds a control
+   * character, lies outside the chat's own folder and the folders added to it, passes through a symbolic link on the way from that
+   * folder, isn't a regular file, can't be read or doesn't answer within the folder probe's deadline. The file is read through the
+   * projects' folder probe, under its limit on linked reads.
+   */
+  readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile>;
 
   /**
    * Reads the bytes of an image file a reply wrote in its conversation's project, as `WrittenImageReader` finds it in that reply, or one
@@ -4319,6 +4345,26 @@ export declare class Resources {
    * that many have passed their deadline unanswered, a check of another linked path starts no read.
    */
   public static readonly maximumLinkedFolderChecks: number;
+  /**
+   * Bytes at the start of a linked file that its card's read takes: 4096.
+   */
+  public static readonly maximumLinkedFileBytes: number;
+  /**
+   * Lines at the start of a linked file that its card shows: 6.
+   */
+  public static readonly maximumLinkedFileLines: number;
+  /**
+   * A line break in a linked file's head, with or without a carriage return.
+   */
+  public static readonly linkedFileLineBreakPattern: RegExp;
+  /**
+   * Joins the lines of a linked file's head.
+   */
+  public static readonly linkedFileLineBreak: string;
+  /**
+   * Joins the folders on the way to a linked file.
+   */
+  public static readonly linkedFileFolderSeparator: string;
   /**
    * Milliseconds a projects listing waits for its folder checks before it answers each folder's last known state: 500.
    */
@@ -8807,7 +8853,8 @@ export declare class FolderProbe {
    * @param lstatAsync Reads a path's own details without following a symbolic link; `lstat` from `node:fs/promises` by default.
    */
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
-    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>);
+    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
+    readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>);
 
   /**
    * Checks a path.
@@ -8834,6 +8881,18 @@ export declare class FolderProbe {
    * @param checks The checks.
    */
   public withinListWaitAsync(checks: Promise<unknown>): Promise<void>;
+
+  /**
+   * Reads the head of a file a message links to, sharing the limit of `checkLinkedAsync`: at most
+   * `Resources.maximumLinkedFolderChecks` linked reads run at once, a read waits its turn within its deadline, and while that many
+   * reads have passed their deadline unanswered, a read of another file answers `null` at once and starts none.
+   * @param path The file's path.
+   * @param within The folder the file lies in: each entry from it to the file is read without following a symbolic link, and a
+   * link, a missing entry or anything but folders on the way and a regular file at its end leaves the file unread.
+   * @returns The file's name, folder, first lines and time, or `null` when it is left unread, its read fails or the timings'
+   * deadline passes.
+   */
+  public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 }
 
 /**
@@ -9012,6 +9071,14 @@ export declare class ProjectsService implements IProjectsService {
    * @returns What the check found.
    */
   public checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
+
+  /**
+   * Reads the head of a file a message links to, through the probe's limit on such reads.
+   * @param path The file's path.
+   * @param within The folder the file lies in, whose entries on the way to it are read without following a symbolic link.
+   * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
+   */
+  public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 
   /**
    * Finds a project by id.
@@ -11635,6 +11702,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
+
+  /**
+   * @inheritdoc
+   */
+  public readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile>;
 
   /**
    * @inheritdoc

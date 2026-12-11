@@ -181,7 +181,7 @@ export class TeammateDialogComponent {
 
   protected readonly modelOptions: Signal<readonly SelectOption[]> = computed(() => {
     const model = this.model();
-    const unlisted = Object.isNull(model) || !Object.isUndefined(this.selectedModel()) ? [] : [new SelectOption(model, Resources.formatUnlisted(model))];
+    const unlisted = Object.isNull(model) || !Object.isUndefined(this.selectedModel()) ? [] : [new SelectOption(model, Resources.formatUnlistedModel(model))];
     return [new SelectOption(String.empty, this.defaultModel()), ...unlisted, ...(this.catalog()?.choices ?? []).map(t => new SelectOption(t.id, t.displayName))];
   });
   protected readonly modelValue: Signal<string> = computed(() => this.catalog()?.isAlias(this.selectedModel()) === true ? String.empty : this.model() ?? String.empty);

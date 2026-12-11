@@ -74,6 +74,8 @@ import {
   EventName,
   FirstLaunch,
   LinkedFolderListParams,
+  LinkedFile,
+  LinkedFileReadParams,
   LinkedPaths,
   Message,
   MessageAttachment,
@@ -320,6 +322,7 @@ export class ChatStoreService {
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
   private readonly snapshots: Set<Map<string, Event>> = new Set();
   private readonly linkedFolders: Map<string, Map<string, Promise<boolean>>> = new Map();
+  private readonly linkedFiles: Map<string, Map<string, Promise<LinkedFile | null>>> = new Map();
   private readonly membersTickets: Map<string, number> = new Map();
   private membersGeneration: number = 0;
   private selectionGeneration: number = 0;
@@ -573,6 +576,20 @@ export class ChatStoreService {
 
   public async hasAttachment(conversationId: string, path: string): Promise<boolean> {
     return await this.request(MethodName.AttachmentExists, new AttachmentReadParams(conversationId, path).toJson()) !== false;
+  }
+
+  public readLinkedFileAsync(chatId: string, path: string): Promise<LinkedFile | null> {
+    const known = this.linkedFiles.get(chatId);
+    const files = Object.isUndefined(known) ? new Map<string, Promise<LinkedFile | null>>() : known;
+    const cached = files.get(path);
+    if (!Object.isUndefined(cached))
+      return cached;
+    const read = this.request(MethodName.LinkedFileRead, new LinkedFileReadParams(chatId, path).toJson()).then(t => LinkedFile.fromJson(t), () => {
+      files.delete(path);
+      return null;
+    });
+    this.linkedFiles.set(chatId, files.set(path, read));
+    return read;
   }
 
   public async isLinkedFolderAsync(message: Message, path: string): Promise<boolean> {
@@ -3094,6 +3111,7 @@ export class ChatStoreService {
     window.generation += 1;
     window.loading = null;
     this.linkedFolders.delete(window.conversationId);
+    this.linkedFiles.delete(window.conversationId);
     this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, window.conversationId));
     this.windowsSignal.update(t => {
       const next = new Map(t);
@@ -3390,6 +3408,7 @@ export class ChatStoreService {
   private forgetDeleted(conversationId: string): void {
     this.deletedIds.add(conversationId);
     this.linkedFolders.delete(conversationId);
+    this.linkedFiles.delete(conversationId);
     this.membersTickets.delete(conversationId);
     for (const watcher of this.deletionWatchers)
       watcher(conversationId);
@@ -3400,6 +3419,7 @@ export class ChatStoreService {
     this.forgetContexts(payload.chatId);
     this.steersSignal.update(t => t.filter(u => u.chatId !== payload.chatId || u.sequence < payload.fromSequence));
     this.linkedFolders.delete(payload.chatId);
+    this.linkedFiles.delete(payload.chatId);
     const index = this.messageIndexes.get(payload.chatId);
     index?.removeFrom(payload.fromSequence);
     const position = this.positions.get(payload.chatId);

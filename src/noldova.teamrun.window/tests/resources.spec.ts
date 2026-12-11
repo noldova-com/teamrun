@@ -109,6 +109,11 @@ describe("Resources", () => {
       Resources.formatOrganizationRoleIn(null, null)]).toEqual(["Review · Design", "Design", "Review", null]);
   });
 
+  it("names a teammate's model on its organization card and details by a file path's model name, with its effort when it has one", () => {
+    expect([Resources.formatOrganizationModel("/models/Qwen3-4B-Q4_K_M.gguf", "high"), Resources.formatOrganizationModel("gpt-5", null)])
+      .toEqual(["Qwen3-4B-Q4_K_M · high", "gpt-5"]);
+  });
+
   it("names a unit with its type in a choice, or alone when it has none, and labels a type's edit button with its name", () => {
     const team = new NodeType("team", "Team", null, null, "c", "u");
 

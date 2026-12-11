@@ -358,6 +358,11 @@ export class Resources {
   public static readonly linkedControlCharacterPattern: RegExp = /[\u0000-\u001f\u007f]/u;
   public static readonly maximumLinkedFolderPaths: number = 40;
   public static readonly maximumLinkedFolderChecks: number = 2;
+  public static readonly maximumLinkedFileBytes: number = 4_096;
+  public static readonly maximumLinkedFileLines: number = 6;
+  public static readonly linkedFileLineBreakPattern: RegExp = /\r?\n/u;
+  public static readonly linkedFileLineBreak: string = "\n";
+  public static readonly linkedFileFolderSeparator: string = "/";
   public static readonly writtenImageOutsideProject: string = "The image file is not inside the chat's project folder.";
   public static readonly writtenImageGone: string = "The image file is gone or changed.";
   public static readonly writtenImageNotAnImage: string = "The file is not a PNG, JPEG, GIF, WebP or SVG image.";
@@ -1627,6 +1632,10 @@ export class Resources {
 
   public static formatAttachmentTooLargeToRead(size: number, maximum: number): string {
     return `The attachment is ${size} bytes, and at most ${maximum} bytes can be read back.`;
+  }
+
+  public static formatLinkedFileNotFound(path: string): string {
+    return `No file in the chat's folders can be read at "${path}".`;
   }
 
   public static formatWrittenImageNotFound(path: string): string {

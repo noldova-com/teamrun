@@ -11,7 +11,7 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
-  PlanWindowName, type ProviderKindInstallation, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
+  PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -352,6 +352,21 @@ export class Resources {
   public static readonly markdownImageKey: string = "markdown";
   public static readonly dataImageUrlPattern: RegExp = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/]+={0,2})$/i;
   public static readonly webAddressPattern: RegExp = /^https?:\/\/\S+$/i;
+  public static readonly onlyMarkdownLinkPattern: RegExp = /^\[([^\]\n]*)\]\(<?([^()<>\s]+)>?\)$/u;
+  public static readonly fileUrlPattern: RegExp = /^file:/iu;
+  public static readonly fileReferenceKind: string = "File";
+  public static readonly fileReferenceEscape: string = "%";
+  public static readonly leadingBlankLinesPattern: RegExp = /^(?:[ \t]*\r?\n)+/u;
+  public static readonly fileMenuOpenLabel: string = "Open";
+  public static readonly showInFinderLabel: string = "Show in Finder";
+  public static readonly showInFileExplorerLabel: string = "Show in File Explorer";
+  public static readonly openContainingFolderLabel: string = "Open containing folder";
+  public static readonly fileReferenceIcon: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' "
+    + "stroke='black' stroke-width='1.25' stroke-linejoin='round'%3E%3Cpath d='M3.5 1.5h6L13 5v9.5H3.5z'/%3E%3Cpath d='M9.5 1.5V5H13'/%3E%3C/svg%3E";
+  public static readonly fileReferenceLightColor: string = "#59636E";
+  public static readonly fileReferenceDarkColor: string = "#9198A1";
+  public static readonly fileReferenceLightBackground: string = "color-mix(in srgb, #59636E 14%, transparent)";
+  public static readonly fileReferenceDarkBackground: string = "color-mix(in srgb, #9198A1 18%, transparent)";
   public static readonly whitespacePattern: RegExp = /\s+/g;
   public static readonly middleButton: number = 1;
   public static readonly auxclickEventName: string = "auxclick";
@@ -1534,18 +1549,13 @@ export class Resources {
   public static readonly providersHint: string = "TeamRun runs each provider's own tool, signed in to your subscription.";
   public static readonly yourProvidersTitle: string = "Your providers";
   public static readonly foundProvidersTitle: string = "Found on this computer";
+  public static readonly foundProvidersBodyId: string = "nol-teamrun-found-providers-body";
   public static readonly providerKindOrder: readonly string[] = ["codex", "claude", "copilot", "cursor", "grok", "opencode", "antigravity"];
   public static readonly checkAllLabel: string = "Check every provider again";
   public static readonly checkUpdatesLabel: string = "Check for updates";
-  public static readonly toolUpdateChecksNote: string = "TeamRun looks for newer versions of Claude Code at downloads.claude.ai, of Codex at releases.openai.com "
-    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm at registry.npmjs.org, of "
-    + "the Antigravity CLI at Google's update feed, antigravity-cli-auto-updater-974169037036.us-central1.run.app, and of agents added from the ACP registry "
-    + "at cdn.agentclientprotocol.com, when "
-    + "Noldova Desktop's Check for updates setting allows it, once after TeamRun starts with Only at start, and whenever you choose Check for "
-    + "updates or Check every provider again. At those times, and when you install or update Codex here, it also downloads the app server Codex publishes for your Codex version "
-    + "from api.github.com and github.com, so TeamRun's Codex chats stay out of the Codex app's recent chats. Until Noldova Desktop tells it this "
-    + "device's choice, it counts the choice as Automatic, so with Only at start or Only when I ask it may still look before your choice arrives: "
-    + "github.com/noldova-com/desktop/issues/96.";
+  public static readonly toolUpdateChecksNote: string = "TeamRun checks each provider's own site for newer versions when updates are allowed.";
+  public static readonly updateSitesLabel: string = "Which sites and when";
+  public static readonly updateSitesLink: string = "https://teamrun.noldova.dev/providers/#which-sites-and-when";
   public static readonly searchAgainLabel: string = "Search this computer again";
   public static readonly searchingLabel: string = "Searching…";
   public static readonly checkingLabel: string = "Checking…";
@@ -2223,7 +2233,7 @@ export class Resources {
   }
 
   public static formatOrganizationModel(model: string, effort: string | null): string {
-    return [model, effort].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
+    return [ProviderModel.nameOf(model), effort].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
   }
 
   public static formatOrganizationDetailsLabel(name: string): string {
@@ -2725,6 +2735,10 @@ export class Resources {
 
   public static formatUnlisted(value: string): string {
     return `${value} (not in the current catalog)`;
+  }
+
+  public static formatUnlistedModel(model: string): string {
+    return Resources.formatUnlisted(ProviderModel.nameOf(model));
   }
 
   public static formatUnrestrictedModeTitle(mode: string): string {
