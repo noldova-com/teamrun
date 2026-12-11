@@ -32,6 +32,14 @@ export class HistorySamples {
       null, at, null, at, [], null, null, [], new MessageSender("c2", "bob", "Bob"));
   }
 
+  public static chatWakeOf(id: string, sequence: number, replies: readonly JsonObject[]): Message {
+    const at = SampleData.timestamp;
+
+    return new Message(id, "c3", sequence, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, HistorySamples.agent, { source: "chatWake", wakeId: `${id}-wake`, wakeSourceMessageId: "q0", wakeChatId: "c2", wakeReplies: replies }, at)],
+      null, at, null, at, [], null, null, [], new MessageSender("c2", "bob", "Bob"));
+  }
+
   public static wakeEnded(end: string, chatId: string): JsonObject {
     return { wakeChatId: chatId, wakeReplies: [], wakeEnd: end };
   }

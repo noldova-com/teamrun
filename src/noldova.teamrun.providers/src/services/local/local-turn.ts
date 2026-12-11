@@ -190,7 +190,7 @@ export class LocalTurn {
     if ((this.asks || outside) && !Object.isNull(askKind) && !await this.allowedAsync(call.id, askKind, call.name, summary, input))
       return LocalToolResult.failed(LocalResources.deniedOutput);
     if (own)
-      return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal, this.sources.platform,
+      return await LocalTools.runAsync(call.name, JsonReader.fromValue(input), this.request.workingDirectory, this.signal, this.sources,
         { ...this.sources.environment, ...this.request.environment });
     if (Object.isNull(this.host) || !offered)
       return LocalToolResult.failed(LocalResources.formatNoTool(call.name));

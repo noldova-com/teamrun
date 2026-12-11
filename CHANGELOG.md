@@ -7,6 +7,56 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.23
+
+### Added
+
+- **Drag a canvas to pan it:** drag a canvas tab's background, margins or an artboard's title, or hold Space and drag anywhere, artboards included, to move around the canvas, by mouse or pen; the middle button pans too (#832).
+  Space works while the canvas has focus, not an artboard: once you click inside an artboard, Space goes to it, and a click on the background or a title gives Space back to the canvas.
+  The cursor shows a hand where a drag would pan and a closed hand while it drags.
+- **TeamRun compacts sessions their tool never compacts:** Claude Code on a model server whose context length is under 100,000 tokens, which Claude Code never compacts on its own, is compacted by TeamRun near that length, as a Local models session is (#852).
+  Where TeamRun can't rewrite the tool's session, the next turn starts a new session from TeamRun's summary, with the latest messages whole, and the chat's line says so.
+- **Cards for files in a chat's folder:** a reply's link to a file in the chat's folder, or in a folder added to the chat, shows as a chip with the file's folder and name, and its card shows on hover, with when the file last changed and its first lines (#967).
+  A reply that's only such a link shows the card under it, and the card opens the file in its app; the folder's name on the card shows the folder in the file manager, with a tooltip naming it as the system does: Show in Finder on macOS, Show in File Explorer on Windows, Open containing folder on Linux.
+  Right-clicking a file's chip in a reply's text or steps, or the file's name or the folder's name on its card, opens a menu of Open and that same item.
+  The app reads at most the file's first 4 KB, two files at a time, and never follows a symbolic link; a link to a file outside the chat's folders stays a plain file link.
+- **Pull requests in the Explorer and a Changes view:** a chat's row in the Explorer and the Organization tree shows an icon for each state of the pull requests the chat opened or worked on, with a count above one, and resting the pointer on it shows each pull request's card (#1004).
+  The new Changes view on the right lists the shown chat's pull requests with their checks, review and lines added and removed, opens one on a click, and shows each repository's uncommitted lines.
+  The view at the bottom that lists a chat's edited files is now named Edited files.
+  Teammates open it with `teamrun_open_panel` and `EditedFiles`, while `Changes` now opens the new Changes view.
+
+- **Group messages within:** Settings › TeamRun › Chat details › Group messages within sets how many minutes apart a sender's messages may be and still share one avatar and name, 10 by default; at 0 every message shows its own (#946).
+- **Show a message's footer:** Settings › TeamRun › Chat details › Show a message's footer shows every message's footer line always, in place of only on hover and focus (#946).
+
+### Changed
+
+- **Chat messages line up with the composer:** message text now spans the same column as the composer, and on a wide window each sender's avatar sits in the margin to its left (#946).
+  A message's name line sits 0.5rem above its text, and its paragraphs, list items and code blocks are 0.5rem apart.
+  A follow-up message shows no time of its own; its date and time stay in its tooltip.
+- **A message's tools sit in a footer line under it:** how long a reply worked, Copy, the stats button and Stop sit on one line under the message's text, shown on hover and focus, and that line is the gap before the next message, so nothing moves when it shows (#946).
+- **Your own messages stay on the right:** your messages keep their bubble at the right side with no avatar or name, with Rewind to here and Copy in a footer line under the bubble (#946).
+- **Messages from other chats look like any teammate's message:** a message another chat's teammate sends, and each reply a chat's wake brings back, shows open under that teammate's avatar and name, with where it came from, a "reply" tag on a reply, and a button that opens that chat; a wake that brings back several replies shows each under its own teammate, a failed or interrupted one with its state and a line saying so (#946).
+- **Messages group within 10 minutes:** a sender's message joins their previous one under one avatar and name only when it comes within 10 minutes of it, up from 5 (#946).
+- **A teammate's status dot in place of the working spinners:** a chat's tab, its "Working for…" line, its row in Projects and Chats, a running sub-agent in the Sub-agents panel and an Organization card's running line show the teammate's status dot instead of a spinner (#1013).
+  The dot pulses green while the teammate works, and in a chat's tab, its "Working for…" line and on the Organization card it turns a still amber while a reply waits for your approval.
+  A chat's tab also says it waits for your answer while a reply waits for your approval.
+- **Noldova Desktop 0.0.46:** TeamRun ships Noldova Desktop 0.0.46, ui-components 0.0.76, Checkpoints 0.0.20, Browser 0.0.11 and Git 0.0.44 (#1029, #1058, #1071, #1088).
+
+### Fixed
+
+- **One card for a message that's only a link:** pointing at or tabbing to the chip of a message that's only a link to a pull request, an issue or a file no longer opens a second copy of the card already shown under the message (#967).
+- **Waiting messages from the command line:** adding or editing a waiting message from the command line answers with its long text clipped, as a send does (#1003).
+  A send whose answer is still too large now fails as too large, not as an internal error.
+- **Local models start without a PowerShell module search:** on Windows, the check for a leftover model server no longer searches the PowerShell modules installed on the computer, which took 12 to 15 seconds with large module sets (#1027).
+  It gives up after 15 seconds.
+
+- **Local models' commands stop with everything they started:** a local model's server and the commands it runs now start through Noldova Desktop, so stopping a turn or a command that runs too long ends the command's whole process tree, and a model server TeamRun left after a crash ends when Desktop starts again (#1092).
+
+### Security
+
+- **A sub-agent can't start sub-agents of its own:** a sub-agent's turn runs with its provider's own tools that start agents turned off, on Claude, Codex, Grok, OpenCode and Copilot (#1077).
+  On Antigravity, Cursor and an ACP agent you added, which can't turn their own sub-agents off for one turn, TeamRun now refuses to start a sub-agent and says why.
+
 ## 0.0.22
 
 ### Added
