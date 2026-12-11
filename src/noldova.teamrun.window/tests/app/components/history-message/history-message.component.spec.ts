@@ -112,6 +112,7 @@ import { PaceCase } from "../../../fixtures/pace-case.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PixelSpan } from "../../../fixtures/pixel-span.fixture";
 import { PlanFirstCase } from "../../../fixtures/plan-first-case.fixture";
 import { PlanStepShown } from "../../../fixtures/plan-step-shown.fixture";
 import { PlanTitleCase } from "../../../fixtures/plan-title-case.fixture";
@@ -6187,6 +6188,7 @@ describe("HistoryMessageComponent", () => {
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==");
     const replyText = `It closes ${pullUrl} and [the README issue](${issueUrl}), as https://example.com/a says.`;
     const chipTexts = ["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"];
+    const longTitle = "Show in specs that no provider's model list takes longer than the window's first paint to arrive, on every platform and in every theme";
     const open = new LinkReferenceState("Open", new LinkReferenceColor("#1A7F37", "#1A7F3724"), new LinkReferenceColor("#3FB950", "#3FB9502E"));
     const known = new Map([
       [pullUrl, new LinkReference("octocat/hello-world#42", "Pull request", icon,
@@ -6420,6 +6422,38 @@ describe("HistoryMessageComponent", () => {
         .toEqual([["https://example.com/a"], [pullUrl, issueUrl], true]);
       await click(one(".nol-message-copy"));
       await Wait.until(() => expect(clipboard().texts).toEqual([replyText]));
+    });
+
+    it("keeps the person's own chips inside their text column, a long title cut at the kit's chip width, their parts centred on the line", async () => {
+      withdraw();
+      const longPull = new LinkReference("octocat/hello-world#42", "Pull request", icon,
+        { state: open, title: longTitle, location: "octocat/hello-world #42", itemHref: pullUrl, locationHref: repositoryUrl });
+      source = new FakeLinkReferenceSource(new Map([...known, [pullUrl, longPull]]), marks);
+      references = new FakeGitLinkReferences(source);
+      withdraw = GitLinkReferences.provide(references);
+      render(own(`It closes ${issueUrl} and ${pullUrl} today.`));
+      await Wait.until(() => expect(chips().map(t => t.textContent?.includes("·"))).toEqual([true, true]), MarkdownWait.coldImport);
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const chipWidth = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nol-reference-chip-max-width"));
+      const column = one(".nol-message-content");
+      const style = getComputedStyle(column);
+      const outer = column.getBoundingClientRect();
+      const inner = new PixelSpan(outer.left + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth),
+        outer.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth));
+      const issueChip = Required.of(chips()[0]);
+      const pullChip = Required.of(chips()[1]);
+      const before = document.createRange();
+      before.setStart(Required.of(issueChip.closest("p")), 0);
+      before.setEndBefore(issueChip);
+      const line = before.getBoundingClientRect();
+      const parts = [".nol-link-reference-chip-icon", ".nol-link-reference-chip-text"].map(t => one(t, issueChip).getBoundingClientRect());
+      const pullText = one(".nol-link-reference-chip-text", pullChip);
+
+      expect([issueChip, pullChip].map(t => t.getBoundingClientRect()).map(t => [t.left >= inner.start - 0.5, t.right <= inner.end + 0.5]))
+        .toEqual([[true, true], [true, true]]);
+      expect(pullChip.getBoundingClientRect().width / rem).toBeCloseTo(chipWidth, 2);
+      expect([getComputedStyle(pullText).textOverflow, pullText.scrollWidth > pullText.clientWidth]).toEqual(["ellipsis", true]);
+      expect(parts.map(t => Math.abs(middleOf(t) - middleOf(line)) <= 1)).toEqual([true, true]);
     });
 
     it("hands the person's own message to the composer with its links as typed when they rewind to it", async () => {
