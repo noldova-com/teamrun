@@ -1015,6 +1015,24 @@ describe("ChatStoreService", () => {
     expect(context.workingMarks).toEqual(marks("c1"));
   });
 
+  it("marks a chat's tab waiting while an approval in it is pending after its reply ended, until the approval is answered", async () => {
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]);
+    await store.initialize();
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    const ended = [[...context.workingMarks], [...context.waitingMarks]];
+    const questions = [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)];
+    const asking = new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null, questions);
+
+    context.emit(EventName.ApprovalCreated, asking.toJson());
+    const pending = [[...context.workingMarks], [...context.waitingMarks]];
+    context.emit(EventName.ApprovalUpdated, asking.withCancellation(SampleData.timestamp).toJson());
+
+    expect(ended).toEqual([[], []]);
+    expect(pending).toEqual([[], marks("c1")]);
+    expect([context.workingMarks, context.waitingMarks]).toEqual([[], []]);
+  });
+
   it("marks again the chats a reload finds working, clears the ones it finds idle, and clears every mark when it's disposed", async () => {
     const elsewhere = new Message("elsewhere", "c2", 0, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.reply.provenance, SampleData.timestamp, SampleData.timestamp, null);
     const asking = new Message("asking", "c3", 0, MessageAuthor.Provider, null, MessageStatus.AwaitingApproval, [], SampleData.reply.provenance, SampleData.timestamp,

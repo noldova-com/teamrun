@@ -495,7 +495,7 @@ describe("OrganizationViewComponent", () => {
     expect([shows("Alice"), shows("Bob"), all(".usage")]).toEqual([["Idle"], ["Idle"], []]);
   });
 
-  it("says on each card what its teammate runs now, the earliest first with for how long and how many more, ticking each second, after a dot that waits with its reply", async () => {
+  it("says on each card what its teammate runs now, the earliest first with for how long and how many more, ticking each second, after a dot that waits while any of its replies waits", async () => {
     const clock = new FakeClock(Date.parse("2026-09-10T08:05:00.000Z"));
     TestBed.overrideProvider(ClockService, { useValue: clock });
     const reply = (id: string, chatId: string, started: string, status: MessageStatus): Message =>
@@ -511,6 +511,10 @@ describe("OrganizationViewComponent", () => {
     await Wait.until(() => expect(now("Alice")).toEqual(["Working", "First", "40 s +1"]));
     clock.advance(Resources.clockIntervalMilliseconds);
     await Wait.until(() => expect([now("Alice"), clock.intervals]).toEqual([["Working", "First", "41 s +1"], [Resources.clockIntervalMilliseconds]]));
+    context.emit(EventName.MessageUpdated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.AwaitingApproval).toJson());
+    await Wait.until(() => expect(now("Alice")).toEqual(["Waiting for you", "First", "41 s +1"]));
+    context.emit(EventName.MessageUpdated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.Running).toJson());
+    await Wait.until(() => expect(now("Alice")).toEqual(["Working", "First", "41 s +1"]));
     context.emit(EventName.MessageUpdated, reply("r2", "c1", "2026-09-10T08:04:20.000Z", MessageStatus.AwaitingApproval).toJson());
     await Wait.until(() => expect(now("Alice")).toEqual(["Waiting for you", "First", "41 s +1"]));
     context.emit(EventName.MessageUpdated, reply("r1", "c9", "2026-09-10T08:04:30.000Z", MessageStatus.Completed).toJson());

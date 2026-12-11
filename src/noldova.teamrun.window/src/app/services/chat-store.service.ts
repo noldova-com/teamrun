@@ -1570,7 +1570,7 @@ export class ChatStoreService {
       this.storeConversation(result.chat);
       this.applyRewound(new ChatRewoundPayload(conversationId, fromSequence));
       const removed = new Set(result.removedMessageIds);
-      this.approvalsSignal.update(t => t.filter(u => !removed.has(u.messageId)));
+      this.updateApprovals(t => t.filter(u => !removed.has(u.messageId)));
       if (!Object.isNull(result.restoreRefusal))
         this.actionFailed(ChatAction.Rewind, target.id, conversationId, NotificationSeverity.Error, () => Resources.rewoundWithoutFilesTitle)(result.restoreRefusal);
     }, report);
@@ -2749,7 +2749,7 @@ export class ChatStoreService {
       this.savingCheckpointSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.compactingSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.retryingSignal.update(t => resyncing ? new Map() : new Map([...t].filter(([u]) => this.workingSignal().has(u))));
-      this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending));
+      this.updateApprovals(t => t.filter(u => u.status !== ApprovalStatus.Pending));
       for (const approval of approvals)
         this.upsertApproval(approval);
       this.replaySnapshot(events);
@@ -2906,6 +2906,7 @@ export class ChatStoreService {
         learned.forEach((conversationId, messageId) => next.set(messageId, conversationId));
         return next;
       });
+    this.markWaitingTabs();
   }
 
   private learnTeammates(replies: readonly Message[]): void {
@@ -2960,8 +2961,18 @@ export class ChatStoreService {
     this.workingSignal.set(working);
     ChatStoreService.markTabs(this.workingTabs, new Set([...working.values()].map(t => t.chatId)),
       t => this.context.markWorking(Resources.conversationDocumentName, t));
-    ChatStoreService.markTabs(this.waitingTabs, new Set([...working.values()].filter(t => t.status === MessageStatus.AwaitingApproval).map(t => t.chatId)),
-      t => this.context.markWaiting(Resources.conversationDocumentName, t));
+    this.markWaitingTabs();
+  }
+
+  private updateApprovals(change: (approvals: readonly Approval[]) => readonly Approval[]): void {
+    this.approvalsSignal.update(change);
+    this.markWaitingTabs();
+  }
+
+  private markWaitingTabs(): void {
+    const chats = untracked(this.replyChatsSignal);
+    const waiting = untracked(this.waitingReplies).map(t => chats.get(t)).filter(t => Object.isString(t));
+    ChatStoreService.markTabs(this.waitingTabs, new Set(waiting), t => this.context.markWaiting(Resources.conversationDocumentName, t));
   }
 
   private static markTabs(marks: Map<string, () => void>, conversationIds: ReadonlySet<string>, mark: (conversationId: string) => () => void): void {
@@ -3346,7 +3357,7 @@ export class ChatStoreService {
   private applyDeleted(conversationId: string): void {
     this.forgetContexts(conversationId);
     const chats = this.replyChatsSignal();
-    this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending || chats.get(u.messageId) !== conversationId));
+    this.updateApprovals(t => t.filter(u => u.status !== ApprovalStatus.Pending || chats.get(u.messageId) !== conversationId));
     this.steersSignal.update(t => t.filter(u => u.chatId !== conversationId));
     this.conversationsByProjectSignal.update(t => {
       const next = new Map(t);
@@ -3405,7 +3416,7 @@ export class ChatStoreService {
     if (!Object.isNull(pending) && pending.sequence >= payload.fromSequence)
       window.pendingPosition.set(null);
     const removedIds = new Set(window.history()?.removeFrom(payload.fromSequence));
-    this.approvalsSignal.update(t => t.filter(u => !removedIds.has(u.messageId)));
+    this.updateApprovals(t => t.filter(u => !removedIds.has(u.messageId)));
   }
 
   private applyDetail(payload: DetailEventPayload): void {
@@ -3439,7 +3450,7 @@ export class ChatStoreService {
   }
 
   private upsertApproval(approval: Approval): void {
-    this.approvalsSignal.update(t => approval.status === ApprovalStatus.Pending && t.some(u => u.id === approval.id && u.status !== ApprovalStatus.Pending)
+    this.updateApprovals(t => approval.status === ApprovalStatus.Pending && t.some(u => u.id === approval.id && u.status !== ApprovalStatus.Pending)
       ? t : ChatStoreService.upsert(t, approval));
     if (approval.status === ApprovalStatus.Pending)
       this.resolveChat(approval.messageId);
