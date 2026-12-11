@@ -42,6 +42,7 @@ import type { KeptSessions } from "./kept-sessions.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
 import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
+import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { ReplySustain } from "./reply-sustain.js";
 import type { StoppedCommands } from "./stopped-commands.js";
@@ -143,8 +144,11 @@ export class ReplyTurns {
     this.state.replyRuns.set(item, run);
     this.state.continuing.add(reply.id);
     try {
-      const shared = await this.sharedOfAsync(item.provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal);
-      const descriptor = this.registry.get(requested.kind).descriptor;
+      const adapter = this.registry.get(requested.kind);
+      const readOnly = ReadOnlyLaunch.isReadOnly(requested, adapter);
+      const { provider: launched, shared } = await ReadOnlyLaunch.serversAsync(readOnly, item.provider,
+        provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));
+      const descriptor = adapter.descriptor;
       const ownCompact = compacts && this.ownCompactions.compactsItself(requested.kind, null);
       const refusal = compacts && !ownCompact ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
       const moved = sustained?.note ?? null;
@@ -166,7 +170,6 @@ export class ReplyTurns {
           await run.endStoppedAsync();
       }
       else {
-        const adapter = this.registry.get(requested.kind);
         const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
         const scratch = this.context.chatScratch.prepare(reply.chatId);
         const extras = await this.extraFoldersOfAsync(chat, folder.path);
@@ -178,7 +181,7 @@ export class ReplyTurns {
           const asked = awaited ? `${text}${Resources.transcriptSeparator}${Resources.awaitedReplyNote}` : text;
           return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped)}${Resources.transcriptSeparator}${asked}`;
         };
-        await run.executeAsync(adapter, new TurnRequest(item.provider, folder.path, told(prompt), requested, resume,
+        await run.executeAsync(adapter, new TurnRequest(launched, folder.path, told(prompt), requested, resume,
           item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
           useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
           this.readIdleCompaction(), scratch, extras, await this.memories.ofAsync(reply.teammateId, requested.kind)), shared.notes, moved, Object.isNull(resume) ? this.replySustain.handoverNoteOf(told(prompt), handover, item.provider) : null,

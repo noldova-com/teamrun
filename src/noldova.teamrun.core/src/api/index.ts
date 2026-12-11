@@ -108,6 +108,7 @@ export { ReportedSharedMcpFailures } from "../models/reported-shared-mcp-failure
 export { ModeCeiling } from "../models/mode-ceiling.js";
 export { SharedMcpRefusal } from "../models/shared-mcp-refusal.js";
 export { SharedMcpSelection } from "../models/shared-mcp-selection.js";
+export { LaunchServers } from "../models/launch-servers.js";
 export { SharedMcpValues } from "../models/shared-mcp-values.js";
 export { SharedMcpAccess } from "../models/shared-mcp-access.js";
 export { AppLook } from "../models/app-look.js";
@@ -205,6 +206,7 @@ export { ProjectImageReader } from "../services/engine/project-image.reader.js";
 export { SharedImages } from "../services/engine/shared-images.js";
 export { ChatEngine } from "../services/engine/chat-engine.js";
 export { ParticipantContext } from "../services/engine/participant-context.js";
+export { ReadOnlyLaunch } from "../services/engine/read-only-launch.js";
 export { OfferedSettings } from "../models/offered-settings.js";
 export { SettingRefusal } from "../models/setting-refusal.js";
 export { CommandWrites } from "../services/engine/command-writes.js";

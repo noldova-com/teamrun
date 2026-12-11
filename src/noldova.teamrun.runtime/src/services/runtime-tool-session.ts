@@ -51,6 +51,10 @@ export class RuntimeToolSession implements ITurnToolSession {
     return Promise.resolve(this.session.listTools().filter(t => RuntimeToolSession.isServed(t.name)).map(t => RuntimeToolSession.describe(t)));
   }
 
+  public readTools(): readonly string[] {
+    return this.session.listTools().filter(t => RuntimeToolSession.isServed(t.name) && t.hints.isReadOnly === true).map(t => t.name);
+  }
+
   public async callToolAsync(name: string, input: JsonObject, signal: AbortSignal): Promise<JsonObject> {
     if (!RuntimeToolSession.isServed(name))
       return McpServer.toolError(ProtocolResources.formatMcpToolFailure(Resources.refusedFailure, null, Resources.formatNotTeamRunTool(name)));

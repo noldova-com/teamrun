@@ -26,7 +26,6 @@ import { HandedTeammate } from "../../models/handed-teammate.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import { TaskEnd } from "../../models/task-end.js";
 import { TaskStart } from "../../models/task-start.js";
 import { TurnRequest } from "../../models/turn-request.js";
@@ -38,6 +37,7 @@ import { ChatWakes } from "./chat-wakes.js";
 import { CommandRun } from "./command-run.js";
 import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
+import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import { SubAgentRun } from "./sub-agent-run.js";
 import type { TurnMemories } from "./turn-memories.js";
@@ -138,6 +138,7 @@ export class ChildRuns {
     if (Object.isNull(handed))
       ChildRuns.requireDelegationOff(adapter);
     const requested = !Object.isNull(handed) ? handed.requested : isExplorer ? ChildRuns.explorerRequested(started, adapter) : started;
+    const readOnly = isExplorer || (Object.isNull(handed) && ReadOnlyLaunch.isReadOnly(started, adapter));
     const chat = await this.requireChatAsync(turn.message.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
     if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
@@ -152,10 +153,10 @@ export class ChildRuns {
       if (!Object.isNull(now))
         await child.adoptAsync(now);
       const runs = Object.isNull(now) ? requested : now.requested;
-      const provider = Object.isNull(now) ? turn.provider : now.provider;
       const teammateId = Object.isNull(now) ? turn.message.teammateId : now.teammate.id;
-      const shared = isExplorer ? SharedMcpSelection.none
-        : await this.sharedOfAsync(provider, teammateId, folder.path, turn.message.chatId, parent, AbortSignal.any([turn.run.signal, child.signal]));
+      const reads = Object.isNull(now) ? readOnly : ReadOnlyLaunch.isReadOnly(runs, this.registry.get(runs.kind));
+      const { provider, shared } = await ReadOnlyLaunch.serversAsync(reads, Object.isNull(now) ? turn.provider : now.provider,
+        launched => this.sharedOfAsync(launched, teammateId, folder.path, turn.message.chatId, parent, AbortSignal.any([turn.run.signal, child.signal])));
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const instructions = Object.isNull(now) ? turn.instructions : now.teammate.role;
