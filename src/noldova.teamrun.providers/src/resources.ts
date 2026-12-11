@@ -2847,7 +2847,7 @@ export class Resources {
   public static readonly grokForkAbility: string = "x.ai/session/fork";
   public static readonly opencodeForkAbility: string = "its fork copies the whole chat, so a rewind can't keep just the turns before a point";
   public static readonly cursorForkAbility: string = "it offers no fork";
-  public static readonly antigravityForkAbility: string = "the CLI offers session/fork, which TeamRun doesn't use yet";
+  public static readonly antigravityForkAbility: string = "TeamRun doesn't support this for it yet; the Antigravity CLI can copy a session, but TeamRun doesn't ask it to";
   public static readonly piForkAbility: string = "fork or clone";
   public static readonly fxForkAbility: string = "it doesn't offer this";
   public static readonly acpAgentForkAbility: string = "it can only copy a whole chat, so a rewind can't keep just the turns before a point";
@@ -2873,7 +2873,7 @@ export class Resources {
   public static readonly piExtraFoldersAbility: string = "its tools reach any folder, and the instructions name them";
   public static readonly addDirExtraFoldersAbility: string = "--add-dir when the chat's agent starts, which starts again when they change";
   public static readonly addDirOption: string = "--add-dir";
-  public static readonly antigravityExtraFoldersAbility: string = "the CLI offers additionalDirectories, which TeamRun doesn't send yet";
+  public static readonly antigravityExtraFoldersAbility: string = "TeamRun doesn't support this for it yet; the Antigravity CLI takes extra folders for a session, but TeamRun doesn't pass them";
   public static readonly grokExtraFoldersAbility: string = "Grok takes extra folders only in its sandbox settings, not for a chat";
   public static readonly museExtraFoldersAbility: string = "Muse Code's sandbox writes only in the working folder and its temporary folder";
   public static readonly offeredExtraFoldersAbility: string = "TeamRun gives them only to an agent that says it takes extra folders, which none has said yet";

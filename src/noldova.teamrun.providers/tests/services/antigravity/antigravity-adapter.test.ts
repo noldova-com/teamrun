@@ -7,7 +7,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -21,7 +21,7 @@ import { type AcpAdapter, AntigravityAdapter, AntigravityAgent, AntigravityInsta
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
 import { AcpCommandCheck } from "../../fixtures/acp-command-check.fixture.js";
-import { AntigravitySessionModesRecording } from "../../fixtures/antigravity-session-modes.recording.js";
+import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
 import { GrokTestHost } from "../../fixtures/grok-test-host.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { OpenedSession } from "../../fixtures/opened-session.fixture.js";
@@ -36,7 +36,12 @@ const model = { id: "model", name: "Model", category: "model", type: "select", c
   { group: "partners", name: "Partners", options: [{ value: "partner-large", name: "Partner Large" }] }
 ] };
 const platforms = [Resources.windowsPlatform, Resources.linuxPlatform, Resources.macPlatform];
-const [, mode] = AntigravitySessionModesRecording.sessionNew.configOptions;
+const hydrogen = { id: "model", name: "Model", category: "model", type: "select", currentValue: "gemini-4-hydrogen",
+  options: [{ value: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }] };
+const thought = { id: "thought_level", name: "Thinking Level", category: "thought_level", type: "select", currentValue: "high",
+  options: [{ value: "low", name: "Low" }, { value: "medium", name: "Medium" }, { value: "high", name: "High" }, { value: "xhigh", name: "Extra" }] };
+const mode = { id: "mode", name: "Mode", category: "mode", type: "select", currentValue: "default",
+  options: [{ value: "default", name: "Default" }, { value: "accept-edits", name: "Accept edits" }, { value: "auto", name: "Auto" }, { value: "plan", name: "Plan" }] };
 
 class ServerOnPath {
   public readonly version: string;
@@ -52,7 +57,7 @@ class ServerOnPath {
 export class AntigravityAdapterTests {
   @TestMethod
   public startsANewSessionForATurnThatResumesNothingAfterAResetWhileTheOldOneIsKept(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const first = new RecordingTurnListener();
       const second = new RecordingTurnListener();
       const old = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods"), first, new AbortController().signal);
@@ -65,11 +70,10 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
-  public async checksAFoundFolderFromItsTokenFileAndAnAgentThatCantTellWithoutStartingAsNotChecked(): Promise<void> {
+  public async leavesAFoundFolderUncheckedWithoutStartingSinceOnlyTheCliKnowsItsSignIn(): Promise<void> {
     await using host = new GrokTestHost();
     const signedIn = host.directory.resolve("signed-in");
-    mkdirSync(join(signedIn, "antigravity-acp"), { recursive: true });
-    writeFileSync(join(signedIn, "antigravity-acp", "acp_token.json"), "");
+    mkdirSync(signedIn, { recursive: true });
     const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
       1000);
     const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform, host.environment,
@@ -80,20 +84,20 @@ export class AntigravityAdapterTests {
       await adapter.checkFoundSignIn(providerOf("antigravity", host.directory.resolve("signed-out"))),
       await host.createAdapter().checkFoundSignIn(providerOf("grok", host.directory.resolve("grok")))];
 
-    Assert.areEqual(`${AuthStatus.LoggedIn} null,${AuthStatus.LoggedOut} null,${AuthStatus.Unknown} null`, checks.map(t => `${t.authStatus} ${t.identity}`).join(","));
+    Assert.areEqual(`${AuthStatus.Unknown} null,${AuthStatus.Unknown} null,${AuthStatus.Unknown} null`, checks.map(t => `${t.authStatus} ${t.identity}`).join(","));
     Assert.areEqual(0, host.programs.started.length);
   }
 
   @TestMethod
   public passesAListedSlashCommandUnwrappedAndAnswersAnyOtherBeforeSendingIt(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", (adapter, host, provider) => AcpCommandCheck.passesOnlyListedCommandsAsync(adapter,
+    return AntigravityAdapterTests.withAdapter("1.5.28", (adapter, host, provider) => AcpCommandCheck.passesOnlyListedCommandsAsync(adapter,
       AntigravityAdapterTests.request(host, provider, "unused"), host.directory.path), {}, process.platform, undefined, t => t.timings,
       t => AcpCommandCheck.environment(t.directory.path));
   }
 
   @TestMethod
   public takesNoSharedServerSinceAntigravityKeepsTheirValuesInItsConversationFiles(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", adapter => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", adapter => {
       const stdio = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], ["SEARCH_KEY"], null, [], null);
       const http = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], "DOCS_TOKEN");
 
@@ -109,7 +113,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public sendsThePlanToolRuleWithTheTeammatesInstructions(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const listener = new RecordingTurnListener();
       const base = AntigravityAdapterTests.request(host, provider, "role-payload");
 
@@ -124,7 +128,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public sendsThePersonsAndTheProjectsInstructionFilesWithTheTurnSinceAntigravityReadsNone(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const gemini = host.directory.resolve("person", ".gemini");
       mkdirSync(join(gemini, "config", "rules"), { recursive: true });
       writeFileSync(join(gemini, "AGENTS.md"), "person-agents-fixture");
@@ -148,7 +152,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public sendsNoneOfThePersonsOrTheProjectsInstructionFilesWithATitleSession(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const gemini = host.directory.resolve("person", ".gemini");
       mkdirSync(join(gemini, "config", "rules"), { recursive: true });
       writeFileSync(join(gemini, "AGENTS.md"), "person-agents-fixture");
@@ -172,9 +176,8 @@ export class AntigravityAdapterTests {
   public async notesALinkIntoTheProfileThatFailsInTheAdaptersLog(): Promise<void> {
     await using host = new GrokTestHost();
     const profile = host.directory.resolve("profile");
-    mkdirSync(join(profile, "antigravity-acp"), { recursive: true });
+    mkdirSync(profile, { recursive: true });
     writeFileSync(join(profile, ".teamrun-managed-profile"), Resources.antigravityProfileMarkerValue);
-    writeFileSync(join(profile, "antigravity-acp", "acp_token.json"), "");
     mkdirSync(join(profile, "config", "skills", "own"), { recursive: true });
     mkdirSync(host.directory.resolve("person", ".gemini", "config", "skills"), { recursive: true });
     const log = new RecordingLog();
@@ -196,7 +199,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public refusesAForkWithTheWordingEveryProviderWithoutOneShares(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const refused = await Assert.throwsAsync(() => adapter.forkSession(new ForkRequest(provider, host.directory.path, "s-1", "0",
         new RequestedSettings("antigravity", null, null))), Error);
 
@@ -207,16 +210,16 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public runsATurnInTheProvidersProfileWithAGroupedModelAndResumesIt(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const listener = new RecordingTurnListener();
       const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods", null, "partner-large"), listener, new AbortController().signal);
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual("partner-large", result.observed.model);
       Assert.isNull(result.observed.effort);
-      Assert.areEqual("1.3.0", result.observed.harnessVersion);
+      Assert.areEqual("1.5.28", result.observed.harnessVersion);
       const sent = AntigravityAdapterTests.echoed(listener);
-      Assert.areEqual("initialize,authenticate,session/new,session/set_config_option,session/prompt", sent.readStringArray("methods").join(","));
-      Assert.areEqual(JSON.stringify({ methodId: "oauth-personal" }), JSON.stringify(sent.readObject("authenticated").toJson()));
+      Assert.areEqual("initialize,session/new,session/set_config_option,session/prompt", sent.readStringArray("methods").join(","));
+      Assert.isNull(sent.readNullableObject("authenticated"));
       const again = new RecordingTurnListener();
       const resumed = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods", "old-session"), again, new AbortController().signal);
       Assert.areEqual("old-session", resumed.nativeSessionId);
@@ -230,7 +233,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public takesAnotherModelOnAKeptSessionByResumingItInANewProcessThatSetsIt(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const opened = new RecordingTurnListener();
       const changed = new RecordingTurnListener();
       const first = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods", null, "gemini-pro"), opened, new AbortController().signal);
@@ -244,63 +247,74 @@ export class AntigravityAdapterTests {
         JSON.stringify([first.outcome, second.outcome, second.nativeSessionId, second.observed.model]));
       Assert.areEqual(JSON.stringify([[1, 0], 2, [host.programs.started[0]?.processId]]), JSON.stringify([kept, host.programs.started.length, host.programs.ended]));
       Assert.areEqual("model=gemini-pro|model=partner-large", [opened, changed].map(t => AntigravityAdapterTests.echoed(t).readStringArray("sets").join(",")).join("|"));
-      Assert.areEqual("initialize,authenticate,session/resume,session/set_config_option,session/prompt",
+      Assert.areEqual("initialize,session/resume,session/set_config_option,session/prompt",
         AntigravityAdapterTests.echoed(changed).readStringArray("methods").join(","));
       Assert.isTrue(changed.starts[0]?.resumedNativeSession ?? false);
     }, {}, process.platform, undefined, t => t.timings, () => ({}), t => t.timer, t => t.idleTimer);
   }
 
   @TestMethod
-  public listsTheModesItsLiveSessionOffersWithTheOneItStartsInAsTheDefaultAndTheOneThatApprovesAllToolsAsUnrestricted(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, _host, provider) => {
+  public listsTheModesTheClisSessionOffersWithTheOneItStartsInAsTheDefaultAndYoloItsLaunchFlagAsTheOnlyUnrestrictedOne(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, _host, provider) => {
       const listed = await adapter.listModels(provider);
 
-      const recorded = AntigravitySessionModesRecording.sessionNew.modes;
-      Assert.areEqual(recorded.availableModes.map(t => `${t.id}:${t.name}`).join(","), listed.modes.map(t => `${t.id}:${t.name}`).join(","));
-      Assert.areEqual(mode.options.map(t => t.value).join(","), listed.modes.map(t => t.id).join(","));
-      Assert.areEqual(recorded.currentModeId, listed.defaultMode);
-      Assert.areEqual(recorded.availableModes.filter(t => t.description === "Auto-approve all tools").map(t => t.id).join(","),
-        listed.modes.filter(t => t.unrestricted).map(t => t.id).join(","));
+      const recorded = JsonReader.fromValue(AntigravityCliRecording.sessionNew);
+      const modes = recorded.readObject("modes");
+      Assert.areEqual([...modes.readObjectArray("availableModes").map(t => `${t.readNonBlankString("id")}:${t.readNonBlankString("name")}`), "yolo:YOLO"].join(","),
+        listed.modes.map(t => `${t.id}:${t.name}`).join(","));
+      Assert.areEqual(modes.readNonBlankString("currentModeId"), listed.defaultMode);
+      Assert.areEqual(Resources.antigravityYoloMode, listed.modes.filter(t => t.unrestricted).map(t => t.id).join(","));
+      Assert.areEqual(AntigravityAdapterTests.optionsText(recorded), AntigravityAdapterTests.optionsText(JsonReader.fromValue({ configOptions: [hydrogen, thought, mode] })));
     });
   }
 
   @TestMethod
-  public listsItsModesAtDefaultAndRunsAChosenOneThroughItsModeOption(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+  public listsItsModesAtDefaultAndRunsAChosenOneThroughItsModeOptionAndYoloInTheDefaultWithTheCliSkippingPermissions(): Promise<void> {
+    const starter = new WatchingProcessStarter(() => undefined);
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const listed = await adapter.listModels(provider);
       const sets: string[] = [];
-      for (const chosen of ["auto_edit", "yolo", "default", null]) {
+      const flagged: string[] = [];
+      for (const chosen of ["accept-edits", "auto", "plan", "yolo", "default", null]) {
         const listener = new RecordingTurnListener();
+        const before = starter.started.length;
         const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods", null, null, null, false, chosen), listener,
           new AbortController().signal);
         Assert.areEqual(TurnOutcome.Completed, turn.outcome, String(chosen));
         sets.push(AntigravityAdapterTests.echoed(listener).readStringArray("sets").join(","));
+        flagged.push(starter.started.slice(before).map(t => String(t.arguments.includes(Resources.antigravityUnrestrictedArgument))).join("/"));
       }
 
-      Assert.areEqual("default:Default:false,auto_edit:Auto Edit:false,yolo:YOLO:true", listed.modes.map(t => [t.id, t.name, t.unrestricted].join(":")).join(","));
-      Assert.areEqual([Resources.antigravityDefaultModeDescription, Resources.antigravityAutoEditModeDescription, Resources.antigravityYoloModeDescription].join("|"),
-        listed.modes.map(t => t.description).join("|"));
-      Assert.areEqual("default", listed.defaultMode);
-      Assert.areEqual("mode=auto_edit|mode=yolo||", sets.join("|"));
-    });
+      Assert.areEqual("default:Default:false,accept-edits:Accept edits:false,auto:Auto:false,plan:Plan:false,yolo:YOLO:true",
+        listed.modes.map(t => [t.id, t.name, t.unrestricted].join(":")).join(","));
+      Assert.areEqual([Resources.antigravityDefaultModeDescription, Resources.antigravityAcceptEditsModeDescription, Resources.antigravityAutoModeDescription,
+        Resources.antigravityPlanModeDescription, Resources.antigravityYoloModeDescription].join("|"), listed.modes.map(t => t.description).join("|"));
+      Assert.areEqual("default plan yolo", `${listed.defaultMode} ${adapter.planMode} ${Resources.antigravityYoloMode}`);
+      Assert.areEqual("mode=accept-edits|mode=auto|mode=plan|||", sets.join("|"));
+      Assert.areEqual("--dangerously-skip-permissions", Resources.antigravityUnrestrictedArgument);
+      Assert.areEqual("false,false,false,true,false,false", flagged.join(","));
+    }, {}, process.platform, starter);
   }
 
   @TestMethod
-  public switchesASessionThatStartsInYoloToTheDefault(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+  public setsTheThinkingLevelAPersonChoseThroughItsThoughtLevelOptionNamingXHighExtra(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const listener = new RecordingTurnListener();
+      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods", null, null, "xhigh"), listener, new AbortController().signal);
+      const listed = await adapter.listModels(provider);
+      const kept = listed.models.map(t => [t.id, t.displayName, (t.effortLevels ?? []).join("/"), Object.values(t.effortNames).join("/"), t.defaultEffort].join(" "));
 
-      const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods"), listener, new AbortController().signal);
-
-      Assert.areEqual(TurnOutcome.Completed, turn.outcome);
-      Assert.areEqual("mode=default", AntigravityAdapterTests.echoed(listener).readStringArray("sets").join(","));
-    }, { TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([model, { ...mode, currentValue: "yolo" }]) });
+      Assert.areEqual(TurnOutcome.Completed, turn.outcome, turn.error ?? "");
+      Assert.areEqual("thought_level=xhigh", AntigravityAdapterTests.echoed(listener).readStringArray("sets").join(","));
+      Assert.areEqual("gemini-4-hydrogen xhigh", `${turn.observed.model} ${turn.observed.effort}`);
+      Assert.areEqual("gemini-4-hydrogen Gemini 4 Hydrogen low/medium/high/xhigh Low/Medium/High/Extra high", kept.join(","));
+    }, { TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([hydrogen, thought, mode]) });
   }
 
   @TestMethod
   public failsATurnBeforeItsPromptWhenItsSessionStartsInYoloWithoutTheDefault(): Promise<void> {
     const yolo = { ...mode, currentValue: "yolo", options: mode.options.filter(t => t.value !== "default") };
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const listener = new RecordingTurnListener();
 
       const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "methods"), listener, new AbortController().signal);
@@ -313,7 +327,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public showsEachCompactionOnceWhetherReportedAsACompactionUpdateOrAsTheAgentsOwn(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const listener = new RecordingTurnListener();
       const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "compact"), listener, new AbortController().signal);
 
@@ -336,7 +350,7 @@ export class AntigravityAdapterTests {
   @TestMethod
   public showsAntigravityAmongTheRunningProgramsWhileATurnRunsAndNotAfter(): Promise<void> {
     const starter = new RunningProgramsStarter();
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const controller = new AbortController();
       const listener = new RecordingTurnListener();
 
@@ -355,8 +369,8 @@ export class AntigravityAdapterTests {
   public signsOutWithAcpsLogoutWhichThePinnedServerOffersAfterStoppingTheProvidersTurn(): Promise<void> {
     const capabilities = { agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: true, embeddedContext: true },
       mcpCapabilities: { http: true, sse: true }, sessionCapabilities: { list: {}, resume: {} }, auth: { logout: {} } },
-    authMethods: [{ id: "oauth-personal", name: "Google" }], agentInfo: { name: "antigravity-acp", title: "Google Antigravity", version: "1.3.0" } };
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    authMethods: [{ id: "oauth-personal", name: "Google" }], agentInfo: { name: "antigravity-acp", title: "Google Antigravity", version: "1.5.28" } };
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const listener = new RecordingTurnListener();
 
       const running = adapter.runTurn(AntigravityAdapterTests.request(host, provider, "cancel"), listener, new AbortController().signal);
@@ -366,7 +380,6 @@ export class AntigravityAdapterTests {
       const result = await running;
 
       Assert.areEqual(`${TurnOutcome.Failed} ${Resources.formatTurnStoppedForSignOut("Antigravity")}`, `${result.outcome} ${result.error}`);
-      Assert.isFalse(existsSync(join(provider.profileDir, ...Resources.antigravityTokenSegments)));
       Assert.isTrue(existsSync(join(provider.profileDir, Resources.profileMarker)));
       Assert.areEqual("initialize,logout", received.readStringArray("methods").join(","));
       await host.programs.endedAt(host.programs.started.length);
@@ -376,12 +389,11 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public failsSigningOutOfAServerThatDoesntOfferAcpsLogout(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, _host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, _host, provider) => {
       const refused = await Assert.throwsAsync(() => adapter.signOut(provider), Error);
 
-      Assert.areEqual("Antigravity 1.3.0 doesn't support signing out: its ACP server doesn't offer ACP's logout.", refused.message);
+      Assert.areEqual("Antigravity 1.5.28 doesn't support signing out: its ACP server doesn't offer ACP's logout.", refused.message);
       Assert.isFalse(existsSync(join(provider.profileDir, "logout.txt")));
-      Assert.isTrue(existsSync(join(provider.profileDir, ...Resources.antigravityTokenSegments)));
     }, {}, process.platform, undefined, t => t.timings, () => ({}), t => t.answerTimer);
   }
 
@@ -415,63 +427,60 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
-  public startsASignedOutProvidersChosenServerToCheckItsVersionAndNoOtherSignedOutOne(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.2.9", async (adapter, host) => {
-      const fresh = (folder: string, binaryPath: string | null): Provider => new Provider("a2", "antigravity", "Fresh", host.directory.resolve(folder),
-        AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z", true, false, binaryPath);
-      const unchosen = await adapter.checkSignIn(fresh("unchosen", null));
-      Assert.areEqual(`${AuthStatus.LoggedOut} 0`, `${unchosen.authStatus} ${host.programs.started.length}`);
-      const chosen = await adapter.checkSignIn(fresh("chosen", "/opt/agy/agy_acp_server"));
+  public startsTheCliToCheckAProvidersSignInWhetherItsServerIsChosenOrNotAndRefusesAnOlderOne(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.5.27", async (adapter, host) => {
+      const unchosen = await adapter.checkSignIn(AntigravityAdapterTests.fresh(host, "unchosen", null));
+      const chosen = await adapter.checkSignIn(AntigravityAdapterTests.fresh(host, "chosen", "/opt/agy/agy"));
 
-      Assert.areEqual(AuthStatus.Error, chosen.authStatus);
-      Assert.areEqual(Resources.formatAntigravityUnsupported("1.2.9"), chosen.error);
-      Assert.areEqual(1, host.programs.started.length);
+      Assert.areEqual(`${AuthStatus.Error} ${AuthStatus.Error}`, `${unchosen.authStatus} ${chosen.authStatus}`);
+      Assert.areEqual(Resources.formatAntigravityUnsupported("1.5.27"), unchosen.error);
+      Assert.areEqual(unchosen.error, chosen.error);
+      Assert.areEqual(2, host.programs.started.length);
     });
   }
 
   @TestMethod
   public reportsASignedOutProvidersAcceptedChosenServerAsSignedOut(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host) => {
-      const check = await adapter.checkSignIn(new Provider("a2", "antigravity", "Fresh", host.directory.resolve("chosen"), AuthStatus.Unknown, null, null, null,
-        null, "2026-09-09T00:00:00.000Z", true, false, "/opt/agy/agy_acp_server"));
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host) => {
+      const check = await adapter.checkSignIn(AntigravityAdapterTests.fresh(host, "chosen", "/opt/agy/agy"));
 
       Assert.areEqual(AuthStatus.LoggedOut, check.authStatus);
       Assert.areEqual(1, host.programs.started.length);
-    });
+    }, { TEAMRUN_FAKE_ACP_SIGNED_OUT: "1" });
   }
 
   @TestMethod
   public refusesAServerOtherThanThePinnedVersion(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.2.9", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.27", async (adapter, host, provider) => {
       const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
       Assert.areEqual(TurnOutcome.Failed, result.outcome);
-      Assert.areEqual(Resources.formatAntigravityUnsupported("1.2.9"), result.error);
+      Assert.areEqual(Resources.formatAntigravityUnsupported("1.5.27"), result.error);
     });
   }
 
   @TestMethod
   public refusesToSignInWithAServerOtherThanThePinnedVersion(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.2.9", async (adapter, _host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.27", async (adapter, _host, provider) => {
       const refused = await Assert.throwsAsync(() => adapter.signIn(provider, new AbortController().signal), UnsupportedVersionException);
 
-      Assert.areEqual(Resources.formatAntigravityUnsupported("1.2.9"), refused.message);
+      Assert.areEqual(Resources.formatAntigravityUnsupported("1.5.27"), refused.message);
     });
   }
 
   @TestMethod
   public async listsTheModelsTheProvidersLastFreshTurnNamedWithNoEffortAndAwaitsATurnBeforeTheFirstOnEveryPlatform(): Promise<void> {
     for (const platform of platforms) {
-      await AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+      await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
         const before = await adapter.listModels(provider);
 
         Assert.areEqual(0, host.programs.started.length, platform);
         Assert.areEqual(0, before.models.length, platform);
-        Assert.areEqual(true, before.signedIn, platform);
+        Assert.isNull(before.signedIn, platform);
         Assert.areEqual(true, before.awaitsTurn, platform);
         Assert.areEqual(false, before.empty, platform);
       }, {}, platform);
     }
-    await AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const empty = new Provider("a2", "antigravity", "Home", host.directory.resolve("empty"), AuthStatus.Unknown, null, null, null, null,
         "2026-09-09T00:00:00.000Z");
 
@@ -495,7 +504,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const turn = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
       const list = await adapter.listModels(provider);
       const refusals = [new ChatMemberSettings("gemini-pro", null), new ChatMemberSettings("nope", null), new ChatMemberSettings(null, "high"),
@@ -515,7 +524,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public keepsNoModelsFromAResumedSession(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const resumed = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete", "old-session"), new RecordingTurnListener(),
         new AbortController().signal);
       const listed = await adapter.listModels(provider);
@@ -529,7 +538,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public completesATurnWhoseModelsCantBeKeptAndStillAwaitsOne(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       mkdirSync(join(provider.profileDir, ".teamrun-models.json"));
 
       const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
@@ -543,7 +552,7 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public sendsTheModelChosenFromTheListWithTheTurnAndOffersNoEffortForIt(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
       const listed = await adapter.listModels(provider);
       const chosen = listed.models.find(t => t.id === "gemini-pro");
@@ -560,24 +569,37 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
+  public async checksTheSignInBySessionListWithNoAuthenticateAndCountsItsAuthenticationRefusalAsSignedOut(): Promise<void> {
+    const checks: string[] = [];
+    for (const extra of [{}, { TEAMRUN_FAKE_ACP_SIGNED_OUT: "1" }, { TEAMRUN_FAKE_ACP_LIST: "fail" }])
+      await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, _host, provider) => {
+        const checked = await adapter.checkSignIn(provider);
+        checks.push(`${checked.authStatus} ${String(Object.isNull(checked.error))}`);
+      }, extra);
+
+    Assert.areEqual(`${AuthStatus.LoggedIn} true,${AuthStatus.LoggedOut} true,${AuthStatus.Error} false`, checks.join(","));
+    Assert.isFalse(new AntigravityAgent(() => null, process.platform, {}, "/data/default", "/data/tmp").authenticates);
+  }
+
+  @TestMethod
   public async listsWithoutStartingTheServerOnAnyPlatformAndChecksTheSignInWithNoAuthenticateWhenASignInWouldHang(): Promise<void> {
     for (const platform of platforms) {
-      await AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+      await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
         new AntigravityProfile(provider.profileDir, host.directory.resolve("tmp")).keepModels([new ProviderModel("gemini-pro", "Gemini Pro", "", [], true, null, true)]);
 
         const listed = await adapter.listModels(provider);
 
         Assert.areEqual("gemini-pro", listed.models.map(t => t.id).join(","), platform);
-        Assert.areEqual(true, listed.signedIn, platform);
+        Assert.isNull(listed.signedIn, platform);
         Assert.areEqual(0, host.programs.started.length, platform);
       }, { TEAMRUN_FAKE_ACP_SIGNIN_HANG: "1", BROWSER: "firefox" }, platform);
     }
-    await AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const checked = await adapter.checkSignIn(provider);
 
       Assert.areEqual(AuthStatus.LoggedIn, checked.authStatus);
       Assert.isNull(checked.error);
-      Assert.areEqual("1.3.0", checked.harnessVersion);
+      Assert.areEqual("1.5.28", checked.harnessVersion);
       Assert.isFalse(existsSync(join(provider.profileDir, "auth-browser.txt")));
       Assert.isTrue(host.programs.started.length > 0);
       await host.programs.endedAt(host.programs.started.length);
@@ -586,19 +608,9 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
-  public leavesATurnsSignInTheDefaultBrowser(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
-      const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
-
-      Assert.areEqual(TurnOutcome.Completed, result.outcome);
-      Assert.areEqual("", readFileSync(join(provider.profileDir, "auth-browser.txt"), "utf8"));
-    }, { TEAMRUN_FAKE_ACP_RECORD_BROWSER: "1", BROWSER: "firefox" }, Resources.macPlatform);
-  }
-
-  @TestMethod
   public signsInWithThePersonsBrowserAndXAuthorityWhichItsTurnsLeaveOut(): Promise<void> {
     const starter = new WatchingProcessStarter(() => undefined);
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       await adapter.signIn(provider, new AbortController().signal);
       const signingIn = starter.environments.at(-1);
       await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
@@ -610,16 +622,16 @@ export class AntigravityAdapterTests {
   }
 
   @TestMethod
-  public failsATurnWhoseSignInHangsInTheDefaultBrowserAndLeavesNothingRunning(): Promise<void> {
-    return AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+  public failsASignedOutTurnAskingForASignInWithoutAuthenticatingOrOpeningABrowserAndLeavesNothingRunning(): Promise<void> {
+    return AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "complete"), new RecordingTurnListener(), new AbortController().signal);
 
       Assert.areEqual(TurnOutcome.Failed, result.outcome);
-      Assert.areEqual("", readFileSync(join(provider.profileDir, "auth-browser.txt"), "utf8"));
+      Assert.isFalse(existsSync(join(provider.profileDir, "auth-browser.txt")));
       Assert.isTrue(host.programs.started.length > 0);
       await host.programs.endedAt(host.programs.started.length);
       Assert.areEqual(host.programs.started.length, host.programs.ended.length);
-    }, { TEAMRUN_FAKE_ACP_SIGNIN_HANG: "1", BROWSER: "firefox" }, Resources.macPlatform, undefined, t => t.hangingSignInTimings);
+    }, { TEAMRUN_FAKE_ACP_SIGNED_OUT: "1", TEAMRUN_FAKE_ACP_RECORD_BROWSER: "1", BROWSER: "firefox" }, Resources.macPlatform);
   }
 
   @TestMethod
@@ -664,11 +676,10 @@ export class AntigravityAdapterTests {
   public async doesOnItsDoubleWhatItsAbilityRowSays(): Promise<void> {
     await using host = new GrokTestHost();
     const profile = host.directory.resolve("profile");
-    mkdirSync(join(profile, "antigravity-acp"), { recursive: true });
+    mkdirSync(profile, { recursive: true });
     writeFileSync(join(profile, ".teamrun-managed-profile"), Resources.antigravityProfileMarkerValue);
-    writeFileSync(join(profile, "antigravity-acp", "acp_token.json"), "");
     const capabilities = { agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } },
-      authMethods: [{ id: "oauth-personal", name: "Google" }], agentInfo: { name: "antigravity-acp", version: "1.3.0" } };
+      authMethods: [{ id: "oauth-personal", name: "Google" }], agentInfo: { name: "antigravity-acp", version: "1.5.28" } };
     const levels = { ...model, options: [...model.options, { group: "flash", name: "Flash", options: [{ value: "flash-low", name: "Low" }, { value: "flash-high", name: "High" }] }] };
     const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
       1000);
@@ -687,8 +698,8 @@ export class AntigravityAdapterTests {
           [ProviderAbility.ReplyUsage]: "usage", [ProviderAbility.SubAgentRows]: "antigravity-sub-agent", [ProviderAbility.BackgroundCommands]: TurnAbilityProbes.plain,
           [ProviderAbility.GeneratedImages]: "generated-image", [ProviderAbility.PermissionCards]: "approve", [ProviderAbility.SteerTurn]: "cancel" }),
         ...turns.subAgents("antigravity-sub-agent"),
-        [ProviderAbility.ApprovedTools]: () => turns.runsApprovedToolAsync({ title: TurnAbilityProbes.approvedTool,
-          _meta: { mcp: { server: "teamrun", tool: TurnAbilityProbes.approvedTool } } }, true)
+        [ProviderAbility.ApprovedTools]: () => turns.runsApprovedToolAsync({ title: TurnAbilityProbes.approvedTool, name: Resources.antigravityMcpToolName,
+          rawInput: { [Resources.antigravityMcpServerField]: "teamrun", [Resources.antigravityMcpToolField]: TurnAbilityProbes.approvedTool } }, true)
       });
     }
     finally {
@@ -698,7 +709,7 @@ export class AntigravityAdapterTests {
 
   private static async compactAsync(commands: string, reports: string): Promise<string> {
     let outcome = String.empty;
-    await AntigravityAdapterTests.withAdapter("1.3.0", async (adapter, host, provider) => {
+    await AntigravityAdapterTests.withAdapter("1.5.28", async (adapter, host, provider) => {
       const listener = new RecordingTurnListener();
       const result = await adapter.runTurn(AntigravityAdapterTests.request(host, provider, "/compact", "old-session", null, null, true), listener,
         new AbortController().signal);
@@ -718,24 +729,32 @@ export class AntigravityAdapterTests {
     idleTimer: (host: GrokTestHost) => ITimer = t => t.elapsedIdleTimer): Promise<void> {
     await using host = new GrokTestHost();
     const profile = host.directory.resolve("profile");
-    const token = join(profile, "antigravity-acp", "acp_token.json");
-    mkdirSync(dirname(token), { recursive: true });
+    mkdirSync(profile, { recursive: true });
     writeFileSync(join(profile, ".teamrun-managed-profile"), Resources.antigravityProfileMarkerValue);
-    writeFileSync(token, "");
     const capabilities = { agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, sessionCapabilities: { resume: {} } },
       authMethods: [{ id: "oauth-personal", name: "Google" }, { id: "gemini-api-key", name: "Gemini API key" }],
       agentInfo: { name: "antigravity-acp", version } };
     const environment = { ...host.environment, TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([model, mode]), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities),
-      TEAMRUN_FAKE_ACP_REQUIRE_AUTH: "1", ...extra, ...extraOf(host) };
+      ...extra, ...extraOf(host) };
     const adapter = host.createAcpAdapter(new AntigravityAgent(() => new AntigravityServer(host.command, ExecutableSource.Managed), platform, environment,
       host.directory.resolve("default"), host.directory.resolve("tmp")), starter, timings(host), null, timer(host), idleTimer(host));
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     await test(adapter, host, provider);
   }
 
+  private static fresh(host: GrokTestHost, folder: string, binaryPath: string | null): Provider {
+    return new Provider("a2", "antigravity", "Fresh", host.directory.resolve(folder), AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z", true,
+      false, binaryPath);
+  }
+
   private static request(host: GrokTestHost, provider: Provider, prompt: string, resume: string | null = null, model: string | null = null,
     effort: string | null = null, compacts: boolean = false, mode: string | null = null): TurnRequest {
     return new TurnRequest(provider, host.directory.path, prompt, new RequestedSettings("antigravity", model, effort, null, mode), resume, [], null, null, {}, compacts);
+  }
+
+  private static optionsText(session: JsonReader): string {
+    return session.readObjectArray("configOptions").map(t => [t.readNonBlankString("id"), t.readNonBlankString("category"), t.readNonBlankString("currentValue"),
+      ...t.readObjectArray("options").map(u => `${u.readNonBlankString("value")}:${u.readNonBlankString("name")}`)].join(" ")).join("|");
   }
 
   private static echoed(listener: RecordingTurnListener): JsonReader {
