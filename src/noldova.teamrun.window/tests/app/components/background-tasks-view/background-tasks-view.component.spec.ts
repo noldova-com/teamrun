@@ -240,12 +240,13 @@ describe("BackgroundTasksViewComponent", () => {
     expect(body().hidden).toBe(true);
   });
 
-  it("keeps a failed task folded with Open failed steps off, its Failed status on its line, opens it with the switch on, and keeps one opened by hand", async () => {
+  it("folds a failed task, marked Failed, with Open failed steps off, opens it when on, folds it when off after Show all, keeps hand-opened ones", async () => {
     tasks = [task("t6", "exit 2", BackgroundTaskStatus.Failed, 2, -50, -40, "boom\n"),
-      task("t8", "exit 3", BackgroundTaskStatus.Failed, 3, -45, -42, "bang\n")];
+      task("t8", "exit 3", BackgroundTaskStatus.Failed, 3, -45, -42, "bang\n"),
+      task("t10", "exit 4", BackgroundTaskStatus.Failed, 4, -44, -43, `${Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n")}\n`)];
     const followed = followOpenFailedSteps(false);
     await create();
-    await Wait.until(() => expect([...titles(finished())].sort()).toEqual(["exit 2", "exit 3"]));
+    await Wait.until(() => expect([...titles(finished())].sort()).toEqual(["exit 2", "exit 3", "exit 4"]));
     const off = [expandedOf("exit 2"), expandedOf("exit 3")];
     const hidden = one(".nol-tool-call-body", row("exit 2")).hidden;
     const status = texts(".nol-tool-call-status", row("exit 2"));
@@ -254,13 +255,17 @@ describe("BackgroundTasksViewComponent", () => {
     await settle();
     followed.changeSetting(Resources.openFailedStepsSetting, true);
     await settle();
-    const on = [expandedOf("exit 2"), expandedOf("exit 3")];
+    const on = [expandedOf("exit 2"), expandedOf("exit 3"), expandedOf("exit 4")];
+    one<HTMLButtonElement>(".nol-tool-call-more", row("exit 4")).click();
+    await settle();
+    const allLines = one(".nol-tool-call-output", row("exit 4")).textContent;
     followed.changeSetting(Resources.openFailedStepsSetting, false);
     await settle();
 
     expect([off, hidden, status]).toEqual([["false", "false"], true, [`Failed, ${Resources.formatExitCode(2)}`]]);
-    expect(on).toEqual(["true", "true"]);
-    expect([expandedOf("exit 2"), expandedOf("exit 3")]).toEqual(["false", "true"]);
+    expect(on).toEqual(["true", "true", "true"]);
+    expect(allLines).toContain("line 29");
+    expect([expandedOf("exit 2"), expandedOf("exit 3"), expandedOf("exit 4")]).toEqual(["false", "true", "false"]);
   });
 
   it("draws a finished task with no output and exit 0 as its title alone, with no twistie and no toggle, and keeps the twistie of one with output", async () => {
