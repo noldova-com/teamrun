@@ -544,6 +544,7 @@ A common word selects checks that read too: `names`, `files` or `values` runs Bu
 ### End-to-end test
 
 The shared workflow runs the end-to-end test in a job of its own on each target the targets' jobs run, named such as "End-to-end test (Windows x64)", beside them, so a pull request's checks take no longer: Linux x64, Windows x64 and macOS arm64 for a pull request, and Linux arm64, Windows arm64 and macOS x64 too for a push to `main`.
+On a push to `main`, `end-to-end-shards` splits macOS x64's end-to-end test in two, "End-to-end test (macOS x64, 1 of 2)" and "2 of 2", each running half of the specs with Playwright's `--shard`, since its runner is the slowest: a run there that took 2.25 times its usual time reached the test's 35-minute limit with 17 specs left; pull requests don't run that target, so the expression leaves it empty for them, and a target the end-to-end test doesn't run on would fail "Plan the parts".
 `end-to-end-targets` takes the same list as `targets` through the YAML anchor `targets`, so a target added there is tested end to end too.
 It builds the packages as a target's job does, then runs `npm run install:app && npm run build:app`, which the `end-to-end-prepare` input names; `build:app` downloads Electron's binary.
 It then runs `npm run test:e2e`, on Linux under Xvfb with a session bus of its own, an unlocked keyring and a tray host, and on Windows and macOS in the runner's own desktop session, and stops the test three minutes before the job's 55 minutes run out, so its report is still kept.
