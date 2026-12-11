@@ -11,6 +11,8 @@ import path from "node:path";
 import type { Writable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { WindowsElevation } from "@noldova/desktop.runtime";
+
 import "@noldova/context.core";
 
 import { ProcessRunner } from "../processes/process-runner.ts";
@@ -59,7 +61,7 @@ export class Profile {
     }
     const folder = path.join(this.root, ...Profile.OUTPUT_FOLDER, options.label);
     const data = this.environment[Profile.DATA_VARIABLE] ?? path.join(this.root, ...Profile.DATA_FOLDER);
-    const appData = AppDataFolder.of(data, process.platform, AppDataFolder.readGroups);
+    const appData = AppDataFolder.of(data, WindowsElevation.create());
     if (appData !== data)
       this.log(`this process runs as administrator, so the app keeps its data in ${appData}`);
     mkdirSync(folder, { recursive: true });

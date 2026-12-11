@@ -239,11 +239,11 @@ export class ProfileRecorder {
     return chunks.join(String.empty);
   }
 
-  private stopSamplingAsync(): Promise<Omit<IPagePerformance, "sampling">> {
+  private stopSamplingAsync(): Promise<IPagePerformance> {
     return this.frame.evaluate(() => {
       const perf = window.__perf;
       perf.sampling = false;
-      return { loaf: perf.loaf, events: perf.events, keys: perf.keys, clicks: perf.clicks, frames: perf.frames, start: perf.start };
+      return { loaf: perf.loaf, events: perf.events, keys: perf.keys, clicks: perf.clicks, frames: perf.frames, sampling: perf.sampling, start: perf.start };
     });
   }
 
