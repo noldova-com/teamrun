@@ -49,9 +49,8 @@ export class ProviderKindRegistryFactoryTests {
     writeFileSync(directory.resolve("codex"), "fixture");
     writeFileSync(directory.resolve("claude"), "fixture");
     writeFileSync(directory.resolve("grok"), "fixture");
-    mkdirSync(directory.resolve("providers", "antigravity", "1.3.0"), { recursive: true });
-    writeFileSync(directory.resolve("providers", "antigravity", "1.3.0", process.platform === "win32" ? "agy_acp_server.exe" : "agy_acp_server.par"), "fixture");
-    writeFileSync(directory.resolve("providers", "antigravity", "1.3.0", process.platform === "win32" ? "localharness_external.exe" : "localharness_external"), "fixture");
+    mkdirSync(directory.resolve("providers", "antigravity", "1.5.28"), { recursive: true });
+    writeFileSync(directory.resolve("providers", "antigravity", "1.5.28", process.platform === "win32" ? "agy.exe" : "agy"), "fixture");
     mkdirSync(directory.resolve("providers", "cursor", "2026.10.22-27dcf5f", "dist-package"), { recursive: true });
     for (const name of process.platform === "win32" ? ["cursor-agent.cmd", "node.exe", "index.js"] : ["cursor-agent"])
       writeFileSync(directory.resolve("providers", "cursor", "2026.10.22-27dcf5f", "dist-package", name), "fixture");

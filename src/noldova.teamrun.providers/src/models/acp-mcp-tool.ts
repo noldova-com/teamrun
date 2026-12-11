@@ -15,13 +15,15 @@ import { Resources } from "../resources.js";
 export class AcpMcpTool {
   public readonly server: string;
   public readonly tool: string;
+  public readonly input: JsonValue | null;
 
-  public constructor(server: string, tool: string) {
+  public constructor(server: string, tool: string, input: JsonValue | null = null) {
     ArgumentException.throwIfNullOrWhitespace(server, Resources.serverParameterName);
     ArgumentException.throwIfNullOrWhitespace(tool, Resources.toolParameterName);
 
     this.server = server;
     this.tool = tool;
+    this.input = input;
   }
 
   public static of(server: JsonValue | undefined, tool: JsonValue | undefined): AcpMcpTool | null {
@@ -29,10 +31,15 @@ export class AcpMcpTool {
       ? new AcpMcpTool(server, tool) : null;
   }
 
-  public static read(call: JsonReader, path: readonly string[], server: string, tool: string): AcpMcpTool | null {
+  public static read(call: JsonReader, path: readonly string[], server: string, tool: string, input: string | null = null): AcpMcpTool | null {
     try {
       const found = path.reduce<JsonReader | null>((reader, field) => reader?.hasField(field) === true ? reader.readNullableObject(field) : null, call);
-      return Object.isNull(found) ? null : AcpMcpTool.of(found.toJson()[server], found.toJson()[tool]);
+      const read = Object.isNull(found) ? null : AcpMcpTool.of(found.toJson()[server], found.toJson()[tool]);
+      if (Object.isNull(found) || Object.isNull(read) || Object.isNull(input))
+        return read;
+      const value = found.toJson()[input];
+
+      return new AcpMcpTool(read.server, read.tool, Object.isUndefined(value) ? {} : value);
     }
     catch {
       return null;

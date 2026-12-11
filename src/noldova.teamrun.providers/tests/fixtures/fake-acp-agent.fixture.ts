@@ -15,7 +15,7 @@ import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.js
 
 import { FakeCopilotHeadless } from "./fake-copilot-headless.fixture.js";
 import { FakeTaskTree } from "./fake-task-tree.fixture.js";
-import { AntigravitySubAgentRecording } from "./antigravity-sub-agent.recording.js";
+import { AntigravityCliRecording } from "./antigravity-cli.recording.js";
 import { CopilotBackgroundSubAgentsRecording } from "./copilot-background-sub-agents.recording.js";
 import { CopilotSubAgentsTogetherRecording } from "./copilot-sub-agents-together.recording.js";
 import { CursorModelOptionRecording } from "./cursor-model-option.recording.js";
@@ -367,6 +367,7 @@ export class FakeAcpAgent {
       appendFileSync(join(process.cwd(), "additional-directories.txt"), `${method} ${JSON.stringify(params.toJson()["additionalDirectories"] ?? null)}\n`);
       appendFileSync(join(process.cwd(), "session-processes.txt"), `${method} ${params.readOptionalString("sessionId") ?? "-"} ${process.pid}\n`);
       appendFileSync(join(process.cwd(), "session-cwds.txt"), `${method} ${params.readOptionalString("cwd") ?? "-"}\n`);
+      if (process.env["TEAMRUN_FAKE_ACP_SIGNED_OUT"] === "1") { this.write({ jsonrpc: "2.0", id, error: AntigravityCliRecording.signedOut }); return; }
       if (method !== "session/new") {
         this.sessionId = params.readString("sessionId");
         if (this.sessionId === "missing") { this.fail(id, "Session not found"); return; }
@@ -770,14 +771,13 @@ export class FakeAcpAgent {
       }
       if (prompt === "antigravity-question") {
         this.approvalPrompt = id;
-        this.write({ jsonrpc: "2.0", id: "permission", method: "session/request_permission", params: { sessionId: this.sessionId,
-          toolCall: { toolCallId: "interaction_1", status: "pending", title: "Which colour do you prefer?", rawInput: {} },
-          options: [{ optionId: "1", name: "Red", kind: "allow_once" }, { optionId: "2", name: "Blue", kind: "allow_once" }] } });
+        const asked = AntigravityCliRecording.question.findIndex(t => t["method"] === "elicitation/create");
+        this.replay([...AntigravityCliRecording.question.slice(0, asked), { ...AntigravityCliRecording.question[asked], id: "permission" }]);
         return;
       }
       if (prompt === "antigravity-sub-agent") {
-        this.replay(AntigravitySubAgentRecording.ended.filter(t => t["method"] !== "session/request_permission"));
-        this.respond(id, { stopReason: AntigravitySubAgentRecording.endedStopReason });
+        this.replay(AntigravityCliRecording.subAgent.filter(t => t["method"] !== "session/request_permission"));
+        this.respond(id, { stopReason: AntigravityCliRecording.subAgentStopReason });
         return;
       }
       if (prompt === "grok-question") {
@@ -903,6 +903,12 @@ export class FakeAcpAgent {
       this.answerUsage(id, method, mode, mode === "none" ? { methodId: null, email: null, firstName: null, teamBlockedReasons: [], codingDataRetentionOptOut: true }
         : { methodId: "cached_token", email: "person@example.com", firstName: "Test", teamName: "Lab", organizationName: mode === "team" ? null : "Acme",
           teamBlockedReasons: [], codingDataRetentionOptOut: false });
+    }
+    else if (method === "session/list") {
+      if (process.env["TEAMRUN_FAKE_ACP_LIST"] === "fail") this.fail(id, "Listing refused");
+      else if (process.env["TEAMRUN_FAKE_ACP_SIGNED_OUT"] === "1") this.write({ jsonrpc: "2.0", id, error: AntigravityCliRecording.signedOut });
+      else if (process.env["TEAMRUN_FAKE_ACP_REQUIRE_AUTH"] === "1" && Object.isNull(this.authenticated)) this.fail(id, "Authentication required", -32000);
+      else this.respond(id, { sessions: [] });
     }
     else this.fail(id, "Unknown method", -32601);
   }

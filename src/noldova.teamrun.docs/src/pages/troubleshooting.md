@@ -130,8 +130,13 @@ Antigravity names its models only in a signed-in session, so they appear after i
 Until then it uses its own default.
 Choose **Refresh models** after the first reply.
 
-**A browser opens.**
-When Antigravity's sign-in has expired, a reply signs in again with Google in your default browser.
+**A reply says to sign in to Google for Antigravity.**
+The Antigravity CLI isn't signed in, or its sign-in has expired.
+Choose **Sign in** in the provider's menu, which opens Google's sign-in in your default browser, or run `agy acp --login` in a terminal.
+
+**Antigravity is refused as too old.**
+TeamRun works with the Antigravity CLI 1.5.28 or newer.
+Update your own `agy`, or install TeamRun's copy from the Providers tab.
 
 ## Cursor
 

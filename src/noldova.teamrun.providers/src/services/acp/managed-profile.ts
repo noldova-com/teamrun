@@ -45,11 +45,6 @@ export class ManagedProfile {
     }
   }
 
-  public removeFile(segments: readonly string[]): void {
-    this.prepare();
-    rmSync(join(this.directory, ...segments), { force: true });
-  }
-
   public writeFile(name: string, text: string): void {
     const temporary = join(this.directory, `${name}.${randomUUID()}`);
     try {

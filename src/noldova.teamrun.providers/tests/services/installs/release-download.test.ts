@@ -25,16 +25,20 @@ export class ReleaseDownloadTests {
   public savesAFileOfAPublishedSizeOfTheSizeTheServerSendsOrOfNoSizeCheckingItsSha256(): Promise<void> {
     return ReleaseDownloadTests.withServer(async (server, directory) => {
       server.serve("/unsized", body, 200, false);
-      const cases: readonly [string, number | null][] = [["/program", body.length], ["/program", null], ["/unsized", null]];
-      for (const [file, bytes] of cases) {
+      const cases: readonly SavedSizeCase[] = [
+        new SavedSizeCase("published size", "/program", body.length),
+        new SavedSizeCase("server's size", "/program", null),
+        new SavedSizeCase("no size", "/unsized", null)
+      ];
+      for (const test of cases) {
         const progress: number[][] = [];
-        const path = directory.resolve(`program${file.slice(1)}-${bytes}`);
+        const path = directory.resolve(`program${test.file.slice(1)}-${test.bytes}`);
 
-        await ReleaseDownload.save(new ReleaseFile(server.url(file), sha256, bytes), path, "Claude Code", (received, total) => progress.push([received, total]),
-          new AbortController().signal);
+        await ReleaseDownload.save(new ReleaseFile(server.url(test.file), sha256, test.bytes), path, "Claude Code",
+          (received, total) => progress.push([received, total]), new AbortController().signal);
 
-        Assert.areEqual(body.toString(), readFileSync(path, "utf8"));
-        Assert.areEqual(JSON.stringify([body.length, body.length]), JSON.stringify(progress.at(-1)), `${file} ${bytes}`);
+        Assert.areEqual(body.toString(), readFileSync(path, "utf8"), test.name);
+        Assert.areEqual(JSON.stringify([body.length, body.length]), JSON.stringify(progress.at(-1)), test.name);
       }
       Assert.areEqual("/program identity,/program identity,/unsized identity", server.requests.join(","));
     });
@@ -43,20 +47,44 @@ export class ReleaseDownloadTests {
   @TestMethod
   public refusesADownloadThatFailsItsChecksOrIsntThere(): Promise<void> {
     return ReleaseDownloadTests.withServer(async (server, directory) => {
-      const cases: readonly [ReleaseFile, string][] = [
-        [new ReleaseFile(server.url("/program"), "0".repeat(64), null), Resources.formatDownloadMismatch("Claude Code")],
-        [new ReleaseFile(server.url("/program"), sha256, body.length - 1), Resources.formatDownloadMismatch("Claude Code")],
-        [new ReleaseFile(server.url("/program"), sha256, body.length + 1), Resources.formatDownloadMismatch("Claude Code")],
-        [new ReleaseFile(server.url("/missing"), sha256, null), Resources.formatDownloadFailed("Claude Code", 404)],
-        [new ReleaseFile(server.url("/empty"), sha256, null), Resources.formatDownloadFailed("Claude Code", 204)]
+      const cases: readonly RefusedFileCase[] = [
+        new RefusedFileCase("wrong sha256", new ReleaseFile(server.url("/program"), "0".repeat(64), null), Resources.formatDownloadMismatch("Claude Code")),
+        new RefusedFileCase("smaller", new ReleaseFile(server.url("/program"), sha256, body.length - 1), Resources.formatDownloadMismatch("Claude Code")),
+        new RefusedFileCase("larger", new ReleaseFile(server.url("/program"), sha256, body.length + 1), Resources.formatDownloadMismatch("Claude Code")),
+        new RefusedFileCase("missing", new ReleaseFile(server.url("/missing"), sha256, null), Resources.formatDownloadFailed("Claude Code", 404)),
+        new RefusedFileCase("empty", new ReleaseFile(server.url("/empty"), sha256, null), Resources.formatDownloadFailed("Claude Code", 204))
       ];
-      for (const [index, [file, message]] of cases.entries()) {
-        const failure = await Assert.throwsAsync(() => ReleaseDownload.save(file, directory.resolve(`program-${index}`), "Claude Code", () => undefined,
-          new AbortController().signal), Error);
-        Assert.areEqual(message, failure.message, String(index));
+      for (const test of cases) {
+        const failure = await Assert.throwsAsync(() => ReleaseDownload.save(test.file, directory.resolve(`program-${test.name}`), "Claude Code",
+          () => undefined, new AbortController().signal), Error);
+        Assert.areEqual(test.message, failure.message, test.name);
       }
-      Assert.areEqual("The Claude Code download failed its size or SHA-256 check. Nothing was installed.", Resources.formatDownloadMismatch("Claude Code"));
+      Assert.areEqual("The Claude Code download failed its size or checksum check. Nothing was installed.", Resources.formatDownloadMismatch("Claude Code"));
       Assert.areEqual("Downloading Claude Code failed with HTTP status 404. Nothing was installed.", Resources.formatDownloadFailed("Claude Code", 404));
+    });
+  }
+
+  @TestMethod
+  public checksTheSha512InPlaceOfTheSha256WhenTheFileListsOne(): Promise<void> {
+    return ReleaseDownloadTests.withServer(async (server, directory) => {
+      const sha512 = createHash("sha512").update(body).digest("hex");
+      const cases: readonly CheckedFileCase[] = [
+        new CheckedFileCase("sha512", new ReleaseFile(server.url("/program"), null, null, sha512), true),
+        new CheckedFileCase("both", new ReleaseFile(server.url("/program"), "0".repeat(64), body.length, sha512), true),
+        new CheckedFileCase("wrong", new ReleaseFile(server.url("/program"), sha256, null, "0".repeat(128)), false),
+        new CheckedFileCase("sha256", new ReleaseFile(server.url("/program"), sha256, null, sha256), false)
+      ];
+      for (const test of cases) {
+        const path = directory.resolve(test.name);
+        const saving = ReleaseDownload.save(test.file, path, "Antigravity", () => undefined, new AbortController().signal);
+
+        if (test.saved)
+          await saving;
+        else
+          Assert.areEqual(Resources.formatDownloadMismatch("Antigravity"), (await Assert.throwsAsync(() => saving, Error)).message, test.name);
+        Assert.areEqual(test.saved ? body.toString() : null, existsSync(path) ? readFileSync(path, "utf8") : null, test.name);
+      }
+      Assert.isNull(new ReleaseFile(server.url("/program"), sha256, null).sha512);
     });
   }
 
@@ -64,11 +92,11 @@ export class ReleaseDownloadTests {
   public saysTheReleasesCantBeReachedWhenTheirServerIsntThereOrTheConnectionDropsMidDownload(): Promise<void> {
     return ReleaseDownloadTests.withServer(async (server, directory) => {
       server.cut("/cut", body);
-      const cases: readonly [string, string][] = [["closed", "http://localhost:1/program"], ["cut", server.url("/cut")]];
-      for (const [name, url] of cases) {
-        const failure = await Assert.throwsAsync(() => ReleaseDownload.save(new ReleaseFile(url, sha256, null), directory.resolve(`program-${name}`), "Claude Code",
-          () => undefined, new AbortController().signal), Error);
-        Assert.areEqual(Resources.formatReleasesUnreachable("Claude Code"), failure.message, name);
+      const cases: readonly UnreachableCase[] = [new UnreachableCase("closed", "http://localhost:1/program"), new UnreachableCase("cut", server.url("/cut"))];
+      for (const test of cases) {
+        const failure = await Assert.throwsAsync(() => ReleaseDownload.save(new ReleaseFile(test.url, sha256, null), directory.resolve(`program-${test.name}`),
+          "Claude Code", () => undefined, new AbortController().signal), Error);
+        Assert.areEqual(Resources.formatReleasesUnreachable("Claude Code"), failure.message, test.name);
         Assert.isInstanceOf(failure.cause, TypeError);
       }
       Assert.areEqual("TeamRun couldn't reach Claude Code's releases, or lost the connection while it downloaded one. Check the network connection and try again. "
@@ -126,24 +154,24 @@ export class ReleaseDownloadTests {
   public leavesNoFileOnceADownloadFailsEvenWhileTheThreadPoolIsBusy(): Promise<void> {
     return ReleaseDownloadTests.withServer(async (server, directory) => {
       server.cut("/cut", body);
-      const cases: readonly [string, ReleaseFile, boolean][] = [
-        ["cut", new ReleaseFile(server.url("/cut"), sha256, null), false],
-        ["cut while busy", new ReleaseFile(server.url("/cut"), sha256, null), true],
-        ["closed", new ReleaseFile("http://localhost:1/program", sha256, null), false],
-        ["missing", new ReleaseFile(server.url("/missing"), sha256, null), false],
-        ["mismatch", new ReleaseFile(server.url("/program"), "0".repeat(64), null), false],
-        ["larger than published", new ReleaseFile(server.url("/program"), sha256, body.length - 1), true]
+      const cases: readonly LeftFileCase[] = [
+        new LeftFileCase("cut", new ReleaseFile(server.url("/cut"), sha256, null), false),
+        new LeftFileCase("cut while busy", new ReleaseFile(server.url("/cut"), sha256, null), true),
+        new LeftFileCase("closed", new ReleaseFile("http://localhost:1/program", sha256, null), false),
+        new LeftFileCase("missing", new ReleaseFile(server.url("/missing"), sha256, null), false),
+        new LeftFileCase("mismatch", new ReleaseFile(server.url("/program"), "0".repeat(64), null), false),
+        new LeftFileCase("larger than published", new ReleaseFile(server.url("/program"), sha256, body.length - 1), true)
       ];
-      for (const [name, file, busy] of cases) {
-        const path = directory.resolve(name);
-        const pool = busy ? Array.from({ length: 4 }, () => promisify(pbkdf2)("password", "salt", 20000, 32, "sha256")) : [];
+      for (const test of cases) {
+        const path = directory.resolve(test.name);
+        const pool = test.busy ? Array.from({ length: 4 }, () => promisify(pbkdf2)("password", "salt", 20000, 32, "sha256")) : [];
 
-        await Assert.throwsAsync(() => ReleaseDownload.save(file, path, "Claude Code", () => undefined, new AbortController().signal), Error);
+        await Assert.throwsAsync(() => ReleaseDownload.save(test.file, path, "Claude Code", () => undefined, new AbortController().signal), Error);
         const there = existsSync(path);
         await Promise.all(pool);
 
-        Assert.isFalse(there, name);
-        Assert.isFalse(existsSync(path), name);
+        Assert.isFalse(there, test.name);
+        Assert.isFalse(existsSync(path), test.name);
       }
     });
   }
@@ -207,5 +235,63 @@ export class ReleaseDownloadTests {
     using directory = new TemporaryDirectory();
     await using server = (await LocalHttpServer.start()).serve("/program", body).serve("/empty", Buffer.alloc(0), 204);
     await test(server, directory);
+  }
+}
+
+class SavedSizeCase {
+  public readonly name: string;
+  public readonly file: string;
+  public readonly bytes: number | null;
+
+  public constructor(name: string, file: string, bytes: number | null) {
+    this.name = name;
+    this.file = file;
+    this.bytes = bytes;
+  }
+}
+
+class RefusedFileCase {
+  public readonly name: string;
+  public readonly file: ReleaseFile;
+  public readonly message: string;
+
+  public constructor(name: string, file: ReleaseFile, message: string) {
+    this.name = name;
+    this.file = file;
+    this.message = message;
+  }
+}
+
+class CheckedFileCase {
+  public readonly name: string;
+  public readonly file: ReleaseFile;
+  public readonly saved: boolean;
+
+  public constructor(name: string, file: ReleaseFile, saved: boolean) {
+    this.name = name;
+    this.file = file;
+    this.saved = saved;
+  }
+}
+
+class UnreachableCase {
+  public readonly name: string;
+  public readonly url: string;
+
+  public constructor(name: string, url: string) {
+    this.name = name;
+    this.url = url;
+  }
+}
+
+class LeftFileCase {
+  public readonly name: string;
+  public readonly file: ReleaseFile;
+  public readonly busy: boolean;
+
+  public constructor(name: string, file: ReleaseFile, busy: boolean) {
+    this.name = name;
+    this.file = file;
+    this.busy = busy;
   }
 }

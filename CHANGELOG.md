@@ -7,6 +7,122 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.22
+
+### Added
+
+- **Canvas zoom and focus:** the canvas tab zooms in and out, to 25%, 50%, 100% or 200%, fits the whole canvas to the tab, and focuses one artboard at a time, from its toolbar and keys (#13).
+- **A teammate's model and effort for one chat:** Model and effort in a member's menu sets the model, effort and speed that teammate uses in this chat, from those its provider offers, and Use own model and effort clears them (#244).
+  The history says who set what, and a teammate can set its own, or ask you to set another's, with the `teamrun_set_chat_settings` tool.
+- **Local model servers as providers:** add a Local models provider with a model server's address, such as Ollama or LM Studio on this computer or your network, and its teammates chat with that server's models (#525).
+  TeamRun checks that the server answers, lists its models with the context each runs, shows a server that stops answering in Providers, and warns when an `http://` address on the network sends chats unencrypted.
+- **Claude Code and Codex on a model server:** give a Claude Code or Codex provider the address of a model server without a key, such as Ollama or LM Studio, and its teammates run Claude Code or Codex on that server's models; leave it empty to keep your own sign-in (#525).
+- **Prevent sleeping:** while any teammate is replying, including while a reply waits for you to answer a permission card, TeamRun keeps the computer from going to sleep on its own, and lets it sleep again as soon as the last reply ends (#850).
+  It's on by default; turn it off with Prevent sleeping under Replies in TeamRun's settings.
+  Closing the lid, or putting the computer to sleep yourself, still puts it to sleep.
+- **TeamRun compacts local sessions:** a Local models teammate's session is compacted by TeamRun when its context nears the model's context length, and on `/compact` (#852).
+  TeamRun asks the model for a summary of the chat so far, keeps it with the latest turns, and shows a line with the summary where the compaction happened.
+- **Link cards:** a message that is only a link to a GitHub pull request or issue shows the item's card under it once the item is read (#947).
+  The card shows the item's state, place, title and author, and its changes or comments.
+  Cards appear in a chat with a folder and in a chat without one, under your own messages and under replies, and their links open as the chat's other links do.
+  Cards for CI runs and commits come with a later Git release, with no change in TeamRun.
+
+### Changed
+
+- **Plainer permission details:** a permission card shows a detail its module marks bare, such as a commit's message or its list of files, as the value alone,
+  without its label, and then sets each detail apart from the next with an empty line.
+  Each line of a bare message starts with a bar, so a message line never reads as one of the files.
+  Other details keep their labels, and so do a bare detail with a blank value and a secret, which stays hidden (#11).
+- **Forgetting a project:** forgetting a project also deletes its checkpoints, which nothing could use once its chats are gone, and the confirmation says how many it holds (#24).
+- **Real line numbers for Claude Code's edits:** a Claude Code edit in a reply's edited files shows each change under its hunk's header with its real
+  line numbers, read from the edit's own result, where it used to show the old and new text alone (#25).
+- **GitHub's shared MCP server with several accounts:** a turn signs in with the GitHub account that reaches the repository in its working folder, read from that folder's `origin` on github.com, instead of always the first account (#258).
+  A turn with no working folder, a folder outside a repository, or an origin on another host keeps the first account, as before.
+  The first time a chat would sign in with an account other than the first, TeamRun asks the person, naming the account and the repository, and remembers the answer for that chat.
+  It asks even when the first account is signed out, and turns of a chat that need the account at once share one question.
+  A refused account gets the first account.
+- **Noldova Desktop:** TeamRun ships Noldova Desktop 0.0.43, ui-components 0.0.73 and Angular 22.3.3: a module can keep the computer from idle sleep, which Prevent sleeping uses, a tab chosen for the first time keeps the tab left in sight until its own content renders, a tab held or hidden that way is hidden from assistive technology too, a web view's page already at an address reports its state when it binds, and on Windows a program that exited no longer keeps its record until its part stops (#850, #917).
+- **Terminal:** a terminal draws at 12 pixels by default, as the code editor does, and `terminal_run` gives a shell that is still starting up to 29 seconds (#850).
+- **Hand-offs to a less restricted teammate ask first:** when a teammate hands off to one whose mode allows more than its own, such as from Plan or Manual to Accept edits or Bypass permissions, the handed-off reply asks you before it starts and names both modes (#877).
+  A mode TeamRun doesn't know, such as a registry ACP agent's, counts as unrestricted, and a reply that continues on a fallback provider in a mode that allows more asks again.
+  A teammate whose plan isn't approved yet counts as Plan, and when several teammates' hand-offs, or a usage hand-off, start one reply, it compares against the one that allows least.
+  If you deny it, that reply ends without a turn; a hand-off to a mode that allows the same or less starts as before.
+- **Long chats open sooner:** opening a chat reads its messages first, and the Sub-agents badge and the Git view's folders read only that chat's replies with sub-agents or file changes, so a chat of thousands of replies shows its first rows a third to two thirds of a second sooner (#934).
+- **Organization chats name the teammate's place:** a message from a teammate's own Organization chat, and one sent to the teammate there, names where the teammate sits in the organization, such as "FLAKES · Operations" and "To FLAKES · Operations", rather than repeating the chat's title, "Organization · FLAKES" (#943).
+  A teammate in no department shows its organization's name, the label still opens that chat, and messages from or to any other chat keep the chat's title.
+- **Grouped chat messages:** a chat message's avatar sits in a gutter beside its text, with the sender's name, place and time on one line above the text (#946).
+  Messages in a row from the same sender, on the same day and at most 5 minutes apart, share one avatar and name line, and each shows its time in the gutter on hover.
+- **Link chips without a folder:** a chat with no folder now shows link chips too, for links that name their repository, such as `owner/repo#12` (#947).
+- **Git:** TeamRun ships Git 0.0.40, which reads link references outside any repository; Git's "Add repositories" scan and its file watching keep out of the home folder's protected folders on macOS (#947).
+- **Components:** TeamRun ships the components kit 0.0.73, whose link reference card has a look for under a message and keeps its place's and author's names whole (#947).
+- **Messages from another chat ask too:** a message a teammate sends to another chat asks you before it starts a teammate there in a mode that allows more than the sender's, with the same card as a hand-off (#957).
+  A chat's default teammate is checked the same way, as the sender or as the teammate a message starts.
+  Messages you send start replies as before.
+- **Claude Code's cards say why they ask:** when Claude Code gives a reason for an ask, in any permission mode, its card shows a "Why you're asked" line with it, such as Claude Code's own safety check, which asks even in Bypass permissions, or an ask rule in your Claude Code settings (#961).
+  The reason comes from Claude Code, with terminal formatting removed and hidden characters escaped.
+- **Git and checkpoints keep out of the home folder:** TeamRun ships Git 0.0.40 and Checkpoints 0.0.19 (#963).
+  Git's Add repositories no longer walks into the home folder's protected folders, such as Desktop, Documents and Downloads on
+  macOS, and Git never watches a worktree that is the home folder or holds it.
+  Checkpoints doesn't cover the home folder itself or a folder above it, and a reply in such a project says so in its note instead
+  of saying that taking a checkpoint failed; a rewind that would restore it says the same.
+  A rewind's preview of a whole project walks only the paths that differ, where the folder's watch vouches for the rest, so it comes
+  much sooner in a large folder.
+  A teammate's commit card now shows the message and the files without their labels, the message behind a bar, while the other
+  details keep their labels.
+  A terminal command's permission request shows every invisible character as its code point, not only a hand-picked few.
+- **Antigravity runs as Google's Antigravity CLI:** TeamRun now runs Google's Antigravity CLI as `agy acp`, as Google ships it, in place of Antigravity's earlier ACP server, and works with 1.5.28 or newer (#997).
+  Your own `agy` comes first when it is new enough; otherwise Install downloads the CLI from Google's update feed, checked against the SHA-512 Google lists, and TeamRun no longer re-signs anything on Intel Macs or changes the program on any platform.
+  Antigravity's modes are now Default, Accept edits, Auto and Plan, the CLI's own, and YOLO, so Plan mode works, and its model offers the thinking levels Low, Medium, High and Extra.
+  Its questions show as TeamRun's question cards, and its sub-agents show as rows with their steps under them.
+  TeamRun never reads Antigravity's sign-in, which the CLI keeps in the computer's keychain: it asks the CLI whether it is signed in, and identifies itself to the CLI as TeamRun.
+  That one sign-in is shared by every Antigravity profile and your own `agy`, so TeamRun now takes one Antigravity provider per computer, and its Sign out says it signs your own `agy` out too.
+- **Terminal 0.0.24:** TeamRun ships Terminal 0.0.24 (#1007).
+  After an emoji, a terminal command's permission request keeps only the text and emoji presentation selectors, so a keycap still shows as itself.
+  Any other variation selector there, or a repeated one, shows as its code point.
+  After a CJK ideograph every variation selector still stays.
+
+### Fixed
+
+- **More hidden characters show on asks:** a permission card now shows as a code point every default-ignorable and format character Unicode lists, the Hangul fillers, lone surrogates, and variation selectors except U+FE0E or U+FE0F after an emoji and any of them after an ideograph, so text a teammate asks about can't hide them (#780).
+  An emoji's presentation selector, as in a keycap, and an ideograph's variation selector stay as they are.
+- **A wrong Anthropic key fails at once:** a Claude reply whose API key Anthropic refuses now fails on Claude Code's first retry with a message that names the key, never its value, and points to Settings, API keys, instead of hanging for minutes while Claude Code retries (#853).
+  On the provider's own sign-in such a retry shows as a retry, since Claude Code may be refreshing an expired token, and a refused sign-in says so once Claude Code gives up; a Claude result that reports an error no longer counts as completed.
+- **Retries show on the reply:** while Claude Code retries a request after a rate limit, an overloaded service or a lost connection, the reply's status reads "Retrying (2 of 10)… HTTP 429: rate limit" until it goes on, so it never looks hung (#853).
+- **Compacting Antigravity and fx:** `/compact` compacts an Antigravity or fx session that lists it, in place of being refused (#859).
+  Settings › TeamRun › Abilities says both compact, as their current versions do.
+  fx says so in its own reply, which no longer adds a warning that the context may not be compacted.
+- **Attaching a folder from a running turn:** `teamrun_attach_chat_folder` no longer asks you to allow an attach that TeamRun then refuses (#861).
+  While a reply runs in that chat, or a turn runs in that folder or its repository, including the teammate's own, it is refused before you're asked, with the reason.
+- **Chats of a deleted unit or a removed teammate:** after you delete a unit or take a teammate out of an organization, the chats placed there show at once under the unit's parent or back under Chats or their project, no longer missing from every list until something else reloads them (#862).
+- **Unsent messages:** a reply no longer shows a message it tried to send to another chat as sent when the send was denied, failed or hadn't finished; only the step shows (#863).
+- **Messages to a teammate's own chat:** a message a teammate sends to its own chat shows open under its name, no longer folded as one from another chat with a link to the chat already open (#864).
+- **Reset session holds:** after Reset session or `/reset`, a teammate no longer gets back what it remembered from before the reset (#865, #866, #868, #867).
+  A turn that was running when the reset landed and then moved to another account at a usage limit starts afresh and keeps no session.
+  The default teammate no longer resumes its old session after one turn on another provider or account.
+  The composer drops the context meter and the model and effort of the session from before the reset at once.
+  In an organization's panel that sends to several teammates, `/reset` is refused with a note, and your text stays.
+- **Working line of a woken reply:** a reply that a background task's end woke now reads "Working for" while it runs, and "Worked for" with a fixed time once it ends (#892).
+  Before, the line read "Worked for" with a spinner and a growing time once the message it continues had ended.
+- **Every member of a wide unit is joined to it:** when a unit's members wrap into more rows on the organization chart, each row now has its own line, and a rail on the left joins the rows to the unit (#939).
+  Before, only the first row had lines, and the members below it looked detached.
+- **Teammate models a provider doesn't offer:** creating or changing a teammate now refuses a model or effort its provider lists no such name for, and the refusal names the models it offers (#945).
+  `teamrun_list_providers` lists each enabled provider's models with their efforts, so an agent can choose a name the provider takes.
+  A reply that fails because an ACP agent such as GitHub Copilot quit now says what the agent last wrote, such as its refusal of an effort the model lacks, and a provider failure with no message says it gave no reason.
+- **Organization chats follow a teammate's new name:** renaming a teammate renames its Organization chats to `Organization · <new name>`, and chats left with an earlier name take the current one when TeamRun updates (#964).
+  A title you gave the chat yourself stays.
+
+### Security
+
+- **Permission cards show what runs:** a provider's command cut short on a permission card now ends with "…", and the card shows the whole command (#869).
+  A Claude Code tool's card and a Codex MCP tool's card show the input's values, not only their names, each cut with a mark.
+  Browser's `browser_type` and Terminal's `terminal_write` show their input's names alone, so no part of a typed password shows.
+- **Hidden characters show on permission cards:** a provider's summary, a sub-agent's name and the chat title on a permission card show unseen and direction-changing characters as escapes, so they can't hide or reorder what a card says (#870).
+- **Secrets a tool call carries are stored masked:** an approval's served call no longer keeps a value its permission request marks as a secret, so `teamrun_list_approvals` and the stored approval show `••••••••` in its place (#874).
+  The text a Browser step types is stored masked from its first report on and shown only once its call's record says the field isn't a password, so a reply that ends first keeps it masked, and a `terminal_write` that Terminal refused because the terminal waited for a password, or that was sent while the terminal's last report said it waited for one, shows `••••••••` in place of its keys.
+  The keys a `terminal_write` sends are masked until its result comes, and SQLite overwrites deleted and replaced content in TeamRun's database with zeros.
+- **Messages from the command line:** a `teamrun send` without a teammate's sender token is marked as from the command line, not as yours (#990).
+  Teammates are told no one checked who sent it, and before it starts a teammate in a mode that allows more than read-only, TeamRun asks you with the hand-off card.
+
 ## 0.0.21
 
 ### Added
