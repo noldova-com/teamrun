@@ -6333,6 +6333,16 @@ export declare class Resources {
   public static readonly piAgentDirectoryName: string;
   public static readonly piModeVariable: string;
   public static readonly piAuthFile: string;
+  /** What Pi's lock folder adds to `auth.json`'s real path. */
+  public static readonly piAuthLockSuffix: string;
+  /** How old Pi's lock folder must be, in milliseconds, before Pi and TeamRun take it as stale. */
+  public static readonly piAuthStaleTime: number;
+  /** The script TeamRun's key helper runs, which marks an `auth.json` entry as TeamRun's. */
+  public static readonly apiKeyScriptName: string;
+  /** The start of each grant's token folder's name. */
+  public static readonly apiKeyFolderPrefix: string;
+  /** The failure of a Pi turn still starting when its provider was released. */
+  public static readonly piProviderReleased: string;
   public static readonly piSettingsFile: string;
   public static readonly piExtensionFile: string;
   public static readonly piMinimumVersion: readonly number[];
@@ -6689,6 +6699,8 @@ export declare class Resources {
 
   public static formatPiUnsupported(version: string): string;
 
+  public static formatPiOwnSignIn(credential: string): string;
+  public static formatPiAuthLocked(path: string): string;
   public static formatPiNotReady(provider: string): string;
 
   public static formatPiAuthInvalid(provider: string, timedOut: boolean): string;
