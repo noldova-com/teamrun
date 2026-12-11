@@ -2511,6 +2511,18 @@ describe("HistoryMessageComponent", () => {
       new SenderFold("false", Resources.collapsedIcon, false, false), "Message from First"]);
   });
 
+  it.each(["Folded", "Open"])("shows a message a teammate sent to its own chat open, with no chat line or chevron, with Messages from other chats set to %s",
+    async setting => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      context.changeSetting(Resources.otherChatMessagesSetting, setting);
+
+      render(sentFrom("c2"));
+      await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+
+      expect([[...one(".nol-message-header").children].map(t => t.textContent?.trim()), element().querySelector(".sender-toggle"),
+        element().querySelector(".sender-chat"), element().querySelector(".sender-chat-gone")]).toEqual([["CR", "Code Reviewer"], null, null, null]);
+    });
+
   it("folds a message sent from a deleted chat as one from a chat still there, and opens it with Messages from other chats set to Open", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c-gone"));
