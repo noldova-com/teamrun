@@ -438,6 +438,16 @@ export class RuntimePart implements IRuntimePart {
     return DispatchedMethod.replyOf(MethodName.MessageSend, request.payload, result.toJson());
   }
 
+  private static async addWaitingOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
+    const added = await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(request.payload), true);
+    return DispatchedMethod.replyOf(MethodName.WaitingMessageAdd, request.payload, added.toJson());
+  }
+
+  private static async editWaitingOutsideAsync(engine: ChatEngine, request: RequestContext): Promise<JsonValue> {
+    const edited = await engine.editWaitingAsync(WaitingMessageEditParams.fromJson(request.payload), true);
+    return DispatchedMethod.replyOf(MethodName.WaitingMessageEdit, request.payload, edited.toJson());
+  }
+
   private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
@@ -449,9 +459,9 @@ export class RuntimePart implements IRuntimePart {
       : method === MethodName.MessageSend ? new RequestedModeMethod(dispatched, engine, t => MessageSendParams.fromJson(t),
         t => RuntimePart.sendOutsideAsync(engine, t))
       : method === MethodName.WaitingMessageAdd ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageAddParams.fromJson(t).message,
-        async t => (await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(t.payload), true)).toJson())
+        t => RuntimePart.addWaitingOutsideAsync(engine, t))
       : method === MethodName.WaitingMessageEdit ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageEditParams.fromJson(t).message,
-        async t => (await engine.editWaitingAsync(WaitingMessageEditParams.fromJson(t.payload), true)).toJson())
+        t => RuntimePart.editWaitingOutsideAsync(engine, t))
       : method === MethodName.AttachmentShare || method === MethodName.WrittenImageShare ? new FileShareMethod(dispatched, context)
         : method === MethodName.AttachmentPrepare ? new GrantedAttachmentMethod(dispatched, context, engine) : dispatched;
     const description = RuntimePart.WORK.get(method);
