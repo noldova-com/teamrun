@@ -9,12 +9,13 @@
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, ChatMemberParams,
-  ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor,
+  ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor, MessageDetail,
   MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
   ProviderKind, Resources as ProtocolResources, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
@@ -659,6 +660,32 @@ export class OwnCompactionsTests {
   }
 
   @TestMethod
+  public async startsTheNewSessionFromTheSummaryOfANoteThatDoesNotSayWhenItsSummaryWasAsked(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    delete host.adapter.compactSessionAsync;
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+    host.adapter.detailTexts = ["The notes are written."];
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice shorten them", alice);
+    host.adapter.usage = null;
+    const divider = (await OwnCompactionsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
+    Assert.isDefined(divider);
+    await host.messages.updateAsync(divider.withDetails(divider.details.map(t => OwnCompactionsTests.withoutAskedAt(t))));
+    host.adapter.detailTexts = ["The migration is planned."];
+
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice plan the migration", alice);
+
+    const next = Listed.at(host.adapter.requests, -1);
+    Assert.isNull(next.resumeNativeSessionId);
+    Assert.isTrue(next.prompt.includes(Resources.formatOwnCompactionSummary("The notes are written.")), next.prompt);
+    Assert.isFalse(next.prompt.includes("write the release notes"), next.prompt);
+    Assert.isTrue(next.prompt.includes("plan the migration"), next.prompt);
+  }
+
+  @TestMethod
   public async replacesTheDefaultTeammatesSessionOfAToolThatCannotRewriteIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
@@ -795,6 +822,16 @@ export class OwnCompactionsTests {
   private static async askAsync(host: CoreHost, chatId: string, text: string, teammate: Teammate): Promise<void> {
     await host.engine.sendAsync(new MessageSendParams(chatId, text, null, null, [], [teammate.id]));
     await host.engine.waitForIdle();
+  }
+
+  private static withoutAskedAt(detail: MessageDetail): MessageDetail {
+    const payload: JsonValue = detail.payload;
+    const kept: JsonObject = OwnCompactionsTests.isJsonObject(payload) ? { ...payload, [Resources.summaryAskedAtField]: null } : {};
+    return new MessageDetail(detail.sequence, detail.kind, detail.text, kept, detail.createdAt, detail.parentSequence, detail.clips, detail.cuts);
+  }
+
+  private static isJsonObject(value: JsonValue): value is JsonObject {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 
   private static chatAsync(host: CoreHost, chatId: string): Promise<readonly Message[]> {
