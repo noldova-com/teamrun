@@ -30,20 +30,20 @@
     "@noldova/teamrun.protocol": "__VERSION__"
   },
   "peerDependencies": {
-    "@angular/cdk": "22.3.2",
-    "@angular/common": "22.3.2",
-    "@angular/core": "22.3.2",
+    "@angular/cdk": "22.3.3",
+    "@angular/common": "22.3.3",
+    "@angular/core": "22.3.3",
     "@noldova/context.core": ">=0.0.20 <0.1.0",
     "@noldova/context.exceptions": ">=0.0.20 <0.1.0",
     "@noldova/context.json": ">=0.0.20 <0.1.0",
-    "@noldova/desktop.window": ">=0.0.42 <0.1.0",
+    "@noldova/desktop.window": ">=0.0.43 <0.1.0",
     "@noldova/git.github.protocol": "0.0.37",
     "@noldova/git.github.window": "0.0.37",
     "@noldova/git.hosting.protocol": "0.0.37",
     "@noldova/git.protocol": "0.0.37",
     "@noldova/git.window": "0.0.37",
     "@noldova/terminal.window": "0.0.21",
-    "@noldova/ui.components.angular": ">=0.0.70 <0.1.0"
+    "@noldova/ui.components.angular": ">=0.0.71 <0.1.0"
   },
   "peerDependenciesMeta": {
     "@angular/cdk": {
