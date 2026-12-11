@@ -1508,8 +1508,9 @@ export class Resources {
   public static readonly checkAllLabel: string = "Check every provider again";
   public static readonly checkUpdatesLabel: string = "Check for updates";
   public static readonly toolUpdateChecksNote: string = "TeamRun looks for newer versions of Claude Code at downloads.claude.ai, of Codex at releases.openai.com "
-    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm at registry.npmjs.org, and of "
-    + "Antigravity's server and of agents added from the ACP registry at cdn.agentclientprotocol.com, when "
+    + "and api.github.com, of GitHub Copilot at api.github.com, of Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm at registry.npmjs.org, of "
+    + "the Antigravity CLI at Google's update feed, antigravity-cli-auto-updater-974169037036.us-central1.run.app, and of agents added from the ACP registry "
+    + "at cdn.agentclientprotocol.com, when "
     + "Noldova Desktop's Check for updates setting allows it, once after TeamRun starts with Only at start, and whenever you choose Check for "
     + "updates or Check every provider again. At those times, and when you install or update Codex here, it also downloads the app server Codex publishes for your Codex version "
     + "from api.github.com and github.com, so TeamRun's Codex chats stay out of the Codex app's recent chats. Until Noldova Desktop tells it this "
@@ -1880,7 +1881,10 @@ export class Resources {
     ["fx", "Choose your own fx folder (the .fx folder in your home directory); fx in TeamRun uses your own fx, with its sign-in, settings, sessions and " +
       "MCP servers, whatever folder you choose, so TeamRun takes one fx provider per computer. fx signs in in a terminal: after adding the provider, choose " +
       "Sign in in its menu to run fx login, which signs in your own fx."],
-    ["antigravity", "Choose an empty folder for this Antigravity profile, such as a new folder under profiles/antigravity in TeamRun's data folder. TeamRun installs Antigravity and signs it in with Google: choose Install here, then, after adding the provider, Sign in in its menu."],
+    ["antigravity", "Choose an empty folder for this Antigravity profile, such as a new folder under profiles/antigravity in TeamRun's data folder. " +
+      "TeamRun runs Google's Antigravity CLI: your own agy when it is 1.5.28 or newer, else its own copy, which Install here puts in place. " +
+      "The CLI keeps one sign-in in this computer's keychain, shared with your own agy, so TeamRun takes one Antigravity provider per computer. " +
+      "After adding the provider, choose Sign in in its menu to sign in with Google."],
     ["muse", "Choose your Muse Code config folder (usually the .config folder in your home directory); Muse Code in TeamRun uses its settings and your own muse login, " +
       "shared with your own Muse Code. Muse Code signs in in a terminal: choose Sign in in the provider's menu, which runs muse login."],
     ["pi", "Choose your Pi folder (usually the .pi/agent folder in your home directory); Pi in TeamRun uses its settings, sign-ins, sessions and extensions, shared " +

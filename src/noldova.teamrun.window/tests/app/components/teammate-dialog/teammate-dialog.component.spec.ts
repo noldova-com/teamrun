@@ -1390,7 +1390,7 @@ describe("TeammateDialogComponent", () => {
     expect(select("model").disabled()).toBe(false);
   });
 
-  it("turns Effort off with a reason under it when the chosen model offers no effort levels, as Antigravity's models don't", async () => {
+  it("turns Effort off with a reason under it when the chosen model offers no effort levels", async () => {
     const antigravity = new ProviderKind("antigravity", "Antigravity", true, true);
     const google = new Provider("a3", "antigravity", "Google", "D:\\profiles\\antigravity", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
     await create(null, t => {

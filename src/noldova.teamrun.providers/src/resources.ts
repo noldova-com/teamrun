@@ -2974,6 +2974,7 @@ export class Resources {
   public static readonly copilotBackgroundSubAgentsAbility: string = "it holds its turn open until they end, and their results come back in that turn";
   public static readonly opencodeBackgroundSubAgentsAbility: string = "version 1.19.5 has them only behind an experimental setting, and the turn it then starts by itself comes with no start or end, so TeamRun could only guess when that reply ends";
   public static readonly cursorBackgroundSubAgentsAbility: string = "TeamRun doesn't support this for it yet; Cursor may report a sub-agent's end after its turn, and when it does is unchecked";
+  public static readonly antigravityStopSubAgentAbility: string = "ACP has no method that stops one sub-agent, so only stopping the reply stops it";
   public static readonly antigravityBackgroundSubAgentsAbility: string = "it waits for its sub-agents with a timer and reports in the same turn";
   public static readonly piBackgroundSubAgentsAbility: string = "it has no sub-agents";
   public static readonly acpAgentBackgroundSubAgentsAbility: string = "the agent protocol has no turn an agent starts and no sub-agents, so TeamRun could only guess from a late update that a result came and start a turn for it";

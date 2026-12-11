@@ -301,7 +301,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.PlanLimits]: AbilityCell.cannot(Resources.antigravityPlanLimitsAbility),
     [ProviderAbility.SubAgentRows]: AbilityCell.works(AbilitySource.Acp, Resources.antigravitySubAgentRowsAbility),
     [ProviderAbility.BackgroundSubAgents]: AbilityCell.cannot(Resources.antigravityBackgroundSubAgentsAbility),
-    [ProviderAbility.StopSubAgent]: AbilityCell.cannot(Resources.opencodeStopSubAgentAbility),
+    [ProviderAbility.StopSubAgent]: AbilityCell.cannot(Resources.antigravityStopSubAgentAbility),
     [ProviderAbility.BackgroundCommands]: AbilityCell.cannot(Resources.antigravityBackgroundCommandsAbility),
     [ProviderAbility.Explorer]: AbilityCell.cannot(Resources.antigravityExplorerAbility),
     [ProviderAbility.GeneratedImages]: AbilityCell.works(AbilitySource.Acp, Resources.antigravityGeneratedImagesAbility),

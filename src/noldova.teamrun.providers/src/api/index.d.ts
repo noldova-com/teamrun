@@ -8519,6 +8519,7 @@ export declare class Resources {
   public static readonly copilotBackgroundSubAgentsAbility: string;
   public static readonly opencodeBackgroundSubAgentsAbility: string;
   public static readonly cursorBackgroundSubAgentsAbility: string;
+  public static readonly antigravityStopSubAgentAbility: string;
   public static readonly antigravityBackgroundSubAgentsAbility: string;
   public static readonly piBackgroundSubAgentsAbility: string;
   public static readonly acpAgentBackgroundSubAgentsAbility: string;
