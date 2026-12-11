@@ -35,7 +35,7 @@ Only providers that can name a chat are offered.
 Each switch changes how replies show, in every chat at once, a running reply included.
 
 - **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line.
-  Off, a reply's **Working for** line and live step sit at the reply's end, under its newest text or step and just above its time and Stop row, and its **Worked for** line stays there once it ends.
+  Off, a reply's **Working for** line and live step sit at the reply's end, under its newest text or step, and once it ends its **Worked for** line moves into the reply's footer line.
   On, the line sits at the reply's top, under its name.
 - **Live step**, on by default, shows under a running reply's **Working for** line what the teammate does now, such as the command it runs.
   Its steps still show when you open them.
@@ -45,8 +45,13 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step by itself, with its input and output.
   Off, a failed step stays folded like any other, with its **Failed** status on its line, until you open it.
   A step you opened or folded yourself keeps that state when you change the switch.
-- **Messages from other chats**, **Folded** by default or **Open**, shows a message a teammate sends from another chat, a message a teammate's reply sent to another chat, and the replies that come back from work sent to another chat, folded to their line naming the teammates and the chat, or open.
+- **Messages from other chats**, **Folded** by default or **Open**, shows a message a teammate's reply sent to another chat, and the row saying no reply came back from work sent to another chat, folded to their line naming the teammates and the chat, or open.
   One you opened or folded yourself keeps that state while its chat is open.
+  A message a teammate sends from another chat, and a reply that comes back from one, always shows open, like any teammate's message.
+- **Group messages within**, 10 minutes by default, from 0 to 60, lets a sender's messages that come within that many minutes of their previous one share one avatar and name.
+  At 0, every message shows its own.
+- **Show a message's footer**, **On hover** by default or **Always**, shows the footer line under each message, with how long a reply worked, Copy, the stats button and Rewind to here, only while you point at or focus the message, or always.
+  A working reply's **Stop** shows either way.
 
 A note that a teammate's earlier session couldn't be resumed, and a note that a reply moved to another account at a usage limit, always show.
 

@@ -12969,15 +12969,20 @@ export declare class LocalAdapter implements IProviderAdapter {
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
    * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;
    * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
+   * @param starter What starts `llama-server`, the model's commands, `icacls` on the key's folder and the check for a leftover server, which
+   * owns their stops; in the app, Noldova Desktop's process starter, which ends a stopped command's whole tree and a crashed TeamRun's server.
    * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
    * leftover `llama-server` is found; this computer's by default.
    * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
    * TeamRun starts it on the loopback address at a port the server picks, with a fresh key it reads from a file in a new folder only the
-   * person can read, removed once the server answers, and sends that key with each request. A leftover server is ended only when its
-   * command line names its key file.
+   * person can read, removed once the server answers, and sends that key with each request. A leftover server that an earlier TeamRun started
+   * itself and named in its process id file is ended only when its command line names its key file.
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
+   * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
+   * two minutes by default.
    */
-  public constructor(environment: NodeJS.ProcessEnv, platform?: string, serverCommand?: ProcessCommand | null, startTimeout?: number);
+  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform?: string, serverCommand?: ProcessCommand | null,
+    startTimeout?: number, commandTimeout?: number);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;

@@ -2806,6 +2806,12 @@ export declare class RuntimeToolSession implements ITurnToolSession {
   public listToolsAsync(): Promise<readonly JsonObject[]>;
 
   /**
+   * Names the tools `listToolsAsync` lists whose modules declare them as only reading, where they register them, for a turn in a read-only mode.
+   * @returns The names, in the order the session lists them.
+   */
+  public readTools(): readonly string[];
+
+  /**
    * Calls one of TeamRun's tools in the session.
    * @param name The tool's name.
    * @param input The arguments.

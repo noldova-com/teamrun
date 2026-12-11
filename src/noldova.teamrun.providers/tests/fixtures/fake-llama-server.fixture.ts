@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { type AddressInfo, createServer as createSocketServer } from "node:net";
 import { resolve } from "node:path";
@@ -23,6 +23,10 @@ export class FakeLlamaServer {
 
   public static get file(): string {
     return fileURLToPath(new URL("./fake-llama-server.fixture.js", import.meta.url));
+  }
+
+  public static releaseOf(record: string): string {
+    return `${record}.release`;
   }
 
   public static argumentsOf(target: string, record: string, exit: number | null, health: string | null): readonly string[] {
@@ -54,7 +58,8 @@ export class FakeLlamaServer {
   private async answerAsync(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.url === "/health") {
       this.checks += 1;
-      response.statusCode = this.checks === 1 || this.args.includes("--sick") ? 503 : 200;
+      const held = this.args.includes("--held") && !existsSync(FakeLlamaServer.releaseOf(this.valueOf("--record")));
+      response.statusCode = this.checks === 1 || this.args.includes("--sick") || held ? 503 : 200;
       response.end("{}");
       return;
     }

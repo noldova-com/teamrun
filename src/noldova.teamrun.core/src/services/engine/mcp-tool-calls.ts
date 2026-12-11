@@ -14,7 +14,6 @@ import { ErrorCode, type IMcpToolHost, type McpToolCallParams, type McpToolListP
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
-import { JsonObjects } from "../../models/json-objects.js";
 import { McpEndpoint } from "../../models/mcp-endpoint.js";
 import type { MemberToken } from "../../models/member-token.js";
 import { ToolReach } from "../../models/tool-reach.js";
@@ -76,7 +75,7 @@ export class McpToolCalls {
       throw error;
     }
     open.tools.markListed();
-    return listed;
+    return await this.offeredAsync(open, listed);
   }
 
   public async callMcpToolAsync(params: McpToolCallParams, signal: AbortSignal = new AbortController().signal): Promise<JsonObject> {
@@ -144,7 +143,7 @@ export class McpToolCalls {
     if (Object.isNull(open))
       throw new ServiceException(ErrorCode.Unavailable, Resources.mcpNoRunningTurn, []);
 
-    return open.session.listToolsAsync(signal);
+    return await this.offeredAsync(open, await open.session.listToolsAsync(signal));
   }
 
   private async callToolOf(scope: string, name: string, input: JsonObject, signal: AbortSignal): Promise<JsonObject> {
@@ -157,8 +156,8 @@ export class McpToolCalls {
     if (this.hasStopped(open))
       return McpToolCalls.turnStopped();
     const mode = await this.toolModeOfAsync(open);
-    if (mode?.readOnly === true && !(await open.session.listToolsAsync(signal))
-      .some(t => t["name"] === name && McpToolCalls.isReadOnly(t)))
+    if (mode?.readOnly === true
+      && (!(await open.session.listToolsAsync(signal)).some(t => t["name"] === name) || !open.session.readTools().includes(name)))
       return McpServer.toolError(ProtocolResources.formatMcpToolFailure(Resources.deniedFailure, Resources.readOnlyModeCode, Resources.formatReadOnlyModeRefused(name, mode.name)));
     if (this.hasStopped(open))
       return McpToolCalls.turnStopped();
@@ -170,9 +169,11 @@ export class McpToolCalls {
     return open.stopped || !this.sessions.some(t => t.session === open.session);
   }
 
-  private static isReadOnly(tool: JsonObject): boolean {
-    const annotations = tool["annotations"];
-    return JsonObjects.is(annotations) && annotations["readOnlyHint"] === true;
+  private async offeredAsync(open: TurnToolSession, listed: readonly JsonObject[]): Promise<readonly JsonObject[]> {
+    if ((await this.toolModeOfAsync(open))?.readOnly !== true)
+      return listed;
+    const reads = open.session.readTools();
+    return listed.filter(t => reads.some(u => u === t["name"]));
   }
 
   private static turnStopped(): JsonObject {

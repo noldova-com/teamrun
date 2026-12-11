@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app",
-  "version": "0.0.22",
+  "version": "0.0.23",
   "workspaces": [
     "src/noldova.teamrun.window.app"
   ],
@@ -149,19 +149,19 @@
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
     "@noldova/context.text": "0.0.20",
-    "@noldova/desktop.cli": "0.0.46",
-    "@noldova/desktop.electron": "0.0.46",
-    "@noldova/desktop.protocol": "0.0.46",
-    "@noldova/desktop.runtime": "0.0.46",
+    "@noldova/desktop.cli": "0.0.47",
+    "@noldova/desktop.electron": "0.0.47",
+    "@noldova/desktop.protocol": "0.0.47",
+    "@noldova/desktop.runtime": "0.0.47",
     "@noldova/git": "0.0.44",
     "@noldova/git.azure-devops": "0.0.44",
     "@noldova/git.github": "0.0.44",
-    "@noldova/teamrun": "0.0.22",
+    "@noldova/teamrun": "0.0.23",
     "@noldova/terminal": "0.0.24"
   },
   "devDependencies": {
     "@noldova/brand": "0.0.3",
-    "@noldova/desktop.build": "0.0.46",
+    "@noldova/desktop.build": "0.0.47",
     "electron": "44.9.1"
   },
   "overrides": {

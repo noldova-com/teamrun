@@ -2970,6 +2970,13 @@ export interface ITurnToolSession extends IMcpToolHost {
   readonly id: string;
 
   /**
+   * The names of the session's tools that the modules registering them declare as only reading. A turn in a read-only mode is offered only these,
+   * and a call of any other is refused with `Resources.readOnlyModeCode`, whatever the hint its listing carries.
+   * @returns The names, as the session lists them.
+   */
+  readTools(): readonly string[];
+
+  /**
    * Ends the session; ending it again does nothing.
    */
   end(): void;
@@ -14573,6 +14580,68 @@ export declare class SettingRefusal {
    * @throws ArgumentException when `field` or `reason` are blank.
    */
   public constructor(field: string, reason: string);
+}
+
+/**
+ * The provider and shared MCP servers a run launches with.
+ */
+export declare class LaunchServers {
+  /** The provider to launch on, with its own servers off for a read-only run, or `null` for none. */
+  public readonly provider: Provider | null;
+  /** The shared MCP servers, with their notes and values; none for a read-only run. */
+  public readonly shared: SharedMcpSelection;
+
+  /**
+   * @param provider The provider to launch on, or `null` for none.
+   * @param shared The shared MCP servers.
+   */
+  public constructor(provider: Provider | null, shared: SharedMcpSelection);
+}
+
+/**
+ * What a read-only run may launch with: a reply turn whose mode only reads or that plans first, a Helper such a turn starts, and every Explorer.
+ * Such a run gets no shared MCP servers, and its provider's own are turned off where its launch can; otherwise the provider's own Plan or
+ * read-only mode, which every read-only run is in, is trusted to keep them from changing things.
+ */
+export declare class ReadOnlyLaunch {
+  /**
+   * The one test of whether a run only reads, which both the launch and the TeamRun tools a turn is offered go by.
+   * @param mode The mode the run is in, or `null` for none.
+   * @param planning Whether the run plans first and its plan isn't approved yet.
+   * @returns `true` while it plans first, whatever its plan mode says, or when its mode is marked read-only.
+   */
+  public static readsOnly(mode: ProviderMode | null, planning: boolean): boolean;
+
+  /**
+   * Tells whether settings make a run read-only, by `readsOnly`.
+   * @param requested The settings the run starts with.
+   * @param adapter The adapter of their kind, whose modes say which only read.
+   * @returns `true` when they plan first, or their mode, or else the adapter's default mode, is one the adapter marks read-only.
+   */
+  public static isReadOnly(requested: RequestedSettings, adapter: IProviderAdapter): boolean;
+
+  /**
+   * The mode a turn's TeamRun tools go by: a planning turn in a plan mode not marked read-only gets a read-only copy of it, so it is offered and
+   * may call only the reads its launch was cut to.
+   * @param mode The turn's mode, or `null` for none.
+   * @param planning Whether the turn plans first and its plan isn't approved yet.
+   * @returns The read-only copy, keeping the mode's id, name and description, when `readsOnly` says it only reads and the mode isn't marked so;
+   * otherwise the mode itself.
+   */
+  public static toolModeOf(mode: ProviderMode | null, planning: boolean): ProviderMode | null;
+
+  /**
+   * The provider and shared MCP servers a run launches with, which every request builder takes from here: a read-only run gets its provider as a
+   * copy with its own servers off, or as it is when it is `null` or they are already off, and no shared servers, without selecting any; any other
+   * run gets the provider as it is and the servers the selection gives.
+   * @param readOnly Whether the run is read-only, as `isReadOnly` tells or `true` for an Explorer.
+   * @param provider The provider the run launches on: the parent's, or a named teammate's own.
+   * @param selectAsync Selects the shared servers for that provider, called only when the run isn't read-only.
+   * @returns The provider and the shared servers.
+   */
+  public static serversAsync(readOnly: boolean, provider: Provider | null,
+    selectAsync: (provider: Provider | null) => Promise<SharedMcpSelection>): Promise<LaunchServers>;
+
 }
 
 /**

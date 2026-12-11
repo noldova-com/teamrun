@@ -178,6 +178,7 @@ import { McpToolCalls } from "./mcp-tool-calls.js";
 import { OutsideMessages } from "./outside-messages.js";
 import { PermissionAsks } from "./permission-asks.js";
 import { ChatTitles } from "./chat-titles.js";
+import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyRun } from "./reply-run.js";
 import { TurnMemories } from "./turn-memories.js";
 import { TurnState } from "./turn-state.js";
@@ -1023,7 +1024,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const requested = await this.startedRequestedAsync(open.reply);
     const chosen = Object.isNull(open.reply.teammateId) ? this.chosenModes.get(open.reply.chatId)?.get(requested.kind) : undefined;
     const current = chosen ?? this.modeIn(requested);
-    const started = ReplyPlan.ofDetails((await this.requireMessageAsync(open.reply.id)).details)?.approved === true ? current : open.mode;
+    const approved = ReplyPlan.ofDetails((await this.requireMessageAsync(open.reply.id)).details)?.approved === true;
+    const started = ReadOnlyLaunch.toolModeOf(approved ? current : open.mode, requested.planFirst && !approved);
     if (started?.readOnly === true || current?.readOnly === true)
       return started?.readOnly === true ? started : current;
     return started?.unrestricted === true ? current : started;

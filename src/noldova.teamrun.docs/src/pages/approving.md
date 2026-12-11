@@ -46,7 +46,7 @@ More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 
 ### When a reply ends
 
-A finished reply ends with **Copy**, its time, and **Show stats**.
+A finished reply ends with a footer line, shown when you point at or focus it, with how long it worked, **Copy** and **Show stats**; its time sits on its name line.
 **Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context** and **Time worked**, and the model and effort.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
 
