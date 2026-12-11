@@ -96,7 +96,8 @@ export class CopilotAgentTests {
     const excluded = [false, true].map(d => agent.launch(null, null, null, null, agent.baseEnvironment, true, false, d).command.arguments
       .filter(t => t.startsWith("--excluded-tools")).join(" "));
 
-    Assert.areEqual("--excluded-tools=task --excluded-tools=run_dynamic_workflow,", excluded.join(","));
+    Assert.areEqual(["task", "run_dynamic_workflow", "dynamic_workflows_manage", "write_agent", "skill"].map(t => `--excluded-tools=${t}`).join(" ") + ",",
+      excluded.join(","));
   }
 
   @TestMethod

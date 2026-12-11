@@ -5035,6 +5035,11 @@ export declare class Resources {
    */
   public static readonly claudeAgentTools: readonly string[];
   /**
+   * The Claude tools a turn that delegates nothing turns off: `claudeAgentTools`, and `Workflow`, `RemoteTrigger` and `Skill`, each of which can start
+   * an agent.
+   */
+  public static readonly claudeDelegationTools: readonly string[];
+  /**
    * The field of the sub-agent tool's input naming the kind of sub-agent: `subagent_type`.
    */
   public static readonly claudeSubagentTypeField: string;
@@ -6484,8 +6489,8 @@ export declare class Resources {
   /** Why Copilot takes no shared MCP server named like one of its own: TeamRun turns Copilot's own servers off by name, and while they're on, which one Copilot uses is unknown. */
   public static readonly copilotSharedServerNamedLikeOwn: string;
   /**
-   * The launch arguments of a Copilot turn that delegates nothing: they take Copilot's own sub-agent tools, `task` and `run_dynamic_workflow`,
-   * out of its tool list.
+   * The launch arguments of a Copilot turn that delegates nothing: they take the Copilot tools that start or drive an agent out of its tool list,
+   * `task`, `run_dynamic_workflow`, `dynamic_workflows_manage`, `write_agent` and `skill`.
    */
   public static readonly copilotDelegationOffArguments: readonly string[];
   /** The launch argument that lists the tools Copilot runs without asking: `--allow-tool`. */
@@ -13790,8 +13795,8 @@ export declare class CopilotAgent implements IAcpAgent {
    * @param environment The environment Copilot's own is built from; `baseEnvironment` by default.
    * @param chatTurn Whether it starts a chat turn, whose own MCP servers follow the provider's switch; `false` by default.
    * @param _titleSession Unused: Copilot's title session takes its own arguments.
-   * @param delegates Whether the turn may start Copilot's own sub-agents; `false` adds `Resources.copilotDelegationOffArguments`, so its `task` and
-   * `run_dynamic_workflow` tools aren't there. `true` by default.
+   * @param delegates Whether the turn may start Copilot's own sub-agents; `false` adds `Resources.copilotDelegationOffArguments`, so its tools that
+   * start or drive an agent aren't there. `true` by default.
    * @throws Error when Copilot CLI isn't installed, or when a file naming MCP servers exists but can't be read.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools?: readonly string[] | null,

@@ -131,7 +131,8 @@ export class Resources {
   public static readonly copilotSharedServerNamedLikeOwnShort: string = "has its own server by this name";
   public static readonly copilotSharedServerNamedLikeOwn: string = "GitHub Copilot has an MCP server of its own by this name. TeamRun turns "
     + "Copilot's own servers off by name, which would turn this one off too, and while they're on, both load under one name and which one Copilot uses is unknown.";
-  public static readonly copilotDelegationOffArguments: readonly string[] = ["--excluded-tools=task", "--excluded-tools=run_dynamic_workflow"];
+  public static readonly copilotDelegationOffArguments: readonly string[] = ["task", "run_dynamic_workflow", "dynamic_workflows_manage", "write_agent", "skill"]
+    .map(t => `--excluded-tools=${t}`);
   public static readonly copilotAllowToolArgument: string = "--allow-tool";
   public static readonly copilotUserMcpSource: string = "user";
   public static readonly copilotProjectMcpSource: string = "project";
@@ -2678,6 +2679,7 @@ export class Resources {
     completed: SubAgentStatus.Completed, failed: SubAgentStatus.Failed, stopped: SubAgentStatus.Stopped
   };
   public static readonly claudeAgentTools: readonly string[] = ["Agent", "Task"];
+  public static readonly claudeDelegationTools: readonly string[] = [...Resources.claudeAgentTools, "Workflow", "RemoteTrigger", "Skill"];
   public static readonly claudeSubagentTypeField: string = "subagent_type";
   public static readonly claudeRunInBackgroundField: string = "run_in_background";
   public static readonly claudeAgentCompletedStatus: string = "completed";

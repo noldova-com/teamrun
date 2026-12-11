@@ -74,7 +74,8 @@ export class ClaudeAdapterTests {
     }
     await adapter.shutdown();
 
-    Assert.areEqual(JSON.stringify(["mcp__*,Agent,Task", "Agent,Task", ""]), JSON.stringify(disallowed));
+    const off = "Agent,Task,Workflow,RemoteTrigger,Skill";
+    Assert.areEqual(JSON.stringify([`mcp__*,${off}`, off, ""]), JSON.stringify(disallowed));
   }
 
   @TestMethod
