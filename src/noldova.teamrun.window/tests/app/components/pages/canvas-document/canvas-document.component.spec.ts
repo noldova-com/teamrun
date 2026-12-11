@@ -100,6 +100,15 @@ describe("CanvasDocumentComponent", () => {
     await Wait.until(() => expect(tab.view.navigations).toEqual([PagesWindow.canvasAddress]));
   });
 
+  it("leaves its view and its state as they are when the view sends an event the tab has no part in", async () => {
+    const tab = await CanvasTab.openAsync(context);
+    const calls = [...tab.view.calls];
+
+    tab.view.emit(WebViewEventKind.ProfileCleared, { profileKey: "teamrun" });
+
+    expect([tab.view.calls, tab.heading]).toEqual([calls, undefined]);
+  });
+
   it("covers its view when the canvas stops or its view crashes, and Reload asks for the canvas again and shows it", async () => {
     const tab = await CanvasTab.openAsync(context);
 
