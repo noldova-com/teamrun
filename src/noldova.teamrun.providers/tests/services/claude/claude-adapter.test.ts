@@ -2226,6 +2226,7 @@ export class ClaudeAdapterTests {
     const stopping = adapter.shutdown();
     const interrupted = [first.interruptCount, second.interruptCount];
     await stopping;
+    host.timer.advance(5000);
     await Promise.all(listings);
 
     Assert.areEqual(JSON.stringify([1, 1, 1, 1]), JSON.stringify([...interrupted, first.closeCount, second.closeCount]));
