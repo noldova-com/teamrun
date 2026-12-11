@@ -12,6 +12,8 @@ import { join } from "node:path";
 
 export class TemporaryDirectory implements Disposable {
   private static readonly PREFIX: string = "teamrun-providers-";
+  private static readonly REMOVE_RETRIES: number = 5;
+  private static readonly REMOVE_RETRY_DELAY: number = 200;
 
   public readonly path: string;
 
@@ -24,6 +26,6 @@ export class TemporaryDirectory implements Disposable {
   }
 
   public [Symbol.dispose](): void {
-    rmSync(this.path, { recursive: true, force: true });
+    rmSync(this.path, { recursive: true, force: true, maxRetries: TemporaryDirectory.REMOVE_RETRIES, retryDelay: TemporaryDirectory.REMOVE_RETRY_DELAY });
   }
 }

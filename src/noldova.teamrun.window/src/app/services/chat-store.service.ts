@@ -1928,7 +1928,7 @@ export class ChatStoreService {
   }
 
   public canSignOut(provider: Provider): boolean {
-    return provider.enabled && provider.authStatus === AuthStatus.LoggedIn &&
+    return provider.enabled && provider.authStatus === AuthStatus.LoggedIn && Object.isNull(provider.serverAddress) &&
       (this.kindsSignal().some(t => t.id === provider.kind && t.supportsSignOut) || !Object.isNull(this.signOutLaunchOf(provider)));
   }
 
@@ -1953,7 +1953,8 @@ export class ChatStoreService {
   }
 
   public canSignIn(provider: Provider): boolean {
-    return this.kindsSignal().some(t => t.id === provider.kind && t.supportsSignIn) || !Object.isNull(this.terminalLaunchOf(provider, true));
+    return Object.isNull(provider.serverAddress)
+      && (this.kindsSignal().some(t => t.id === provider.kind && t.supportsSignIn) || !Object.isNull(this.terminalLaunchOf(provider, true)));
   }
 
   public async signOutInTerminal(providerId: string, report: (message: string) => void = this.providerFailed(ChatAction.SignOut, providerId)): Promise<boolean | null> {
