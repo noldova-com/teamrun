@@ -12,12 +12,14 @@ import { join } from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ForkRequest, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
+import { ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues,
+  TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type Provider, ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
+import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, MessageAttachment, type Provider,
+  ProviderAbility, RequestedSettings, RoleApplication, SenderEnvironment,
   SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { AppServerException, AppServerUnavailableException, CodexAdapter, CodexAppServerProgram, CommandRunner, ExecutableNotFoundException, type IOrphanSweep, ProcessCommand,
-  ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch } from "@noldova/teamrun.providers";
+  type IProcessStarter, ProviderAbilityTable, ProviderTimings, Resources, SharedMcpLaunch, SignOutException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
 import { TurnAbilityProbes } from "../../fixtures/ability-checks/turn-ability-probes.fixture.js";
@@ -27,6 +29,7 @@ import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { HeldAppServerDownload } from "../../fixtures/held-app-server-download.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
+import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
@@ -835,6 +838,109 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async runsAKeyedProviderOnAnAppServerPerKeyThatGetsTheKeyOnlyInItsLoginRequestAndKeepsItInMemoryAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const starter = new WatchingProcessStarter(() => undefined);
+    const adapter = CodexAdapterTests.keyedAdapter(host, new NamedApiKeys(), host.environment, host.programs.wrap(starter));
+    const keyed = host.createProvider().withApiKey("k1");
+    const listener = new RecordingTurnListener();
+    try {
+      const check = await adapter.checkSignIn(keyed);
+      const plan = await adapter.readPlanUsage(keyed);
+      await adapter.runTurn(host.createRequest("echo", keyed), listener, new AbortController().signal);
+      await adapter.checkSignIn(keyed.withApiKey("k2"));
+      await adapter.checkSignIn(host.createProvider());
+      const echoed = JsonReader.parse(String(listener.texts[0]));
+      const servers = starter.started.map(t => t.arguments.slice(1).join(" "));
+      const keyedServer = "app-server -c cli_auth_credentials_store=\"ephemeral\" -c features.apps=false";
+
+      Assert.areEqual(`${AuthStatus.LoggedIn} apiKey`, `${check.authStatus} ${check.identity?.authMethod}`);
+      Assert.isNull(plan);
+      Assert.areEqual(NamedApiKeys.valueOf("k1"), echoed.readString("loginApiKey"));
+      Assert.isNull(echoed.readNullableString("apiKey"));
+      Assert.areEqual([keyedServer, keyedServer, "app-server -c features.apps=false"].join(","), servers.join(","));
+      Assert.isFalse(servers.some(t => t.includes("placeholder-")));
+      Assert.isFalse(starter.environments.some(t => Object.values(t).some(value => String(value).includes("placeholder-"))));
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async failsAKeyedCheckAndTurnWhoseKeyCantBeReadAndStopsAnAppServerThatRefusesTheKeyAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    keys.unreadable.add("gone");
+    const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    const refusing = CodexAdapterTests.keyedAdapter(host, keys, { ...host.environment, TEAMRUN_FAKE_CODEX_API_KEY_LOGIN: "refuse" },
+      host.programs.wrap(host.starter));
+    try {
+      const unread = await adapter.checkSignIn(host.createProvider().withApiKey("gone"));
+      const failed = await adapter.runTurn(host.createRequest("echo", host.createProvider().withApiKey("gone")), new RecordingTurnListener(),
+        new AbortController().signal);
+      const refused = await refusing.checkSignIn(host.createProvider().withApiKey("k1"));
+
+      Assert.areEqual(`${AuthStatus.Error} The key can't be read.`, `${unread.authStatus} ${unread.error}`);
+      Assert.areEqual(`${TurnOutcome.Failed} The key can't be read.`, `${failed.outcome} ${failed.error}`);
+      Assert.areEqual(AuthStatus.Error, refused.authStatus);
+      Assert.isTrue(refused.error?.includes("API key login is disabled. Use ChatGPT login instead.") ?? false, String(refused.error));
+      Assert.areEqual(0, adapter.clientCount + refusing.clientCount);
+    }
+    finally {
+      await Promise.all([adapter.shutdown(), refusing.shutdown()]);
+    }
+  }
+
+  @TestMethod
+  public async leavesTheKeyOutOfAProviderThatRunsOnAModelServerAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    await using server = await LocalChatServer.start();
+    const keys = new NamedApiKeys();
+    const adapter = CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter));
+    const provider = host.createProvider().withServerAddress(server.address).withApiKey("k1");
+    const listener = new RecordingTurnListener();
+    try {
+      await adapter.runTurn(host.createRequest("echo", provider), listener, new AbortController().signal);
+      const echoed = JsonReader.parse(String(listener.texts[0]));
+
+      Assert.isFalse(echoed.readStringArray("argv").join(" ").includes("cli_auth_credentials_store"));
+      Assert.isNull(echoed.readNullableString("loginApiKey"));
+      Assert.areEqual(0, keys.reads);
+    }
+    finally {
+      await adapter.shutdown();
+    }
+  }
+
+  @TestMethod
+  public async signsAKeyedProviderOutOfItsOwnSignInThroughCodexLogoutAndSaysWhyALogoutFailedAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const keys = new NamedApiKeys();
+    const provider = host.createProvider().withApiKey("k1");
+    const shortCheck = new ProviderTimings(5000, 200, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20);
+    mkdirSync(provider.profileDir, { recursive: true });
+
+    await CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter)).signOut(provider);
+    const marked = readFileSync(join(provider.profileDir, "cli-logout"), "utf8");
+    const failed = await Assert.throwsAsync(() => CodexAdapterTests.keyedAdapter(host, keys, { ...host.environment, TEAMRUN_FAKE_CODEX_LOGOUT: "fail" },
+      host.programs.wrap(host.starter)).signOut(provider), SignOutException);
+    const silent = await Assert.throwsAsync(() => CodexAdapterTests.keyedAdapter(host, keys, { ...host.environment, TEAMRUN_FAKE_CODEX_LOGOUT: "silent" },
+      host.programs.wrap(host.starter)).signOut(provider), SignOutException);
+    const hung = await Assert.throwsAsync(() => CodexAdapterTests.keyedAdapter(host, keys, { ...host.environment, TEAMRUN_FAKE_CODEX_LOGOUT: "hang" },
+      host.programs.wrap(host.starter), host.command, shortCheck).signOut(provider), TimeoutException);
+    const missing = await Assert.throwsAsync(() => CodexAdapterTests.keyedAdapter(host, keys, host.environment, host.programs.wrap(host.starter), null)
+      .signOut(provider), ExecutableNotFoundException);
+
+    Assert.areEqual(provider.profileDir, marked);
+    Assert.areEqual("Codex didn't sign out: Error logging out: unreadable auth.json", failed.message.trim());
+    Assert.areEqual("Codex didn't sign out.", silent.message);
+    Assert.areEqual("Codex didn't finish signing out within 0.2 s.", hung.message);
+    Assert.areEqual(Resources.codexNotFound, missing.message);
+    Assert.areEqual(0, keys.reads);
+  }
+
+  @TestMethod
   public async describesItselfAndChecksSignIn(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter();
@@ -853,6 +959,7 @@ export class CodexAdapterTests {
     Assert.areEqual("codex", adapter.descriptor.id);
     Assert.isTrue(adapter.descriptor.abilities === ProviderAbilityTable.codex);
     Assert.areEqual("Codex", adapter.descriptor.displayName);
+    Assert.areEqual(ApiKeyVendor.OpenAI, adapter.descriptor.apiKeyVendor);
     Assert.isTrue(adapter.descriptor.supportsSignIn);
     Assert.isTrue(adapter.descriptor.supportsSignOut);
     Assert.areEqual(JSON.stringify({ variable: "CODEX_HOME", signInCommand: null, usualFolder: "/work/codex-home", toolCommand: null, signInVariables: {}, signInValues: {}, personFolders: [] }),
@@ -4182,6 +4289,12 @@ export class CodexAdapterTests {
 
   private static teamRunServerOf(echoed: string): JsonReader {
     return JsonReader.parse(echoed).readObject("thread").readObject("config").readObject("mcp_servers").readObject("teamrun");
+  }
+
+  private static keyedAdapter(host: CodexTestHost, keys: IProviderApiKeys, environment: NodeJS.ProcessEnv, starter: IProcessStarter,
+    command: ProcessCommand | null = host.command, timings: ProviderTimings = host.timings): CodexAdapter {
+    return new CodexAdapter(command, environment, host.clientInfo, starter, timings, host.versionReader, undefined, undefined, null, null, undefined, undefined,
+      host.idleTimer, null, keys);
   }
 
   private static senderToken(listener: RecordingTurnListener): string | null {

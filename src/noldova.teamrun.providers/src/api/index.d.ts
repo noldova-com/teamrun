@@ -4494,6 +4494,13 @@ export declare class Resources {
   public static readonly appServerArgument: string;
   public static readonly codexConfigArgument: string;
   public static readonly codexAppsOffArgument: string;
+  /**
+   * The `-c` setting that keeps the credentials of an app-server running on an API key in its own memory only, never in `auth.json` or the
+   * keychain.
+   */
+  public static readonly codexEphemeralCredentialsArgument: string;
+  /** `codex logout`, which signs a provider running on an API key out of its own sign-in. */
+  public static readonly codexLogoutArgument: string;
   /** The id of the model provider a Codex provider with a server address runs on, set with `-c` settings on its app-server's command line. */
   public static readonly codexServerProviderId: string;
   public static readonly codexModelProviderSetting: string;
@@ -5218,6 +5225,10 @@ export declare class Resources {
   public static readonly logoutMethod: string;
   public static readonly loginCompletedMethod: string;
   public static readonly chatGptLoginType: string;
+  /** The `account/login/start` type that signs an app-server in with an API key. */
+  public static readonly apiKeyLoginType: string;
+  /** The `account/login/start` field holding the API key. */
+  public static readonly apiKeyField: string;
   public static readonly loginIdField: string;
   public static readonly authUrlField: string;
   /**
@@ -8279,6 +8290,16 @@ export declare class Resources {
   public static formatClaudeSignOutTimedOut(milliseconds: number): string;
 
   /**
+   * Explains that `codex logout` failed, with what it printed, or without when it printed nothing (`null`).
+   */
+  public static formatCodexSignOutFailed(output: string | null): string;
+
+  /**
+   * Explains that `codex logout` didn't finish within the sign-in check's time, in seconds.
+   */
+  public static formatCodexSignOutTimedOut(milliseconds: number): string;
+
+  /**
    * Formats the error for Claude Code not switching its permission mode in time.
    * @param mode The mode.
    * @param timeout The wait, in milliseconds.
@@ -10161,9 +10182,13 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @param serverProgram Picks the app-server each start runs, so the threads it creates stay out of the Codex app; when the picked program is a
    * download that fails to start, it is stopped and refused for the rest of the run, and `codex app-server` starts instead, unless the adapter
    * is shutting down. `null` by default, which runs `codex app-server`.
+   * @param apiKeys Reads the OpenAI API key a provider without a server address runs on. Its app-server starts with
+   * `codexEphemeralCredentialsArgument` and gets the key only in an `account/login/start` request on its input, never in its environment, on its
+   * command line or in a file, and a sign-out of such a provider runs `codex logout`, which signs its own sign-in out; none by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings, versionReader: ExecutableVersionReader, timer?: ITimer, locate?: () => ProcessCommand | null,
-    installation?: IProviderKindInstallation | null, log?: ILog | null, platform?: string, sweep?: IOrphanSweep, idleTimer?: ITimer, serverProgram?: CodexAppServerProgram | null);
+    installation?: IProviderKindInstallation | null, log?: ILog | null, platform?: string, sweep?: IOrphanSweep, idleTimer?: ITimer, serverProgram?: CodexAppServerProgram | null,
+    apiKeys?: IProviderApiKeys | null);
 
   /**
    * How TeamRun installs and updates Codex, when it was given one.

@@ -529,7 +529,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - TeamRun doesn't open a provider's credentials file or ask for its token, and stores no provider's sign-in: the provider's tool keeps its sign-in, and a sign-in check asks that tool.
   The one exception is the values a person types into a local ACP command's variables, which are kept in the system's secret store and passed only to that command.
 - API keys: Settings, API keys lists, adds, renames and removes keys by vendor (Anthropic, OpenAI, Google), and a provider whose tool takes one can be set to sign in with a key of its vendor instead of its own sign-in.
-  A kind names that vendor as `ProviderKind.apiKeyVendor`; Claude Code's is Anthropic, and the other kinds take none yet.
+  A kind names that vendor as `ProviderKind.apiKeyVendor`; Claude Code's is Anthropic, Codex's is OpenAI, and the other kinds take none yet.
   The window saves a key's value in Noldova Desktop's module secrets under a new name, `teamrun.apiKey` and 32 hex digits, and sends `ApiKeyCreate` only the vendor, the name and that reference; a refused create removes the value again (`ChatStoreService.createApiKey`).
   The window never reads a value back and shows each key masked, with the providers that use it.
   The `apiKeys` table keeps each key's id, vendor, name, times and secret reference, never its value (`ApiKeysMigration`); a provider's row keeps only `apiKeyId`, and `ProviderApiKeySet` refuses a key of another vendor or a kind that takes none.
@@ -551,6 +551,13 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A provider's chat is reused only with the same `apiKeyId`, so a change of key starts a new process.
   A key that is missing from the secret store or can't be read makes the sign-in check an error that says so, and a turn fails with the same message before anything starts.
   With a key, `claude auth status --json` reports Claude Code signed in by API key, so Providers shows the provider running on that key; the check doesn't call the vendor's API, so a key the vendor refuses shows only when a turn fails.
+  Codex gets its key over its app-server's input, never in its environment, on its command line or in a file: each app-server of a provider with a key and no server address starts with `-c cli_auth_credentials_store="ephemeral"`, which keeps credentials in that process's memory only, and then gets `account/login/start` with type `apiKey` and the key, read from the secret store at that moment, before its first request.
+  Codex 0.177.0 on Linux writes no `auth.json` and no keychain entry then, and `account/read` reports an `apiKey` account, so Providers shows the provider running on that key.
+  `OPENAI_API_KEY` and `CODEX_API_KEY` are already left out of Codex's environment, and Codex hands its shell commands and hooks the environment it has, so none of them gets the key; a command running as the same user could still read the app-server's memory.
+  An app-server that refuses the key, as one whose configuration allows only ChatGPT sign-in does, is stopped, and its check or turn fails with Codex's reason.
+  An app-server is kept per provider, profile, server address and `apiKeyId`, so a change of key starts a new one, and a provider on a server address takes no key, as Claude Code's doesn't.
+  A key has no plan, so plan usage reads nothing for such a provider without starting Codex, and a sign-out runs `codex logout` in the provider's `CODEX_HOME`, which signs out its own sign-in and leaves the key, so its next check still reads it signed in.
+  Codex retries a request OpenAI refused with 401 five times over each transport, and the turn fails with OpenAI's message once it gives up; failing it on the first refusal with the key's label, as Claude's turns do, is still to come.
   The provider's row in `teamrun.sqlite` keeps the answer, as `authStatus` and `identity`:
 
   | Kind | How the check asks | `identity` holds |

@@ -58,6 +58,7 @@ export class FakeCodexAppServer {
   private busyTries: number = 0;
   private signedIn: boolean = false;
   private signedOut: boolean = false;
+  private loginApiKey: string | null = null;
   private readonly usageTurns: Map<string, number> = new Map();
 
   public run(): void {
@@ -85,8 +86,19 @@ export class FakeCodexAppServer {
       process.exitCode = account === "none" ? 1 : account === "error" ? 2 : 0;
       return;
     }
+    if (process.argv.slice(2).join(" ") === "logout") {
+      FakeCodexAppServer.mark("cli-logout", process.env["CODEX_HOME"] ?? "unset");
+      const logout = process.env["TEAMRUN_FAKE_CODEX_LOGOUT"];
+      if (logout === "hang") {
+        setInterval(() => undefined, 1000);
+        return;
+      }
+      process.stderr.write(logout === "fail" ? "Error logging out: unreadable auth.json\n" : logout === "silent" ? "" : "Successfully logged out\n");
+      process.exitCode = logout === "fail" || logout === "silent" ? 1 : 0;
+      return;
+    }
     if (!process.argv.includes("app-server")) {
-      process.stderr.write("The fake only knows --version, login status and app-server.\n");
+      process.stderr.write("The fake only knows --version, login status, logout and app-server.\n");
       process.exitCode = 2;
       return;
     }
@@ -327,6 +339,16 @@ export class FakeCodexAppServer {
     if (pages.length > 0)
       FakeCodexAppServer.mark("login-starts", String(this.loginCounter));
     const completed = (success: boolean, error: string | null): void => this.notify("account/login/completed", { loginId: "login-1", success, error });
+    if (params["type"] === "apiKey") {
+      if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "refuse")
+        this.fail(id, -32600, "API key login is disabled. Use ChatGPT login instead.");
+      else {
+        this.loginApiKey = String(params["apiKey"]);
+        this.respond(id, { type: "apiKey" });
+        this.notify("account/login/completed", { loginId: null, success: true, error: null });
+      }
+      return;
+    }
     if (params["type"] !== "chatgpt") {
       this.fail(id, -32600, "only chatgpt sign-in is faked");
       return;
@@ -389,6 +411,10 @@ export class FakeCodexAppServer {
   }
 
   private handleAccountRead(id: number | string): void {
+    if (this.loginApiKey !== null) {
+      this.respond(id, { account: { type: "apiKey" }, requiresOpenaiAuth: true });
+      return;
+    }
     if (this.signedOut) {
       this.respond(id, { account: null, requiresOpenaiAuth: true });
       return;
@@ -879,7 +905,7 @@ export class FakeCodexAppServer {
         this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
         break;
       case "echo":
-        this.notify("item/completed", { ...turn, item: { id: "echo", type: "agentMessage", text: JSON.stringify({ thread: this.lastThreadParams, resume: this.lastResumeParams, fork: this.lastForkParams, configRead: this.lastConfigReadParams, argv: process.argv.slice(2), codexHome: process.env["CODEX_HOME"] ?? null, apiKey: process.env["OPENAI_API_KEY"] ?? null }) } });
+        this.notify("item/completed", { ...turn, item: { id: "echo", type: "agentMessage", text: JSON.stringify({ thread: this.lastThreadParams, resume: this.lastResumeParams, fork: this.lastForkParams, configRead: this.lastConfigReadParams, argv: process.argv.slice(2), codexHome: process.env["CODEX_HOME"] ?? null, apiKey: process.env["OPENAI_API_KEY"] ?? null, loginApiKey: this.loginApiKey }) } });
         this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
         break;
       case "collaboration":

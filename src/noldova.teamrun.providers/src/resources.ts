@@ -1253,6 +1253,8 @@ export class Resources {
   public static readonly codexLoginStatusArguments: readonly string[] = ["login", "status"];
   public static readonly codexConfigArgument: string = "-c";
   public static readonly codexAppsOffArgument: string = "features.apps=false";
+  public static readonly codexEphemeralCredentialsArgument: string = "cli_auth_credentials_store=\"ephemeral\"";
+  public static readonly codexLogoutArgument: string = "logout";
   public static readonly codexServerProviderId: string = "teamrun-server";
   public static readonly codexModelProviderSetting: string = "model_provider";
   public static readonly codexServerNameSetting: string = "model_providers.teamrun-server.name";
@@ -1959,6 +1961,8 @@ export class Resources {
   public static readonly logoutMethod: string = "account/logout";
   public static readonly loginCompletedMethod: string = "account/login/completed";
   public static readonly chatGptLoginType: string = "chatgpt";
+  public static readonly apiKeyLoginType: string = "apiKey";
+  public static readonly apiKeyField: string = "apiKey";
   public static readonly loginIdField: string = "loginId";
   public static readonly authUrlField: string = "authUrl";
   public static readonly codexSignInHost: string = "auth.openai.com";
@@ -3647,6 +3651,14 @@ export class Resources {
 
   public static formatClaudeSignOutTimedOut(milliseconds: number): string {
     return `Claude Code didn't finish signing out within ${milliseconds / 1000} s.`;
+  }
+
+  public static formatCodexSignOutFailed(output: string | null): string {
+    return Object.isNull(output) ? "Codex didn't sign out." : `Codex didn't sign out: ${output}`;
+  }
+
+  public static formatCodexSignOutTimedOut(milliseconds: number): string {
+    return `Codex didn't finish signing out within ${milliseconds / 1000} s.`;
   }
 
   public static formatClaudeModeSwitchTimedOut(mode: string, timeout: number): string {

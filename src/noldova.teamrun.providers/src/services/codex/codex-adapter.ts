@@ -16,6 +16,7 @@ import {
   type ForkRequest,
   type ILog,
   type IProviderAdapter,
+  type IProviderApiKeys,
   type IProviderKindInstallation,
   type ISignInListener,
   type ITimer,
@@ -26,6 +27,7 @@ import {
   SessionCarry,
   SharedMcpRefusal,
   SignInCheck,
+  TimeoutException,
   TurnDetail,
   type TurnRequest,
   TurnOutcome,
@@ -37,6 +39,7 @@ import {
   type WakeTurn
 } from "@noldova/teamrun.core";
 import { RoleApplication,
+  ApiKeyVendor,
   AuthStatus,
   DetailKind,
   ForkedSession,
@@ -61,6 +64,7 @@ import { ExecutableNotFoundException } from "../../exceptions/executable-not-fou
 import { ModelListException } from "../../exceptions/model-list.exception.js";
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
 import { SignInException } from "../../exceptions/sign-in.exception.js";
+import { SignOutException } from "../../exceptions/sign-out.exception.js";
 import type { ICodexHold } from "../../interfaces/i-codex-hold.js";
 import type { IExitHandler } from "../../interfaces/i-exit-handler.js";
 import type { IOrphanSweep } from "../../interfaces/i-orphan-sweep.js";
@@ -177,6 +181,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly kept: Map<Deadline, CodexKeptThread> = new Map();
   private readonly releases: Set<CodexThreadRelease> = new Set();
   private readonly closing: Set<string> = new Set();
+  private readonly apiKeys: IProviderApiKeys | null;
   private stopped: boolean = false;
 
   public constructor(
@@ -194,8 +199,10 @@ export class CodexAdapter implements IProviderAdapter {
     sweep: IOrphanSweep = new ProcessTree(platform, new CommandRunner(starter), process.env, Resources.processListTimeout, timer, timings.stopGrace, undefined,
       PowershellSession.shared, undefined, log),
     idleTimer: ITimer = new NodeTimer(),
-    serverProgram: CodexAppServerProgram | null = null) {
+    serverProgram: CodexAppServerProgram | null = null,
+    apiKeys: IProviderApiKeys | null = null) {
     this.log = log;
+    this.apiKeys = apiKeys;
     this.serverProgram = serverProgram;
     this.idleTimer = idleTimer;
     this.platform = platform;
@@ -205,7 +212,7 @@ export class CodexAdapter implements IProviderAdapter {
     this.descriptor = new ProviderKind(Resources.codexKindId, Resources.codexDisplayName, true, true, null,
       new ProviderProfile(Resources.codexHomeVariable, null, UsualFolder.of(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName)),
       true, null, false, null, true, Resources.codexOwnMcpServersNote, ProviderAbilityTable.codex, false, false, undefined,
-      Resources.codexOwnMcpServersShortNote, false, true, true, true, null, true);
+      Resources.codexOwnMcpServersShortNote, false, true, true, true, ApiKeyVendor.OpenAI, true);
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName),
       Resources.codexProfileEntries);
     this.commands = new CommandSource(command, locate);
@@ -285,7 +292,20 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async signOut(provider: Provider): Promise<void> {
-    await this.useClient(provider, client => client.request(Resources.logoutMethod, null, this.timings.requestTimeout));
+    if (Object.isNull(provider.apiKeyId) || !Object.isNull(provider.serverAddress)) {
+      await this.useClient(provider, client => client.request(Resources.logoutMethod, null, this.timings.requestTimeout));
+      return;
+    }
+    const command = this.commands.current;
+    if (Object.isNull(command))
+      throw new ExecutableNotFoundException(Resources.codexNotFound);
+    const environment = CodexEnvironment.build(await this.starter.readEnvironmentAsync(this.baseEnvironment), provider.profileDir);
+    const result = await new CommandRunner(this.starter).run(command.withArguments(Resources.codexLogoutArgument).withOrigin(this.originOf(provider)),
+      environment, this.timings.signInCheckTimeout);
+    if (result.timedOut)
+      throw new TimeoutException(Resources.formatCodexSignOutTimedOut(this.timings.signInCheckTimeout));
+    if (!result.succeeded)
+      throw new SignOutException(Resources.formatCodexSignOutFailed(String.isNullOrWhitespace(result.output) ? null : result.output));
   }
 
   private async signInOn(client: AppServerClient, signal: AbortSignal, listener: ISignInListener): Promise<void> {
@@ -607,7 +627,7 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async readPlanUsage(provider: Provider | null): Promise<PlanReading | null> {
-    if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
+    if (!Object.isNull(provider) && (!Object.isNull(provider.serverAddress) || !Object.isNull(provider.apiKeyId)))
       return null;
     try {
       const windows = await this.useClient(provider, async client => {
@@ -1202,8 +1222,7 @@ export class CodexAdapter implements IProviderAdapter {
     if (!Object.isUndefined(existing))
       return existing;
 
-    const starting = this.startClient(Object.isNull(provider) ? null : provider.profileDir, this.originOf(provider), keepsOwnServers,
-      CodexAdapter.serverArgumentsOf(provider));
+    const starting = this.startClient(provider, this.originOf(provider), keepsOwnServers, CodexAdapter.serverArgumentsOf(provider));
     this.clients.set(key, starting);
     if (keepsOwnServers)
       this.keepingOwnServers.add(starting);
@@ -1220,10 +1239,34 @@ export class CodexAdapter implements IProviderAdapter {
     return starting;
   }
 
-  private async startClient(profileDir: string | null, origin: ProcessOrigin, keepsOwnServers: boolean, server: readonly string[]): Promise<AppServerClient> {
+  private async startClient(provider: Provider | null, origin: ProcessOrigin, keepsOwnServers: boolean, route: readonly string[]): Promise<AppServerClient> {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.codexNotFound);
+    const apiKey = await this.readApiKey(provider);
+    const server = Object.isNull(apiKey) ? route : [...route, Resources.codexConfigArgument, Resources.codexEphemeralCredentialsArgument];
+    const client = await this.startProgram(command, Object.isNull(provider) ? null : provider.profileDir, origin, keepsOwnServers, server);
+    if (Object.isNull(apiKey))
+      return client;
+    try {
+      await client.request(Resources.loginStartMethod, { [Resources.typeField]: Resources.apiKeyLoginType, [Resources.apiKeyField]: apiKey },
+        this.timings.requestTimeout);
+    }
+    catch (error) {
+      await this.stopFailedStart(client);
+      throw error;
+    }
+
+    return client;
+  }
+
+  private readApiKey(provider: Provider | null): Promise<string | null> {
+    return Object.isNull(provider) || !Object.isNull(provider.serverAddress) || Object.isNull(this.apiKeys) ? Promise.resolve(null)
+      : this.apiKeys.readAsync(provider);
+  }
+
+  private async startProgram(command: ProcessCommand, profileDir: string | null, origin: ProcessOrigin, keepsOwnServers: boolean,
+    server: readonly string[]): Promise<AppServerClient> {
     if (!Object.isNull(profileDir))
       mkdirSync(profileDir, { recursive: true });
 
@@ -1581,7 +1624,8 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private static keyOf(provider: Provider | null): string {
-    return Object.isNull(provider) ? Resources.defaultProfileKey : JSON.stringify([provider.id, provider.profileDir, provider.serverAddress]);
+    return Object.isNull(provider) ? Resources.defaultProfileKey
+      : JSON.stringify([provider.id, provider.profileDir, provider.serverAddress, provider.apiKeyId]);
   }
 
   private static serverArgumentsOf(provider: Provider | null): readonly string[] {
