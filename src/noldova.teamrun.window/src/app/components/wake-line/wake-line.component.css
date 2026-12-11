@@ -103,6 +103,27 @@
   user-select: text;
 }
 
+.wake-chats {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wake-chats-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--nol-space-2);
+  overflow-wrap: anywhere;
+}
+
+.wake-chats-note {
+  color: var(--nol-text-muted);
+  user-select: text;
+}
+
 .wake-command-text {
   font-family: var(--nol-font-mono);
 }

@@ -10,11 +10,11 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
-import { type OwnedProcess, ProcessExit } from "@noldova/desktop.runtime";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AcpClient, AgentSdkQueryFactory, ProcessCommand, ProcessOrigin, ProviderTimings } from "@noldova/teamrun.providers";
 import { ProcessNotStartedException, RuntimeProcessStarter } from "@noldova/teamrun.runtime";
 
+import { FakeOwnedProcess } from "../fixtures/fake-owned-process.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
 
@@ -26,35 +26,24 @@ export class RuntimeProcessStarterTests {
   public async startsTheProgramThroughDesktopCoreInTheWorkFolderAndStopsItThere(): Promise<void> {
     using database = new MemoryModuleDatabase();
     const context = new RecordingPartContext("/module", database, "/work");
-    const exit = Promise.withResolvers<ProcessExit>();
     const output = new PassThrough();
-    let stops = 0;
-    context.startProcess = () => Promise.resolve({
-      processId: 42,
-      input: new PassThrough(),
-      output,
-      errors: new PassThrough(),
-      exited: exit.promise,
-      stopAsync: () => {
-        stops++;
-        exit.resolve(new ProcessExit(null, "SIGTERM"));
-        return Promise.resolve();
-      }
-    } as unknown as OwnedProcess);
+    const owned = new FakeOwnedProcess(42, "tool", output);
+    context.startProcess = () => Promise.resolve(owned);
     const starter = new RuntimeProcessStarter(context, "/work", "linux");
 
     const child = starter.start(new ProcessCommand("tool", ["--flag"]), { KEPT: "1", "=C:": "C:\\", MISSING: undefined }, null);
     await once(child, "spawn");
     const read = once(child.stdout, "data");
     output.write("hello");
-    const [chunk] = await read as [Buffer];
+    const [chunk]: unknown[] = await read;
+    Assert.isInstanceOf(chunk, Buffer);
     const exited = once(child, "exit");
     await child.stopAsync();
-    const [code, signal] = await exited as [number | null, string | null];
+    const [code, signal]: unknown[] = await exited;
 
     Assert.areEqual(42, child.pid);
     Assert.areEqual("hello", chunk.toString());
-    Assert.areEqual(1, stops);
+    Assert.areEqual(1, owned.stops);
     Assert.isNull(code);
     Assert.areEqual("SIGTERM", signal);
     Assert.areEqual("tool", context.requests[0]?.program);
@@ -123,10 +112,11 @@ export class RuntimeProcessStarterTests {
     const starter = new RuntimeProcessStarter(context, "/work", "linux");
 
     const refused = starter.start(new ProcessCommand("tool", []), {}, "/project");
-    const [error] = await once(refused, "error") as [Error];
+    const [error]: unknown[] = await once(refused, "error");
+    Assert.isInstanceOf(error, Error);
     context.startProcess = () => Promise.reject("not an error");
     const odd = starter.start(new ProcessCommand("tool", []), {}, null);
-    const [oddError] = await once(odd, "error") as [Error];
+    const [oddError]: unknown[] = await once(odd, "error");
 
     Assert.areEqual("The fixture starts no programs.", error.message);
     Assert.areEqual("/project", context.requests[0]?.workingFolder);

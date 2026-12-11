@@ -38,7 +38,7 @@ test("a chat's terminal the person moves to the right dock is still there, besid
     await ChatDocks.quitAsync(app, [shell]);
   });
 
-test("a chat's Changes view the person moves to the left dock is still there, beside Explorer, after the person opens another chat and comes back, and the right dock the person collapsed stays collapsed to its strip",
+test("a chat's Edited files view the person moves to the left dock is still there, beside Explorer, after the person opens another chat and comes back, and the right dock the person collapsed stays collapsed to its strip",
   async ({ app }, testInfo) => {
     const page = await app.openChatAsync();
     const title = await ChatDocks.shownChatOfAsync(page);

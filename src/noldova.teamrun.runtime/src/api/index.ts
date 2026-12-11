@@ -10,6 +10,7 @@ export { ChangeGuard } from "../enums/change-guard.js";
 export { RuntimeException } from "../exceptions/runtime.exception.js";
 export { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 export { ProcessNotStartedException } from "../exceptions/process-not-started.exception.js";
+export { CreatedPullRequestUnreadException } from "../exceptions/created-pull-request-unread.exception.js";
 export type { IAppWindowChanges } from "../interfaces/i-app-window-changes.js";
 export type { IAwakeContext } from "../interfaces/i-awake-context.js";
 export type { IChatPages } from "../interfaces/i-chat-pages.js";
@@ -90,6 +91,8 @@ export { AfterFirstAnswerMethod } from "../services/after-first-answer-method.js
 export { OutsideConnectionMethod } from "../services/outside-connection-method.js";
 export { OutsideSessions } from "../services/outside-sessions.js";
 export { RuntimeToolSessions } from "../services/runtime-tool-sessions.js";
+export { CreatedPullRequests } from "../services/created-pull-requests.js";
+export type { ICreatedPullRequestStore } from "../interfaces/i-created-pull-request-store.js";
 export { OrganizationPlaceTool } from "../services/organization-place-tool.js";
 export { OrganizationReadTool } from "../services/organization-read-tool.js";
 export { ReportTool } from "../services/report-tool.js";

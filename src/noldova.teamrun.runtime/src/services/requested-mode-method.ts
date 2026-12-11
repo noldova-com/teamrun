@@ -7,7 +7,7 @@
  */
 
 import { ShellClients } from "@noldova/desktop.protocol";
-import type { IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
+import { type IMethodHandler, MethodFailureException, type RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import type { MessageSendParams } from "@noldova/teamrun.protocol";
@@ -40,7 +40,7 @@ export class RequestedModeMethod implements IMethodHandler {
         return await this.outside(request);
     }
     catch (error) {
-      throw DispatchedMethod.failureOf(error);
+      throw error instanceof MethodFailureException ? error : DispatchedMethod.failureOf(error);
     }
     return await this.method.handleAsync(request);
   }

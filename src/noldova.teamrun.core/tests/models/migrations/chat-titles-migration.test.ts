@@ -9,6 +9,7 @@
 import { ChangeOperation } from "@noldova/context.data";
 import { MigrationBuilder, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatTitlesMigration, ChatsService, MigrationCatalog, Resources } from "@noldova/teamrun.core";
 import {
@@ -25,8 +26,6 @@ import {
 import { LegacyDatabaseContext } from "../../fixtures/legacy-database-context.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 import { TestDatabase } from "../../fixtures/test-database.fixture.js";
-
-type JsonRecord = Record<string, unknown>;
 
 @TestClass
 export class ChatTitlesMigrationTests {
@@ -60,7 +59,7 @@ export class ChatTitlesMigrationTests {
       await execute("INSERT INTO projects (id, rootPath, json, createdAt, updatedAt) VALUES (?, ?, ?, 't', 't')", [project.id, project.rootPath, JSON.stringify(project.toJson())]);
       for (const chat of [unnamed, named, titled, older])
         await execute("INSERT INTO conversations (id, projectId, json, createdAt, updatedAt) VALUES (?, 'pr1', ?, ?, ?)",
-          [chat["id"] as string, JSON.stringify(chat), ChatTitlesMigrationTests.created, ChatTitlesMigrationTests.updated]);
+          [JsonReader.fromValue(chat).readString("id"), JSON.stringify(chat), ChatTitlesMigrationTests.created, ChatTitlesMigrationTests.updated]);
       await legacy.database.changeFeed.appendAsync("Conversation", "c1", ChangeOperation.Insert, JSON.stringify(unnamed));
       await legacy.database.changeFeed.appendAsync("Conversation", "c2", ChangeOperation.Update, JSON.stringify(named));
       await legacy.database.changeFeed.appendAsync("Conversation", "c4", ChangeOperation.Delete, JSON.stringify(older));
@@ -68,7 +67,7 @@ export class ChatTitlesMigrationTests {
     }
     await using current = await TestDatabase.openAsync(directory.path);
     const rows = await current.database.connection.queryAsync(new SqlQuery("SELECT id, json, updatedAt FROM chats ORDER BY id"));
-    const chats = rows.map(t => Chat.fromJson(JSON.parse(t.readString("json"))));
+    const chats = rows.map(t => Chat.fromJson(JsonReader.parseValue(t.readString("json"))));
     const changes = await current.database.changeFeed.readAfterAsync(0);
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
@@ -76,7 +75,7 @@ export class ChatTitlesMigrationTests {
     Assert.areEqual("false,true,false,false", chats.map(t => String(t.edited)).join(","));
     Assert.areEqual(ChatTitlesMigrationTests.updated, [...new Set([...rows.map(t => t.readString("updatedAt")), ...chats.map(t => t.updatedAt)])].join(","));
     Assert.areEqual("New chat,New chat,New chat", changes.filter(t => t.entity === "Chat")
-      .map(t => (JSON.parse(t.payload) as JsonRecord)["title"]).join(","));
+      .map(t => JsonReader.parse(t.payload).readString("title")).join(","));
     Assert.areEqual(JSON.stringify({ title: "New conversation" }), changes.find(t => t.entity === "Message")?.payload);
   }
 
@@ -116,15 +115,15 @@ export class ChatTitlesMigrationTests {
     }
     await using current = await TestDatabase.openAsync(directory.path);
     const titles = (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM chats ORDER BY id")))
-      .map(t => Chat.fromJson(JSON.parse(t.readString("json"))).title);
+      .map(t => Chat.fromJson(JsonReader.parseValue(t.readString("json"))).title);
     const changes = (await current.database.changeFeed.readAfterAsync(0)).filter(t => t.entity === "Chat");
 
     Assert.areEqual("New chat,New chat,New chat", titles.join(","));
     Assert.areEqual("c1,c2,c3", changes.map(t => t.entityId).join(","));
-    Assert.areEqual("New chat,New chat,New chat", changes.map(t => (JSON.parse(t.payload) as JsonRecord)["title"]).join(","));
+    Assert.areEqual("New chat,New chat,New chat", changes.map(t => JsonReader.parse(t.payload).readString("title")).join(","));
   }
 
-  private static chat(id: string, title: string, edited: boolean): JsonRecord {
-    return new Chat(id, "pr1", title, ChatTitlesMigrationTests.created, ChatTitlesMigrationTests.updated, false, null, null, edited).toJson() as JsonRecord;
+  private static chat(id: string, title: string, edited: boolean): JsonObject {
+    return new Chat(id, "pr1", title, ChatTitlesMigrationTests.created, ChatTitlesMigrationTests.updated, false, null, null, edited).toJson();
   }
 }

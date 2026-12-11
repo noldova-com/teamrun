@@ -25,13 +25,13 @@ defaults:
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@a4a2439a7fd4343f6e00dbb0a4c4036e1bbb2aab # v2.66.0
     permissions: {}
     with:
       targets: linux-x64
 
   check:
-    name: Latest server's initialize and session start
+    name: Latest CLI's initialize and signed-out sessions
     needs: versions
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
     timeout-minutes: 30
@@ -64,6 +64,6 @@ jobs:
         timeout-minutes: 6
         run: npm run build
 
-      - name: Install the latest server from the ACP registry and start a session with TeamRun's ACP client
+      - name: Install the latest CLI from Google's update feed and start agy acp with TeamRun's ACP client
         timeout-minutes: 10
         run: node scripts/live/antigravity-latest-check.ts

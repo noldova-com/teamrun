@@ -10,6 +10,7 @@ Read the owner before you work on its subject, and change a rule there.
 |---|---|
 | explain what TeamRun is or who uses it | [README.md](README.md) |
 | change the app's parts or their boundaries, or write code in this repository | [documents/ARCHITECTURE.md](documents/ARCHITECTURE.md) |
+| change how TeamRun gets, checks or runs a provider's program, what it reads of a provider's sign-in, or how it names itself to an agent, or review such a change for risk | [documents/SECURITY-MODEL.md](documents/SECURITY-MODEL.md) |
 | write code, tests, styles, documents or commits | the organization's standards, `https://github.com/noldova-com/.github/blob/main/standards/AGENTS.md` |
 | build or change anything a person sees | the organization's UI standard, `https://github.com/noldova-com/.github/blob/main/standards/UI.md` |
 | prepare or run a release | [README.md, Releases](README.md#releases) |

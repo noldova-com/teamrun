@@ -53,7 +53,7 @@ permissions: {}
 jobs:
   versions:
     name: Versions
-    uses: noldova-com/.github/.github/workflows/versions.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
+    uses: noldova-com/.github/.github/workflows/versions.yml@a4a2439a7fd4343f6e00dbb0a4c4036e1bbb2aab # v2.66.0
     permissions: {}
 
   group:
@@ -65,7 +65,7 @@ jobs:
     outputs:
       inputs: ${{ steps.inputs.outputs.hash }}
     steps:
-      - name: Hash the inputs
+      - name: Check and hash the inputs
         id: inputs
         shell: bash
         env:
@@ -74,6 +74,11 @@ jobs:
           VIRTUAL_DISPLAY: ${{ inputs.display }}
           FILTER: ${{ inputs.filter }}
         run: |
+          read -r -a prepared <<< "$PREPARE"
+          if [ "$SCRIPT" = test:e2e ] && { [[ " ${prepared[*]} " != *" install:app "* ]] || [[ " ${prepared[*]} " != *" build:app "* ]]; }; then
+            echo "::error::test:e2e needs the app installed and built: start the run with -f \"prepare=install:app build:app\"."
+            exit 1
+          fi
           hash=$(printf '%s\0' "$SCRIPT" "$PREPARE" "$VIRTUAL_DISPLAY" "$FILTER" | sha256sum | cut -c1-16)
           if [[ ! "$hash" =~ ^[0-9a-f]{16}$ ]]; then
             echo "::error::The inputs' hash is \"$hash\", not 16 hex digits."
@@ -86,7 +91,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ inputs.ref || github.ref_name }}-${{ needs.group.outputs.inputs }}
       cancel-in-progress: false
-    uses: noldova-com/.github/.github/workflows/flake-proof.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
+    uses: noldova-com/.github/.github/workflows/flake-proof.yml@a4a2439a7fd4343f6e00dbb0a4c4036e1bbb2aab # v2.66.0
     permissions:
       contents: read
       packages: read

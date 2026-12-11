@@ -5,6 +5,70 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.22
+
+*December 11, 2026*
+
+Chat messages grouped under one avatar, cards for linked pull requests and issues, teammates on a model server of your own, sessions TeamRun compacts itself, a teammate's model and effort for one chat, a computer that stays awake while teammates reply, permission cards that show what runs and why, and more.
+
+- **Grouped chat messages.**
+  A chat message's avatar sits in a gutter beside its text, with the sender's name, place and time on one line above it.
+  Messages in a row from the same sender, on the same day and at most 5 minutes apart, share one avatar and name line, and each shows its time in the gutter on hover.
+- **Link cards.**
+  A message that is only a link to a GitHub pull request or issue shows the item's card under it: its state, place, title and author, and its changes or comments.
+  A chat with no folder now shows link chips too, for links that name their repository, such as `owner/repo#12`.
+- **Local model servers.**
+  Add a Local models provider with a model server's address, such as Ollama or LM Studio on this computer or your network, and its teammates chat with that server's models.
+  TeamRun checks that the server answers, lists its models with the context each runs, and warns when an `http://` address on the network sends chats unencrypted.
+  A Claude Code or Codex provider can also run on such a server's models: give it the server's address, or leave it empty to keep your own sign-in.
+- **Antigravity runs as Google's Antigravity CLI.**
+  TeamRun runs Google's Antigravity CLI as `agy acp`, unchanged, and works with 1.5.28 or newer; your own `agy` comes first when it is new enough.
+  Its modes are the CLI's own, so Plan mode works, its model offers the thinking levels Low, Medium, High and Extra, and its questions and sub-agents show as TeamRun's cards and rows.
+  TeamRun never reads Antigravity's sign-in, and since every Antigravity profile shares it, TeamRun takes one Antigravity provider per computer.
+- **TeamRun compacts local sessions.**
+  When a Local models teammate's context nears its model's context length, and on `/compact`, TeamRun asks the model for a summary of the chat so far and keeps it with the latest turns.
+  A line shows where the compaction happened, with the summary.
+- **A teammate's model and effort for one chat.**
+  Model and effort in a member's menu sets the model, effort and speed that teammate uses in this chat, and Use own model and effort clears them.
+  The history says who set what.
+- **Prevent sleeping.**
+  While any teammate is replying, TeamRun keeps the computer from going to sleep on its own, and lets it sleep again once the last reply ends.
+  Turn it off with Prevent sleeping under Replies in TeamRun's settings; closing the lid still puts the computer to sleep.
+- **Permission cards show what runs, and why.**
+  A card shows a cut command's whole text, a tool's input values with a mark where they are cut, and hidden, direction-changing and other invisible characters as escapes or code points.
+  When Claude Code says why it asks, the card shows a "Why you're asked" line.
+  A hand-off, or a message from another chat, that starts a teammate in a mode allowing more than the sender's asks you first and names both modes.
+  A secret a tool call carries is stored masked, and so are the keys typed into a terminal that waits for a password.
+- **Messages from the command line.**
+  A `teamrun send` without a teammate's sender token is marked as from the command line, not as yours.
+  Before such a message starts a teammate in a mode that allows more than read-only, TeamRun asks you.
+- **Reset session holds.**
+  After Reset session or `/reset`, a teammate no longer gets back what it remembered from before the reset, even across a usage hand-off or a turn on another provider.
+- **GitHub with several accounts.**
+  A turn signs in to GitHub's shared MCP server with the account that reaches the repository in its working folder, and asks you the first time it would use an account other than the first.
+- **Git and checkpoints keep out of your home folder.**
+  Git's Add repositories no longer walks into protected folders such as Desktop, Documents and Downloads on macOS, and Git never watches a worktree that is the home folder or holds it.
+  Checkpoints doesn't cover the home folder or a folder above it, and a reply there says so rather than that a checkpoint failed.
+  A rewind's preview of a whole project comes much sooner in a large folder.
+- **Long chats open sooner.**
+  A chat of thousands of replies shows its first rows a third to two thirds of a second sooner.
+- **Claude Code's retries show.**
+  While Claude Code retries after a rate limit or a lost connection, the reply reads "Retrying (2 of 10)…" with the reason, and an API key Anthropic refuses fails at once with a pointer to Settings › API keys.
+- **Canvas zoom and focus.**
+  The canvas tab zooms to 25%, 50%, 100% or 200%, fits the whole canvas, and focuses one artboard at a time.
+- **Smaller changes and fixes.**
+  Forgetting a project also deletes its checkpoints.
+  Claude Code's edits show their real line numbers.
+  `/compact` compacts Antigravity and fx sessions.
+  Creating or changing a teammate refuses a model or effort its provider doesn't offer, and names the ones it does.
+  Organization chats name the teammate's place, such as "FLAKES · Operations".
+  A wide unit's members are all joined to it on the organization chart, and chats of a deleted unit or a removed teammate show at once under their new place.
+  A message a teammate sends to its own chat shows open, and one whose send failed no longer shows as sent.
+  A reply a background task woke reads "Working for" while it runs.
+  Renaming a teammate renames its Organization chats too.
+  A teammate attaching a folder while a turn runs there is refused before you're asked, rather than after.
+  TeamRun ships Noldova Desktop 0.0.43, ui-components 0.0.73, Git 0.0.40, Checkpoints 0.0.19 and Terminal 0.0.24.
+
 ## 0.0.21
 
 *December 10, 2026*

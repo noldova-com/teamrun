@@ -61,6 +61,7 @@ export class MethodNameTests {
     Assert.areEqual("ChatSearch", MethodName.ChatSearch);
     Assert.areEqual("ChatFind", MethodName.ChatFind);
     Assert.areEqual("ChatWrittenFolders", MethodName.ChatWrittenFolders);
+    Assert.areEqual("CreatedPullRequestList", MethodName.CreatedPullRequestList);
     Assert.areEqual("ChatFolderAttach", MethodName.ChatFolderAttach);
     Assert.areEqual("ChatFolderDetach", MethodName.ChatFolderDetach);
     Assert.areEqual("ChatFolderAdd", MethodName.ChatFolderAdd);
@@ -118,6 +119,7 @@ export class MethodNameTests {
     Assert.areEqual("WrittenImageRead", MethodName.WrittenImageRead);
     Assert.areEqual("WrittenImageShare", MethodName.WrittenImageShare);
     Assert.areEqual("LinkedFolderList", MethodName.LinkedFolderList);
+    Assert.areEqual("LinkedFileRead", MethodName.LinkedFileRead);
     Assert.areEqual("DraftSave", MethodName.DraftSave);
     Assert.areEqual("DraftRead", MethodName.DraftRead);
     Assert.areEqual("DraftDiscard", MethodName.DraftDiscard);

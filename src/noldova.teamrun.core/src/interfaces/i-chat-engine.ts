@@ -32,6 +32,8 @@ import type {
   ChatRewindResult,
   ChatRewindScope,
   LinkedFolderListParams,
+  LinkedFileReadParams,
+  LinkedFile,
   LinkedPaths,
   Message,
   MessageIdParams,
@@ -63,6 +65,7 @@ export interface IChatEngine {
   locateAttachmentAsync(params: AttachmentReadParams, draft: Draft | null): Promise<MessageAttachment>;
   hasAttachmentAsync(params: AttachmentReadParams): Promise<boolean>;
   listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
+  readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile>;
   readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
   locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
   sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine?: boolean): Promise<MessageSendResult>;

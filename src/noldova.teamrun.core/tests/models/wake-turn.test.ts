@@ -14,6 +14,8 @@ import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, Backgroun
   from "@noldova/teamrun.protocol";
 import { ApprovalQuestion, QuestionAnswer, QuestionOption } from "@noldova/teamrun.protocol";
 
+import { Listed } from "../fixtures/listed.fixture.js";
+
 @TestClass
 export class WakeTurnTests {
   private static readonly ask: ApprovalAsk = new ApprovalAsk("req-1", ApprovalKind.Command, "Bash", "Run npm test", null,
@@ -35,7 +37,7 @@ export class WakeTurnTests {
       onCompacting: t => { calls.push(`compacting ${t}`); },
       onRetrying: t => { calls.push(`retrying ${t?.attempt ?? "ended"}`); },
       onApprovalRequested: t => { calls.push(`ask ${t.summary}`); return Promise.resolve("allow"); },
-      onQuestionsAsked: t => { calls.push(`questions ${t.questions[0]!.text}`); return Promise.resolve(WakeTurnTests.answers); },
+      onQuestionsAsked: t => { calls.push(`questions ${Listed.at(t.questions, 0).text}`); return Promise.resolve(WakeTurnTests.answers); },
       onQuestionsPostedAsync: t => { calls.push(`posted ${t.providerRequestId}`); return Promise.resolve(); },
       onObservedAsync: t => { calls.push(`observed ${t.kind}`); return Promise.resolve(); },
       onUsageAsync: t => { calls.push(`usage ${t.outputTokens}`); return Promise.resolve(); },

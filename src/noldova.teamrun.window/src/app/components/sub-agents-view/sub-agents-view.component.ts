@@ -11,9 +11,10 @@ import { afterRenderEffect, Component, computed, effect, ElementRef, inject, typ
 
 import "@noldova/context.core";
 import { type BackgroundTask, DetailKind, type Provider, ProviderAbility, type ProviderKind, ReplyPanel, type ReplySummary } from "@noldova/teamrun.protocol";
-import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, IconButtonComponent, ScrollEndFollower, SpinnerComponent,
+import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, IconButtonComponent, ScrollEndFollower,
   TooltipDirective } from "@noldova/ui.components.angular";
 
+import { TeammateStatus } from "../../enums/teammate-status";
 import { AbilityRefusal } from "../../models/ability-refusal";
 import { MessageFocus } from "../../models/message-focus";
 import { SubAgentCard } from "../../models/sub-agent-card";
@@ -23,10 +24,11 @@ import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { FormatterService } from "../../services/formatter.service";
 import { ReplyHistoryService } from "../../services/reply-history.service";
+import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
 
 @Component({
   selector: "nol-teamrun-sub-agents-view",
-  imports: [AvatarComponent, ButtonComponent, IconButtonComponent, NgTemplateOutlet, SpinnerComponent, TooltipDirective],
+  imports: [AvatarComponent, ButtonComponent, IconButtonComponent, NgTemplateOutlet, TeammateStatusComponent, TooltipDirective],
   providers: [BackgroundTaskStoreService.provider, ChatStoreService.provider, ReplyHistoryService],
   host: { "(scroll)": "see()" },
   templateUrl: "./sub-agents-view.component.html",
@@ -52,6 +54,7 @@ export class SubAgentsViewComponent {
   });
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly workingStatus: TeammateStatus = TeammateStatus.Working;
   protected readonly history: ReplyHistoryService = inject(ReplyHistoryService);
   protected readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   protected readonly id: string = `${Resources.subAgentsIdPrefix}${SubAgentsViewComponent.count++}`;

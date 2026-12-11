@@ -28,7 +28,8 @@ import type { ILocalTurnOptions } from "../../interfaces/i-local-turn-options.js
 @TestClass
 export class LocalAdapterTests {
   private static readonly MADE: string = "made.txt";
-  private static readonly MAKE: string = `echo made > ${LocalAdapterTests.MADE}`;
+  private static readonly OWN_MODULES: string = "$env:PSModulePath = \"$PSHOME\\Modules\"; ";
+  private static readonly MAKE: string = LocalAdapterTests.shell(`echo made > ${LocalAdapterTests.MADE}`, `echo made > ${LocalAdapterTests.MADE}`);
   private static readonly SUMMARY_HEADING: string = "--- TeamRun's summary of this session so far ---";
 
   @TestMethod
@@ -494,8 +495,8 @@ export class LocalAdapterTests {
 
   @TestMethod
   public async givesTheModelACommandsOutputErrorsAndExitCodeAsync(): Promise<void> {
-    const command = process.platform === "win32" ? "echo printed-out; [Console]::Error.WriteLine('nosuchcommand-teamrun'); exit 3"
-      : "echo printed-out; echo nosuchcommand-teamrun >&2; exit 3";
+    const command = LocalAdapterTests.shell("echo printed-out; [Console]::Error.WriteLine('nosuchcommand-teamrun'); exit 3",
+      "echo printed-out; echo nosuchcommand-teamrun >&2; exit 3");
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command } }] });
 
     await turn.runAsync({ mode: "allow-all" });
@@ -643,9 +644,8 @@ export class LocalAdapterTests {
 
   @TestMethod
   public async runsCommandsWithItsOwnEnvironmentAndTheTurnsAsync(): Promise<void> {
-    const windows = process.platform === "win32";
-    const command = windows ? "Write-Output \"$env:TEAMRUN_BASE $env:TEAMRUN_TURN $env:TEAMRUN_OUTSIDE\""
-      : "echo \"$TEAMRUN_BASE $TEAMRUN_TURN $TEAMRUN_OUTSIDE\"";
+    const command = LocalAdapterTests.shell("Write-Output \"$env:TEAMRUN_BASE $env:TEAMRUN_TURN $env:TEAMRUN_OUTSIDE\"",
+      "echo \"$TEAMRUN_BASE $TEAMRUN_TURN $TEAMRUN_OUTSIDE\"");
     await using turn = await LocalTurn.startWithEnvironmentAsync({ ...process.env, TEAMRUN_BASE: "base" },
       { calls: [{ name: "run_command", arguments: { command } }] });
     const prior = process.env["TEAMRUN_OUTSIDE"];
@@ -666,7 +666,7 @@ export class LocalAdapterTests {
 
   @TestMethod
   public async runsACommandWithNothingOnItsInputSoOneThatReadsItEndsAtOnceAsync(): Promise<void> {
-    const command = process.platform === "win32" ? "[Console]::In.ReadToEnd(); Write-Output read" : "cat; echo read";
+    const command = LocalAdapterTests.shell("[Console]::In.ReadToEnd(); Write-Output read", "cat; echo read");
     await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command } }] });
 
     await turn.runAsync({ mode: "allow-all" });
@@ -1012,7 +1012,7 @@ export class LocalAdapterTests {
     await using turn = await LocalTurn.startWithFakeServerAsync();
     LocalAdapterTests.download(turn);
     writeFileSync(turn.models.resolve("models", "mmproj-Tiny-F16.gguf"), "projector");
-    const pause = process.platform === "win32" ? "Start-Sleep -Seconds 3" : "sleep 3";
+    const pause = LocalAdapterTests.shell("Start-Sleep -Seconds 3", "sleep 3");
     turn.server.answer({ calls: [{ name: "run_command", arguments: { command: pause } }] });
 
     const abandoned = await turn.runAsync({ managed: true, signal: AbortSignal.timeout(100) });
@@ -1061,6 +1061,10 @@ export class LocalAdapterTests {
   private static contextOf(usage: JsonObject, field: string): number | null {
     const context = JsonReader.fromValue(usage).readNullableObject("context");
     return Object.isNull(context) ? null : context.readInteger(field);
+  }
+
+  private static shell(windows: string, posix: string): string {
+    return process.platform === "win32" ? `${LocalAdapterTests.OWN_MODULES}${windows}` : posix;
   }
 
   private static gguf(architecture: string, contextLength: number): Buffer {

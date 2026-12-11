@@ -42,7 +42,11 @@ LICENSE file in the root directory of this source tree.
 @if (fields().has(fieldNames.Now)) {
   @let shown = now();
   <div class="now">
-    <span class="now-icon material-symbols-rounded" aria-hidden="true">{{ shown.icon }}</span>
+    @if (shown.status; as status) {
+      <nol-teamrun-teammate-status class="now-dot" aria-hidden="true" [status]="status" [labelled]="false" />
+    } @else {
+      <span class="now-icon material-symbols-rounded" aria-hidden="true">{{ shown.icon }}</span>
+    }
     <span class="now-body">
       <span class="now-text">{{ shown.text }}</span>
       @if (shown.lasted; as lasted) {

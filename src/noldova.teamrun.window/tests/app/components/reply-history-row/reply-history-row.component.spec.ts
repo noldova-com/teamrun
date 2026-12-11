@@ -13,10 +13,10 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { HostAccount, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
+import { GitLinkReferences } from "@noldova/git.window";
 import { ContentClip, ContentRange, DetailKind, Message, MessageDetail, MessageDetailsAfterParams, MessageIdParams, MessageStatus, MethodName, PlanStep, PlanStepStatus, Provenance, ReplyPanel,
   ReplyPlan, ReplySummary, ReplyUsage } from "@noldova/teamrun.protocol";
-import { DefaultTheme, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
+import { DefaultTheme, LinkReference, LinkReferenceImage, MessageComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -24,11 +24,12 @@ import { userEvent } from "vitest/browser";
 import { ReplyHistoryRowComponent } from "../../../../src/app/components/reply-history-row/reply-history-row.component";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
-import { GitHubReferenceSource } from "../../../../src/app/services/github-reference-source";
 import { ReplyHistoryService } from "../../../../src/app/services/reply-history.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
+import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PlanFold } from "../../../fixtures/plan-fold.fixture";
@@ -476,31 +477,30 @@ describe("ReplyHistoryRowComponent", () => {
     expect(chosen).toBe(1);
   });
 
-  it("draws a GitHub link in a thought in the Activity panel as a chip when the person is signed in, and opens it on GitHub", async () => {
+  it("draws a link the chat folder's link references know in a thought in the Activity panel as a chip, and opens it through the app's link path", async () => {
     const issueUrl = "https://github.com/octocat/hello-world/issues/7";
-    const signedIn = HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])).toJson();
-    context.answerModule("git-github.readReference", () => new HostItem(new HostReference("git-github", "octocat", "hello-world", 7), ReferenceKind.Issue,
-      ReferenceState.Open, "Add a README", issueUrl, new HostPerson("octocat", null, null), Date.parse(SampleData.timestamp), null, 3, null).toJson());
-    context.answerModule("git-github.readSignIn", () => signedIn);
-    GitHubReferenceSource.register(context);
-    context.emitModule("git-github.signInChanged", signedIn);
+    const issue = new LinkReference("octocat/hello-world#7", "Issue", new LinkReferenceImage(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg=="), { title: "Add a README" });
+    const references = new FakeGitLinkReferences(new FakeLinkReferenceSource(new Map([[issueUrl, issue]])));
+    const withdraw = GitLinkReferences.provide(references);
     const thinking = SampleData.withStatus(new Message("r1", "c1", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance, SampleData.timestamp,
       SampleData.timestamp, null), MessageStatus.Completed, [new MessageDetail(0, DetailKind.Reasoning, `Weighing the fix.\nIt lands in ${issueUrl} first.`, null, SampleData.timestamp)]);
     try {
+      void store.initialize();
+      await Wait.until(() => expect(store.folderOf("c1")).toBe("D:\\repo"));
       await create(new Map([["r1", () => Promise.resolve(thinking.toJson())]]), thinking);
       fixture.componentRef.setInput("panel", ReplyPanel.Activity);
       await fixture.whenStable();
       await click("nol-teamrun-activity-block button.step");
-      await Wait.until(() => expect(element().querySelector(".step-thought a.nol-markdown-link")).not.toBeNull(), MarkdownWait.coldImport);
-      await Wait.until(() => expect(context.requests.filter(t => t.method === "git-github.readReference")).toHaveLength(1));
 
       await Wait.until(() => expect(ShownText.of(within(element(), ".step-thought a.nol-link-reference-chip")))
         .toBe("octocat/hello-world#7 · Add a README"), MarkdownWait.coldImport);
+      expect([...new Set(references.folders)]).toEqual(["D:\\repo"]);
       within(element(), ".step-thought a.nol-link-reference-chip").click();
 
       await Wait.until(() => expect(context.links).toEqual([issueUrl]));
     } finally {
-      GitHubReferenceSource.release(context);
+      withdraw();
     }
   });
 

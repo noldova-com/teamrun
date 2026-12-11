@@ -20,6 +20,8 @@ import {
   AttachmentInput,
   type AttachmentReadParams,
   type LinkedFolderListParams,
+  type LinkedFileReadParams,
+  type LinkedFile,
   LinkedPaths,
   Approval,
   type ApprovalDecideParams,
@@ -367,7 +369,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain, callbacks);
     this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, callbacks, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = { releaseAdopted: item => this.releaseAdopted(item) };
-    this.ownCompactions = new OwnCompactions(context, messages, registry, this.summaries, events, timer, log);
+    this.ownCompactions = new OwnCompactions(context, messages, chats, registry, this.summaries, events, timer, log);
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions);
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
@@ -432,6 +434,19 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       .slice(0, Resources.maximumLinkedFolderPaths);
     const states = await Promise.all(candidates.map(t => this.projects.checkLinkedFolderAsync(t, root)));
     return new LinkedPaths(candidates.filter((_, i) => states[i] === FolderState.Present));
+  }
+
+  public async readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile> {
+    const chat = await this.requireChatAsync(params.chatId);
+    const main = (await this.workFolders.requireWorkFolderAsync(chat, false)).path;
+    const path = params.path;
+    const isLookedAt = isAbsolute(path) && !Resources.linkedNetworkPathPattern.test(path) && !Resources.linkedControlCharacterPattern.test(path);
+    const folders = isLookedAt ? [main, ...await this.workFolders.extraFoldersOfAsync(chat, main)] : [];
+    const within = folders.find(t => ChatEngine.isInside(t, path));
+    const file = Object.isUndefined(within) ? null : await this.projects.readLinkedFileAsync(path, within);
+    if (Object.isNull(file))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatLinkedFileNotFound(path), [path]);
+    return file;
   }
 
   public async readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent> {
@@ -678,11 +693,23 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         unsent.add(queued.params.chatId);
       }
     }
-    for (const wake of await this.wakes.listAsync(ChatWakeState.Waiting))
+    const waiting = await this.wakes.listAsync(ChatWakeState.Waiting);
+    const folded = new Set<string>();
+    for (const wake of waiting) {
+      if (folded.has(wake.id))
+        continue;
+      const together = wake.kind === ChatWakeKind.Reply ? waiting.filter(t => t.kind === ChatWakeKind.Reply && t.chatId === wake.chatId) : [wake];
+      for (const each of together)
+        folded.add(each.id);
       await this.settleSafelyAsync(wake.chatId, async () => {
+        if (together.length > 1) {
+          await this.deliverLostWakesAsync(wake.chatId, together);
+          return;
+        }
         const lost = await this.lostOfAsync(wake);
         await this.deliverWakeAsync(wake.settled(ChatWakeState.Ready, lost.text, null, null), lost.text, lost.end);
       });
+    }
     for (const chatId of unsent)
       await this.permissions.sendAnswersAsync(chatId);
     await this.waitingSends.resumeAsync();
@@ -1594,6 +1621,55 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
           : new LostWake(Resources.formatWakeLost(watched.title, wake.watchedChatId), ProtocolResources.wakeLostEnd);
       }
     }
+  }
+
+  private async deliverLostWakesAsync(chatId: string, wakes: readonly ChatWake[]): Promise<void> {
+    const delivered = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      const chat = await this.requireChatAsync(chatId, transaction);
+      await this.requireUnmovedAsync(chat, transaction);
+      const open = (await this.wakes.listAsync(ChatWakeState.Waiting, transaction)).map(t => t.id);
+      const lost = wakes.filter(t => open.includes(t.id));
+      const first = lost.at(0);
+      if (Object.isUndefined(first))
+        return null;
+      const chats: JsonObject[] = [];
+      const lines: string[] = [];
+      const texts: string[] = [];
+      for (const watchedChatId of new Set(lost.map(t => t.watchedChatId))) {
+        const count = lost.filter(t => t.watchedChatId === watchedChatId).length;
+        const watched = await this.chats.findAsync(watchedChatId, transaction);
+        chats.push({ [ProtocolResources.wakeChatField]: watchedChatId, [ProtocolResources.countField]: count,
+          [ProtocolResources.wakeEndField]: Object.isNull(watched) ? ProtocolResources.wakeChatDeletedEnd : ProtocolResources.wakeLostEnd });
+        lines.push(Object.isNull(watched) ? Resources.formatDeletedChatLine(watchedChatId) : Resources.formatLostChatLine(watched.title, watchedChatId, count));
+        texts.push(Object.isNull(watched) ? Resources.formatWakeChatDeleted(watchedChatId, count)
+          : Resources.formatWakeLost(watched.title, watchedChatId, count));
+      }
+      const alone = chats.length === 1;
+      const text = alone ? texts.join(Resources.lineSeparator) : Resources.formatWakesLost(lines);
+      const view = alone ? { ...chats.at(0), [ProtocolResources.wakeRepliesField]: [] }
+        : { [ProtocolResources.wakeChatsField]: chats, [ProtocolResources.wakeEndField]: ProtocolResources.wakeLostEnd };
+      const now = new Date().toISOString();
+      const sequence = await this.messages.nextSequenceAsync(chat.id, transaction);
+      const message = new Message(Guid.createVersion7().toString(), chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, text, {
+          source: ProtocolResources.chatWakeSource, [Resources.wakeIdField]: first.id, [Resources.wakeSourceMessageField]: first.sourceMessageId, ...view
+        }, now)], null, now, null, now, [], null, null, [],
+        alone ? await this.wakeSenderOfAsync(first, transaction) : new MessageSender(chat.id, null, Resources.wakeSenderName));
+      await this.messages.insertAsync(message, transaction);
+      const settled: ChatWake[] = [];
+      for (const wake of lost) {
+        const hop = wake.hop ?? 0;
+        const turns = wake.turns ?? hop + 1;
+        await this.wakes.updateAsync(wake.settled(ChatWakeState.Undeliverable, text, hop, turns), transaction);
+        settled.push(...await this.followWakeAsync(wake, null, turns, transaction));
+      }
+      return new DeliveredWake(message, null, settled);
+    });
+    if (Object.isNull(delivered))
+      return;
+    this.events.publish(new Event(EventName.MessageCreated, delivered.stored.toJson()));
+    for (const watching of new Set(delivered.settled.map(t => t.chatId)))
+      await this.sendWakesAsync(watching);
   }
 
   private changeWork(): void {

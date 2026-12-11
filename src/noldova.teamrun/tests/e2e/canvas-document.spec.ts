@@ -32,6 +32,88 @@ class StagePlace {
   }
 }
 
+class StageDrag {
+  public readonly scrolledX: number;
+  public readonly scrolledY: number;
+  public readonly movedX: number;
+  public readonly movedY: number;
+  public readonly presses: number;
+  public readonly hasPanned: boolean;
+  public readonly isStillPanning: boolean;
+  public readonly showsGrab: boolean;
+  public readonly isPanReady: boolean;
+  public readonly showsGrabbing: boolean;
+  public readonly furthestX: number;
+  public readonly furthestY: number;
+  public readonly scrollbarHeight: number;
+
+  public constructor(values: Readonly<Record<string, number>>) {
+    this.scrolledX = values["scrolledX"] ?? Number.NaN;
+    this.scrolledY = values["scrolledY"] ?? Number.NaN;
+    this.movedX = values["movedX"] ?? Number.NaN;
+    this.movedY = values["movedY"] ?? Number.NaN;
+    this.presses = values["presses"] ?? Number.NaN;
+    this.hasPanned = values["panned"] === 1;
+    this.isStillPanning = values["stillPanning"] === 1;
+    this.showsGrab = values["grab"] === 1;
+    this.isPanReady = values["ready"] === 1;
+    this.showsGrabbing = values["grabbing"] === 1;
+    this.furthestX = values["furthestX"] ?? Number.NaN;
+    this.furthestY = values["furthestY"] ?? Number.NaN;
+    this.scrollbarHeight = values["scrollbarHeight"] ?? Number.NaN;
+  }
+
+  public get summary(): string {
+    return [this.scroll, `pressed ${String(this.presses)}`, this.showsGrab ? "grab" : "no grab", this.isPanReady ? "space ready" : "not ready",
+      this.showsGrabbing ? "grabbing" : "not grabbing", this.hasPanned ? "script pans" : "script idle", this.isStillPanning ? "still panning" : "ended"]
+      .join(", ");
+  }
+
+  private get scroll(): string {
+    if (this.movedX >= 40 && this.movedY >= 15 && this.scrolledX >= 40 && Math.abs(this.scrolledX - Math.min(this.movedX, this.furthestX)) <= 1
+      && Math.abs(this.scrolledY - Math.min(this.movedY, this.furthestY)) <= 1)
+      return "follows the pointer";
+    if (this.scrolledX === 0 && this.scrolledY === 0)
+      return "stays";
+    return this.scrolledX >= 40 && this.movedX <= 0 ? "scrolls against the pointer" : "scrolls on its own";
+  }
+}
+
+class StageDragPlan {
+  public readonly target: "figcaption" | "iframe" | "scrollbar";
+  public readonly button: "left" | "middle" | "right";
+  public readonly pointerType: "mouse" | "pen" | "touch";
+  public readonly keys: "none" | "space" | "ctrl-space" | "space-then-blur";
+  public readonly isSecondPointerPressed: boolean;
+  public readonly isArtboardFocused: boolean;
+  public readonly direction: number;
+  public readonly expected: string;
+  public readonly expectedWithoutScrollbar: string;
+
+  public constructor(target: "figcaption" | "iframe" | "scrollbar", button: "left" | "middle" | "right", pointerType: "mouse" | "pen" | "touch",
+    keys: "none" | "space" | "ctrl-space" | "space-then-blur", expected: string, isSecondPointerPressed: boolean = false, isArtboardFocused: boolean = false,
+    direction: number = 1, expectedWithoutScrollbar: string = expected) {
+    this.target = target;
+    this.button = button;
+    this.pointerType = pointerType;
+    this.keys = keys;
+    this.expected = expected;
+    this.isSecondPointerPressed = isSecondPointerPressed;
+    this.isArtboardFocused = isArtboardFocused;
+    this.direction = direction;
+    this.expectedWithoutScrollbar = expectedWithoutScrollbar;
+  }
+
+  public expectedFor(drag: StageDrag): string {
+    return drag.scrollbarHeight > 0 ? this.expected : this.expectedWithoutScrollbar;
+  }
+
+  public get name(): string {
+    return [this.pointerType, this.button, this.keys, this.isSecondPointerPressed ? "with a pen pressed too" : String.empty,
+      this.isArtboardFocused ? "after focusing the artboard" : String.empty, `on the ${this.target}`].filter(t => t !== String.empty).join(" ");
+  }
+}
+
 class CanvasFrames {
   public static readonly WINDOW: string = "desktop-window://app/index.html";
   public static readonly STAGE: string = "^http://127\\.0\\.0\\.1:\\d+/canvases/[0-9a-f-]+\\?";
@@ -86,6 +168,165 @@ class CanvasFrames {
     otherArtboardAddress: "refused",
     otherArtboardStorage: "refused"
   });
+
+  public static readonly DRAGS: readonly StageDragPlan[] = [
+    new StageDragPlan("figcaption", "left", "mouse", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended"),
+    new StageDragPlan("figcaption", "left", "pen", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended"),
+    new StageDragPlan("figcaption", "middle", "mouse", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended"),
+    new StageDragPlan("iframe", "left", "mouse", "space", "follows the pointer, pressed 1, grab, space ready, grabbing, script pans, ended"),
+    new StageDragPlan("iframe", "left", "mouse", "none", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended")
+  ];
+
+  public static readonly LEFT_ALONE: readonly StageDragPlan[] = [
+    new StageDragPlan("figcaption", "right", "mouse", "none", "stays, pressed 1, grab, not ready, not grabbing, script idle, ended"),
+    new StageDragPlan("figcaption", "left", "mouse", "none", "follows the pointer, pressed 1, grab, not ready, grabbing, script pans, ended", true),
+    new StageDragPlan("scrollbar", "left", "mouse", "none", "scrolls against the pointer, pressed 1, grab, not ready, not grabbing, script idle, ended",
+      false, false, -1, "stays, pressed 1, grab, not ready, not grabbing, script idle, ended"),
+    new StageDragPlan("iframe", "left", "mouse", "ctrl-space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
+    new StageDragPlan("iframe", "left", "mouse", "space-then-blur", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended"),
+    new StageDragPlan("iframe", "left", "mouse", "space", "stays, pressed 0, grab, not ready, not grabbing, script idle, ended", false, true),
+    new StageDragPlan("figcaption", "left", "touch", "none", "scrolls on its own, pressed 1, grab, not ready, not grabbing, script idle, ended")
+  ];
+
+  public static readonly ZOOMS: readonly string[] = ["100%", "200%"];
+
+  public static readonly PREPARE_STAGE: string = `(() => {
+    if (!Array.isArray(globalThis.stageSeen)) {
+      globalThis.stageSeen = [];
+      for (const name of ["pointerdown", "pointermove"])
+        addEventListener(name, event => globalThis.stageSeen.push([event.type, event.pointerType, event.clientX, event.clientY]), true);
+      addEventListener("contextmenu", event => event.preventDefault(), true);
+      new MutationObserver(() => {
+        if (document.documentElement.classList.contains("is-panning"))
+          globalThis.stagePanned = true;
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    }
+    scrollTo(0, 0);
+    globalThis.stageSeen.length = 0;
+    globalThis.stagePanned = false;
+  })()`;
+
+  public static async dragAsync(app: TeamRunApp, plan: StageDragPlan): Promise<readonly StageDrag[]> {
+    if (plan.target === "iframe")
+      await expect.poll(() => CanvasFrames.reachesArtboardAsync(app), { message: "a move at the press point reaches the artboard, not the stage",
+        ...TeamRunApp.pollOf(5_000) }).toBe(true);
+    const results = await app.electronApp.evaluate(async ({ webContents },
+      [stage, button, pointerType, keys, isSecondPointerPressed, isArtboardFocused, direction, prepare, measure]) => {
+      const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
+      const found: Record<string, number>[] = [];
+      for (const view of views) {
+        if (!view.debugger.isAttached())
+          view.debugger.attach("1.3");
+        const input = view.debugger;
+        const buttons = button === "middle" ? 4 : button === "right" ? 2 : 1;
+        const sign = Number(direction);
+        const isTouch = pointerType === "touch";
+        await view.executeJavaScript(String(prepare));
+        await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 10 });
+        const start: Record<string, number> = await view.executeJavaScript(String(measure));
+        const x = Number(start["x"]);
+        const y = Number(start["y"]);
+        if (isArtboardFocused === true) {
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+        }
+        if (keys !== "none")
+          await input.sendCommand("Input.dispatchKeyEvent",
+            { type: "keyDown", code: "Space", key: " ", windowsVirtualKeyCode: 32, modifiers: keys === "ctrl-space" ? 2 : 0 });
+        if (keys === "space-then-blur") {
+          await view.executeJavaScript("dispatchEvent(new FocusEvent('blur'))");
+        }
+        const ready: number = await view.executeJavaScript("document.documentElement.classList.contains('is-pan-ready') ? 1 : 0");
+        if (isTouch)
+          await input.sendCommand("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        else
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button, buttons, clickCount: 1, pointerType });
+        for (const step of [1, 2, 3, 4]) {
+          if (isTouch)
+            await input.sendCommand("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - sign * 25 * step, y: y - sign * 10 * step }] });
+          else
+            await input.sendCommand("Input.dispatchMouseEvent",
+              { type: "mouseMoved", x: x - sign * 25 * step, y: y - sign * 10 * step, button, buttons, pointerType });
+        }
+        const grabbing: number = await view.executeJavaScript("getComputedStyle(document.body).cursor === 'grabbing' ? 1 : 0");
+        if (isSecondPointerPressed === true) {
+          await input.sendCommand("Input.dispatchMouseEvent",
+            { type: "mousePressed", x: x - 60, y, button: "left", buttons: 1, clickCount: 1, pointerType: "pen" });
+          await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 40, y: y + 40, button: "left", buttons: 1, pointerType: "pen" });
+          await input.sendCommand("Input.dispatchMouseEvent",
+            { type: "mouseReleased", x: x + 40, y: y + 40, button: "left", buttons: 0, clickCount: 1, pointerType: "pen" });
+        }
+        if (isTouch)
+          await input.sendCommand("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        else
+          await input.sendCommand("Input.dispatchMouseEvent",
+            { type: "mouseReleased", x: x - sign * 100, y: y - sign * 40, button, buttons: 0, clickCount: 1, pointerType });
+        if (keys === "space" || keys === "ctrl-space")
+          await input.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", code: "Space", key: " ", windowsVirtualKeyCode: 32 });
+        const after: Record<string, number> = await view.executeJavaScript(`(() => {
+          const seen = globalThis.stageSeen.filter(t => t[1] === "${String(pointerType)}");
+          const presses = seen.filter(t => t[0] === "pointerdown");
+          const last = seen[seen.length - 1];
+          const root = document.documentElement;
+          return {
+            scrolledX: scrollX,
+            scrolledY: scrollY,
+            movedX: presses.length === 1 ? presses[0][2] - last[2] : 0,
+            movedY: presses.length === 1 ? presses[0][3] - last[3] : 0,
+            presses: presses.length,
+            panned: globalThis.stagePanned ? 1 : 0,
+            stillPanning: root.classList.contains("is-panning") ? 1 : 0,
+            furthestX: Math.max(0, root.scrollWidth - root.clientWidth),
+            furthestY: Math.max(0, root.scrollHeight - root.clientHeight)
+          };
+        })()`);
+        found.push({ ...after, grab: Number(start["grab"]), scrollbarHeight: Number(start["scrollbarHeight"]), ready, grabbing });
+      }
+      return found;
+    }, [CanvasFrames.STAGE, plan.button, plan.pointerType, plan.keys, plan.isSecondPointerPressed, plan.isArtboardFocused, plan.direction,
+      CanvasFrames.PREPARE_STAGE, CanvasFrames.startScriptOf(plan.target)]);
+    return results.map(t => new StageDrag(t));
+  }
+
+  public static async reachesArtboardAsync(app: TeamRunApp): Promise<boolean> {
+    return app.electronApp.evaluate(async ({ webContents }, [stage, prepare, measure]) => {
+      const views = webContents.getAllWebContents().filter(t => new RegExp(String(stage), "u").test(t.getURL()) && !t.isLoading());
+      const reached: boolean[] = [];
+      for (const view of views) {
+        if (!view.debugger.isAttached())
+          view.debugger.attach("1.3");
+        const input = view.debugger;
+        await view.executeJavaScript(String(prepare));
+        await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: 10, y: 10 });
+        const start: Record<string, number> = await view.executeJavaScript(String(measure));
+        const artboards = view.mainFrame.framesInSubtree.filter(t => t !== view.mainFrame);
+        await Promise.all(artboards.map(t => t.executeJavaScript("if (globalThis.artboardMoves === undefined) "
+          + "addEventListener('pointermove', () => { globalThis.artboardMoves++; }, true); globalThis.artboardMoves = 0;")));
+        await input.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: Number(start["x"]), y: Number(start["y"]) });
+        const moves: unknown[] = await Promise.all(artboards.map(t => t.executeJavaScript("globalThis.artboardMoves")));
+        const isStageHit: boolean = await view.executeJavaScript("globalThis.stageSeen.splice(0).some(t => t[0] === 'pointermove')");
+        reached.push(!isStageHit && moves.some(t => Number(t) > 0));
+      }
+      return reached.every(t => t);
+    }, [CanvasFrames.STAGE, CanvasFrames.PREPARE_STAGE, CanvasFrames.startScriptOf("iframe")]);
+  }
+
+  public static startScriptOf(target: string): string {
+    return `(() => {
+      const seen = globalThis.stageSeen;
+      const ratio = seen[seen.length - 1][2] / 10;
+      const root = document.documentElement;
+      const isScrollbar = "${target}" === "scrollbar";
+      const box = document.querySelector(isScrollbar ? "main" : "${target}").getBoundingClientRect();
+      seen.length = 0;
+      return {
+        x: (isScrollbar ? 30 : box.left + Math.min(box.width / 2, 100)) / ratio,
+        y: (isScrollbar ? (root.clientHeight + innerHeight) / 2 : box.top + Math.min(box.height / 2, 100)) / ratio,
+        grab: getComputedStyle(document.body).cursor === "grab" ? 1 : 0,
+        scrollbarHeight: innerHeight - root.clientHeight
+      };
+    })()`;
+  }
 
   public static async seenAsync(app: TeamRunApp): Promise<readonly string[]> {
     return app.electronApp.evaluate(({ webContents }, stage) => Promise.all(webContents.getAllWebContents()
@@ -196,3 +437,39 @@ test("the canvas tab fits its whole stage to the tab and focuses an artboard so 
       expect(await CanvasFrames.placeOfAsync(app, 1)).toEqual(new StagePlace(false, true, true));
     }
   });
+
+test("dragging the canvas stage's titles, or anywhere with Space held, pans it under the pointer by mouse, pen and middle button at 100% and 200%, "
+  + "in light and dark, while a plain drag inside an artboard leaves it in place", async ({ app }, testInfo) => {
+  const page = await CanvasFrames.showCanvasAsync(app, CanvasFrames.DESIGN);
+  await expect.poll(() => CanvasFrames.placeOfAsync(app, 1), TeamRunApp.pollOf(60_000)).toEqual(new StagePlace(false, false, false));
+
+  for (const look of CanvasFrames.LOOKS) {
+    await page.emulateMedia({ colorScheme: look });
+    if (look === "dark")
+      await CanvasFrames.darkenStageAsync(app);
+    await CanvasFrames.chooseAsync(page, "100%");
+    await CanvasFrames.attachAsync(app, testInfo, `before-drag-${look}`);
+    for (const plan of CanvasFrames.DRAGS.slice(0, 1))
+      expect((await CanvasFrames.dragAsync(app, plan)).map(t => t.summary), `${look} shot ${plan.name}`).toEqual([plan.expected]);
+    await CanvasFrames.attachAsync(app, testInfo, `dragged-${look}`);
+    for (const zoom of CanvasFrames.ZOOMS) {
+      await CanvasFrames.chooseAsync(page, zoom);
+      for (const plan of CanvasFrames.DRAGS) {
+        const drags = await CanvasFrames.dragAsync(app, plan);
+        expect(drags.map(t => t.summary), `${look} ${zoom} ${plan.name}: ${JSON.stringify(drags)}`).toEqual([plan.expected]);
+      }
+    }
+  }
+});
+
+test("the canvas stage leaves the right button, a second pointer, touch, its scrollbar, Space with Ctrl, Space held while it lost focus and Space "
+  + "inside a focused artboard to their own behaviour", async ({ app }) => {
+  await CanvasFrames.showCanvasAsync(app, CanvasFrames.DESIGN);
+  await expect.poll(() => CanvasFrames.placeOfAsync(app, 1), TeamRunApp.pollOf(60_000)).toEqual(new StagePlace(false, false, false));
+
+  for (const plan of CanvasFrames.LEFT_ALONE) {
+    const drags = await CanvasFrames.dragAsync(app, plan);
+    expect(drags.map(t => t.summary), `${plan.name}: ${JSON.stringify(drags)}`).toEqual(drags.map(t => plan.expectedFor(t)));
+    expect(drags).toHaveLength(1);
+  }
+});

@@ -27,6 +27,6 @@ export class ProvidersExceptionTests {
   public hasNoCauseWhenNoneIsGiven(): void {
     const exception = new InstallFailedException("not placed");
 
-    Assert.isFalse(Object.hasOwn(exception, "cause"));
+    Assert.isUndefined(exception.cause);
   }
 }

@@ -175,6 +175,7 @@ export class Resources {
   public static readonly sessionCompactedSource: string = "sessionCompacted";
   public static readonly throughSequenceField: string = "throughSequence";
   public static readonly throughAtField: string = "throughAt";
+  public static readonly newSessionField: string = "newSession";
   public static readonly memberSettingsSource: string = "memberSettings";
   public static readonly byTeammateIdField: string = "byTeammateId";
   public static readonly byNameField: string = "byName";
@@ -183,6 +184,7 @@ export class Resources {
   public static readonly wakeReplyField: string = "wakeReplyId";
   public static readonly wakeEndField: string = "wakeEnd";
   public static readonly wakeTaskField: string = "wakeTask";
+  public static readonly wakeChatsField: string = "wakeChats";
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
   public static readonly endingField: string = "ending";
@@ -383,6 +385,7 @@ export class Resources {
   public static readonly foldersField: string = "folders";
   public static readonly documentsField: string = "documents";
   public static readonly changedAtField: string = "changedAt";
+  public static readonly linesField: string = "lines";
   public static readonly projectIdField: string = "projectId";
   public static readonly expectedFilesField: string = "expectedFiles";
   public static readonly projectField: string = "project";
@@ -420,6 +423,10 @@ export class Resources {
   public static readonly refreshField: string = "refresh";
   public static readonly providerIdsField: string = "providerIds";
   public static readonly urlField: string = "url";
+  public static readonly hostField: string = "host";
+  public static readonly numberField: string = "number";
+  public static readonly branchField: string = "branch";
+  public static readonly pullRequestsField: string = "pullRequests";
   public static readonly requestedField: string = "requested";
   public static readonly observedField: string = "observed";
   public static readonly modelField: string = "model";

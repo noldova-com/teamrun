@@ -21,7 +21,7 @@ import {
   ToolRegistry,
   type ToolSession
 } from "@noldova/desktop.runtime";
-import type { JsonObject } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 export class RegistryToolsContext implements IToolsContext {
   public readonly center: PermissionCenter;
@@ -99,8 +99,7 @@ export class RegistryToolsContext implements IToolsContext {
   }
 
   private static readDeclared(): readonly string[] {
-    const declaration = JSON.parse(readFileSync(fileURLToPath(import.meta.resolve("@noldova/teamrun/module.json")), "utf8")) as
-      { contributes: { tools: readonly string[] } };
-    return declaration.contributes.tools;
+    const declaration = JsonReader.parse(readFileSync(fileURLToPath(import.meta.resolve("@noldova/teamrun/module.json")), "utf8"));
+    return declaration.readObject("contributes").readStringArray("tools");
   }
 }

@@ -23,6 +23,7 @@ import {
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 import { RecordingEventListener } from "../../fixtures/recording-event-listener.fixture.js";
 
 @TestClass
@@ -76,7 +77,7 @@ export class WindowsServiceTests {
     const asked = WindowsServiceTests.requests(listener).length;
     WindowsServiceTests.answerAll(service, listener);
     const meanwhile = await service.requestAsync(PanelName.Teammates, null, true, null);
-    service.answer(new PanelAnsweredParams(WindowsServiceTests.requests(listener)[0]!.requestId, "slow", PanelOutcome.Done));
+    service.answer(new PanelAnsweredParams(Listed.at(WindowsServiceTests.requests(listener), 0).requestId, "slow", PanelOutcome.Done));
     const back = await service.requestAsync(PanelName.Teammates, null, true, null);
 
     Assert.areEqual(ErrorCode.Unavailable, exception.info.name);
@@ -180,7 +181,7 @@ export class WindowsServiceTests {
     void listener.next(EventName.PanelRequested).then(() => abort.abort(new Error("Withdrawn.")));
 
     const exception = await Assert.throwsAsync(() => service.requestAsync(PanelName.Teammates, null, false, null, abort.signal), Error);
-    const late = WindowsServiceTests.requests(listener)[0]!;
+    const late = Listed.at(WindowsServiceTests.requests(listener), 0);
     service.answer(new PanelAnsweredParams(late.requestId, "w1", PanelOutcome.Done));
     WindowsServiceTests.answerAll(service, listener);
 

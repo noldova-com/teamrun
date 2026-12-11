@@ -34,7 +34,7 @@ class DockGroup {
 
 const EXPECTED: readonly DockGroup[] = [
   new DockGroup("Left", ["view/teamrun.projects", "view/git.view"], "view/teamrun.projects"),
-  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages"], "view/teamrun.backgroundTasks"),
+  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/teamrun.chatChanges"], "view/teamrun.backgroundTasks"),
   new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents"], "view/teamrun.plan"),
   new DockGroup("Bottom", ["view/teamrun.activity", "view/teamrun.changes"], "view/teamrun.activity")
 ];
@@ -42,7 +42,7 @@ const FRESH: readonly DockGroup[] = EXPECTED.filter(t => t.side !== "Bottom");
 const BOTTOM_STRIP: readonly string[] = ["view/teamrun.activity", "view/teamrun.changes"];
 const EDITED: readonly DockGroup[] = [
   new DockGroup("Left", ["view/teamrun.projects", "view/git.view"], "view/teamrun.projects"),
-  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages"], "view/teamrun.pages"),
+  new DockGroup("Right", ["view/teamrun.backgroundTasks", "view/teamrun.pages", "view/teamrun.chatChanges"], "view/teamrun.pages"),
   new DockGroup("Right", ["view/teamrun.plan", "view/teamrun.subAgents", "view/teamrun.changes"], "view/teamrun.plan")
 ];
 const SCHEMES: readonly ("light" | "dark")[] = ["light", "dark"];
@@ -247,7 +247,7 @@ async function quitAsync(app: TeamRunApp): Promise<void> {
   await expect.poll(() => TeamRunApp.aliveOf(runtime).map(t => `${t.name} (${t.pid})`), TeamRunApp.pollOf(30_000)).toEqual([]);
 }
 
-test("a fresh install opens Explorer and Git on the left, Background tasks and Pages above Plans and Sub-agents on the right, and Activity and Changes in the bottom dock collapsed to its strip, each group showing its first tab, and Reset the layout returns to it after a view moves group, the bottom dock opens and the right dock is resized", async ({ app }, testInfo) => {
+test("a fresh install opens Explorer and Git on the left, Background tasks, Pages and Changes above Plans and Sub-agents on the right, and Activity and Edited files in the bottom dock collapsed to its strip, each group showing its first tab, and Reset the layout returns to it after a view moves group, the bottom dock opens and the right dock is resized", async ({ app }, testInfo) => {
   const page = await app.startAsync();
   await expect(page.locator("nol-tab[data-tab-key='view/teamrun.projects']")).toBeVisible({ timeout: 60_000 });
 

@@ -13,8 +13,10 @@ export interface IPagePerformance {
   loaf: ILongFrame[];
   events: IEventTiming[];
   keys: number[];
+  clicks: number[];
   frames: number[];
   sampling: boolean;
+  start: number;
 }
 
 declare global {

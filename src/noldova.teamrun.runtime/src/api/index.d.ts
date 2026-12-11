@@ -55,6 +55,7 @@ import type {
   ICommandStarter,
   IChatsService,
   IEventListener,
+  IEventSink,
   ILastingWorkSource,
   ILog,
   IOpenedFile,
@@ -90,6 +91,7 @@ import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession } fro
 import type {
   AttachmentInput,
   Chat,
+  CreatedPullRequest,
   Event,
   IMcpTransport,
   McpToolCallParams,
@@ -137,6 +139,22 @@ export declare class ProcessNotStartedException extends RuntimeException {
    * @param cause The value the start was refused with.
    */
   public constructor(program: string, cause: unknown);
+}
+
+/**
+ * The answer of the tool that opened a pull request can't be read as one, so the pull request isn't kept for the chat.
+ */
+export declare class CreatedPullRequestUnreadException extends RuntimeException {
+  /**
+   * The exception's name, `"CreatedPullRequestUnreadException"`, which the class sets itself so that it stays the same in a minified build.
+   */
+  public override readonly name: string;
+
+  /**
+   * Initializes the exception.
+   * @param message What of the answer couldn't be read.
+   */
+  public constructor(message: string);
 }
 
 /**
@@ -557,6 +575,10 @@ export declare class Resources {
   public static readonly sharedMcpSignedInPage: string;
   /** Why an attach was refused before the person was asked, with Core's reason. */
   public static formatAttachRefused(reason: string): string;
+  /** The log line for a pull request a teammate opened whose answer couldn't be read, with why. */
+  public static formatCreatedPullRequestUnread(reason: string): string;
+  /** The log line for a pull request a teammate opened that the chat couldn't keep, with its page and why. */
+  public static formatCreatedPullRequestUnkept(url: string, reason: string): string;
   /** Why a sign-in ended when the authorization server sent an error, with it. */
   public static formatSharedMcpSignInDenied(reason: string): string;
   /** Why a sign-in ended when its code couldn't be exchanged, with why. */
@@ -647,6 +669,24 @@ export declare class Resources {
   public static readonly browserTools: readonly string[];
   /** The Git modules' agent tools, the Git module's eleven and the GitHub module's three, which TeamRun's MCP server serves and its providers run without asking, since each module asks the person for itself where it must. */
   public static readonly gitTools: readonly string[];
+  /** The GitHub module's tool that opens a pull request, `git_github_pr_create`, whose answer the chat keeps. */
+  public static readonly pullRequestCreateTool: string;
+  /** Name of the answer's reference field: `reference`. */
+  public static readonly referenceField: string;
+  /** Name of the answer's page field: `url`. */
+  public static readonly urlField: string;
+  /** Name of the answer's changes field: `changes`. */
+  public static readonly changesField: string;
+  /** Name of the changes' head branch field: `headBranch`. */
+  public static readonly headBranchField: string;
+  /** Name of the reference's owner field: `owner`. */
+  public static readonly ownerField: string;
+  /** Name of the reference's repository field: `repository`. */
+  public static readonly repositoryField: string;
+  /** Name of the reference's number field: `number`. */
+  public static readonly numberField: string;
+  /** Why an opened pull request's answer can't be read: it has no text. */
+  public static readonly createdPullRequestTextMissing: string;
   /** The binding of a session's working folder for the Git modules' tools, `git.folder`. */
   public static readonly gitFolderBinding: string;
   /** The binding of the Browser page a session drives, `page`: the chat's own, whose instance is the chat's id. */
@@ -1437,8 +1477,6 @@ export declare class Resources {
   public static readonly antigravityProfileSegments: readonly string[];
   public static readonly antigravityInstallSegments: readonly string[];
   public static readonly antigravityUnpackTimeout: number;
-  public static readonly antigravitySignTimeout: number;
-  public static readonly codesignPath: string;
   /**
    * Where Claude Code's downloads are staged, under the data folder; Claude Code's own setup puts it in its own place.
    */
@@ -2673,6 +2711,42 @@ export declare class InProcessCliContext implements ICliPartContext {
 }
 
 /**
+ * Where `CreatedPullRequests` keeps a pull request a teammate opened; Core's chats are one.
+ */
+export interface ICreatedPullRequestStore {
+  /**
+   * Keeps the pull request once per chat and page.
+   * @param pullRequest The pull request.
+   * @returns `true` when it is new, `false` when it was already kept.
+   */
+  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+}
+
+/**
+ * Keeps the pull requests teammates open through the GitHub module's `git_github_pr_create` tool, for the chat whose session called it, and
+ * tells the windows about each new one with `PullRequestCreated`.
+ */
+export declare class CreatedPullRequests {
+  /**
+   * Initializes the keeper.
+   * @param chats The chats, which keep the pull requests.
+   * @param events Where `PullRequestCreated` goes.
+   * @param log Where an answer it can't read or keep is written.
+   * @param clock When a pull request is kept; the current time by default.
+   */
+  public constructor(chats: ICreatedPullRequestStore, events: IEventSink, log: ILog, clock?: () => Date);
+
+  /**
+   * Reads the pull request from the tool's answer, the `HostItem` JSON of its first text, and keeps it for the chat: its host from its page's
+   * address, its repository's owner and name, its number and its head branch. An answer it can't read, and a failure to keep it, are written to
+   * the log and never fail the call; one the chat already kept sends no event.
+   * @param chatId The chat whose session called the tool.
+   * @param result The tool's answer.
+   */
+  public keepAsync(chatId: string, result: ToolResult): Promise<void>;
+}
+
+/**
  * A turn's agent session of Noldova Desktop's tool registry, as TeamRun's MCP server sees it.
  */
 export declare class RuntimeToolSession implements ITurnToolSession {
@@ -2686,9 +2760,10 @@ export declare class RuntimeToolSession implements ITurnToolSession {
    * under `failure`, and its first image; none by default.
    * @param calls The served calls in flight, shared with the permission answerer: each call is opened in it under the `callId` it
    * passes to the registry, and closed when the call ends; a set of its own by default.
+   * @param opened Takes the result of each `git_github_pr_create` call that opened a pull request; none by default.
    */
   public constructor(session: ToolSession, openPage?: ((signal: AbortSignal) => Promise<void>) | null, timer?: ITimer,
-    record?: (call: ToolCallRecord) => void, calls?: ServedCalls);
+    record?: (call: ToolCallRecord) => void, calls?: ServedCalls, opened?: ((result: ToolResult) => void) | null);
 
   /**
    * Lists TeamRun's own tools, those named `teamrun_`, as MCP tools: name, title when there is one, description, input schema,
@@ -2986,9 +3061,10 @@ export declare class RuntimeToolSessions implements ITurnToolSessions {
    * @param windows The windows, which open a chat's Browser page, asked for by the chat itself; none by default.
    * @param timer Waits for a page the windows opened to show; Node's timers by default.
    * @param calls The served calls in flight, shared by every session it opens and the permission answerer; a set of its own by default.
+   * @param pullRequests Keeps each pull request a session's `git_github_pr_create` call opened, for the session's chat; none by default.
    */
   public constructor(tools: IToolsContext, approvedTools: readonly string[], endpoint?: string | null,
-    windows?: IWindowsService | null, timer?: ITimer, calls?: ServedCalls);
+    windows?: IWindowsService | null, timer?: ITimer, calls?: ServedCalls, pullRequests?: CreatedPullRequests | null);
 
   /**
    * Opens a session, binding Terminal's tools to the chat's working folder, with no shared terminals and the chat as their owner, the Git modules'
