@@ -6410,7 +6410,7 @@ describe("ChatStoreService", () => {
       expect(store.contextOf("c1", "alice")?.context).toEqual(used(5_000));
     });
 
-    it("drops a teammate's context and thread from before a reset of its session once the divider arrives, and shows those of its next reply", async () => {
+    it("drops a teammate's context and thread from before a reset once the divider arrives, shows its next reply's, and forgets the reset with the chat", async () => {
       new TeammateFixture(context);
       const divider = new Message("m3", "c1", 3, MessageAuthor.TeamRun, null, MessageStatus.Completed,
         [SessionResets.note(SessionResets.payload({ teammateId: "alice" }))], null, "2026-10-22T09:00:00.000Z", null, "2026-10-22T09:00:00.000Z");
@@ -6429,6 +6429,9 @@ describe("ChatStoreService", () => {
       expect([unstarted, store.contextOf("c1", "alice"), store.chatThreadOf("c1", "alice", "codex", "a1")]).toEqual([null, null, null]);
       context.emit(EventName.MessageUpdated, replied("m5", "2026-10-22T10:00:00.000Z", 5_000, "c1", "alice").toJson());
       expect([store.contextOf("c1", "alice")?.context, store.chatThreadOf("c1", "alice", "codex", "a1")?.sequence]).toEqual([used(5_000), 5]);
+      context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+      context.emit(EventName.MessageUpdated, earlier.toJson());
+      expect(store.contextOf("c1", "alice")?.context).toEqual(used(40_000));
     });
 
     it("follows the context of each chat's latest reply from its history and events, and forgets it when the chat is rewound or deleted", async () => {
