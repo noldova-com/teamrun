@@ -34,10 +34,10 @@ export const AntigravityCliRecording: {
   readonly questionAnsweredStopReason: string;
 } = {
   "source": "Antigravity CLI 1.5.28 (agy acp, macOS, x64), live, signed in with a Google account, recorded 2026-12-10: initialize, session/new,"
-    + " session/list, the session/new error once signed out, and the agent's messages in six turns: a file write allowed, a command denied, a"
-    + " command cancelled, an MCP call to a probe server allowed, a question dismissed and a sub-agent whose command was allowed; then three more:"
-    + " a sub-agent cancelled while its command ran, a sub-agent of an unknown type that failed, and a question answered Blue; paths and the"
-    + " account name replaced",
+    + " session/list; the error session/list, session/load and session/new each answered after logout, the same in a new process and with a"
+    + " fresh --gemini-dir; and the agent's messages in six turns: a file write allowed, a command denied, a command cancelled, an MCP call to a"
+    + " probe server allowed, a question dismissed and a sub-agent whose command was allowed; then three more: a sub-agent cancelled while its"
+    + " command ran, a sub-agent of an unknown type that failed, and a question answered Blue; paths and the account name replaced",
   "initialize": {
     "protocolVersion": 1,
     "agentCapabilities": {
