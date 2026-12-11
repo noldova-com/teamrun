@@ -2042,6 +2042,10 @@ export class Resources {
     return `No sub-agent named "${agent}" can run here; start "${Resources.explorerAgent}" or "${Resources.helperAgent}".`;
   }
 
+  public static formatSubAgentOnProviderUnavailable(provider: string, reason: string): string {
+    return `A sub-agent can't run on ${provider}: ${reason}`;
+  }
+
   public static formatExplorerUnavailable(provider: string, reason: string | null): string {
     return Object.isNull(reason)
       ? `An explorer can't run on ${provider}, which has no read-only mode TeamRun can enforce; start "${Resources.helperAgent}" instead.`

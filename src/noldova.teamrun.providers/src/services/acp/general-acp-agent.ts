@@ -71,6 +71,7 @@ export class GeneralAcpAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null = null;
   public readonly followsTasks: boolean = false;
   public readonly backgroundSubAgentsNote: string | null = Resources.acpBackgroundSubAgentsNote;
+  public readonly subAgentUnavailable: string | undefined = Resources.acpSubAgentUnavailable;
   public readonly routedMcpTool: string | null = null;
   public readonly awaitsTeamRunTools: boolean = true;
   public readonly usage: IAcpUsageReader = new AcpUsageReader();

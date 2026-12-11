@@ -827,6 +827,7 @@ export class ChildRunsTests {
       join(host.context.dataDirectory, "memory", "default"), true]),
       JSON.stringify([child.prompt, child.instructions, child.environment, child.tools, child.resumeNativeSessionId, child.requested.model,
         child.workingDirectory, child.scratchDirectory, child.memory?.ownFolder, child.memory?.followsTeammate]));
+    Assert.areEqual("true,false", host.adapter.requests.slice(0, 2).map(t => String(t.delegates)).join(","));
     Assert.areEqual(JSON.stringify([[started.toolUseId, "Check the tests", BackgroundTaskStatus.Completed]]),
       JSON.stringify((await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => [t.subAgentId, t.command, t.status])));
     Assert.areEqual("2026-10-29T18:00:00.000Z", usage.readAt);
@@ -1354,6 +1355,29 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async refusesEverySubAgentOnAProviderThatCantTurnItsOwnSubAgentsOffStartingNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.explorerMode = "plan";
+    host.adapter.subAgentUnavailable = "It can't turn its own sub-agents off.";
+    const refusals: ServiceException[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      for (const agent of ["helper", "explorer"])
+        refusals.push(await Assert.throwsAsync(() => host.engine.startSubAgentAsync(new SubAgentStartParams(token, agent, "Find it", "Look.")),
+          ServiceException));
+    };
+
+    await ChildRunsTests.sendAsync(host, await host.createChatAsync());
+    await host.engine.waitForIdle();
+
+    const refused = [ErrorCode.Unavailable, Resources.formatSubAgentOnProviderUnavailable("Fake provider", "It can't turn its own sub-agents off.")];
+    Assert.areEqual(JSON.stringify([refused, refused]), JSON.stringify(refusals.map(t => [t.info.name, t.message])));
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async refusesAnExplorerWithTheReasonItsProviderGives(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.explorerUnavailable = "It can't promise read-only.";
@@ -1431,6 +1455,7 @@ export class ChildRunsTests {
     Assert.areEqual(JSON.stringify([Resources.explorerType]), JSON.stringify(types));
     Assert.areEqual(JSON.stringify([["plan", ""], [parent.requested.mode, "search"]]),
       JSON.stringify([explorer, helper].map(t => [t.requested.mode, t.sharedServers.map(u => u.name).join()])));
+    Assert.areEqual("true,false,false", [parent, explorer, helper].map(t => String(t.delegates)).join(","));
     Assert.areEqual(JSON.stringify([parent.workingDirectory, helper.workingDirectory]), JSON.stringify(folders));
     Assert.areEqual(JSON.stringify([[["Find the cause", SubAgentStatus.Completed]], 1]),
       JSON.stringify([waited.ended.map(t => [t.description, t.status]), waited.running.length]));
