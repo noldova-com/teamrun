@@ -101,6 +101,7 @@ import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-s
 import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
 import { HeaderLook } from "../../../fixtures/header-look.fixture";
+import { HistorySamples } from "../../../fixtures/history-samples.fixture";
 import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
@@ -2682,6 +2683,18 @@ describe("HistoryMessageComponent", () => {
     await click(one(".run-toggle"));
     await Wait.until(() => expect(element().querySelector("nol-teamrun-activity-block")).not.toBeNull());
     expect(element().querySelector("nol-teamrun-activity-block")?.textContent).not.toContain("Received");
+
+    const wake = HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, ...failed]);
+    const replies: (string | null | (string | undefined)[])[][] = [];
+    for (const index of [0, 1]) {
+      render(wake);
+      fixture.componentRef.setInput("replyIndex", index);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      replies.push([textOf(".nol-message-author"), [...element().querySelectorAll(".nol-chip")].map(t => t.textContent?.trim()), [...element().querySelectorAll(".end-notes .hand-off-note")].map(t => t.textContent?.trim())]);
+    }
+    expect(replies).toEqual([["Bob", [], []], ["Carol", ["Failed"], ["Carol's reply failed."]]]);
+    render(woken("c1", [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, ...failed]));
 
     await show(woken("c1", failed));
     expect([textOf(".wake-toggle"), textOf(".wake-chat"), one(".wake-toggle").getAttribute("aria-expanded")]).toEqual(["Carol", "from First", "false"]);

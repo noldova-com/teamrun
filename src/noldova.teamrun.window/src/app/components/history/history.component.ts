@@ -86,8 +86,7 @@ export class HistoryComponent implements IRowReveal {
     || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
   protected readonly replyIndexesOf: (item: Message) => readonly (number | null)[] = (item: Message): readonly (number | null)[] => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
-    const indexes = Object.isNull(received) || !received.isChatReply() ? [] : received.replies.flatMap((t, i) => Object.isNull(t.text) ? [] : [i]);
-    return indexes.length > 1 ? indexes : HistoryComponent.wholeRow;
+    return Object.isNull(received) || !received.isChatReply() ? HistoryComponent.wholeRow : received.replies.map((_, i) => i);
   };
   protected readonly wakeOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;

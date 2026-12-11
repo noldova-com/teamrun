@@ -1900,6 +1900,30 @@ describe("HistoryComponent", () => {
       expect(feed.element().textContent).not.toMatch(/has ended|teamrun_list_messages|\(c2\)|n9/);
     });
 
+    it("draws each reply of a mixed chat's wake under its own teammate with its own outcome, a failed or interrupted one with its state chip and line, and one reply by its own teammate rather than the wake's sender", async () => {
+      const at = SampleData.timestamp;
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at),
+        HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, { name: "Carol", status: MessageStatus.Failed, text: null },
+          { name: "Dave", status: MessageStatus.Interrupted, text: "Half of the tests ran." }]),
+        HistorySamples.chatWakeOf("w2", 2, [{ name: "Alice", status: MessageStatus.Completed, text: "Reviewed." }])];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-history-message[data-message-id=w2]").length).toBe(1));
+      await feed.settleAsync();
+      const row = (t: HTMLElement): readonly (readonly string[])[] => [ReplyRows.textOf(t, ".nol-message-author"), ReplyRows.textOf(t, ".nol-chip:not(.sender-outside-chip)"),
+        ReplyRows.textOf(t, ".nol-markdown-view"), ReplyRows.textOf(t, ".end-notes .hand-off-note")];
+      const shown = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message[data-message-id=w1], nol-teamrun-history-message[data-message-id=w2]")].map(row);
+
+      expect([rows.wakeLines().length, shown]).toEqual([0, [
+        [["Bob"], [], ["The login fix is in."], []],
+        [["Carol"], ["Failed"], [], ["Carol's reply failed."]],
+        [["Dave"], ["Interrupted"], ["Half of the tests ran."], ["Dave's reply was interrupted."]],
+        [["Alice"], [], ["Reviewed."], []]]]);
+    });
+
     it("opens a reply's Worked for and shows the folded text that holds a search hit's words when search shows the reply, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const messages = [WakeChat.asked("q0", 0, "Build and test it.", 0), WakeChat.reply("r1", 1, "q0", "The build passed.", 0, 60,

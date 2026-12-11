@@ -409,7 +409,7 @@ export class HistoryMessageComponent implements OnInit {
   });
   protected readonly rowKey: Signal<string> = computed(() => {
     const index = this.replyIndex();
-    return Object.isNull(index) ? this.message().id : `${this.message().id}${Resources.replyKeySeparator}${index}`;
+    return Object.isNull(index) || index === 0 ? this.message().id : `${this.message().id}${Resources.replyKeySeparator}${index}`;
   });
   protected readonly time: Signal<Date> = computed(() => new Date(this.message().createdAt));
   protected readonly catalog: Signal<ModelCatalog | undefined> = computed(() => this.store.loadedCatalogOf(this.message()));
@@ -421,9 +421,14 @@ export class HistoryMessageComponent implements OnInit {
     const stats = this.stats();
     return Object.isNull(stats) || !ChatDetails.tokenCounts() && Object.isNull(stats.note) ? null : stats.label;
   });
-  protected readonly statusLabel: Signal<string | null> = computed(() => this.isAsking() ? Resources.awaitingAnswerLabel
-    : Resources.messageStatusLabels[this.formatter.waitsOn(this.message(), this.askers()) ? MessageStatus.AwaitingApproval : this.message().status]);
-  protected readonly statusKind: Signal<ChipKind> = computed(() => this.message().status === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
+  protected readonly statusLabel: Signal<string | null> = computed(() => {
+    const reply = this.shownReply();
+    if (!Object.isNull(reply))
+      return Resources.messageStatusLabels[reply.status];
+    return this.isAsking() ? Resources.awaitingAnswerLabel
+      : Resources.messageStatusLabels[this.formatter.waitsOn(this.message(), this.askers()) ? MessageStatus.AwaitingApproval : this.message().status];
+  });
+  protected readonly statusKind: Signal<ChipKind> = computed(() => (this.shownReply()?.status ?? this.message().status) === MessageStatus.Failed ? ChipKind.Failed : ChipKind.Status);
   protected readonly taskKind: ChipKind = ChipKind.Status;
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
   protected readonly runningTasksLabel: Signal<string | null> = computed(() => {
@@ -506,7 +511,9 @@ export class HistoryMessageComponent implements OnInit {
     const details = this.message().details;
     if (!this.isChatReply())
       return details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text);
-    return this.isLastReply() ? details.filter(t => t.kind === DetailKind.Note || this.formatter.isHandOffNote(t)).map(t => t.text) : [];
+    const reply = this.shownReply();
+    const outcome = Object.isNull(reply) || !HistoryMessageComponent.hasOutcome(reply) ? [] : [Resources.formatWakeReplyHeading(reply.name, reply.status, reply.text)];
+    return [...outcome, ...this.isLastReply() ? details.filter(t => t.kind === DetailKind.Note || this.formatter.isHandOffNote(t)).map(t => t.text) : []];
   });
   protected readonly steers: Signal<readonly Message[]> = computed(() => this.isPerson() ? [] : this.store.steersOf(this.message().id));
   protected readonly ownFlashStart: Signal<Date | null> = computed(() => Object.isNull(this.flashedSteerId()) ? this.flashStart() : null);
@@ -540,13 +547,15 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isChatReply: Signal<boolean> = computed(() => !Object.isNull(this.chatReply()));
   private readonly isLastReply: Signal<boolean> = computed(() => {
     const index = this.replyIndex();
-    const replies = this.chatReply()?.replies ?? [];
-    return Object.isNull(index) || replies.findLastIndex(t => !Object.isNull(t.text)) === index;
+    return Object.isNull(index) || (this.chatReply()?.replies.length ?? 0) - 1 === index;
+  });
+  private readonly shownReply: Signal<WakeReply | null> = computed(() => {
+    const index = this.replyIndex();
+    return Object.isNull(index) ? null : this.chatReply()?.replies[index] ?? null;
   });
   private readonly shownReplies: Signal<readonly WakeReply[]> = computed(() => {
-    const replies = this.chatReply()?.replies ?? [];
-    const index = this.replyIndex();
-    return (Object.isNull(index) ? replies : replies.slice(index, index + 1)).filter(t => !Object.isNull(t.text));
+    const reply = this.shownReply();
+    return (Object.isNull(reply) ? this.chatReply()?.replies ?? [] : [reply]).filter(t => !Object.isNull(t.text));
   });
   protected readonly isReadingRest: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive() && this.message().hasEarlierDetails);
   protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
@@ -1084,7 +1093,12 @@ export class HistoryMessageComponent implements OnInit {
 
   private static endsAlone(message: Message): boolean {
     const received = message.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(message) : null;
-    return !Object.isNull(received) && (!received.isChatReply() || message.details.some(t => t.kind === DetailKind.Note));
+    const last = received?.replies.at(-1) ?? null;
+    return !Object.isNull(received) && (!received.isChatReply() || message.details.some(t => t.kind === DetailKind.Note) || (!Object.isNull(last) && HistoryMessageComponent.hasOutcome(last)));
+  }
+
+  private static hasOutcome(reply: WakeReply): boolean {
+    return reply.status !== MessageStatus.Completed || Object.isNull(reply.text);
   }
 
   private static isSameRun(before: Message, message: Message): boolean {
