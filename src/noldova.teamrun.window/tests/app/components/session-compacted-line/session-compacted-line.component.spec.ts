@@ -66,6 +66,15 @@ describe("SessionCompactedLineComponent", () => {
     expect(PartReads.text(root, ".nol-teamrun-session-compacted-text")).toBe(`The default teammate's session compacted by TeamRun · ${SessionResets.time()}`);
   });
 
+  it("says the session became a new one when TeamRun couldn't rewrite the tool's session", async () => {
+    const note = new SessionCompactedNote(message.chatId, message.id, "Alice", "Done.", "Compacted.", SampleData.timestamp, null, true);
+    fixture.componentRef.setInput("note", note);
+    await fixture.whenStable();
+
+    expect(PartReads.text(root, ".nol-teamrun-session-compacted-text"))
+      .toBe(`Alice's session compacted by TeamRun into a new session · ${SessionResets.time()}`);
+  });
+
   it("shows a compaction that failed as its note without its closing full stop and when, with no summary to open", async () => {
     const failed = "TeamRun couldn't compact Alice's session: its summary turn gave no summary";
     fixture.componentRef.setInput("note", new SessionCompactedNote(message.chatId, message.id, "Alice", null, `${failed}.`, SampleData.timestamp, null));

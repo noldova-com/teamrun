@@ -8,4 +8,5 @@
 
 export interface IEventTiming {
   duration: number;
+  startTime: number;
 }

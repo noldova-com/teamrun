@@ -10,8 +10,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import "@noldova/context.core";
 import { expect } from "playwright/test";
 
+import { AntigravityFeedAddress } from "./fixtures/antigravity-feed-address.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const DOUBLE: string = path.join(import.meta.dirname, "fixtures", "acp-registry-double.ts");
@@ -22,6 +24,12 @@ const AGENT: string = "e2e-registry-agent";
 const HOST: string = "cdn.agentclientprotocol.com";
 const FETCH_SCRIPT: string = `fetch(${JSON.stringify(UNSERVED)}).then(() => console.log("fetched"), error => console.log(error.message))`;
 const HTTPS_GET_SCRIPT: string = `require("node:https").get(${JSON.stringify(UNSERVED)}, () => console.log("got")).on("error", error => console.log(error.message))`;
+
+const FEED: string = AntigravityFeedAddress.read();
+const MANIFEST: string = `${FEED}linux_amd64.json`;
+const UNSERVED_FEED: string = `${new URL(FEED).origin}/unlisted.json`;
+const MANIFEST_SCRIPT: string = `fetch(${JSON.stringify(MANIFEST)}).then(t => t.json()).then(t => console.log([t.version, t.url, t.sha512.length].join(" ")))`;
+const UNSERVED_FEED_SCRIPT: string = `fetch(${JSON.stringify(UNSERVED_FEED)}).then(() => console.log("fetched"), error => console.log(error.message))`;
 
 const linesOf = (log: string): readonly string[] => readFileSync(log, "utf8").split(/\r?\n/).filter(t => t !== "");
 
@@ -52,6 +60,19 @@ test("refuses a request to the live registry's host that it doesn't serve, by fe
   expect(fetched).toBe(`The ACP registry double refused GET ${UNSERVED}: an end-to-end spec reaches no live registry.`);
   expect(got).toBe(`The ACP registry double refused a TLS connection to ${HOST}: an end-to-end spec reaches no live registry.`);
   expect(TeamRunApp.liveRequestsOf(log)).toEqual([`GET ${UNSERVED}`, `TLS ${HOST}`]);
+  expect(TeamRunApp.liveRequestsOf(app.registryLog)).toEqual([]);
+});
+
+test("answers the Antigravity feed's manifest at the address the app reads and refuses any other path on the feed's host", async ({ app }, testInfo) => {
+  const log = testInfo.outputPath("antigravity-feed.log");
+
+  const manifest = requestUnserved(MANIFEST_SCRIPT, log);
+  const unserved = requestUnserved(UNSERVED_FEED_SCRIPT, log);
+
+  expect(manifest).toBe(`1.5.28 ${new URL(FEED).origin}/1.5.28/linux_amd64.tar.gz 128`);
+  expect(unserved).toBe(`The ACP registry double refused GET ${UNSERVED_FEED}: an end-to-end spec reaches no live registry.`);
+  expect(linesOf(log)).toContain(`answered GET ${MANIFEST}`);
+  expect(TeamRunApp.liveRequestsOf(log)).toEqual([`GET ${UNSERVED_FEED}`]);
   expect(TeamRunApp.liveRequestsOf(app.registryLog)).toEqual([]);
 });
 

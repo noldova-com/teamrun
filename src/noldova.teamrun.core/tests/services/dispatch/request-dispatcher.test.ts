@@ -7,7 +7,7 @@
  */
 
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
@@ -47,6 +47,9 @@ import {
   AttachmentInput,
   AttachmentReadParams,
   LinkedFolderListParams,
+  LinkedFileReadParams,
+  LinkedFile,
+  ChatFolderAttachParams,
   MessageAttachment,
   Approval,
   ApprovalDecideParams,
@@ -84,6 +87,8 @@ import {
   ChatFindResult,
   ChatWrittenFolders,
   ChatWrittenFoldersParams,
+  CreatedPullRequest,
+  CreatedPullRequestList,
   MessageSearchResult,
   ErrorCode,
   Message,
@@ -1708,6 +1713,35 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async readsTheHeadOfAFileInTheChatsFolderOrOneAddedToItAndNoOtherPath(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const added = join(dirname(project.rootPath), "added");
+    const outside = join(dirname(project.rootPath), "outside");
+    const notes = join(added, "notes.md");
+    mkdirSync(join(project.rootPath, "documents"));
+    mkdirSync(added);
+    mkdirSync(outside);
+    writeFileSync(join(project.rootPath, "documents", "ARCHITECTURE.md"), "# Architecture\n");
+    writeFileSync(notes, "Notes\n");
+    writeFileSync(join(outside, "secret.md"), "Secret\n");
+    await RequestDispatcherTests.succeed(host, MethodName.ChatFolderAdd, new ChatFolderAttachParams(chat.id, added).toJson());
+    const network = process.platform === "win32" ? "//server/share/notes.md" : `/${notes}`;
+    const refusedPaths = [join(outside, "secret.md"), "documents/ARCHITECTURE.md", network, `${notes}\u0007`];
+
+    const main = LinkedFile.fromJson(await RequestDispatcherTests.succeed(host, MethodName.LinkedFileRead,
+      new LinkedFileReadParams(chat.id, join(project.rootPath, "documents", "ARCHITECTURE.md")).toJson()));
+    const extra = LinkedFile.fromJson(await RequestDispatcherTests.succeed(host, MethodName.LinkedFileRead, new LinkedFileReadParams(chat.id, notes).toJson()));
+    const refused = await Promise.all([...refusedPaths.map(t => new LinkedFileReadParams(chat.id, t)), new LinkedFileReadParams("gone", notes)]
+      .map(t => host.dispatcher.dispatch(new Request("r", MethodName.LinkedFileRead, t.toJson()))));
+
+    Assert.areEqual(`${basename(project.rootPath)}/documents ARCHITECTURE.md # Architecture`, `${main.folder} ${main.name} ${main.lines}`);
+    Assert.areEqual("added notes.md Notes", `${extra.folder} ${extra.name} ${extra.lines}`);
+    Assert.areEqual(refused.map(() => ErrorCode.NotFound).join(), refused.map(t => t.info?.name).join());
+  }
+
+  @TestMethod
   public async checksAtMostFortyDistinctLinkedPathsOfAListing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
@@ -2199,6 +2233,19 @@ export class RequestDispatcherTests {
     Assert.areEqual([join(project.rootPath, "src"), join(project.rootPath, "src"), String.empty].join(":"),
       [folders.folders.join("|"), reply.folders.join("|"), other.folders.join("|")].join(":"));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
+  }
+
+  @TestMethod
+  public async listsThePullRequestsTeammatesOpenedInEveryChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const created = new CreatedPullRequest(chat.id, "github.com", "noldova-com/app", 7, "feature", "https://github.com/noldova-com/app/pull/7",
+      "2026-12-11T08:00:00.000Z");
+    await host.chats.recordPullRequestAsync(created);
+
+    const listed = CreatedPullRequestList.fromJson(await RequestDispatcherTests.succeed(host, MethodName.CreatedPullRequestList, null));
+
+    Assert.areEqual(JSON.stringify(new CreatedPullRequestList([created]).toJson()), JSON.stringify(listed.toJson()));
   }
 
   @TestMethod

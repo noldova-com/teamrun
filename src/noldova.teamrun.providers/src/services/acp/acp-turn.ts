@@ -694,7 +694,6 @@ export class AcpTurn implements IAcpClientListener {
       await this.subAgents.noteToolAsync(id, `${this.kindId}-tool-${id}`, merged, this.denied.has(id));
       return;
     }
-    await this.subAgents.noteStartAsync(id, merged);
     const reading = Object.isNull(parent) && Object.isNull(unnamed) ? AcpSubAgents.readAgentOf(merged, this.kindId) : null;
     if (!Object.isNull(reading))
       await this.readBackgroundAsync(id, reading, merged);
@@ -719,15 +718,17 @@ export class AcpTurn implements IAcpClientListener {
       ? tool.readObjectArray(Resources.contentField).filter(t => t.readOptionalString(Resources.typeField) === Resources.acpDiffType).map(t => AcpTurn.readChange(t))
       : [];
     const served = this.teamRunToolOf(merged);
-    const writes = kind === Resources.acpExecuteKind && Object.isNull(served) ? AcpTurn.writesOf(merged) : null;
+    const shell = kind === Resources.acpExecuteKind && Object.isNull(served) && Object.isNull(this.mcpToolOf(tool));
+    const writes = shell ? AcpTurn.writesOf(merged) : null;
     const payload = {
       ...merged, files: paths, tool: kind, ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served)), ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
       ...(Object.isNull(writes) ? {} : writes.toJson()),
-      ...(kind === Resources.acpExecuteKind && Object.isNull(served) ? AcpTurn.shellOf(merged) : {}),
+      ...(shell ? AcpTurn.shellOf(merged) : {}),
       ...(kind === Resources.acpReadKind && paths.length === 1 ? new ReadStep(paths.join(String.empty), Resources.acpNumberedReadKindIds.includes(this.kindId)).toJson() : {}),
       ...(Object.isUndefined(image) ? {} : { [Resources.imageDataField]: image.data, [Resources.mediaTypeField]: image.mediaType })
     };
-    const detailKind = !Object.isNull(served) ? DetailKind.Note : kind === Resources.acpExecuteKind ? DetailKind.Command : kind === Resources.acpEditKind ? DetailKind.FileChange : DetailKind.Note;
+    const detailKind = !Object.isNull(served) ? DetailKind.Note : shell ? DetailKind.Command
+      : kind === Resources.acpEditKind ? DetailKind.FileChange : DetailKind.Note;
     await this.listener.onDetailAsync(new TurnDetail(detailKind, title, payload, `${this.kindId}-tool-${id}`, parent?.itemId ?? null));
     const steps = completed && Object.isNull(parent) && Object.isNull(unnamed) && !Object.isNull(this.sessionId) ? this.toDosOf(tool, this.sessionId) : null;
     if (!Object.isNull(steps))
@@ -744,7 +745,8 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private static keyOf(toolCallId: string, scope: string | null): string {
-    return Object.isNull(scope) ? toolCallId : `${scope}${Resources.requestIdSeparator}${toolCallId}`;
+    const scoped = Object.isNull(scope) ? null : `${scope}${Resources.requestIdSeparator}`;
+    return Object.isNull(scoped) || toolCallId.startsWith(scoped) ? toolCallId : `${scoped}${toolCallId}`;
   }
 
   private async recordImageAsync(image: SavedImage | null, id: string, failure: JsonObject | null = null): Promise<void> {
@@ -884,7 +886,8 @@ export class AcpTurn implements IAcpClientListener {
     const input = tool[Resources.acpRawInputField] ?? {};
     const mcp = this.mcpToolOf(JsonReader.fromValue(tool));
     if (!Object.isNull(mcp))
-      return mcp.server === ProtocolResources.mcpServerName && Resources.teamRunToolNamePattern.test(mcp.tool) ? new AcpServedTool(mcp.tool, input) : null;
+      return mcp.server === ProtocolResources.mcpServerName && Resources.teamRunToolNamePattern.test(mcp.tool)
+        ? new AcpServedTool(mcp.tool, Object.isNull(mcp.input) ? input : mcp.input) : null;
     const routed = Object.isNull(this.routedMcpTool) ? undefined : AcpTurn.objectOf(input)?.[Resources.useToolNameField];
     const name = Object.isString(routed) ? routed : tool[Resources.titleField];
     const found = Object.isString(name) ? Resources.acpTeamRunToolPattern.exec(name)?.[1] : undefined;
@@ -945,7 +948,7 @@ export class AcpTurn implements IAcpClientListener {
       const message = params.readNonBlankString(Resources.messageField);
       const properties = params.readObject(Resources.acpRequestedSchemaField).readObject(Resources.acpPropertiesField);
       const fields = Object.keys(properties.toJson()).map(t => AcpField.read(t, properties.readObject(t), message));
-      return fields.length === 0 ? null : fields;
+      return fields.length === 0 ? null : AcpField.fold(fields);
     }
     catch {
       return null;
@@ -955,10 +958,10 @@ export class AcpTurn implements IAcpClientListener {
   private static toContent(fields: readonly AcpField[], answers: readonly QuestionAnswer[]): JsonObject | null {
     const content: Record<string, JsonValue> = {};
     for (const answer of answers) {
-      const value = fields.find(t => t.question.id === answer.questionId)?.toValue(answer);
+      const value = fields.find(t => t.question.id === answer.questionId)?.contentOf(answer);
       if (Object.isUndefined(value))
         return null;
-      content[answer.questionId] = value;
+      Object.assign(content, value);
     }
     return content;
   }

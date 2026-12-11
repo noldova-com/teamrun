@@ -13,8 +13,7 @@ import { By } from "@angular/platform-browser";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode, NotificationSeverity } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
-import { HostAccount, HostChanges, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
-import { GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
+import { GitLinkReferences } from "@noldova/git.window";
 import {
   Approval,
   ApprovalDecideParams,
@@ -43,6 +42,7 @@ import {
   Harness,
   Message,
   LinkedFolderListParams,
+  LinkedFile,
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
@@ -73,7 +73,8 @@ import {
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 import { TerminalRunBusy, TerminalRunEnd, TerminalRunNotTypedException, TerminalRunOutcome, TerminalShellKind } from "@noldova/terminal.window";
-import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, MessageComponent, ShellRun, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
+import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkReference, LinkReferenceAction, LinkReferenceColor, LinkReferenceImage,
+  LinkReferenceState, MessageComponent, ShellRun, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -88,14 +89,15 @@ import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
 import { ChatDetailCase } from "../../../fixtures/chat-detail-case.fixture";
 import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
-import { ChipLookCase } from "../../../fixtures/chip-look-case.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
 import { CutReplyCase } from "../../../fixtures/cut-reply-case.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
 import { FakeInlineTerminals, FakeRunStarter } from "../../../fixtures/fake-inline-terminals.fixture";
+import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
 import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
 import { HeaderLook } from "../../../fixtures/header-look.fixture";
@@ -103,6 +105,8 @@ import { ImageLoads } from "../../../fixtures/image-loads.fixture";
 import { ImageSize } from "../../../fixtures/image-size.fixture";
 import { LinkedFileCase } from "../../../fixtures/linked-file-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { KeyboardFocus } from "../../../fixtures/keyboard-focus.fixture";
+import { RightClick } from "../../../fixtures/right-click.fixture";
 import { MentionCase } from "../../../fixtures/mention-case.fixture";
 import { OrganizationChats } from "../../../fixtures/organization-chats.fixture";
 import { OrganizationPlaceCase } from "../../../fixtures/organization-place-case.fixture";
@@ -144,6 +148,7 @@ import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
 import { ActivityEntry } from "../../../../src/app/models/activity-entry";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
+import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -152,7 +157,6 @@ import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
 import { ClippedContentService } from "../../../../src/app/services/clipped-content.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
-import { GitHubReferenceSource } from "../../../../src/app/services/github-reference-source";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
 import { MotionPreferenceService } from "../../../../src/app/services/motion-preference.service";
@@ -1044,7 +1048,7 @@ describe("HistoryMessageComponent", () => {
     it("has no line before the first step, keeps the last step between two steps, and has none once the turn ends", async () => {
       render(running());
       expect(line()).toBeNull();
-      expect(element().querySelector(".activity-line nol-spinner")).not.toBeNull();
+      expect(element().querySelector(".activity-line .activity-dot")).not.toBeNull();
 
       await show(running(ls));
       const shown = line();
@@ -1205,11 +1209,11 @@ describe("HistoryMessageComponent", () => {
       expect(line()).toBeNull();
     });
 
-    it("sets the icon in the spinner's column, centred on it, and the title where the Working line's text starts, in rem", async () => {
+    it("sets the icon in the working dot's column, centred on it, and the title where the Working line's text starts, in rem", async () => {
       render(running(ls));
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const icon = box(".activity-step-glyph");
-      const spinner = box(".activity-line nol-spinner");
+      const spinner = box(".activity-line .activity-dot");
 
       expect(icon.left).toBeCloseTo(spinner.left, 1);
       expect(icon.width).toBeCloseTo(spinner.width, 1);
@@ -1234,15 +1238,27 @@ describe("HistoryMessageComponent", () => {
     });
   });
 
-  it("keeps a working reply's line, with its spinner, out of its tools, shows its time once, keeps its steps closed until asked and open after it ends, and runs its clock until it ends", async () => {
+  it("starts a working reply's line with a dot in the spinner's 1rem box, working while it runs and waiting while it asks the person, hidden from assistive technology", async () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1)));
+    const working = [one(".activity-line .activity-dot .dot").classList.contains("working"), one(".activity-dot").getAttribute("aria-hidden"),
+      one(".activity-dot").getBoundingClientRect().width, one(".activity-dot").getBoundingClientRect().height];
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval, steps.slice(0, 1)));
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+    expect(working).toEqual([true, "true", rem, rem]);
+    expect(one(".activity-line .activity-dot .dot").classList.contains("waiting")).toBe(true);
+  });
+
+  it("keeps a working reply's line, with its working dot, out of its tools, shows its time once, keeps its steps closed until asked and open after it ends, and runs its clock until it ends", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1)));
 
     expect(textOf(".activity-label")).toBe("Working for 12s");
     expect(element().querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("false");
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
     const times = (time: string): number => Required.of(element().textContent).split(time).length - 1;
-    expect(element().querySelector(".nol-message-tools :is(.run-toggle, .activity-label, nol-spinner)")).toBeNull();
-    expect(element().querySelectorAll(".activity-line nol-spinner")).toHaveLength(1);
+    expect(element().querySelector(".nol-message-tools :is(.run-toggle, .activity-label, .activity-dot)")).toBeNull();
+    expect(element().querySelectorAll(".activity-line .activity-dot")).toHaveLength(1);
     expect(times("12s")).toBe(1);
 
     await click(element().querySelector(".run-toggle"));
@@ -1256,7 +1272,7 @@ describe("HistoryMessageComponent", () => {
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1)));
     expect(textOf(".activity-label")).toBe("Worked for 0s");
-    expect(element().querySelector("nol-spinner")).toBeNull();
+    expect(element().querySelector(".activity-dot")).toBeNull();
     expect(element().querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("true");
     expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(1);
     expect([element().querySelector(".cancel"), footerEnd()]).toEqual([null, ["stats"]]);
@@ -1649,7 +1665,7 @@ describe("HistoryMessageComponent", () => {
     expect([...element().querySelectorAll(".nol-message-footer-end > *")].map(t => [t.className.includes("cancel"), t.getAttribute("data-nol-placement")]))
       .toEqual([[true, "End"]]);
     expect(element().querySelectorAll(".cancel")).toHaveLength(1);
-    expect(element().querySelector(".nol-message-footer-end nol-spinner")).toBeNull();
+    expect(element().querySelector(".nol-message-footer-end :is(nol-spinner, .activity-dot)")).toBeNull();
     expect(textOf(".nol-message-tools .cancel")).toMatch(/Stop$/u);
     await userEvent.unhover(Required.of(element().querySelector(".nol-message")));
     expect(document.querySelectorAll(".nol-message:is(:hover, :focus-within)")).toHaveLength(0);
@@ -2013,7 +2029,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     fixture.detectChanges();
 
-    const spinner = (): DOMRect => box(".activity-line nol-spinner");
+    const spinner = (): DOMRect => box(".activity-line .activity-dot");
     const gap = Number.parseFloat(getComputedStyle(Required.of(element().querySelector(".activity-line"))).columnGap);
     expect(textOf(".activity-label")).toBe("Thinking… 12s");
     expect(box(".activity-label").bottom).toBeLessThanOrEqual(box(".nol-message-content").bottom);
@@ -5019,7 +5035,7 @@ describe("HistoryMessageComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       expect(getComputedStyle(line).color).toBe(getComputedStyle(one(".activity-label")).color);
       expect(getComputedStyle(line).borderTopWidth).toBe("0px");
-      expect(box(".activity-step-glyph").left).toBeCloseTo(box(".activity-line nol-spinner").left, 1);
+      expect(box(".activity-step-glyph").left).toBeCloseTo(box(".activity-line .activity-dot").left, 1);
       expect(box(".activity-step-title").left).toBeCloseTo(box(".activity-label").left, 1);
       expect((box(".activity-step").top - box(".activity-line").bottom) / rem).toBeCloseTo(gap, 2);
     });
@@ -5509,9 +5525,9 @@ describe("HistoryMessageComponent", () => {
       expect(start.top - header.bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       expect(start.bottom).toBeLessThanOrEqual(box(".activity-step").top + 0.5);
       AppearanceFixture.expectPixels(start.left, box(".activity-step").left);
-      AppearanceFixture.expectPixels(box(".activity-line nol-spinner").left, start.left);
-      AppearanceFixture.expectPixels(box(".activity-toggle").left - box(".activity-line nol-spinner").right, AppearanceFixture.measureLook("space-2"));
-      expect(Math.abs(middleOf(box(".activity-line nol-spinner")) - middleOf(box(".activity-toggle")))).toBeLessThanOrEqual(1);
+      AppearanceFixture.expectPixels(box(".activity-line .activity-dot").left, start.left);
+      AppearanceFixture.expectPixels(box(".activity-toggle").left - box(".activity-line .activity-dot").right, AppearanceFixture.measureLook("space-2"));
+      expect(Math.abs(middleOf(box(".activity-line .activity-dot")) - middleOf(box(".activity-toggle")))).toBeLessThanOrEqual(1);
       expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom);
 
       await click(element().querySelector(".activity-toggle"));
@@ -5527,7 +5543,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(line().top, start.top);
       AppearanceFixture.expectPixels(line().left, start.left);
       expect(textOf(".activity-text")).toBe("Worked for 0s");
-      expect(element().querySelector("nol-spinner")).toBeNull();
+      expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-toggle").left, start.left);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top, opened.top);
     });
@@ -5544,9 +5560,9 @@ describe("HistoryMessageComponent", () => {
       expect(run.top - header.bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       expect(start.top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
       AppearanceFixture.expectPixels(start.left, box(".nol-markdown-view").left);
-      AppearanceFixture.expectPixels(box(".activity-line nol-spinner").left, start.left);
-      AppearanceFixture.expectPixels(box(".activity-label").left - box(".activity-line nol-spinner").right, AppearanceFixture.measureLook("space-2"));
-      expect(Math.abs(middleOf(box(".activity-line nol-spinner")) - middleOf(box(".activity-label")))).toBeLessThanOrEqual(1);
+      AppearanceFixture.expectPixels(box(".activity-line .activity-dot").left, start.left);
+      AppearanceFixture.expectPixels(box(".activity-label").left - box(".activity-line .activity-dot").right, AppearanceFixture.measureLook("space-2"));
+      expect(Math.abs(middleOf(box(".activity-line .activity-dot")) - middleOf(box(".activity-label")))).toBeLessThanOrEqual(1);
       expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
 
       await click(element().querySelector(".run-toggle"));
@@ -5567,7 +5583,7 @@ describe("HistoryMessageComponent", () => {
       expect(box(".activity-line").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
       expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
       expect(textOf(".activity-label")).toBe("Worked for 0s");
-      expect(element().querySelector("nol-spinner")).toBeNull();
+      expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-label").left, start.left);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top - box(".run-toggle").bottom, opened.top - toggled);
     });
@@ -6178,112 +6194,271 @@ describe("HistoryMessageComponent", () => {
       await AccessibilityFixture.expectVisibleForcedAsync(view);
     });
   });
-  describe("with GitHub references", () => {
-    const readMethod = "git-github.readReference";
-    const signedIn = HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])).toJson();
-    const longTitle = "Show in specs that no provider's model list takes longer than the window's first paint to arrive, on every platform and in every theme";
+  describe("with link references", () => {
     const pullUrl = "https://github.com/octocat/hello-world/pull/42";
-    const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==";
     const issueUrl = "https://github.com/octocat/hello-world/issues/7";
+    const repositoryUrl = "https://github.com/octocat/hello-world";
+    const workItemUrl = "https://dev.azure.com/octo/hello/_workitems/edit/12";
+    const branchUrl = `${FakeGitLinkReferences.hostScheme}create-branch?item=12`;
+    const icon = new LinkReferenceImage(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==");
     const replyText = `It closes ${pullUrl} and [the README issue](${issueUrl}), as https://example.com/a says.`;
-    const pull = (title: string = "Fix the greeting"): JsonValue => new HostItem(new HostReference("git-github", "octocat", "hello-world", 42), ReferenceKind.PullRequest,
-      ReferenceState.Merged, title, pullUrl, new HostPerson("monalisa", avatar, null), Date.parse(SampleData.timestamp) - 2 * 3_600_000,
-      Date.parse(SampleData.timestamp) - 300_000, 4,
-      new HostChanges(106, 1, 7, "monalisa/fix-greeting", "main", "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d")).toJson();
-    const issue = new HostItem(new HostReference("git-github", "octocat", "hello-world", 7), ReferenceKind.Issue, ReferenceState.Open, "Add a README", issueUrl,
-      new HostPerson("octocat", null, null), Date.parse(SampleData.timestamp) - 3_600_000, null, 3, null).toJson();
+    const chipTexts = ["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"];
+    const longTitle = "Show in specs that no provider's model list takes longer than the window's first paint to arrive, on every platform and in every theme";
+    const open = new LinkReferenceState("Open", new LinkReferenceColor("#1A7F37", "#1A7F3724"), new LinkReferenceColor("#3FB950", "#3FB9502E"));
+    const known = new Map([
+      [pullUrl, new LinkReference("octocat/hello-world#42", "Pull request", icon,
+        { state: open, title: "Fix the greeting", location: "octocat/hello-world #42", itemHref: pullUrl, locationHref: repositoryUrl })],
+      [issueUrl, new LinkReference("octocat/hello-world#7", "Issue", icon,
+        { state: open, title: "Add a README", location: "octocat/hello-world #7", itemHref: issueUrl, locationHref: repositoryUrl })],
+      [workItemUrl, new LinkReference("hello#12", "Work item", icon,
+        { state: open, title: "Greet in French", location: "octo/hello #12", itemHref: workItemUrl,
+          action: new LinkReferenceAction("Create a branch", branchUrl) })]
+    ]);
+    const marks = new Map([["octocat/hello-world#42", pullUrl], ["octocat/hello-world#7", issueUrl]]);
     const reply = (text: string = replyText): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, text)]);
     const own = (text: string = replyText): Message => new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, text)], null,
       SampleData.timestamp, null, SampleData.timestamp);
     const chips = (): HTMLAnchorElement[] => [...element().querySelectorAll<HTMLAnchorElement>("a.nol-link-reference-chip")];
     const plainLinks = (): string[] => [...element().querySelectorAll("a.nol-markdown-link:not(.nol-link-reference-chip)")].map(t => Required.of(t.textContent).trim());
     const card = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-link-reference-card");
-    const cardText = (selector: string): string[] => [...Required.of(card()).querySelectorAll(selector)].map(t => Required.of(t.textContent).trim());
-    const colorOf = (value: string): string => {
-      const probe = document.createElement("span");
-      probe.style.color = value;
-      element().append(probe);
-      const color = getComputedStyle(probe).color;
-      probe.remove();
-      return color;
-    };
-    const answering = (answer: (number: number) => JsonValue | Promise<JsonValue>): void => {
-      context.answerModule(readMethod, t => answer(HostReference.fromJson(t).number));
-    };
+    const messageCard = (): HTMLElement | null => element().querySelector<HTMLElement>(".link-card nol-link-reference-card");
+    const cardTitle = (): string | undefined => messageCard()?.querySelector(".nol-link-reference-card-title")?.textContent?.trim();
+    let source: FakeLinkReferenceSource;
+    let references: FakeGitLinkReferences;
+    let withdraw: () => void;
 
-    beforeEach(() => {
-      answering(t => t === 42 ? pull() : issue);
-      context.answerModule("git-github.readSignIn", () => signedIn);
-      GitHubReferenceSource.register(context);
-      context.emitModule("git-github.signInChanged", signedIn);
+    beforeEach(async () => {
+      source = new FakeLinkReferenceSource(known, marks);
+      references = new FakeGitLinkReferences(source);
+      withdraw = GitLinkReferences.provide(references);
+      await Wait.until(() => expect(store().folderOf("c1")).toBe(SampleData.project.rootPath));
     });
 
     afterEach(() => {
-      GitHubReferenceSource.release(context);
+      withdraw();
     });
 
-    it("draws a reply's GitHub pull request and issue links as chips with their reference and title, and leaves other links plain", async () => {
+    it("draws a reply's links the chat's link references know as chips with their reference and title, and leaves other links plain", async () => {
       render(reply());
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]),
-        MarkdownWait.coldImport);
-      expect(plainLinks()).toEqual(["https://example.com/a"]);
-      expect(chips().map(t => t.getAttribute("href"))).toEqual([pullUrl, issueUrl]);
-      expect(context.requests.filter(t => t.method === readMethod).map(t => HostReference.fromJson(t.parameters).number)).toEqual([42, 7]);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      expect([plainLinks(), chips().map(t => t.getAttribute("href"))]).toEqual([["https://example.com/a"], [pullUrl, issueUrl]]);
     });
 
-    it("draws GitHub links in a reply received from another chat as chips, plain while signed out, and opens them on GitHub", async () => {
-      context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
-      await Wait.until(() => expect(store().loaded()).toBe(true));
+    it("asks for the link references of the chat's folder, and of no folder for a reply in a chat without one", async () => {
+      render(reply());
+      await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
+      expect([...new Set(references.folders)]).toEqual([SampleData.project.rootPath]);
+      fixture.destroy();
+      references.folders.length = 0;
+
+      render(SampleData.withStatus(new Message("r9", "c9", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [detail(0, DetailKind.Text, replyText)]));
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      expect([...new Set(references.folders)]).toEqual([null]);
+    });
+
+    it("shows the item's card under a reply that's only its link, and opens the card's links through the app's link path", async () => {
+      render(reply(` ${pullUrl}\n`));
+
+      await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a")).click();
+      await Wait.until(() => expect(context.links).toEqual([pullUrl]));
+    });
+
+    it("opens no hover card from the chip of an item's or a file's link whose card shows under the message, and opens one from a chip in a longer reply",
+      async () => {
+      const hovered = "nol-link-reference-card:not(.nol-link-reference-card-in-message)";
+      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      render(reply(pullUrl));
+      await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
+      await Wait.until(() => expect(chips()).toHaveLength(1));
+      KeyboardFocus.on(Required.of(chips()[0]));
+      const onItem = [document.activeElement === chips()[0], document.querySelectorAll(hovered).length];
+      fixture.destroy();
+      render(reply("[the architecture](documents/ARCHITECTURE.md)"));
+      await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
+      await Wait.until(() => expect(chips()).toHaveLength(1));
+      KeyboardFocus.on(Required.of(chips()[0]));
+      const onFile = [document.activeElement === chips()[0], document.querySelectorAll(hovered).length];
+      fixture.destroy();
+      render(reply());
+      await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
+
+      KeyboardFocus.on(Required.of(chips()[0]));
+
+      await Wait.until(() => expect(document.querySelectorAll(hovered)).toHaveLength(1));
+      expect([onItem, onFile]).toEqual([[true, 0], [true, 0]]);
+    });
+
+    it("hands a card's link of a Git host's own to Git with the chat's folder, and to the window in a chat without one", async () => {
+      render(reply(workItemUrl));
+      await Wait.until(() => expect(cardTitle()).toBe("Greet in French"), MarkdownWait.coldImport);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action")).click();
+      await Wait.until(() => expect(references.opened).toEqual([`${SampleData.project.rootPath} ${branchUrl}`]));
+      expect(context.links).toEqual([]);
+      fixture.destroy();
+
+      render(SampleData.withStatus(new Message("r9", "c9", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [detail(0, DetailKind.Text, workItemUrl)]));
+      await Wait.until(() => expect(cardTitle()).toBe("Greet in French"), MarkdownWait.coldImport);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action")).click();
+
+      await Wait.until(() => expect(context.links).toEqual([branchUrl]));
+      expect(references.opened).toEqual([`${SampleData.project.rootPath} ${branchUrl}`]);
+    });
+
+    it("shows the item's card under a person's message that's only its link, in the card's look for a message", async () => {
+      render(own(issueUrl));
+
+      await Wait.until(() => expect(cardTitle()).toBe("Add a README"), MarkdownWait.coldImport);
+      expect(messageCard()?.classList.contains("nol-link-reference-card-in-message")).toBe(true);
+    });
+
+    it("shows no card under a message with more than one link's text, with a link no reference knows, or with a link whose read fails", async () => {
+      render(reply());
+      await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
+      expect(element().querySelector(".link-card")).toBeNull();
+      fixture.destroy();
+      render(reply("https://example.com/a"));
+      await Wait.until(() => expect(plainLinks()).toEqual(["https://example.com/a"]), MarkdownWait.coldImport);
+      expect(element().querySelector(".link-card")).toBeNull();
+      fixture.destroy();
+      render(reply(pullUrl));
+      await Wait.until(() => expect(messageCard()).not.toBeNull(), MarkdownWait.coldImport);
+
+      source.fail(pullUrl);
+
+      await Wait.until(() => expect(element().querySelector(".link-card")).toBeNull());
+    });
+
+    it("leaves every link plain when no hosting module gives link references", async () => {
+      withdraw();
+      render(reply());
+
+      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
+      expect(chips()).toEqual([]);
+    });
+
+    it("draws a reply's link to a file in the chat's folder as its chip, shows its card under a reply that's only that link, opens the file from the card,"
+      + " and shows the file's folder in the file manager from the card's place", async () => {
+      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === "D:\\repo\\documents")).toJson());
+      render(reply("[the architecture](documents/ARCHITECTURE.md)"));
+
+      await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
+      expect(chips().map(t => t.textContent?.trim())).toEqual(["repo/documents · ARCHITECTURE.md"]);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a")).click();
+      await Wait.until(() => expect(context.openedFiles).toEqual(["D:\\repo\\documents/ARCHITECTURE.md"]));
+      const place = Required.of(messageCard()?.querySelector<HTMLAnchorElement>(".nol-link-reference-card-location a"));
+      place.click();
+
+      await Wait.until(() => expect(context.shownInFolder).toEqual(["D:\\repo\\documents"]));
+      expect([place.textContent?.trim(), place.tabIndex, context.openedFiles, context.links])
+        .toEqual(["repo/documents", 0, ["D:\\repo\\documents/ARCHITECTURE.md"], []]);
+    });
+
+    it("opens a menu of Open and the system's folder item on a right-click on a file's chip or its card's place, and none on a web link's chip or"
+      + " a plain link", async () => {
+      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === "D:\\repo\\documents")).toJson());
+      render(reply("[the architecture](documents/ARCHITECTURE.md)"));
+      await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
+
+      RightClick.on(Required.of(chips()[0]));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+      Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-show")).click();
+      await Wait.until(() => expect(context.shownInFolder).toEqual(["D:\\repo\\documents/ARCHITECTURE.md"]));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
+      RightClick.on(Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-location a")));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+      Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-open")).click();
+      await Wait.until(() => expect(context.shownInFolder).toEqual(["D:\\repo\\documents/ARCHITECTURE.md", "D:\\repo\\documents"]));
+      fixture.destroy();
+      render(reply());
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+
+      RightClick.on(Required.of(chips()[0]));
+      RightClick.on(Required.of(element().querySelector<HTMLElement>("a.nol-markdown-link:not(.nol-link-reference-chip)")));
+
+      expect([RightClick.menuRows(), context.openedFiles, context.shownInFolder.length]).toEqual([[], [], 2]);
+    });
+
+    it("draws no file chip or card in a person's own message, and no card under a reply that's only a link to a web page Git doesn't know", async () => {
+      context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
+      render(own("[the architecture](documents/ARCHITECTURE.md)"));
+      await Wait.until(() => expect(element().textContent).toContain("the architecture"), MarkdownWait.coldImport);
+      expect([chips(), element().querySelector(".link-card")]).toEqual([[], null]);
+      fixture.destroy();
+
+      render(reply("[a page](https://example.com/a)"));
+
+      await Wait.until(() => expect(plainLinks()).toEqual(["a page"]), MarkdownWait.coldImport);
+      expect(element().querySelector(".link-card")).toBeNull();
+    });
+
+    it("turns a chip back into the link as written when its read fails", async () => {
+      render(reply());
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+
+      source.fail(pullUrl);
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual([chipTexts[1]]));
+      expect(plainLinks()).toEqual([pullUrl, "https://example.com/a"]);
+    });
+
+    it("leaves every link plain when the chat's link references know none of them", async () => {
+      withdraw();
+      withdraw = GitLinkReferences.provide(new FakeGitLinkReferences(new FakeLinkReferenceSource()));
+      render(reply());
+
+      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
+      expect(chips()).toEqual([]);
+    });
+
+    it("draws links in a reply received from another chat as chips, and opens them through the app's link path", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
           wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: replyText }] })
       ]));
       await click(one(".wake-toggle"));
 
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
-      expect([chips(), context.requests.filter(t => t.method === readMethod)]).toEqual([[], []]);
-      context.emitModule("git-github.signInChanged", signedIn);
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
-        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]));
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
       expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".wake-reply-markdown")))]).toEqual([["https://example.com/a"], true]);
       Required.of(chips()[0]).click();
 
       await Wait.until(() => expect(context.links).toEqual([pullUrl]));
     });
 
-    it("draws owner/repo#N and a bare #N of the chat's GitHub repository in a reply received from another chat as chips", async () => {
-      context.answerModule("git.status", () =>
-        new GitStatus("main", null, null, [], false, "f1", null, new GitRemote("origin", "github.com", "octocat/hello-world", RemoteTransport.Https)).toJson());
+    it("draws the references the chat's link references find in the text of a reply received from another chat as chips", async () => {
       const woken = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
-          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Merged octocat/hello-world#42; fixed #7." }] })
+          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Merged octocat/hello-world#42; fixed octocat/hello-world#7." }] })
       ]);
-      await planningChat(false, [woken]);
       render(woken);
       await click(one(".wake-toggle"));
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
-        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
-      expect(chips().map(t => t.getAttribute("href"))).toEqual(["https://github.com/octocat/hello-world/issues/42", issueUrl]);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      expect(chips().map(t => t.getAttribute("href"))).toEqual([pullUrl, issueUrl]);
     });
 
-    it("draws GitHub links in a finished sub-agent's text that woke the reply as chips, and opens them on GitHub", async () => {
+    it("draws links in a finished sub-agent's text that woke the reply as chips, and opens them through the app's link path", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "Started when the sub-agent Explore ended.", { source: "wakeReceived",
           wakeTask: { kind: "subAgent", name: "Explore", ending: "ended as completed", text: replyText } })
       ]));
       await click(one(".wake-toggle"));
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
-        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
       expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".wake-reply-markdown")))]).toEqual([["https://example.com/a"], true]);
       Required.of(chips()[1]).click();
 
       await Wait.until(() => expect(context.links).toEqual([issueUrl]));
     });
 
-    it("draws GitHub links in a finished sub-agent's result as chips, and opens them on GitHub", async () => {
+    it("draws links in a finished sub-agent's result as chips, and opens them through the app's link path", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.SubAgent, "Explore the parser",
           new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson()),
@@ -6292,35 +6467,22 @@ describe("HistoryMessageComponent", () => {
       await click(element().querySelector(".run-toggle"));
       await click(element().querySelector(".calls > li > nol-tool-call .nol-tool-call-toggle"));
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
-        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
       expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".sub-agent-output")))]).toEqual([["https://example.com/a"], true]);
       Required.of(chips()[1]).click();
 
       await Wait.until(() => expect(context.links).toEqual([issueUrl]));
     });
 
-    it("draws owner/repo#N written in a reply's text as a chip, and leaves a bare #N and one in code as written", async () => {
-      render(reply("Merged octocat/hello-world#42; see #7 and `octocat/hello-world#7`."));
+    it("draws a reference the chat's link references find in a reply's text as a chip, and leaves one in code as written", async () => {
+      render(reply("Merged octocat/hello-world#42; see `octocat/hello-world#7`."));
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting"]), MarkdownWait.coldImport);
-      expect(element().querySelector(".nol-markdown-view code")?.textContent).toBe("octocat/hello-world#7");
-      expect(element().querySelector(".nol-markdown-view")?.textContent).toContain("see #7 and");
-      expect(context.requests.filter(t => t.method === readMethod).map(t => HostReference.fromJson(t.parameters).number)).toEqual([42]);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual([chipTexts[0]]), MarkdownWait.coldImport);
+      expect([chips().map(t => t.getAttribute("href")), element().querySelector(".nol-markdown-view code")?.textContent])
+        .toEqual([[pullUrl], "octocat/hello-world#7"]);
     });
 
-    it("draws a bare #N as an item of the GitHub repository the chat's folder pushes to, once Git has read the folder", async () => {
-      context.answerModule("git.status", () =>
-        new GitStatus("main", null, null, [], false, "f1", null, new GitRemote("origin", "github.com", "octocat/hello-world", RemoteTransport.Https)).toJson());
-      await planningChat(false, [reply("Fixed #7.")]);
-      render(reply("Fixed #7."));
-
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
-      expect(chips().map(t => t.getAttribute("href"))).toEqual([issueUrl]);
-      expect(context.requests.filter(t => t.method === "git.status").map(t => t.parameters)).toEqual([{ folder: SampleData.project.rootPath }]);
-    });
-
-    it("opens the item on GitHub when its chip is clicked", async () => {
+    it("opens the item through the app's link path when its chip is clicked", async () => {
       render(reply());
       await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
 
@@ -6329,91 +6491,70 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(context.links).toEqual([issueUrl]));
     });
 
-    it("opens each part of a pull request's and an issue's card on its own GitHub page through the app's link path", async () => {
+    it("opens each part of a reference's card through the app's link path", async () => {
       render(reply());
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]),
-        MarkdownWait.coldImport);
-      const point = (chip: number, type: string): void => {
-        Required.of(chips()[chip]).dispatchEvent(new PointerEvent(type));
-      };
-      const parts = async (chip: number): Promise<HTMLAnchorElement[]> => {
-        point(chip, "pointerenter");
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      const parts = async (): Promise<HTMLAnchorElement[]> => {
+        Required.of(chips()[0]).dispatchEvent(new PointerEvent("pointerenter"));
         await Wait.until(() => expect(card()?.querySelector(".nol-link-reference-card-title a") ?? null).not.toBeNull(), MarkdownWait.coldImport);
         return [...Required.of(card()).querySelectorAll<HTMLAnchorElement>("a.nol-link-reference-card-link")];
       };
-      const pages = async (chip: number): Promise<(string | null)[]> => {
-        const hrefs = (await parts(chip)).map(t => t.getAttribute("href"));
-        point(chip, "pointerdown");
-        await Wait.until(() => expect(card()).toBeNull());
-        return hrefs;
-      };
-      const pullPages = [pullUrl, "https://github.com/octocat/hello-world", pullUrl, pullUrl, "https://github.com/monalisa", `${pullUrl}/files`, `${pullUrl}/files`];
-      const issuePages = [issueUrl, "https://github.com/octocat/hello-world", issueUrl, issueUrl, "https://github.com/octocat", issueUrl];
+      const pages = (await parts()).map(t => t.getAttribute("href"));
+      Required.of(chips()[0]).dispatchEvent(new PointerEvent("pointerdown"));
+      await Wait.until(() => expect(card()).toBeNull());
 
-      expect([await pages(0), await pages(1)]).toEqual([pullPages, issuePages]);
-      const counts = [pullPages.length, issuePages.length];
-      for (let chip = 0; chip < counts.length; chip++) {
-        const count = Required.of(counts[chip]);
-        for (let index = 0; index < count; index++) {
-          Required.of((await parts(chip))[index]).click();
-          await Wait.until(() => expect(card()).toBeNull());
-        }
+      for (let index = 0; index < pages.length; index++) {
+        Required.of((await parts())[index]).click();
+        await Wait.until(() => expect(card()).toBeNull());
       }
 
-      expect(context.links).toEqual([...pullPages, ...issuePages]);
+      expect([pages.includes(pullUrl), pages.includes(repositoryUrl)]).toEqual([true, true]);
+      expect(context.links).toEqual(pages);
     });
 
-    it("shows a pull request's card on hover, with its state, place, age, whole title, author, lines and files", async () => {
-      answering(t => t === 42 ? pull(longTitle) : issue);
-      render(reply());
-      await Wait.until(() => expect(chips()[0]?.textContent).toContain("octocat/hello-world#42 · Show in specs"), MarkdownWait.coldImport);
-
-      await userEvent.hover(one("a.nol-link-reference-chip"));
-
-      await Wait.until(() => expect(card()).not.toBeNull(), MarkdownWait.coldImport);
-      expect([cardText(".nol-link-reference-card-state"), cardText(".nol-link-reference-card-location"), cardText(".nol-link-reference-card-title"),
-        cardText(".nol-link-reference-card-author")]).toEqual([["Merged"], ["octocat/hello-world #42"], [longTitle], ["monalisa"]]);
-      expect(cardText(".nol-link-reference-card-age")).toHaveLength(1);
-      expect([cardText(".nol-link-reference-card-added"), cardText(".nol-link-reference-card-removed")]).toEqual([["+106"], ["−1"]]);
-      expect(cardText(".nol-link-reference-card-pill").slice(1)).toEqual(["7 files"]);
-      await userEvent.unhover(one("a.nol-link-reference-chip"));
-    });
-
-    it("shows an issue's card when its chip is focused from the keyboard, with its comment count and no lines", async () => {
-      render(reply());
-      await Wait.until(() => expect(chips()[1]?.textContent).toContain("Add a README"), MarkdownWait.coldImport);
-
-      TestBed.inject(FocusMonitor).focusVia(one("a.nol-link-reference-chip:nth-of-type(2)"), "keyboard");
-
-      await Wait.until(() => expect(cardText(".nol-link-reference-card-title")).toEqual(["Add a README"]));
-      const pills = cardText(".nol-link-reference-card-pill");
-      expect([cardText(".nol-link-reference-card-state"), pills.length, pills[0]?.endsWith("3"), cardText(".nol-link-reference-card-added")])
-        .toEqual([["Open"], 1, true, []]);
-    });
-
-    it("draws a signed-out person's reply with every GitHub link plain from the start, reads nothing, and draws chips once they sign in", async () => {
-      context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
-      render(reply());
-
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
-      expect([chips(), context.requests.filter(t => t.method === readMethod)]).toEqual([[], []]);
-      context.emitModule("git-github.signInChanged", signedIn);
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]));
-    });
-
-    it("draws the person's own GitHub links as the same chips as a reply's, and copies the message with its links as typed", async () => {
+    it("draws the person's own links as the same chips as a reply's, and copies the message with its links as typed", async () => {
       render(own());
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]),
-        MarkdownWait.coldImport);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
       expect([plainLinks(), chips().map(t => t.getAttribute("href")), chips().every(t => !Object.isNull(t.closest(".nol-message-content")))])
         .toEqual([["https://example.com/a"], [pullUrl, issueUrl], true]);
-      expect(context.requests.filter(t => t.method === readMethod).map(t => HostReference.fromJson(t.parameters).number)).toEqual([42, 7]);
       await click(one(".nol-message-copy"));
       await Wait.until(() => expect(clipboard().texts).toEqual([replyText]));
     });
 
-    it("hands the person's own message to the composer with its GitHub links as typed when they rewind to it", async () => {
+    it("keeps the person's own chips inside their text column, a long title cut at the kit's chip width, their parts centred on the line", async () => {
+      withdraw();
+      const longPull = new LinkReference("octocat/hello-world#42", "Pull request", icon,
+        { state: open, title: longTitle, location: "octocat/hello-world #42", itemHref: pullUrl, locationHref: repositoryUrl });
+      source = new FakeLinkReferenceSource(new Map([...known, [pullUrl, longPull]]), marks);
+      references = new FakeGitLinkReferences(source);
+      withdraw = GitLinkReferences.provide(references);
+      render(own(`It closes ${issueUrl} and ${pullUrl} today.`));
+      await Wait.until(() => expect(chips().map(t => t.textContent?.includes("·"))).toEqual([true, true]), MarkdownWait.coldImport);
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const chipWidth = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nol-reference-chip-max-width"));
+      const column = one(".nol-message-content");
+      const style = getComputedStyle(column);
+      const outer = column.getBoundingClientRect();
+      const inner = new PixelSpan(outer.left + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth),
+        outer.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth));
+      const issueChip = Required.of(chips()[0]);
+      const pullChip = Required.of(chips()[1]);
+      const before = document.createRange();
+      before.setStart(Required.of(issueChip.closest("p")), 0);
+      before.setEndBefore(issueChip);
+      const line = before.getBoundingClientRect();
+      const parts = [".nol-link-reference-chip-icon", ".nol-link-reference-chip-text"].map(t => one(t, issueChip).getBoundingClientRect());
+      const pullText = one(".nol-link-reference-chip-text", pullChip);
+
+      expect([issueChip, pullChip].map(t => t.getBoundingClientRect()).map(t => [t.left >= inner.start - 0.5, t.right <= inner.end + 0.5]))
+        .toEqual([[true, true], [true, true]]);
+      expect(pullChip.getBoundingClientRect().width / rem).toBeCloseTo(chipWidth, 2);
+      expect([getComputedStyle(pullText).textOverflow, pullText.scrollWidth > pullText.clientWidth]).toEqual(["ellipsis", true]);
+      expect(parts.map(t => Math.abs(middleOf(t) - middleOf(line)) <= 1)).toEqual([true, true]);
+    });
+
+    it("hands the person's own message to the composer with its links as typed when they rewind to it", async () => {
       context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
       await Wait.until(() => expect(store().loaded()).toBe(true));
       await store().selectConversation("c1");
@@ -6425,200 +6566,6 @@ describe("HistoryMessageComponent", () => {
       document.querySelector<HTMLButtonElement>(".nol-teamrun-confirm")?.click();
 
       await Wait.until(() => expect(store().rewoundDraft()?.text).toBe(replyText));
-    });
-
-    it("draws the person's own GitHub links plain while they're signed out, reading nothing, and as chips once they sign in", async () => {
-      context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
-      render(own());
-
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
-      expect([chips(), context.requests.filter(t => t.method === readMethod)]).toEqual([[], []]);
-      context.emitModule("git-github.signInChanged", signedIn);
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]));
-    });
-
-    it("keeps the person's own GitHub links plain, with no card, when the read finds nothing or fails", async () => {
-      answering(t => t === 42 ? null : Promise.reject(new Error("GitHub answered 502.")));
-      render(own());
-      await Wait.until(() => expect(context.requests.filter(t => t.method === readMethod)).toHaveLength(2), MarkdownWait.coldImport);
-
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]));
-      TestBed.inject(FocusMonitor).focusVia(one("a.nol-markdown-link"), "keyboard");
-
-      expect([chips(), card(), context.dialogs]).toEqual([[], null, []]);
-    });
-
-    it("keeps each reference exactly as the reply wrote it, with no card, when no one is signed in to GitHub or the read fails", async () => {
-      answering(t => t === 42 ? null : Promise.reject(new Error("GitHub answered 502.")));
-      render(reply());
-      await Wait.until(() => expect(context.requests.filter(t => t.method === readMethod)).toHaveLength(2), MarkdownWait.coldImport);
-
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]));
-      TestBed.inject(FocusMonitor).focusVia(one("a.nol-markdown-link"), "keyboard");
-
-      expect([chips(), card(), context.dialogs, context.methods.filter(t => t.startsWith("git-github.") && t !== readMethod)])
-        .toEqual([[], null, [], ["git-github.readSignIn"]]);
-    });
-
-    it("shows a chip being read by its reference with a muted icon and no card, and fills in its title when the read ends", async () => {
-      const held = new DeferredResponse();
-      answering(t => t === 42 ? held.promise : issue);
-      render(reply(`It closes ${pullUrl}.`));
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42"]), MarkdownWait.coldImport);
-      TestBed.inject(FocusMonitor).focusVia(one("a.nol-link-reference-chip"), "keyboard");
-
-      expect([getComputedStyle(one(".nol-link-reference-chip-icon")).color, card()]).toEqual([colorOf("var(--nol-text-muted)"), null]);
-      held.resolve(pull());
-
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting"]));
-    });
-
-    describe.each([
-      new ChipLookCase("light", ThemeMode.Light, "none", "rgb(130, 80, 223)"),
-      new ChipLookCase("dark", ThemeMode.Dark, "none", "rgb(163, 113, 247)"),
-      new ChipLookCase("forced colors", ThemeMode.Light, "active", "LinkText")
-    ])("in $look", ({ mode, forcedColors, merged }) => {
-      beforeAll(() => EmulatedMediaFixture.emulateAsync("forced-colors", forcedColors));
-
-      beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
-
-      afterAll(() => EmulatedMediaFixture.resetAsync());
-
-      const shownReply = async (): Promise<readonly HTMLAnchorElement[]> => {
-        answering(t => t === 42 ? pull(longTitle) : issue);
-        render(reply(`It closes ${issueUrl} and ${pullUrl} today.`));
-        await Wait.until(() => expect(chips().map(t => t.textContent?.includes("·"))).toEqual([true, true]), MarkdownWait.coldImport);
-        expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-        return chips();
-      };
-      const remsOf = (token: string): number => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token));
-      const paragraphOf = (chip: HTMLElement): HTMLElement => {
-        const paragraph = chip.closest<HTMLElement>("p");
-        if (Object.isNull(paragraph))
-          throw new PartReadError("The chip is in no paragraph.");
-        return paragraph;
-      };
-
-      it("lays a chip out as the kit's tokens say: GitHub's mark, then the state's icon, then the text, a first space apart and centred on the text's line", async () => {
-        const issueChip = (await shownReply())[0];
-        if (Object.isUndefined(issueChip))
-          throw new PartReadError("The reply has no chip.");
-        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-        const chipRects = [issueChip, one(".nol-link-reference-chip-mark", issueChip), one(".nol-link-reference-chip-icon", issueChip),
-          one(".nol-link-reference-chip-text", issueChip)].map(t => t.getBoundingClientRect());
-        const chip = chipRects[0];
-        const mark = chipRects[1];
-        const icon = chipRects[2];
-        const text = chipRects[3];
-        if (Object.isUndefined(chip) || Object.isUndefined(mark) || Object.isUndefined(icon) || Object.isUndefined(text))
-          throw new PartReadError("The chip lacks a part.");
-        const before = document.createRange();
-        before.setStart(paragraphOf(issueChip), 0);
-        before.setEndBefore(issueChip);
-        const line = before.getBoundingClientRect();
-        const sizes = ["--nol-reference-mark", "--nol-icon", "--nol-space-1"].map(t => remsOf(t));
-        const markSize = sizes[0];
-        const iconSize = sizes[1];
-        const space = sizes[2];
-
-        expect(mark.width / rem).toBeCloseTo(markSize ?? Number.NaN, 2);
-        expect(mark.height / rem).toBeCloseTo(markSize ?? Number.NaN, 2);
-        expect(icon.width / rem).toBeCloseTo(iconSize ?? Number.NaN, 2);
-        expect(icon.height / rem).toBeCloseTo(iconSize ?? Number.NaN, 2);
-        expect((icon.left - mark.right) / rem).toBeCloseTo(space ?? Number.NaN, 2);
-        expect((text.left - icon.right) / rem).toBeCloseTo(space ?? Number.NaN, 2);
-        expect(mark.left).toBeCloseTo(chip.left, 1);
-        expect([mark, icon, text].map(t => Math.abs(middleOf(t) - middleOf(line)) <= 1)).toEqual([true, true, true]);
-      });
-
-      it("cuts a long title with an ellipsis at the kit's chip width within the reply's, and draws the state's icon in its colour and the mark in the text's", async () => {
-        const pullChip = (await shownReply())[1];
-        if (Object.isUndefined(pullChip))
-          throw new PartReadError("The reply has no second chip.");
-        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-        const textView = one(".nol-link-reference-chip-text", pullChip);
-        const chip = pullChip.getBoundingClientRect();
-
-        expect(chip.width / rem).toBeCloseTo(remsOf("--nol-reference-chip-max-width"), 2);
-        expect(chip.right).toBeLessThanOrEqual(paragraphOf(pullChip).getBoundingClientRect().right + 1);
-        expect([getComputedStyle(textView).textOverflow, textView.scrollWidth > textView.clientWidth]).toEqual(["ellipsis", true]);
-        expect(getComputedStyle(one(".nol-link-reference-chip-icon", pullChip)).color).toBe(colorOf(merged));
-        expect(getComputedStyle(one(".nol-link-reference-chip-mark", pullChip)).color)
-          .toBe(colorOf(forcedColors === "active" ? "LinkText" : "var(--nol-text-strong)"));
-      });
-
-      it("keeps the person's own chips inside their text column, at the kit's chip width, centred on the text's line", async () => {
-        answering(t => t === 42 ? pull(longTitle) : issue);
-        render(own(`It closes ${issueUrl} and ${pullUrl} today.`));
-        await Wait.until(() => expect(chips().map(t => t.textContent?.includes("·"))).toEqual([true, true]), MarkdownWait.coldImport);
-        expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-        const column = one(".nol-message-content");
-        const style = getComputedStyle(column);
-        const outer = column.getBoundingClientRect();
-        const inner = new PixelSpan(outer.left + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth),
-          outer.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth));
-        const ownChips = chips();
-        const issueChip = ownChips[0];
-        const pullChip = ownChips[1];
-        if (Object.isUndefined(issueChip) || Object.isUndefined(pullChip))
-          throw new PartReadError("The person's message has fewer than two chips.");
-        const before = document.createRange();
-        before.setStart(paragraphOf(issueChip), 0);
-        before.setEndBefore(issueChip);
-        const line = before.getBoundingClientRect();
-        const parts = [".nol-link-reference-chip-mark", ".nol-link-reference-chip-icon", ".nol-link-reference-chip-text"].map(t => one(t, issueChip).getBoundingClientRect());
-
-        for (const chip of [issueChip, pullChip].map(t => t.getBoundingClientRect()))
-          expect([chip.left >= inner.start - 0.5, chip.right <= inner.end + 0.5]).toEqual([true, true]);
-        expect(pullChip.getBoundingClientRect().width / rem).toBeCloseTo(remsOf("--nol-reference-chip-max-width"), 2);
-        expect(parts.map(t => Math.abs(middleOf(t) - middleOf(line)) <= 1)).toEqual([true, true, true]);
-        expect(getComputedStyle(one(".nol-link-reference-chip-icon", pullChip)).color).toBe(colorOf(merged));
-        expect(getComputedStyle(one(".nol-link-reference-chip-mark", pullChip)).color)
-          .toBe(colorOf(forcedColors === "active" ? "LinkText" : "var(--nol-text-strong)"));
-        const linked = colorOf(forcedColors === "active" ? "LinkText" : "var(--nol-link)");
-        expect([issueChip, pullChip].map(t => getComputedStyle(one(".nol-link-reference-chip-text", t)).color)).toEqual([linked, linked]);
-      });
-
-      it("draws the card author's picture at the kit's byline avatar size inside the avatar's border, and an author with none by their initial", async () => {
-        const replyChips = await shownReply();
-        const issueChip = replyChips[0];
-        const pullChip = replyChips[1];
-        if (Object.isUndefined(issueChip) || Object.isUndefined(pullChip))
-          throw new PartReadError("The reply has fewer than two chips.");
-        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-        const avatarOf = (): HTMLElement => {
-          const shown = card();
-          if (Object.isNull(shown))
-            throw new PartReadError("No card is shown.");
-          return one(".nol-link-reference-card-foot nol-avatar", shown);
-        };
-        await userEvent.hover(pullChip);
-        await Wait.until(() => expect(cardText(".nol-link-reference-card-author")).toEqual(["monalisa"]), MarkdownWait.coldImport);
-        const pictured = avatarOf();
-        const image = PartReads.imageOf(one("img.nol-avatar-image", pictured));
-        await image.decode();
-        const border = Number.parseFloat(getComputedStyle(pictured).borderLeftWidth);
-        const box = pictured.getBoundingClientRect();
-        const picture = image.getBoundingClientRect();
-        await userEvent.unhover(pullChip);
-        TestBed.inject(FocusMonitor).focusVia(issueChip, "keyboard");
-        await Wait.until(() => expect(cardText(".nol-link-reference-card-author")).toEqual(["octocat"]));
-        const initial = avatarOf();
-        const plain = initial.getBoundingClientRect();
-
-        expect([image.src, image.complete, image.naturalWidth, border > 0]).toEqual([avatar, true, 4, forcedColors === "active"]);
-        const byline = remsOf("--nol-avatar-byline");
-        expect(box.width / rem).toBeCloseTo(byline, 1);
-        expect(box.height / rem).toBeCloseTo(byline, 1);
-        expect(picture.left - box.left).toBeCloseTo(border, 1);
-        expect(picture.top - box.top).toBeCloseTo(border, 1);
-        expect(picture.width).toBeCloseTo(box.width - 2 * border, 1);
-        expect(picture.height).toBeCloseTo(box.height - 2 * border, 1);
-        expect(plain.width / rem).toBeCloseTo(byline, 1);
-        expect(plain.height / rem).toBeCloseTo(byline, 1);
-        expect([initial.querySelector("img"), initial.textContent?.trim()]).toEqual([null, "O"]);
-      });
     });
   });
 });

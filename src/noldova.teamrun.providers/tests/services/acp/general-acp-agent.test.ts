@@ -332,7 +332,8 @@ export class GeneralAcpAgentTests {
       JSON.stringify(agent.mcpToolOf(JsonReader.fromValue(Object.isUndefined(meta) ? { toolCallId: "t" } : { toolCallId: "t", _meta: meta })));
     const mcp = (value: JsonValue): JsonObject => ({ "gemini-cli": { mcp: value } });
 
-    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats" }), of(mcp({ server_name: "teamrun", tool_name: "teamrun_list_chats" })));
+    Assert.areEqual(JSON.stringify({ server: "teamrun", tool: "teamrun_list_chats", input: null }),
+      of(mcp({ server_name: "teamrun", tool_name: "teamrun_list_chats" })));
     for (const meta of [undefined, [], {}, { "gemini-cli": [] }, mcp("teamrun"), mcp({ server_name: 1, tool_name: "teamrun_list_chats" })])
       Assert.areEqual("null", of(meta), JSON.stringify(meta));
   }

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { JsonObject } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -18,6 +18,7 @@ import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ErrorCode,
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 const REFERENCE = "teamrun.mcpSecret0123456789abcdef0123456789abcdef";
 
@@ -68,7 +69,8 @@ class FakeAcpAgentCatalog implements IAcpAgentCatalog {
   }
 
   public referencesOf(stored: AcpStoredAgent): readonly string[] {
-    return (stored.json["secrets"] ?? []) as readonly string[];
+    const json = JsonReader.fromValue(stored.json);
+    return json.hasField("secrets") ? json.readStringArray("secrets") : [];
   }
 
   public removeFilesAsync(stored: AcpStoredAgent): Promise<void> {
@@ -258,7 +260,9 @@ export class AcpAgentsServiceTests {
       catalog.offers.set("droid", AcpAgentsServiceTests.offer("droid"));
       await service.addAsync(new AcpAgentIdParams("droid"));
 
-      await catalog.saves.get("droid")!({ version: "2.0.0" });
+      const save = catalog.saves.get("droid");
+      Assert.isDefined(save);
+      await save({ version: "2.0.0" });
 
       Assert.areEqual("droid:Agent droid:{\"version\":\"2.0.0\"}", await AcpAgentsServiceTests.rowsAsync(host));
       Assert.areEqual(`${ChangeOperation.Insert},${ChangeOperation.Update}`, await AcpAgentsServiceTests.feedAsync(host));
@@ -277,7 +281,9 @@ export class AcpAgentsServiceTests {
 
       await service.startAsync();
       await AcpAgentsServiceTests.service(host, catalog, null).startAsync();
-      await catalog.saves.get("good")!({ version: "3.0.0" });
+      const save = catalog.saves.get("good");
+      Assert.isDefined(save);
+      await save({ version: "3.0.0" });
 
       Assert.isTrue((await AcpAgentsServiceTests.rowsAsync(host)).includes("good:Agent good:{\"version\":\"3.0.0\"}"));
       Assert.isTrue(host.registry.has("good"));
@@ -297,7 +303,7 @@ export class AcpAgentsServiceTests {
       const listing = await service.listAsync();
 
       Assert.areEqual("listed", listing.failure);
-      Assert.areEqual("droid", catalog.listed[0]!.map(t => t.kind).join(","));
+      Assert.areEqual("droid", Listed.at(catalog.listed, 0).map(t => t.kind).join(","));
       Assert.areEqual("icon of droid", await service.readIconAsync(new AcpAgentIdParams("droid")));
     });
   }
@@ -307,7 +313,8 @@ export class AcpAgentsServiceTests {
     return AcpAgentsServiceTests.withHost(async (host, catalog, service) => {
       catalog.offers.set("droid", new AcpAgentOffer(new AcpStoredAgent("droid", "Droid", { secrets: [REFERENCE] }), null));
       await service.addAsync(new AcpAgentIdParams("droid"));
-      const adapter = catalog.opened.get("droid")!;
+      const adapter = catalog.opened.get("droid");
+      Assert.isDefined(adapter);
       const changes = host.listener.count(EventName.ProviderKindsChanged);
 
       await service.removeAsync(new AcpAgentIdParams("droid"));

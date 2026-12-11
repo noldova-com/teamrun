@@ -10,5 +10,6 @@ export enum ProjectsGroup {
   Pinned = "Pinned",
   Projects = "Projects",
   Chats = "Chats",
-  Organizations = "Organizations"
+  Organizations = "Organizations",
+  FoundProviders = "FoundProviders"
 }

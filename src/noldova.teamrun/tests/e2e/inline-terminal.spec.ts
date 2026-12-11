@@ -380,9 +380,6 @@ test("an earlier Run's output comes back under its block after the window reload
   await runs.nth(1).click();
   await expect.poll(() => TeamRunApp.readPid(second), TeamRunApp.pollOf(60_000)).not.toBeNull();
   await expectKeptUnderFirstAsync(page, path.basename(first));
-  await expect
-    .poll(() => TeamRunApp.savedLayoutAsync(page), { ...TeamRunApp.pollOf(30_000), message: "the window saved its layout with the chat open, which a reload doesn't wait for in Desktop releases before desktop#471 (desktop#469)" })
-    .toContain("\"teamrun.conversation\"");
 
   await page.reload();
   await expectKeptUnderFirstAsync(page, path.basename(first));

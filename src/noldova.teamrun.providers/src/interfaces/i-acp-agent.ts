@@ -46,6 +46,7 @@ export interface IAcpAgent {
   readonly signOut: IAcpSignOutReader | null;
   readonly logsOut: boolean;
   readonly authenticates: boolean;
+  readonly signInProbe?: string | null;
   readonly effortAtLaunch: boolean;
   readonly modelAtLaunch: boolean;
   readonly fallbackModels: readonly string[];
@@ -108,7 +109,6 @@ export interface IAcpAgent {
   readMissingTools?(initialized: JsonReader): string | null;
   readHomeInstructions?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null;
   readRefusal?(text: string): Error | null;
-  forgetSignIn?(provider: Provider): void;
   prepareProfile?(provider: Provider): void;
   readSession?(session: JsonReader): void;
 

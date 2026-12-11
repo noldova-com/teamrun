@@ -27,13 +27,14 @@ export class ReleaseDownload {
       const response = await ReleaseDownload.reachable(name, signal, () => fetch(file.url, { headers: { [Resources.acceptEncodingHeader]: Resources.identityEncoding }, redirect, signal }));
       if (!response.ok || Object.isNull(response.body))
         throw new ReleaseSourceException(Resources.formatDownloadFailed(name, response.status));
-      if (Object.isNull(file.sha256) && !DownloadAddress.isSafe(response.url)) {
+      const expected = Object.isNull(file.sha512) ? file.sha256 : file.sha512;
+      if (Object.isNull(expected) && !DownloadAddress.isSafe(response.url)) {
         await response.body.cancel();
         throw new ReleaseSourceException(Resources.formatDownloadInsecure(name));
       }
       const length = Number.parseInt(response.headers.get(Resources.contentLengthName) ?? String.empty, 10);
       const total = file.bytes ?? (Number.isSafeInteger(length) && length > 0 ? length : 0);
-      const hash = createHash(Resources.sha256Algorithm);
+      const hash = createHash(Object.isNull(file.sha512) ? Resources.sha256Algorithm : Resources.sha512Algorithm);
       let received = 0;
       await ReleaseDownload.reachable(name, signal, () => pipeline(Readable.fromWeb(response.body as ReadableStream<Uint8Array>), async function* (source: AsyncIterable<Uint8Array>) {
         for await (const chunk of source) {
@@ -47,7 +48,7 @@ export class ReleaseDownload {
           yield chunk;
         }
       }, output));
-      if ((!Object.isNull(file.bytes) && received !== file.bytes) || (!Object.isNull(file.sha256) && hash.digest(Resources.hexEncoding) !== file.sha256))
+      if ((!Object.isNull(file.bytes) && received !== file.bytes) || (!Object.isNull(expected) && hash.digest(Resources.hexEncoding) !== expected))
         throw new ReleaseSourceException(Resources.formatDownloadMismatch(name));
       await ReleaseDownload.close(output);
     }

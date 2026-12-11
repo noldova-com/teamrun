@@ -16,7 +16,7 @@
   max-width: 55rem;
   margin-inline: auto;
   margin-block-end: var(--nol-space-2);
-  padding-inline-start: calc(var(--nol-space-2) + var(--nol-avatar) + var(--nol-space-3));
+  padding-inline-start: var(--nol-teamrun-gutter-inset);
   color: var(--nol-text);
 }
 

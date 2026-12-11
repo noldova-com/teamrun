@@ -43,7 +43,7 @@ export class LlamaServerProcess {
     return LlamaServerProcess.runs(this.child);
   }
 
-  public static endLeftover(pidFile: string, platform: string): void {
+  public static endLeftover(pidFile: string, platform: string, environment: NodeJS.ProcessEnv): void {
     if (!existsSync(pidFile))
       return;
     const text = readFileSync(pidFile, "utf8");
@@ -56,8 +56,8 @@ export class LlamaServerProcess {
         return;
       const listed = platform === LocalResources.windowsPlatform
         ? execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", LocalResources.formatCommandLineQuery(pid)],
-          { encoding: "utf8", windowsHide: true })
-        : execFileSync("ps", ["-p", String(pid), "-o", "args="], { encoding: "utf8" });
+          { encoding: "utf8", env: environment, timeout: LocalResources.leftoverTimeout, windowsHide: true })
+        : execFileSync("ps", ["-p", String(pid), "-o", "args="], { encoding: "utf8", env: environment, timeout: LocalResources.leftoverTimeout });
       if (listed.includes(keyFile))
         process.kill(pid);
     }
@@ -73,7 +73,7 @@ export class LlamaServerProcess {
     if (!existsSync(command.executable))
       throw new Error(LocalResources.formatServerMissing(command.executable));
     mkdirSync(dirname(pidFile), { recursive: true });
-    LlamaServerProcess.endLeftover(pidFile, sources.platform);
+    LlamaServerProcess.endLeftover(pidFile, sources.platform, sources.environment);
     const keyFolder = mkdtempSync(join(dirname(pidFile), LocalResources.keyFolderPrefix));
     try {
       const key = randomBytes(LocalResources.keyBytes).toString("hex");

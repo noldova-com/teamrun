@@ -7,10 +7,12 @@
  */
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { type McpEndpoint, Resources, TeammateCommand, TurnDetail, TurnOutcome, TurnResult, TurnWake, type TurnTools } from "@noldova/teamrun.core";
+import { type ITurnListener, type McpEndpoint, Resources, TeammateCommand, TurnDetail, TurnOutcome, TurnResult, TurnWake, type TurnTools }
+  from "@noldova/teamrun.core";
 import {
+  type Chat,
   ChatMemberModeParams,
   ChatPlanFirstParams,
   ChatRenameParams,
@@ -43,6 +45,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailingDelivery } from "../../fixtures/failing-delivery.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class McpToolCallsTests {
@@ -109,12 +112,13 @@ export class McpToolCallsTests {
     host.adapter.holdUntilAbort = true;
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Wait", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
-    const token = McpToolCallsTests.tokenOf(host.adapter.requests[0]!.tools!);
+    const turnTools = McpToolCallsTests.toolsOf(host, 0);
+    const token = McpToolCallsTests.tokenOf(turnTools);
     const signal = new AbortController().signal;
 
-    const turnHost = host.adapter.requests[0]!.tools!.host;
+    const turnHost = turnTools.host;
     let endpointListed = false;
-    void host.adapter.requests[0]!.tools!.listed.then(() => { endpointListed = true; });
+    void turnTools.listed.then(() => { endpointListed = true; });
     await turnHost.listToolsAsync(signal);
     await Promise.resolve();
     const listedInProcessOnly = endpointListed;
@@ -128,23 +132,23 @@ export class McpToolCallsTests {
     const beforeAbort = passed?.aborted;
     caller.abort();
     const followed = [beforeAbort, passed?.aborted];
-    await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+    await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify([{ name: "teamrun_list_chats", description: `${chat.id}/default` }]), JSON.stringify(listed));
     Assert.isFalse(listedInProcessOnly);
     Assert.isTrue(endpointListed);
     Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_chats` }], isError: false }), JSON.stringify(called));
-    Assert.areEqual(JSON.stringify({ project_id: "p1" }), JSON.stringify(tools.opened[0]!.calls[0]!.input));
+    Assert.areEqual(JSON.stringify({ project_id: "p1" }), JSON.stringify(Listed.at(Listed.at(tools.opened, 0).calls, 0).input));
     Assert.areEqual(JSON.stringify([false, true]), JSON.stringify(followed));
-    Assert.areEqual(`${chat.id}/default teamrun_list_projects`, (inProcess["content"] as Record<string, unknown>[])[0]!["text"]);
+    Assert.areEqual(`${chat.id}/default teamrun_list_projects`, Listed.at(JsonReader.fromValue(inProcess).readObjectArray("content"), 0).readString("text"));
     Assert.areEqual(JSON.stringify(listed), JSON.stringify(inProcessListed));
-    Assert.areEqual(1, tools.opened[0]!.ends);
+    Assert.areEqual(1, Listed.at(tools.opened, 0).ends);
     Assert.areEqual(McpToolCallsTests.unavailable, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(token, "teamrun_list_chats", {}))));
     Assert.areEqual(McpToolCallsTests.unavailable, JSON.stringify(await turnHost.callToolAsync("teamrun_list_chats", {}, signal)));
     Assert.areEqual(ErrorCode.Unavailable, (await McpToolCallsTests.rejection(host.engine.listMcpToolsAsync(new McpToolListParams(token)))).info.name);
     Assert.areEqual(ErrorCode.Unavailable, (await McpToolCallsTests.rejection(turnHost.listToolsAsync(signal))).info.name);
-    Assert.areEqual(2, tools.opened[0]!.calls.length);
+    Assert.areEqual(2, Listed.at(tools.opened, 0).calls.length);
   }
 
   @TestMethod
@@ -255,21 +259,21 @@ export class McpToolCallsTests {
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada tidy", null, null, [], [ada.id]));
     await host.adapter.requested(1);
-    const token = McpToolCallsTests.tokenOf(host.adapter.requests[0]!.tools!);
-    tools.opened.at(-1)!.listed = [{ name: "teamrun_delete_chat", annotations: { readOnlyHint: false } }];
+    const token = McpToolCallsTests.tokenOf(McpToolCallsTests.toolsOf(host, 0));
+    Listed.at(tools.opened, -1).listed = [{ name: "teamrun_delete_chat", annotations: { readOnlyHint: false } }];
     const call = async (): Promise<string> => JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(token, "teamrun_delete_chat", {})));
 
     const before = await call();
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "plan"));
     const after = await call();
-    await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+    await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
     await host.engine.waitForIdle();
 
     Assert.isFalse(before.includes("readOnlyMode"));
     Assert.areEqual(JSON.stringify({
       content: [{ type: "text", text: `Denied (teamrun.readOnlyMode): ${Resources.formatReadOnlyModeRefused("teamrun_delete_chat", "plan")}` }], isError: true
     }), after);
-    Assert.areEqual("teamrun_delete_chat", tools.opened[0]!.calls.map(t => t.name).join(","));
+    Assert.areEqual("teamrun_delete_chat", Listed.at(tools.opened, 0).calls.map(t => t.name).join(","));
   }
 
   @TestMethod
@@ -321,16 +325,17 @@ export class McpToolCallsTests {
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
     await host.adapter.requested(1);
-    const requested = host.adapter.requests[0]!.requested;
-    const token = McpToolCallsTests.tokenOf(host.adapter.requests[0]!.tools!);
-    tools.opened.at(-1)!.listed = [{ name: "teamrun_delete_chat", annotations: { readOnlyHint: false } }];
+    const requested = Listed.at(host.adapter.requests, 0).requested;
+    const token = McpToolCallsTests.tokenOf(McpToolCallsTests.toolsOf(host, 0));
+    Listed.at(tools.opened, -1).listed = [{ name: "teamrun_delete_chat", annotations: { readOnlyHint: false } }];
     const call = async (): Promise<string> => JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(token, "teamrun_delete_chat", {})));
 
     const planning = await call();
-    await host.adapter.lastListener!.onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy", false, true).toJson(), "plan-text"));
+    const plan = new ReplyPlan([], null, "# Tidy", false, true).toJson();
+    await McpToolCallsTests.listenerOf(host).onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy", plan, "plan-text"));
     const approved = await call();
-    const planFirst = (await host.chats.findAsync(chat.id))!.plansFirst(null);
-    await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+    const planFirst = (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(null);
+    await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
     await host.engine.waitForIdle();
 
     Assert.areEqual(JSON.stringify(["ask", true]), JSON.stringify([requested.mode, requested.planFirst]));
@@ -339,7 +344,7 @@ export class McpToolCallsTests {
     }), planning);
     Assert.isFalse(approved.includes("readOnlyMode"));
     Assert.isFalse(planFirst);
-    Assert.areEqual("teamrun_delete_chat", tools.opened[0]!.calls.map(t => t.name).join(","));
+    Assert.areEqual("teamrun_delete_chat", Listed.at(tools.opened, 0).calls.map(t => t.name).join(","));
   }
 
   @TestMethod
@@ -356,7 +361,7 @@ export class McpToolCallsTests {
       const invalidated = host.listener.count(EventName.StateInvalidated);
       await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
-      return JSON.stringify([host.adapter.requests.at(-1)!.requested.planFirst, (await host.chats.findAsync(chat.id))!.plansFirst(null),
+      return JSON.stringify([Listed.at(host.adapter.requests, -1).requested.planFirst, (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(null),
         host.listener.count(EventName.StateInvalidated) - invalidated]);
     };
 
@@ -570,8 +575,8 @@ export class McpToolCallsTests {
       host.adapter.extraDetails = Object.isNull(plan) ? [] : [new TurnDetail(DetailKind.Plan, "Tidy", plan.toJson(), "plan-text")];
       await host.engine.sendAsync(new MessageSendParams(chat.id, `@${teammate.name} tidy`, null, null, [], [teammate.id]));
       await host.engine.waitForIdle();
-      const found = (await host.chats.findAsync(chat.id))!;
-      return JSON.stringify([host.adapter.requests.at(-1)!.requested.planFirst, found.plansFirst(ada.id), found.plansFirst(bob.id)]);
+      const found = await McpToolCallsTests.chatOf(host, chat.id);
+      return JSON.stringify([Listed.at(host.adapter.requests, -1).requested.planFirst, found.plansFirst(ada.id), found.plansFirst(bob.id)]);
     };
 
     const adaApproved = await send(ada, new ReplyPlan([], null, "# Tidy", false, true));
@@ -588,7 +593,7 @@ export class McpToolCallsTests {
     Assert.areEqual(JSON.stringify([true, false, true]), bobAfter);
     Assert.areEqual(JSON.stringify([true, false, false]), bobApproved);
     Assert.areEqual(JSON.stringify([true, true, true]), rearmed);
-    Assert.isTrue((await host.chats.findAsync(chat.id))!.planFirst);
+    Assert.isTrue((await McpToolCallsTests.chatOf(host, chat.id)).planFirst);
   }
 
   @TestMethod
@@ -609,10 +614,10 @@ export class McpToolCallsTests {
       for (const planFirst of switched)
         await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, planFirst));
       if (!Object.isNull(plan))
-        await host.adapter.lastListener!.onDetailAsync(plan);
-      await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+        await McpToolCallsTests.listenerOf(host).onDetailAsync(plan);
+      await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
       await host.engine.waitForIdle();
-      return JSON.stringify([host.adapter.requests.at(-1)!.requested.planFirst, (await host.chats.findAsync(chat.id))!.plansFirst(null),
+      return JSON.stringify([Listed.at(host.adapter.requests, -1).requested.planFirst, (await McpToolCallsTests.chatOf(host, chat.id)).plansFirst(null),
         host.listener.count(EventName.StateInvalidated) - invalidated]);
     };
 
@@ -642,13 +647,13 @@ export class McpToolCallsTests {
       const before = host.adapter.requests.length;
       const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, mode), (await host.providerOfAsync()).id));
       await host.adapter.requested(before + 1);
-      const token = McpToolCallsTests.tokenOf(host.adapter.requests.at(-1)!.tools!);
-      tools.opened.at(-1)!.listed = [{ name: "teamrun_list_chats", annotations: { readOnlyHint: true } },
+      const token = McpToolCallsTests.tokenOf(McpToolCallsTests.toolsOf(host, -1));
+      Listed.at(tools.opened, -1).listed = [{ name: "teamrun_list_chats", annotations: { readOnlyHint: true } },
         { name: "teamrun_delete_chat", annotations: { readOnlyHint: false } }, { name: "teamrun_rename_chat" }];
       const results: string[] = [];
       for (const name of names)
         results.push(JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(token, name, {}))));
-      await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+      await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
       await host.engine.waitForIdle();
       return results;
     };
@@ -662,9 +667,9 @@ export class McpToolCallsTests {
     Assert.areEqual(JSON.stringify({ content: [{ type: "text", text: `${chat.id}/default teamrun_list_chats` }], isError: false }), planned[0]);
     Assert.areEqual(refused("teamrun_delete_chat"), planned[1]);
     Assert.areEqual(refused("teamrun_rename_chat"), planned[2]);
-    Assert.areEqual("teamrun_list_chats", tools.opened[0]!.calls.map(t => t.name).join(","));
-    Assert.areEqual("teamrun_delete_chat", tools.opened[1]!.calls.map(t => t.name).join(","));
-    Assert.isFalse(asked[0]!.includes("readOnlyMode"));
+    Assert.areEqual("teamrun_list_chats", Listed.at(tools.opened, 0).calls.map(t => t.name).join(","));
+    Assert.areEqual("teamrun_delete_chat", Listed.at(tools.opened, 1).calls.map(t => t.name).join(","));
+    Assert.isFalse(Listed.at(asked, 0).includes("readOnlyMode"));
   }
 
   @TestMethod
@@ -682,23 +687,27 @@ export class McpToolCallsTests {
     await host.engine.waitForIdle();
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob look", null, null, [], [bob.id]));
     await host.engine.waitForIdle();
-    const [member, defaultMember, bobsMember] = kept;
+    const member = Listed.at(kept, 0);
+    const defaultMember = Listed.at(kept, 1);
+    const bobsMember = Listed.at(kept, 2);
 
     Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams("not-issued", "teamrun_list_chats", {}))));
     Assert.areEqual(ErrorCode.Unauthorized, (await McpToolCallsTests.rejection(host.engine.listMcpToolsAsync(new McpToolListParams("not-issued")))).info.name);
-    Assert.areEqual(McpToolCallsTests.unavailable, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(member!, "teamrun_list_chats", {}))));
-    Assert.areEqual(McpToolCallsTests.unavailable, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(defaultMember!, "teamrun_list_chats", {}))));
+    Assert.areEqual(McpToolCallsTests.unavailable, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(member, "teamrun_list_chats", {}))));
+    Assert.areEqual(McpToolCallsTests.unavailable, JSON.stringify(await host.engine.callMcpToolAsync(
+      new McpToolCallParams(defaultMember, "teamrun_list_chats", {}))));
     await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, alice.id));
     await host.chats.removeMemberAsync(new ChatMemberParams(chat.id, bob.id));
     await host.chats.deleteAsync(new ChatIdParams(other.id));
-    Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(defaultMember!, "teamrun_list_chats", {}))));
+    Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(await host.engine.callMcpToolAsync(
+      new McpToolCallParams(defaultMember, "teamrun_list_chats", {}))));
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice back", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
 
     Assert.areEqual(4, kept.length);
-    Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(bobsMember!, "teamrun_list_chats", {}))));
-    Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(member!, "teamrun_list_chats", {}))));
-    Assert.areEqual(ErrorCode.Unauthorized, (await McpToolCallsTests.rejection(host.engine.listMcpToolsAsync(new McpToolListParams(member!)))).info.name);
+    Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(bobsMember, "teamrun_list_chats", {}))));
+    Assert.areEqual(McpToolCallsTests.denied, JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(member, "teamrun_list_chats", {}))));
+    Assert.areEqual(ErrorCode.Unauthorized, (await McpToolCallsTests.rejection(host.engine.listMcpToolsAsync(new McpToolListParams(member)))).info.name);
   }
 
   @TestMethod
@@ -872,7 +881,8 @@ export class McpToolCallsTests {
       await host.engine.sendAsync(new MessageSendParams(chat.id, "Watch it", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
       const opened = tools.opened.length;
-      const wake = (await host.adapter.lastListener!.onWakeAsync(new TurnWake("item-1", "npm run dev")))!;
+      const wake = await McpToolCallsTests.listenerOf(host).onWakeAsync(new TurnWake("item-1", "npm run dev"));
+      Assert.isNotNull(wake);
       await host.until("the wake tools", () => tools.opened.length === opened + 1);
       wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
       await host.engine.waitForIdle();
@@ -901,13 +911,13 @@ export class McpToolCallsTests {
       withTools.adapter.requests.at(0)?.instructions);
     Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun", false, null, without.adapter.requests.at(0)?.scratchDirectory ?? null),
       without.adapter.requests.at(0)?.instructions);
-    Assert.isNull(without.adapter.requests[0]!.tools);
+    Assert.isNull(Listed.at(without.adapter.requests, 0).tools);
     Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun", false, null, declining.adapter.requests.at(0)?.scratchDirectory ?? null),
       declining.adapter.requests.at(0)?.instructions);
     Assert.areEqual(Resources.formatTeammateInstructions("Alice's role", "acme teamrun", false, null, withTools.adapter.requests.at(0)?.scratchDirectory ?? null),
       withTools.adapter.requests.at(0)?.instructionsWithoutTools);
-    Assert.isNull(without.adapter.requests[0]!.instructionsWithoutTools);
-    Assert.isNull(declining.adapter.requests[0]!.instructionsWithoutTools);
+    Assert.isNull(Listed.at(without.adapter.requests, 0).instructionsWithoutTools);
+    Assert.isNull(Listed.at(declining.adapter.requests, 0).instructionsWithoutTools);
   }
 
   @TestMethod
@@ -1065,10 +1075,22 @@ export class McpToolCallsTests {
   }
 
   private static toolsOf(host: CoreHost, index: number): TurnTools {
-    const tools = host.adapter.requests[index]?.tools;
+    const tools = host.adapter.requests.at(index)?.tools;
     Assert.isDefined(tools);
     Assert.isNotNull(tools);
     return tools;
+  }
+
+  private static listenerOf(host: CoreHost): ITurnListener {
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    return listener;
+  }
+
+  private static async chatOf(host: CoreHost, chatId: string): Promise<Chat> {
+    const chat = await host.chats.findAsync(chatId);
+    Assert.isNotNull(chat);
+    return chat;
   }
 
   private static endpointOf(host: CoreHost, index: number): McpEndpoint {

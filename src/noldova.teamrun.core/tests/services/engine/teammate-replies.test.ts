@@ -165,7 +165,9 @@ export class TeammateRepliesTests {
     for (const provider of [moved, fake]) {
       await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "bypassPermissions"));
       await host.teammates.updateAsync(new TeammateUpdateParams(ada.id, "Ada", null, provider.id, Harness.Provider, null, null));
-      modes.push(String((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, ada.id)))!.mode));
+      const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, ada.id));
+      Assert.isNotNull(member);
+      modes.push(String(member.mode));
       await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada go", null, null, [], [ada.id]));
       await host.engine.waitForIdle();
     }

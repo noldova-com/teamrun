@@ -74,6 +74,8 @@ import {
   EventName,
   FirstLaunch,
   LinkedFolderListParams,
+  LinkedFile,
+  LinkedFileReadParams,
   LinkedPaths,
   Message,
   MessageAttachment,
@@ -305,6 +307,7 @@ export class ChatStoreService {
     return [...new Set([...asking, ...this.pendingApprovals().map(t => t.messageId).filter(t => !working.has(t))])];
   });
   private readonly workingTabs: Map<string, () => void> = new Map();
+  private readonly waitingTabs: Map<string, () => void> = new Map();
   private readonly thinkingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly savingCheckpointSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly compactingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -319,6 +322,7 @@ export class ChatStoreService {
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
   private readonly snapshots: Set<Map<string, Event>> = new Set();
   private readonly linkedFolders: Map<string, Map<string, Promise<boolean>>> = new Map();
+  private readonly linkedFiles: Map<string, Map<string, Promise<LinkedFile | null>>> = new Map();
   private readonly membersTickets: Map<string, number> = new Map();
   private membersGeneration: number = 0;
   private selectionGeneration: number = 0;
@@ -522,9 +526,10 @@ export class ChatStoreService {
     for (const unsubscribe of this.subscriptions)
       unsubscribe();
     this.subscriptions = [];
-    for (const clear of this.workingTabs.values())
+    for (const clear of [...this.workingTabs.values(), ...this.waitingTabs.values()])
       clear();
     this.workingTabs.clear();
+    this.waitingTabs.clear();
     this.retries.clear();
     this.notices.dismiss(Resources.loadFailedNotice, () => true);
     this.notices.dismiss(Resources.chatActionFailedNotice, t => t === Resources.formatNoticeKey(ChatAction.ShowTerminals, this.windowId));
@@ -571,6 +576,20 @@ export class ChatStoreService {
 
   public async hasAttachment(conversationId: string, path: string): Promise<boolean> {
     return await this.request(MethodName.AttachmentExists, new AttachmentReadParams(conversationId, path).toJson()) !== false;
+  }
+
+  public readLinkedFileAsync(chatId: string, path: string): Promise<LinkedFile | null> {
+    const known = this.linkedFiles.get(chatId);
+    const files = Object.isUndefined(known) ? new Map<string, Promise<LinkedFile | null>>() : known;
+    const cached = files.get(path);
+    if (!Object.isUndefined(cached))
+      return cached;
+    const read = this.request(MethodName.LinkedFileRead, new LinkedFileReadParams(chatId, path).toJson()).then(t => LinkedFile.fromJson(t), () => {
+      files.delete(path);
+      return null;
+    });
+    this.linkedFiles.set(chatId, files.set(path, read));
+    return read;
   }
 
   public async isLinkedFolderAsync(message: Message, path: string): Promise<boolean> {
@@ -1568,7 +1587,7 @@ export class ChatStoreService {
       this.storeConversation(result.chat);
       this.applyRewound(new ChatRewoundPayload(conversationId, fromSequence));
       const removed = new Set(result.removedMessageIds);
-      this.approvalsSignal.update(t => t.filter(u => !removed.has(u.messageId)));
+      this.updateApprovals(t => t.filter(u => !removed.has(u.messageId)));
       if (!Object.isNull(result.restoreRefusal))
         this.actionFailed(ChatAction.Rewind, target.id, conversationId, NotificationSeverity.Error, () => Resources.rewoundWithoutFilesTitle)(result.restoreRefusal);
     }, report);
@@ -2750,6 +2769,7 @@ export class ChatStoreService {
       this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending));
       for (const approval of approvals)
         this.upsertApproval(approval);
+      this.markWaitingTabs();
       this.replaySnapshot(events);
       this.loadedSignal.set(true);
       void this.loadUsage();
@@ -2904,6 +2924,7 @@ export class ChatStoreService {
         learned.forEach((conversationId, messageId) => next.set(messageId, conversationId));
         return next;
       });
+    this.markWaitingTabs();
   }
 
   private learnTeammates(replies: readonly Message[]): void {
@@ -2956,16 +2977,32 @@ export class ChatStoreService {
     this.learnChats(ChatStoreService.mapped([...working.values()], t => t.id, t => t.chatId));
     this.learnTeammates([...working.values()]);
     this.workingSignal.set(working);
-    const conversationIds = new Set([...working.values()].map(t => t.chatId));
-    this.workingTabs.forEach((clear, conversationId) => {
+    ChatStoreService.markTabs(this.workingTabs, new Set([...working.values()].map(t => t.chatId)),
+      t => this.context.markWorking(Resources.conversationDocumentName, t));
+    this.markWaitingTabs();
+  }
+
+  private updateApprovals(change: (approvals: readonly Approval[]) => readonly Approval[]): void {
+    this.approvalsSignal.update(change);
+    this.markWaitingTabs();
+  }
+
+  private markWaitingTabs(): void {
+    const chats = untracked(this.replyChatsSignal);
+    const waiting = untracked(this.waitingReplies).map(t => chats.get(t)).filter(t => Object.isString(t));
+    ChatStoreService.markTabs(this.waitingTabs, new Set(waiting), t => this.context.markWaiting(Resources.conversationDocumentName, t));
+  }
+
+  private static markTabs(marks: Map<string, () => void>, conversationIds: ReadonlySet<string>, mark: (conversationId: string) => () => void): void {
+    marks.forEach((clear, conversationId) => {
       if (conversationIds.has(conversationId))
         return;
       clear();
-      this.workingTabs.delete(conversationId);
+      marks.delete(conversationId);
     });
     for (const conversationId of conversationIds)
-      if (!this.workingTabs.has(conversationId))
-        this.workingTabs.set(conversationId, this.context.markWorking(Resources.conversationDocumentName, conversationId));
+      if (!marks.has(conversationId))
+        marks.set(conversationId, mark(conversationId));
   }
 
   private watchMessage(message: Message): void {
@@ -3074,6 +3111,7 @@ export class ChatStoreService {
     window.generation += 1;
     window.loading = null;
     this.linkedFolders.delete(window.conversationId);
+    this.linkedFiles.delete(window.conversationId);
     this.markLoaded(Resources.formatNoticeKey(Resources.chatLoad, window.conversationId));
     this.windowsSignal.update(t => {
       const next = new Map(t);
@@ -3338,7 +3376,7 @@ export class ChatStoreService {
   private applyDeleted(conversationId: string): void {
     this.forgetContexts(conversationId);
     const chats = this.replyChatsSignal();
-    this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending || chats.get(u.messageId) !== conversationId));
+    this.updateApprovals(t => t.filter(u => u.status !== ApprovalStatus.Pending || chats.get(u.messageId) !== conversationId));
     this.steersSignal.update(t => t.filter(u => u.chatId !== conversationId));
     this.conversationsByProjectSignal.update(t => {
       const next = new Map(t);
@@ -3370,6 +3408,7 @@ export class ChatStoreService {
   private forgetDeleted(conversationId: string): void {
     this.deletedIds.add(conversationId);
     this.linkedFolders.delete(conversationId);
+    this.linkedFiles.delete(conversationId);
     this.membersTickets.delete(conversationId);
     for (const watcher of this.deletionWatchers)
       watcher(conversationId);
@@ -3380,6 +3419,7 @@ export class ChatStoreService {
     this.forgetContexts(payload.chatId);
     this.steersSignal.update(t => t.filter(u => u.chatId !== payload.chatId || u.sequence < payload.fromSequence));
     this.linkedFolders.delete(payload.chatId);
+    this.linkedFiles.delete(payload.chatId);
     const index = this.messageIndexes.get(payload.chatId);
     index?.removeFrom(payload.fromSequence);
     const position = this.positions.get(payload.chatId);
@@ -3397,7 +3437,7 @@ export class ChatStoreService {
     if (!Object.isNull(pending) && pending.sequence >= payload.fromSequence)
       window.pendingPosition.set(null);
     const removedIds = new Set(window.history()?.removeFrom(payload.fromSequence));
-    this.approvalsSignal.update(t => t.filter(u => !removedIds.has(u.messageId)));
+    this.updateApprovals(t => t.filter(u => !removedIds.has(u.messageId)));
   }
 
   private applyDetail(payload: DetailEventPayload): void {
@@ -3431,7 +3471,7 @@ export class ChatStoreService {
   }
 
   private upsertApproval(approval: Approval): void {
-    this.approvalsSignal.update(t => approval.status === ApprovalStatus.Pending && t.some(u => u.id === approval.id && u.status !== ApprovalStatus.Pending)
+    this.updateApprovals(t => approval.status === ApprovalStatus.Pending && t.some(u => u.id === approval.id && u.status !== ApprovalStatus.Pending)
       ? t : ChatStoreService.upsert(t, approval));
     if (approval.status === ApprovalStatus.Pending)
       this.resolveChat(approval.messageId);

@@ -13,6 +13,7 @@ import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 const TOLERANCE_REM: number = 0.01;
 
 interface IMeasuredChat {
+  readonly window: number;
   readonly chat: number;
   readonly members: number;
   readonly memberControl: number;
@@ -29,12 +30,14 @@ interface IMeasuredChat {
   readonly space6: number;
 }
 
-async function measureAsync(page: Page, width: number, height: number): Promise<IMeasuredChat> {
+async function measureAsync(page: Page, width: number, height: number, before: IMeasuredChat | null = null): Promise<IMeasuredChat> {
   await page.setViewportSize({ width, height });
   let previous = String.empty;
   const unsettled = async (): Promise<string> => {
-    const shown = JSON.stringify([await page.evaluate(() => `${innerWidth}×${innerHeight}`), await readAsync(page)]);
-    const isSettled = shown === previous && shown.startsWith(`["${width}×${height}"`);
+    const measured = await readAsync(page);
+    const shown = JSON.stringify([await page.evaluate(() => `${innerWidth}×${innerHeight}`), measured]);
+    const isMoved = Object.isNull(before) || before.window === height || before.chat !== measured.chat;
+    const isSettled = isMoved && shown === previous && shown.startsWith(`["${width}×${height}"`);
     previous = shown;
     return isSettled ? String.empty : shown;
   };
@@ -63,6 +66,7 @@ function readAsync(page: Page): Promise<IMeasuredChat> {
     };
     const text = getComputedStyle(one(".nol-teamrun-composer-text"));
     return {
+      window: innerHeight,
       chat: height("nol-teamrun-conversation"),
       members: height("nol-teamrun-conversation-members"),
       memberControl: height("nol-teamrun-conversation-members .nol-teamrun-add-member"),
@@ -90,7 +94,7 @@ test("a chat keeps its members bar and composer at their size on Desktop's defau
     const page = await app.openChatAsync();
 
     const wide = await measureAsync(page, 1280, 800);
-    const small = await measureAsync(page, 905, 500);
+    const small = await measureAsync(page, 905, 500, wide);
 
     expect([wide.chat >= 25, small.chat < 25], `the chat's ${wide.chat} rem at 1280×800 and ${small.chat} rem at 905×500: ${JSON.stringify([wide, small])}`)
       .toEqual([true, true]);
@@ -116,11 +120,11 @@ test("with a larger text size, a 19.2 px root, the members bar and composer give
       return plain;
     });
     const wide = await measureAsync(page, 1280, 800);
-    const short = await measureAsync(page, 1280, 700);
+    const short = await measureAsync(page, 1280, 700, wide);
     const windowFor = (chat: number): number => 700 + Math.round((chat - short.chat) * 100 / (wide.chat - short.chat));
 
-    const kept = await measureAsync(page, 1280, windowFor(25.5));
-    const small = await measureAsync(page, 1280, windowFor(24.5));
+    const kept = await measureAsync(page, 1280, windowFor(25.5), short);
+    const small = await measureAsync(page, 1280, windowFor(24.5), kept);
 
     expect([root, kept.chat >= 25, small.chat < 25, small.chat * 19.2 > 25 * root],
       `the chat's ${kept.chat} rem at 1280×${windowFor(25.5)} and ${small.chat} rem at 1280×${windowFor(24.5)} with a 19.2 px root`)

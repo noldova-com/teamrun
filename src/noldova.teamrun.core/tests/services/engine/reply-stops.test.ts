@@ -14,6 +14,7 @@ import { ChatIdParams, ChatMemberParams, Harness, Message, MessageIdParams, Mess
   TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class ReplyStopsTests {
@@ -33,8 +34,8 @@ export class ReplyStopsTests {
     await host.engine.waitForIdle();
     Assert.areEqual(Resources.formatTeammateInstructions("old role", Resources.defaultCommand, false, null, host.adapter.requests.at(1)?.scratchDirectory ?? null),
       host.adapter.requests.at(1)?.instructions);
-    Assert.areEqual("old", host.adapter.requests[1]!.requested.model);
-    Assert.areEqual("Alice", (await host.messages.findAsync(sent.replies[1]!.id))?.teammateName);
+    Assert.areEqual("old", Listed.at(host.adapter.requests, 1).requested.model);
+    Assert.areEqual("Alice", (await host.messages.findAsync(Listed.at(sent.replies, 1).id))?.teammateName);
     host.adapter.afterDetails = null;
     host.adapter.holdUntilAbort = true;
     const held = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob @Renamed again", null, null, [], [bob.id, alice.id]));
@@ -44,8 +45,8 @@ export class ReplyStopsTests {
     await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
     Assert.areEqual(3, host.adapter.requests.length);
     Assert.isTrue((await Promise.all(held.replies.map(t => host.messages.findAsync(t.id)))).every(t => t?.status === MessageStatus.Cancelled));
-    Assert.isNotNull((await host.messages.findAsync(held.replies[0]!.id))!.startedAt);
-    Assert.isNull((await host.messages.findAsync(held.replies[1]!.id))!.startedAt);
+    Assert.isNotNull((await ReplyStopsTests.messageAsync(host, Listed.at(held.replies, 0).id)).startedAt);
+    Assert.isNull((await ReplyStopsTests.messageAsync(host, Listed.at(held.replies, 1).id)).startedAt);
     Assert.areEqual(0, host.engine.activeRunCount);
   }
 
@@ -66,11 +67,11 @@ export class ReplyStopsTests {
     const held = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob retry", null, null, [], [alice.id, bob.id]));
     await host.adapter.requested(4);
     Assert.areEqual(4, host.adapter.requests.length);
-    await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(held.replies[0]!.id)), ServiceException);
+    await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(Listed.at(held.replies, 0).id)), ServiceException);
     const stopped = await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
-    Assert.areEqual(`${held.replies[1]!.id}:${MessageStatus.Cancelled}`, stopped.map(t => `${t.id}:${t.status}`).join(","));
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(held.replies[0]!.id))?.status);
-    Assert.areEqual(MessageStatus.Cancelled, (await host.messages.findAsync(held.replies[1]!.id))?.status);
+    Assert.areEqual(`${Listed.at(held.replies, 1).id}:${MessageStatus.Cancelled}`, stopped.map(t => `${t.id}:${t.status}`).join(","));
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(Listed.at(held.replies, 0).id))?.status);
+    Assert.areEqual(MessageStatus.Cancelled, (await host.messages.findAsync(Listed.at(held.replies, 1).id))?.status);
     await Assert.throwsAsync(() => host.engine.cancelChatAsync(new ChatIdParams(chat.id)), ServiceException);
   }
 
@@ -84,7 +85,7 @@ export class ReplyStopsTests {
     await host.adapter.requested(1);
     await host.until("the held first turn", () => host.adapter.holdUntilAbort, host.runs());
 
-    const stopped = await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+    const stopped = await host.engine.cancelAsync(new MessageIdParams(Listed.at(sent.replies, 0).id));
     await host.engine.waitForIdle();
 
     Assert.areEqual(MessageStatus.Cancelled, stopped.status);
@@ -100,11 +101,11 @@ export class ReplyStopsTests {
     host.adapter.holdUntilAbort = true;
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob @Charlie go", null, null, [], team.map(t => t.id)));
     await host.adapter.requested(1);
-    await host.engine.cancelAsync(new MessageIdParams(sent.replies[1]!.id));
+    await host.engine.cancelAsync(new MessageIdParams(Listed.at(sent.replies, 1).id));
 
     const stopped = await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
 
-    Assert.areEqual([sent.replies[0]!.id, sent.replies[2]!.id].join(","), stopped.map(t => t.id).join(","));
+    Assert.areEqual([Listed.at(sent.replies, 0).id, Listed.at(sent.replies, 2).id].join(","), stopped.map(t => t.id).join(","));
     Assert.areEqual([MessageStatus.Cancelled, MessageStatus.Cancelled, MessageStatus.Cancelled].join(","), await ReplyStopsTests.statusesAsync(host, sent.replies));
   }
 
@@ -135,11 +136,11 @@ export class ReplyStopsTests {
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go", null, null, [], team.map(t => t.id)));
     await host.adapter.requested(1);
 
-    const own = host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+    const own = host.engine.cancelAsync(new MessageIdParams(Listed.at(sent.replies, 0).id));
     const stopped = await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
     await own;
 
-    Assert.areEqual(sent.replies[1]!.id, stopped.map(t => t.id).join(","));
+    Assert.areEqual(Listed.at(sent.replies, 1).id, stopped.map(t => t.id).join(","));
     Assert.areEqual([MessageStatus.Cancelled, MessageStatus.Cancelled].join(","), await ReplyStopsTests.statusesAsync(host, sent.replies));
   }
 
@@ -155,7 +156,7 @@ export class ReplyStopsTests {
 
     const stopped = await host.engine.cancelChatAsync(new ChatIdParams(chat.id));
 
-    Assert.areEqual(sent.replies[1]!.id, stopped.map(t => t.id).join(","));
+    Assert.areEqual(Listed.at(sent.replies, 1).id, stopped.map(t => t.id).join(","));
     Assert.areEqual([MessageStatus.Completed, MessageStatus.Cancelled].join(","), await ReplyStopsTests.statusesAsync(host, sent.replies));
   }
 
@@ -168,15 +169,15 @@ export class ReplyStopsTests {
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob @Charlie go", null, null, [], team.map(t => t.id)));
     await host.adapter.requested(1);
 
-    const left = await host.engine.cancelAsync(new MessageIdParams(sent.replies[1]!.id));
-    const working = (await host.messages.findAsync(sent.replies[0]!.id))!.status;
-    await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(sent.replies[1]!.id)), ServiceException);
-    await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+    const left = await host.engine.cancelAsync(new MessageIdParams(Listed.at(sent.replies, 1).id));
+    const working = (await ReplyStopsTests.messageAsync(host, Listed.at(sent.replies, 0).id)).status;
+    await Assert.throwsAsync(() => host.engine.cancelAsync(new MessageIdParams(Listed.at(sent.replies, 1).id)), ServiceException);
+    await host.engine.cancelAsync(new MessageIdParams(Listed.at(sent.replies, 0).id));
     await host.adapter.requested(2);
-    const last = await host.engine.cancelAsync(new MessageIdParams(sent.replies[2]!.id));
+    const last = await host.engine.cancelAsync(new MessageIdParams(Listed.at(sent.replies, 2).id));
     const runs = host.engine.activeRunCount;
     host.adapter.holdUntilAbort = false;
-    const next = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice again", null, null, [], [team[0]!.id]));
+    const next = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice again", null, null, [], [Listed.at(team, 0).id]));
     await host.engine.waitForIdle();
 
     Assert.areEqual(MessageStatus.Cancelled, left.status);
@@ -187,7 +188,7 @@ export class ReplyStopsTests {
     Assert.areEqual(0, runs);
     Assert.areEqual(3, host.adapter.requests.length);
     Assert.areEqual([MessageStatus.Cancelled, MessageStatus.Cancelled, MessageStatus.Cancelled].join(","), await ReplyStopsTests.statusesAsync(host, sent.replies));
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(next.replies[0]!.id))!.status);
+    Assert.areEqual(MessageStatus.Completed, (await ReplyStopsTests.messageAsync(host, Listed.at(next.replies, 0).id)).status);
   }
 
   @TestMethod
@@ -204,7 +205,7 @@ export class ReplyStopsTests {
     Assert.areEqual(1, host.adapter.requests.length);
     Assert.areEqual(sent.replies.map(t => t.id).join(","), stopped.map(t => t.id).join(","));
     Assert.isTrue(stopped.every(t => t.status === MessageStatus.Cancelled));
-    Assert.isNotNull(stopped[0]!.startedAt);
+    Assert.isNotNull(Listed.at(stopped, 0).startedAt);
     Assert.isTrue(stopped.slice(1).every(t => Object.isNull(t.startedAt)));
     Assert.areEqual(0, host.engine.activeRunCount);
   }
@@ -218,6 +219,12 @@ export class ReplyStopsTests {
   }
 
   private static async statusesAsync(host: CoreHost, replies: readonly Message[]): Promise<string> {
-    return (await Promise.all(replies.map(t => host.messages.findAsync(t.id)))).map(t => t!.status).join(",");
+    return (await Promise.all(replies.map(t => ReplyStopsTests.messageAsync(host, t.id)))).map(t => t.status).join(",");
+  }
+
+  private static async messageAsync(host: CoreHost, id: string): Promise<Message> {
+    const found = await host.messages.findAsync(id);
+    Assert.isNotNull(found);
+    return found;
   }
 }

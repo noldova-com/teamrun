@@ -700,6 +700,10 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
+  public compactsOwnSessionAt(windowTokens: number): boolean {
+    return windowTokens >= Resources.claudeAutoCompactWindowMinimum;
+  }
+
   public async readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null> {
     return await ClaudeCompactionReader.read(this.folderOf(provider), nativeSessionId);
   }

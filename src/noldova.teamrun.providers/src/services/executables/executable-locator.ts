@@ -17,6 +17,7 @@ import { ExecutableSource } from "../../enums/executable-source.js";
 import { AntigravityRelease } from "../../models/antigravity-release.js";
 import { AntigravityServer } from "../../models/antigravity-server.js";
 import { LocatedExecutable } from "../../models/located-executable.js";
+import { ProcessCommand } from "../../models/process-command.js";
 import { Resources } from "../../resources.js";
 
 export class ExecutableLocator {
@@ -187,7 +188,17 @@ export class ExecutableLocator {
     const version = AntigravityRelease.installedVersion(installDirectory, this.platform);
     if (Object.isNull(version))
       return null;
-    return new LocatedExecutable(join(installDirectory, version, AntigravityRelease.executableNameOf(this.platform)), ExecutableSource.Managed);
+    return new LocatedExecutable(join(installDirectory, version, AntigravityRelease.programNameOf(this.platform)), ExecutableSource.Managed);
+  }
+
+  public locateOwnAntigravity(): LocatedExecutable | null {
+    const name = AntigravityRelease.programNameOf(this.platform);
+    const directory = this.pathEntries.find(t => this.isRunnable(join(t, name)));
+    if (!Object.isUndefined(directory))
+      return new LocatedExecutable(join(directory, name), ExecutableSource.Path);
+    const installed = this.isWindows ? join(this.localAppDataDirectory, ...Resources.antigravityWindowsInstallSegments, name)
+      : join(this.homeDirectory, Resources.localDirectoryName, Resources.binDirectoryName, name);
+    return this.isRunnable(installed) ? new LocatedExecutable(installed, ExecutableSource.LocalBin) : null;
   }
 
   public locatePi(override: string | null): LocatedExecutable | null {
@@ -244,19 +255,12 @@ export class ExecutableLocator {
     return ExecutableLocator.installed(join(folder, `${Resources.museBinaryPrefix}${version}${this.isWindows ? Resources.museWindowsBinarySuffix : String.empty}`));
   }
 
-  public locateAntigravityServer(installDirectory: string, chosen: string | null = null): AntigravityServer | null {
-    const server = Object.isNull(chosen) ? this.locateAntigravity(installDirectory) ?? this.antigravityOnPath() : this.antigravityAt(chosen);
-    return Object.isNull(server) ? null : new AntigravityServer(server.toCommand(), this.antigravityHarness(server.path), server.source);
-  }
-
-  private antigravityAt(path: string): LocatedExecutable | null {
-    return this.isRunnable(path) && existsSync(this.antigravityHarness(path)) ? new LocatedExecutable(path, ExecutableSource.Override) : null;
-  }
-
-  private antigravityOnPath(): LocatedExecutable | null {
-    const name = this.isWindows ? Resources.antigravityWindowsExecutableName : Resources.antigravityExecutableName;
-    const directory = this.pathEntries.find(t => this.isRunnable(join(t, name)) && existsSync(this.antigravityHarness(join(t, name))));
-    return Object.isUndefined(directory) ? null : new LocatedExecutable(join(directory, name), ExecutableSource.Path);
+  public locateAntigravityServers(installDirectory: string, chosen: string | null = null): readonly AntigravityServer[] {
+    if (!Object.isNull(chosen))
+      return this.isRunnable(chosen) ? [new AntigravityServer(new ProcessCommand(chosen, []), ExecutableSource.Override)] : [];
+    return [this.locateOwnAntigravity(), this.locateAntigravity(installDirectory)]
+      .filter(t => !Object.isNull(t))
+      .map(t => new AntigravityServer(t.toCommand(), t.source));
   }
 
   private isRunnable(path: string): boolean {
@@ -267,10 +271,6 @@ export class ExecutableLocator {
     catch {
       return false;
     }
-  }
-
-  public antigravityHarness(server: string): string {
-    return join(dirname(server), this.isWindows ? Resources.antigravityWindowsHarnessName : Resources.antigravityHarnessName);
   }
 
   private windowsTar(): LocatedExecutable | null {

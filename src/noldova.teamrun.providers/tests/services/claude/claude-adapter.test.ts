@@ -2359,6 +2359,16 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public compactsItsOwnSessionOnlyInAWindowItsAutoCompactWindowTakes(): void {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+
+    const answers = [99_999, 100_000, 1_000_000].map(t => adapter.compactsOwnSessionAt(t));
+
+    Assert.areEqual("false,true,true", answers.join(","));
+  }
+
+  @TestMethod
   public async readsASessionsCompactionSummaryFromTheProvidersProfileOrTheDefaultOne(): Promise<void> {
     using host = new ClaudeTestHost();
     const provider = host.createProvider();

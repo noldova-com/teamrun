@@ -8,7 +8,8 @@
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
-import type { AttachedFolderState, Project, ProjectIdParams, ProjectListing, ProjectOpenParams, ProjectsLayoutSaveParams } from "@noldova/teamrun.protocol";
+import type { AttachedFolderState, LinkedFile, Project, ProjectIdParams,
+  ProjectListing, ProjectOpenParams, ProjectsLayoutSaveParams } from "@noldova/teamrun.protocol";
 
 import type { FolderState } from "../enums/folder-state.js";
 
@@ -19,6 +20,7 @@ export interface IProjectsService {
   listAttachedFoldersAsync(): Promise<readonly AttachedFolderState[]>;
   checkAttachedFolderAsync(path: string): Promise<FolderState>;
   checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
+  readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
   findAsync(projectId: string, transaction?: SqlTransaction): Promise<Project | null>;
   openAsync(params: ProjectOpenParams, transaction?: SqlTransaction): Promise<Project>;
   forgetAsync(params: ProjectIdParams, transaction?: SqlTransaction): Promise<readonly string[]>;
