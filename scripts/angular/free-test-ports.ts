@@ -17,15 +17,13 @@ export class FreeTestPorts {
   private static readonly ATTEMPTS: number = 20;
   private static readonly TAKEN_CODES: readonly string[] = ["EADDRINUSE", "EACCES", "ERR_SOCKET_BAD_PORT"];
   private readonly host: string;
-  private readonly attempts: number;
 
-  public constructor(host: string, attempts: number = FreeTestPorts.ATTEMPTS) {
+  public constructor(host: string) {
     this.host = host;
-    this.attempts = attempts;
   }
 
   public async pairAsync(): Promise<number> {
-    for (let attempt = 0; attempt < this.attempts; attempt++) {
+    for (let attempt = 0; attempt < FreeTestPorts.ATTEMPTS; attempt++) {
       const first = await this.listenAsync(0);
       let port: number;
       let next: Server | null;
@@ -41,14 +39,14 @@ export class FreeTestPorts {
         return port;
       }
     }
-    throw new FreeTestPortsException(FreeTestPorts.formatNoPair(this.host, this.attempts));
+    throw new FreeTestPortsException(FreeTestPorts.formatNoPair(this.host));
   }
 
-  public static formatNoPair(host: string, attempts: number): string {
-    return `No free port on ${host} had its next port free too, in ${String(attempts)} tries: the Vitest servers need both.`;
+  private static formatNoPair(host: string): string {
+    return `No free port on ${host} had its next port free too, in ${String(FreeTestPorts.ATTEMPTS)} tries: the Vitest servers need both.`;
   }
 
-  protected async listenAsync(port: number): Promise<Server> {
+  private async listenAsync(port: number): Promise<Server> {
     const server = createServer();
     server.listen(port, this.host);
     await once(server, "listening");
