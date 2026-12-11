@@ -56,8 +56,8 @@ export class LlamaServerProcess {
         return;
       const listed = platform === LocalResources.windowsPlatform
         ? execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", LocalResources.formatCommandLineQuery(pid)],
-          { encoding: "utf8", env: environment, windowsHide: true })
-        : execFileSync("ps", ["-p", String(pid), "-o", "args="], { encoding: "utf8", env: environment });
+          { encoding: "utf8", env: environment, timeout: LocalResources.leftoverTimeout, windowsHide: true })
+        : execFileSync("ps", ["-p", String(pid), "-o", "args="], { encoding: "utf8", env: environment, timeout: LocalResources.leftoverTimeout });
       if (listed.includes(keyFile))
         process.kill(pid);
     }
