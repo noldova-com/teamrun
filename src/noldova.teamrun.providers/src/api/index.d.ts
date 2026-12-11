@@ -5762,6 +5762,8 @@ export declare class Resources {
   public static readonly cursorMacPlatform: string;
   /** Why a Mac takes one Cursor provider: Cursor keeps its sign-in in the keychain, which every profile shares. */
   public static readonly cursorOneAccountPerMac: string;
+  /** Why a computer takes one Antigravity provider: the CLI keeps its sign-in in the keychain, which every profile and the person's own `agy` share. */
+  public static readonly antigravityOneAccountPerComputer: string;
   public static readonly fxKindId: string;
   public static readonly fxDisplayName: string;
   public static readonly fxExecutableName: string;
@@ -8590,6 +8592,7 @@ export declare class Resources {
   public static readonly acpAgentSignOutAbility: string;
   public static readonly copilotSeveralAccountsAbility: string;
   public static readonly cursorSeveralAccountsAbility: string;
+  public static readonly antigravitySeveralAccountsAbility: string;
   public static readonly cursorMacSeveralAccountsAbility: string;
   public static readonly acpListedCommandsAbility: string;
   public static readonly acpCommandsItListsAbility: string;

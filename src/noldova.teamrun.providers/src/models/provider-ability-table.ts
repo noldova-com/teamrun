@@ -312,7 +312,7 @@ export class ProviderAbilityTable {
     [ProviderAbility.OwnServersList]: AbilityCell.cannot(Resources.antigravityOwnServersListAbility),
     [ProviderAbility.SignIn]: AbilityCell.works(AbilitySource.Acp, Resources.grokSignInAbility),
     [ProviderAbility.SignOut]: AbilityCell.works(AbilitySource.Acp),
-    [ProviderAbility.SeveralAccounts]: AbilityCell.works(AbilitySource.Outside, Resources.copilotSeveralAccountsAbility),
+    [ProviderAbility.SeveralAccounts]: AbilityCell.cannot(Resources.antigravitySeveralAccountsAbility),
     [ProviderAbility.Account]: AbilityCell.cannot(Resources.antigravityAccountAbility),
     [ProviderAbility.Install]: AbilityCell.works(AbilitySource.Outside),
     [ProviderAbility.ListedCommands]: AbilityCell.works(AbilitySource.Acp, Resources.acpListedCommandsAbility),
