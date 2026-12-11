@@ -1108,15 +1108,16 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async keepsAReleasedKeyedAppServerWhoseStopFailedUntilTheNextReleaseStopsItAsync(): Promise<void> {
+  public async keepsAReleasedKeyedAppServerWhoseStopsFailedUntilALaterReleaseStopsItAsync(): Promise<void> {
     using host = new CodexTestHost();
-    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
+    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 2);
     const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
       new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
       undefined, undefined, host.idleTimer, null, new NamedApiKeys());
     const keyed = host.createProvider().withApiKey("k1");
     try {
       await adapter.checkSignIn(keyed);
+      await Assert.throwsAsync(() => adapter.releaseProviderAsync(keyed), Error);
       await Assert.throwsAsync(() => adapter.releaseProviderAsync(keyed), Error);
       const kept = adapter.clientCount;
       await adapter.releaseProviderAsync(keyed);
