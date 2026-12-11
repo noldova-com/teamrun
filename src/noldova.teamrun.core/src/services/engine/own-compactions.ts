@@ -109,17 +109,18 @@ export class OwnCompactions {
   public async compactAsync(reply: Message, triggerId: string | null, provider: Provider, requested: RequestedSettings, folder: string, session: string,
     windowTokens: number | null, context: ParticipantContext, signal: AbortSignal,
     answerAsync: (text: string, payload: JsonObject, keepAsync: (transaction?: SqlTransaction) => Promise<void>) => Promise<void>): Promise<boolean> {
+    const askedAt = new Date().toISOString();
     const compacted = await this.compactSessionAsync(reply, triggerId, provider, requested, folder, session, windowTokens, context, signal);
     if (signal.aborted)
       return false;
     if (Object.isString(compacted)) {
-      await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null, false), () => Promise.resolve());
+      await answerAsync(compacted, OwnCompactions.payloadOf(reply, null, null, false, null), () => Promise.resolve());
       return true;
     }
     const teammateId = reply.teammateId;
     const replaces = !this.editsInPlace(requested.kind);
     await answerAsync(replaces ? Resources.formatOwnCompactionReplaced(reply.teammateName) : Resources.formatOwnCompaction(reply.teammateName),
-      OwnCompactions.payloadOf(reply, compacted.through, compacted.text, replaces), async transaction => {
+      OwnCompactions.payloadOf(reply, compacted.through, compacted.text, replaces, askedAt), async transaction => {
         if (!Object.isNull(teammateId))
           await this.summaries.keepAsync(reply.chatId, teammateId, compacted.through, compacted.text, requested.kind, transaction);
         if (replaces)
@@ -226,7 +227,7 @@ export class OwnCompactions {
       await this.chats.setMemberSessionAsync(member, null, false, null, transaction);
   }
 
-  private static payloadOf(reply: Message, through: number | null, summary: string | null, newSession: boolean): JsonObject {
+  private static payloadOf(reply: Message, through: number | null, summary: string | null, newSession: boolean, askedAt: string | null): JsonObject {
     return {
       [ProtocolResources.sourceField]: ProtocolResources.sessionCompactedSource,
       [ProtocolResources.teammateIdField]: reply.teammateId,
@@ -235,7 +236,8 @@ export class OwnCompactions {
       [ProtocolResources.throughAtField]: Object.isNull(through) ? null : reply.createdAt,
       [ProtocolResources.summaryField]: summary,
       [ProtocolResources.newSessionField]: newSession,
-      [Resources.compactionField]: !Object.isNull(summary)
+      [Resources.compactionField]: !Object.isNull(summary),
+      [Resources.summaryAskedAtField]: askedAt
     };
   }
 

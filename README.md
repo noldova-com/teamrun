@@ -272,7 +272,7 @@ The next turn waits for the compaction to end unless it is stopped, and `/compac
 Resetting, rewinding or deleting the chat stops a compaction that is still running, and so does closing TeamRun.
 TeamRun compacts only for a provider marked as unable to compact on its own, so a provider not yet checked compacts nothing.
 Claude Code on a model server whose context length is under 100,000 tokens is compacted the same way, since Claude Code takes no compaction point below that and never compacts there; Codex takes the server's context length and compacts on its own.
-TeamRun can rewrite only a Local models session: for any other provider it can't change the tool's own session, so after the summary it ends that session, and the next turn starts a new one from TeamRun's summary and the messages after it, whole.
+TeamRun can rewrite only a Local models session: for any other provider it can't change the tool's own session, so after the summary it ends that session, and the next turn starts a new one from TeamRun's summary and the messages after it, whole, with any reply that was still running when the summary was asked.
 The line then says the next turn starts a new session.
 
 | Provider | Reports a compaction with | Reports a full context with | Gets `/compact` as | Known from |

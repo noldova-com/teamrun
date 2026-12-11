@@ -6,14 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ApprovalAsk, Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
-  AbilityCell, AbilitySource, ChatIdParams, ChatMemberParams, ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor,
+  AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatIdParams, ChatMemberParams,
+  ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor,
   MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
   ProviderKind, Resources as ProtocolResources, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
@@ -615,6 +616,44 @@ export class OwnCompactionsTests {
     Assert.isFalse(next.prompt.includes("write the release notes"), next.prompt);
     Assert.isTrue(next.prompt.includes("plan the migration"), next.prompt);
     Assert.areEqual(provenance.nativeSessionId, member.nativeSessionId);
+  }
+
+  @TestMethod
+  public async startsTheNewSessionWithAnotherTeammatesEarlierReplyThatEndedAfterTheSummaryWasAsked(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    delete host.adapter.compactSessionAsync;
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    const bob = await OwnCompactionsTests.teammateAsync(host, "Bob");
+    host.adapter.approvalAsk = new ApprovalAsk("req-1", ApprovalKind.Command, "commandExecution", "Run the build", { command: "npm run build" },
+      [new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
+    host.adapter.steps = [(): void => {
+      if (String(Listed.at(host.adapter.requests, -1).instructions).startsWith("Alice's role"))
+        host.adapter.approvalAsk = null;
+    }];
+    host.adapter.usage = new ReplyUsage(90_000, 500, null, new ContextUsage(90_000, 100_000, null));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob @Alice check the build", null, null, [], [bob.id, alice.id]));
+    await held.reached.promise;
+    host.adapter.usage = null;
+    await delay(5);
+    const asked = Listed.at(await host.approvals.listAsync(new ChatIdParams(chat.id)), 0);
+    await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "accept"));
+    const bobReply = Listed.at(sent.replies.filter(t => t.teammateId === bob.id), 0);
+    const aliceReply = Listed.at(sent.replies.filter(t => t.teammateId === alice.id), 0);
+    await host.until("Bob's reply ends", async () => (await host.messages.findAsync(bobReply.id))?.status === MessageStatus.Completed);
+    held.released.resolve();
+    await host.engine.waitForIdle();
+
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice plan the migration", alice);
+
+    const next = Listed.at(host.adapter.requests.filter(t => String(t.instructions).startsWith("Alice's role")), -1);
+    Assert.isTrue(bobReply.sequence < aliceReply.sequence);
+    Assert.isNull(next.resumeNativeSessionId);
+    Assert.isTrue(next.prompt.includes(Resources.formatOwnCompactionSummary("Working")), next.prompt);
+    Assert.isTrue(next.prompt.includes(`${Resources.formatParticipantLabel("Bob")}Working`), next.prompt);
+    Assert.isFalse(next.prompt.includes(`${Resources.formatParticipantLabel("Alice")}Working`), next.prompt);
   }
 
   @TestMethod

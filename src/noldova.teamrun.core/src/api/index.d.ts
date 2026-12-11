@@ -4891,6 +4891,8 @@ export declare class Resources {
    * The payload field, `true`, that marks a provider's note that it compacted the session's context, which a Sustain handover's summary follows.
    */
   public static readonly compactionField: string;
+  /** The payload field of an own-compaction note that holds when its summary was asked, so a reply that ended after that isn't lost. */
+  public static readonly summaryAskedAtField: string;
   /**
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
