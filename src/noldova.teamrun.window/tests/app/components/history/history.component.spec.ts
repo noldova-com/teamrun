@@ -1965,16 +1965,16 @@ describe("HistoryComponent", () => {
       expect(rows.lastRow()?.querySelector(".activity-toggle")).toBeNull();
     });
 
-    it("groups a sender's messages under one avatar and name line, and starts a new one at another sender, on a new day or after a gap of more than 5 minutes", async () => {
+    it("groups a sender's messages under one avatar and name line, and starts a new one at another sender, on a new day or after a gap of 10 minutes or more", async () => {
       const start = Date.parse(SampleData.timestamp);
-      const day = new Date(start + 600_000);
+      const day = new Date(start + 1_200_000);
       day.setHours(24, 0, 0, 0);
       const midnight = (day.getTime() - start) / 1000;
       const [asked, blocking, late, looking, docs, before, after] = ["Is the build green?", "It blocks the release.", "Any news?", "Looking now.", "The docs build too.", "Before midnight.",
         "After midnight."] as const;
       const texts = [asked, blocking, late, looking, docs, before, after];
-      const messages = [WakeChat.asked("q0", 0, asked, 0), WakeChat.asked("q1", 1, blocking, 60), WakeChat.asked("q2", 2, late, 361), WakeChat.reply("r3", 3, "q2", looking, 370, 10, []),
-        WakeChat.reply("r4", 4, "q2", docs, 400, 10, []), WakeChat.asked("q5", 5, before, midnight - 60), WakeChat.asked("q6", 6, after, midnight + 60)];
+      const messages = [WakeChat.asked("q0", 0, asked, 0), WakeChat.asked("q1", 1, blocking, 60), WakeChat.asked("q2", 2, late, 660), WakeChat.reply("r3", 3, "q2", looking, 670, 10, []),
+        WakeChat.reply("r4", 4, "q2", docs, 700, 10, []), WakeChat.asked("q5", 5, before, midnight - 60), WakeChat.asked("q6", 6, after, midnight + 60)];
       context
         .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 7).toJson() : listed.pageOf(t));
 
@@ -1986,20 +1986,38 @@ describe("HistoryComponent", () => {
       expect(texts.map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)])).toEqual([[false, 1], [true, 0], [false, 1], [false, 1], [true, 0], [false, 1], [false, 1]]);
     });
 
-    it("joins a same-sender message exactly 5 minutes on, but keeps its own avatar and name line on one with a state chip, a running task, or a send from another chat or from outside",
+    it("groups by the minutes in Group messages within: at 0 every message shows its own avatar and name, and at 30 a 20-minute gap still joins", async () => {
+      const [asked, soon, later] = ["Is the build green?", "It blocks the release.", "Any news?"] as const;
+      const messages = [WakeChat.asked("q0", 0, asked, 0), WakeChat.asked("q1", 1, soon, 1), WakeChat.asked("q2", 2, later, 1201)];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+      context.changeSetting(Resources.groupMinutesSetting, 0);
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(rows.replyOf(later)).toBeDefined());
+      await feed.settleAsync();
+      const none = [asked, soon, later].map(t => rows.headersOf(t));
+      context.changeSetting(Resources.groupMinutesSetting, 30);
+      await Wait.until(() => expect([asked, soon, later].map(t => rows.headersOf(t))).toEqual([1, 0, 0]));
+
+      expect(none).toEqual([1, 1, 1]);
+    });
+
+    it("joins a same-sender message 9 minutes 59 seconds on, but keeps its own avatar and name line on one with a state chip, a running task, or a send from another chat or from outside",
       async () => {
-        const [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain] = ["First pass done.", "Five minutes on.", "Stopped there.",
+        const [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain] = ["First pass done.", "Nearly ten minutes on.", "Stopped there.",
           "Running the checks.", "Can you look?", "Still there?", "From the other chat.", "From outside.", "Outside again."] as const;
         const texts = [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain];
         const alice = WakeChat.fromChat("c1", "alice", "Alice");
         const codex = WakeChat.fromOutside("c1", "Codex on alpha");
         const messages = [WakeChat.asked("q0", 0, "Review the branch.", 0), WakeChat.reply("r1", 1, "q0", first, 10, 5, []),
-          WakeChat.reply("r2", 2, "q0", onTime, 310, 5, []), WakeChat.stopped("r3", 3, "q0", stopped, 320), WakeChat.reply("r4", 4, "q0", checking, 330, 5, []),
-          WakeChat.sent("s5", 5, asked, 340, alice), WakeChat.sent("s6", 6, again, 350, alice),
-          WakeChat.sent("s7", 7, elsewhere, 360, WakeChat.fromChat("c2", "alice", "Alice")),
-          WakeChat.sent("s8", 8, outside, 370, codex), WakeChat.sent("s9", 9, outsideAgain, 380, codex)];
+          WakeChat.reply("r2", 2, "q0", onTime, 609, 5, []), WakeChat.stopped("r3", 3, "q0", stopped, 620), WakeChat.reply("r4", 4, "q0", checking, 630, 5, []),
+          WakeChat.sent("s5", 5, asked, 640, alice), WakeChat.sent("s6", 6, again, 650, alice),
+          WakeChat.sent("s7", 7, elsewhere, 660, WakeChat.fromChat("c2", "alice", "Alice")),
+          WakeChat.sent("s8", 8, outside, 670, codex), WakeChat.sent("s9", 9, outsideAgain, 680, codex)];
         context.changeSetting(Resources.otherChatMessagesSetting, "Open");
-        const running = new BackgroundTask("b1", "c3", "r4", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(332), null, "");
+        const running = new BackgroundTask("b1", "c3", "r4", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(632), null, "");
         context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running]));
         context.answer(MethodName.MessagePage,
           t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 10).toJson() : listed.pageOf(t));

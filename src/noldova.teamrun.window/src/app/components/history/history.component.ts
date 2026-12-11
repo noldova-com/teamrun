@@ -70,6 +70,7 @@ export class HistoryComponent implements IRowReveal {
   protected readonly feed: VirtualListKind = VirtualListKind.Feed;
   protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
   protected readonly source: WritableSignal<ConversationHistorySource | null> = signal(null);
+  protected readonly hangs: WritableSignal<boolean> = signal(false);
   protected readonly position: WritableSignal<VirtualListPosition | null> = signal(null);
   protected readonly flashId: WritableSignal<string | null> = signal(null);
   protected readonly flashStart: WritableSignal<Date | null> = signal(null);
@@ -82,9 +83,16 @@ export class HistoryComponent implements IRowReveal {
     return Object.isNull(id) ? null : this.store.steeredIntoOf(id) ?? id;
   });
   protected readonly isHidden: (item: Message) => boolean = (item: Message): boolean => !Object.isNull(FormatterService.steeredIntoOf(item))
-    || FormatterService.startsTurn(item);
-  protected readonly wakeOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null =>
-    item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
+    || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
+  protected readonly replyIndexesOf: (item: Message) => readonly (number | null)[] = (item: Message): readonly (number | null)[] => {
+    const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
+    const indexes = Object.isNull(received) || !received.isChatReply() ? [] : received.replies.flatMap((t, i) => Object.isNull(t.text) ? [] : [i]);
+    return indexes.length > 1 ? indexes : HistoryComponent.wholeRow;
+  };
+  protected readonly wakeOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
+    const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
+    return Object.isNull(received) || received.isChatReply() ? null : received;
+  };
   protected readonly shownOf: (item: Message) => Message = (item: Message): Message => this.clipped.withLoaded(item);
   protected readonly usageHandOffOf: (item: Message) => MessageDetail | null = (item: Message): MessageDetail | null => FormatterService.usageHandOffOf(item);
   protected readonly sessionResetOf: (item: Message) => SessionResetNote | null = (item: Message): SessionResetNote | null => SessionResetNote.of(item);
@@ -105,6 +113,9 @@ export class HistoryComponent implements IRowReveal {
     });
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.endFlash());
+    const sizes = new ResizeObserver(() => this.fit());
+    sizes.observe(this.host);
+    destroyRef.onDestroy(() => sizes.disconnect());
     inject(HistoryWarmUpService).schedule(inject(EnvironmentInjector), inject(Injector), destroyRef);
     effect(() => {
       const id = this.chatId();
@@ -212,5 +223,16 @@ export class HistoryComponent implements IRowReveal {
     this.groups.set(new ReplyGroups(t => source.heldAt(t), source.revision, this.isHidden,
       t => Object.isNull(Resources.messageStatusLabels[t.status])));
     this.source.set(source);
+  }
+
+  private static readonly wholeRow: readonly (number | null)[] = [null];
+
+  private static isChatReply(item: Message): boolean {
+    return FormatterService.wakeReceivedOf(item)?.isChatReply() === true;
+  }
+
+  private fit(): void {
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    this.hangs.set(this.host.clientWidth >= Resources.hangingHistoryWidth * rem);
   }
 }

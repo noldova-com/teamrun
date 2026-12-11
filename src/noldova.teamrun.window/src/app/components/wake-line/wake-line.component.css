@@ -15,6 +15,7 @@
 
   max-width: 55rem;
   margin-inline: var(--nol-teamrun-column-side) calc(var(--nol-teamrun-column-side) - (100cqw - 100%));
+  padding-block-start: var(--nol-message-block-gap);
 }
 
 .wake-line {
@@ -45,7 +46,7 @@
 }
 
 .wake-line-sender {
-  font-size: var(--nol-text-panel);
+  font-size: var(--nol-text-label);
 }
 
 .wake-label,
@@ -134,4 +135,19 @@
   .wake-line-sender .wake-chevron {
     color: ButtonText;
   }
+}
+
+.wake-chevron {
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--nol-icon-button-target);
+  height: var(--nol-icon-button-target);
+  padding: calc((var(--nol-icon-button-target) - var(--nol-icon-button)) / 2);
+  margin-inline-start: calc(var(--nol-space-2) - var(--nol-space-1));
+  border-radius: calc(var(--nol-radius-small) + (var(--nol-icon-button-target) - var(--nol-icon-button)) / 2);
+  background-clip: content-box;
+}
+
+.wake-chevron:hover {
+  background-color: var(--nol-toolbar-hover);
 }

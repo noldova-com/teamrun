@@ -117,6 +117,34 @@
       "group": "Chat details"
     },
     {
+      "name": "teamrun.groupMinutes",
+      "title": "Group messages within",
+      "description": "Messages a sender writes within this many minutes of their previous one share one avatar and name. At 0, every message shows its own.",
+      "type": { "kind": "Number", "minimum": 0, "maximum": 60, "step": 1 },
+      "default": 10,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
+      "name": "teamrun.messageFooter",
+      "title": "Show a message's footer",
+      "description": "The line under a message with how long the reply took and its tools.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "Hover", "title": "On hover" },
+          { "value": "Always", "title": "Always" }
+        ]
+      },
+      "default": "Hover",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
       "name": "teamrun.sendKey",
       "title": "Send a message with",
       "description": "The key that sends what you type in the composer. With Enter, {key:Shift+Enter} starts a new line; with {key:Mod+Enter}, Enter starts a new line.",

@@ -361,15 +361,23 @@ describe("TeamRun's window part", () => {
     context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
       ChatDetails.otherChatsOpen()];
+    const minutes = [ChatDetails.groupMinutes()];
+    context.changeSetting(Resources.groupMinutesSetting, 3);
+    minutes.push(ChatDetails.groupMinutes());
+    context.changeSetting(Resources.groupMinutesSetting, -1);
+    minutes.push(ChatDetails.groupMinutes());
+    context.changeSetting(Resources.groupMinutesSetting, 0);
+    minutes.push(ChatDetails.groupMinutes());
     await part.deactivateAsync();
 
     const after = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
       ChatDetails.otherChatsOpen()];
 
     expect([before, active, changed, after,
-      context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting)])
+      context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting
+        || t === Resources.groupMinutesSetting), minutes, ChatDetails.groupMinutes()])
       .toEqual([[true, false, false, false, false, false], [false, false, false, false, false, false], [false, true, true, true, true, true],
-        [true, false, false, false, false, false], []]);
+        [true, false, false, false, false, false], [], [10, 3, 10, 0], 10]);
   });
 
   it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {
@@ -474,6 +482,15 @@ describe("TeamRun's window part", () => {
       { kind: "Choice", options: [{ value: "Folded", title: "Folded" }, { value: "Open", title: "Open" }] }, "Folded", "Shared", "TeamRun", "Chat details"]);
     expect(shown?.description).toContain("a message another chat's teammate sends, and the replies quoted when work this chat passed on ends");
     expect(declaration.contributes.settings).toContain("teamrun.otherChatMessages");
+  });
+
+  it("declares Group messages within on the TeamRun page's Chat details, a whole number of minutes from 0 to 60, 10 by default", () => {
+    const grouping = settings.settings.find(t => t.name === "teamrun.groupMinutes");
+
+    expect([grouping?.title, grouping?.type, grouping?.default, grouping?.locality, grouping?.page, grouping?.group, grouping?.description]).toEqual(["Group messages within",
+      { kind: "Number", minimum: 0, maximum: 60, step: 1 }, 10, "Shared", "TeamRun", "Chat details",
+      "Messages a sender writes within this many minutes of their previous one share one avatar and name. At 0, every message shows its own."]);
+    expect(declaration.contributes.settings).toContain("teamrun.groupMinutes");
   });
 
   it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100 or Unlimited, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {
