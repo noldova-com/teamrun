@@ -98,6 +98,8 @@ export class Resources {
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
   public static readonly noteLineTimeFormat: string = "shortTime";
+  public static readonly sessionCompactedSummaryLabel: string = "TeamRun's summary";
+  public static readonly closingFullStopPattern: RegExp = /\.$/u;
   public static readonly resetSessionLabel: string = "Reset session";
   public static readonly removeMemberLabel: string = "Remove from chat";
   public static readonly chatSettingsLabel: string = "Model and effort";
@@ -601,8 +603,13 @@ export class Resources {
   public static readonly lineBreak: string = "\n";
   public static readonly permissionBlockSeparator: string = "\n\n";
   public static readonly agentTextLinePrefix: string = "\u2502 ";
+  public static readonly unseenControls: RegExp = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/u;
+  public static readonly unseenFormats: RegExp =
+    /(?![\ufe00-\ufe0f\u{e0100}-\u{e01ef}])[\p{Default_Ignorable_Code_Point}\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0\ud800-\udfff]/u;
+  public static readonly unappliedVariationSelectors: RegExp =
+    /(?<![\p{Emoji}\p{Ideographic}])[\ufe0e\ufe0f]|(?<!\p{Ideographic})[\ufe00-\ufe0d\u{e0100}-\u{e01ef}]/u;
   public static readonly unseenCharacters: RegExp =
-    /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+    new RegExp(`${Resources.unseenControls.source}|${Resources.unseenFormats.source}|${Resources.unappliedVariationSelectors.source}`, "gu");
   public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
   public static readonly answerOptionId: string = "answer";
   public static readonly skipOptionId: string = "skip";
@@ -1808,6 +1815,8 @@ export class Resources {
   public static readonly openTerminalLabel: string = "Open terminal";
   public static readonly logoutCommand: string = "/logout";
   public static readonly resetCommand: string = "/reset";
+  public static readonly resetFanOutRefused: string =
+    "/reset resets a session in one chat, so it can't go to several teammates at once. Open a teammate's chat to reset its session. Your message wasn't sent.";
   public static readonly logoutUnavailable: string =
     "This chat's provider isn't signed in, or TeamRun can't sign it out, so nothing was signed out. Your message wasn't sent.";
   public static readonly terminalSigningInHint: string =
@@ -2290,6 +2299,15 @@ export class Resources {
   public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
     const what = values.length === 0 ? `cleared ${teammate}'s model and effort for this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
     return `${by ?? "You"} ${what} · ${time}`;
+  }
+
+  public static formatSessionCompactionFailedLine(text: string, time: string): string {
+    return `${text.replace(Resources.closingFullStopPattern, String.empty)} · ${time}`;
+  }
+
+  public static formatSessionCompactedLine(teammate: string | null, through: string | null, time: string): string {
+    const covers = Object.isNull(through) ? String.empty : ` · the summary covers the chat up to ${through}`;
+    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} session compacted by TeamRun${covers} · ${time}`;
   }
 
   public static formatNoticeKey(action: string, target: string): string {

@@ -22,8 +22,9 @@ import {
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
 import type { IOrganizationService } from "@noldova/teamrun.core";
-import { Chat, Department, Harness, NodeType, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
-import { MethodTool, TeamRunChanges } from "@noldova/teamrun.runtime";
+import { Chat, Department, ErrorCode, Harness, NodeType, Organization, OrganizationParent, Teammate, TeammatePlacement } from "@noldova/teamrun.protocol";
+import { MethodTool, Resources as RuntimeResources, TeamRunChanges } from "@noldova/teamrun.runtime";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
 import { FakeOrganizationService } from "../fixtures/fake-organization-service.fixture.js";
@@ -867,6 +868,29 @@ export class MethodToolTests {
       Assert.isFalse(call.hasMarkedSending);
     }
 
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([permissions.requests.length, handler.payloads.length]));
+  }
+
+  @TestMethod
+  public async refusesAnAttachCoreWouldRefuseForARunningReplyOrTurnBeforeAskingAndSaysWhy(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const plans = await MethodToolTests.folderIn(directory, "plans");
+    const services = new ChangeServices();
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    services.attachRefusal = new ServiceException(ErrorCode.Conflict, "The chat \"c5\" already has a reply in progress.", ["c5"]);
+    const call = MethodToolTests.callOf("c5/t1", { chat_id: "c5", folder: plans }, permissions);
+
+    const tool = MethodToolTests.toolOf("teamrun_attach_chat_folder", services, handler);
+    const failure = await Assert.throwsAsync(() => tool.handleAsync(call), ToolFailureException);
+    services.attachRefusal = new Error("The database is gone.");
+    const other = await Assert.throwsAsync(() => MethodToolTests.toolOf("teamrun_attach_chat_folder", services, handler)
+      .handleAsync(MethodToolTests.callOf("c5/t1", { chat_id: "c5", folder: plans }, permissions)), Error);
+
+    Assert.areEqual(`Refused ${RuntimeResources.formatAttachRefused("The chat \"c5\" already has a reply in progress.")}`,
+      `${failure.failure.code} ${failure.failure.message}`);
+    Assert.areEqual("The database is gone.", other.message);
+    Assert.isFalse(call.hasMarkedSending);
     Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([permissions.requests.length, handler.payloads.length]));
   }
 

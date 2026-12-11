@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { MessageSender } from "@noldova/teamrun.protocol";
+import { MessageSender, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class MessageSenderTests {
@@ -66,6 +66,25 @@ export class MessageSenderTests {
     Assert.throws(() => new MessageSender("c1", "t1", "Alice", true), ArgumentException);
     Assert.areEqual("$.sender.teammateId", Assert.throws(() => MessageSender.fromJson({ chatId: "c1", teammateId: "t1", name: "Alice", outside: true }, "$.sender"),
       JsonException).path);
+  }
+
+  @TestMethod
+  public marksTheCommandLinesSenderAsAnOutsideOneByItsOwnLabelAndWritesCommandLineOnlyWhenSet(): void {
+    const sender = MessageSender.fromJson(MessageSender.fromCommandLine("c1").toJson());
+    const outside = new MessageSender("c1", null, Resources.commandLineSenderLabel, true);
+
+    Assert.areEqual(JSON.stringify(["c1", null, "teamrun send", true, true]),
+      JSON.stringify([sender.chatId, sender.teammateId, sender.name, sender.outside, sender.commandLine]));
+    Assert.areEqual(JSON.stringify([true, false, false]),
+      JSON.stringify([sender.toJson()["commandLine"], "commandLine" in outside.toJson(), MessageSender.fromJson(outside.toJson()).commandLine]));
+    Assert.isFalse(MessageSender.fromJson({ chatId: "c1", teammateId: null, name: "Codex", outside: true, commandLine: false }).commandLine);
+    Assert.throws(() => new MessageSender("c1", null, "teamrun send", false, true), ArgumentException);
+    Assert.throws(() => new MessageSender("c1", null, "Codex", true, true), ArgumentException);
+    const mislabelled = Assert.throws(() => MessageSender.fromJson({ chatId: "c1", teammateId: null, name: "Codex", outside: true, commandLine: true },
+      "$.sender"), JsonException);
+    const inside = Assert.throws(() => MessageSender.fromJson({ chatId: "c1", teammateId: null, name: "Claude Code", commandLine: true }, "$.sender"),
+      JsonException);
+    Assert.areEqual(JSON.stringify(["$.sender.commandLine", "$.sender.commandLine"]), JSON.stringify([mislabelled.path, inside.path]));
   }
 
   @TestMethod

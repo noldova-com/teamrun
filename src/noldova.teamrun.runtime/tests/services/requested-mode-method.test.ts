@@ -70,9 +70,9 @@ export class RequestedModeMethodTests {
     const answered: RequestContext[] = [];
     const outside: JsonValue[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, null, t => {
-      outside.push(t);
+      outside.push(t.payload);
 
-      return MessageSendParams.fromJson(t).text === "Fail" ? Promise.reject(new ServiceException(ErrorCode.NotFound, "Gone", ["w1"])) : Promise.resolve("marked");
+      return MessageSendParams.fromJson(t.payload).text === "Fail" ? Promise.reject(new ServiceException(ErrorCode.NotFound, "Gone", ["w1"])) : Promise.resolve("marked");
     });
     const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null, null, "acceptEdits"), "p1").toJson();
     const failing = new MessageSendParams("c1", "Fail", new RequestedSettings("fake", null, null), "p1").toJson();
@@ -81,7 +81,7 @@ export class RequestedModeMethodTests {
     const theirs = await method.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, send));
     const error = await method.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, failing)).then(() => null, (t: unknown) => t);
     const refused = RequestedModeMethodTests.wrapped([], answered, new ServiceException(ErrorCode.Unauthorized, "Refused", ["fake", "acceptEdits"]), t => {
-      outside.push(t);
+      outside.push(t.payload);
 
       return Promise.resolve("marked");
     });
@@ -96,7 +96,7 @@ export class RequestedModeMethodTests {
   }
 
   private static wrapped(checked: string[], answered: RequestContext[], refusal: Error | null,
-    outside: ((payload: JsonValue) => Promise<JsonValue>) | null = null): RequestedModeMethod {
+    outside: ((request: RequestContext) => Promise<JsonValue>) | null = null): RequestedModeMethod {
     return new RequestedModeMethod(RecordingMethod.answering(null, answered), new ModeCheckingEngine(checked, refusal), t => MessageSendParams.fromJson(t), outside);
   }
 
