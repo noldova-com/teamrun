@@ -982,6 +982,12 @@ export class WakeTurnsTests {
     const usual = new FakeProviderAdapter("usual", false, false, join(host.directory.path, "profiles", "Home"));
     host.registry.register(other);
     host.registry.register(usual);
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    other.modeIds = ["bypass"];
+    other.unrestrictedModes = ["bypass"];
+    usual.modeIds = ["bypass"];
+    usual.unrestrictedModes = ["bypass"];
     const home = await host.createProviderAsync("usual", "Home");
     const [alice] = await WakeTurnsTests.teamAsync(host, "Alice");
     const watched = await WakeTurnsTests.sendAs(host, alice!, first.id, second.id, "Watch it", new RequestedSettings("other", null, null));

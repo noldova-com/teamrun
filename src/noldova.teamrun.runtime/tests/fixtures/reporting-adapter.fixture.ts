@@ -9,7 +9,7 @@
 import { Assert } from "@noldova/context.testing";
 import { type ForkRequest, type IProviderAdapter, type ISignInListener, type ITurnListener, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult,
   TurnStart } from "@noldova/teamrun.core";
-import { AuthStatus, DetailKind, type ForkedSession, ObservedSettings, type Provider, ProviderKind, type ProviderMode, ProviderModel,
+import { AuthStatus, DetailKind, type ForkedSession, ObservedSettings, type Provider, ProviderKind, ProviderMode, ProviderModel,
   ProviderModelList } from "@noldova/teamrun.protocol";
 
 export class ReportingAdapter implements IProviderAdapter {
@@ -19,8 +19,8 @@ export class ReportingAdapter implements IProviderAdapter {
   public static readonly answer: string = "The build passes.";
 
   public readonly descriptor: ProviderKind = new ProviderKind(ReportingAdapter.id, "Reporting provider", true, false);
-  public readonly modes: readonly ProviderMode[] = [];
-  public readonly defaultMode: string | null = null;
+  public readonly modes: readonly ProviderMode[] = [new ProviderMode("ask", "Ask", null, false, false, false, true)];
+  public readonly defaultMode: string | null = "ask";
   public readonly takesTeamRunTools: boolean = true;
   public readonly prompts: string[] = [];
   public readonly woken: PromiseWithResolvers<void> = Promise.withResolvers<void>();

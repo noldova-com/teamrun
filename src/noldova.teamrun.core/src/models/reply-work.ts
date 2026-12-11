@@ -19,6 +19,7 @@ export class ReplyWork {
   private readonly sent: Set<string> = new Set();
   private readonly joined: Message[] = [];
   private readonly stood: Message[] = [];
+  private readonly sending: Message[] = [];
   private depth: number;
   private count: number;
   private chosen: Provider | null;
@@ -69,6 +70,10 @@ export class ReplyWork {
     return this.stood;
   }
 
+  public get sentBy(): readonly Message[] {
+    return this.sending;
+  }
+
   public get isStarted(): boolean {
     return this.started;
   }
@@ -87,6 +92,10 @@ export class ReplyWork {
 
   public standIn(outgoing: ReplyWork): void {
     this.stood.push(...outgoing.standsFor, ...outgoing.handOffs, outgoing.message);
+  }
+
+  public sendFrom(origin: ReplyWork): void {
+    this.sending.push(...origin.sentBy, ...origin.standsFor, ...origin.handOffs, origin.message);
   }
 
   public join(handOff: Message, hop: number, turns: number = hop + 1): void {

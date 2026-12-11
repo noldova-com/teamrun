@@ -14,6 +14,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AttachmentStore, QuestionAsk, RequestDispatcher, Resources, type TurnSteer } from "@noldova/teamrun.core";
 import {
+  type Approval,
   ApprovalDecideParams,
   ApprovalQuestion,
   AttachmentInput,
@@ -28,6 +29,7 @@ import {
   MessageAuthor,
   MessageDelivery,
   MessageListParams,
+  MessageSender,
   MessageSendParams,
   MessageStatus,
   OrganizationChat,
@@ -84,6 +86,42 @@ export class WaitingSendsTests {
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.areEqual("Next", host.adapter.requests[1]?.prompt);
     Assert.isTrue(host.adapter.requests[1]?.freshPrompt?.includes("Look at this too") === true, String(host.adapter.requests[1]?.freshPrompt));
+  }
+
+  @TestMethod
+  public async neverSteersAWaitingMessageFromAnotherClientAndSendsItAsTheCommandLinesAfterTheCardOnceTheReplyEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const steers: string[] = [];
+    const release = WaitingSendsTests.offerSteer(host, t => {
+      steers.push(t.text);
+      return Promise.resolve(true);
+    });
+    await host.engine.sendAsync(await WaitingSendsTests.paramsAsync(host, chat.id, "First"));
+    await host.adapter.requested(1);
+
+    const outside = await WaitingSendsTests.paramsAsync(host, chat.id, "From outside");
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(outside, MessageDelivery.Steer), true);
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(await WaitingSendsTests.paramsAsync(host, chat.id, "Mine"), MessageDelivery.Steer));
+    await host.until("the person's steer", async () => await WaitingSendsTests.sentAsync(host, chat.id) === "First,Mine");
+    const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => t.message.text);
+    release();
+    await host.until("the command line's card", async () => (await WaitingSendsTests.defaultCardsAsync(host, chat.id)).length === 1);
+    const [card] = await WaitingSendsTests.defaultCardsAsync(host, chat.id);
+    Assert.isDefined(card);
+    const requested = host.adapter.requests.length;
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await host.engine.waitForIdle();
+
+    const sent = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.User);
+    Assert.areEqual(JSON.stringify(["Mine", ["From outside"], 1]), JSON.stringify([steers.join(), waiting, requested]));
+    Assert.areEqual(Resources.formatCommandLineModeRequest(Resources.formatHandOffDefaultTeammate(host.adapter.descriptor.id), "its provider's default mode"),
+      card.summary);
+    Assert.areEqual(JSON.stringify([null, null, MessageSender.fromCommandLine(chat.id).toJson()]),
+      JSON.stringify(sent.map(t => Object.isNull(t.sender) ? null : t.sender.toJson())));
+    Assert.areEqual("First,Mine,From outside", await WaitingSendsTests.sentAsync(host, chat.id));
+    const prompt = String(host.adapter.requests.map(t => t.prompt).at(-1));
+    Assert.isTrue(prompt.includes(Resources.commandLineSenderPrefix), prompt);
   }
 
   @TestMethod
@@ -699,6 +737,8 @@ export class WaitingSendsTests {
   @TestMethod
   public async sendsAQueuedMessageAfterTheAnswersToTheReplysQuestionsAndBeforeItsReadyWake(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
@@ -1306,6 +1346,11 @@ export class WaitingSendsTests {
       return gate.promise;
     };
     return () => gate.resolve();
+  }
+
+  private static async defaultCardsAsync(host: CoreHost, chatId: string): Promise<readonly Approval[]> {
+    const replies = (await host.messages.listAsync(new MessageListParams(chatId, null))).filter(t => t.author === MessageAuthor.Provider);
+    return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
   }
 
   private static notifyOnEvents(host: CoreHost): void {

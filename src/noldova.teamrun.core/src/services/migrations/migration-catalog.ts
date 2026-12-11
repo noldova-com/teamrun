@@ -46,6 +46,7 @@ import { UniqueIndexNamesMigration } from "../../models/migrations/unique-index-
 import { ClearedPlansMigration } from "../../models/migrations/cleared-plans-migration.js";
 import { PlacementNameOrderMigration } from "../../models/migrations/placement-name-order-migration.js";
 import { ApiKeysMigration } from "../../models/migrations/api-keys-migration.js";
+import { OrganizationChatTitlesMigration } from "../../models/migrations/organization-chat-titles-migration.js";
 import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
 
 export class MigrationCatalog {
@@ -61,5 +62,5 @@ export class MigrationCatalog {
     new OrganizationMessagesMigration(), new TeammateLastRepliesMigration(), new TeammatePlacementsMigration(),
     new OrganizationMessagesDropMigration(), new OrganizationsMigration(), new UniqueIndexNamesMigration(), new NodeTypesMigration(),
     new ClearedPlansMigration(), new PlacementNameOrderMigration(), new ApiKeysMigration(),
-    new ReplyPanelIndexesMigration()];
+    new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration()];
 }

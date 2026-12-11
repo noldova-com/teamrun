@@ -2848,6 +2848,17 @@ export class Resources {
   public static readonly fxCompactAbility: string = "when it lists /compact, saying so in its reply; it also compacts on its own at 80% of the context";
   public static readonly fxCommandsAbility: string = "it lists no commands";
   public static readonly acpAgentCompactAbility: string = "when it lists /compact and reports the compaction";
+  public static readonly claudeAutoCompactAbility: string = "near the context limit, while its auto-compact setting is on";
+  public static readonly codexAutoCompactAbility: string = "at 90% of the context window";
+  public static readonly copilotAutoCompactAbility: string = "near the context limit, as its documents say";
+  public static readonly grokAutoCompactAbility: string = "at its auto-compact threshold, reported with auto_compact_completed";
+  public static readonly opencodeAutoCompactAbility: string = "keeping 15% of the context free, at least 16,000 tokens";
+  public static readonly cursorAutoCompactAbility: string = "whether it compacts on its own isn't checked, so TeamRun doesn't compact it";
+  public static readonly antigravityAutoCompactAbility: string = "near the context limit, as its documents say";
+  public static readonly piAutoCompactAbility: string = "near the context limit, reported with compaction_end";
+  public static readonly fxAutoCompactAbility: string = "at 80% of the context";
+  public static readonly museAutoCompactAbility: string = "whether it compacts on its own isn't checked, so TeamRun doesn't compact it";
+  public static readonly acpAgentAutoCompactAbility: string = "each agent decides, and TeamRun can't tell, so it doesn't compact one";
   public static readonly copilotImagesAbility: string = "when offered";
   public static readonly grokImagesAbility: string = "when the model takes images";
   public static readonly opencodeImagesAbility: string = "offered";
@@ -3090,7 +3101,8 @@ export class Resources {
   public static readonly acpAgentInstallAbility: string = "from the registry";
   public static readonly localResumeAbility: string = "TeamRun keeps the chat in a session file of its own";
   public static readonly localForkAbility: string = "TeamRun copies its session file";
-  public static readonly localCompactAbility: string = "it has no compaction of its own";
+  public static readonly localCompactAbility: string = "TeamRun writes a summary and keeps the session from it with the latest turns";
+  public static readonly localAutoCompactAbility: string = "it has no compaction of its own, so TeamRun compacts it near the context length";
   public static readonly localImagesAbility: string = "for a model that sees images";
   public static readonly localFilesAbility: string = "it takes only images";
   public static readonly localExtraFoldersAbility: string = "its file tools reach any folder, and the instructions name them";

@@ -876,6 +876,8 @@ export class PermissionAsksTests {
   @TestMethod
   public async asksForASendFromAProvidersOwnWakeOnceItsQueuedReplyStartsAndSendsNothingForOneWhoseRequestEndsFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
