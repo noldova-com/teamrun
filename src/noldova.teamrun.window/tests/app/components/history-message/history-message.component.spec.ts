@@ -6248,14 +6248,14 @@ describe("HistoryMessageComponent", () => {
       render(reply(` ${pullUrl}\n`));
 
       await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
-      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a") ?? null).click();
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a")).click();
       await Wait.until(() => expect(context.links).toEqual([pullUrl]));
     });
 
     it("hands a card's link of a Git host's own to Git with the chat's folder, and to the window in a chat without one", async () => {
       render(reply(workItemUrl));
       await Wait.until(() => expect(cardTitle()).toBe("Greet in French"), MarkdownWait.coldImport);
-      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action") ?? null).click();
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action")).click();
       await Wait.until(() => expect(references.opened).toEqual([`${SampleData.project.rootPath} ${branchUrl}`]));
       expect(context.links).toEqual([]);
       fixture.destroy();
@@ -6263,7 +6263,7 @@ describe("HistoryMessageComponent", () => {
       render(SampleData.withStatus(new Message("r9", "c9", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
         SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [detail(0, DetailKind.Text, workItemUrl)]));
       await Wait.until(() => expect(cardTitle()).toBe("Greet in French"), MarkdownWait.coldImport);
-      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action") ?? null).click();
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action")).click();
 
       await Wait.until(() => expect(context.links).toEqual([branchUrl]));
       expect(references.opened).toEqual([`${SampleData.project.rootPath} ${branchUrl}`]);
