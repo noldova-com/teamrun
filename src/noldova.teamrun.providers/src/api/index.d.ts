@@ -12962,9 +12962,11 @@ export declare class LocalAdapter implements IProviderAdapter {
    * person can read, removed once the server answers, and sends that key with each request. A leftover server that an earlier TeamRun started
    * itself and named in its process id file is ended only when its command line names its key file.
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
+   * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
+   * two minutes by default.
    */
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform?: string, serverCommand?: ProcessCommand | null,
-    startTimeout?: number);
+    startTimeout?: number, commandTimeout?: number);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;

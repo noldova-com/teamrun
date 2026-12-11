@@ -50,6 +50,7 @@ export class LocalResources {
   public static readonly checkpointStep: number = 1024;
   public static readonly healthInterval: number = 250;
   public static readonly startTimeout: number = 180000;
+  public static readonly commandTimeout: number = 120000;
   public static readonly probeTimeout: number = 1500;
   public static readonly streamInterval: number = 50;
   public static readonly maxSteps: number = 24;
@@ -216,6 +217,10 @@ export class LocalResources {
 
   public static formatOwnerOnly(user: string): string {
     return `${user}:(OI)(CI)F`;
+  }
+
+  public static formatCommandStopped(limit: number): string {
+    return `[stopped after ${String(limit / 1000)} s, the longest a command may run]`;
   }
 
   public static formatKeyFolderUnguarded(output: string): string {

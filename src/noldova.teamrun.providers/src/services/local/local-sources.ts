@@ -26,17 +26,20 @@ export class LocalSources {
   public readonly platform: string;
   public readonly environment: NodeJS.ProcessEnv;
   public readonly startTimeout: number;
+  public readonly commandTimeout: number;
   public readonly starter: IProcessStarter;
   public readonly runner: CommandRunner;
   private readonly command: ProcessCommand | null;
 
-  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform: string, command: ProcessCommand | null, startTimeout: number) {
+  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform: string, command: ProcessCommand | null, startTimeout: number,
+    commandTimeout: number) {
     this.environment = environment;
     this.starter = starter;
     this.runner = new CommandRunner(starter);
     this.platform = platform;
     this.command = command;
     this.startTimeout = startTimeout;
+    this.commandTimeout = commandTimeout;
     const named = environment[LocalResources.folderVariable];
     this.folder = Object.isUndefined(named) || named.trim().length === 0 ? join(homedir(), ...LocalResources.folderSegments) : named;
   }

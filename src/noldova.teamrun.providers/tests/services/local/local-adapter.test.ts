@@ -712,6 +712,20 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async stopsACommandThatRunsPastItsLimitThroughTheStarterAndTellsTheModelAsync(): Promise<void> {
+    const command = LocalAdapterTests.shell("Write-Output begun; Start-Sleep -Seconds 60", "echo begun; exec sleep 60");
+    await using turn = await LocalTurn.startWithCommandLimitAsync(1500, { calls: [{ name: "run_command", arguments: { command } }] });
+
+    const result = await turn.runAsync({ mode: "allow-all" });
+
+    const output = String(turn.server.messages(1).at(-1)?.["content"]);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isTrue(output.startsWith("begun"), output);
+    Assert.isTrue(output.includes("\n[stopped after 1.5 s, the longest a command may run]\n[exit code "), output);
+    Assert.isTrue(turn.starter.processes[0]?.killed === true && turn.starter.processes[0].hasExited);
+  }
+
+  @TestMethod
   public async failsATurnPlainlyWhenThereIsNoModelOrNotTheChosenOneAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "Chosen." });
 
@@ -1258,7 +1272,7 @@ class LocalTurn implements AsyncDisposable {
   public readonly starter: TrackedProcessStarter = new TrackedProcessStarter();
 
   private constructor(server: LocalChatServer, platform: string, serverFolder: string | null, environment: NodeJS.ProcessEnv = process.env,
-    fake: boolean = false, exit: number | null = null, health: string | null = null) {
+    fake: boolean = false, exit: number | null = null, health: string | null = null, commandTimeout: number | undefined = undefined) {
     this.server = server;
     this.platform = platform;
     mkdirSync(this.models.path, { recursive: true });
@@ -1266,7 +1280,8 @@ class LocalTurn implements AsyncDisposable {
     const folders = Object.isNull(serverFolder) ? { NOLDOVA_MODELS_DIR: this.models.path }
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
     const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
-    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, platform, command, Object.isNull(health) ? undefined : 600);
+    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, platform, command, Object.isNull(health) ? undefined : 600,
+      commandTimeout);
   }
 
   public get provider(): Provider {
@@ -1304,6 +1319,10 @@ class LocalTurn implements AsyncDisposable {
 
   public static async startWithEnvironmentAsync(environment: NodeJS.ProcessEnv, ...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
     return new LocalTurn((await LocalChatServer.start()).answer(...answers), process.platform, null, environment);
+  }
+
+  public static async startWithCommandLimitAsync(limit: number, ...answers: readonly ILocalChatServerAnswer[]): Promise<LocalTurn> {
+    return new LocalTurn((await LocalChatServer.start()).answer(...answers), process.platform, null, process.env, false, null, null, limit);
   }
 
   public static async startOnWindowsAsync(environment: NodeJS.ProcessEnv): Promise<LocalTurn> {

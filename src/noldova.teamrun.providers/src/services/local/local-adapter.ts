@@ -47,8 +47,9 @@ export class LocalAdapter implements IProviderAdapter {
   private drained: (() => void)[] = [];
 
   public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform: string = process.platform,
-    serverCommand: ProcessCommand | null = null, startTimeout: number = LocalResources.startTimeout) {
-    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout);
+    serverCommand: ProcessCommand | null = null, startTimeout: number = LocalResources.startTimeout,
+    commandTimeout: number = LocalResources.commandTimeout) {
+    this.sources = new LocalSources(environment, starter, platform, serverCommand, startTimeout, commandTimeout);
     process.once("exit", () => {
       void this.stopServerAsync();
     });
