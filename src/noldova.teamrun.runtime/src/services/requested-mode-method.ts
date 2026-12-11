@@ -7,7 +7,7 @@
  */
 
 import { ShellClients } from "@noldova/desktop.protocol";
-import type { IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
+import { type IMethodHandler, MethodFailureException, type RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import type { MessageSendParams } from "@noldova/teamrun.protocol";
@@ -19,10 +19,10 @@ export class RequestedModeMethod implements IMethodHandler {
   private readonly method: IMethodHandler;
   private readonly engine: IRaisedModeRefuser;
   private readonly read: (payload: JsonValue) => MessageSendParams;
-  private readonly outside: ((payload: JsonValue) => Promise<JsonValue>) | null;
+  private readonly outside: ((request: RequestContext) => Promise<JsonValue>) | null;
 
   public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
-    outside: ((payload: JsonValue) => Promise<JsonValue>) | null = null) {
+    outside: ((request: RequestContext) => Promise<JsonValue>) | null = null) {
     this.method = method;
     this.engine = engine;
     this.read = read;
@@ -37,10 +37,10 @@ export class RequestedModeMethod implements IMethodHandler {
       if (!Object.isNull(params))
         await this.engine.refuseRaisedModeAsync(params);
       if (!Object.isNull(this.outside))
-        return await this.outside(request.payload);
+        return await this.outside(request);
     }
     catch (error) {
-      throw DispatchedMethod.failureOf(error);
+      throw error instanceof MethodFailureException ? error : DispatchedMethod.failureOf(error);
     }
     return await this.method.handleAsync(request);
   }

@@ -100,6 +100,14 @@ export class WaitingMessagesFixture {
     return AppearanceFixture.measureLook(`space-${step}`);
   }
 
+  public static gutterInsetOf(host: Element | null | undefined): number {
+    const probe = WaitingMessagesFixture.present(host).appendChild(document.createElement("div"));
+    probe.style.width = "var(--nol-teamrun-gutter-inset)";
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width;
+  }
+
   public async renderAsync(chatId: string | null = "c1"): Promise<void> {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }, ChatStoreService.provider] });
     const store = ChatStoreService.of(this.context);

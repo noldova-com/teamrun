@@ -21,6 +21,19 @@ const accessTokenUrl = "https://github.com/login/oauth/access_token";
 const verificationUri = process.env["TEAMRUN_GITHUB_DOUBLE_VERIFICATION"] ?? "https://github.com/login/device";
 const userUrl = "https://api.github.com/user";
 const login = "octo-e2e";
+const author = { login, avatar_url: null, html_url: "https://github.com/octo-e2e" };
+const items: ReadonlyMap<string, unknown> = new Map<string, unknown>([
+  ["https://api.github.com/repos/octocat/hello-world/issues/7", {
+    state: "open", state_reason: null, title: "Add a README", html_url: "https://github.com/octocat/hello-world/issues/7",
+    created_at: "2026-12-08T10:00:00Z", comments: 3, user: author }],
+  ["https://api.github.com/repos/octocat/hello-world/issues/42", {
+    state: "open", state_reason: null, title: "Fix the greeting", html_url: "https://github.com/octocat/hello-world/pull/42",
+    created_at: "2026-12-09T15:30:00Z", comments: 2, user: author, pull_request: {} }],
+  ["https://api.github.com/repos/octocat/hello-world/pulls/42", {
+    state: "open", merged_at: null, draft: false, title: "Fix the greeting", html_url: "https://github.com/octocat/hello-world/pull/42",
+    created_at: "2026-12-09T15:30:00Z", comments: 2, user: author, additions: 12, deletions: 3, changed_files: 2,
+    head: { ref: "fix-greeting", sha: "4f6c1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b" }, base: { ref: "main" } }]
+]);
 const realFetch = globalThis.fetch;
 
 const answer = (status: number, body: unknown, headers: Readonly<Record<string, string>> = {}): Response =>
@@ -57,6 +70,9 @@ if (!Object.isUndefined(code) && !Object.isUndefined(log)) {
       return answer(200, isApproved() ? { access_token: "e2e-double-token", token_type: "bearer", scope: "repo" } : { error: "authorization_pending" });
     if (url.href === userUrl && isApproved())
       return answer(200, { login, name: "Octo E2E", avatar_url: "https://avatars.example.invalid/u/1" }, { "x-oauth-scopes": "repo" });
+    const item = items.get(url.href);
+    if (!Object.isUndefined(item) && isApproved())
+      return answer(200, item);
     return answer(401, { message: "Bad credentials" });
   };
   appendFileSync(log, `loaded ${processName()}\n`);

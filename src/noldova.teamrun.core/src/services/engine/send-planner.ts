@@ -152,7 +152,8 @@ export class SendPlanner {
   }
 
   public async sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
-    signal: AbortSignal | undefined, outside: MessageSender | null = null): Promise<MessageSendResult> {
+    signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false): Promise<MessageSendResult> {
+    const marked = commandLine && Object.isNull(params.senderToken) ? MessageSender.fromCommandLine(params.chatId) : outside;
     if (!Object.isNull(params.senderToken) && !Object.isNull(params.requested) && !Object.isNull(params.requested.mode)) {
       this.requireTurn(params.senderToken);
       await this.refuseUnrestrictedAsync(params.requested, params.requested.mode, params.providerId);
@@ -192,7 +193,7 @@ export class SendPlanner {
         const note = new MessageDetail(details.length, DetailKind.Note, plan.stopNote, { source: Resources.handOffSource }, now);
         const message = new Message(Guid.createVersion7().toString(), chat.id, sequence, MessageAuthor.User, null,
           MessageStatus.Completed, stopped ? [...details, note] : details, null, now, null, now, attachments,
-          null, null, mentions.map(t => new TeammateMention(t.id, t.name)), sender ?? outside);
+          null, null, mentions.map(t => new TeammateMention(t.id, t.name)), sender ?? marked);
         const pending: ReplyWork[] = [];
         for (const participant of stopped ? [] : participants) {
           const item = await this.teammateReplies.prepareTeammateReplyAsync(participant, message, sequence + pending.length + 1, now, hop, plan.turns,
@@ -226,6 +227,9 @@ export class SendPlanner {
       });
       sent = message;
       work = pending;
+      if (!Object.isNull(origin))
+        for (const item of pending)
+          item.sendFrom(origin);
       const into = Object.isNull(joining) ? null : this.findGroup(chat.id);
       if (!Object.isNull(into))
         this.state.join(into, pending);

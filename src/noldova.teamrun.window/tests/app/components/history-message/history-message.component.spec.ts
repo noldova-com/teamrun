@@ -13,8 +13,7 @@ import { By } from "@angular/platform-browser";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode, NotificationSeverity } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
-import { HostAccount, HostChanges, HostItem, HostPerson, HostReference, HostSignIn, ReferenceKind, ReferenceState } from "@noldova/git.hosting.protocol";
-import { GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
+import { GitLinkReferences } from "@noldova/git.window";
 import {
   Approval,
   ApprovalDecideParams,
@@ -73,7 +72,8 @@ import {
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 import { TerminalRunBusy, TerminalRunEnd, TerminalRunNotTypedException, TerminalRunOutcome, TerminalShellKind } from "@noldova/terminal.window";
-import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, MessageComponent, ShellRun, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
+import { AvatarComponent, ClipboardWriter, DefaultTheme, LinkGesture, LinkReference, LinkReferenceAction, LinkReferenceColor, LinkReferenceImage,
+  LinkReferenceState, MessageComponent, ShellRun, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, ClipboardWriterFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -88,14 +88,15 @@ import { BadgeBox } from "../../../fixtures/badge-box.fixture";
 import { BurstSince } from "../../../fixtures/burst-since.fixture";
 import { ChatDetailCase } from "../../../fixtures/chat-detail-case.fixture";
 import { ChatDetailProviderCase } from "../../../fixtures/chat-detail-provider-case.fixture";
-import { ChipLookCase } from "../../../fixtures/chip-look-case.fixture";
 import { CodedError } from "../../../fixtures/coded-error.fixture";
 import { ControlPartCase } from "../../../fixtures/control-part-case.fixture";
 import { CutReplyCase } from "../../../fixtures/cut-reply-case.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { FakeGitLinkReferences } from "../../../fixtures/fake-git-link-references.fixture";
 import { FakeInlineTerminals, FakeRunStarter } from "../../../fixtures/fake-inline-terminals.fixture";
+import { FakeLinkReferenceSource } from "../../../fixtures/fake-link-reference-source.fixture";
 import { FlashCase } from "../../../fixtures/flash-case.fixture";
 import { FrameWait } from "../../../fixtures/frame-wait.fixture";
 import { HeaderLook } from "../../../fixtures/header-look.fixture";
@@ -152,7 +153,6 @@ import { ChatTerminals } from "../../../../src/app/services/chat-terminals";
 import { ClippedContentService } from "../../../../src/app/services/clipped-content.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
-import { GitHubReferenceSource } from "../../../../src/app/services/github-reference-source";
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { InlineTerminals } from "../../../../src/app/services/inline-terminals";
 import { MotionPreferenceService } from "../../../../src/app/services/motion-preference.service";
@@ -252,7 +252,7 @@ describe("HistoryMessageComponent", () => {
       new Provenance("a1", new RequestedSettings(kind, "gpt-5", "high"), new ObservedSettings(kind, "gpt-5", null, "1.0"), "s1", false, null, null, usage),
       SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Running ? null : new Date(Date.parse(SampleData.timestamp) + 65_000).toISOString());
   const everyFigure = new ReplyUsage(260_000, 1_500, 0.0213, new ContextUsage(84_000, 200_000, null), 200_000, 10_000, 600);
-  const statsSelector = ".nol-message-footer .stats-button";
+  const statsSelector = ".nol-message-tools .stats-button";
   const panelSelector = ".cdk-overlay-container nol-teamrun-reply-stats";
   const statsButton = (): HTMLElement | null => element().querySelector<HTMLElement>(statsSelector);
   const panel = (): HTMLElement | null => document.querySelector<HTMLElement>(panelSelector);
@@ -309,8 +309,7 @@ describe("HistoryMessageComponent", () => {
       SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment("notes.txt", "text/plain", 2048, "D:/data/attachments/notes.txt")]));
 
     await Wait.until(() => expect(element().querySelector("a")).not.toBeNull(), MarkdownWait.coldImport);
-    expect(element().querySelector(".nol-message-bubble")).not.toBeNull();
-    expect(element().querySelector(".nol-message-author, .nol-message-avatar")).toBeNull();
+    expect([element().querySelector(".nol-message-bubble"), textOf(".nol-message-author"), element().querySelectorAll(".nol-message-gutter .nol-message-avatar").length]).toEqual([null, "You", 1]);
     expect(element().querySelector("#label-1")).not.toBeNull();
     expect(textOf(".nol-message-attachment-name")).toBe("notes.txt");
     expect(element().querySelector(".run-toggle, .activity-label")).toBeNull();
@@ -336,8 +335,8 @@ describe("HistoryMessageComponent", () => {
     render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, typed)], null, SampleData.timestamp, null,
       SampleData.timestamp));
 
-    await Wait.until(() => expect(element().querySelector(".nol-message-bubble p")).not.toBeNull(), MarkdownWait.coldImport);
-    expect([textOf(".nol-message-bubble p"), element().querySelectorAll(".nol-markdown-math").length]).toEqual([typed, 0]);
+    await Wait.until(() => expect(element().querySelector(".nol-message-content p")).not.toBeNull(), MarkdownWait.coldImport);
+    expect([textOf(".nol-message-content p"), element().querySelectorAll(".nol-markdown-math").length]).toEqual([typed, 0]);
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "The area is $x^2$.")]));
     await Wait.until(() => expect(element().querySelector(".nol-markdown-math .katex")).not.toBeNull(), MarkdownWait.coldImport);
@@ -352,7 +351,7 @@ describe("HistoryMessageComponent", () => {
 
     await Wait.until(() => expect(element().querySelector(".nol-markdown-mention")).not.toBeNull(), MarkdownWait.coldImport);
     expect([...element().querySelectorAll(".nol-markdown-mention")].map(t => t.textContent?.trim())).toEqual(["@Alice"]);
-    expect(element().querySelector(".nol-message-bubble")?.textContent).toContain("@Atlas and @Alice, look at this.");
+    expect(element().querySelector(".nol-message-content")?.textContent).toContain("@Atlas and @Alice, look at this.");
   });
 
   it("marks a stored teammate's name with spaces as a mention, as it marks the others'", async () => {
@@ -364,7 +363,7 @@ describe("HistoryMessageComponent", () => {
 
     await Wait.until(() => expect(element().querySelector(".nol-markdown-mention")).not.toBeNull(), MarkdownWait.coldImport);
     expect([...element().querySelectorAll(".nol-markdown-mention")].map(t => t.textContent?.trim())).toEqual(["@Chat GPT", "@Alice"]);
-    expect(element().querySelector(".nol-message-bubble")?.textContent).toContain("@Chat GPT and @Alice, look at this.");
+    expect(element().querySelector(".nol-message-content")?.textContent).toContain("@Chat GPT and @Alice, look at this.");
   });
 
   it.each([
@@ -385,8 +384,8 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([
-    new AttachedImageCase("the person's bubble with no name under it", MessageAuthor.User, null, ".nol-message-bubble .nol-message-content", null, ThemeMode.Light),
-    new AttachedImageCase("the person's bubble with no name under it", MessageAuthor.User, null, ".nol-message-bubble .nol-message-content", null, ThemeMode.Dark),
+    new AttachedImageCase("the person's message with no name under it", MessageAuthor.User, null, ".nol-message-content", null, ThemeMode.Light),
+    new AttachedImageCase("the person's message with no name under it", MessageAuthor.User, null, ".nol-message-content", null, ThemeMode.Dark),
     new AttachedImageCase("a reply with its name under it", MessageAuthor.Provider, SampleData.provenance, ".nol-message-content", "chart.png", ThemeMode.Light),
     new AttachedImageCase("a reply with its name under it", MessageAuthor.Provider, SampleData.provenance, ".nol-message-content", "chart.png", ThemeMode.Dark)
   ])("shows each attached image in $shown, in $mode, at the column's width up to 24rem high, and keeps a chip for other files", async ({ author, provenance, column, caption, mode }) => {
@@ -778,30 +777,30 @@ describe("HistoryMessageComponent", () => {
 
     const place = new ReplyLinePlace(element);
 
-    it("keeps its Working line and live step under its newest text and step, just above its time and Stop row, as new texts and steps come and once it ends", async () => {
+    it("keeps its Working line and live step under its newest text and step, inside its content, as new texts and steps come and once it ends", async () => {
       render(running(ls, narration));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
       await frames(() => !Object.isNull(element().querySelector(".activity-step")));
 
       expect(textOf(".activity-label")).toMatch(/^Working for/u);
-      expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull();
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
+      expect(element().querySelector(".nol-message-tools .cancel")).not.toBeNull();
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
 
       await show(running(ls, narration, edit));
       await Wait.until(() => expect(element().querySelectorAll(".run-toggle")).toHaveLength(2));
       await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
 
       await show(running(ls, narration, edit, detail(3, DetailKind.Text, "Checking.")));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit.", "Checking."]), MarkdownWait.coldImport);
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit.", "Done."]), MarkdownWait.coldImport);
       await Wait.until(() => expect(textOf(".activity-label")).toMatch(/^Worked for/u));
 
       expect(element().querySelector(".activity-step")).toBeNull();
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
     });
 
     it("keeps its Working line and live step above its texts and steps, running and finished, with only a reply's last text shown", async () => {
@@ -811,31 +810,31 @@ describe("HistoryMessageComponent", () => {
 
       expect(box(".activity-line").top - box(".nol-message-header").bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       expect(box(".activity-step").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
-      expect(box(".nol-message-footer").top).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
+      expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(shownTexts()).toEqual(["Done."]), MarkdownWait.coldImport);
 
       expect(box(".nol-markdown-view").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
-      expect(box(".nol-message-footer").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
+      expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
     });
 
     it("moves its Working line between its top and its end at once as only a reply's last text is turned on and off while it works", async () => {
       render(running(ls, narration, edit));
       await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
 
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       fixture.detectChanges();
       await Wait.until(() => expect(shownTexts()).toEqual([]));
       expect(box(".activity-line").bottom).toBeLessThanOrEqual(box(".activity-step").top + 0.5);
-      expect(box(".activity-step").bottom).toBeLessThanOrEqual(box(".nol-message-footer").top + 0.5);
+      expect(box(".activity-step").bottom).toBeLessThanOrEqual(box(".nol-message-content").bottom + 0.5);
       expect(element().querySelector(".run-toggle")).toBeNull();
 
       context.changeSetting(Resources.showLastTextOnlySetting, false);
       fixture.detectChanges();
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isAboveTimeRow()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
     });
 
     it("keeps its text in view in its place as its next step starts, folds that step into a run of its own after the text, and shows its answer after that run", async () => {
@@ -931,7 +930,7 @@ describe("HistoryMessageComponent", () => {
       render(reply(status, note));
       await fixture.whenStable();
       const line = box(selector);
-      const next = selector === ".activity-step" ? one(".nol-message-footer") : Required.of(one(selector).parentElement?.nextElementSibling ?? one(selector).nextElementSibling);
+      const next = selector === ".activity-step" ? one(".nol-message-content") : Required.of(one(selector).parentElement?.nextElementSibling ?? one(selector).nextElementSibling);
       const before = next.getBoundingClientRect();
       const header = box(".nol-message-header");
       const others = [selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
@@ -943,7 +942,7 @@ describe("HistoryMessageComponent", () => {
 
       expect([element().querySelector(selector), selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null])
         .toEqual([null, ...others]);
-      AppearanceFixture.expectPixels(after.top, before.top - line.height - gap);
+      AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - gap);
       AppearanceFixture.expectPixels(after.left, before.left);
       expectSameBox(box(".nol-message-header"), header);
 
@@ -1001,11 +1000,11 @@ describe("HistoryMessageComponent", () => {
         ]);
       });
 
-    it("turns the footer's token counts into the stats icon with their switch off, at once, at the same footer height and start, and the panel keeps the tokens", async () => {
+    it("turns the tools' token counts into the stats icon with their switch off, at once, at the same tools height and end, and the panel keeps the tokens", async () => {
       render(reply(MessageStatus.Completed));
       await fixture.whenStable();
-      const footer = box(".nol-message-footer");
-      const start = Required.of(statsButton()).getBoundingClientRect().left;
+      const tools = box(".nol-message-tools");
+      const end = Required.of(statsButton()).getBoundingClientRect().right;
       const time = box(".nol-message-time");
 
       context.changeSetting(Resources.showTokenCountsSetting, false);
@@ -1014,8 +1013,9 @@ describe("HistoryMessageComponent", () => {
 
       expect([button.textContent?.trim(), button.getAttribute("aria-label"), textOf(".wake-note")])
         .toEqual([Resources.statsGlyph, Resources.showStatsLabel, "Started when the background task npm test ended."]);
-      expectSameBox(box(".nol-message-footer"), footer);
-      AppearanceFixture.expectPixels(button.getBoundingClientRect().left, start);
+      AppearanceFixture.expectPixels(box(".nol-message-tools").top, tools.top);
+      AppearanceFixture.expectPixels(box(".nol-message-tools").height, tools.height);
+      AppearanceFixture.expectPixels(button.getBoundingClientRect().right, end);
       expectSameBox(box(".nol-message-time"), time);
       await click(button);
       await Wait.until(() => expect(panel()?.textContent).toContain(Resources.tokensInLabel));
@@ -1234,14 +1234,14 @@ describe("HistoryMessageComponent", () => {
     });
   });
 
-  it("keeps a working reply's line, with its spinner, out of its footer, shows its time once, keeps its steps closed until asked and open after it ends, and runs its clock until it ends", async () => {
+  it("keeps a working reply's line, with its spinner, out of its tools, shows its time once, keeps its steps closed until asked and open after it ends, and runs its clock until it ends", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1)));
 
     expect(textOf(".activity-label")).toBe("Working for 12s");
     expect(element().querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("false");
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
     const times = (time: string): number => Required.of(element().textContent).split(time).length - 1;
-    expect(element().querySelector(".nol-message-footer :is(.run-toggle, .activity-label, nol-spinner)")).toBeNull();
+    expect(element().querySelector(".nol-message-tools :is(.run-toggle, .activity-label, nol-spinner)")).toBeNull();
     expect(element().querySelectorAll(".activity-line nol-spinner")).toHaveLength(1);
     expect(times("12s")).toBe(1);
 
@@ -1336,11 +1336,11 @@ describe("HistoryMessageComponent", () => {
     expect(controls.expansion.activity()).toBe(open);
   });
 
-  it("streams a working reply's text above its footer's Stop, holding back an emphasis still open", async () => {
+  it("streams a working reply's text under its Stop, holding back an emphasis still open", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [detail(0, DetailKind.Text, "Checking the build **now")]));
 
     await Wait.until(() => expect(one("nol-markdown-view").innerText.trim()).toBe("Checking the build"), MarkdownWait.coldImport);
-    expect(box("nol-markdown-view").bottom).toBeLessThanOrEqual(box(".nol-message-footer .cancel").top);
+    expect(box("nol-markdown-view").top).toBeGreaterThanOrEqual(box(".nol-message-tools .cancel").bottom);
   });
 
   for (const paced of [new PaceCase("", 0), new PaceCase(", also when each frame takes 80 ms, as on a loaded runner", 80)])
@@ -1640,7 +1640,7 @@ describe("HistoryMessageComponent", () => {
     expect(Required.of(element().textContent).split("17s").length - 1).toBe(1);
   });
 
-  it("puts a working reply's Stop in its footer's end, alone, without a spinner, keeps the footer shown without hover, and cancels the reply", async () => {
+  it("puts a working reply's Stop in its tools' end, alone, without a spinner, keeps the tools shown without hover, and cancels the reply", async () => {
     const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2));
     context.answer(MethodName.MessageCancel, () => SampleData.withStatus(running, MessageStatus.Cancelled, steps.slice(0, 2)).toJson());
     render(running);
@@ -1650,12 +1650,12 @@ describe("HistoryMessageComponent", () => {
       .toEqual([[true, "End"]]);
     expect(element().querySelectorAll(".cancel")).toHaveLength(1);
     expect(element().querySelector(".nol-message-footer-end nol-spinner")).toBeNull();
-    expect(textOf(".nol-message-footer .cancel")).toMatch(/Stop$/u);
+    expect(textOf(".nol-message-tools .cancel")).toMatch(/Stop$/u);
     await userEvent.unhover(Required.of(element().querySelector(".nol-message")));
     expect(document.querySelectorAll(".nol-message:is(:hover, :focus-within)")).toHaveLength(0);
-    await Wait.until(() => expect(getComputedStyle(Required.of(element().querySelector(".nol-message-footer"))).opacity).toBe("1"));
+    await Wait.until(() => expect(getComputedStyle(Required.of(element().querySelector(".nol-message-tools"))).opacity).toBe("1"));
 
-    await click(element().querySelector(".nol-message-footer .cancel"));
+    await click(element().querySelector(".nol-message-tools .cancel"));
     await Wait.until(() => expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(running.id).toJson()));
   });
 
@@ -1717,10 +1717,10 @@ describe("HistoryMessageComponent", () => {
       render(running);
       await Wait.until(() => expect(store().loaded()).toBe(true));
       fixture.detectChanges();
-      const stop = (): HTMLButtonElement => PartReads.buttonOf(element().querySelector(".nol-message-footer .cancel"));
+      const stop = (): HTMLButtonElement => PartReads.buttonOf(element().querySelector(".nol-message-tools .cancel"));
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
       await frames(() => !Object.isNull(element().querySelector(".activity-step")));
-      const before = [box(".nol-message-footer .cancel"), box(".activity-line")];
+      const before = [box(".nol-message-tools .cancel"), box(".activity-line")];
 
       stop().focus();
       await userEvent.keyboard("{Enter}");
@@ -1732,8 +1732,8 @@ describe("HistoryMessageComponent", () => {
 
       expect([textOf(".activity-label"), stop().getAttribute("aria-disabled"), stop().disabled, document.activeElement === stop(), calls])
         .toEqual(["Stopping…", "true", false, true, 1]);
-      expect(textOf(".nol-message-footer .cancel")).toMatch(/Stop$/u);
-      const afterStop = [box(".nol-message-footer .cancel"), box(".activity-line")];
+      expect(textOf(".nol-message-tools .cancel")).toMatch(/Stop$/u);
+      const afterStop = [box(".nol-message-tools .cancel"), box(".activity-line")];
       const edges: readonly ("left" | "top" | "width" | "height")[] = ["left", "top", "width", "height"];
       for (let index = 0; index < afterStop.length; index++) {
         const earlier = Required.of(before[index]);
@@ -1747,15 +1747,15 @@ describe("HistoryMessageComponent", () => {
       expect([textOf(".activity-label"), document.activeElement === stop()]).toEqual(["Working for 12s", true]);
     });
 
-    it("keeps a working reply's footer row as tall while its Stop shows as once the reply has finished, with the default theme, and Stop the row's height", async () => {
+    it("keeps a working reply's tools as tall while its Stop shows as once the reply has finished, with the default theme, and Stop the tools' height", async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const running = await working();
-      const row = box(".nol-message-footer");
-      const stop = box(".nol-message-footer .cancel");
+      const row = box(".nol-message-tools");
+      const stop = box(".nol-message-tools .cancel");
 
       await show(SampleData.withStatus(running, MessageStatus.Completed, steps.slice(0, 2)));
       await Wait.until(() => expect(element().querySelector(".cancel")).toBeNull());
-      const finished = box(".nol-message-footer");
+      const finished = box(".nol-message-tools");
       expect([row.height > 0, footerEnd()]).toEqual([true, ["stats"]]);
       AppearanceFixture.expectPixels(row.height, finished.height);
       AppearanceFixture.expectPixels(stop.height, finished.height);
@@ -1791,7 +1791,7 @@ describe("HistoryMessageComponent", () => {
     it("draws a working reply's Stop at the theme's button-compact-height, with the fixture theme", async () => {
       AppearanceFixture.apply(FixtureTheme.theme, mode);
       await working();
-      AppearanceFixture.expectPixels(box(".nol-message-footer .cancel").height, AppearanceFixture.measureLook("button-compact-height"));
+      AppearanceFixture.expectPixels(box(".nol-message-tools .cancel").height, AppearanceFixture.measureLook("button-compact-height"));
     });
   });
 
@@ -1810,7 +1810,7 @@ describe("HistoryMessageComponent", () => {
 
     expect(context.count(MethodName.ApprovalDecide)).toBe(1);
     expect(element().querySelector(".nol-message-header .nol-chip")).toBeNull();
-    expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull();
+    expect(element().querySelector(".nol-message-tools .cancel")).not.toBeNull();
   });
 
   it("says an open step waits for your answer, in the reply chip's words, once only questions wait", async () => {
@@ -1969,7 +1969,7 @@ describe("HistoryMessageComponent", () => {
     render(waiting);
     await Wait.until(() => expect(cards()).toHaveLength(1));
 
-    await click(element().querySelector(".nol-message-footer .cancel"));
+    await click(element().querySelector(".nol-message-tools .cancel"));
     await Wait.until(() => expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(waiting.id).toJson()));
     context.emit(EventName.ApprovalUpdated, SampleData.approval.withCancellation(decidedAt).toJson());
     await show(SampleData.withStatus(waiting, MessageStatus.Cancelled));
@@ -2016,7 +2016,7 @@ describe("HistoryMessageComponent", () => {
     const spinner = (): DOMRect => box(".activity-line nol-spinner");
     const gap = Number.parseFloat(getComputedStyle(Required.of(element().querySelector(".activity-line"))).columnGap);
     expect(textOf(".activity-label")).toBe("Thinking… 12s");
-    expect(box(".activity-label").bottom).toBeLessThanOrEqual(box(".nol-message-footer").top);
+    expect(box(".activity-label").bottom).toBeLessThanOrEqual(box(".nol-message-content").bottom);
     expect(element().querySelector(".run-toggle")).toBeNull();
     expect(spinner().left).toBeCloseTo(box(".activity-line").left, 1);
     expect(box(".activity-label").left - spinner().right).toBeCloseTo(gap, 1);
@@ -2036,7 +2036,7 @@ describe("HistoryMessageComponent", () => {
       expect(after.height).toBeCloseTo(earlier.height, 1);
     }
     expect(box(".activity-line").top).toBeGreaterThanOrEqual(box(".run-toggle").bottom - 0.5);
-    expect(box(".nol-message-footer").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
+    expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
     expect(box(".activity-label").left - spinner().right).toBeCloseTo(gap, 1);
 
     context.emit(EventName.ReplyThinking, new MessageIdParams(running.id).toJson());
@@ -2106,7 +2106,7 @@ describe("HistoryMessageComponent", () => {
     const compactingText = textOf(".activity-label");
     const compactingBox = box(".activity-label");
 
-    await userEvent.click(Required.of(element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")));
+    await userEvent.click(Required.of(element().querySelector<HTMLButtonElement>(".nol-message-tools .cancel")));
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -2458,17 +2458,17 @@ describe("HistoryMessageComponent", () => {
 
   it("names a message a teammate sent from another chat by the teammate, never as the person, with its chain's note, and opens the sending chat", async () => {
     const note = "The chain stopped after 4 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
-    const header = (): (string | undefined)[] => [...one(".nol-message-header").children].map(t => t.textContent?.trim());
+    const header = (): string[] => new ReplyHeader(element()).texts();
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c1", [detail(0, DetailKind.Text, "What changed?"), detail(1, DetailKind.Note, note, { source: "handOff" })]));
 
-    expect(header()).toEqual(["CR", "Code Reviewer", "from First", Resources.collapsedIcon]);
+    expect(header()).toEqual(["Code Reviewer", "from First", Resources.collapsedIcon]);
     expect(textOf(".hand-off-note")).toBe(note);
     await click(element().querySelector(".sender-chat"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
     await show(sentFrom("c-gone"));
-    expect(header()).toEqual(["CR", "Code Reviewer", "from a deleted chat", Resources.collapsedIcon]);
+    expect(header()).toEqual(["Code Reviewer", "from a deleted chat", Resources.collapsedIcon]);
     expect(element().querySelector(".sender-chat")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
   });
@@ -2519,8 +2519,9 @@ describe("HistoryMessageComponent", () => {
       render(sentFrom("c2"));
       await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
 
-      expect([[...one(".nol-message-header").children].map(t => t.textContent?.trim()), element().querySelector(".sender-toggle"),
-        element().querySelector(".sender-chat"), element().querySelector(".sender-chat-gone")]).toEqual([["CR", "Code Reviewer"], null, null, null]);
+      expect([[...one(".nol-message-header").children].filter(t => !t.matches(".nol-message-time")).map(t => t.textContent?.trim()),
+        element().querySelector(".sender-toggle"), element().querySelector(".sender-chat"), element().querySelector(".sender-chat-gone")])
+        .toEqual([["Code Reviewer"], null, null, null]);
     });
 
   it("folds a message sent from a deleted chat as one from a chat still there, and opens it with Messages from other chats set to Open", async () => {
@@ -2594,13 +2595,13 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("names a message from outside TeamRun by its quoted label, marks it Outside and links no chat, even one with the sender's chat id", async () => {
-    const header = (): (string | undefined)[] => [...one(".nol-message-header").children].map(t => t.textContent?.trim());
+    const header = (): string[] => new ReplyHeader(element()).texts();
     await Wait.until(() => expect(store().loaded()).toBe(true));
 
     render(new Message("m9", "c1", 8, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "@Bob what changed?")], null,
       SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], new MessageSender("c1", null, "Codex on alpha", true)));
 
-    expect(header().slice(1)).toEqual(["\"Codex on alpha\"", "from outside TeamRun", "Outside"]);
+    expect(header()).toEqual(["\"Codex on alpha\"", "from outside TeamRun", "Outside"]);
     expect(element().querySelector(".sender-chat")).toBeNull();
     expect(element().querySelector(".sender-outside")?.textContent?.trim()).toBe("from outside TeamRun");
   });
@@ -2809,7 +2810,7 @@ describe("HistoryMessageComponent", () => {
 
     expect([button.textContent?.trim(), button.getAttribute("aria-label"), button.getAttribute("aria-haspopup"), button.getAttribute("aria-expanded")])
       .toEqual(["260K in · 1.5K out", "Stats: 260K in · 1.5K out", "dialog", "false"]);
-    expect(button.closest(".nol-message-footer-end")?.previousElementSibling?.classList).toContain("nol-message-time");
+    expect(button.closest(".nol-message-footer-end")?.previousElementSibling?.classList).toContain("nol-message-actions");
     expect(element().querySelectorAll(".reply-stats, .nol-teamrun-reply-stats")).toHaveLength(0);
     expect(textOf(".activity-label")).toBe("Worked for 1m 5s");
   });
@@ -2919,7 +2920,7 @@ describe("HistoryMessageComponent", () => {
     render(reply(teammates.alice));
     const avatar = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-message-avatar");
 
-    expect([...one(".nol-message-header").children].map(t => t.textContent?.trim())).toEqual(["A", "Alice", "Cancelled"]);
+    expect(new ReplyHeader(element()).texts()).toEqual(["Alice", "Cancelled"]);
     expect(messageView().authorDescription()).toBe("Codex · gpt-5 · high");
     expect(box(".nol-message-author").left).toBeGreaterThan(box(".nol-message-avatar").right);
     expect(Math.abs(middleOf(box(".nol-message-header .nol-chip")) - middleOf(box(".nol-message-author")))).toBeLessThanOrEqual(1);
@@ -2954,10 +2955,10 @@ describe("HistoryMessageComponent", () => {
     }
     await show(ReplyHeader.providerReply("codex", teammates.alice.id, "Codex"));
 
-    expect(unnamedHeader.slice(1)).toEqual(["Codex", "Cancelled"]);
-    expect(shown).toEqual(kinds.map(() => ["A", "Alice", "Cancelled"]));
+    expect(unnamedHeader).toEqual(["Codex", "Cancelled"]);
+    expect(shown).toEqual(kinds.map(() => ["Alice", "Cancelled"]));
     expect(described).toEqual(kinds.map(t => `${t.displayName} · gpt-5 · high`));
-    expect([header.texts().slice(1), header.text()?.split("Codex").length]).toEqual([["Codex", "Cancelled"], 2]);
+    expect([header.texts(), header.text()?.split("Codex").length]).toEqual([["Codex", "Cancelled"], 2]);
     header.expectChipGap();
   });
 
@@ -3015,11 +3016,11 @@ describe("HistoryMessageComponent", () => {
     const headerText = element().querySelector(".nol-message-header")?.textContent ?? String.empty;
     expect([overName, overAvatar, focused, document.activeElement === name, name.tabIndex, headerText.includes("gpt-5"), headerText.includes("Codex")])
       .toEqual([["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], ["Alice", "Codex · gpt-5 · high"], true, 0, false, false]);
-    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right - (box(".nol-message-author").left - box(".nol-message-avatar").right)))
+    expect(Math.abs(box(".nol-message-header .nol-chip").left - box(".nol-message-author").right - (box(".nol-message-time").left - box(".nol-message-header .nol-chip").right)))
       .toBeLessThanOrEqual(1);
   });
 
-  it("paints each teammate's avatar in the teammate's own colour, as the Explorer does, and shows none on the person's bubble", async () => {
+  it("paints each teammate's avatar in the teammate's own colour, as the Explorer does, and the person's own avatar beside the person's message", async () => {
     const paint = (): string => one(".nol-message-avatar").style.getPropertyValue("--nol-avatar-fill");
     const avatar = TestBed.createComponent(AvatarComponent);
     avatar.componentRef.setInput("name", "Reviewer");
@@ -3040,7 +3041,7 @@ describe("HistoryMessageComponent", () => {
 
     expect(first).not.toBe(second);
     expect([first, second]).toEqual([kitPaint("t1"), kitPaint("t2")]);
-    expect(element().querySelector(".nol-message-avatar")).toBeNull();
+    expect(element().querySelectorAll(".nol-message-gutter .nol-message-avatar")).toHaveLength(1);
   });
 
   it("draws a reply's avatar with the letter and colours the members row and the composer give its teammate, the Default's for a Default reply", async () => {
@@ -3080,7 +3081,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(marks()).toEqual(["@Bob", "@Alice"]));
 
     await show(new Message("m7", "c1", 6, MessageAuthor.User, null, MessageStatus.Completed, text, null, SampleData.timestamp, null, SampleData.timestamp));
-    await Wait.until(() => expect(element().querySelector(".nol-message-avatar")).toBeNull());
+    await Wait.until(() => expect(textOf(".nol-message-author")).toBe("You"));
     expect(marks()).toEqual(["@Bob", "@Alice"]);
   });
 
@@ -3245,7 +3246,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(ended.run, working.run);
       AppearanceFixture.expectPixels(ended.lastText, working.lastText);
       expect(box(".activity-line").top).toBeGreaterThanOrEqual(place.textBox("Then the rest.").bottom - 0.5);
-      expect(box(".nol-message-footer").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
+      expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
       expect(Required.of(element().textContent).includes("The provider failed.")).toBe(status === MessageStatus.Failed);
       await click(element().querySelector<HTMLButtonElement>(".run-toggle"));
       await Wait.until(() => expect(textOf("nol-teamrun-activity-block .nol-tool-call-title")).toBe("> ls"));
@@ -3549,7 +3550,7 @@ describe("HistoryMessageComponent", () => {
     });
   });
 
-  it("offers Rewind to here before Copy under the person's own message, and rewinds from it in its dialog", async () => {
+  it("offers Rewind to here before Copy at the person's own message's top end, and rewinds from it in its dialog", async () => {
     context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, ["m1", "m2"], 2, true).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
@@ -3559,7 +3560,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".nol-teamrun-rewind")?.getAttribute("aria-label")).toBe(Resources.rewindLabel);
     expect(textOf(".nol-teamrun-rewind .nol-icon-button-glyph")).toBe(Resources.rewindGlyph);
     expect(box(".nol-teamrun-rewind").right).toBeLessThanOrEqual(box(".nol-message-copy").left);
-    expect(box(".nol-message-copy").right).toBeLessThanOrEqual(box(".nol-message-time").left);
+    expect(box(".nol-message-copy").bottom).toBeLessThanOrEqual(box(".nol-message-content").top + 0.5);
 
     await click(element().querySelector(".nol-teamrun-rewind"));
     expect(document.querySelector(".nol-dialog-title")?.textContent).toBe(Resources.rewindTitle);
@@ -5371,7 +5372,7 @@ describe("HistoryMessageComponent", () => {
       const look = (view: Element): string[] => [getComputedStyle(view).fontSize, getComputedStyle(view).lineHeight, getComputedStyle(view).fontFamily];
 
       try {
-        AppearanceFixture.expectPixels(link.getBoundingClientRect().left - author.getBoundingClientRect().right, AppearanceFixture.measureLook("space-3"));
+        AppearanceFixture.expectPixels(link.getBoundingClientRect().left - author.getBoundingClientRect().right, AppearanceFixture.measureLook("space-2"));
         expect(Math.abs(middleOf(link.getBoundingClientRect()) - middleOf(author.getBoundingClientRect()))).toBeLessThanOrEqual(1);
         expect(look(link)).toEqual(look(author));
         expect(getComputedStyle(link).color).toBe(getComputedStyle(probe).color);
@@ -5398,7 +5399,7 @@ describe("HistoryMessageComponent", () => {
       const resting = getComputedStyle(toggle).backgroundColor;
 
       try {
-        AppearanceFixture.expectPixels(toggle.getBoundingClientRect().left - link.right, AppearanceFixture.measureLook("space-3"));
+        AppearanceFixture.expectPixels(toggle.getBoundingClientRect().left - link.right, AppearanceFixture.measureLook("space-2"));
         expect(Math.abs(middleOf(toggle.getBoundingClientRect()) - middleOf(link))).toBeLessThanOrEqual(1);
         expect([getComputedStyle(toggle).cursor, getComputedStyle(toggle).color]).toEqual(["pointer", getComputedStyle(probe).color]);
         await userEvent.hover(toggle);
@@ -5412,7 +5413,7 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("draws a chat's wake's header as a sent message's: the names, the chat's link one header gap on, then the chevron, in the header's size and colours", async () => {
+    it("draws a chat's wake's line in the header's sizes and link colour, its names muted as its chevron and its chat's link one space-1 on, as the approved design does", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const sent = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
@@ -5422,10 +5423,10 @@ describe("HistoryMessageComponent", () => {
         detail(1, DetailKind.Text, "Thanks.")
       ]));
 
-      expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(sent);
+      expect(HeaderLook.of(one(".wake-toggle"), one(".wake-chat"), one(".wake-chevron"))).toEqual(HeaderLook.muted(sent, AppearanceFixture.measureLook("space-1")));
     });
 
-    it("draws a sent message's line in a reply as a received message's header: the names, the chat's link one header gap on, then the chevron", async () => {
+    it("draws a sent message's line in a reply in the header's sizes and link colour, its names muted as its chevron and its chat's link one space-1 on, as the approved design does", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const received = HeaderLook.of(one(".nol-message-author"), one(".sender-chat"), one(".sender-toggle"));
@@ -5437,7 +5438,7 @@ describe("HistoryMessageComponent", () => {
       ]));
       await Wait.until(() => expect(element().querySelector(".sent-chat")).not.toBeNull());
 
-      expect(HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"))).toEqual(received);
+      expect(HeaderLook.of(one(".sent-toggle"), one(".sent-chat"), one(".sent-chevron"))).toEqual(HeaderLook.muted(received, AppearanceFixture.measureLook("space-1")));
     });
 
     it("puts a waiting reply's approval after the files it edited and above its footer, at the reply's full width and the blocks' spacing, the files' header and rows across their card", async () => {
@@ -5452,7 +5453,7 @@ describe("HistoryMessageComponent", () => {
       expect(approvals.height).toBeGreaterThan(0);
       expect(approvals.top - files.bottom).toBeGreaterThan(0);
       AppearanceFixture.expectPixels(approvals.top - files.bottom, AppearanceFixture.measureLook("space-2"));
-      expect(approvals.bottom).toBeLessThanOrEqual(box(".nol-message-footer").top + 0.5);
+      expect(approvals.bottom).toBeLessThanOrEqual(box(".nol-message-content").bottom + 0.5);
       AppearanceFixture.expectPixels(approvals.left, content.left);
       AppearanceFixture.expectPixels(approvals.width, content.width);
       AppearanceFixture.expectPixels(Required.of(cards()[0]).getBoundingClientRect().width, approvals.width);
@@ -5511,7 +5512,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(box(".activity-line nol-spinner").left, start.left);
       AppearanceFixture.expectPixels(box(".activity-toggle").left - box(".activity-line nol-spinner").right, AppearanceFixture.measureLook("space-2"));
       expect(Math.abs(middleOf(box(".activity-line nol-spinner")) - middleOf(box(".activity-toggle")))).toBeLessThanOrEqual(1);
-      expect(box(".nol-message-footer").top).toBeGreaterThanOrEqual(box(".activity-step").bottom);
+      expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom);
 
       await click(element().querySelector(".activity-toggle"));
       const opened = box("nol-teamrun-activity-block");
@@ -5546,7 +5547,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(box(".activity-line nol-spinner").left, start.left);
       AppearanceFixture.expectPixels(box(".activity-label").left - box(".activity-line nol-spinner").right, AppearanceFixture.measureLook("space-2"));
       expect(Math.abs(middleOf(box(".activity-line nol-spinner")) - middleOf(box(".activity-label")))).toBeLessThanOrEqual(1);
-      expect(box(".nol-message-footer").top).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
+      expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
 
       await click(element().querySelector(".run-toggle"));
       const opened = box("nol-teamrun-activity-block");
@@ -5564,7 +5565,7 @@ describe("HistoryMessageComponent", () => {
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
       AppearanceFixture.expectPixels(box(".activity-line").left, start.left);
       expect(box(".activity-line").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
-      expect(box(".nol-message-footer").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
+      expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
       expect(textOf(".activity-label")).toBe("Worked for 0s");
       expect(element().querySelector("nol-spinner")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-label").left, start.left);
@@ -5826,9 +5827,9 @@ describe("HistoryMessageComponent", () => {
     });
 
     for (const flashed of [
-      new FlashCase("a person's bubble, with the bubble's corners", (): Message => SampleData.userMessage, "nol-message.nol-message-bubble .nol-message-content", null, "var(--nol-raised)"),
-      new FlashCase("a reply's header and content, on a layer behind them reaching past their edges, with the bubble's corners", (): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1)),
-        "nol-message:not(.nol-message-bubble) .nol-message-main", "::before", "transparent")
+      new FlashCase("the person's message row, with the row's corners", (): Message => SampleData.userMessage, "nol-message.nol-message-guttered", null, "transparent"),
+      new FlashCase("a reply's row, with the row's corners", (): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1)),
+        "nol-message.nol-message-guttered", null, "transparent")
     ])
       it(`flashes a found message from its start on ${flashed.shape}, from an accent tint, or a Highlight outline in forced colors, to nothing, painting nothing of its own`, async () => {
         const layer = flashed.layer;
@@ -5888,14 +5889,7 @@ describe("HistoryMessageComponent", () => {
         expect(flash.effect?.getComputedTiming().duration).toBe(Resources.flashMilliseconds);
         expect([element().getAnimations(), paint(getComputedStyle(element()).backgroundColor)[3], getComputedStyle(element()).outlineStyle])
           .toEqual([[], 0, "none"]);
-        if (Object.isNull(layer))
-          expect(target.getBoundingClientRect().width).toBeLessThan(row.getBoundingClientRect().width);
-        else {
-          const margins = [drawn().marginTop, drawn().marginRight, drawn().marginBottom, drawn().marginLeft].map(t => -Number.parseFloat(t));
-          const block = AppearanceFixture.measureLook("space-3");
-          const inline = AppearanceFixture.measureLook("space-4");
-          margins.forEach((margin, index) => AppearanceFixture.expectPixels(margin, index % 2 === 0 ? block : inline));
-        }
+        expect(target).toBe(row);
         AppearanceFixture.expectPixels(Number.parseFloat(drawn().borderTopLeftRadius), AppearanceFixture.measureLook("radius-medium"));
         if (forcedColors === "active") {
           const outline = getComputedStyle(target, layer ?? "::after");
@@ -5914,38 +5908,25 @@ describe("HistoryMessageComponent", () => {
         }
       });
 
-    it("puts a working reply's time at its footer's start, after the copy action, and Stop at the row's end, centred on one line, with nothing of the reply below that row, and leaves the finished row as it was", async () => {
+    it("puts a working reply's Copy and Stop in its tools at its row's top end, on one middle line, above its text, its time on its name line, and drops only Stop once it ends", async () => {
       const running = SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2));
-      const rows = (): string[] => [...element().querySelectorAll(".nol-message-footer > *")].map(t => t.className);
-      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
-      await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
-      const finished = rows();
-      const finishedTime = box(".nol-message-footer .nol-message-time");
-      fixture.destroy();
       render(running);
       await Wait.until(() => expect(element().querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
-      const footer = box(".nol-message-footer");
-      const actions = box(".nol-message-footer .nol-message-actions");
-      const time = box(".nol-message-footer .nol-message-time");
-      const stop = box(".nol-message-footer .cancel");
+      const copy = box(".nol-message-tools .nol-message-copy");
+      const stop = box(".nol-message-tools .cancel");
+      const time = box(".nol-message-header .nol-message-time");
       const content = box(".nol-message-content");
 
-      AppearanceFixture.expectPixels(actions.left, content.left);
-      AppearanceFixture.expectPixels(time.left - actions.right, AppearanceFixture.measureLook("space-2"));
       AppearanceFixture.expectPixels(stop.right, content.right);
-      AppearanceFixture.expectPixels(footer.right, content.right);
-      expect(stop.left).toBeGreaterThan(time.right);
-      AppearanceFixture.expectPixels(middleOf(stop), middleOf(time));
-      AppearanceFixture.expectPixels(middleOf(stop), middleOf(footer));
-      expect(content.bottom).toBeLessThanOrEqual(footer.top + 0.5);
+      expect(copy.right).toBeLessThanOrEqual(stop.left + 0.5);
+      AppearanceFixture.expectPixels(middleOf(stop), middleOf(copy));
+      expect([time.width > 0, stop.bottom <= content.top + 0.5, element().querySelectorAll(".nol-message-time").length]).toEqual([true, true, 1]);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
-      expect([element().querySelector(".cancel"), footerEnd()]).toEqual([null, ["stats"]]);
-      expect(rows()).toEqual(finished);
-      AppearanceFixture.expectPixels(box(".nol-message-footer .nol-message-time").left, finishedTime.left);
+      expect([element().querySelector(".cancel"), footerEnd(), element().querySelectorAll(".nol-message-tools .nol-message-copy").length]).toEqual([null, ["stats"], 1]);
     });
 
-    it("keeps a finished reply's Stop at its footer's end after its stats button, on one middle line, while a sub-agent runs, cancels the reply, and drops it once that ends", async () => {
+    it("keeps a finished reply's Stop at its tools' end after its stats button, on one middle line, while a sub-agent runs, cancels the reply, and drops it once that ends", async () => {
       const agent = (status: SubAgentStatus): MessageDetail =>
         detail(1, DetailKind.SubAgent, "Explore", new SubAgent("t1", null, "Explore", null, status, true).toJson());
       const finished = measured(MessageStatus.Completed, everyFigure);
@@ -5956,7 +5937,7 @@ describe("HistoryMessageComponent", () => {
       const ends = [...element().querySelectorAll(".nol-message-footer-end > *")]
         .map(t => t.classList.contains("stats-button") ? "stats" : t.classList.contains("cancel") ? "cancel" : t.className);
       const stats = box(statsSelector);
-      const stop = box(".nol-message-footer .cancel");
+      const stop = box(".nol-message-tools .cancel");
       const content = box(".nol-message-content");
 
       expect(ends).toEqual(["stats", "cancel"]);
@@ -5964,24 +5945,23 @@ describe("HistoryMessageComponent", () => {
       expect(stats.right).toBeLessThanOrEqual(stop.left + 0.5);
       AppearanceFixture.expectPixels(middleOf(stats), middleOf(stop));
 
-      await click(one(".nol-message-footer .cancel"));
+      await click(one(".nol-message-tools .cancel"));
       await Wait.until(() => expect(context.parametersOf(MethodName.MessageCancel)).toEqual(new MessageIdParams(running.id).toJson()));
       await show(SampleData.withStatus(finished, MessageStatus.Completed, [...finished.details, agent(SubAgentStatus.Stopped)]));
       expect([element().querySelector(".cancel"), footerEnd()]).toEqual([null, ["stats"]]);
     });
 
-    it("puts Copy, the time and the stats button in one row on one middle line, and opens the panel under the button, start-aligned, inside the window", async () => {
+    it("puts Copy and the stats button in one row on one middle line above the answer, and opens the panel under the button, end-aligned, inside the window", async () => {
       render(measured(MessageStatus.Completed, everyFigure));
+      element().style.marginTop = "6rem";
       await fixture.whenStable();
-      const copy = box(".nol-message-footer .nol-message-copy");
-      const time = box(".nol-message-footer .nol-message-time");
+      const copy = box(".nol-message-tools .nol-message-copy");
       const button = one(statsSelector).getBoundingClientRect();
       const answer = one(".nol-markdown-view p").getBoundingClientRect();
 
-      expect([copy.width > 0, time.width > 0, button.width > 0]).toEqual([true, true, true]);
-      expect([copy.right <= time.left + 0.5, time.right <= button.left + 0.5, copy.top >= answer.bottom - 0.5]).toEqual([true, true, true]);
-      AppearanceFixture.expectPixels(button.left - time.right, AppearanceFixture.measureLook("space-1"));
-      AppearanceFixture.expectPixels(middleOf(time), middleOf(copy));
+      expect([copy.width > 0, button.width > 0]).toEqual([true, true]);
+      expect([copy.right <= button.left + 0.5, button.bottom <= answer.top + 0.5]).toEqual([true, true]);
+      AppearanceFixture.expectPixels(button.left - copy.right, AppearanceFixture.measureLook("space-1"));
       AppearanceFixture.expectPixels(middleOf(button), middleOf(copy));
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       const opened = async (): Promise<DOMRect> => {
@@ -6000,7 +5980,7 @@ describe("HistoryMessageComponent", () => {
         await page.viewport(640, 800);
         const shown = await opened();
 
-        AppearanceFixture.expectPixels(shown.left, one(statsSelector).getBoundingClientRect().left);
+        AppearanceFixture.expectPixels(shown.right, one(statsSelector).getBoundingClientRect().right);
         expect(inside(shown)).toEqual([true, true, true, true]);
       }
       finally {
@@ -6049,10 +6029,10 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(panel()).toBeNull());
     });
 
-    it("keeps the footer shown while the panel opened from the keyboard holds the focus, and after Escape, and hides it once the focus leaves", async () => {
+    it("keeps the tools shown while the panel opened from the keyboard holds the focus, and after Escape, and hides it once the focus leaves", async () => {
       render(measured(MessageStatus.Completed, everyFigure));
       await fixture.whenStable();
-      const footer = one(".nol-message-footer");
+      const footer = one(".nol-message-tools");
       const opacity = (): string => getComputedStyle(footer).opacity;
       const settled = async (): Promise<void> => {
         for (let running = footer.getAnimations(); running.length > 0; running = footer.getAnimations())
@@ -6172,7 +6152,7 @@ describe("HistoryMessageComponent", () => {
       new ControlPartCase("person's message with an attachment and a link", async () => {
         render(new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "See [the docs](https://example.com/docs).")], null,
           SampleData.timestamp, null, SampleData.timestamp, [new MessageAttachment("notes.txt", "text/plain", 2048, "D:/data/attachments/notes.txt")]));
-        await Wait.until(() => expect(element().querySelector(".nol-message-bubble a")).not.toBeNull(), MarkdownWait.coldImport);
+        await Wait.until(() => expect(element().querySelector(".nol-message-content a")).not.toBeNull(), MarkdownWait.coldImport);
       }, [".nol-file-badge:has(> .material-symbols-rounded)"])
     ];
 
@@ -6198,112 +6178,189 @@ describe("HistoryMessageComponent", () => {
       await AccessibilityFixture.expectVisibleForcedAsync(view);
     });
   });
-  describe("with GitHub references", () => {
-    const readMethod = "git-github.readReference";
-    const signedIn = HostSignIn.signedIn(new HostAccount("monalisa", null, null, ["repo"])).toJson();
-    const longTitle = "Show in specs that no provider's model list takes longer than the window's first paint to arrive, on every platform and in every theme";
+  describe("with link references", () => {
     const pullUrl = "https://github.com/octocat/hello-world/pull/42";
-    const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==";
     const issueUrl = "https://github.com/octocat/hello-world/issues/7";
+    const repositoryUrl = "https://github.com/octocat/hello-world";
+    const workItemUrl = "https://dev.azure.com/octo/hello/_workitems/edit/12";
+    const branchUrl = `${FakeGitLinkReferences.hostScheme}create-branch?item=12`;
+    const icon = new LinkReferenceImage(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGNoCrgPRwzEcQC6IhsRLJyGqgAAAABJRU5ErkJggg==");
     const replyText = `It closes ${pullUrl} and [the README issue](${issueUrl}), as https://example.com/a says.`;
-    const pull = (title: string = "Fix the greeting"): JsonValue => new HostItem(new HostReference("git-github", "octocat", "hello-world", 42), ReferenceKind.PullRequest,
-      ReferenceState.Merged, title, pullUrl, new HostPerson("monalisa", avatar, null), Date.parse(SampleData.timestamp) - 2 * 3_600_000,
-      Date.parse(SampleData.timestamp) - 300_000, 4,
-      new HostChanges(106, 1, 7, "monalisa/fix-greeting", "main", "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d")).toJson();
-    const issue = new HostItem(new HostReference("git-github", "octocat", "hello-world", 7), ReferenceKind.Issue, ReferenceState.Open, "Add a README", issueUrl,
-      new HostPerson("octocat", null, null), Date.parse(SampleData.timestamp) - 3_600_000, null, 3, null).toJson();
+    const chipTexts = ["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"];
+    const longTitle = "Show in specs that no provider's model list takes longer than the window's first paint to arrive, on every platform and in every theme";
+    const open = new LinkReferenceState("Open", new LinkReferenceColor("#1A7F37", "#1A7F3724"), new LinkReferenceColor("#3FB950", "#3FB9502E"));
+    const known = new Map([
+      [pullUrl, new LinkReference("octocat/hello-world#42", "Pull request", icon,
+        { state: open, title: "Fix the greeting", location: "octocat/hello-world #42", itemHref: pullUrl, locationHref: repositoryUrl })],
+      [issueUrl, new LinkReference("octocat/hello-world#7", "Issue", icon,
+        { state: open, title: "Add a README", location: "octocat/hello-world #7", itemHref: issueUrl, locationHref: repositoryUrl })],
+      [workItemUrl, new LinkReference("hello#12", "Work item", icon,
+        { state: open, title: "Greet in French", location: "octo/hello #12", itemHref: workItemUrl,
+          action: new LinkReferenceAction("Create a branch", branchUrl) })]
+    ]);
+    const marks = new Map([["octocat/hello-world#42", pullUrl], ["octocat/hello-world#7", issueUrl]]);
     const reply = (text: string = replyText): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, text)]);
     const own = (text: string = replyText): Message => new Message("m5", "c1", 4, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, text)], null,
       SampleData.timestamp, null, SampleData.timestamp);
     const chips = (): HTMLAnchorElement[] => [...element().querySelectorAll<HTMLAnchorElement>("a.nol-link-reference-chip")];
     const plainLinks = (): string[] => [...element().querySelectorAll("a.nol-markdown-link:not(.nol-link-reference-chip)")].map(t => Required.of(t.textContent).trim());
     const card = (): HTMLElement | null => document.querySelector<HTMLElement>("nol-link-reference-card");
-    const cardText = (selector: string): string[] => [...Required.of(card()).querySelectorAll(selector)].map(t => Required.of(t.textContent).trim());
-    const colorOf = (value: string): string => {
-      const probe = document.createElement("span");
-      probe.style.color = value;
-      element().append(probe);
-      const color = getComputedStyle(probe).color;
-      probe.remove();
-      return color;
-    };
-    const answering = (answer: (number: number) => JsonValue | Promise<JsonValue>): void => {
-      context.answerModule(readMethod, t => answer(HostReference.fromJson(t).number));
-    };
+    const messageCard = (): HTMLElement | null => element().querySelector<HTMLElement>(".link-card nol-link-reference-card");
+    const cardTitle = (): string | undefined => messageCard()?.querySelector(".nol-link-reference-card-title")?.textContent?.trim();
+    let source: FakeLinkReferenceSource;
+    let references: FakeGitLinkReferences;
+    let withdraw: () => void;
 
-    beforeEach(() => {
-      answering(t => t === 42 ? pull() : issue);
-      context.answerModule("git-github.readSignIn", () => signedIn);
-      GitHubReferenceSource.register(context);
-      context.emitModule("git-github.signInChanged", signedIn);
+    beforeEach(async () => {
+      source = new FakeLinkReferenceSource(known, marks);
+      references = new FakeGitLinkReferences(source);
+      withdraw = GitLinkReferences.provide(references);
+      await Wait.until(() => expect(store().folderOf("c1")).toBe(SampleData.project.rootPath));
     });
 
     afterEach(() => {
-      GitHubReferenceSource.release(context);
+      withdraw();
     });
 
-    it("draws a reply's GitHub pull request and issue links as chips with their reference and title, and leaves other links plain", async () => {
+    it("draws a reply's links the chat's link references know as chips with their reference and title, and leaves other links plain", async () => {
       render(reply());
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]),
-        MarkdownWait.coldImport);
-      expect(plainLinks()).toEqual(["https://example.com/a"]);
-      expect(chips().map(t => t.getAttribute("href"))).toEqual([pullUrl, issueUrl]);
-      expect(context.requests.filter(t => t.method === readMethod).map(t => HostReference.fromJson(t.parameters).number)).toEqual([42, 7]);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      expect([plainLinks(), chips().map(t => t.getAttribute("href"))]).toEqual([["https://example.com/a"], [pullUrl, issueUrl]]);
     });
 
-    it("draws GitHub links in a reply received from another chat as chips, plain while signed out, and opens them on GitHub", async () => {
-      context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
-      await Wait.until(() => expect(store().loaded()).toBe(true));
+    it("asks for the link references of the chat's folder, and of no folder for a reply in a chat without one", async () => {
+      render(reply());
+      await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
+      expect([...new Set(references.folders)]).toEqual([SampleData.project.rootPath]);
+      fixture.destroy();
+      references.folders.length = 0;
+
+      render(SampleData.withStatus(new Message("r9", "c9", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [detail(0, DetailKind.Text, replyText)]));
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      expect([...new Set(references.folders)]).toEqual([null]);
+    });
+
+    it("shows the item's card under a reply that's only its link, and opens the card's links through the app's link path", async () => {
+      render(reply(` ${pullUrl}\n`));
+
+      await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-title a")).click();
+      await Wait.until(() => expect(context.links).toEqual([pullUrl]));
+    });
+
+    it("hands a card's link of a Git host's own to Git with the chat's folder, and to the window in a chat without one", async () => {
+      render(reply(workItemUrl));
+      await Wait.until(() => expect(cardTitle()).toBe("Greet in French"), MarkdownWait.coldImport);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action")).click();
+      await Wait.until(() => expect(references.opened).toEqual([`${SampleData.project.rootPath} ${branchUrl}`]));
+      expect(context.links).toEqual([]);
+      fixture.destroy();
+
+      render(SampleData.withStatus(new Message("r9", "c9", 1, SampleData.reply.author, null, MessageStatus.Running, [], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, null), MessageStatus.Completed, [detail(0, DetailKind.Text, workItemUrl)]));
+      await Wait.until(() => expect(cardTitle()).toBe("Greet in French"), MarkdownWait.coldImport);
+      Required.of(messageCard()?.querySelector<HTMLElement>(".nol-link-reference-card-action")).click();
+
+      await Wait.until(() => expect(context.links).toEqual([branchUrl]));
+      expect(references.opened).toEqual([`${SampleData.project.rootPath} ${branchUrl}`]);
+    });
+
+    it("shows the item's card under a person's message that's only its link, in the card's look for a message", async () => {
+      render(own(issueUrl));
+
+      await Wait.until(() => expect(cardTitle()).toBe("Add a README"), MarkdownWait.coldImport);
+      expect(messageCard()?.classList.contains("nol-link-reference-card-in-message")).toBe(true);
+    });
+
+    it("shows no card under a message with more than one link's text, with a link no reference knows, or with a link whose read fails", async () => {
+      render(reply());
+      await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
+      expect(element().querySelector(".link-card")).toBeNull();
+      fixture.destroy();
+      render(reply("https://example.com/a"));
+      await Wait.until(() => expect(plainLinks()).toEqual(["https://example.com/a"]), MarkdownWait.coldImport);
+      expect(element().querySelector(".link-card")).toBeNull();
+      fixture.destroy();
+      render(reply(pullUrl));
+      await Wait.until(() => expect(messageCard()).not.toBeNull(), MarkdownWait.coldImport);
+
+      source.fail(pullUrl);
+
+      await Wait.until(() => expect(element().querySelector(".link-card")).toBeNull());
+    });
+
+    it("leaves every link plain when no hosting module gives link references", async () => {
+      withdraw();
+      render(reply());
+
+      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
+      expect(chips()).toEqual([]);
+    });
+
+    it("turns a chip back into the link as written when its read fails", async () => {
+      render(reply());
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+
+      source.fail(pullUrl);
+
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual([chipTexts[1]]));
+      expect(plainLinks()).toEqual([pullUrl, "https://example.com/a"]);
+    });
+
+    it("leaves every link plain when the chat's link references know none of them", async () => {
+      withdraw();
+      withdraw = GitLinkReferences.provide(new FakeGitLinkReferences(new FakeLinkReferenceSource()));
+      render(reply());
+
+      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
+      expect(chips()).toEqual([]);
+    });
+
+    it("draws links in a reply received from another chat as chips, and opens them through the app's link path", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
           wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: replyText }] })
       ]));
       await click(one(".wake-toggle"));
 
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
-      expect([chips(), context.requests.filter(t => t.method === readMethod)]).toEqual([[], []]);
-      context.emitModule("git-github.signInChanged", signedIn);
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
-        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]));
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
       expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".wake-reply-markdown")))]).toEqual([["https://example.com/a"], true]);
       Required.of(chips()[0]).click();
 
       await Wait.until(() => expect(context.links).toEqual([pullUrl]));
     });
 
-    it("draws owner/repo#N and a bare #N of the chat's GitHub repository in a reply received from another chat as chips", async () => {
-      context.answerModule("git.status", () =>
-        new GitStatus("main", null, null, [], false, "f1", null, new GitRemote("origin", "github.com", "octocat/hello-world", RemoteTransport.Https)).toJson());
+    it("draws the references the chat's link references find in the text of a reply received from another chat as chips", async () => {
       const woken = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, `Received a message from "First".`, { source: "wakeReceived", wakeChatId: "c1",
-          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Merged octocat/hello-world#42; fixed #7." }] })
+          wakeReplies: [{ name: "Bob", status: MessageStatus.Completed, text: "Merged octocat/hello-world#42; fixed octocat/hello-world#7." }] })
       ]);
-      await planningChat(false, [woken]);
       render(woken);
       await click(one(".wake-toggle"));
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
-        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
-      expect(chips().map(t => t.getAttribute("href"))).toEqual(["https://github.com/octocat/hello-world/issues/42", issueUrl]);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      expect(chips().map(t => t.getAttribute("href"))).toEqual([pullUrl, issueUrl]);
     });
 
-    it("draws GitHub links in a finished sub-agent's text that woke the reply as chips, and opens them on GitHub", async () => {
+    it("draws links in a finished sub-agent's text that woke the reply as chips, and opens them through the app's link path", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "Started when the sub-agent Explore ended.", { source: "wakeReceived",
           wakeTask: { kind: "subAgent", name: "Explore", ending: "ended as completed", text: replyText } })
       ]));
       await click(one(".wake-toggle"));
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
-        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
       expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".wake-reply-markdown")))]).toEqual([["https://example.com/a"], true]);
       Required.of(chips()[1]).click();
 
       await Wait.until(() => expect(context.links).toEqual([issueUrl]));
     });
 
-    it("draws GitHub links in a finished sub-agent's result as chips, and opens them on GitHub", async () => {
+    it("draws links in a finished sub-agent's result as chips, and opens them through the app's link path", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.SubAgent, "Explore the parser",
           new SubAgent("ta", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 3, 1200).toJson()),
@@ -6312,35 +6369,22 @@ describe("HistoryMessageComponent", () => {
       await click(element().querySelector(".run-toggle"));
       await click(element().querySelector(".calls > li > nol-tool-call .nol-tool-call-toggle"));
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim()))
-        .toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
       expect([plainLinks(), chips().every(t => !Object.isNull(t.closest(".sub-agent-output")))]).toEqual([["https://example.com/a"], true]);
       Required.of(chips()[1]).click();
 
       await Wait.until(() => expect(context.links).toEqual([issueUrl]));
     });
 
-    it("draws owner/repo#N written in a reply's text as a chip, and leaves a bare #N and one in code as written", async () => {
-      render(reply("Merged octocat/hello-world#42; see #7 and `octocat/hello-world#7`."));
+    it("draws a reference the chat's link references find in a reply's text as a chip, and leaves one in code as written", async () => {
+      render(reply("Merged octocat/hello-world#42; see `octocat/hello-world#7`."));
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting"]), MarkdownWait.coldImport);
-      expect(element().querySelector(".nol-markdown-view code")?.textContent).toBe("octocat/hello-world#7");
-      expect(element().querySelector(".nol-markdown-view")?.textContent).toContain("see #7 and");
-      expect(context.requests.filter(t => t.method === readMethod).map(t => HostReference.fromJson(t.parameters).number)).toEqual([42]);
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual([chipTexts[0]]), MarkdownWait.coldImport);
+      expect([chips().map(t => t.getAttribute("href")), element().querySelector(".nol-markdown-view code")?.textContent])
+        .toEqual([[pullUrl], "octocat/hello-world#7"]);
     });
 
-    it("draws a bare #N as an item of the GitHub repository the chat's folder pushes to, once Git has read the folder", async () => {
-      context.answerModule("git.status", () =>
-        new GitStatus("main", null, null, [], false, "f1", null, new GitRemote("origin", "github.com", "octocat/hello-world", RemoteTransport.Https)).toJson());
-      await planningChat(false, [reply("Fixed #7.")]);
-      render(reply("Fixed #7."));
-
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#7 · Add a README"]), MarkdownWait.coldImport);
-      expect(chips().map(t => t.getAttribute("href"))).toEqual([issueUrl]);
-      expect(context.requests.filter(t => t.method === "git.status").map(t => t.parameters)).toEqual([{ folder: SampleData.project.rootPath }]);
-    });
-
-    it("opens the item on GitHub when its chip is clicked", async () => {
+    it("opens the item through the app's link path when its chip is clicked", async () => {
       render(reply());
       await Wait.until(() => expect(chips()).toHaveLength(2), MarkdownWait.coldImport);
 
@@ -6349,91 +6393,70 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(context.links).toEqual([issueUrl]));
     });
 
-    it("opens each part of a pull request's and an issue's card on its own GitHub page through the app's link path", async () => {
+    it("opens each part of a reference's card through the app's link path", async () => {
       render(reply());
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]),
-        MarkdownWait.coldImport);
-      const point = (chip: number, type: string): void => {
-        Required.of(chips()[chip]).dispatchEvent(new PointerEvent(type));
-      };
-      const parts = async (chip: number): Promise<HTMLAnchorElement[]> => {
-        point(chip, "pointerenter");
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      const parts = async (): Promise<HTMLAnchorElement[]> => {
+        Required.of(chips()[0]).dispatchEvent(new PointerEvent("pointerenter"));
         await Wait.until(() => expect(card()?.querySelector(".nol-link-reference-card-title a") ?? null).not.toBeNull(), MarkdownWait.coldImport);
         return [...Required.of(card()).querySelectorAll<HTMLAnchorElement>("a.nol-link-reference-card-link")];
       };
-      const pages = async (chip: number): Promise<(string | null)[]> => {
-        const hrefs = (await parts(chip)).map(t => t.getAttribute("href"));
-        point(chip, "pointerdown");
-        await Wait.until(() => expect(card()).toBeNull());
-        return hrefs;
-      };
-      const pullPages = [pullUrl, "https://github.com/octocat/hello-world", pullUrl, pullUrl, "https://github.com/monalisa", `${pullUrl}/files`, `${pullUrl}/files`];
-      const issuePages = [issueUrl, "https://github.com/octocat/hello-world", issueUrl, issueUrl, "https://github.com/octocat", issueUrl];
+      const pages = (await parts()).map(t => t.getAttribute("href"));
+      Required.of(chips()[0]).dispatchEvent(new PointerEvent("pointerdown"));
+      await Wait.until(() => expect(card()).toBeNull());
 
-      expect([await pages(0), await pages(1)]).toEqual([pullPages, issuePages]);
-      const counts = [pullPages.length, issuePages.length];
-      for (let chip = 0; chip < counts.length; chip++) {
-        const count = Required.of(counts[chip]);
-        for (let index = 0; index < count; index++) {
-          Required.of((await parts(chip))[index]).click();
-          await Wait.until(() => expect(card()).toBeNull());
-        }
+      for (let index = 0; index < pages.length; index++) {
+        Required.of((await parts())[index]).click();
+        await Wait.until(() => expect(card()).toBeNull());
       }
 
-      expect(context.links).toEqual([...pullPages, ...issuePages]);
+      expect([pages.includes(pullUrl), pages.includes(repositoryUrl)]).toEqual([true, true]);
+      expect(context.links).toEqual(pages);
     });
 
-    it("shows a pull request's card on hover, with its state, place, age, whole title, author, lines and files", async () => {
-      answering(t => t === 42 ? pull(longTitle) : issue);
-      render(reply());
-      await Wait.until(() => expect(chips()[0]?.textContent).toContain("octocat/hello-world#42 · Show in specs"), MarkdownWait.coldImport);
-
-      await userEvent.hover(one("a.nol-link-reference-chip"));
-
-      await Wait.until(() => expect(card()).not.toBeNull(), MarkdownWait.coldImport);
-      expect([cardText(".nol-link-reference-card-state"), cardText(".nol-link-reference-card-location"), cardText(".nol-link-reference-card-title"),
-        cardText(".nol-link-reference-card-author")]).toEqual([["Merged"], ["octocat/hello-world #42"], [longTitle], ["monalisa"]]);
-      expect(cardText(".nol-link-reference-card-age")).toHaveLength(1);
-      expect([cardText(".nol-link-reference-card-added"), cardText(".nol-link-reference-card-removed")]).toEqual([["+106"], ["−1"]]);
-      expect(cardText(".nol-link-reference-card-pill").slice(1)).toEqual(["7 files"]);
-      await userEvent.unhover(one("a.nol-link-reference-chip"));
-    });
-
-    it("shows an issue's card when its chip is focused from the keyboard, with its comment count and no lines", async () => {
-      render(reply());
-      await Wait.until(() => expect(chips()[1]?.textContent).toContain("Add a README"), MarkdownWait.coldImport);
-
-      TestBed.inject(FocusMonitor).focusVia(one("a.nol-link-reference-chip:nth-of-type(2)"), "keyboard");
-
-      await Wait.until(() => expect(cardText(".nol-link-reference-card-title")).toEqual(["Add a README"]));
-      const pills = cardText(".nol-link-reference-card-pill");
-      expect([cardText(".nol-link-reference-card-state"), pills.length, pills[0]?.endsWith("3"), cardText(".nol-link-reference-card-added")])
-        .toEqual([["Open"], 1, true, []]);
-    });
-
-    it("draws a signed-out person's reply with every GitHub link plain from the start, reads nothing, and draws chips once they sign in", async () => {
-      context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
-      render(reply());
-
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
-      expect([chips(), context.requests.filter(t => t.method === readMethod)]).toEqual([[], []]);
-      context.emitModule("git-github.signInChanged", signedIn);
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]));
-    });
-
-    it("draws the person's own GitHub links as the same chips as a reply's, and copies the message with its links as typed", async () => {
+    it("draws the person's own links as the same chips as a reply's, and copies the message with its links as typed", async () => {
       render(own());
 
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]),
-        MarkdownWait.coldImport);
-      expect([plainLinks(), chips().map(t => t.getAttribute("href")), chips().every(t => !Object.isNull(t.closest(".nol-message-bubble")))])
+      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
+      expect([plainLinks(), chips().map(t => t.getAttribute("href")), chips().every(t => !Object.isNull(t.closest(".nol-message-content")))])
         .toEqual([["https://example.com/a"], [pullUrl, issueUrl], true]);
-      expect(context.requests.filter(t => t.method === readMethod).map(t => HostReference.fromJson(t.parameters).number)).toEqual([42, 7]);
       await click(one(".nol-message-copy"));
       await Wait.until(() => expect(clipboard().texts).toEqual([replyText]));
     });
 
-    it("hands the person's own message to the composer with its GitHub links as typed when they rewind to it", async () => {
+    it("keeps the person's own chips inside their text column, a long title cut at the kit's chip width, their parts centred on the line", async () => {
+      withdraw();
+      const longPull = new LinkReference("octocat/hello-world#42", "Pull request", icon,
+        { state: open, title: longTitle, location: "octocat/hello-world #42", itemHref: pullUrl, locationHref: repositoryUrl });
+      source = new FakeLinkReferenceSource(new Map([...known, [pullUrl, longPull]]), marks);
+      references = new FakeGitLinkReferences(source);
+      withdraw = GitLinkReferences.provide(references);
+      render(own(`It closes ${issueUrl} and ${pullUrl} today.`));
+      await Wait.until(() => expect(chips().map(t => t.textContent?.includes("·"))).toEqual([true, true]), MarkdownWait.coldImport);
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const chipWidth = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nol-reference-chip-max-width"));
+      const column = one(".nol-message-content");
+      const style = getComputedStyle(column);
+      const outer = column.getBoundingClientRect();
+      const inner = new PixelSpan(outer.left + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth),
+        outer.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth));
+      const issueChip = Required.of(chips()[0]);
+      const pullChip = Required.of(chips()[1]);
+      const before = document.createRange();
+      before.setStart(Required.of(issueChip.closest("p")), 0);
+      before.setEndBefore(issueChip);
+      const line = before.getBoundingClientRect();
+      const parts = [".nol-link-reference-chip-icon", ".nol-link-reference-chip-text"].map(t => one(t, issueChip).getBoundingClientRect());
+      const pullText = one(".nol-link-reference-chip-text", pullChip);
+
+      expect([issueChip, pullChip].map(t => t.getBoundingClientRect()).map(t => [t.left >= inner.start - 0.5, t.right <= inner.end + 0.5]))
+        .toEqual([[true, true], [true, true]]);
+      expect(pullChip.getBoundingClientRect().width / rem).toBeCloseTo(chipWidth, 2);
+      expect([getComputedStyle(pullText).textOverflow, pullText.scrollWidth > pullText.clientWidth]).toEqual(["ellipsis", true]);
+      expect(parts.map(t => Math.abs(middleOf(t) - middleOf(line)) <= 1)).toEqual([true, true]);
+    });
+
+    it("hands the person's own message to the composer with its links as typed when they rewind to it", async () => {
       context.answer(MethodName.ChatRewind, () => new ChatRewindResult(SampleData.conversation, ["m5"], 0, true).toJson());
       await Wait.until(() => expect(store().loaded()).toBe(true));
       await store().selectConversation("c1");
@@ -6445,206 +6468,6 @@ describe("HistoryMessageComponent", () => {
       document.querySelector<HTMLButtonElement>(".nol-teamrun-confirm")?.click();
 
       await Wait.until(() => expect(store().rewoundDraft()?.text).toBe(replyText));
-    });
-
-    it("draws the person's own GitHub links plain while they're signed out, reading nothing, and as chips once they sign in", async () => {
-      context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
-      render(own());
-
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]), MarkdownWait.coldImport);
-      expect([chips(), context.requests.filter(t => t.method === readMethod)]).toEqual([[], []]);
-      context.emitModule("git-github.signInChanged", signedIn);
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting", "octocat/hello-world#7 · Add a README"]));
-    });
-
-    it("keeps the person's own GitHub links plain, with no card, when the read finds nothing or fails", async () => {
-      answering(t => t === 42 ? null : Promise.reject(new Error("GitHub answered 502.")));
-      render(own());
-      await Wait.until(() => expect(context.requests.filter(t => t.method === readMethod)).toHaveLength(2), MarkdownWait.coldImport);
-
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]));
-      TestBed.inject(FocusMonitor).focusVia(one("a.nol-markdown-link"), "keyboard");
-
-      expect([chips(), card(), context.dialogs]).toEqual([[], null, []]);
-    });
-
-    it("keeps each reference exactly as the reply wrote it, with no card, when no one is signed in to GitHub or the read fails", async () => {
-      answering(t => t === 42 ? null : Promise.reject(new Error("GitHub answered 502.")));
-      render(reply());
-      await Wait.until(() => expect(context.requests.filter(t => t.method === readMethod)).toHaveLength(2), MarkdownWait.coldImport);
-
-      await Wait.until(() => expect(plainLinks()).toEqual([pullUrl, "the README issue", "https://example.com/a"]));
-      TestBed.inject(FocusMonitor).focusVia(one("a.nol-markdown-link"), "keyboard");
-
-      expect([chips(), card(), context.dialogs, context.methods.filter(t => t.startsWith("git-github.") && t !== readMethod)])
-        .toEqual([[], null, [], ["git-github.readSignIn"]]);
-    });
-
-    it("shows a chip being read by its reference with a muted icon and no card, and fills in its title when the read ends", async () => {
-      const held = new DeferredResponse();
-      answering(t => t === 42 ? held.promise : issue);
-      render(reply(`It closes ${pullUrl}.`));
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42"]), MarkdownWait.coldImport);
-      TestBed.inject(FocusMonitor).focusVia(one("a.nol-link-reference-chip"), "keyboard");
-
-      expect([getComputedStyle(one(".nol-link-reference-chip-icon")).color, card()]).toEqual([colorOf("var(--nol-text-muted)"), null]);
-      held.resolve(pull());
-
-      await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(["octocat/hello-world#42 · Fix the greeting"]));
-    });
-
-    describe.each([
-      new ChipLookCase("light", ThemeMode.Light, "none", "rgb(130, 80, 223)"),
-      new ChipLookCase("dark", ThemeMode.Dark, "none", "rgb(163, 113, 247)"),
-      new ChipLookCase("forced colors", ThemeMode.Light, "active", "LinkText")
-    ])("in $look", ({ mode, forcedColors, merged }) => {
-      beforeAll(() => EmulatedMediaFixture.emulateAsync("forced-colors", forcedColors));
-
-      beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
-
-      afterAll(() => EmulatedMediaFixture.resetAsync());
-
-      const shownReply = async (): Promise<readonly HTMLAnchorElement[]> => {
-        answering(t => t === 42 ? pull(longTitle) : issue);
-        render(reply(`It closes ${issueUrl} and ${pullUrl} today.`));
-        await Wait.until(() => expect(chips().map(t => t.textContent?.includes("·"))).toEqual([true, true]), MarkdownWait.coldImport);
-        expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-        return chips();
-      };
-      const remsOf = (token: string): number => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token));
-      const paragraphOf = (chip: HTMLElement): HTMLElement => {
-        const paragraph = chip.closest<HTMLElement>("p");
-        if (Object.isNull(paragraph))
-          throw new PartReadError("The chip is in no paragraph.");
-        return paragraph;
-      };
-
-      it("lays a chip out as the kit's tokens say: GitHub's mark, then the state's icon, then the text, a first space apart and centred on the text's line", async () => {
-        const issueChip = (await shownReply())[0];
-        if (Object.isUndefined(issueChip))
-          throw new PartReadError("The reply has no chip.");
-        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-        const chipRects = [issueChip, one(".nol-link-reference-chip-mark", issueChip), one(".nol-link-reference-chip-icon", issueChip),
-          one(".nol-link-reference-chip-text", issueChip)].map(t => t.getBoundingClientRect());
-        const chip = chipRects[0];
-        const mark = chipRects[1];
-        const icon = chipRects[2];
-        const text = chipRects[3];
-        if (Object.isUndefined(chip) || Object.isUndefined(mark) || Object.isUndefined(icon) || Object.isUndefined(text))
-          throw new PartReadError("The chip lacks a part.");
-        const before = document.createRange();
-        before.setStart(paragraphOf(issueChip), 0);
-        before.setEndBefore(issueChip);
-        const line = before.getBoundingClientRect();
-        const sizes = ["--nol-reference-mark", "--nol-icon", "--nol-space-1"].map(t => remsOf(t));
-        const markSize = sizes[0];
-        const iconSize = sizes[1];
-        const space = sizes[2];
-
-        expect(mark.width / rem).toBeCloseTo(markSize ?? Number.NaN, 2);
-        expect(mark.height / rem).toBeCloseTo(markSize ?? Number.NaN, 2);
-        expect(icon.width / rem).toBeCloseTo(iconSize ?? Number.NaN, 2);
-        expect(icon.height / rem).toBeCloseTo(iconSize ?? Number.NaN, 2);
-        expect((icon.left - mark.right) / rem).toBeCloseTo(space ?? Number.NaN, 2);
-        expect((text.left - icon.right) / rem).toBeCloseTo(space ?? Number.NaN, 2);
-        expect(mark.left).toBeCloseTo(chip.left, 1);
-        expect([mark, icon, text].map(t => Math.abs(middleOf(t) - middleOf(line)) <= 1)).toEqual([true, true, true]);
-      });
-
-      it("cuts a long title with an ellipsis at the kit's chip width within the reply's, and draws the state's icon in its colour and the mark in the text's", async () => {
-        const pullChip = (await shownReply())[1];
-        if (Object.isUndefined(pullChip))
-          throw new PartReadError("The reply has no second chip.");
-        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-        const textView = one(".nol-link-reference-chip-text", pullChip);
-        const chip = pullChip.getBoundingClientRect();
-
-        expect(chip.width / rem).toBeCloseTo(remsOf("--nol-reference-chip-max-width"), 2);
-        expect(chip.right).toBeLessThanOrEqual(paragraphOf(pullChip).getBoundingClientRect().right + 1);
-        expect([getComputedStyle(textView).textOverflow, textView.scrollWidth > textView.clientWidth]).toEqual(["ellipsis", true]);
-        expect(getComputedStyle(one(".nol-link-reference-chip-icon", pullChip)).color).toBe(colorOf(merged));
-        expect(getComputedStyle(one(".nol-link-reference-chip-mark", pullChip)).color)
-          .toBe(colorOf(forcedColors === "active" ? "LinkText" : "var(--nol-text-strong)"));
-      });
-
-      it("keeps the person's own chips inside their bubble's padding, at the kit's chip width, centred on the text's line", async () => {
-        answering(t => t === 42 ? pull(longTitle) : issue);
-        render(own(`It closes ${issueUrl} and ${pullUrl} today.`));
-        await Wait.until(() => expect(chips().map(t => t.textContent?.includes("·"))).toEqual([true, true]), MarkdownWait.coldImport);
-        expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-        const bubble = one(".nol-message-bubble");
-        const style = getComputedStyle(bubble);
-        const outer = bubble.getBoundingClientRect();
-        const inner = new PixelSpan(outer.left + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.borderLeftWidth),
-          outer.right - Number.parseFloat(style.paddingRight) - Number.parseFloat(style.borderRightWidth));
-        const ownChips = chips();
-        const issueChip = ownChips[0];
-        const pullChip = ownChips[1];
-        if (Object.isUndefined(issueChip) || Object.isUndefined(pullChip))
-          throw new PartReadError("The person's message has fewer than two chips.");
-        const before = document.createRange();
-        before.setStart(paragraphOf(issueChip), 0);
-        before.setEndBefore(issueChip);
-        const line = before.getBoundingClientRect();
-        const parts = [".nol-link-reference-chip-mark", ".nol-link-reference-chip-icon", ".nol-link-reference-chip-text"].map(t => one(t, issueChip).getBoundingClientRect());
-
-        for (const chip of [issueChip, pullChip].map(t => t.getBoundingClientRect()))
-          expect([chip.left >= inner.start - 0.5, chip.right <= inner.end + 0.5]).toEqual([true, true]);
-        expect(pullChip.getBoundingClientRect().width / rem).toBeCloseTo(remsOf("--nol-reference-chip-max-width"), 2);
-        expect(parts.map(t => Math.abs(middleOf(t) - middleOf(line)) <= 1)).toEqual([true, true, true]);
-        expect(getComputedStyle(one(".nol-link-reference-chip-icon", pullChip)).color).toBe(colorOf(merged));
-        expect(getComputedStyle(one(".nol-link-reference-chip-mark", pullChip)).color)
-          .toBe(colorOf(forcedColors === "active" ? "LinkText" : "var(--nol-text-strong)"));
-        const paint = getComputedStyle(one(".nol-message-content", bubble)).backgroundColor;
-        for (const chip of [issueChip, pullChip]) {
-          const text = getComputedStyle(one(".nol-link-reference-chip-text", chip)).color;
-          if (forcedColors === "active")
-            expect(AppearanceFixture.contrast(text, paint), `the chip's text ${text} on the bubble ${paint}`).toBeGreaterThanOrEqual(4.5);
-          else
-            expect([text, paint]).toEqual([colorOf("var(--nol-link)"), colorOf("var(--nol-raised)")]);
-        }
-      });
-
-      it("draws the card author's picture at the kit's byline avatar size inside the avatar's border, and an author with none by their initial", async () => {
-        const replyChips = await shownReply();
-        const issueChip = replyChips[0];
-        const pullChip = replyChips[1];
-        if (Object.isUndefined(issueChip) || Object.isUndefined(pullChip))
-          throw new PartReadError("The reply has fewer than two chips.");
-        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-        const avatarOf = (): HTMLElement => {
-          const shown = card();
-          if (Object.isNull(shown))
-            throw new PartReadError("No card is shown.");
-          return one(".nol-link-reference-card-foot nol-avatar", shown);
-        };
-        await userEvent.hover(pullChip);
-        await Wait.until(() => expect(cardText(".nol-link-reference-card-author")).toEqual(["monalisa"]), MarkdownWait.coldImport);
-        const pictured = avatarOf();
-        const image = PartReads.imageOf(one("img.nol-avatar-image", pictured));
-        await image.decode();
-        const border = Number.parseFloat(getComputedStyle(pictured).borderLeftWidth);
-        const box = pictured.getBoundingClientRect();
-        const picture = image.getBoundingClientRect();
-        await userEvent.unhover(pullChip);
-        TestBed.inject(FocusMonitor).focusVia(issueChip, "keyboard");
-        await Wait.until(() => expect(cardText(".nol-link-reference-card-author")).toEqual(["octocat"]));
-        const initial = avatarOf();
-        const plain = initial.getBoundingClientRect();
-
-        expect([image.src, image.complete, image.naturalWidth, border > 0]).toEqual([avatar, true, 4, forcedColors === "active"]);
-        const byline = remsOf("--nol-avatar-byline");
-        expect(box.width / rem).toBeCloseTo(byline, 1);
-        expect(box.height / rem).toBeCloseTo(byline, 1);
-        expect(picture.left - box.left).toBeCloseTo(border, 1);
-        expect(picture.top - box.top).toBeCloseTo(border, 1);
-        expect(picture.width).toBeCloseTo(box.width - 2 * border, 1);
-        expect(picture.height).toBeCloseTo(box.height - 2 * border, 1);
-        expect(plain.width / rem).toBeCloseTo(byline, 1);
-        expect(plain.height / rem).toBeCloseTo(byline, 1);
-        expect([initial.querySelector("img"), initial.textContent?.trim()]).toEqual([null, "O"]);
-      });
     });
   });
 });

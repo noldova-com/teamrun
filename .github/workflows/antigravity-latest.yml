@@ -31,7 +31,7 @@ jobs:
       targets: linux-x64
 
   check:
-    name: Latest server's initialize and session start
+    name: Latest CLI's initialize and signed-out sessions
     needs: versions
     runs-on: ${{ fromJSON(needs.versions.outputs.runs-on-linux-x64) }}
     timeout-minutes: 30
@@ -64,6 +64,6 @@ jobs:
         timeout-minutes: 6
         run: npm run build
 
-      - name: Install the latest server from the ACP registry and start a session with TeamRun's ACP client
+      - name: Install the latest CLI from Google's update feed and start agy acp with TeamRun's ACP client
         timeout-minutes: 10
         run: node scripts/live/antigravity-latest-check.ts

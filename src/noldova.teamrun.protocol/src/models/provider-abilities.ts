@@ -20,6 +20,7 @@ export class ProviderAbilities {
     [ProviderAbility.Resume]: Resources.abilityResumeName,
     [ProviderAbility.Fork]: Resources.abilityForkName,
     [ProviderAbility.Compact]: Resources.abilityCompactName,
+    [ProviderAbility.AutoCompact]: Resources.abilityAutoCompactName,
     [ProviderAbility.Images]: Resources.abilityImagesName,
     [ProviderAbility.Files]: Resources.abilityFilesName,
     [ProviderAbility.ExtraFolders]: Resources.abilityExtraFoldersName,

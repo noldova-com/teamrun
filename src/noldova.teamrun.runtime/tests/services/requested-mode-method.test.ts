@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -70,9 +70,9 @@ export class RequestedModeMethodTests {
     const answered: RequestContext[] = [];
     const outside: JsonValue[] = [];
     const method = RequestedModeMethodTests.wrapped(checked, answered, null, t => {
-      outside.push(t);
+      outside.push(t.payload);
 
-      return MessageSendParams.fromJson(t).text === "Fail" ? Promise.reject(new ServiceException(ErrorCode.NotFound, "Gone", ["w1"])) : Promise.resolve("marked");
+      return MessageSendParams.fromJson(t.payload).text === "Fail" ? Promise.reject(new ServiceException(ErrorCode.NotFound, "Gone", ["w1"])) : Promise.resolve("marked");
     });
     const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null, null, "acceptEdits"), "p1").toJson();
     const failing = new MessageSendParams("c1", "Fail", new RequestedSettings("fake", null, null), "p1").toJson();
@@ -81,7 +81,7 @@ export class RequestedModeMethodTests {
     const theirs = await method.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, send));
     const error = await method.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, failing)).then(() => null, (t: unknown) => t);
     const refused = RequestedModeMethodTests.wrapped([], answered, new ServiceException(ErrorCode.Unauthorized, "Refused", ["fake", "acceptEdits"]), t => {
-      outside.push(t);
+      outside.push(t.payload);
 
       return Promise.resolve("marked");
     });
@@ -95,8 +95,19 @@ export class RequestedModeMethodTests {
     Assert.areEqual(JSON.stringify([send]), JSON.stringify(answered.map(t => t.payload)));
   }
 
+  @TestMethod
+  public async passesTheOutsideHandlersOwnMethodFailureOnUnchangedSoATooLargeReplyStaysFrameTooLarge(): Promise<void> {
+    const tooLarge = new MethodFailureException(new Failure(FailureCode.FrameTooLarge, "The reply is too large."));
+    const method = RequestedModeMethodTests.wrapped([], [], null, () => Promise.reject(tooLarge));
+    const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null), "p1").toJson();
+
+    const error = await method.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, send)).then(() => null, (t: unknown) => t);
+
+    Assert.isTrue(error === tooLarge);
+  }
+
   private static wrapped(checked: string[], answered: RequestContext[], refusal: Error | null,
-    outside: ((payload: JsonValue) => Promise<JsonValue>) | null = null): RequestedModeMethod {
+    outside: ((request: RequestContext) => Promise<JsonValue>) | null = null): RequestedModeMethod {
     return new RequestedModeMethod(RecordingMethod.answering(null, answered), new ModeCheckingEngine(checked, refusal), t => MessageSendParams.fromJson(t), outside);
   }
 

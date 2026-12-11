@@ -29,7 +29,7 @@ import { Resources } from "../../../resources";
   selector: "nol-teamrun-waiting-messages",
   imports: [ChipComponent, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, TooltipDirective],
   templateUrl: "./waiting-messages.component.html",
-  styleUrl: "./waiting-messages.component.css"
+  styleUrls: ["../gutter-inset.css", "./waiting-messages.component.css"]
 })
 export class WaitingMessagesComponent {
   public readonly chatId: InputSignal<string | null> = input.required<string | null>();

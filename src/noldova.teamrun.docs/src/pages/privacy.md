@@ -11,6 +11,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
 - **No provider's sign-in.**
   Each provider's own tool keeps its sign-in.
   TeamRun doesn't open a provider's credentials or ask for its token.
+  Antigravity's CLI keeps its sign-in in your computer's keychain, which TeamRun never reads; TeamRun asks the CLI whether it is signed in.
 - **What a sign-in check answers:** whether a provider is signed in, and the email or user name, plan, organization and sign-in method where the provider's tool gives them.
   For OpenCode, Antigravity, Pi, fx and Muse Code it keeps only whether the provider is signed in.
 - **Each reply** keeps which provider, model, effort and speed answered it, but not your email, plan, organization or sign-in method, so signing out or removing a provider leaves none of them in a chat.
@@ -58,7 +59,8 @@ Until Noldova Desktop has read your choice as the app starts, TeamRun counts it 
 | The Codex app server, which TeamRun downloads itself | `api.github.com`, then `github.com` and GitHub's release file hosts, `release-assets.githubusercontent.com` and `objects.githubusercontent.com` |
 | GitHub Copilot's version | `api.github.com` |
 | The version of Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm | `registry.npmjs.org` |
-| The versions of Antigravity and of the ACP agents you added from the registry | `cdn.agentclientprotocol.com` |
+| Antigravity's version | Google's update feed for the Antigravity CLI, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` |
+| The versions of the ACP agents you added from the registry | `cdn.agentclientprotocol.com` |
 
 While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, the issues and pull requests a chat links to and the pull request of a chat folder's branch, to show them.
 
@@ -75,7 +77,7 @@ While you are signed in to GitHub, TeamRun also reads, from `api.github.com`, th
 | update Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm | `registry.npmjs.org`, and the npm registry your own `npm` uses |
 | install Grok | `x.ai` |
 | install Cursor | `downloads.cursor.com` |
-| install or update Antigravity | `cdn.agentclientprotocol.com`, for its version and checksum, and `dl.google.com` |
+| install or update Antigravity | Google's update feed for the Antigravity CLI, `antigravity-cli-auto-updater-974169037036.us-central1.run.app`, for its version and checksum, and `storage.googleapis.com` for the download |
 | sign in to GitHub for a chat's folder | `github.com` and `api.github.com` |
 | add GitHub's MCP server | `api.githubcopilot.com` |
 | add another MCP server | that server, and its sign-in page if it has one |

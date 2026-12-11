@@ -369,6 +369,44 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
+  public async checksAnAttachAsTheAttachWouldWithoutHoldingTheFolderOrChangingTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const site = ChatsServiceTests.folder(join(host.directory.path, "site"), {});
+    const inside = ChatsServiceTests.folder(join(site, "sub"), {});
+
+    await host.chats.requireAttachableAsync(new ChatFolderAttachParams(chat.id, inside));
+    const hold = host.context.projectActivity.enter(inside);
+    host.context.projectActivity.leave(hold);
+    const turn = host.context.projectActivity.enterTurn(site);
+    const held = await Assert.throwsAsync(() => host.chats.requireAttachableAsync(new ChatFolderAttachParams(chat.id, inside)), ServiceException);
+    host.context.projectActivity.leave(turn);
+    const relative = await Assert.throwsAsync(() => host.chats.requireAttachableAsync(new ChatFolderAttachParams(chat.id, "site")), ServiceException);
+    const missing = await Assert.throwsAsync(() => host.chats.requireAttachableAsync(new ChatFolderAttachParams("missing", inside)), ServiceException);
+
+    Assert.areEqual([`${ErrorCode.Conflict} ${Resources.formatProjectBusy(fs.realpathSync.native(inside))}`,
+      `${ErrorCode.InvalidParams} ${Resources.formatFolderNotAbsolute("site")}`, ErrorCode.NotFound].join("|"),
+      [`${held.info.name} ${held.message}`, `${relative.info.name} ${relative.message}`, missing.info.name].join("|"));
+    Assert.isNull((await host.chats.findAsync(chat.id))?.attachedFolder ?? null);
+  }
+
+  @TestMethod
+  public async refusesTheAttachCheckWhileAReplyRunsInTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const site = ChatsServiceTests.folder(join(host.directory.path, "site"), {});
+    host.adapter.holdUntilAbort = true;
+
+    const sent = await host.engine.sendAsync(await ChatsServiceTests.paramsAsync(host, chat.id, "Meanwhile"));
+    await host.adapter.requested(1);
+    const refused = await Assert.throwsAsync(() => host.chats.requireAttachableAsync(new ChatFolderAttachParams(chat.id, site)), ServiceException);
+    await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]?.id ?? String.empty));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
+  }
+
+  @TestMethod
   public async refusesTheAttachWhenAReplyStartsInTheChatWhileItsFolderIsChecked(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));

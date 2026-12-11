@@ -55,7 +55,7 @@ export class PermissionAnswererTests {
 
     Assert.areEqual(PermissionDecision.AllowedOnce, decision);
     Assert.areEqual(1, asker.asks.length);
-    const [session, module, ask, asked] = asker.asks[0]!;
+    const [session, module, ask, asked] = asker.firstCall();
     Assert.areEqual("session-1", session);
     Assert.areEqual("notes", module);
     Assert.areEqual("notes.deleteItem", ask.action);
@@ -82,7 +82,7 @@ export class PermissionAnswererTests {
       PermissionAnswererTests.request([PermissionOption.AllowOnce, PermissionOption.Deny], ToolRisk.Low)), new AbortController().signal);
 
     Assert.areEqual(PermissionDecision.Denied, decision);
-    Assert.areEqual(JSON.stringify({ module: "notes", subject: null, risk: "Low", details: [] }), JSON.stringify(asker.asks[0]![2].payload));
+    Assert.areEqual(JSON.stringify({ module: "notes", subject: null, risk: "Low", details: [] }), JSON.stringify(asker.firstAsk().payload));
   }
 
   @TestMethod
@@ -258,7 +258,7 @@ export class PermissionAnswererTests {
       new AbortController().signal);
 
     Assert.areEqual(PermissionDecision.AllowedAlways, decision);
-    const ask = asker.asks[0]![2];
+    const ask = asker.firstAsk();
     Assert.isTrue(ask.remembersInChat);
     Assert.isFalse(ask.offersAllowOnce);
     Assert.areEqual("computer-use.controlApp", ask.action);
@@ -273,7 +273,7 @@ export class PermissionAnswererTests {
       new AbortController().signal);
 
     Assert.areEqual(PermissionDecision.Denied, decision);
-    Assert.isTrue(asker.asks[0]![2].remembersInChat);
+    Assert.isTrue(asker.firstAsk().remembersInChat);
   }
 
   @TestMethod
@@ -299,7 +299,7 @@ export class PermissionAnswererTests {
     }), new AbortController().signal);
 
     Assert.areEqual(PermissionDecision.AllowedOnce, decision);
-    Assert.isFalse(asker.asks[0]![2].remembersInChat);
+    Assert.isFalse(asker.firstAsk().remembersInChat);
   }
 
   @TestMethod
@@ -310,7 +310,7 @@ export class PermissionAnswererTests {
       PermissionAnswererTests.screenRequest([PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny])), new AbortController().signal);
 
     Assert.areEqual(PermissionDecision.AllowedAlways, decision);
-    const ask = asker.asks[0]![2];
+    const ask = asker.firstAsk();
     Assert.isTrue(ask.remembersInChat);
     Assert.areEqual("computer-use.controlScreen", ask.action);
     Assert.areEqual(JSON.stringify({ module: "computer-use", subject: "screen", risk: "High", details: [] }), JSON.stringify(ask.payload));
@@ -324,7 +324,7 @@ export class PermissionAnswererTests {
       PermissionAnswererTests.screenRequest([PermissionOption.AllowOnce, PermissionOption.Deny])), new AbortController().signal);
 
     Assert.areEqual(PermissionDecision.AllowedOnce, decision);
-    Assert.isFalse(asker.asks[0]![2].remembersInChat);
+    Assert.isFalse(asker.firstAsk().remembersInChat);
   }
 
   @TestMethod
@@ -573,5 +573,15 @@ class RecordingAsker implements IPermissionAsker {
   public askPermissionAsync(session: string, module: string, ask: PermissionAsk, signal: AbortSignal): Promise<PermissionAnswer> {
     this.asks.push([session, module, ask, signal]);
     return Promise.resolve(this.answer);
+  }
+
+  public firstCall(): [string, string, PermissionAsk, AbortSignal] {
+    const call = this.asks[0];
+    Assert.isDefined(call, "No permission was asked.");
+    return call;
+  }
+
+  public firstAsk(): PermissionAsk {
+    return this.firstCall()[2];
   }
 }

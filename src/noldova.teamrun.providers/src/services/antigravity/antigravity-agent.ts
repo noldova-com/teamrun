@@ -22,7 +22,7 @@ import type { IAcpToDoReader } from "../../interfaces/i-acp-to-do.reader.js";
 import type { IAcpUsageReader } from "../../interfaces/i-acp-usage.reader.js";
 import { AcpLaunch } from "../../models/acp-launch.js";
 import { AcpMcpTool } from "../../models/acp-mcp-tool.js";
-import { AcpModelMember } from "../../models/acp-model-member.js";
+import type { AcpModelMember } from "../../models/acp-model-member.js";
 import type { AcpPermissionSwitch } from "../../models/acp-permission-switch.js";
 import { AntigravityRelease } from "../../models/antigravity-release.js";
 import type { AntigravityServer } from "../../models/antigravity-server.js";
@@ -32,7 +32,6 @@ import { AntigravityEnvironment } from "./antigravity-environment.js";
 import { AntigravityInstructions } from "./antigravity-instructions.js";
 import { AntigravityModelStore } from "./antigravity-model-store.js";
 import { AntigravityProfile } from "./antigravity-profile.js";
-import { AntigravityQuestionReader } from "./antigravity-question.reader.js";
 
 export class AntigravityAgent implements IAcpAgent {
   private readonly locate: (chosen: string | null) => AntigravityServer | null;
@@ -56,7 +55,8 @@ export class AntigravityAgent implements IAcpAgent {
   public readonly signInUnavailable: string = Resources.antigravitySignInUnavailable;
   public readonly signOut: IAcpSignOutReader | null = null;
   public readonly logsOut: boolean = true;
-  public readonly authenticates: boolean = true;
+  public readonly authenticates: boolean = false;
+  public readonly signInProbe: string = Resources.acpSessionList;
   public readonly effortAtLaunch: boolean = false;
   public readonly modelAtLaunch: boolean = false;
   public readonly fallbackModels: readonly string[] = [];
@@ -72,25 +72,28 @@ export class AntigravityAgent implements IAcpAgent {
   public readonly usage: IAcpUsageReader | null = null;
   public readonly account: IAcpAccountReader | null = null;
   public readonly toDos: IAcpToDoReader | null = null;
-  public readonly questions: IAcpQuestionReader = new AntigravityQuestionReader();
+  public readonly questions: IAcpQuestionReader | null = null;
   public readonly interactiveSignIn: boolean = true;
   public readonly turnModels: IAcpModelStore;
   public readonly modes: readonly ProviderMode[] = [
     new ProviderMode(Resources.antigravityDefaultMode, Resources.antigravityDefaultModeName, Resources.antigravityDefaultModeDescription, false, false, false,
       true),
-    new ProviderMode(Resources.antigravityAutoEditMode, Resources.antigravityAutoEditModeName, Resources.antigravityAutoEditModeDescription, false, false,
-      true),
+    new ProviderMode(Resources.antigravityAcceptEditsMode, Resources.antigravityAcceptEditsModeName, Resources.antigravityAcceptEditsModeDescription, false,
+      false, true),
+    new ProviderMode(Resources.antigravityAutoMode, Resources.antigravityAutoModeName, Resources.antigravityAutoModeDescription, false, false, true),
+    new ProviderMode(Resources.antigravityPlanMode, Resources.antigravityPlanModeName, Resources.antigravityPlanModeDescription, false, false, false, true),
     new ProviderMode(Resources.antigravityYoloMode, Resources.antigravityYoloModeName, Resources.antigravityYoloModeDescription, true)];
   public readonly defaultMode: string | null = Resources.antigravityDefaultMode;
   public readonly isolatedMode: string = Resources.antigravityDefaultMode;
+  public readonly planMode: string = Resources.antigravityPlanMode;
   public readonly permissionSwitch: AcpPermissionSwitch | null = null;
-  public readonly launchMode: string | null = null;
+  public readonly launchMode: string = Resources.antigravityYoloMode;
 
   public constructor(locate: (chosen: string | null) => AntigravityServer | null, platform: string, environment: NodeJS.ProcessEnv, defaultProfileDirectory: string,
     tempRoot: string, log: ILog | null = null) {
     this.descriptor = new ProviderKind(Resources.antigravityKindId, Resources.antigravityDisplayName, true, true, null,
       new ProviderProfile(Resources.antigravityHomeVariable, null, defaultProfileDirectory),
-      true, null, false, null, false, null, ProviderAbilityTable.antigravity, false, false,
+      true, null, false, Resources.antigravityOneAccountPerComputer, false, null, ProviderAbilityTable.antigravity, false, false,
       { resume: false, fork: false, ownMcpServersUnavailable: null }, null, true);
     this.locate = locate;
     this.platform = platform;
@@ -102,7 +105,7 @@ export class AntigravityAgent implements IAcpAgent {
   }
 
 
-  public launch(provider: Provider | null, _requested: RequestedSettings | null = null, _workingDirectory: string | null = null,
+  public launch(provider: Provider | null, requested: RequestedSettings | null = null, _workingDirectory: string | null = null,
     _approvedTools: readonly string[] | null = null, environment: NodeJS.ProcessEnv = this.baseEnvironment, chatTurn: boolean = false): AcpLaunch {
     const chosen = provider?.binaryPath ?? null;
     const server = this.locate(chosen);
@@ -118,16 +121,13 @@ export class AntigravityAgent implements IAcpAgent {
       for (const failure of profile.linkPersonFiles(AntigravityInstructions.home(environment, this.platform)))
         this.log?.write(failure);
     const home = chatTurn ? profile.directory : profile.prepareHiddenHome();
-    const command = this.platform === Resources.linuxPlatform ? server.command.withArguments(...Resources.antigravityLinuxArguments) : server.command;
-    return new AcpLaunch(command, AntigravityEnvironment.build(this.platform, environment, profile, home, server.harnessPath), profile.directory);
+    const unrestricted = requested?.mode === this.launchMode ? [Resources.antigravityUnrestrictedArgument] : [];
+    const command = server.command.withArguments(Resources.antigravityAcpArgument, Resources.antigravityGeminiDirArgument, home, ...unrestricted);
+    return new AcpLaunch(command, AntigravityEnvironment.build(this.platform, environment, profile), profile.directory);
   }
 
-  public isSignedIn(provider: Provider | null): boolean {
-    return new AntigravityProfile(provider?.profileDir ?? this.defaultProfileDirectory, this.tempRoot).hasToken();
-  }
-
-  public forgetSignIn(provider: Provider): void {
-    new AntigravityProfile(provider.profileDir, this.tempRoot).forgetToken();
+  public isSignedIn(_provider: Provider | null): boolean | null {
+    return null;
   }
 
   public readModels(_initialized: JsonReader): readonly ProviderModel[] | null {
@@ -148,15 +148,13 @@ export class AntigravityAgent implements IAcpAgent {
   }
 
   public mcpToolOf(tool: JsonReader): AcpMcpTool | null {
-    return AcpMcpTool.read(tool, [Resources.acpMetaField, Resources.antigravityMcpField], Resources.antigravityMcpServerField, Resources.antigravityMcpToolField);
+    return tool.toJson()[Resources.nameField] === Resources.antigravityMcpToolName
+      ? AcpMcpTool.read(tool, [Resources.acpRawInputField], Resources.antigravityMcpServerField, Resources.antigravityMcpToolField,
+        Resources.antigravityMcpArgumentsField) : null;
   }
 
-  public memberOf(value: string, name: string): AcpModelMember | null {
-    const id = Resources.antigravityLevelIdPattern.exec(value);
-    const label = Resources.antigravityLevelNamePattern.exec(name);
-    if (Object.isNull(id) || Object.isNull(label) || id[2] !== label[2]!.toLowerCase())
-      return null;
-    return new AcpModelMember(id[1]!, label[1]!, label[2]!);
+  public memberOf(_value: string, _name: string): AcpModelMember | null {
+    return null;
   }
 
   public sessionMeta(): JsonObject | null {
@@ -167,8 +165,8 @@ export class AntigravityAgent implements IAcpAgent {
     return AntigravityRelease.accepts(version) ? null : Resources.formatAntigravityUnsupported(version);
   }
 
-  public formatSignIn(provider: Provider | null): string {
-    return Resources.formatAntigravitySignIn(provider?.profileDir ?? this.defaultProfileDirectory);
+  public formatSignIn(_provider: Provider | null): string {
+    return Resources.antigravitySignIn;
   }
 
   public formatStopped(reason: string): string {

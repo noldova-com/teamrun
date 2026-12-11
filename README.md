@@ -108,12 +108,13 @@ TeamRun runs each provider's own command-line tool, which keeps its own sign-in;
 To check a sign-in it asks the tool, and keeps the answer with the provider in its database: whether the provider is signed in, and the email or user name, plan, organization and sign-in method where the tool gives them.
 For OpenCode, Antigravity, Pi, fx and Muse Code it keeps only whether the provider is signed in.
 A reply keeps which provider, model, effort and speed served it and the tool's version, but none of the person's email, plan, organization or sign-in method, so signing out or removing the provider leaves none of them in a chat; updating TeamRun removes them from the replies it kept before, though earlier copies can stay in the database file's free space and in the last three backups Noldova Desktop takes before an update, until they are overwritten.
-It looks at four sign-in files by name only, without opening them: whether Antigravity's token file is in the profile, for the sign-in check, and whether OpenCode's `opencode/auth.json`, Pi's `auth.json` or Copilot's `config.json`, where Copilot can save its token when there's no keychain, is in a folder, to find their profiles.
+It looks at three sign-in files by name only, without opening them, to find profiles: whether OpenCode's `opencode/auth.json`, Pi's `auth.json` or Copilot's `config.json`, where Copilot can save its token when there's no keychain, is in a folder.
+Antigravity's CLI keeps its sign-in in the computer's keychain, which TeamRun never reads; TeamRun asks the CLI whether it is signed in.
 To list the person's own MCP servers, it reads Claude's `.claude.json` whole, Copilot's `mcp-config.json`, `settings.json` and the `.mcp.json` and `.github/mcp.json` files from a chat's folder up to its git root and in its plugins, and asks Codex's `config/read`.
 These can hold secrets, such as a server's token, and `.claude.json` holds the person's account details and may hold Claude's own API key; TeamRun keeps only the servers' names.
 With Claude's own MCP servers switched on, a chat also passes those servers' entries to Claude's program, with their variables filled in, and TeamRun still keeps only the names.
 Noldova Desktop starts every program TeamRun runs for a provider, and the Modules page lists it under TeamRun's running programs for as long as it runs.
-TeamRun looks for newer versions of the tools it installs only as Noldova Desktop's Check for updates setting allows, and whenever the person chooses Check for updates or Check every provider again in the Providers tab: Claude Code's at `downloads.claude.ai`, Codex's at `releases.openai.com` and `api.github.com`, GitHub Copilot's at `api.github.com`, those three's, OpenCode's and Pi's when installed with npm at `registry.npmjs.org`, and Antigravity's and an ACP agent's from the ACP registry at `cdn.agentclientprotocol.com`; nothing of the person's is sent.
+TeamRun looks for newer versions of the tools it installs only as Noldova Desktop's Check for updates setting allows, and whenever the person chooses Check for updates or Check every provider again in the Providers tab: Claude Code's at `downloads.claude.ai`, Codex's at `releases.openai.com` and `api.github.com`, GitHub Copilot's at `api.github.com`, those three's, OpenCode's and Pi's when installed with npm at `registry.npmjs.org`, Antigravity's at Google's Antigravity CLI update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app`, and an ACP agent's from the ACP registry at `cdn.agentclientprotocol.com`; nothing of the person's is sent.
 At those times, and when the person installs or updates Codex in TeamRun, TeamRun also downloads the app server Codex publishes for the installed Codex's version, from its GitHub release at `api.github.com` and `github.com`, which hands the file to GitHub's release asset host, unless that Codex's own `codex app-server` already takes `--session-source`: with it, TeamRun's Codex chats stay out of the Codex app's recent chats, and until it's in place the Codex row in the Providers tab says they show there.
 With Only at start it looks once, at the first listing after TeamRun starts, and with Only when I ask only when asked; until Noldova Desktop says this device's choice, it counts the choice as the default, Automatic, so with either of the others it may still look at start-up before the choice arrives, until [noldova-com/desktop#96](https://github.com/noldova-com/desktop/issues/96) is fixed and pinned.
 Cursor's and Grok's versions are pinned in TeamRun, so reading them sends nothing; installing or updating a tool, and opening the ACP agents dialog, reads its source when the person does it.
@@ -169,10 +170,20 @@ A chat resumes its Copilot session with `session/load`; when Copilot can't load 
 
 ### Antigravity
 
+TeamRun runs Google's Antigravity CLI as `agy acp`, as Google ships it, and works with 1.5.28 or newer.
+It runs the person's own `agy`, the first on the PATH or else the one in the installer's default folder, `~/.local/bin/agy`, or `%LOCALAPPDATA%\agy\bin\agy.exe` on Windows, when that one's version is 1.5.28 or newer; otherwise it runs its own copy.
+Install puts that copy in `providers/antigravity/<version>` in TeamRun's data folder, downloaded from Google's Antigravity CLI update feed and checked against the SHA-512 the feed lists; TeamRun re-signs or changes nothing in the program, on any platform.
+A path set in the provider's Binary path comes before both.
+A chat turn starts `agy acp --gemini-dir <profile>`, and any other launch, such as a title session, a sign-in check or a sign-in, with the profile's `.teamrun-hidden-home` instead; YOLO adds the CLI's `--dangerously-skip-permissions`.
+The CLI keeps its sign-in in the computer's keychain, which TeamRun never reads: a sign-in check asks the CLI for `session/list`, which it answers when signed in and refuses with `-32000` when not.
+Sign in asks the CLI for its Google sign-in, `oauth-personal`, which opens in the default browser; running `agy acp --login` in a terminal signs in too.
+The CLI keeps one sign-in in the keychain, shared by every `--gemini-dir` and the person's own `agy`, as a probe on macOS showed, so TeamRun takes one Antigravity provider per computer and refuses a second with that reason; on Linux and Windows the same is assumed, not yet checked.
+Sign out sends ACP's `logout`, and its confirmation says it signs the person's own `agy` out too; a model listing and a sign-in check never sign in.
 Antigravity names its models only in a signed-in session, so TeamRun keeps the models each reply's new session names in the provider's profile, in `.teamrun-models.json`, and lists those, starting nothing.
 Until the provider's first reply, the teammate dialog and the composer's menu say Antigravity's models aren't listed yet and use its own default; they list them at the next load after that reply, or on "Refresh models".
-A model listing and a sign-in check never sign in: the check says the provider is signed in when Antigravity's token file exists in its profile, which TeamRun doesn't open, and Antigravity offers its Google sign-in, and a reply signs in, in the default browser when the token has expired.
-Antigravity shows no sub-agents in TeamRun, since its ACP server reports none.
+Its model, such as Gemini 4 Hydrogen, offers the CLI's thinking levels, Low, Medium, High and Extra, as its efforts.
+Its modes are Default, Accept edits, Auto and Plan, the CLI's own, and TeamRun's YOLO, which starts the CLI with that flag and keeps the session in Default.
+An `invoke_subagent` call shows as a sub-agent row, and the sub-agent's steps go under it; while two sub-agents run at once, a step stays in the main chat.
 
 ### Cursor
 
@@ -254,6 +265,17 @@ A turn whose context is full fails with a line that names the provider and asks 
 A message whose text, without its mentions, is exactly `/compact`, with no files, asks each teammate it goes to, or the chat's default provider, to compact its resumed session instead of taking a prompt, so "@Codex /compact" compacts only Codex's.
 When there is no session to resume, or the session can't be resumed, the reply says there's no session to compact, and nothing runs.
 
+A local model server compacts nothing on its own, so TeamRun compacts a Local models teammate's session itself.
+After a turn whose context leaves less room than 15% of the model's context length, or than 16,000 tokens or a quarter of that length when that is more, TeamRun asks the model for a summary of the chat so far in a turn of its own, without tools.
+The context length is the one the model server runs, else the one chosen for the teammate.
+The summary turn gets the previous summary and the chat since it, not the `/compact` message itself.
+The session then keeps its system message, with that summary in it, and its latest whole turns, up to 20,000 tokens or a quarter of the context length, and the chat shows a line where the compaction happened, such as "Ada's session compacted by TeamRun · the summary covers the chat up to 6:38 PM · 6:40 PM", with "TeamRun's summary" under it to open the summary.
+A compaction that fails shows a line that says why, and `/compact` answers with that line in its reply.
+When the server reports no token counts, TeamRun counts four characters of the previous summary and the chat since it, with whole command outputs, as one token.
+The next turn waits for the compaction to end unless it is stopped, and `/compact` runs it at once, ending as stopped when it is stopped.
+Resetting, rewinding or deleting the chat stops a compaction that is still running, and so does closing TeamRun.
+TeamRun compacts only for a provider marked as unable to compact on its own, so a provider not yet checked compacts nothing.
+
 | Provider | Reports a compaction with | Reports a full context with | Gets `/compact` as | Known from |
 |---|---|---|---|---|
 | Claude Code | its `compact_boundary` message | `prompt_too_long` | the prompt | its documents and types |
@@ -263,7 +285,7 @@ When there is no session to resume, or the session can't be resumed, the reply s
 | OpenCode | nothing over ACP: its summary comes as the reply's text | not captured | the prompt's only text, which its ACP server runs as its own `compact` command | its source and a capture, 1.19.4 |
 | Cursor | nothing over ACP | nothing over ACP | nothing: the reply says Cursor can't compact its context | its ACP documents |
 | fx | its reply's text | not captured | the prompt's only text when its session lists `compact`; otherwise the reply says it didn't list it | its source, 0.0.20 |
-| Antigravity | its `compaction_update` | nothing documented | the prompt's only text when its session lists `compact`; otherwise the reply says it didn't list it | its documents and its ACP server, 1.5.2 |
+| Antigravity | its `compaction_update` | nothing documented | the prompt's only text when its session lists `compact`; otherwise the reply says it didn't list it | its documents and its old ACP server, 1.5.2; its CLI 1.5.28 lists `compact` too |
 
 Only OpenCode's was seen live, on its free models with no sign-in (OpenCode 1.19.4): no signed-in provider was at hand, so no other manual `/compact` was recorded.
 
@@ -566,7 +588,7 @@ The fixture reads that log once the app has ended, and a spec that passed fails 
 ### Antigravity latest
 
 The "Antigravity latest" workflow, `.github/workflows/antigravity-latest.yml`, runs each day at 05:17 UTC and when a member starts it, with only `contents: read`, on the Linux x64 runner the organization's shared `versions.yml` names.
-It builds TeamRun, then `node scripts/live/antigravity-latest-check.ts` reads Antigravity's entry in the ACP registry as the app does, installs that server with TeamRun's own installer and its checks, starts it with TeamRun's ACP client and checks that `initialize` reports the registry's version and that `session/new` starts a session or, with no account signed in, asks for a sign-in; anything else fails the run, so a server that breaks TeamRun shows red before a person meets it.
+It builds TeamRun, then `node scripts/live/antigravity-latest-check.ts` reads this computer's manifest from Google's Antigravity CLI update feed as the app does, installs that CLI with TeamRun's own installer and its checks, starts `agy acp` with TeamRun's ACP client and checks that `initialize` reports the manifest's version and that, with no account signed in, `session/list` answers `-32000`, then reports whether `session/new` asks for a sign-in too; anything else fails the run, so a CLI that breaks TeamRun shows red before a person meets it.
 
 ### Flake proof
 
@@ -645,7 +667,7 @@ Only the maintainer accepts a unit test file over 1 second; these are the accept
 | `src/noldova.teamrun.providers/tests/services/acp/acp-sub-agents.test.ts` | 3.4-5.1 s in 6 runs on Linux x64; 2.1 s summed on Linux CI, 2.1 s on macOS and 4.6 s on Windows | Awaiting the maintainer's acceptance. Its kept-sub-agent cases run Grok turns on a fake agent process and start a real process tree for each sub-agent's task; 16 of its 48 cases take over 0.1 s, and the five that end what a kept sub-agent started, when it is stopped, its chat is deleted, the adapter shuts down, the provider signs out or Grok exits, take 0.3-0.45 s each while they wait for that tree to end. |
 | `src/noldova.teamrun.providers/tests/services/acp/acp-tasks.test.ts` | 11.3-19.5 s in 6 runs on Linux x64; 7.0 s summed on Linux CI, 7.2 s on macOS and 28.0 s on Windows | Awaiting the maintainer's acceptance. Its cases run Grok turns with background tasks on fake agent processes, and each task starts a real process tree that a stop, a deleted chat or a shutdown ends; 32 of its 38 cases take over 0.1 s, and the slowest, which stop a task when the adapter shuts down or close a deleted chat's kept Grok processes, take 0.4-1.0 s while they wait for those processes to end. |
 | `src/noldova.teamrun.providers/tests/services/antigravity/antigravity-adapter.test.ts` | 2.2-2.8 s in 6 runs | Each of its 23 cases but one starts its own fake agent process, 50-110 ms each, and its turn-and-resume and chosen-model cases start two; its listings start none. Its hanging-sign-in turn waits out a 0.5 s sign-in timeout, 0.6-0.7 s. |
-| `src/noldova.teamrun.providers/tests/services/antigravity/antigravity-installer.test.ts` | 1.5 s | Each install runs a real unzip or tar and a fake codesign as processes, and its cancel and time-limit cases start a sleeping program and end it; on Windows x64, where starting and ending a process is slower, it takes 2.6-3.0 s. |
+| `src/noldova.teamrun.providers/tests/services/antigravity/antigravity-installer.test.ts` | 1.5 s | Each install runs a fake tar, a Node.js script, as a process, and its cancel and time-limit cases start a sleeping program and end it; on Windows x64, where starting and ending a process is slower, it takes 2.6-3.0 s. |
 | `src/noldova.teamrun.providers/tests/services/codex/codex-adapter.test.ts` | 2.7-5.1 s in 6 runs on Linux x64, alternating with runs of main, measured with 41 cases | Each of its 59 cases starts its own fake app-server process. Its sign-in page test takes 128-203 ms, over 0.2 s in 1 of the 6 runs, and what remains in it is its fake app-server's start. Its listing test holds an account read for 250 ms, the request limit its model list shares, which keeps the model list from timing out first on a loaded Windows machine. |
 | `src/noldova.teamrun.providers/tests/services/copilot/copilot-adapter.test.ts` | 8.5-14.6 s in 6 runs on Linux x64, alternating with runs of main | Awaiting the maintainer's acceptance. Each of its 72 cases starts its own fake agent process, and most start two or three, for Copilot's listing, sign-in check and turns; each listing first starts the fake headless server, and the fallback cases then list over ACP too. Its two hanging-listing tests take 194-311 ms, over 0.25 s in 2 of the 6 runs, and what remains in them is their fake processes' starts. |
 | `src/noldova.teamrun.providers/tests/services/grok/grok-adapter.test.ts` | 3.4-4.9 s in 6 runs on Linux x64, alternating with runs of main | Each of its 37 cases starts its own fake agent process, and each start takes about twice as long while other runs load the machine. |

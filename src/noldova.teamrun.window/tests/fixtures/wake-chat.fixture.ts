@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, Message, MessageAuthor, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, type MessageDetail, MessageSender, MessageStatus } from "@noldova/teamrun.protocol";
 
 import { SampleData } from "./sample-data.fixture";
 
@@ -25,5 +25,23 @@ export class WakeChat {
   public static asked(id: string, sequence: number, text: string, seconds: number): Message {
     return new Message(id, WakeChat.CHAT_ID, sequence, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)], null,
       WakeChat.at(seconds), null, WakeChat.at(seconds));
+  }
+
+  public static stopped(id: string, sequence: number, inReplyTo: string, text: string, start: number): Message {
+    return new Message(id, WakeChat.CHAT_ID, sequence, MessageAuthor.Provider, inReplyTo, MessageStatus.Cancelled, [SampleData.detail(1, DetailKind.Text, text)],
+      SampleData.provenance, WakeChat.at(start), WakeChat.at(start), WakeChat.at(start + 5));
+  }
+
+  public static sent(id: string, sequence: number, text: string, seconds: number, sender: MessageSender): Message {
+    return new Message(id, WakeChat.CHAT_ID, sequence, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, text)], null,
+      WakeChat.at(seconds), null, WakeChat.at(seconds), [], null, null, [], sender);
+  }
+
+  public static fromChat(chatId: string, teammateId: string, name: string): MessageSender {
+    return new MessageSender(chatId, teammateId, name);
+  }
+
+  public static fromOutside(chatId: string, name: string): MessageSender {
+    return new MessageSender(chatId, null, name, true);
   }
 }
