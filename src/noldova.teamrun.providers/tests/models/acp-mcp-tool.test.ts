@@ -17,7 +17,7 @@ export class AcpMcpToolTests {
   public keepsItsServerAndToolAndRefusesABlankOne(): void {
     const tool = new AcpMcpTool("teamrun", "teamrun_list_chats");
 
-    Assert.areEqual("teamrun,teamrun_list_chats,null", [tool.server, tool.tool, tool.input].join(","));
+    Assert.areEqual("teamrun,teamrun_list_chats,null", [tool.server, tool.tool, String(tool.input)].join(","));
     Assert.areEqual(JSON.stringify({ chat_id: "c" }), JSON.stringify(new AcpMcpTool("teamrun", "teamrun_list_chats", { chat_id: "c" }).input));
     Assert.areEqual("server", Assert.throws(() => new AcpMcpTool(" ", "t"), ArgumentException).parameterName);
     Assert.areEqual("tool", Assert.throws(() => new AcpMcpTool("s", ""), ArgumentException).parameterName);

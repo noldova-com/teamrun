@@ -435,8 +435,8 @@ export class AcpTurnTests {
       new QuestionAnswer("size", ["s"], null), new QuestionAnswer("size_other", [], "3"), new QuestionAnswer("mode", [], "fast"),
       new QuestionAnswer("mode_other", [], "slow")]);
     listener.answers.push([new QuestionAnswer("q1", [], "Green")]);
-    await turn.beginAsync(asked.readString("sessionId"), false, new ObservedSettings("antigravity", null, null, null));
-    const params = JsonReader.fromValue({ ...asked.toJson(), requestedSchema: { type: "object", properties } });
+    await turn.beginAsync("antigravity-session", false, new ObservedSettings("antigravity", null, null, null));
+    const params = JsonReader.fromValue({ ...asked.toJson(), sessionId: "antigravity-session", requestedSchema: { type: "object", properties } });
 
     const picked = await turn.onRequest("2", "elicitation/create", params);
     const ownWords = await turn.onRequest("3", "elicitation/create", params);
