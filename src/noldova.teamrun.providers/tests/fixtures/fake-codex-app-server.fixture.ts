@@ -929,7 +929,8 @@ export class FakeCodexAppServer {
         this.holding.set(threadId, turnId);
         this.notify("item/started", { ...turn, item: { id: "nap", type: "sleep", durationMs: 300000 } });
         this.notify("item/completed", { ...turn,
-          item: { id: "update", type: "agentMessage", text: JSON.stringify(this.lastTurnSettings), delivery: "async" } });
+          item: { id: "update", type: "agentMessage", text: JSON.stringify({ model: this.lastThreadParams?.["model"] ?? null,
+            effort: ((this.lastThreadParams?.["config"] ?? {}) as Json)["model_reasoning_effort"] ?? null }), delivery: "async" } });
         this.notify("item/completed", { ...turn, item: { id: "nap", type: "sleep", durationMs: 300000 } });
         break;
       case "answering":
