@@ -133,7 +133,8 @@ export class TeamRunWindowPart implements IWindowPart {
     ChatPageAction.register(context, store);
     for (const source of TeamRunSearchSources.of(context))
       context.registerSearchSource(source);
-    context.registerDocument(new DocumentContribution(Resources.conversationDocumentName, () => import("./components/conversation/conversation.component").then(t => t.ConversationComponent), ContentPadding.None));
+    context.registerDocument(new DocumentContribution(Resources.conversationDocumentName, () => import("./components/conversation/conversation.component").then(t => t.ConversationComponent),
+      ContentPadding.None, { showsWorkDot: true }));
     context.registerDocument(new DocumentContribution(Resources.imageDocumentName, () => import("./components/image-document/image-document.component").then(t => t.ImageDocumentComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.organizationDocumentName,
       () => import("./components/organization-view/organization-view.component").then(t => t.OrganizationViewComponent), ContentPadding.None));

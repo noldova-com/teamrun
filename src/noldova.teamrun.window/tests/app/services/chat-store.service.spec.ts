@@ -992,18 +992,45 @@ describe("ChatStoreService", () => {
     expect(context.workingMarks).toEqual([]);
   });
 
+  it("marks a chat's tab waiting while a reply in it asks for approval, once for the chat, until none in it asks", async () => {
+    const asking = new Message("asking", "c1", 3, MessageAuthor.Provider, SampleData.userMessage.id, MessageStatus.AwaitingApproval, [], SampleData.reply.provenance,
+      SampleData.timestamp, SampleData.timestamp, null);
+    const alsoAsking = new Message("also-asking", "c1", 4, MessageAuthor.Provider, SampleData.userMessage.id, MessageStatus.AwaitingApproval, [],
+      SampleData.reply.provenance, SampleData.timestamp, SampleData.timestamp, null);
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]);
+    await store.initialize();
+    const running = [...context.waitingMarks];
+
+    context.emit(EventName.MessageUpdated, asking.toJson());
+    context.emit(EventName.MessageUpdated, alsoAsking.toJson());
+    const bothAsking = [...context.waitingMarks];
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(asking, MessageStatus.Running).toJson());
+    const oneAsking = [...context.waitingMarks];
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(alsoAsking, MessageStatus.Running).toJson());
+
+    expect(running).toEqual([]);
+    expect(bothAsking).toEqual(marks("c1"));
+    expect(oneAsking).toEqual(marks("c1"));
+    expect(context.waitingMarks).toEqual([]);
+    expect(context.workingMarks).toEqual(marks("c1"));
+  });
+
   it("marks again the chats a reload finds working, clears the ones it finds idle, and clears every mark when it's disposed", async () => {
     const elsewhere = new Message("elsewhere", "c2", 0, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.reply.provenance, SampleData.timestamp, SampleData.timestamp, null);
+    const asking = new Message("asking", "c3", 0, MessageAuthor.Provider, null, MessageStatus.AwaitingApproval, [], SampleData.reply.provenance, SampleData.timestamp,
+      SampleData.timestamp, null);
     context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]);
     await store.initialize();
     expect(context.workingMarks).toEqual(marks("c1"));
 
-    context.answer(MethodName.MessageListOpen, () => [elsewhere.toJson()]);
+    context.answer(MethodName.MessageListOpen, () => [elsewhere.toJson(), asking.toJson()]);
     await store.initialize();
-    expect(context.workingMarks).toEqual(marks("c2"));
+    expect(context.workingMarks).toEqual(marks("c2", "c3"));
+    expect(context.waitingMarks).toEqual(marks("c3"));
     store.dispose();
 
     expect(context.workingMarks).toEqual([]);
+    expect(context.waitingMarks).toEqual([]);
   });
 
   describe("watching a window with no view", () => {

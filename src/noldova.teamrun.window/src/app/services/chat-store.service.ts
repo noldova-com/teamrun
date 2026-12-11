@@ -305,6 +305,7 @@ export class ChatStoreService {
     return [...new Set([...asking, ...this.pendingApprovals().map(t => t.messageId).filter(t => !working.has(t))])];
   });
   private readonly workingTabs: Map<string, () => void> = new Map();
+  private readonly waitingTabs: Map<string, () => void> = new Map();
   private readonly thinkingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly savingCheckpointSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly compactingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -522,9 +523,10 @@ export class ChatStoreService {
     for (const unsubscribe of this.subscriptions)
       unsubscribe();
     this.subscriptions = [];
-    for (const clear of this.workingTabs.values())
+    for (const clear of [...this.workingTabs.values(), ...this.waitingTabs.values()])
       clear();
     this.workingTabs.clear();
+    this.waitingTabs.clear();
     this.retries.clear();
     this.notices.dismiss(Resources.loadFailedNotice, () => true);
     this.notices.dismiss(Resources.chatActionFailedNotice, t => t === Resources.formatNoticeKey(ChatAction.ShowTerminals, this.windowId));
@@ -2956,16 +2958,22 @@ export class ChatStoreService {
     this.learnChats(ChatStoreService.mapped([...working.values()], t => t.id, t => t.chatId));
     this.learnTeammates([...working.values()]);
     this.workingSignal.set(working);
-    const conversationIds = new Set([...working.values()].map(t => t.chatId));
-    this.workingTabs.forEach((clear, conversationId) => {
+    ChatStoreService.markTabs(this.workingTabs, new Set([...working.values()].map(t => t.chatId)),
+      t => this.context.markWorking(Resources.conversationDocumentName, t));
+    ChatStoreService.markTabs(this.waitingTabs, new Set([...working.values()].filter(t => t.status === MessageStatus.AwaitingApproval).map(t => t.chatId)),
+      t => this.context.markWaiting(Resources.conversationDocumentName, t));
+  }
+
+  private static markTabs(marks: Map<string, () => void>, conversationIds: ReadonlySet<string>, mark: (conversationId: string) => () => void): void {
+    marks.forEach((clear, conversationId) => {
       if (conversationIds.has(conversationId))
         return;
       clear();
-      this.workingTabs.delete(conversationId);
+      marks.delete(conversationId);
     });
     for (const conversationId of conversationIds)
-      if (!this.workingTabs.has(conversationId))
-        this.workingTabs.set(conversationId, this.context.markWorking(Resources.conversationDocumentName, conversationId));
+      if (!marks.has(conversationId))
+        marks.set(conversationId, mark(conversationId));
   }
 
   private watchMessage(message: Message): void {

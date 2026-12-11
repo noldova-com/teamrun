@@ -517,6 +517,14 @@ describe("TeamRun's window part", () => {
       CanvasDocumentComponent]);
   });
 
+  it("asks for the tab's work dot on a chat's tabs only, so every other document keeps the spinner", async () => {
+    const context = new RecordingWindowPartContext();
+
+    await createPart().activateAsync(context);
+
+    expect(context.documents.filter(t => t.showsWorkDot).map(t => t.name)).toEqual([Resources.conversationDocumentName]);
+  });
+
   it("registers its placeholder without padding, which loads the text asking to choose or create a chat while none is open", async () => {
     const context = new RecordingWindowPartContext();
 

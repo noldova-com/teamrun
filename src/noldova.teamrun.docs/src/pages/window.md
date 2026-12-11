@@ -34,6 +34,8 @@ A chat row shows a mark while something happens in it:
 - a hand: **Waiting for permission**;
 - a question mark: **Waiting for your answer**.
 
+A chat's tab shows a dot before its title too: a pulsing green one while a teammate works in the chat, and a still amber one while a reply waits for your approval.
+
 Click a chat to preview it in a tab; double-click to keep its tab open.
 Drag chats, projects and pins into the order you like.
 TeamRun keeps the order, the pins and folded groups across a restart.
