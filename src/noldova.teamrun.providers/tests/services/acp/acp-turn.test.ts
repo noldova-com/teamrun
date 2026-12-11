@@ -452,6 +452,22 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async answersAntigravitysRecordedQuestionWithThePickedChoiceAndTheWordsInItsOtherField(): Promise<void> {
+    const picked = new RecordingTurnListener();
+    const ownWords = new RecordingTurnListener();
+    picked.answers.push([new QuestionAnswer("q1", ["Blue"], null)]);
+    ownWords.answers.push([new QuestionAnswer("q1", [], "Green")]);
+
+    const replies = [...await AcpTurnTests.playAntigravityAsync(AntigravityCliRecording.questionAnswered, picked),
+      ...await AcpTurnTests.playAntigravityAsync(AntigravityCliRecording.questionAnswered, ownWords)];
+
+    Assert.areEqual(JSON.stringify([{ action: "accept", content: { q1: "2" } }, { action: "accept", content: { q1_other: "Green" } }]),
+      JSON.stringify(replies));
+    Assert.areEqual("q1::Which color do you prefer?:Red,Blue:false:true", picked.questionAsks.flatMap(t => t.questions)
+      .map(t => [t.id, t.header, t.text, t.options.map(u => u.label).join(","), t.multiple, t.other].join(":")).join("|"));
+  }
+
+  @TestMethod
   public async opensNoApprovalForAPlanWhoseCancelArrivesWhileItsPlanIsShown(): Promise<void> {
     const listener = new RecordingTurnListener();
     const plans: IAcpPlanReader = { methods: ["plan/review"], nativeKind: "plan/review", leavesPlan: true,
@@ -1352,18 +1368,25 @@ export class AcpTurnTests {
 
   private static async antigravityMcpStepAsync(recorded: string, renamed: string): Promise<TurnDetail | undefined> {
     const listener = new RecordingTurnListener();
+    await AcpTurnTests.playAntigravityAsync(AntigravityCliRecording.mcp.map(t => JsonReader.parse(JSON.stringify(t).replaceAll(recorded, renamed)).toJson()),
+      listener);
+    return listener.details.filter(t => t.providerItemId === "antigravity-tool-call_7091828408544384224").at(-1);
+  }
+
+  private static async playAntigravityAsync(messages: readonly JsonObject[], listener: RecordingTurnListener): Promise<JsonValue[]> {
     const agent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
     const turn = new AcpTurn("antigravity", "Antigravity", "Antigravity tool", listener, new AbortController().signal, 1, undefined, null, undefined, undefined,
       undefined, null, null, undefined, [], t => agent.mcpToolOf(t));
     await turn.beginAsync("antigravity-session", false, new ObservedSettings("antigravity", null, null, null));
-    for (const message of AntigravityCliRecording.mcp.map(t => JsonReader.parse(JSON.stringify(t).replaceAll(recorded, renamed)))) {
+    const replies: JsonValue[] = [];
+    for (const message of messages.map(t => JsonReader.fromValue(t))) {
       const params = JsonReader.fromValue({ [Resources.sessionIdField]: "antigravity-session", ...message.readObject("params").toJson() });
       if (message.hasField("id"))
-        await turn.onRequest(message.readNonBlankString("id"), message.readNonBlankString("method"), params);
+        replies.push(await turn.onRequest(message.readNonBlankString("id"), message.readNonBlankString("method"), params));
       else
         await turn.onNotificationAsync(message.readNonBlankString("method"), params);
     }
-    return listener.details.filter(t => t.providerItemId === "antigravity-tool-call_7091828408544384224").at(-1);
+    return replies;
   }
 
   private static async playCopilotApprovals(listener: RecordingTurnListener): Promise<JsonValue[]> {
