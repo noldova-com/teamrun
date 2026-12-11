@@ -2204,6 +2204,7 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(1, query.interruptCount);
     Assert.isTrue(query.options?.abortController?.signal.aborted ?? false);
+    host.timer.advance(200);
     await listing;
     Assert.areEqual(0, adapter.activeRunCount);
   }
@@ -3770,6 +3771,7 @@ export class ClaudeAdapterTests {
     await Wait.until(() => adapter.activeRunCount === 1, "The adapter did not have an active run.");
 
     await adapter.shutdown();
+    host.timer.advance(200);
 
     Assert.areEqual(Resources.formatStoppedForShutdown("Claude Code"), (await running).message);
     Assert.areEqual(1, host.factory.queries.length);
