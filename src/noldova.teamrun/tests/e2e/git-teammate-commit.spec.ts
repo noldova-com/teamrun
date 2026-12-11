@@ -16,6 +16,18 @@ const MESSAGE: string = "Say what the site is";
 const HEADING: string = "Commit 1 file to main";
 const TOLERANCE_REM: number = 0.05;
 
+class WindowSize {
+  public readonly width: number;
+  public readonly height: number;
+
+  public constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
+}
+
+const WIDE_WINDOW: WindowSize = new WindowSize(1440, 900);
+
 interface IBox {
   readonly left: number;
   readonly right: number;
@@ -57,6 +69,7 @@ const labelStartsOf = (locator: Locator): Promise<{ top: number; left: number }[
 
 test("a teammate's commit asks with Git's own card, its details labelled one per line and its Always allow in Git's words, and commits only after Allow once", async ({ app }, testInfo) => {
   const page = await app.openChatAsync();
+  await page.setViewportSize(WIDE_WINDOW);
   const repository = GitRepository.create(app.work);
   repository.write("README.md", "# Site\n\nA small site.\n");
   repository.git("add", "README.md");
