@@ -87,7 +87,7 @@ export class NodeProcessStarter implements IProcessStarter {
   }
 
   private refuse(started: StartedProcess, child: ChildProcess, reason: string): void {
-    void this.terminator.terminate(child).catch(() => undefined);
+    void this.terminator.terminate(child).catch(NodeProcessStarter.ignore);
     started.fail(new InvalidOperationException(reason));
   }
 }

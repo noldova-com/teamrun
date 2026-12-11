@@ -159,8 +159,10 @@ export class ClaudeKeyHandoffsTests {
   @TestMethod
   public async readsTheManagedTierThroughTheAgentSdk(): Promise<void> {
     const managed = await ClaudeKeyHandoffs.readManagedAsync();
+    const given = await ClaudeKeyHandoffs.readManagedAsync({ settingSources: [], managedSettings: { permissions: { deny: ["Bash(teamrun-managed:*)"] } } });
 
     Assert.isTrue(Array.isArray(managed));
+    Assert.isTrue(JSON.stringify(given).includes("Bash(teamrun-managed:*)"), JSON.stringify(given));
   }
 
   private static noManaged(): Promise<readonly Settings[]> {

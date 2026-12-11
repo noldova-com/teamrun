@@ -37,7 +37,7 @@ export class ClaudeKeyHandoff {
   }
 
   public get flagSettings(): Settings {
-    return Object.keys(this.settingsEnvironment).length === 0 ? this.settings : { ...this.settings, env: { ...this.settingsEnvironment } };
+    return { ...this.settings, env: { ...this.settingsEnvironment } };
   }
 
   public hide(text: string): string {

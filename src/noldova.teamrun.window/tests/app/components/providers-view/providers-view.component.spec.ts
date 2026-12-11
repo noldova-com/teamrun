@@ -361,7 +361,8 @@ describe("ProvidersViewComponent", () => {
   });
 
   it("reads the API keys once a provider runs on one and names the key in its row", async () => {
-    providers = [desk.withApiKey("k1")];
+    providers = [desk.withApiKey("k1").withCheck(AuthStatus.LoggedOut, null, `${ProtocolResources.claudeKeyDescriptorVersion} (Claude Code)`,
+      SampleData.timestamp, null)];
     const team = new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp);
     await create(t => t.answer(MethodName.ApiKeyList, () => [team.toJson()]));
 
@@ -370,7 +371,8 @@ describe("ProvidersViewComponent", () => {
   });
 
   it("names no key in the row of a provider that runs on one when the keys can't be read", async () => {
-    providers = [desk.withApiKey("k1")];
+    providers = [desk.withApiKey("k1").withCheck(AuthStatus.LoggedOut, null, `${ProtocolResources.claudeKeyDescriptorVersion} (Claude Code)`,
+      SampleData.timestamp, null)];
     await create(t => t.disconnect(MethodName.ApiKeyList, "gone"));
 
     await Wait.until(() => expect(context.count(MethodName.ApiKeyList)).toBe(1));

@@ -47,6 +47,7 @@ import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fi
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { StampedStep } from "../../fixtures/stamped-step.fixture.js";
+import { StampedVersionReader } from "../../fixtures/stamped-version-reader.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
@@ -2908,6 +2909,47 @@ export class ClaudeAdapterTests {
 
     Assert.isFalse(turn.includes(value), turn);
     Assert.isTrue(turn.includes(`The key ${Resources.hiddenProcessSecret} was refused.`), turn);
+  }
+
+  @TestMethod
+  public async readsClaudeCodesVersionOnceForAKeyedProgramWithAStampAndForEachKeyedStartOfOneWithout(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const stamped = new StampedVersionReader();
+    const unstamped = new StampedVersionReader();
+    unstamped.stamp = null;
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+
+    const reads: number[] = [];
+    for (const reader of [stamped, unstamped]) {
+      const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, reader, host.timings, host.timer,
+        undefined, undefined, undefined, null, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"), "linux");
+      for (const id of ["s-1", "s-2"]) {
+        host.factory.next = new FakeClaudeQuery([SdkMessages.init(id, "none", "high", []), SdkMessages.success(id, "done")]);
+        await adapter.runTurn(host.createRequest("Hi", keyed), new RecordingTurnListener(), new AbortController().signal);
+      }
+      await adapter.shutdown();
+      reads.push(reader.reads);
+    }
+
+    Assert.areEqual("1|2", reads.join("|"));
+  }
+
+  @TestMethod
+  public async hidesTheKeyInAKeyedSignInCheckThatFailsWithoutAnAccount(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const environment = { ...host.environment, TEAMRUN_FAKE_CLAUDE_HANG: "1", TEAMRUN_FAKE_CLAUDE_VERSION: "2.0.0 (Claude Code)" };
+    const adapter = new ClaudeAdapter(host.command, environment, "0.0.1-test", host.factory, host.runner, host.versionReader,
+      new ProviderTimings(5000, 100, 1, 1, 1, 1, 1, 1, 1, 1, 20), host.timer, undefined, undefined, undefined, null, host.idleTimer, new FixedApiKeys(),
+      data.resolve("keys", "claude"), process.platform);
+
+    const check = await adapter.checkSignIn(host.createProvider("acc-1", "keyed").withApiKey("k1"));
+    await adapter.shutdown();
+
+    Assert.areEqual(AuthStatus.Error, check.authStatus);
+    Assert.isNull(check.identity);
+    Assert.isFalse(String(check.error).includes(FixedApiKeys.value), String(check.error));
   }
 
   @TestMethod

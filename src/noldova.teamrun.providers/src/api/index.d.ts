@@ -12,7 +12,8 @@ import type { Server } from "node:http";
 import type { PassThrough, Readable, Writable } from "node:stream";
 
 import type {
-  AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, SDKMessage, SDKUserMessage, Settings
+  AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, ResolveSettingsOptions, SDKMessage,
+  SDKUserMessage, Settings
 } from "@anthropic-ai/claude-agent-sdk";
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
@@ -9174,9 +9175,10 @@ export declare class ClaudeKeyHandoffs {
 
   /**
    * Reads Claude Code's managed settings through the Agent SDK, the tier no flag setting overrides.
+   * @param options What the SDK resolves; no user, project or local settings by default.
    * @returns The managed settings, each source's own.
    */
-  public static readManagedAsync(): Promise<readonly Settings[]>;
+  public static readManagedAsync(options?: ResolveSettingsOptions): Promise<readonly Settings[]>;
 
   /**
    * Tells whether settings send the key elsewhere: an `apiKeyHelper`, or a variable of `Resources.claudeKeyRoute` set to another value.

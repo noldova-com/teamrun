@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { resolveSettings, type Settings } from "@anthropic-ai/claude-agent-sdk";
+import { resolveSettings, type ResolveSettingsOptions, type Settings } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { type IProviderApiKeys, SemanticVersion } from "@noldova/teamrun.core";
@@ -38,8 +38,8 @@ export class ClaudeKeyHandoffs {
     this.readManaged = readManaged;
   }
 
-  public static async readManagedAsync(): Promise<readonly Settings[]> {
-    const resolved = await resolveSettings({ settingSources: [] });
+  public static async readManagedAsync(options: ResolveSettingsOptions = { settingSources: [] }): Promise<readonly Settings[]> {
+    const resolved = await resolveSettings(options);
     return resolved.sources.filter(t => t.source === Resources.claudeManagedSource).map(t => t.settings);
   }
 
@@ -55,12 +55,7 @@ export class ClaudeKeyHandoffs {
   public static readsDescriptor(platform: string, version: string | null): boolean {
     if (platform === Resources.windowsPlatform || Object.isNull(version))
       return false;
-    try {
-      return SemanticVersion.parse(version).compareTo(SemanticVersion.parse(Resources.claudeKeyDescriptorVersion)) >= 0;
-    }
-    catch {
-      return false;
-    }
+    return SemanticVersion.parse(version).compareTo(SemanticVersion.parse(Resources.claudeKeyDescriptorVersion)) >= 0;
   }
 
   public async handOffAsync(provider: Provider | null, version: string | null): Promise<ClaudeKeyHandoff> {
