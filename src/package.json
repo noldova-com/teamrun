@@ -32,7 +32,7 @@
     "@noldova/git.protocol": "0.0.37",
     "@noldova/git.window": "0.0.37",
     "@noldova/terminal.window": "0.0.21",
-    "@noldova/ui.components.angular": "0.0.70",
+    "@noldova/ui.components.angular": "0.0.72",
     "rxjs": "7.8.2",
     "tslib": "2.8.1"
   },
