@@ -8378,6 +8378,17 @@ export declare class Resources {
   public static readonly fxCompactAbility: string;
   public static readonly fxCommandsAbility: string;
   public static readonly acpAgentCompactAbility: string;
+  public static readonly claudeAutoCompactAbility: string;
+  public static readonly codexAutoCompactAbility: string;
+  public static readonly copilotAutoCompactAbility: string;
+  public static readonly grokAutoCompactAbility: string;
+  public static readonly opencodeAutoCompactAbility: string;
+  public static readonly cursorAutoCompactAbility: string;
+  public static readonly antigravityAutoCompactAbility: string;
+  public static readonly piAutoCompactAbility: string;
+  public static readonly fxAutoCompactAbility: string;
+  public static readonly museAutoCompactAbility: string;
+  public static readonly acpAgentAutoCompactAbility: string;
   public static readonly copilotImagesAbility: string;
   public static readonly grokImagesAbility: string;
   public static readonly opencodeImagesAbility: string;
