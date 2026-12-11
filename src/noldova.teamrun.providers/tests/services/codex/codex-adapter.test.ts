@@ -1313,11 +1313,17 @@ export class CodexAdapterTests {
     const apiKey = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "apikey" });
     const noAuth = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "noauth" });
     const failing = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "error" });
-    const hanging = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "hang" }, host.command,
-      new ProviderTimings(5000, 5000, 5000, 250, 1000, 300, 500, 500, 200, 1, 20));
+    const timer = new ManualTimer();
+    const hangingHome = host.directory.resolve("hanging");
+    mkdirSync(hangingHome);
+    const hanging = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "hang", CODEX_HOME: hangingHome }, host.command, host.timings, timer);
 
-    const [signedOut, keyed, unneeded, failed, slow] = await Promise.all([loggedOut.listModels(null), apiKey.listModels(null), noAuth.listModels(null),
-      failing.listModels(null), hanging.listModels(null)]);
+    const listing = hanging.listModels(null);
+    const [signedOut, keyed, unneeded, failed] = await Promise.all([loggedOut.listModels(null), apiKey.listModels(null), noAuth.listModels(null),
+      failing.listModels(null)]);
+    await Wait.untilOrSettled(() => existsSync(join(hangingHome, "account-read")), listing);
+    timer.advance(host.timings.requestTimeout);
+    const slow = await listing;
     await Promise.all([loggedOut.shutdown(), apiKey.shutdown(), noAuth.shutdown(), failing.shutdown(), hanging.shutdown()]);
 
     Assert.areEqual(false, signedOut.signedIn);

@@ -9946,9 +9946,10 @@ export declare class AppServerClient {
    * @param starter Starts the process, and stops one that ignores its closed input.
    * @param timings The timeouts and grace periods.
    * @param log Where a notification handler's failure is written when it has no reply to note it in, or noting it there fails too.
+   * @param timer Times out each request.
    */
   public constructor(command: ProcessCommand, environment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings,
-    log?: ILog | null);
+    log?: ILog | null, timer?: ITimer);
 
   /**
    * Whether the process was started, has not exited and was not stopped for a reason of TeamRun's.
