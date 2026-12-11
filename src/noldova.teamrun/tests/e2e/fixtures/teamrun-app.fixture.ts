@@ -536,13 +536,21 @@ export class TeamRunApp {
   }
 
   public runtimeProcesses(): readonly StartedProcess[] {
+    return this.runtimeStatuses().map(t => new StartedProcess(t.pid, t.name, t.start));
+  }
+
+  public runtimeProcessesRunning(command: string): readonly StartedProcess[] {
+    return this.runtimeStatuses().filter(t => t.command.includes(command)).map(t => new StartedProcess(t.pid, t.name, t.start));
+  }
+
+  private runtimeStatuses(): readonly ProcessStatus[] {
     if (process.platform !== "linux" && process.platform !== "win32" && process.platform !== "darwin")
       throw new Error("The quit check reads /proc on Linux and the process list on macOS and Windows, so it runs there only.");
     const statuses = TeamRunApp.statusesOf(null);
     const runtime = statuses.filter(t => this.isRuntime(t));
     const sessions = runtime.filter(t => t.session === t.pid).map(t => t.session);
     const found = TeamRunApp.withChildren([...runtime, ...statuses.filter(t => sessions.includes(t.session) && !runtime.includes(t))], statuses);
-    return (process.platform === "darwin" ? TeamRunApp.withGroups(found, statuses) : found).map(t => new StartedProcess(t.pid, t.name, t.start));
+    return process.platform === "darwin" ? TeamRunApp.withGroups(found, statuses) : found;
   }
 
   private static withGroups(found: readonly ProcessStatus[], statuses: readonly ProcessStatus[]): readonly ProcessStatus[] {

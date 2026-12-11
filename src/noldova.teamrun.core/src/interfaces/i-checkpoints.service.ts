@@ -7,7 +7,7 @@
  */
 
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
-  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 
 export interface ICheckpointsService {
   captureAsync(request: CaptureRequest, signal?: AbortSignal): Promise<CaptureResult>;
@@ -17,4 +17,5 @@ export interface ICheckpointsService {
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
   listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
+  releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void>;
 }

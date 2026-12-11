@@ -170,6 +170,7 @@ import { OrganizationService } from "../organization/organization.service.js";
 import { ChatAccountConsent } from "../shared-mcp-servers/chat-account-consent.js";
 import { GitHubAccountAsks } from "../shared-mcp-servers/github-account-asks.js";
 import { EngineServices } from "./engine-services.js";
+import { FolderLeaves } from "./folder-leaves.js";
 import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
 import { OutsideMessages } from "./outside-messages.js";
@@ -216,6 +217,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly toolCalls: McpToolCalls;
   private readonly permissions: PermissionAsks;
   private readonly keptSessions: KeptSessions;
+  private readonly folderLeaves: FolderLeaves;
   private readonly waitingSends: WaitingSends;
   private readonly childRuns: ChildRuns;
   private readonly runningWork: RunningWork;
@@ -346,6 +348,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.organization = new OrganizationService(context);
     this.organizationChats = new OrganizationChats(services, callbacks, this.organization);
     this.workFolders = new WorkFolders(services, this.organization);
+    this.folderLeaves = new FolderLeaves(services, (chat, prepare, transaction) => this.workFolders.findWorkFolderAsync(chat, prepare, transaction));
     this.outside = new OutsideMessages(services, callbacks, this.state.continuing);
     this.toolCalls = new McpToolCalls(services, this.state, callbacks);
     this.permissions = new PermissionAsks(services, this.state, callbacks);
@@ -731,6 +734,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public releaseFolderAsync(chatId: string): Promise<void> {
     return this.keptSessions.releaseFolderAsync(chatId);
+  }
+
+  public leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T> {
+    return this.folderLeaves.leaveAsync(chatId, change);
   }
 
   public releaseProjectAsync(project: Project): Promise<void> {

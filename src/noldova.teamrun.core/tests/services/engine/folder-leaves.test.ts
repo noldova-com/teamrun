@@ -1,0 +1,149 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+import "@noldova/context.core";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { JsonReader } from "@noldova/context.json";
+import { ChatEngine, Resources, WorkFolder } from "@noldova/teamrun.core";
+import {
+  ChatCreateParams,
+  ChatDeleteParams,
+  ChatFolderAttachParams,
+  ChatIdParams,
+  ChatMoveParams,
+  MethodName,
+  Request,
+  type Response
+} from "@noldova/teamrun.protocol";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+
+@TestClass
+export class FolderLeavesTests {
+  @TestMethod
+  public async releasesAProjectsFolderOnceItsLastChatIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project);
+
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatDelete, new ChatDeleteParams(first.id).toJson());
+    const kept = host.checkpoints.releases.length;
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatDelete, new ChatDeleteParams(second.id).toJson());
+
+    Assert.areEqual(`0 ${project.id}`, `${kept} ${FolderLeavesTests.released(host)}`);
+  }
+
+  @TestMethod
+  public async releasesTheFolderAChatMovesAwayFromOnlyWhenNoOtherChatWorksInIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alpha = await host.openProjectAsync("alpha");
+    const beta = await host.openProjectAsync("beta");
+    const moved = await host.createChatAsync(alpha);
+    const staying = await host.createChatAsync(beta);
+
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatMove, new ChatMoveParams(moved.id, beta.id).toJson());
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatMove, new ChatMoveParams(staying.id, alpha.id).toJson());
+
+    Assert.areEqual(alpha.id, FolderLeavesTests.released(host));
+  }
+
+  @TestMethod
+  public async releasesEachOwnFolderAChatAttachesAwayFromAndAnAttachedFolderOnceItsLastChatDetachesIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const first = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const second = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const site = join(host.directory.path, "site");
+    mkdirSync(site);
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(first.id, site).toJson());
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderAttach, new ChatFolderAttachParams(second.id, site).toJson());
+    const attached = FolderLeavesTests.released(host);
+    host.checkpoints.releases.length = 0;
+
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(first.id).toJson());
+    const kept = host.checkpoints.releases.length;
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatFolderDetach, new ChatIdParams(second.id).toJson());
+
+    Assert.areEqual(`${first.id},${second.id} 0 ${WorkFolder.attached(site).id} ${site}`,
+      `${attached} ${kept} ${FolderLeavesTests.released(host)} ${host.checkpoints.releases[0]?.folder.path}`);
+  }
+
+  @TestMethod
+  public async releasesNothingWhenTheChangeFails(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+
+    const error = await Assert.throwsAsync(() => host.engine.leaveFolderAsync(chat.id, () => Promise.reject(new RangeError("Refused."))), RangeError);
+
+    Assert.areEqual("Refused. 0", `${error.message} ${host.checkpoints.releases.length}`);
+  }
+
+  @TestMethod
+  public async runsTheChangeOfAChatThatIsGoneAndReleasesNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const changed = await host.engine.leaveFolderAsync("missing", () => Promise.resolve(7));
+
+    Assert.areEqual("7 0", `${changed} ${host.checkpoints.releases.length}`);
+  }
+
+  @TestMethod
+  public async logsARefusedReleaseAndStillDeletesTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    host.checkpoints.releaseError = new RangeError("The module stopped.");
+
+    await FolderLeavesTests.succeedAsync(host, MethodName.ChatDelete, new ChatDeleteParams(chat.id).toJson());
+
+    Assert.areEqual(Resources.formatFolderNotReleased(project.id, "RangeError"), host.log.lines.join("\n"));
+    Assert.isNull(await host.chats.findAsync(chat.id));
+  }
+
+  @TestMethod
+  public async logsAReleaseTheModuleNeverAnswersAtTenSeconds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    host.checkpoints.holds = "release";
+    host.checkpoints.isAbortIgnored = true;
+    const deleting = host.dispatcher.dispatch(new Request("r", MethodName.ChatDelete, JsonReader.toJsonValue(new ChatDeleteParams(chat.id).toJson())));
+    await host.until("the release", () => host.checkpoints.releases.length === 1);
+
+    host.timer.advance(Resources.checkpointDeleteDeadline);
+
+    Assert.isFalse((await deleting).hasErrors);
+    Assert.areEqual(Resources.formatFolderNotReleased(project.id, Resources.releaseTimedOut), host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async leavesAFolderWithoutAReleaseWhenTheEngineHasNoCheckpoints(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(await host.openProjectAsync());
+    const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates,
+      host.registry, host.events, host.attachments, undefined, host.log);
+
+    const changed = await engine.leaveFolderAsync(chat.id, () => Promise.resolve("changed"));
+
+    Assert.areEqual("changed 0", `${changed} ${host.checkpoints.releases.length}`);
+  }
+
+  private static released(host: CoreHost): string {
+    return host.checkpoints.releases.map(t => t.folder.identity).join(",");
+  }
+
+  private static async succeedAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {
+    const response: Response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+    Assert.isFalse(response.hasErrors);
+    return response.payload;
+  }
+}

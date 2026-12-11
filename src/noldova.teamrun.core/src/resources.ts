@@ -1107,6 +1107,8 @@ export class Resources {
     `the checkpoints weren't listed within ${Resources.checkpointListDeadline / Resources.millisecondsPerSecond} seconds`;
   public static readonly projectDeleteTimedOut: string =
     `they weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds`;
+  public static readonly releaseTimedOut: string =
+    `the checkpoints module didn't let go of it within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds`;
   public static readonly deleteTimedOut: string = `its checkpoints weren't deleted within ${Resources.checkpointDeleteDeadline / Resources.millisecondsPerSecond} seconds, so it is tried again at the next start`;
   public static readonly noCheckpointRefusal: string = "No checkpoint was taken before that reply, so no files were restored.";
   public static readonly checkpointFolderChangedRefusal: string = "The chat's folder has changed since that reply, so no files were restored.";
@@ -1885,6 +1887,10 @@ export class Resources {
 
   public static formatProjectCheckpointsKept(projectId: string, reason: string): string {
     return `The checkpoints of the forgotten project ${projectId} were kept: ${reason}.`;
+  }
+
+  public static formatFolderNotReleased(folderId: string, reason: string): string {
+    return `The checkpoints module still watches the folder ${folderId}, which no chat uses: ${reason}.`;
   }
 
   public static formatChatFolderKept(chatId: string, reason: string): string {
