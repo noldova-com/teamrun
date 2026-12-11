@@ -45,7 +45,6 @@
 }
 
 .wake-line-sender {
-  gap: var(--nol-space-1) var(--nol-space-3);
   font-size: var(--nol-text-panel);
 }
 

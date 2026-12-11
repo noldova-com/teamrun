@@ -2091,7 +2091,7 @@ describe("OrganizationViewComponent", () => {
       AppearanceFixture.apply(FixtureTheme.theme, mode);
       const aliceChat = new Chat("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
         false, null, new OrganizationChat("my-organization", "alice"));
-      const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
+      const lines = (chatId: string): Message[] => Array.from({ length: 80 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
         MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
       await create(context => context
         .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
@@ -2253,7 +2253,7 @@ describe("OrganizationViewComponent", () => {
     it("keeps a narrow view's whole composer inside the chat panel and the view with a teammate's chat open, its long history giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
       const aliceChat = new Chat("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
         false, null, new OrganizationChat("my-organization", "alice"));
-      const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
+      const lines = (chatId: string): Message[] => Array.from({ length: 80 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
         MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
       await create(context => context
         .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
