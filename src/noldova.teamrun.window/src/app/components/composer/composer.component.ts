@@ -1304,6 +1304,10 @@ export class ComposerComponent {
     this.signOutNote.set(null);
     this.signOutFailure.set(null);
     const resets = this.resetTargetsOf();
+    if (!Object.isNull(resets) && this.isFanOut()) {
+      this.signOutNote.set(Resources.resetFanOutRefused);
+      return;
+    }
     if (!Object.isNull(resets)) {
       await this.resetAsync(conversationId, resets);
       return;

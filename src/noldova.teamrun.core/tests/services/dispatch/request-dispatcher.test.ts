@@ -377,6 +377,27 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async retitlesATeammatesOrganizationChatWhenTheTeammateIsRenamedAndKeepsATitleAPersonChose(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null));
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
+    const adaChat = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, ada.id).toJson()));
+    const bobChat = Chat.fromJson(await RequestDispatcherTests.succeed(host, MethodName.OrganizationChatOpen, new OrganizationChat(RequestDispatcherTests.mine, bob.id).toJson()));
+    await RequestDispatcherTests.succeed(host, MethodName.ChatRename, new ChatRenameParams(bobChat.id, "Bob's desk").toJson());
+    const plain = await host.createChatAsync();
+    const reloads = host.listener.count(EventName.StateInvalidated);
+
+    await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate, new TeammateUpdateParams(ada.id, "Adele", null, provider.id, Harness.Provider, null, null).toJson());
+    await RequestDispatcherTests.succeed(host, MethodName.TeammateUpdate, new TeammateUpdateParams(bob.id, "Robert", null, provider.id, Harness.Provider, null, null).toJson());
+    const titles = await Promise.all([adaChat.id, bobChat.id, plain.id].map(t => RequestDispatcherTests.titleAsync(host, t)));
+
+    Assert.areEqual("Organization · Ada", adaChat.title);
+    Assert.areEqual("Organization · Adele|Bob's desk|" + plain.title, titles.join("|"));
+    Assert.areEqual(reloads + 2, host.listener.count(EventName.StateInvalidated));
+  }
+
+  @TestMethod
   public async publishesTheOrganizationWhenADeletedTeammateLeavesItsDepartmentAndKnowsNoOrganizationMethodWithoutIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const type = await host.typeAsync();
@@ -2470,6 +2491,12 @@ export class RequestDispatcherTests {
 
     Assert.areEqual(JSON.stringify([SubAgentStatus.Running, SubAgentStatus.Stopped]), JSON.stringify(rows.map(t => t.status)));
     Assert.areEqual(JSON.stringify([[[], [rows.at(0)?.toolUseId]]]), JSON.stringify(waits.map(t => [t.ended, t.running])));
+  }
+
+  private static async titleAsync(host: CoreHost, chatId: string): Promise<string> {
+    const chat = await host.chats.findAsync(chatId);
+    Assert.isNotNull(chat);
+    return chat.title;
   }
 
   private static async kindsOfAsync(host: CoreHost, params: JsonObject | null = new ProviderKindListParams(false).toJson()): Promise<string> {

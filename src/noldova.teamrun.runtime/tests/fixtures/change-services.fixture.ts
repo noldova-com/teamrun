@@ -41,6 +41,7 @@ export class ChangeServices {
   public readonly organizations: Organization[] = [];
   public readonly folderStates: Map<string, FolderState> = new Map([[resolve("/work/gone"), FolderState.Missing], [resolve("/work/far"), FolderState.Unreachable]]);
   public readonly checkedFolders: string[] = [];
+  public attachRefusal: Error | null = null;
 
   public get projectsService(): IProjectsService {
     const check = async (kind: string, path: string): Promise<FolderState> => {
@@ -59,6 +60,7 @@ export class ChangeServices {
       findAsync: async (id: string) => this.chats.find(t => t.id === id) ?? null,
       listAsync: async (params: ProjectIdParams) => this.chats.filter(t => t.projectId === params.projectId),
       countFolderFilesAsync: (params: ChatIdParams) => Promise.resolve().then(() => this.countFiles(params.chatId)),
+      requireAttachableAsync: () => Object.isNull(this.attachRefusal) ? Promise.resolve() : Promise.reject(this.attachRefusal),
       findMemberAsync: async (params: ChatMemberParams) =>
         this.members.some(([chat, teammate]) => chat === params.chatId && teammate === params.teammateId) ? params : null
     } as unknown as IChatsService;

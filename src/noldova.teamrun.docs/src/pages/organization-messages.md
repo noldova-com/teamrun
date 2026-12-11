@@ -68,6 +68,7 @@ A teammate's own reply can still hand work on by addressing another teammate, as
 ## Organization chats
 
 Each teammate has one Organization chat in each organization it belongs to, titled like `Organization · Builder`.
+Renaming the teammate renames the chat to match, unless you gave the chat a title of your own.
 Everything you send it from the Organization view goes there, as your own message.
 
 - **Open one:** in the Explorer, under **Organizations**, choose the teammate's row.

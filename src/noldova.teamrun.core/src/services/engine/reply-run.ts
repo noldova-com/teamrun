@@ -128,6 +128,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private uncaptured: string | null = null;
   private readonly steerable: (() => Promise<void>) | null;
   private readonly account: string | null;
+  private readonly chain: string | null;
   private allOut: string | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
   private followed: Promise<void> = Promise.resolve();
@@ -150,8 +151,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     sharedFailures: ReportedSharedMcpFailures = new ReportedSharedMcpFailures(),
     titles: ChatTitles | null = null,
     steerable: (() => Promise<void>) | null = null,
-    account: string | null = null) {
+    account: string | null = null,
+    chain: string | null = null) {
     this.message = message;
+    this.chain = chain;
     this.provenance = provenance;
     this.run = run;
     this.messages = messages;
@@ -269,11 +272,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.finished = true;
   }
 
-  public async answerAsync(note: string, moved: string | null = null, early: number | null = null): Promise<void> {
+  public async answerAsync(note: string, moved: string | null = null, early: number | null = null, payload: JsonValue = null): Promise<void> {
     await this.toolCalls;
     await this.startAsync();
     await this.noteMovedAsync(moved, { source: Resources.sustainSource }, early);
-    await this.appendDetailAsync(DetailKind.Note, note, null);
+    await this.appendDetailAsync(DetailKind.Note, note, payload);
     await this.updateAsync(this.message.withStatus(MessageStatus.Completed, ReplyRun.now()));
     this.finished = true;
     this.run.close();
@@ -900,7 +903,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (current?.nativeSessionId !== this.provenance.nativeSessionId || current.resumedNativeSession !== this.provenance.resumedNativeSession
       || current.sessionProviderId !== account)
       await this.chats.setMemberSessionAsync(params, this.provenance.nativeSessionId, this.provenance.resumedNativeSession, account);
-    if (await ParticipantContext.isResetSinceAsync(this.messages, this.message))
+    const first = Object.isNull(this.chain) || this.chain === this.message.id ? null : await this.messages.findAsync(this.chain);
+    if (await ParticipantContext.isResetSinceAsync(this.messages, Object.isNull(first) ? this.message : first))
       await this.chats.setMemberSessionAsync(params, null, false, null);
   }
 
