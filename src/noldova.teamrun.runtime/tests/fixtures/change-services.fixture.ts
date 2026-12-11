@@ -9,7 +9,7 @@
 import { resolve } from "node:path";
 
 import { FolderState, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService, type ITeammatesService } from "@noldova/teamrun.core";
-import { AuthStatus, Chat, Harness, type Organization, Project, Provider, Teammate } from "@noldova/teamrun.protocol";
+import { AuthStatus, Chat, ChatMember, Harness, type Organization, Project, Provider, Teammate } from "@noldova/teamrun.protocol";
 import { ChangeSubjects } from "@noldova/teamrun.runtime";
 
 import { FakeChatsService } from "./fake-chats-service.fixture.js";
@@ -32,7 +32,7 @@ export class ChangeServices {
     ChangeServices.chatOf("c4", null, "Notes", "/work/notes", ["/work/site"]),
     ChangeServices.chatOf("c5", null, "Scratch")
   ];
-  public readonly members: [string, string][] = [["c1", "t1"], ["c2", "t1"], ["c2", "t2"]];
+  public readonly members: ChatMember[] = [ChangeServices.memberOf("c1", "t1"), ChangeServices.memberOf("c2", "t1"), ChangeServices.memberOf("c2", "t2")];
   public readonly folderFiles: Map<string, number> = new Map([["c5", 3]]);
   public countFiles: (chatId: string) => number = t => this.folderFiles.get(t) ?? 0;
   public readonly teammates: Teammate[] = [
@@ -63,6 +63,10 @@ export class ChangeServices {
 
   public get organizationService(): IOrganizationService {
     return new FakeOrganizationService(this.organizations);
+  }
+
+  public static memberOf(chatId: string, teammateId: string): ChatMember {
+    return new ChatMember(chatId, teammateId, ChangeServices.AT, null, false);
   }
 
   public static providerOf(id: string, kind: string, label: string, serverAddress: string | null): Provider {

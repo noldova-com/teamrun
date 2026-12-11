@@ -7,12 +7,11 @@
  */
 
 import type { IChatsService } from "@noldova/teamrun.core";
-import { type Chat, type ChatIdParams, type ChatListParams, ChatMember, type ChatMemberParams } from "@noldova/teamrun.protocol";
+import { type Chat, type ChatIdParams, type ChatListParams, type ChatMember, type ChatMemberParams } from "@noldova/teamrun.protocol";
 
 import type { ChangeServices } from "./change-services.fixture.js";
 
 export class FakeChatsService implements IChatsService {
-  private static readonly JOINED_AT: string = "2026-11-28T10:00:00.000Z";
   private static readonly UNUSED: string = "The fake finds and lists chats, finds members and counts folder files and does nothing else.";
   private readonly services: ChangeServices;
 
@@ -33,8 +32,7 @@ export class FakeChatsService implements IChatsService {
   }
 
   public findMemberAsync(params: ChatMemberParams): Promise<ChatMember | null> {
-    const isMember = this.services.members.some(([chat, teammate]) => chat === params.chatId && teammate === params.teammateId);
-    return Promise.resolve(isMember ? new ChatMember(params.chatId, params.teammateId, FakeChatsService.JOINED_AT, null, false) : null);
+    return Promise.resolve(this.services.members.find(t => t.chatId === params.chatId && t.teammateId === params.teammateId) ?? null);
   }
 
   public listMembersAsync(): Promise<never> {
