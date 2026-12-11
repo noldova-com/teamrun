@@ -6262,11 +6262,13 @@ describe("HistoryMessageComponent", () => {
       context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
       render(reply(pullUrl));
       await Wait.until(() => expect(cardTitle()).toBe("Fix the greeting"), MarkdownWait.coldImport);
+      await Wait.until(() => expect(chips()).toHaveLength(1));
       KeyboardFocus.on(Required.of(chips()[0]));
       const onItem = [document.activeElement === chips()[0], document.querySelectorAll(hovered).length];
       fixture.destroy();
       render(reply("[the architecture](documents/ARCHITECTURE.md)"));
       await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
+      await Wait.until(() => expect(chips()).toHaveLength(1));
       KeyboardFocus.on(Required.of(chips()[0]));
       const onFile = [document.activeElement === chips()[0], document.querySelectorAll(hovered).length];
       fixture.destroy();
