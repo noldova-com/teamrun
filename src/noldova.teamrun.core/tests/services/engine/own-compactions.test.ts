@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { setImmediate, setTimeout as delay } from "node:timers/promises";
+import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
@@ -637,7 +637,9 @@ export class OwnCompactionsTests {
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob @Alice check the build", null, null, [], [bob.id, alice.id]));
     await held.reached.promise;
     host.adapter.usage = null;
-    await delay(5);
+    const askedBy = new Date().toISOString();
+    while (new Date().toISOString() <= askedBy)
+      await setImmediate();
     const asked = Listed.at(await host.approvals.listAsync(new ChatIdParams(chat.id)), 0);
     await host.engine.decideAsync(new ApprovalDecideParams(asked.id, "accept"));
     const bobReply = Listed.at(sent.replies.filter(t => t.teammateId === bob.id), 0);
