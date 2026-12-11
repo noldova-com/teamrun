@@ -659,6 +659,16 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async runsACommandWithNothingOnItsInputSoOneThatReadsItEndsAtOnceAsync(): Promise<void> {
+    const command = process.platform === "win32" ? "[Console]::In.ReadToEnd(); Write-Output read" : "cat; echo read";
+    await using turn = await LocalTurn.startAsync({ calls: [{ name: "run_command", arguments: { command } }] });
+
+    await turn.runAsync({ mode: "allow-all" });
+
+    Assert.areEqual("read [exit code 0]", String(turn.server.messages(1).at(-1)?.["content"]).replace(/\s+/gu, " ").trim());
+  }
+
+  @TestMethod
   public async failsATurnPlainlyWhenThereIsNoModelOrNotTheChosenOneAsync(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "Chosen." });
 
