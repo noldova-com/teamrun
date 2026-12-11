@@ -20,6 +20,7 @@ import { AuthStatus, type Chat, ChatIdParams, ChatMemberParams, ChatResponder, C
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class SendPlannerTests {
@@ -31,34 +32,36 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Release plan");
     const second = await host.createChatAsync(project);
-    const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 1)
-        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob!])));
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob])));
       await Promise.allSettled(crossed);
     };
 
-    const asked = await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice!.id]));
+    const asked = await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    const result = await crossed[0]!;
+    const result = await Listed.at(crossed, 0);
     await host.engine.waitForIdle();
 
     Assert.isNull(asked.sent.sender);
-    const sent = (await host.messages.findAsync(result.sent.id))!;
+    const sent = await SendPlannerTests.messageAsync(host, result.sent.id);
     Assert.areEqual(MessageAuthor.User, sent.author);
-    Assert.areEqual([first.id, alice!.id, "Alice"].join(","), [sent.sender?.chatId, sent.sender?.teammateId, sent.sender?.name].join(","));
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(result.replies[0]!.id))!.status);
-    Assert.areEqual(bob!.id, result.replies[0]!.teammateId);
-    Assert.isTrue(host.adapter.requests[1]!.prompt.endsWith(`From @Alice in chat "Release plan" (${first.id}): @Bob what changed?`));
+    Assert.areEqual([first.id, alice.id, "Alice"].join(","), [sent.sender?.chatId, sent.sender?.teammateId, sent.sender?.name].join(","));
+    Assert.areEqual(MessageStatus.Completed, (await SendPlannerTests.messageAsync(host, Listed.at(result.replies, 0).id)).status);
+    Assert.areEqual(bob.id, Listed.at(result.replies, 0).teammateId);
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.endsWith(`From @Alice in chat "Release plan" (${first.id}): @Bob what changed?`));
     const tokens = host.adapter.requests.map(t => SenderEnvironment.read(t.environment) ?? String.empty);
-    Assert.areEqual("PATH,TEAMRUN_SENDER_TOKEN", Object.keys(host.adapter.requests[0]!.environment).join(","));
-    Assert.areEqual("/command", host.adapter.requests[0]!.environment["PATH"]);
+    Assert.areEqual("PATH,TEAMRUN_SENDER_TOKEN", Object.keys(Listed.at(host.adapter.requests, 0).environment).join(","));
+    Assert.areEqual("/command", Listed.at(host.adapter.requests, 0).environment["PATH"]);
     Assert.isTrue(tokens.every(t => /^[A-Za-z0-9_-]{43}$/.test(t)));
     Assert.areNotEqual(tokens[0], tokens[1]);
     Assert.areEqual(Resources.formatTeammateInstructions("Bob's role", "acme teamrun", false, null, host.adapter.requests.at(1)?.scratchDirectory ?? null), host.adapter.requests.at(1)?.instructions);
-    Assert.isTrue(host.listener.events.some(t => t.name === EventName.MessageCreated && Message.fromJson(t.payload).sender?.teammateId === alice!.id));
-    Assert.isNotNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, bob!.id)));
+    Assert.isTrue(host.listener.events.some(t => t.name === EventName.MessageCreated && Message.fromJson(t.payload).sender?.teammateId === alice.id));
+    Assert.isNotNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, bob.id)));
   }
 
   @TestMethod
@@ -69,28 +72,32 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
-    const [alice, bob, opus] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Opus");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Opus");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
+    const opus = Listed.at(team, 2);
     const text = "In her \"@Opus hi\" chat, @Bob what changed?";
     const crossed: Promise<MessageSendResult>[] = [];
     const refusals: unknown[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length !== 1)
         return;
-      const refused = host.engine.sendAsync(SendPlannerTests.from(host, second.id, text, [opus!, bob!])).catch((t: unknown) => refusals.push(t));
-      crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, text, [bob!])));
+      const refused = host.engine.sendAsync(SendPlannerTests.from(host, second.id, text, [opus, bob])).catch((t: unknown) => refusals.push(t));
+      crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, text, [bob])));
       await Promise.allSettled([refused, ...crossed]);
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    const result = await crossed[0]!;
+    const result = await Listed.at(crossed, 0);
     await host.engine.waitForIdle();
 
-    Assert.isInstanceOf(refusals[0], ServiceException);
-    Assert.areEqual(ErrorCode.Conflict, (refusals[0] as ServiceException).info.name);
-    Assert.areEqual(bob!.id, (await host.messages.findAsync(result.sent.id))!.mentions.map(t => t.teammateId).join(","));
-    Assert.areEqual(bob!.id, result.replies.map(t => t.teammateId).join(","));
-    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, opus!.id)));
+    const refusal = refusals.at(0);
+    Assert.isInstanceOf(refusal, ServiceException);
+    Assert.areEqual(ErrorCode.Conflict, refusal.info.name);
+    Assert.areEqual(bob.id, (await SendPlannerTests.messageAsync(host, result.sent.id)).mentions.map(t => t.teammateId).join(","));
+    Assert.areEqual(bob.id, result.replies.map(t => t.teammateId).join(","));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, opus.id)));
   }
 
   @TestMethod
@@ -101,35 +108,42 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
-    const [alice, bob, carol] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol");
-    await host.chats.addMemberAsync(new ChatMemberParams(second.id, carol!.id));
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
+    const carol = Listed.at(team, 2);
+    await host.chats.addMemberAsync(new ChatMemberParams(second.id, carol.id));
     const results: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length !== 1)
         return;
-      const token = SenderEnvironment.read(host.adapter.requests[0]!.environment);
-      results.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "Hi, this is @Alice from the other chat. @Bob what changed?", [alice!, bob!])));
-      results.push(host.engine.sendAsync(new MessageSendParams(second.id, "Hi, this is @Alice", null, null, [], [alice!.id], carol!.id, token)));
-      results.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "This is @Alice", [alice!])));
-      results.push(host.engine.sendAsync(new MessageSendParams(second.id, "Over to me", null, null, [], [], alice!.id, token)));
+      const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
+      results.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "Hi, this is @Alice from the other chat. @Bob what changed?", [alice, bob])));
+      results.push(host.engine.sendAsync(new MessageSendParams(second.id, "Hi, this is @Alice", null, null, [], [alice.id], carol.id, token)));
+      results.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "This is @Alice", [alice])));
+      results.push(host.engine.sendAsync(new MessageSendParams(second.id, "Over to me", null, null, [], [], alice.id, token)));
       await Promise.allSettled(results);
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    const [named, given, alone, itself] = await Promise.all(results);
+    const sent = await Promise.all(results);
+    const named = Listed.at(sent, 0);
+    const given = Listed.at(sent, 1);
+    const alone = Listed.at(sent, 2);
+    const itself = Listed.at(sent, 3);
     await host.engine.waitForIdle();
 
-    Assert.areEqual([alice!.id, bob!.id].join(","), (await host.messages.findAsync(named!.sent.id))!.mentions.map(t => t.teammateId).join(","));
-    Assert.areEqual(bob!.id, named!.replies.map(t => t.teammateId).join(","));
-    Assert.areEqual(alice!.id, (await host.messages.findAsync(given!.sent.id))!.mentions.map(t => t.teammateId).join(","));
-    Assert.areEqual(carol!.id, given!.replies.map(t => t.teammateId).join(","));
-    Assert.areEqual(0, alone!.replies.length);
-    Assert.isNotNull(await host.messages.findAsync(alone!.sent.id));
-    Assert.areEqual(0, itself!.replies.length);
-    Assert.isNotNull(await host.messages.findAsync(itself!.sent.id));
-    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice!.id)));
-    Assert.isFalse((await SendPlannerTests.chatAsync(host, second.id)).some(t => t.teammateId === alice!.id));
+    Assert.areEqual([alice.id, bob.id].join(","), (await SendPlannerTests.messageAsync(host, named.sent.id)).mentions.map(t => t.teammateId).join(","));
+    Assert.areEqual(bob.id, named.replies.map(t => t.teammateId).join(","));
+    Assert.areEqual(alice.id, (await SendPlannerTests.messageAsync(host, given.sent.id)).mentions.map(t => t.teammateId).join(","));
+    Assert.areEqual(carol.id, given.replies.map(t => t.teammateId).join(","));
+    Assert.areEqual(0, alone.replies.length);
+    Assert.isNotNull(await host.messages.findAsync(alone.sent.id));
+    Assert.areEqual(0, itself.replies.length);
+    Assert.isNotNull(await host.messages.findAsync(itself.sent.id));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice.id)));
+    Assert.isFalse((await SendPlannerTests.chatAsync(host, second.id)).some(t => t.teammateId === alice.id));
   }
 
   @TestMethod
@@ -139,7 +153,11 @@ export class SendPlannerTests {
     host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
-    const [alice, bob, carol, dave] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol", "Dave");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol", "Dave");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
+    const carol = Listed.at(team, 2);
+    const dave = Listed.at(team, 3);
     const spare = await host.createProviderAsync("fake", "Spare");
     const lost = await host.createProviderAsync("fake", "Lost");
     const off = await host.createProviderAsync("fake", "Off");
@@ -151,44 +169,46 @@ export class SendPlannerTests {
       await host.chats.setResponderAsync(new ChatResponderParams(target.id, responder));
       return target.id;
     };
-    const chosenBob = await chat([bob!, carol!], bob!);
-    const chosenSender = await chat([alice!, bob!], alice!);
-    const chosenGone = await chat([dave!], dave!);
-    const chosenOutside = await chat([bob!], carol!);
-    const unchosen = await chat([bob!], null);
-    const overridden = await chat([bob!, carol!], bob!);
+    const chosenBob = await chat([bob, carol], bob);
+    const chosenSender = await chat([alice, bob], alice);
+    const chosenGone = await chat([dave], dave);
+    const chosenOutside = await chat([bob], carol);
+    const unchosen = await chat([bob], null);
+    const overridden = await chat([bob, carol], bob);
     const chosenDefault = await chat([], new ChatResponder(null, new RequestedSettings("fake", "m2", "high"), spare.id));
     const chosenUnknown = await chat([], new ChatResponder(null, new RequestedSettings("missing", null, null)));
     const chosenProviderGone = await chat([], new ChatResponder(null, new RequestedSettings("fake", null, null), lost.id));
     const chosenNoProvider = await chat([], new ChatResponder(null, new RequestedSettings("fake", null, null)));
     const chosenProviderDisabled = await chat([], new ChatResponder(null, new RequestedSettings("fake", null, null), off.id));
     await host.providers.setEnabledAsync(new ProviderEnabledParams(off.id, false));
-    await host.teammates.deleteAsync(new TeammateIdParams(dave!.id));
+    await host.teammates.deleteAsync(new TeammateIdParams(dave.id));
     await host.providers.deleteAsync(new ProviderIdParams(lost.id));
     const results: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length !== 1)
         return;
-      const token = SenderEnvironment.read(host.adapter.requests[0]!.environment);
+      const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
       for (const target of [chosenBob, chosenSender, chosenGone, chosenOutside, unchosen, chosenDefault, chosenUnknown, chosenProviderGone,
         chosenNoProvider, chosenProviderDisabled])
         results.push(host.engine.sendAsync(new MessageSendParams(target, "What changed?", null, null, [], [], null, token)));
-      results.push(host.engine.sendAsync(new MessageSendParams(overridden, "What changed?", null, null, [], [], carol!.id, token)));
-      results.push(host.engine.sendAsync(new MessageSendParams(chosenBob, "This is @Alice", null, null, [], [alice!.id], null, token)));
+      results.push(host.engine.sendAsync(new MessageSendParams(overridden, "What changed?", null, null, [], [], carol.id, token)));
+      results.push(host.engine.sendAsync(new MessageSendParams(chosenBob, "This is @Alice", null, null, [], [alice.id], null, token)));
       await Promise.allSettled(results);
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask around", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask around", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     const sent = await Promise.all(results);
     const answered = sent.map(t => t.replies.map(u => u.teammateId ?? "default").join("+"));
     await host.engine.waitForIdle();
 
-    Assert.areEqual([bob!.id, "", "", "", "", "default", "", "", "", "", carol!.id, bob!.id].join(","), answered.join(","));
-    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(chosenOutside, carol!.id)));
-    const fallback = (await host.messages.findAsync(sent[5]!.replies[0]!.id))!.provenance!;
+    Assert.areEqual([bob.id, "", "", "", "", "default", "", "", "", "", carol.id, bob.id].join(","), answered.join(","));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(chosenOutside, carol.id)));
+    const defaultReply = await SendPlannerTests.messageAsync(host, Listed.at(Listed.at(sent, 5).replies, 0).id);
+    const fallback = defaultReply.provenance;
+    Assert.isNotNull(fallback);
     Assert.areEqual(`fake m2 high ${spare.id}`, `${fallback.requested.kind} ${fallback.requested.model} ${fallback.requested.effort} ${fallback.providerId}`);
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(sent[5]!.replies[0]!.id))!.status);
+    Assert.areEqual(MessageStatus.Completed, defaultReply.status);
   }
 
   @TestMethod
@@ -204,8 +224,8 @@ export class SendPlannerTests {
     const ended = await Assert.throwsAsync(() => host.engine.sendAsync(SendPlannerTests.from(host, target.id, "Hi", [])), ServiceException);
 
     Assert.areEqual(Resources.formatTeammateInstructions(null, "acme teamrun", false, null, host.adapter.requests.at(0)?.scratchDirectory ?? null), host.adapter.requests.at(0)?.instructions);
-    Assert.areEqual("PATH,TEAMRUN_SENDER_TOKEN", Object.keys(host.adapter.requests[0]!.environment).join(","));
-    Assert.isTrue(/^[A-Za-z0-9_-]{43}$/.test(SenderEnvironment.read(host.adapter.requests[0]!.environment) ?? String.empty));
+    Assert.areEqual("PATH,TEAMRUN_SENDER_TOKEN", Object.keys(Listed.at(host.adapter.requests, 0).environment).join(","));
+    Assert.isTrue(/^[A-Za-z0-9_-]{43}$/.test(SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment) ?? String.empty));
     Assert.areEqual(ErrorCode.Unauthorized, ended.info.name);
     Assert.areEqual(0, (await SendPlannerTests.chatAsync(host, target.id)).length);
   }
@@ -230,13 +250,13 @@ export class SendPlannerTests {
     await host.engine.sendAsync(new MessageSendParams(first.id, "Ask the other chat", new RequestedSettings("fake", "m1", null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     await host.until("the crossed send", () => crossed.length === 1, host.runs());
-    const [asked] = await Promise.all(crossed);
+    const asked = Listed.at(await Promise.all(crossed), 0);
     await host.engine.waitForIdle();
 
-    const sender = (await host.messages.findAsync(asked!.sent.id))!.sender;
+    const sender = (await SendPlannerTests.messageAsync(host, asked.sent.id)).sender;
     Assert.areEqual([first.id, "null", "Fake provider · fake"].join(","), [sender?.chatId, String(sender?.teammateId), sender?.name].join(","));
-    Assert.areEqual(1, asked!.replies.length);
-    const reply = (await host.messages.findAsync(asked!.replies[0]!.id))!;
+    Assert.areEqual(1, asked.replies.length);
+    const reply = await SendPlannerTests.messageAsync(host, Listed.at(asked.replies, 0).id);
     Assert.areEqual(`${second.id} null fake m2 high ${provider.id}`, [reply.chatId, String(reply.teammateId), reply.provenance?.requested.kind,
       reply.provenance?.requested.model, reply.provenance?.requested.effort, reply.provenance?.providerId].join(" "));
     Assert.areEqual(MessageStatus.Completed, reply.status);
@@ -283,13 +303,13 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Release plan");
     const second = await host.createChatAsync(project, "Fixes");
-    const [bob] = await SendPlannerTests.teamAsync(host, "Bob");
+    const bob = Listed.at(await SendPlannerTests.teamAsync(host, "Bob"), 0);
     const provider = await host.createProviderAsync("fake", "Home");
     await host.chats.setResponderAsync(new ChatResponderParams(first.id, new ChatResponder(null, new RequestedSettings("fake", "m3", null), provider.id)));
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 1) {
-        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob!])));
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob])));
         crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, first.id, "A note to this chat", [])));
       }
       else if (host.adapter.requests.length === 2)
@@ -300,32 +320,36 @@ export class SendPlannerTests {
     await host.engine.sendAsync(new MessageSendParams(first.id, "Ask Bob", new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     await host.until("three crossed sends", () => crossed.length === 3, host.runs());
-    const [asked, own, answer] = await Promise.all(crossed);
-    await host.until("the completed answer", async () => (await host.messages.findAsync(answer!.replies[0]!.id))?.status === MessageStatus.Completed, host.runs());
+    const results = await Promise.all(crossed);
+    const asked = Listed.at(results, 0);
+    const own = Listed.at(results, 1);
+    const answer = Listed.at(results, 2);
+    const answerReplyId = Listed.at(answer.replies, 0).id;
+    await host.until("the completed answer", async () => (await host.messages.findAsync(answerReplyId))?.status === MessageStatus.Completed, host.runs());
     await host.engine.waitForIdle();
 
-    const sent = (await host.messages.findAsync(asked!.sent.id))!;
+    const sent = await SendPlannerTests.messageAsync(host, asked.sent.id);
     Assert.areEqual([first.id, "null", "Fake provider · fake"].join(","), [sent.sender?.chatId, String(sent.sender?.teammateId), sent.sender?.name].join(","));
     Assert.isTrue(host.adapter.requests[1]?.prompt.endsWith(`From the default teammate (Fake provider · fake) in chat "Release plan" (${first.id}): @Bob what changed?`) === true);
-    Assert.areEqual(0, own!.replies.length);
-    Assert.areEqual(bob!.id, (await host.messages.findAsync(answer!.sent.id))!.sender?.teammateId);
-    Assert.areEqual("null m3", answer!.replies.map(t => `${t.teammateId} ${t.provenance?.requested.model}`).join(","));
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(answer!.replies[0]!.id))!.status);
-    Assert.isTrue(host.adapter.requests[2]!.prompt.endsWith(`From @Bob in chat "Fixes" (${second.id}): The login fix`));
+    Assert.areEqual(0, own.replies.length);
+    Assert.areEqual(bob.id, (await SendPlannerTests.messageAsync(host, answer.sent.id)).sender?.teammateId);
+    Assert.areEqual("null m3", answer.replies.map(t => `${t.teammateId} ${t.provenance?.requested.model}`).join(","));
+    Assert.areEqual(MessageStatus.Completed, (await SendPlannerTests.messageAsync(host, answerReplyId)).status);
+    Assert.isTrue(Listed.at(host.adapter.requests, 2).prompt.endsWith(`From @Bob in chat "Fixes" (${second.id}): The login fix`));
   }
 
   @TestMethod
   public async givesATeammateOnlyItsRoleThePlanToolLineAndTokenWhenTheAppHasNoCommandForIt(): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, () => Promise.resolve(null));
     const chat = await host.createChatAsync(await host.openProjectAsync());
-    const [alice] = await SendPlannerTests.teamAsync(host, "Alice");
+    const alice = Listed.at(await SendPlannerTests.teamAsync(host, "Alice"), 0);
 
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice hi", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice hi", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
 
     Assert.areEqual(`Alice's role\n\n${Resources.planToolInstructions}\n${Resources.formatScratchNote(host.context.chatScratch.pathOf(chat.id))}`,
       host.adapter.requests.at(0)?.instructions);
-    Assert.areEqual("TEAMRUN_SENDER_TOKEN", Object.keys(host.adapter.requests[0]!.environment).join(","));
+    Assert.areEqual("TEAMRUN_SENDER_TOKEN", Object.keys(Listed.at(host.adapter.requests, 0).environment).join(","));
   }
 
   @TestMethod
@@ -334,32 +358,37 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Plans");
     const second = await host.createChatAsync(project, "Fixes");
-    const [bob, carol, dana] = await SendPlannerTests.teamAsync(host, "Bob", "Carol", "Dana");
+    const team = await SendPlannerTests.teamAsync(host, "Bob", "Carol", "Dana");
+    const bob = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
+    const dana = Listed.at(team, 2);
     const bobHeld = Promise.withResolvers<void>();
     host.adapter.holdTurn = request => request === host.adapter.requests[0] ? bobHeld.promise : Promise.resolve();
     const stops: Promise<readonly Message[]>[] = [];
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = () => {
       if (host.adapter.requests.length === 2 && crossed.length === 0)
-        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Carol help Bob", [carol!])).then(t => {
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Carol help Bob", [carol])).then(t => {
           stops.push(host.engine.cancelChatAsync(new ChatIdParams(second.id)));
           return t;
         }));
       return crossed[0];
     };
 
-    const started = await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob start", null, null, [], [bob!.id]));
+    const started = await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob start", null, null, [], [bob.id]));
     await host.adapter.requested(1);
     stops.push(host.engine.cancelChatAsync(new ChatIdParams(second.id)));
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Dana ask Carol", null, null, [], [dana!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Dana ask Carol", null, null, [], [dana.id]));
     await host.until("the second Stop", () => stops.length === 2, host.runs());
-    const carolReply = (await crossed[0]!).replies[0]!;
+    const carolReply = Listed.at((await Listed.at(crossed, 0)).replies, 0);
     bobHeld.resolve();
-    const [before, after] = await Promise.all(stops);
+    const stopped = await Promise.all(stops);
+    const before = Listed.at(stopped, 0);
+    const after = Listed.at(stopped, 1);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(MessageStatus.Cancelled, (await host.messages.findAsync(carolReply.id))!.status);
-    Assert.areEqual(`${started.replies[0]!.id},${carolReply.id}|`, `${before!.map(t => t.id).join(",")}|${after!.map(t => t.id).join(",")}`);
+    Assert.areEqual(MessageStatus.Cancelled, (await SendPlannerTests.messageAsync(host, carolReply.id)).status);
+    Assert.areEqual(`${Listed.at(started.replies, 0).id},${carolReply.id}|`, `${before.map(t => t.id).join(",")}|${after.map(t => t.id).join(",")}`);
   }
 
   @TestMethod
@@ -369,32 +398,39 @@ export class SendPlannerTests {
     host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const second = await host.createChatAsync(project, "Fixes");
-    const [bob, carol] = await SendPlannerTests.teamAsync(host, "Bob", "Carol");
+    const team = await SendPlannerTests.teamAsync(host, "Bob", "Carol");
+    const bob = Listed.at(team, 0);
+    const carol = Listed.at(team, 1);
     const providerId = (await host.providerOfAsync()).id;
     const crossed: Promise<MessageSendResult>[] = [];
     const refusals: unknown[] = [];
     host.adapter.afterDetails = () => {
       if (host.adapter.requests.length === 1) {
-        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Carol help Bob", [carol!])));
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Carol help Bob", [carol])));
         void host.engine.sendAsync(new MessageSendParams(second.id, "busy", new RequestedSettings("fake", null, null), providerId)).catch((t: unknown) => refusals.push(t));
       }
       return crossed[0];
     };
 
-    const started = await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob start", null, null, [], [bob!.id]));
+    const started = await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob start", null, null, [], [bob.id]));
     await host.engine.waitForIdle();
-    const result = await crossed[0]!;
+    const result = await Listed.at(crossed, 0);
 
-    Assert.isInstanceOf(refusals[0], ServiceException);
-    Assert.areEqual(ErrorCode.Conflict, (refusals[0] as ServiceException).info.name);
+    const refusal = refusals.at(0);
+    Assert.isInstanceOf(refusal, ServiceException);
+    Assert.areEqual(ErrorCode.Conflict, refusal.info.name);
     Assert.areEqual(1, result.replies.length);
-    Assert.areEqual(MessageStatus.Pending, result.replies[0]!.status);
-    const bobReply = (await host.messages.findAsync(started.replies[0]!.id))!;
-    const carolReply = (await host.messages.findAsync(result.replies[0]!.id))!;
+    Assert.areEqual(MessageStatus.Pending, Listed.at(result.replies, 0).status);
+    const bobReply = await SendPlannerTests.messageAsync(host, Listed.at(started.replies, 0).id);
+    const carolReply = await SendPlannerTests.messageAsync(host, Listed.at(result.replies, 0).id);
     Assert.areEqual(MessageStatus.Completed, carolReply.status);
-    Assert.isTrue(carolReply.startedAt! >= bobReply.endedAt!);
+    const carolStarted = carolReply.startedAt;
+    const bobEnded = bobReply.endedAt;
+    Assert.isNotNull(carolStarted);
+    Assert.isNotNull(bobEnded);
+    Assert.isTrue(carolStarted >= bobEnded);
     Assert.areEqual(2, host.adapter.requests.length);
-    Assert.isTrue(host.adapter.requests[1]!.prompt.includes(`From @Bob in chat "Fixes" (${second.id}): @Carol help Bob`));
+    Assert.isTrue(Listed.at(host.adapter.requests, 1).prompt.includes(`From @Bob in chat "Fixes" (${second.id}): @Carol help Bob`));
     Assert.areEqual("Bob,Carol", (await SendPlannerTests.chatAsync(host, second.id)).filter(t => t.author === MessageAuthor.Provider).map(t => t.teammateName).join(","));
     Assert.areEqual(0, host.engine.activeRunCount);
   }
@@ -407,24 +443,28 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
-    const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
     await host.messages.insertAsync(new Message("open", second.id, 0, MessageAuthor.Provider, null, MessageStatus.Running, [],
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false), "t", "t", null));
     const refusal = async (params: MessageSendParams): Promise<ServiceException> => Assert.throwsAsync(() => host.engine.sendAsync(params), ServiceException);
     const during: Promise<ServiceException>[] = [];
     host.adapter.afterDetails = () => {
-      during.push(refusal(SendPlannerTests.from(host, "missing", "@Bob hi", [bob!])));
-      during.push(refusal(SendPlannerTests.from(host, second.id, "@Bob hi", [bob!])));
+      during.push(refusal(SendPlannerTests.from(host, "missing", "@Bob hi", [bob])));
+      during.push(refusal(SendPlannerTests.from(host, second.id, "@Bob hi", [bob])));
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    const [target, busy] = await Promise.all(during);
-    const ended = await refusal(SendPlannerTests.from(host, first.id, "@Bob hi", [bob!]));
-    const forged = await refusal(new MessageSendParams(first.id, "@Bob hi", null, null, [], [bob!.id], null, "forged"));
+    const refused = await Promise.all(during);
+    const target = Listed.at(refused, 0);
+    const busy = Listed.at(refused, 1);
+    const ended = await refusal(SendPlannerTests.from(host, first.id, "@Bob hi", [bob]));
+    const forged = await refusal(new MessageSendParams(first.id, "@Bob hi", null, null, [], [bob.id], null, "forged"));
 
     Assert.areEqual([ErrorCode.NotFound, ErrorCode.Conflict, ErrorCode.Unauthorized, ErrorCode.Unauthorized].join(","),
-      [target!, busy!, ended, forged].map(t => t.info.name).join(","));
+      [target, busy, ended, forged].map(t => t.info.name).join(","));
     Assert.areEqual(Resources.senderTurnEnded, ended.message);
     Assert.areEqual(0, ended.info.arguments.length);
     Assert.areEqual("open", (await SendPlannerTests.chatAsync(host, second.id)).map(t => t.id).join(","));
@@ -439,7 +479,7 @@ export class SendPlannerTests {
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
     const third = await host.createChatAsync(project);
-    const [alice] = await SendPlannerTests.teamAsync(host, "Alice");
+    const alice = Listed.at(await SendPlannerTests.teamAsync(host, "Alice"), 0);
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
     host.adapter.asksBeforeEditsModes = ["default"];
@@ -448,7 +488,7 @@ export class SendPlannerTests {
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length !== 1)
         return;
-      const token = SenderEnvironment.read(host.adapter.requests[0]!.environment);
+      const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
       const asking = (chatId: string, mode: string): MessageSendParams =>
         new MessageSendParams(chatId, "Check the build", new RequestedSettings("fake", null, null, null, mode), providerId, [], [], null, token);
       during.push(Assert.throwsAsync(() => host.engine.sendAsync(asking(second.id, "bypass")), ServiceException));
@@ -456,10 +496,11 @@ export class SendPlannerTests {
       await Promise.allSettled(during);
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice check the build", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice check the build", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    const [refused] = await Promise.all(during) as [ServiceException, MessageSendResult];
+    const refused = Listed.at(await Promise.all(during), 0);
     await host.engine.waitForIdle();
+    Assert.isInstanceOf(refused, ServiceException);
 
     Assert.areEqual(ErrorCode.Unauthorized, refused.info.name);
     Assert.areEqual(Resources.unrestrictedModeRefused, refused.message);
@@ -535,7 +576,9 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
-    const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
     host.adapter.asksBeforeEditsModes = ["default"];
@@ -543,24 +586,24 @@ export class SendPlannerTests {
     const turns = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const check = Promise.withResolvers<void>();
     host.adapter.holdTurn = t => turns[host.adapter.requests.indexOf(t)]?.promise ?? Promise.resolve();
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice check the build", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice check the build", null, null, [], [alice.id]));
     await host.adapter.requested(1);
-    const started = await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob start", null, null, [], [bob!.id]));
+    const started = await host.engine.sendAsync(new MessageSendParams(second.id, "@Bob start", null, null, [], [bob.id]));
     await host.adapter.requested(2);
     host.adapter.listModelsHold = check.promise;
-    const token = SenderEnvironment.read(host.adapter.requests[0]!.environment);
+    const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
     const crossed = host.engine.sendAsync(new MessageSendParams(second.id, "Check the build", new RequestedSettings("fake", null, null, null, "default"),
       providerId, [], [], null, token));
 
-    turns[1]!.resolve();
+    Listed.at(turns, 1).resolve();
     await host.until("one run left", () => host.engine.activeRunCount === 1);
     check.resolve();
     const result = await crossed;
-    turns[0]!.resolve();
+    Listed.at(turns, 0).resolve();
     await host.engine.waitForIdle();
 
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(started.replies[0]!.id))!.status);
-    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(result.replies[0]!.id))!.status);
+    Assert.areEqual(MessageStatus.Completed, (await SendPlannerTests.messageAsync(host, Listed.at(started.replies, 0).id)).status);
+    Assert.areEqual(MessageStatus.Completed, (await SendPlannerTests.messageAsync(host, Listed.at(result.replies, 0).id)).status);
     Assert.areEqual(3, host.adapter.requests.length);
     Assert.areEqual(0, host.engine.activeRunCount);
   }
@@ -571,7 +614,7 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
-    const [alice] = await SendPlannerTests.teamAsync(host, "Alice");
+    const alice = Listed.at(await SendPlannerTests.teamAsync(host, "Alice"), 0);
     const providerId = (await host.providerOfAsync()).id;
     host.adapter.modeIds = ["default", "bypass"];
     host.adapter.asksBeforeEditsModes = ["default"];
@@ -579,26 +622,30 @@ export class SendPlannerTests {
     const turns = Promise.withResolvers<void>();
     const check = Promise.withResolvers<void>();
     host.adapter.holdTurn = () => turns.promise;
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice check the build", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice check the build", null, null, [], [alice.id]));
     await host.adapter.requested(1);
     host.adapter.listModelsHold = check.promise;
-    const token = SenderEnvironment.read(host.adapter.requests[0]!.environment);
+    const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
     const asking = (text: string): Promise<MessageSendResult> => host.engine.sendAsync(new MessageSendParams(second.id, text,
       new RequestedSettings("fake", null, null, null, "default"), providerId, [], [], null, token));
     const sends = [asking("Check the build"), asking("Check the tests")];
 
     check.resolve();
-    const [built, tested] = await Promise.all(sends);
+    const results = await Promise.all(sends);
     const running = host.engine.activeRunCount;
     turns.resolve();
     await host.engine.waitForIdle();
 
     Assert.areEqual(2, running);
-    const builtReply = (await host.messages.findAsync(built!.replies[0]!.id))!;
-    const testedReply = (await host.messages.findAsync(tested!.replies[0]!.id))!;
+    const builtReply = await SendPlannerTests.messageAsync(host, Listed.at(Listed.at(results, 0).replies, 0).id);
+    const testedReply = await SendPlannerTests.messageAsync(host, Listed.at(Listed.at(results, 1).replies, 0).id);
     Assert.areEqual(MessageStatus.Completed, builtReply.status);
     Assert.areEqual(MessageStatus.Completed, testedReply.status);
-    Assert.isTrue(testedReply.startedAt! >= builtReply.endedAt!);
+    const testedStarted = testedReply.startedAt;
+    const builtEnded = builtReply.endedAt;
+    Assert.isNotNull(testedStarted);
+    Assert.isNotNull(builtEnded);
+    Assert.isTrue(testedStarted >= builtEnded);
     Assert.areEqual(3, host.adapter.requests.length);
     Assert.areEqual(0, host.engine.activeRunCount);
   }
@@ -610,25 +657,27 @@ export class SendPlannerTests {
     host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
-    const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
     const ended: ServiceException[] = [];
     const endTurn = async (end: () => Promise<unknown>): Promise<void> => {
       await end();
       await host.engine.waitForIdle();
-      ended.push(await Assert.throwsAsync(() => host.engine.sendAsync(SendPlannerTests.from(host, first.id, "@Bob hi", [bob!])), ServiceException));
+      ended.push(await Assert.throwsAsync(() => host.engine.sendAsync(SendPlannerTests.from(host, first.id, "@Bob hi", [bob])), ServiceException));
     };
 
     host.adapter.failWith = new Error("thrown");
-    await endTurn(() => host.engine.sendAsync(new MessageSendParams(first.id, "@Alice one", null, null, [], [alice!.id])));
+    await endTurn(() => host.engine.sendAsync(new MessageSendParams(first.id, "@Alice one", null, null, [], [alice.id])));
     host.adapter.failWith = null;
     host.adapter.outcome = TurnOutcome.Failed;
-    await endTurn(() => host.engine.sendAsync(new MessageSendParams(first.id, "@Alice two", null, null, [], [alice!.id])));
+    await endTurn(() => host.engine.sendAsync(new MessageSendParams(first.id, "@Alice two", null, null, [], [alice.id])));
     host.adapter.outcome = TurnOutcome.Completed;
     host.adapter.holdUntilAbort = true;
     await endTurn(async () => {
-      const sent = await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice three", null, null, [], [alice!.id]));
+      const sent = await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice three", null, null, [], [alice.id]));
       await host.adapter.requested(3);
-      await host.engine.cancelAsync(new MessageIdParams(sent.replies[0]!.id));
+      await host.engine.cancelAsync(new MessageIdParams(Listed.at(sent.replies, 0).id));
     });
 
     Assert.areEqual(3, host.adapter.requests.length);
@@ -646,18 +695,20 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
-    const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length > 5)
         return;
       const fromFirst = host.adapter.requests.length % 2 === 1;
-      crossed.push(host.engine.sendAsync(fromFirst ? SendPlannerTests.from(host, second.id, "@Bob again", [bob!])
-        : SendPlannerTests.from(host, first.id, "@Alice again", [alice!])));
+      crossed.push(host.engine.sendAsync(fromFirst ? SendPlannerTests.from(host, second.id, "@Bob again", [bob])
+        : SendPlannerTests.from(host, first.id, "@Alice again", [alice])));
       await Promise.allSettled(crossed);
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
     for (let index = 0; index < 3; index++) {
       await host.until("the next crossed send", () => crossed.length > index, host.runs());
       await crossed[index];
@@ -668,11 +719,12 @@ export class SendPlannerTests {
     Assert.areEqual(3, host.adapter.requests.length);
     const sends = await Promise.all(crossed);
     Assert.areEqual("1,1,0", sends.map(t => t.replies.length).join(","));
-    const stopped = (await host.messages.findAsync(sends[2]!.sent.id))!;
-    Assert.areEqual(alice!.id, stopped.sender?.teammateId);
-    Assert.areEqual(DetailKind.Note, stopped.details[1]!.kind);
-    Assert.areEqual("The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.", stopped.details[1]!.text);
-    Assert.areEqual(JSON.stringify({ source: "handOff" }), JSON.stringify(stopped.details[1]!.payload));
+    const stopped = await SendPlannerTests.messageAsync(host, Listed.at(sends, 2).sent.id);
+    const note = Listed.at(stopped.details, 1);
+    Assert.areEqual(alice.id, stopped.sender?.teammateId);
+    Assert.areEqual(DetailKind.Note, note.kind);
+    Assert.areEqual("The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.", note.text);
+    Assert.areEqual(JSON.stringify({ source: "handOff" }), JSON.stringify(note.payload));
     Assert.areEqual(0, host.engine.activeRunCount);
   }
 
@@ -723,30 +775,34 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
-    const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
     host.adapter.turnTexts = [["I sent its teammate, @Bob, a message."], ["Done, as @Alice asked."]];
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 1 && crossed.length === 0)
-        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob!])));
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob])));
       await Promise.allSettled(crossed);
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     await crossed[0];
     await host.engine.waitForIdle();
 
     Assert.areEqual(2, host.adapter.requests.length);
     const [, reported, ...firstRest] = await SendPlannerTests.chatAsync(host, first.id);
-    Assert.areEqual(bob!.id, reported!.mentions.map(t => t.teammateId).join(","));
+    Assert.isDefined(reported);
+    Assert.areEqual(bob.id, reported.mentions.map(t => t.teammateId).join(","));
     Assert.areEqual(0, firstRest.length);
-    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(first.id, bob!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(first.id, bob.id)));
     const [, answered, ...secondRest] = await SendPlannerTests.chatAsync(host, second.id);
-    Assert.areEqual(alice!.id, answered!.mentions.map(t => t.teammateId).join(","));
+    Assert.isDefined(answered);
+    Assert.areEqual(alice.id, answered.mentions.map(t => t.teammateId).join(","));
     Assert.areEqual(0, secondRest.length);
-    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice!.id)));
-    Assert.isFalse([reported!, answered!].some(t => t.details.some(detail => detail.kind === DetailKind.Note)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice.id)));
+    Assert.isFalse([reported, answered].some(t => t.details.some(detail => detail.kind === DetailKind.Note)));
   }
 
   @TestMethod
@@ -757,30 +813,34 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
     const second = await host.createChatAsync(project);
-    const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
     host.adapter.turnTexts = [["Sent.\n@Bob has the request now."], ["@Alice, done."]];
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = () => {
       if (host.adapter.requests.length === 1 && crossed.length === 0)
-        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob!])));
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob])));
       return crossed[0];
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     await crossed[0];
     await host.engine.waitForIdle();
 
     Assert.areEqual(2, host.adapter.requests.length);
     const [, reported, ...firstRest] = await SendPlannerTests.chatAsync(host, first.id);
-    Assert.areEqual(bob!.id, reported!.mentions.map(t => t.teammateId).join(","));
-    Assert.areEqual(alice!.id, (await host.messages.findAsync((await crossed[0]!).sent.id))!.sender?.teammateId);
+    Assert.isDefined(reported);
+    Assert.areEqual(bob.id, reported.mentions.map(t => t.teammateId).join(","));
+    Assert.areEqual(alice.id, (await SendPlannerTests.messageAsync(host, (await Listed.at(crossed, 0)).sent.id)).sender?.teammateId);
     Assert.areEqual(0, firstRest.length);
-    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(first.id, bob!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(first.id, bob.id)));
     const [, answered, ...secondRest] = await SendPlannerTests.chatAsync(host, second.id);
-    Assert.areEqual(alice!.id, answered!.mentions.map(t => t.teammateId).join(","));
+    Assert.isDefined(answered);
+    Assert.areEqual(alice.id, answered.mentions.map(t => t.teammateId).join(","));
     Assert.areEqual(0, secondRest.length);
-    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice!.id)));
+    Assert.isNull(await host.chats.findMemberAsync(new ChatMemberParams(second.id, alice.id)));
   }
 
   @TestMethod
@@ -791,16 +851,18 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Release plan");
     const second = await host.createChatAsync(project, "Fixes");
-    const [alice, bob] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
     host.adapter.turnTexts = [["Asked."], ["The login fix is in.\n@Carol please check it."], ["Checked."]];
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 1 && crossed.length === 0)
-        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob!])));
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob what changed?", [bob])));
       await Promise.allSettled(crossed);
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     await crossed[0];
     await host.engine.waitForIdle();
@@ -812,7 +874,7 @@ export class SendPlannerTests {
       "@Bob: The login fix is in.\n@Carol please check it.",
       "@Bob hands off to you:",
       "@Carol please check it."
-    ].join("\n\n"), host.adapter.requests[2]!.prompt);
+    ].join("\n\n"), Listed.at(host.adapter.requests, 2).prompt);
   }
 
   @TestMethod
@@ -823,16 +885,19 @@ export class SendPlannerTests {
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project, "Release plan");
     const second = await host.createChatAsync(project, "Fixes");
-    const [alice, bob, carol] = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol");
+    const team = await SendPlannerTests.teamAsync(host, "Alice", "Bob", "Carol");
+    const alice = Listed.at(team, 0);
+    const bob = Listed.at(team, 1);
+    const carol = Listed.at(team, 2);
     host.adapter.turnTexts = [["Asked."], ["The login fix is in.\n@Carol please check it."], ["Checked."]];
     const crossed: Promise<MessageSendResult>[] = [];
     host.adapter.afterDetails = async () => {
       if (host.adapter.requests.length === 1 && crossed.length === 0)
-        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob @Carol what changed?", [bob!, carol!])));
+        crossed.push(host.engine.sendAsync(SendPlannerTests.from(host, second.id, "@Bob @Carol what changed?", [bob, carol])));
       await Promise.allSettled(crossed);
     };
 
-    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob and Carol", null, null, [], [alice!.id]));
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob and Carol", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     await crossed[0];
     await host.engine.waitForIdle();
@@ -845,7 +910,7 @@ export class SendPlannerTests {
       "@Bob: The login fix is in.\n@Carol please check it.",
       "@Bob hands off to you:",
       "@Carol please check it."
-    ].join("\n\n"), host.adapter.requests[2]!.prompt);
+    ].join("\n\n"), Listed.at(host.adapter.requests, 2).prompt);
   }
 
   @TestMethod
@@ -859,13 +924,13 @@ export class SendPlannerTests {
 
     const byToken = await host.engine.sendAsync(new MessageSendParams(chat.id, `${MentionToken.format(chatGpt.id, "Chat")} look`, null, null, [], [chatGpt.id]));
     await host.engine.waitForIdle();
-    Assert.areEqual(chatGpt.id, byToken.replies[0]!.teammateId);
-    Assert.areEqual("Chat GPT", (await host.messages.findAsync(byToken.sent.id))!.mentions.map(t => t.name).join(","));
-    Assert.isTrue(host.adapter.requests[0]!.prompt.includes("@Chat GPT look"));
+    Assert.areEqual(chatGpt.id, Listed.at(byToken.replies, 0).teammateId);
+    Assert.areEqual("Chat GPT", (await SendPlannerTests.messageAsync(host, byToken.sent.id)).mentions.map(t => t.name).join(","));
+    Assert.isTrue(Listed.at(host.adapter.requests, 0).prompt.includes("@Chat GPT look"));
 
     const byFirstWord = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Chat again", null, null, [], [chatGpt.id]));
     await host.engine.waitForIdle();
-    Assert.areEqual(chatGpt.id, byFirstWord.replies[0]!.teammateId);
+    Assert.areEqual(chatGpt.id, Listed.at(byFirstWord.replies, 0).teammateId);
     await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob too", null, null, [], [], chatGpt.id)),
       ServiceException);
     await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(chat.id, `${MentionToken.format(chatGpt.id, "Chat")} @Bob`, null, null, [],
@@ -948,21 +1013,23 @@ export class SendPlannerTests {
     host.adapter.afterDetails = () => {
       if (host.adapter.requests.length !== 1 || refusals.length > 0)
         return;
-      const token = SenderEnvironment.read(host.adapter.requests[0]!.environment);
+      const token = SenderEnvironment.read(Listed.at(host.adapter.requests, 0).environment);
       for (const [settings, providerId] of [[new RequestedSettings("fake", null, null), off.id], [asUsual, null]] as const)
         refusals.push(Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(second.id, "Check it", settings, providerId, [], [], null, token)), ServiceException));
     };
 
     await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
-    const [named, unnamed] = await Promise.all(refusals);
+    const refused = await Promise.all(refusals);
+    const named = Listed.at(refused, 0);
+    const unnamed = Listed.at(refused, 1);
     const person = await Assert.throwsAsync(() => host.engine.sendAsync(new MessageSendParams(second.id, "go", asUsual, home.id)), ServiceException);
 
-    Assert.areEqual(Resources.formatProviderDisabled("Off"), named!.info.message);
-    Assert.areEqual(Resources.formatProviderDisabled("Home"), unnamed!.info.message);
+    Assert.areEqual(Resources.formatProviderDisabled("Off"), named.info.message);
+    Assert.areEqual(Resources.formatProviderDisabled("Home"), unnamed.info.message);
     Assert.areEqual(Resources.formatProviderDisabled("Home"), person.info.message);
-    Assert.areEqual([off.id, home.id, home.id].join(), [named!, unnamed!, person].map(t => t.info.arguments.join()).join());
-    Assert.areEqual([ErrorCode.Unavailable, ErrorCode.Unavailable, ErrorCode.Unavailable].join(), [named!, unnamed!, person].map(t => t.info.name).join());
+    Assert.areEqual([off.id, home.id, home.id].join(), [named, unnamed, person].map(t => t.info.arguments.join()).join());
+    Assert.areEqual([ErrorCode.Unavailable, ErrorCode.Unavailable, ErrorCode.Unavailable].join(), [named, unnamed, person].map(t => t.info.name).join());
     Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(second.id, null))).length);
     Assert.areEqual(0, usual.requests.length);
     await host.providers.setEnabledAsync(new ProviderEnabledParams(home.id, true));
@@ -1017,6 +1084,12 @@ export class SendPlannerTests {
     for (const name of names)
       team.push(await host.teammates.createAsync(new TeammateCreateParams(name, `${name}'s role`, provider.id, Harness.Provider, null, null)));
     return team;
+  }
+
+  private static async messageAsync(host: CoreHost, messageId: string): Promise<Message> {
+    const message = await host.messages.findAsync(messageId);
+    Assert.isNotNull(message);
+    return message;
   }
 
   private static chatAsync(host: CoreHost, chatId: string): Promise<readonly Message[]> {

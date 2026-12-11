@@ -175,6 +175,7 @@ export class Resources {
   public static readonly sessionCompactedSource: string = "sessionCompacted";
   public static readonly throughSequenceField: string = "throughSequence";
   public static readonly throughAtField: string = "throughAt";
+  public static readonly newSessionField: string = "newSession";
   public static readonly memberSettingsSource: string = "memberSettings";
   public static readonly byTeammateIdField: string = "byTeammateId";
   public static readonly byNameField: string = "byName";

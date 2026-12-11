@@ -15,6 +15,7 @@ import { defineConfig } from "vitest/config";
 
 import { BrowserSessionDiagnostics } from "../scripts/angular/browser-session-diagnostics.ts";
 import { ClassMetadataCoverage } from "../scripts/angular/class-metadata-coverage.ts";
+import { FreeTestPorts } from "../scripts/angular/free-test-ports.ts";
 import { KeptConnections } from "../scripts/angular/kept-connections.ts";
 import { NodeDelays } from "../scripts/angular/node-delays.ts";
 import { PreBundleCheck } from "../scripts/angular/pre-bundle-check.ts";
@@ -24,6 +25,8 @@ import { SpecTransformCheck } from "../scripts/angular/spec-transform-check.ts";
 
 const compilerOptions: { paths: Record<string, string[]> } = JSON.parse(readFileSync(new URL("./tsconfig.spec.json", import.meta.url), "utf8")).compilerOptions;
 const runningTests = new RunningTests(new NodeDelays());
+
+const testHost: string = "127.0.0.1";
 
 export default defineConfig({
   plugins: [
@@ -42,7 +45,7 @@ export default defineConfig({
     alias: Object.fromEntries(Object.entries(compilerOptions.paths).map(([name, targets]) => [name, fileURLToPath(new URL(String(targets[0]), import.meta.url))]))
   },
   test: {
-    api: { port: 24315, host: "127.0.0.1" },
+    api: { port: await new FreeTestPorts(testHost).pairAsync(), host: testHost },
     browser: {
       commands: {
         __vitest_screenshot: new ShortScreenshotNames().screenshot,

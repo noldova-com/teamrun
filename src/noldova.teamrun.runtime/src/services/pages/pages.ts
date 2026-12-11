@@ -52,10 +52,10 @@ export class Pages {
     this.server = new PageServer(async (id, version) => {
       const page = await this.store.findAsync(id);
       return (await this.store.readAsync(page.chatId, id, version)).html;
-    }, async (id, version) => {
+    }, async (id, version, nonce) => {
       const canvas = await this.store.findCanvasAsync(id);
       const stage = CanvasStage.of(await this.canvases.readAsync(canvas.chatId, id, version));
-      return stage.htmlOf((pageId, pageVersion) => this.server.addressOf(pageId, pageVersion));
+      return stage.htmlOf((pageId, pageVersion) => this.server.addressOf(pageId, pageVersion), nonce);
     }, error => this.log.write(PagesResources.formatServerFailed(PagesResources.formatFailureKind(error))), server);
   }
 

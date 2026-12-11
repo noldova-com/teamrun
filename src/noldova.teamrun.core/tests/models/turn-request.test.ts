@@ -50,9 +50,11 @@ export class TurnRequestTests {
   @TestMethod
   public leavesOutItsImagesWithALineNamingThemInEachPrompt(): void {
     const notes = new MessageAttachment("notes.txt", "text/plain", 4, "D:/data/notes.txt");
-    const images = [new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png"), new MessageAttachment("b.jpg", "image/jpeg", 4, "D:/data/b.jpg")];
+    const chart = new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png");
+    const photo = new MessageAttachment("b.jpg", "image/jpeg", 4, "D:/data/b.jpg");
+    const images = [chart, photo];
     const shared = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null);
-    const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1", [images[0]!, notes, images[1]!], "Role", "Context and look",
+    const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, "session-1", [chart, notes, photo], "Role", "Context and look",
       { TEAMRUN_SENDER_TOKEN: "c1" }, false, null, [shared], "turn-3", () => false, undefined, "Role without tools", false, "/review src", true, "D:/data/scratch/c1",
       [], TurnRequestTests.memory);
 

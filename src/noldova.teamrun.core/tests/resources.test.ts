@@ -42,6 +42,7 @@ export class ResourcesTests {
   @TestMethod
   public namesTheDefaultTeammateInTeamRunsOwnCompactionNotesWhenTheReplyNamesNone(): void {
     Assert.isTrue(Resources.formatOwnCompaction(null).startsWith("TeamRun compacted the default teammate's session:"));
+    Assert.isTrue(Resources.formatOwnCompactionReplaced(null).startsWith("TeamRun compacted the default teammate's session: its tool can't rewrite"));
     Assert.areEqual("TeamRun couldn't compact the default teammate's session (it broke), so it keeps its session as it was.",
       Resources.formatOwnCompactionFailed(null, "it broke"));
   }

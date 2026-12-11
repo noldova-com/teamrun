@@ -8910,6 +8910,14 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   public readPlanUsage(provider: Provider | null): Promise<PlanReading | null>;
 
   /**
+   * Says whether Claude Code compacts its own session in a model window of this size: it takes an auto-compact window of 100,000 tokens or more,
+   * so in a smaller window, such as a model server's, it never compacts and TeamRun compacts the session itself.
+   * @param windowTokens The model's context length in tokens.
+   * @returns Whether the window is at least `claudeAutoCompactWindowMinimum`.
+   */
+  public compactsOwnSessionAt(windowTokens: number): boolean;
+
+  /**
    * Reads the summary Claude Code wrote when it last compacted a session's context.
    * @param provider The provider, or `null` for the default profile.
    * @param nativeSessionId The session's id.

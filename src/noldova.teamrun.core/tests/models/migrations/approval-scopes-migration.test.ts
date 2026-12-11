@@ -8,6 +8,7 @@
 
 import { MigrationBuilder, SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalScopesMigration, MigrationCatalog, Resources } from "@noldova/teamrun.core";
 import { Approval, ApprovalScope } from "@noldova/teamrun.protocol";
@@ -55,7 +56,7 @@ export class ApprovalScopesMigrationTests {
     await using current = await TestDatabase.openAsync(directory.path);
 
     const json = (await current.database.connection.queryAsync(new SqlQuery("SELECT json FROM approvals WHERE id = 'ap1'")))[0]?.readString("json") ?? "";
-    const approval = Approval.fromJson(JSON.parse(json));
+    const approval = Approval.fromJson(JsonReader.parseValue(json));
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
     Assert.areEqual("accept,acceptForSession,decline", approval.options.map(t => t.id).join(","));

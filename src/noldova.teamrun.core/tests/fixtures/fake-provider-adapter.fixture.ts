@@ -54,6 +54,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public readCompaction?: (provider: Provider | null, nativeSessionId: string) => Promise<string | null>;
   public carrySession?: (from: Provider | null, to: Provider, nativeSessionId: string) => Promise<SessionCarry>;
   public compactSessionAsync?: (compaction: SessionCompaction, signal: AbortSignal) => Promise<void>;
+  public compactsOwnSessionAt?: (windowTokens: number) => boolean;
   public lastListener: ITurnListener | null = null;
   public readonly checkedProviders: Provider[] = [];
   public readonly foundCheckedProviders: Provider[] = [];
@@ -140,7 +141,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
     choosesServerPath: boolean = false, reportsLimits: boolean = false, apiKeyVendor: ApiKeyVendor | null = null,
     takesServerAddress: boolean = false) {
     const works = AbilityCell.works(AbilitySource.Acp);
-    const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works])) as Record<ProviderAbility, AbilityCell>;
+    const cells = ProviderAbilities.fromJson({ cells: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works.toJson()])) }).cells;
     const abilities = new ProviderAbilities({ ...cells, [ProviderAbility.Fork]: supportsFork ? works : AbilityCell.cannot("The fake provider doesn't fork."),
       [ProviderAbility.OwnServersSwitch]: Object.isNull(ownMcpServersUnavailable) ? works : AbilityCell.cannot(ownMcpServersUnavailable),
       [ProviderAbility.SeveralAccounts]: Object.isNull(singleAccount) ? works : AbilityCell.cannot(singleAccount) });

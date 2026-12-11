@@ -2397,9 +2397,10 @@ export class Resources {
     return `${text.replace(Resources.closingFullStopPattern, String.empty)} · ${time}`;
   }
 
-  public static formatSessionCompactedLine(teammate: string | null, through: string | null, time: string): string {
+  public static formatSessionCompactedLine(teammate: string | null, through: string | null, time: string, newSession: boolean = false): string {
     const covers = Object.isNull(through) ? String.empty : ` · the summary covers the chat up to ${through}`;
-    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} session compacted by TeamRun${covers} · ${time}`;
+    const how = newSession ? " into a new session" : String.empty;
+    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} session compacted by TeamRun${how}${covers} · ${time}`;
   }
 
   public static formatNoticeKey(action: string, target: string): string {
