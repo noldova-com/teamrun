@@ -140,7 +140,7 @@ test("a reply's link to a file in the chat's folder shows as its chip with its c
     await expect(hovered.locator(".nol-link-reference-card-title")).toHaveText("ARCHITECTURE.md", { timeout: 10_000 });
     await testInfo.attach(`file-cards-hover-${look}`, { body: await page.screenshot(), contentType: "image/png" });
   }
-  const rows = page.getByRole("menuitem").filter({ visible: true });
+  const rows = page.locator("nol-menu").filter({ visible: true }).getByRole("menuitem");
   for (const look of LOOKS) {
     await page.emulateMedia({ colorScheme: look });
     await page.mouse.move(0, 0);

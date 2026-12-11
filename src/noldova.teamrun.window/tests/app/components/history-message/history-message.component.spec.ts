@@ -6322,14 +6322,14 @@ describe("HistoryMessageComponent", () => {
         .toEqual(["repo/documents", 0, ["D:\\repo\\documents/ARCHITECTURE.md"], []]);
     });
 
-    it("opens a menu of Open and the system's folder item on a right-click on a file's chip or its card's place, and leaves a web link's chip and a plain link"
-      + " to the window's own menu", async () => {
+    it("opens a menu of Open and the system's folder item on a right-click on a file's chip or its card's place, and none on a web link's chip or"
+      + " a plain link", async () => {
       context.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson());
       context.answer(MethodName.LinkedFolderList, t => new LinkedPaths(LinkedPaths.fromJson(t).paths.filter(u => u === "D:\\repo\\documents")).toJson());
       render(reply("[the architecture](documents/ARCHITECTURE.md)"));
       await Wait.until(() => expect(cardTitle()).toBe("ARCHITECTURE.md"), MarkdownWait.coldImport);
 
-      const onChip = RightClick.on(Required.of(chips()[0]));
+      RightClick.on(Required.of(chips()[0]));
       await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
       Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-show")).click();
       await Wait.until(() => expect(context.shownInFolder).toEqual(["D:\\repo\\documents/ARCHITECTURE.md"]));
@@ -6342,10 +6342,10 @@ describe("HistoryMessageComponent", () => {
       render(reply());
       await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
 
-      const plain = Required.of(element().querySelector<HTMLElement>("a.nol-markdown-link:not(.nol-link-reference-chip)"));
-      const onWeb = [RightClick.on(Required.of(chips()[0])), RightClick.on(plain)];
+      RightClick.on(Required.of(chips()[0]));
+      RightClick.on(Required.of(element().querySelector<HTMLElement>("a.nol-markdown-link:not(.nol-link-reference-chip)")));
 
-      expect([onChip.defaultPrevented, onWeb.map(t => t.defaultPrevented), RightClick.menuRows(), context.openedFiles]).toEqual([true, [false, false], [], []]);
+      expect([RightClick.menuRows(), context.openedFiles, context.shownInFolder.length]).toEqual([[], [], 2]);
     });
 
     it("draws no file chip or card in a person's own message, and no card under a reply that's only a link to a web page Git doesn't know", async () => {

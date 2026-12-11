@@ -9,11 +9,10 @@
 import { Required } from "./required.fixture";
 
 export class RightClick {
-  public static on(element: HTMLElement): MouseEvent {
+  public static on(element: HTMLElement): void {
     const bounds = element.getBoundingClientRect();
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: bounds.left + 2, clientY: bounds.top + 2 });
     element.dispatchEvent(event);
-    return event;
   }
 
   public static menuRows(): string[] {
