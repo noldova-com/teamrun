@@ -877,6 +877,46 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  public async notesALoneReplyARestartFindsItsChatDeletedForAsItWas(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const lone = await host.createChatAsync(project, "Lone");
+    const asked = await ChatWakesTests.askDefault(host, lone.id);
+    await ChatWakesTests.insertAsync(host, "w1", "Reply", lone.id, asked.id, "gone-chat", ["r1"], "Waiting", null, null);
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+
+    const noted = Listed.at(await ChatWakesTests.chatAsync(host, lone.id), 2);
+    Assert.areEqual(JSON.stringify([
+      "The chat gone-chat that you sent work to was deleted before its result came back, so this chat wasn't woken.",
+      { source: "chatWake", wakeId: "w1", wakeSourceMessageId: asked.id, wakeChatId: "gone-chat", wakeReplies: [], wakeEnd: "chatDeleted" }
+    ]), JSON.stringify([noted.details[0]?.text, noted.details[0]?.payload]));
+  }
+
+  @TestMethod
+  public async wakesTheChatThatWaitsOnAFoldedChatOnceTheFoldSettlesItsWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const top = await host.createChatAsync(project, "Top");
+    const lead = await host.createChatAsync(project, "Lead");
+    const fixes = await host.createChatAsync(project, "Fixes");
+    const above = await ChatWakesTests.askDefault(host, top.id);
+    const asked = await ChatWakesTests.askDefault(host, lead.id);
+    await ChatWakesTests.insertAsync(host, "b1", "Reply", lead.id, asked.id, fixes.id, ["r1"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "b2", "Reply", lead.id, asked.id, fixes.id, ["r2"], "Waiting", null, null);
+    await ChatWakesTests.insertAsync(host, "c1", "Reply", top.id, above.id, lead.id, [asked.id], "Waiting", null, null);
+
+    await host.engine.reconcileAsync();
+    await host.engine.waitForIdle();
+
+    const woken = Listed.at(await ChatWakesTests.chatAsync(host, top.id), 2);
+    Assert.areEqual(JSON.stringify([`The work you sent to chat "Lead" (${lead.id}) has ended.`, lead.id]),
+      JSON.stringify([woken.details[0]?.text.split("\n")[0], woken.sender?.chatId]));
+    Assert.areEqual("Undeliverable,Undeliverable,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
   public async foldsOnlyTheRepliesARestartCutThatStillWaitAndWritesNothingWhenAnEarlierWakeSettledThemAll(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
