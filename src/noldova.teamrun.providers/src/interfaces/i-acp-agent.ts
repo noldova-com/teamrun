@@ -109,7 +109,6 @@ export interface IAcpAgent {
   readMissingTools?(initialized: JsonReader): string | null;
   readHomeInstructions?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null;
   readRefusal?(text: string): Error | null;
-  forgetSignIn?(provider: Provider): void;
   prepareProfile?(provider: Provider): void;
   readSession?(session: JsonReader): void;
 

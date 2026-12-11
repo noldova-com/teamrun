@@ -2136,13 +2136,8 @@ export declare class AcpRegistry {
    * The id, or the position when it has none, of each entry left out because it couldn't be read.
    */
   public readonly skipped: readonly string[];
-  /**
-   * The valid entries of providers TeamRun runs itself, `Resources.acpRegistryOwnProviderIds`, which stay out of `agents` and in `skipped`; TeamRun
-   * reads Antigravity's latest server from its entry.
-   */
-  public readonly providers: readonly AcpRegistryAgent[];
 
-  public constructor(agents: readonly AcpRegistryAgent[], skipped?: readonly string[], providers?: readonly AcpRegistryAgent[]);
+  public constructor(agents: readonly AcpRegistryAgent[], skipped?: readonly string[]);
 
   /**
    * Reads the registry's `registry.json`, leaving out each entry that isn't a valid agent and keeping the first entry of an id listed twice.
@@ -2154,11 +2149,6 @@ export declare class AcpRegistry {
    * The agent with the id, or `null` when the registry lists none.
    */
   public find(id: string): AcpRegistryAgent | null;
-
-  /**
-   * The entry of a provider TeamRun runs itself with the id, or `null` when the registry lists no valid one.
-   */
-  public findProvider(id: string): AcpRegistryAgent | null;
 }
 
 /**
@@ -2198,9 +2188,9 @@ export declare class AcpRegistryAgent {
   /**
    * Reads one entry of the registry's `agents`, ignoring platform keys the registry doesn't define.
    * @throws Error when the id isn't usable, starts with `local-`, which local commands' kinds use, or is a Windows device name such as `con`; when it
-   * is in `Resources.acpRegistryOwnProviderIds`, a provider TeamRun runs itself, unless `isProvider`; or when the version or a distribution isn't valid.
+   * is in `Resources.acpRegistryOwnProviderIds`, a provider TeamRun runs itself; or when the version or a distribution isn't valid.
    */
-  public static fromJson(reader: JsonReader, isProvider?: boolean): AcpRegistryAgent;
+  public static fromJson(reader: JsonReader): AcpRegistryAgent;
 
   /**
    * Whether an id can name a kind: a lowercase letter, then lowercase letters, digits and hyphens, at most `Resources.acpRegistryIdMaxLength` in all.
@@ -14197,11 +14187,6 @@ export interface IAcpAgent {
    * @returns The error to fail the turn with, or `null` when the chunk is ordinary text.
    */
   readRefusal?(text: string): Error | null;
-
-  /**
-   * Clears what the agent's sign-in check reads, after the server answered ACP's `logout`.
-   */
-  forgetSignIn?(provider: Provider): void;
 
   /**
    * Readies a new provider's empty profile folder before its sign-in terminal can open, as the agent's first launch would.

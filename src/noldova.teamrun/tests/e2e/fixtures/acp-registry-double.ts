@@ -17,6 +17,9 @@ import { preloadRuntime } from "./runtime-preload.ts";
 const log = process.env["TEAMRUN_ACP_REGISTRY_DOUBLE_LOG"];
 const registryHost = "cdn.agentclientprotocol.com";
 const registryUrl = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
+const antigravityFeedHost = "antigravity-cli-auto-updater-974169037036.us-central1.run.app";
+const antigravityManifest = /^\/manifests\/([a-z0-9_]+)\.json$/u;
+const antigravityVersion = "1.5.28";
 const registry = readFileSync(path.join(import.meta.dirname, "acp-registry.json"), "utf8");
 const icon = readFileSync(path.join(import.meta.dirname, "acp-registry-icon.svg"), "utf8");
 const listed: IAcpRegistry = JSON.parse(registry);
@@ -46,9 +49,15 @@ if (!Object.isUndefined(log)) {
   preloadRuntime(import.meta.filename);
   globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(urlOf(input));
-    if (url.hostname !== registryHost)
-      return realFetch(input, init);
     const request = `${methodOf(input, init)} ${url.href}`;
+    const manifest = antigravityManifest.exec(url.pathname);
+    if (url.hostname === antigravityFeedHost && methodOf(input, init) === "GET" && !Object.isNull(manifest)) {
+      appendFileSync(log, `answered ${request}\n`);
+      return new Response(JSON.stringify({ version: antigravityVersion, url: `https://${antigravityFeedHost}/${antigravityVersion}/${manifest[1]}.tar.gz`,
+        sha512: "0".repeat(128) }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (url.hostname !== registryHost && url.hostname !== antigravityFeedHost)
+      return realFetch(input, init);
     if (methodOf(input, init) === "GET" && url.href === registryUrl) {
       appendFileSync(log, `answered ${request}\n`);
       return new Response(registry, { status: 200, headers: { "Content-Type": "application/json" } });
