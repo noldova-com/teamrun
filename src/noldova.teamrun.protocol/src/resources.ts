@@ -184,6 +184,7 @@ export class Resources {
   public static readonly wakeReplyField: string = "wakeReplyId";
   public static readonly wakeEndField: string = "wakeEnd";
   public static readonly wakeTaskField: string = "wakeTask";
+  public static readonly wakeChatsField: string = "wakeChats";
   public static readonly wakeSubAgentTask: string = "subAgent";
   public static readonly wakeCommandTask: string = "command";
   public static readonly endingField: string = "ending";
@@ -421,6 +422,10 @@ export class Resources {
   public static readonly refreshField: string = "refresh";
   public static readonly providerIdsField: string = "providerIds";
   public static readonly urlField: string = "url";
+  public static readonly hostField: string = "host";
+  public static readonly numberField: string = "number";
+  public static readonly branchField: string = "branch";
+  public static readonly pullRequestsField: string = "pullRequests";
   public static readonly requestedField: string = "requested";
   public static readonly observedField: string = "observed";
   public static readonly modelField: string = "model";

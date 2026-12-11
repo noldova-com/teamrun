@@ -135,7 +135,7 @@ LICENSE file in the root directory of this source tree.
     @if (areSlotsShown()) {
       <div class="activity-line">
         @if (isGroupActive()) {
-          <nol-spinner class="activity-spinner" />
+          <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="activityStatus()" [labelled]="false" />
         }
         @if (fold().isLastTextOnly && groupHasActivity()) {
           <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">

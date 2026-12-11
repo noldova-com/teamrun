@@ -1953,7 +1953,7 @@ describe("HistoryComponent", () => {
       expect(replies.map(t => rows.workedIn(rows.shownOf(t, last))))
         .toEqual([Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkingFor("40s"), null]);
       expect(rows.replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
-      expect(replies.map(t => [Object.isNull(rows.shownOf(t, last)?.querySelector(".activity-spinner") ?? null), Object.isNull(rows.shownOf(t, last)?.querySelector(".activity-step") ?? null)]))
+      expect(replies.map(t => [Object.isNull(rows.shownOf(t, last)?.querySelector(".activity-dot") ?? null), Object.isNull(rows.shownOf(t, last)?.querySelector(".activity-step") ?? null)]))
         .toEqual([[true, true], [true, true], [false, false], [true, true]]);
 
       rows.replyOf("Started the build.")?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
@@ -2056,7 +2056,7 @@ describe("HistoryComponent", () => {
 
       expect([rows.replyOf("Started the build."), rows.lastRow()].map(t => rows.headersIn(t))).toEqual([1, 0]);
       expect(rows.replyOf("Started the build.")?.querySelector(".activity-text")?.textContent?.trim()).toBe(Resources.formatWorkingFor("1m 30s"));
-      expect([rows.replyOf("Started the build.")?.querySelector(".activity-spinner"), rows.replyOf("Started the build.")?.querySelector(".activity-step")]
+      expect([rows.replyOf("Started the build.")?.querySelector(".activity-dot"), rows.replyOf("Started the build.")?.querySelector(".activity-step")]
         .map(t => Object.isNull(t ?? null)))
         .toEqual([false, false]);
       expect(rows.lastRow()?.querySelector(".activity-line")).toBeNull();
@@ -2093,7 +2093,7 @@ describe("HistoryComponent", () => {
         .forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.replyOf(text)), AppearanceFixture.measureLook(index % 2 === 0 ? "space-4" : "space-1")));
       expect(rows.workedLines(texts)).toEqual([null, Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkingFor("40s")]);
       expect(rows.replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
-      expect(replies.map(t => [Object.isNull(rows.replyOf(t)?.querySelector(".activity-spinner") ?? null), Object.isNull(rows.replyOf(t)?.querySelector(".activity-step") ?? null)]))
+      expect(replies.map(t => [Object.isNull(rows.replyOf(t)?.querySelector(".activity-dot") ?? null), Object.isNull(rows.replyOf(t)?.querySelector(".activity-step") ?? null)]))
         .toEqual([[true, true], [true, true], [true, true], [false, false]]);
 
       expect(replies.map(t => rows.replyOf(t)?.querySelectorAll(".run-toggle").length)).toEqual([0, 1, 0, 1]);
@@ -2128,7 +2128,7 @@ describe("HistoryComponent", () => {
 
       expect(["Started the build.", "The tests are running."].map(t => rows.headersOf(t))).toEqual([1, 0]);
       expect(rows.replyOf("The tests are running.")?.querySelector(".activity-label")?.textContent?.trim()).toBe(Resources.formatWorkingFor("1m 30s"));
-      expect([rows.replyOf("The tests are running.")?.querySelector(".activity-spinner"), rows.replyOf("The tests are running.")?.querySelector(".activity-step")]
+      expect([rows.replyOf("The tests are running.")?.querySelector(".activity-dot"), rows.replyOf("The tests are running.")?.querySelector(".activity-step")]
         .map(t => Object.isNull(t ?? null)))
         .toEqual([false, false]);
       expect(rows.replyOf("Started the build.")?.querySelector(".activity-line")).toBeNull();
@@ -2145,7 +2145,7 @@ describe("HistoryComponent", () => {
       clock.advance(10_000);
       await Wait.until(() => expect(rows.replyOf("The tests are running.")?.querySelector(".activity-label")?.textContent?.trim())
         .toBe(Resources.formatWorkedFor("1m 40s")));
-      expect(rows.replyOf("The tests are running.")?.querySelector(".activity-spinner")).toBeNull();
+      expect(rows.replyOf("The tests are running.")?.querySelector(".activity-dot")).toBeNull();
 
       expect(rows.replyOf("Started the build.")?.querySelector(".run-toggle")).toBeNull();
       rows.replyOf("The tests are running.")?.querySelector<HTMLButtonElement>(".run-toggle")?.click();

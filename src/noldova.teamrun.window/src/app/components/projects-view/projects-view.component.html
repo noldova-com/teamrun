@@ -211,6 +211,7 @@ LICENSE file in the root directory of this source tree.
     (activated)="openTeammate(organizationId, teammate)" (moved)="moveTeammate(organizationId, parentKey, group, teammate, $event)">
     <span class="nol-teamrun-twistie"><nol-teamrun-teammate-status [teammateId]="teammate.id" [labelled]="false" /></span>
     <span class="nol-teamrun-label nol-teamrun-teammate-name" (click)="openTeammate(organizationId, teammate)">{{ teammate.name }}</span>
+    <nol-teamrun-chat-pull-request-icons [chatIds]="chatIdsUnderTeammate(organizationId, teammate.id)" />
     <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon"
       [label]="resources.rowMenuLabel" [nolMenuTriggerFor]="teammateMenu"></button>
     <ng-template #teammateMenu>
@@ -252,7 +253,7 @@ LICENSE file in the root directory of this source tree.
   } @else if (store.isAwaitingApproval(conversationId)) {
     <span class="nol-teamrun-waiting material-symbols-rounded" role="img" [attr.aria-label]="resources.awaitingApprovalLabel">{{ resources.awaitingApprovalGlyph }}</span>
   } @else if (store.isWorking(conversationId)) {
-    <span class="nol-teamrun-working" role="img" [attr.aria-label]="resources.workingLabel"><nol-spinner /></span>
+    <span class="nol-teamrun-working" role="img" [attr.aria-label]="resources.workingLabel"><nol-teamrun-teammate-status aria-hidden="true" [status]="workingStatus" [labelled]="false" /></span>
   }
 </ng-template>
 
@@ -268,6 +269,7 @@ LICENSE file in the root directory of this source tree.
     @if (store.isAttachedFolderMissing(conversation)) {
       <span class="nol-teamrun-glyph nol-teamrun-folder-missing material-symbols-rounded" role="img" [attr.aria-label]="resources.folderMissingLabel">{{ resources.folderMissingIcon }}</span>
     }
+    <nol-teamrun-chat-pull-request-icons [chatIds]="[conversation.id]" />
     <ng-container [ngTemplateOutlet]="indicator" [ngTemplateOutletContext]="{ $implicit: conversation.id }" />
     <button type="button" nol-icon-button class="nol-teamrun-row-actions" tabindex="-1" aria-hidden="true" [tabAction]="true" [icon]="resources.moreIcon" [label]="resources.rowMenuLabel"
       [nolMenuTriggerFor]="conversationMenu"></button>

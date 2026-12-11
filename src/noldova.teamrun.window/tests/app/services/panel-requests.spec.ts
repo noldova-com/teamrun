@@ -129,19 +129,20 @@ describe("PanelRequests", () => {
   });
 
   it("shows each view without instances for an open and hides the dock that holds it for a close, opening and closing no document", () => {
-    const views: readonly (readonly [PanelName, string])[] = [[PanelName.Projects, Resources.projectsViewName], [PanelName.Activity, Resources.activityViewName],
-      [PanelName.Changes, Resources.changesViewName], [PanelName.Plan, Resources.planViewName], [PanelName.SubAgents, Resources.subAgentsViewName],
-      [PanelName.BackgroundTasks, Resources.backgroundTasksViewName]];
+    const views: ReadonlyMap<PanelName, string> = new Map([[PanelName.Projects, Resources.projectsViewName],
+      [PanelName.Activity, Resources.activityViewName], [PanelName.Changes, Resources.chatChangesViewName], [PanelName.EditedFiles, Resources.changesViewName],
+      [PanelName.Plan, Resources.planViewName], [PanelName.SubAgents, Resources.subAgentsViewName],
+      [PanelName.BackgroundTasks, Resources.backgroundTasksViewName]]);
 
-    for (const [panel] of views) {
+    for (const panel of views.keys()) {
       request(panel, null, true, `open ${panel}`);
       request(panel, null, false, `close ${panel}`);
     }
 
-    expect(context.shownViews).toEqual(views.map(t => t[1]));
-    expect(context.hiddenViewDocks).toEqual(views.map(t => ({ name: t[1], instance: null })));
+    expect(context.shownViews).toEqual([...views.values()]);
+    expect(context.hiddenViewDocks).toEqual([...views.values()].map(t => ({ name: t, instance: null })));
     expect([context.openedDocuments, context.closedDocuments]).toEqual([[], []]);
-    expect(answers()).toEqual(views.flatMap(([t]) => [[`open ${t}`, windowOf(), PanelOutcome.Done], [`close ${t}`, windowOf(), PanelOutcome.Done]]));
+    expect(answers()).toEqual([...views.keys()].flatMap(t => [[`open ${t}`, windowOf(), PanelOutcome.Done], [`close ${t}`, windowOf(), PanelOutcome.Done]]));
   });
 
   it("neither shows a view nor hides its dock within the settle time of a key or while a composer has text, refusing, and acts once that ends", () => {
@@ -164,7 +165,7 @@ describe("PanelRequests", () => {
 
     expect(answers().map(t => [t[0], t[2]])).toEqual([["r1", PanelOutcome.Refused], ["r2", PanelOutcome.Refused], ["r3", PanelOutcome.Refused],
       ["r4", PanelOutcome.Refused], ["r5", PanelOutcome.Done], ["r6", PanelOutcome.Done]]);
-    expect([context.shownViews, context.hiddenViewDocks]).toEqual([[Resources.planViewName], [{ name: Resources.changesViewName, instance: null }]]);
+    expect([context.shownViews, context.hiddenViewDocks]).toEqual([[Resources.planViewName], [{ name: Resources.chatChangesViewName, instance: null }]]);
   });
 
   it("answers that it failed when showing a view or hiding its dock throws", () => {

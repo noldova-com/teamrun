@@ -26,6 +26,8 @@ import type {
   ChatResponderParams,
   ChatSearchParams,
   ChatSearchResult,
+  CreatedPullRequest,
+  CreatedPullRequestList,
   ForkedSession,
   Message,
   MessageSearchResult,
@@ -60,6 +62,8 @@ export interface IChatsService extends IGitHubAccountAnswers {
   moveProviderlessAsync(providerOf: (kind: string) => string | null, transaction?: SqlTransaction): Promise<readonly Chat[]>;
   findAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat | null>;
   findOrganizationChatAsync(chat: OrganizationChat, transaction: SqlTransaction): Promise<Chat | null>;
+  recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean>;
+  listPullRequestsAsync(): Promise<CreatedPullRequestList>;
   createAsync(params: ChatCreateParams, transaction?: SqlTransaction, organizationChat?: OrganizationChat | null,
     members?: readonly string[]): Promise<Chat>;
   listPlacedAsync(organizationId: string, transaction: SqlTransaction): Promise<readonly Chat[]>;

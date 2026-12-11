@@ -1127,6 +1127,11 @@ export declare enum MethodName {
    */
   ChatWrittenFolders = "ChatWrittenFolders",
   /**
+   * Lists the pull requests teammates opened through the GitHub module's `git_github_pr_create` tool, for every chat, the newest
+   * first. Parameters: none. Result: `CreatedPullRequestList`.
+   */
+  CreatedPullRequestList = "CreatedPullRequestList",
+  /**
    * Finds messages whose text contains a text of at least 3 characters, case-insensitively, through the message text
    * index, the newest first, each with a snippet around the match, and how many there are in all; a shorter text finds
    * none. Parameters: `ChatSearchParams`. Result: `MessageSearchResult`.
@@ -1485,6 +1490,11 @@ export declare enum EventName {
    * documents and forgets what it kept of it. Payload: `ChatIdParams`.
    */
   ChatDeleted = "ChatDeleted",
+  /**
+   * A teammate opened a pull request through the GitHub module's `git_github_pr_create` tool, and the chat keeps it. Payload:
+   * `CreatedPullRequest`.
+   */
+  PullRequestCreated = "PullRequestCreated",
   /**
    * A provider's plan use changed, from a turn or a read. Payload: `PlanUsage`.
    */
@@ -2051,6 +2061,11 @@ export declare class Resources {
    * `command`, its `name`, how it `ending`, in words without IDs, or null while it never ended, and its result `text` or null: `wakeTask`.
    */
   public static readonly wakeTaskField: string;
+  /**
+   * Name of the field carrying, for one wake that folds the replies a restart cut in several chats, each chat's `wakeChatId`, the `count` of
+   * replies cut there and its `wakeEnd`, `lost` or `chatDeleted`: `wakeChats`.
+   */
+  public static readonly wakeChatsField: string;
   /**
    * The `kind` of a sub-agent's wake in `wakeTask`: `subAgent`.
    */
@@ -2963,6 +2978,22 @@ export declare class Resources {
    * Name of a sign-in link's page field: `url`.
    */
   public static readonly urlField: string;
+  /**
+   * Name of a created pull request's host field: `host`.
+   */
+  public static readonly hostField: string;
+  /**
+   * Name of a created pull request's number field: `number`.
+   */
+  public static readonly numberField: string;
+  /**
+   * Name of a created pull request's branch field: `branch`.
+   */
+  public static readonly branchField: string;
+  /**
+   * Name of the field listing created pull requests: `pullRequests`.
+   */
+  public static readonly pullRequestsField: string;
   /**
    * Name of a provenance's requested settings field: `requested`.
    */
@@ -12214,9 +12245,13 @@ export declare enum PanelName {
    */
   Activity = "Activity",
   /**
-   * The Changes view of the chat the window shows.
+   * The Changes view of the chat the window shows: its pull requests and its repositories' uncommitted lines.
    */
   Changes = "Changes",
+  /**
+   * The Edited files view of the chat the window shows.
+   */
+  EditedFiles = "EditedFiles",
   /**
    * The Plan view, whose tab is Plans, of the chat the window shows.
    */
@@ -15760,6 +15795,114 @@ export declare class TeammateWork {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A pull request a teammate opened in a chat through the GitHub module's `git_github_pr_create` tool.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class CreatedPullRequest {
+  /**
+   * The id of the chat whose teammate opened it.
+   */
+  public readonly chatId: string;
+  /**
+   * The host's name, such as `github.com`.
+   */
+  public readonly host: string;
+  /**
+   * The repository's path on the host, as `owner/repository`.
+   */
+  public readonly path: string;
+  /**
+   * The pull request's number.
+   */
+  public readonly number: number;
+  /**
+   * The branch it was opened from.
+   */
+  public readonly branch: string;
+  /**
+   * The pull request's page.
+   */
+  public readonly url: string;
+  /**
+   * ISO 8601 timestamp of when the chat kept it.
+   */
+  public readonly createdAt: string;
+
+  /**
+   * Initializes the pull request.
+   * @param chatId The chat's id.
+   * @param host The host's name.
+   * @param path The repository's path, as `owner/repository`.
+   * @param number The pull request's number, 1 or more.
+   * @param branch The branch it was opened from.
+   * @param url The pull request's page.
+   * @param createdAt When the chat kept it.
+   * @throws ArgumentException when a text is blank.
+   * @throws ArgumentOutOfRangeException when `number` isn't a whole number of 1 or more.
+   */
+  public constructor(chatId: string, host: string, path: string, number: number, branch: string, url: string, createdAt: string);
+
+  /**
+   * Reads the pull request from untrusted JSON.
+   * @param value The untrusted value, with `chatId`, `host`, `path`, `number`, `branch`, `url` and `createdAt`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The pull request.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CreatedPullRequest;
+
+  /**
+   * Reads the pull request from a reader over an untrusted object.
+   * @param reader The reader.
+   * @returns The pull request.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromReader(reader: JsonReader): CreatedPullRequest;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `CreatedPullRequestList`: the pull requests teammates opened through the GitHub module's tool, the newest first.
+ * @remarks
+ * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
+ * path; `toJson` renders the canonical wire shape.
+ */
+export declare class CreatedPullRequestList {
+  /**
+   * The pull requests, the newest first.
+   */
+  public readonly pullRequests: readonly CreatedPullRequest[];
+
+  /**
+   * Initializes the list.
+   * @param pullRequests The pull requests.
+   */
+  public constructor(pullRequests: readonly CreatedPullRequest[]);
+
+  /**
+   * Reads the list from untrusted JSON.
+   * @param value The untrusted value, with `pullRequests`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The list.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CreatedPullRequestList;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `pullRequests`.
    */
   public toJson(): JsonObject;
 }

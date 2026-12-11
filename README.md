@@ -625,6 +625,7 @@ gh workflow run flake-proof.yml --ref <branch> -f script=test:e2e -f "prepare=in
 
 Each job's summary gives its runs, passes and failures, its log shows the last 60 lines of each failed run, and the failed runs' logs are kept as the job's artifact for the days the shared settings name, 1 for a private repository.
 
+The first job, "Concurrency group", stops the run at once with one line when `script` is `test:e2e` and `prepare` doesn't name both `install:app` and `build:app`, since without the app the end-to-end specs' type check can't find Electron and every run fails in seconds with errors that point at the specs.
 The flake-proof job's concurrency group is named by `ref` and the first 16 hex digits of the SHA-256 of `script`, `prepare`, `display` and `filter`, which a first job, "Concurrency group", works out, since GitHub refuses a run whose group is over 400 characters before it starts, as a filter that names several tests in full makes it.
 Runs that differ in any of those go side by side, such as the whole `npm test` suite and the whole `test:e2e` suite on one `ref`; a second run of the same `ref` and the same four shows its first job done and waits at its flake-proof job until the first run ends.
 

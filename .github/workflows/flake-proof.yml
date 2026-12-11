@@ -65,7 +65,7 @@ jobs:
     outputs:
       inputs: ${{ steps.inputs.outputs.hash }}
     steps:
-      - name: Hash the inputs
+      - name: Check and hash the inputs
         id: inputs
         shell: bash
         env:
@@ -74,6 +74,11 @@ jobs:
           VIRTUAL_DISPLAY: ${{ inputs.display }}
           FILTER: ${{ inputs.filter }}
         run: |
+          read -r -a prepared <<< "$PREPARE"
+          if [ "$SCRIPT" = test:e2e ] && { [[ " ${prepared[*]} " != *" install:app "* ]] || [[ " ${prepared[*]} " != *" build:app "* ]]; }; then
+            echo "::error::test:e2e needs the app installed and built: start the run with -f \"prepare=install:app build:app\"."
+            exit 1
+          fi
           hash=$(printf '%s\0' "$SCRIPT" "$PREPARE" "$VIRTUAL_DISPLAY" "$FILTER" | sha256sum | cut -c1-16)
           if [[ ! "$hash" =~ ^[0-9a-f]{16}$ ]]; then
             echo "::error::The inputs' hash is \"$hash\", not 16 hex digits."

@@ -110,6 +110,15 @@
   min-width: 0;
 }
 
+.now-dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--nol-icon);
+  height: 1lh;
+}
+
 .now-icon {
   flex: none;
   width: var(--nol-icon);

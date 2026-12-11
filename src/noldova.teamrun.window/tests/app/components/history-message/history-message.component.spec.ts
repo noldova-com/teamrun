@@ -1044,7 +1044,7 @@ describe("HistoryMessageComponent", () => {
     it("has no line before the first step, keeps the last step between two steps, and has none once the turn ends", async () => {
       render(running());
       expect(line()).toBeNull();
-      expect(element().querySelector(".activity-line nol-spinner")).not.toBeNull();
+      expect(element().querySelector(".activity-line .activity-dot")).not.toBeNull();
 
       await show(running(ls));
       const shown = line();
@@ -1205,11 +1205,11 @@ describe("HistoryMessageComponent", () => {
       expect(line()).toBeNull();
     });
 
-    it("sets the icon in the spinner's column, centred on it, and the title where the Working line's text starts, in rem", async () => {
+    it("sets the icon in the working dot's column, centred on it, and the title where the Working line's text starts, in rem", async () => {
       render(running(ls));
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const icon = box(".activity-step-glyph");
-      const spinner = box(".activity-line nol-spinner");
+      const spinner = box(".activity-line .activity-dot");
 
       expect(icon.left).toBeCloseTo(spinner.left, 1);
       expect(icon.width).toBeCloseTo(spinner.width, 1);
@@ -1234,15 +1234,27 @@ describe("HistoryMessageComponent", () => {
     });
   });
 
-  it("keeps a working reply's line, with its spinner, out of its tools, shows its time once, keeps its steps closed until asked and open after it ends, and runs its clock until it ends", async () => {
+  it("starts a working reply's line with a dot in the spinner's 1rem box, working while it runs and waiting while it asks the person, hidden from assistive technology", async () => {
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1)));
+    const working = [one(".activity-line .activity-dot .dot").classList.contains("working"), one(".activity-dot").getAttribute("aria-hidden"),
+      one(".activity-dot").getBoundingClientRect().width, one(".activity-dot").getBoundingClientRect().height];
+
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.AwaitingApproval, steps.slice(0, 1)));
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+    expect(working).toEqual([true, "true", rem, rem]);
+    expect(one(".activity-line .activity-dot .dot").classList.contains("waiting")).toBe(true);
+  });
+
+  it("keeps a working reply's line, with its working dot, out of its tools, shows its time once, keeps its steps closed until asked and open after it ends, and runs its clock until it ends", async () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 1)));
 
     expect(textOf(".activity-label")).toBe("Working for 12s");
     expect(element().querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("false");
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
     const times = (time: string): number => Required.of(element().textContent).split(time).length - 1;
-    expect(element().querySelector(".nol-message-tools :is(.run-toggle, .activity-label, nol-spinner)")).toBeNull();
-    expect(element().querySelectorAll(".activity-line nol-spinner")).toHaveLength(1);
+    expect(element().querySelector(".nol-message-tools :is(.run-toggle, .activity-label, .activity-dot)")).toBeNull();
+    expect(element().querySelectorAll(".activity-line .activity-dot")).toHaveLength(1);
     expect(times("12s")).toBe(1);
 
     await click(element().querySelector(".run-toggle"));
@@ -1256,7 +1268,7 @@ describe("HistoryMessageComponent", () => {
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 1)));
     expect(textOf(".activity-label")).toBe("Worked for 0s");
-    expect(element().querySelector("nol-spinner")).toBeNull();
+    expect(element().querySelector(".activity-dot")).toBeNull();
     expect(element().querySelector(".run-toggle")?.getAttribute("aria-expanded")).toBe("true");
     expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(1);
     expect([element().querySelector(".cancel"), footerEnd()]).toEqual([null, ["stats"]]);
@@ -1649,7 +1661,7 @@ describe("HistoryMessageComponent", () => {
     expect([...element().querySelectorAll(".nol-message-footer-end > *")].map(t => [t.className.includes("cancel"), t.getAttribute("data-nol-placement")]))
       .toEqual([[true, "End"]]);
     expect(element().querySelectorAll(".cancel")).toHaveLength(1);
-    expect(element().querySelector(".nol-message-footer-end nol-spinner")).toBeNull();
+    expect(element().querySelector(".nol-message-footer-end :is(nol-spinner, .activity-dot)")).toBeNull();
     expect(textOf(".nol-message-tools .cancel")).toMatch(/Stop$/u);
     await userEvent.unhover(Required.of(element().querySelector(".nol-message")));
     expect(document.querySelectorAll(".nol-message:is(:hover, :focus-within)")).toHaveLength(0);
@@ -2013,7 +2025,7 @@ describe("HistoryMessageComponent", () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     fixture.detectChanges();
 
-    const spinner = (): DOMRect => box(".activity-line nol-spinner");
+    const spinner = (): DOMRect => box(".activity-line .activity-dot");
     const gap = Number.parseFloat(getComputedStyle(Required.of(element().querySelector(".activity-line"))).columnGap);
     expect(textOf(".activity-label")).toBe("Thinking… 12s");
     expect(box(".activity-label").bottom).toBeLessThanOrEqual(box(".nol-message-content").bottom);
@@ -5019,7 +5031,7 @@ describe("HistoryMessageComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       expect(getComputedStyle(line).color).toBe(getComputedStyle(one(".activity-label")).color);
       expect(getComputedStyle(line).borderTopWidth).toBe("0px");
-      expect(box(".activity-step-glyph").left).toBeCloseTo(box(".activity-line nol-spinner").left, 1);
+      expect(box(".activity-step-glyph").left).toBeCloseTo(box(".activity-line .activity-dot").left, 1);
       expect(box(".activity-step-title").left).toBeCloseTo(box(".activity-label").left, 1);
       expect((box(".activity-step").top - box(".activity-line").bottom) / rem).toBeCloseTo(gap, 2);
     });
@@ -5509,9 +5521,9 @@ describe("HistoryMessageComponent", () => {
       expect(start.top - header.bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       expect(start.bottom).toBeLessThanOrEqual(box(".activity-step").top + 0.5);
       AppearanceFixture.expectPixels(start.left, box(".activity-step").left);
-      AppearanceFixture.expectPixels(box(".activity-line nol-spinner").left, start.left);
-      AppearanceFixture.expectPixels(box(".activity-toggle").left - box(".activity-line nol-spinner").right, AppearanceFixture.measureLook("space-2"));
-      expect(Math.abs(middleOf(box(".activity-line nol-spinner")) - middleOf(box(".activity-toggle")))).toBeLessThanOrEqual(1);
+      AppearanceFixture.expectPixels(box(".activity-line .activity-dot").left, start.left);
+      AppearanceFixture.expectPixels(box(".activity-toggle").left - box(".activity-line .activity-dot").right, AppearanceFixture.measureLook("space-2"));
+      expect(Math.abs(middleOf(box(".activity-line .activity-dot")) - middleOf(box(".activity-toggle")))).toBeLessThanOrEqual(1);
       expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom);
 
       await click(element().querySelector(".activity-toggle"));
@@ -5527,7 +5539,7 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(line().top, start.top);
       AppearanceFixture.expectPixels(line().left, start.left);
       expect(textOf(".activity-text")).toBe("Worked for 0s");
-      expect(element().querySelector("nol-spinner")).toBeNull();
+      expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-toggle").left, start.left);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top, opened.top);
     });
@@ -5544,9 +5556,9 @@ describe("HistoryMessageComponent", () => {
       expect(run.top - header.bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       expect(start.top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
       AppearanceFixture.expectPixels(start.left, box(".nol-markdown-view").left);
-      AppearanceFixture.expectPixels(box(".activity-line nol-spinner").left, start.left);
-      AppearanceFixture.expectPixels(box(".activity-label").left - box(".activity-line nol-spinner").right, AppearanceFixture.measureLook("space-2"));
-      expect(Math.abs(middleOf(box(".activity-line nol-spinner")) - middleOf(box(".activity-label")))).toBeLessThanOrEqual(1);
+      AppearanceFixture.expectPixels(box(".activity-line .activity-dot").left, start.left);
+      AppearanceFixture.expectPixels(box(".activity-label").left - box(".activity-line .activity-dot").right, AppearanceFixture.measureLook("space-2"));
+      expect(Math.abs(middleOf(box(".activity-line .activity-dot")) - middleOf(box(".activity-label")))).toBeLessThanOrEqual(1);
       expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-step").bottom - 0.5);
 
       await click(element().querySelector(".run-toggle"));
@@ -5567,7 +5579,7 @@ describe("HistoryMessageComponent", () => {
       expect(box(".activity-line").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
       expect(box(".nol-message-content").bottom).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
       expect(textOf(".activity-label")).toBe("Worked for 0s");
-      expect(element().querySelector("nol-spinner")).toBeNull();
+      expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-label").left, start.left);
       AppearanceFixture.expectPixels(box("nol-teamrun-activity-block").top - box(".run-toggle").bottom, opened.top - toggled);
     });

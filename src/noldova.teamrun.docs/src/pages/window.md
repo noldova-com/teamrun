@@ -10,8 +10,8 @@ This page shows the parts of TeamRun's window, and where to find each thing.
 |---|---|---|
 | **Explorer** | Left | **New chat**, **Open folder** and **Open browser**, then your **Pinned** chats, your **Organizations**, your **Projects** and your **Chats** without a project. **Git** is the tab beside it. |
 | **The chat** | Middle | The chat's history, the members bar and the message box. Teammates, Providers, an organization and other pages open here as tabs too. |
-| **Right dock** | Right | **Background tasks** and **Pages** on top; **Plans** and **Sub-agents** below. |
-| **Bottom dock** | Bottom | **Activity** and **Changes**, and your terminals once you open one. It starts collapsed to their icons; choose one to open the dock. |
+| **Right dock** | Right | **Background tasks**, **Pages** and **Changes** on top; **Plans** and **Sub-agents** below. |
+| **Bottom dock** | Bottom | **Activity** and **Edited files**, and your terminals once you open one. It starts collapsed to their icons; choose one to open the dock. |
 | **Status bar** | Bottom edge | The plan usage of the provider answering in this chat, such as `5h 42% · Week 10%`. Choose it to open Providers. |
 
 A layout you changed stays as you left it.
@@ -30,9 +30,11 @@ A layout you changed stays as you left it.
 
 A chat row shows a mark while something happens in it:
 
-- a spinner: **Working**;
+- a pulsing green dot: **Working**;
 - a hand: **Waiting for permission**;
 - a question mark: **Waiting for your answer**.
+
+A chat's tab shows a dot before its title too: a pulsing green one while a teammate works in the chat, and a still amber one while a reply waits for your approval.
 
 Click a chat to preview it in a tab; double-click to keep its tab open.
 Drag chats, projects and pins into the order you like.

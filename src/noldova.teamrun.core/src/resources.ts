@@ -252,6 +252,11 @@ export class Resources {
     `CREATE INDEX IX_messages_chatId_sequence_plans ON messages (chatId, sequence) WHERE ${Resources.formatHasPlanDetail(null)}`;
   public static readonly organizationChatTitlePrefix: string = "Organization · ";
   public static readonly organizationChatTitlesMigrationId: string = "20261211020000_OrganizationChatTitles";
+  public static readonly createdPullRequestsMigrationId: string = "20261212090000_CreatedPullRequests";
+  public static readonly createdPullRequestsTable: string = "createdPullRequests";
+  public static readonly insertCreatedPullRequest: string = "INSERT OR IGNORE INTO createdPullRequests (chatId, url, json, createdAt) VALUES (?, ?, ?, ?)";
+  public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
+  public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -914,15 +919,6 @@ export class Resources {
     + `WHERE ${Resources.formatFinishedReply("m")} AND json_extract(m.json, '$.teammateId') = ? AND json_extract(m.json, '$.endedAt') IS NOT NULL `
     + "AND (instr(lower(m.json), '.md\"') > 0 OR instr(lower(m.json), '.markdown\"') > 0 OR instr(lower(m.json), '.txt\"') > 0) "
     + "ORDER BY json_extract(m.json, '$.endedAt') DESC, m.rowid DESC";
-  public static readonly selectChatWrittenReplies: string =
-    "SELECT m.chatId, m.json, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
-    + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId "
-    + `WHERE m.chatId = ? AND ${Resources.formatHasWrites("m")} `
-    + "ORDER BY m.sequence";
-  public static readonly selectChatWrittenReply: string =
-    "SELECT m.chatId, m.json, COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
-    + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId "
-    + "WHERE m.chatId = ? AND m.id = ?";
   public static readonly teammateDocumentPattern: RegExp = /\.(?:md|markdown|txt)$/i;
   public static readonly teammateDocumentLimit: number = 20;
   public static readonly deletedFileKind: string = "delete";
@@ -1233,6 +1229,17 @@ export class Resources {
     + " AND NOT EXISTS (SELECT 1 FROM clearedPlans c WHERE c.messageId = m.id AND c.planSequence >= (SELECT MAX(json_extract(d.value, '$.sequence')) "
     + `FROM json_each(m.json, '$.details') d WHERE json_extract(d.value, '$.kind') = '${DetailKind.Plan}' `
     + "AND json_type(d.value, '$.parentSequence') IS NULL)))";
+
+  private static readonly writingDetails: string = "SELECT m.chatId, json_object('details', json((SELECT json_group_array(json(d.value)) "
+    + "FROM json_each(m.json, '$.details') d WHERE json_type(d.value, '$.payload.changes') = 'array' "
+    + "OR json_type(d.value, '$.payload.input.file_path') = 'text' OR json_type(d.value, '$.payload.input.notebook_path') = 'text'))) AS json, "
+    + "COALESCE(json_extract(c.json, '$.attachedFolder'), p.rootPath) AS folder "
+    + "FROM messages m CROSS JOIN chats c ON c.id = m.chatId LEFT JOIN projects p ON p.id = c.projectId ";
+  public static readonly selectChatWrittenReplies: string = Resources.writingDetails
+    + `WHERE m.chatId = ? AND ${Resources.formatHasWrites("m")} `
+    + "ORDER BY m.sequence";
+  public static readonly selectChatWrittenReply: string = Resources.writingDetails
+    + "WHERE m.chatId = ? AND m.id = ?";
 
   public static readonly selectLaterPlanReply: string = Resources.formatLaterPlanReply("?", "?", "?", "?");
 
@@ -2190,8 +2197,25 @@ export class Resources {
     return Object.isNull(summary) ? `${ending}, without a summary.` : `${ending}:${Resources.lineSeparator}${Resources.formatWakeQuote(summary)}`;
   }
 
-  public static formatWakeLost(title: string, chatId: string): string {
-    return `${ProtocolResources.wakeLostOpening}${Resources.formatChatName(title, chatId)} ended, so no result came back and this chat wasn't woken.`;
+  public static formatWakeLost(title: string, chatId: string, count: number = 1): string {
+    if (count === 1)
+      return `${ProtocolResources.wakeLostOpening}${Resources.formatChatName(title, chatId)} ended, so no result came back and this chat wasn't woken.`;
+    return `TeamRun restarted before the ${count} pieces of work you sent to chat ${Resources.formatChatName(title, chatId)} ended, so no results came back `
+      + "and this chat wasn't woken.";
+  }
+
+  public static formatWakesLost(lines: readonly string[]): string {
+    return `${lines.length} chats you sent work to sent no result back, so this chat wasn't woken by them:${Resources.lineSeparator}`
+      + lines.join(Resources.lineSeparator);
+  }
+
+  public static formatLostChatLine(title: string, chatId: string, count: number): string {
+    const work = count === 1 ? "the work" : `the ${count} pieces of work`;
+    return `- chat ${Resources.formatChatName(title, chatId)}: TeamRun restarted before ${work} you sent there ended.`;
+  }
+
+  public static formatDeletedChatLine(chatId: string): string {
+    return `- chat ${chatId}: it was deleted before its result came back.`;
   }
 
   public static formatCommandLimitReached(limit: number): string {
@@ -2222,8 +2246,11 @@ export class Resources {
     return `${ProtocolResources.wakeSubAgentLostOpening}${subAgentId} ended, so no result came back and this chat wasn't woken.`;
   }
 
-  public static formatWakeChatDeleted(chatId: string): string {
-    return `${ProtocolResources.wakeChatDeletedOpening}${chatId} that you sent work to was deleted before its result came back, so this chat wasn't woken.`;
+  public static formatWakeChatDeleted(chatId: string, count: number = 1): string {
+    if (count === 1)
+      return `${ProtocolResources.wakeChatDeletedOpening}${chatId} that you sent work to was deleted before its result came back, so this chat wasn't woken.`;
+    return `${ProtocolResources.wakeChatDeletedOpening}${chatId} that you sent ${count} pieces of work to was deleted before their results came back, `
+      + "so this chat wasn't woken.";
   }
 
   public static formatWakeProviderRefused(reason: string): string {
