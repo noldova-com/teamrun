@@ -20,9 +20,11 @@ import {
   PermissionAccessException,
   ProductInfo,
   type Registration,
+  type RequestContext,
   RuntimeBuild
 } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import {
   ApprovalsService,
   BackgroundTasksService,
@@ -429,6 +431,11 @@ export class RuntimePart implements IRuntimePart {
     }
   }
 
+  private static async sendOutsideAsync(engine: ChatEngine, dispatched: IMethodHandler, request: RequestContext): Promise<JsonValue> {
+    const params = MessageSendParams.fromJson(request.payload);
+    return Object.isNull(params.senderToken) ? (await engine.sendAsync(params, request.signal, true)).toJson() : await dispatched.handleAsync(request);
+  }
+
   private handlerOf(context: IRuntimePartContext, engine: ChatEngine, providers: ProvidersService, database: DatabaseContext,
     method: MethodName, dispatched: IMethodHandler): IMethodHandler {
     const handler = RuntimePart.MAIN_PROCESS_ONLY.has(method) ? new MainProcessMethod(dispatched)
@@ -437,11 +444,12 @@ export class RuntimePart implements IRuntimePart {
       : method === MethodName.ProviderUpdate ? new ProviderUpdateMethod(new MainProcessMethod(new MainProcessMethod(dispatched, Resources.binaryPathField),
         Resources.serverAddressField), providers)
       : RuntimePart.MODE_SETTING.has(method) ? new MainProcessMethod(dispatched, Resources.modeField)
-      : method === MethodName.MessageSend ? new RequestedModeMethod(dispatched, engine, t => MessageSendParams.fromJson(t))
+      : method === MethodName.MessageSend ? new RequestedModeMethod(dispatched, engine, t => MessageSendParams.fromJson(t),
+        t => RuntimePart.sendOutsideAsync(engine, dispatched, t))
       : method === MethodName.WaitingMessageAdd ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageAddParams.fromJson(t).message,
-        async t => (await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(t), true)).toJson())
+        async t => (await engine.addWaitingAsync(WaitingMessageAddParams.fromJson(t.payload), true)).toJson())
       : method === MethodName.WaitingMessageEdit ? new RequestedModeMethod(dispatched, engine, t => WaitingMessageEditParams.fromJson(t).message,
-        async t => (await engine.editWaitingAsync(WaitingMessageEditParams.fromJson(t), true)).toJson())
+        async t => (await engine.editWaitingAsync(WaitingMessageEditParams.fromJson(t.payload), true)).toJson())
       : method === MethodName.AttachmentShare || method === MethodName.WrittenImageShare ? new FileShareMethod(dispatched, context)
         : method === MethodName.AttachmentPrepare ? new GrantedAttachmentMethod(dispatched, context, engine) : dispatched;
     const description = RuntimePart.WORK.get(method);

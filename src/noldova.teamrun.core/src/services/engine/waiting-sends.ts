@@ -188,7 +188,7 @@ export class WaitingSends {
   private async sendNextAsync(next: WaitingMessage): Promise<void> {
     if (next.fromOutside)
       await this.refuseRaisedModeAsync(next.message);
-    await this.sendMessageAsync(next.message, null, null, undefined);
+    await this.sendMessageAsync(next.message, null, null, undefined, null, next.fromOutside);
   }
 
   private removeWaitingFiles(waitingId: string, remove: () => void): void {

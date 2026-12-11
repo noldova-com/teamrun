@@ -245,27 +245,33 @@ export class ReplyTurns {
   }
 
   private async handOffRefusalAsync(item: ReplyWork, run: ReplyRun, requested: RequestedSettings): Promise<string | null> {
-    const name = item.message.teammateName;
     const [sender] = this.sendersOf(item).toSorted((a, b) => a.level - b.level);
+    const commandLine = !Object.isUndefined(sender) && sender.commandLine;
+    const name = item.message.teammateName ?? (commandLine ? this.registry.get(requested.kind).descriptor.displayName : null);
     const to = this.modeOf(requested);
     const target = requested.planFirst ? Resources.handOffReadOnlyLevel : ReplyTurns.levelOf(to, Resources.handOffUnrestrictedLevel);
     if (Object.isNull(name) || Object.isUndefined(sender) || target <= Math.max(sender.level, this.ranLevelOf(item)))
       return null;
     const toName = ReplyTurns.modeNameOf(to, requested);
     const payload = new PermissionPayload(Resources.sendMessageModule, item.message.chatId, PermissionRisk.High, [
-      new PermissionDetail(Resources.handOffFromLabel, PermissionDetailKind.Text, Resources.formatHandOffSide(sender.name, sender.mode)),
+      new PermissionDetail(Resources.handOffFromLabel, PermissionDetailKind.Text,
+        commandLine ? Resources.commandLineHandOffSide : Resources.formatHandOffSide(sender.name, sender.mode)),
       new PermissionDetail(Resources.handOffToLabel, PermissionDetailKind.Text, Resources.formatHandOffSide(name, toName))
     ]);
-    const ask = new PermissionAsk(Resources.handOffModeAction, Resources.formatHandOffModeRequest(name, toName), payload.toJson(), false);
+    const title = commandLine ? Resources.formatCommandLineModeRequest(name, toName) : Resources.formatHandOffModeRequest(name, toName);
+    const ask = new PermissionAsk(Resources.handOffModeAction, title, payload.toJson(), false);
     if (await run.askBeforeTurnAsync(ask, item.run.signal) === PermissionAnswer.AllowedOnce)
       return null;
-    return Resources.formatHandOffModeNotAllowed(name, toName, sender.name, sender.mode);
+    return commandLine ? Resources.formatCommandLineModeNotAllowed(name, toName)
+      : Resources.formatHandOffModeNotAllowed(name, toName, sender.name, sender.mode);
   }
 
   private sendersOf(item: ReplyWork): HandOffSender[] {
     const senders: HandOffSender[] = [];
     for (const message of [item.trigger, ...item.handOffs, ...item.standsFor])
-      if (message.author === MessageAuthor.Provider && !Object.isNull(message.teammateName) && !Object.isNull(message.provenance))
+      if (message.author === MessageAuthor.User && !Object.isNull(message.sender) && message.sender.commandLine)
+        senders.push(new HandOffSender(message.sender.name, Resources.commandLineHandOffSide, Resources.handOffReadOnlyLevel, true));
+      else if (message.author === MessageAuthor.Provider && !Object.isNull(message.teammateName) && !Object.isNull(message.provenance))
         senders.push(this.senderOf(message.teammateName, message.provenance.requested, message));
     return senders;
   }

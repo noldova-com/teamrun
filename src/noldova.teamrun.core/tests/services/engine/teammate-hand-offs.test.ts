@@ -35,6 +35,7 @@ import {
   MessageAuthor,
   MessageIdParams,
   MessageListParams,
+  MessageSender,
   MessageSendParams,
   type MessageSendResult,
   MessageStatus,
@@ -1189,6 +1190,47 @@ export class TeammateHandOffsTests {
   }
 
   @TestMethod
+  public async asksBeforeAMessageFromTheCommandLineStartsATeammateAboveReadOnlyAndTellsItNoOneCheckedTheSender(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "plan", "bypass");
+    host.adapter.turnTexts = [["Bob done"]];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]), undefined, true);
+    await host.until("the command line's card", async () => (await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id)).length === 1,
+      host.runs());
+
+    const [card] = await TeammateHandOffsTests.handOffCardsAsync(host, chat.id, bob.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatCommandLineModeRequest("Bob", "bypass"), card.summary);
+    Assert.isTrue(JSON.stringify(card.payload).includes(JSON.stringify(Resources.commandLineHandOffSide)), JSON.stringify(card.payload));
+    Assert.areEqual(0, host.adapter.requests.length);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    await host.engine.waitForIdle();
+    const [sent] = (await TeammateHandOffsTests.chatAsync(host, chat.id)).filter(t => t.author === MessageAuthor.User);
+    Assert.isDefined(sent);
+    Assert.areEqual(JSON.stringify(MessageSender.fromCommandLine(chat.id).toJson()), JSON.stringify(Object.isNull(sent.sender) ? null : sent.sender.toJson()));
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.isTrue(host.adapter.requests.every(t => t.prompt.includes(Resources.commandLineSenderPrefix)));
+  }
+
+  @TestMethod
+  public async endsTheDefaultTeammatesReplyWithoutATurnWhenThePersonDeniesAMessageFromTheCommandLineAModeAboveReadOnly(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "plan", "plan");
+    const requested = new RequestedSettings(host.adapter.descriptor.id, null, null, null, "ask");
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Look around", requested, bob.providerId), undefined, true);
+    await host.until("the command line's card", async () => (await TeammateHandOffsTests.defaultCardsAsync(host, chat.id)).length === 1, host.runs());
+
+    const [card] = await TeammateHandOffsTests.defaultCardsAsync(host, chat.id);
+    Assert.isDefined(card);
+    Assert.areEqual(Resources.formatCommandLineModeRequest(host.adapter.descriptor.displayName, "ask"), card.summary);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.denyOptionId));
+    await host.engine.waitForIdle();
+    const written = JSON.stringify((await TeammateHandOffsTests.chatAsync(host, chat.id)).map(t => t.toJson()));
+    Assert.isTrue(written.includes(JSON.stringify(Resources.formatCommandLineModeNotAllowed(host.adapter.descriptor.displayName, "ask"))), written);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async asksBeforeAHandOffToAnAgentThatListsNoModesYetAsARegistryAcpAgentBeforeItsFirstSession(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await TeammateHandOffsTests.modedAsync(host, "plan", "ask");
@@ -1592,6 +1634,11 @@ export class TeammateHandOffsTests {
       await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, teammate.id, mode));
     }
     return new HandOffModes(new HandOffChat(chat.id, alice.id), bob);
+  }
+
+  private static async defaultCardsAsync(host: CoreHost, chatId: string): Promise<readonly Approval[]> {
+    const replies = (await TeammateHandOffsTests.chatAsync(host, chatId)).filter(t => t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
+    return (await Promise.all(replies.map(t => host.approvals.listPendingAsync(t.id)))).flat();
   }
 
   private static async handOffCardsAsync(host: CoreHost, chatId: string, teammateId: string): Promise<readonly Approval[]> {

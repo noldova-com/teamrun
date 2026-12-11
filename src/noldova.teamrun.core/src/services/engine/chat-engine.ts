@@ -292,7 +292,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       requireChatAsync: (id, transaction) => this.requireChatAsync(id, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
       capEndsTasksAsync: (teammate, chatId) => this.capEndsTasksAsync(teammate, chatId),
-      sendMessageAsync: (params, prompt, allowed, signal, outside) => this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside),
+      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine) =>
+        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine),
       refuseRaisedModeAsync: params => this.refuseRaisedModeAsync(params),
       toolModeOfAsync: open => this.toolModeOfAsync(open),
       modeIn: requested => this.modeIn(requested),
@@ -456,8 +457,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return new WrittenImageFolder(folder.path, false);
   }
 
-  public async sendAsync(params: MessageSendParams, signal?: AbortSignal): Promise<MessageSendResult> {
-    return this.sendPlanner.sendMessageAsync(params, null, null, signal);
+  public async sendAsync(params: MessageSendParams, signal?: AbortSignal, commandLine: boolean = false): Promise<MessageSendResult> {
+    return this.sendPlanner.sendMessageAsync(params, null, null, signal, null, commandLine);
   }
 
   public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false): Promise<WaitingMessage> {
@@ -910,7 +911,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean> {
-    return (await this.originOfAsync(reply, transaction)).sender?.outside === true;
+    const sender = (await this.originOfAsync(reply, transaction)).sender;
+    return !Object.isNull(sender) && sender.outside && !sender.commandLine;
   }
 
   private async originOfAsync(message: Message, transaction?: SqlTransaction): Promise<Message> {

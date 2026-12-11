@@ -111,6 +111,7 @@ import {
   MessageIdParams,
   MessageListParams,
   MessagePageParams,
+  MessageSender,
   MessageSendParams,
   MessageSendResult,
   MessageStatus,
@@ -1048,7 +1049,8 @@ export class RuntimePartTests {
     Assert.isDefined(alice);
 
     const workEnded = context.whenWorkEnds();
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice start", null, null, [], [alice]).toJson());
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice start", null, null, [], [alice]).toJson(),
+      ShellClients.mainProcess);
     await RuntimePartTests.chainDeadline.endedAsync(workEnded, async () => {
       const shown = await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat, null).toJson());
       const replies = (Array.isArray(shown) ? shown : []).map((t: unknown) => Message.fromJson(t));
@@ -1093,7 +1095,8 @@ export class RuntimePartTests {
     for (const environment of [{ PATH: "/before" }, { PATH: "/after", SEARCH_KEY: "set since" }]) {
       context.environment = environment;
       const ended = context.whenWorkEnds();
-      await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]).toJson());
+      await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]).toJson(),
+        ShellClients.mainProcess);
       await ended;
     }
     await part.deactivateAsync();
@@ -1125,7 +1128,8 @@ export class RuntimePartTests {
       new TeammateCreateParams("Alice", "Alice", provider.id, Harness.Provider, null, null).toJson()) as { id: string };
 
     const ended = context.whenWorkEnds();
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]).toJson());
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]).toJson(),
+      ShellClients.mainProcess);
     await ended;
     await part.deactivateAsync();
 
@@ -1156,7 +1160,8 @@ export class RuntimePartTests {
 
     const begun = context.whenWorkBegins();
     const asleep = context.whenAwakeEnds();
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice start", null, null, [], [alice]).toJson());
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice start", null, null, [], [alice]).toJson(),
+      ShellClients.mainProcess);
     await begun;
     const during = [...context.openAwake];
     try {
@@ -1192,7 +1197,7 @@ export class RuntimePartTests {
     const providerId = await RuntimePartTests.providerIdAsync(context, ToolCallingAdapter.id, directory.path);
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerId).toJson());
+      new MessageSendParams(chat.id, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
     const afterTurn = await adapter.request!.tools!.host.callToolAsync("teamrun_list_projects", {}, new AbortController().signal);
     await part.deactivateAsync();
@@ -1262,7 +1267,7 @@ export class RuntimePartTests {
     const providerId = await RuntimePartTests.providerIdAsync(context, ToolCallingAdapter.id, directory.path);
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chatId, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerId).toJson());
+      new MessageSendParams(chatId, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
     await part.deactivateAsync();
 
@@ -1300,7 +1305,7 @@ export class RuntimePartTests {
       const providerId = await RuntimePartTests.providerIdAsync(context, ToolCallingAdapter.id, directory.path);
       const ended = context.whenWorkEnds();
       await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-        new MessageSendParams(chatId, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerId).toJson());
+        new MessageSendParams(chatId, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
       await ended;
       await part.deactivateAsync();
 
@@ -1342,7 +1347,7 @@ export class RuntimePartTests {
     const providerId = await RuntimePartTests.providerIdAsync(context, PermissionAdapter.id, directory.path);
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "Tidy the notes", new RequestedSettings(PermissionAdapter.id, null, null), providerId).toJson());
+      new MessageSendParams(chat.id, "Tidy the notes", new RequestedSettings(PermissionAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
     await part.deactivateAsync();
 
@@ -1510,7 +1515,8 @@ export class RuntimePartTests {
 
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerIds[0]!).toJson());
+      new MessageSendParams(chat.id, "List them", new RequestedSettings(ToolCallingAdapter.id, null, null), providerIds[0]!).toJson(),
+        ShellClients.mainProcess);
     await ended;
     await part.deactivateAsync();
 
@@ -1638,6 +1644,54 @@ export class RuntimePartTests {
     await part.deactivateAsync();
 
     Assert.areEqual(JSON.stringify([FailureCode.Unauthorized, FailureCode.Unauthorized, FailureCode.Unauthorized]), JSON.stringify(codes));
+  }
+
+  @TestMethod
+  public async marksASendWithoutASenderTokenFromAnotherClientAsTheCommandLinesAndAsksBeforeItStartsATeammateInAModeThatAllowsMore(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    const registry = new ProviderKindRegistry();
+    const adapter = new CommandModeAdapter();
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const asked: string[] = [];
+    context.onPublished = (name, payload) => {
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void context.methods.get("teamrun.approvalDecide")?.handleAsync(new RequestContext(ShellClients.mainProcess,
+        { approvalId: approval.readString("id"), optionId: "deny" }, new AbortController().signal, 3));
+    };
+    const project = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path })).readString("id");
+    const chat = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project, title: "Work" })).readString("id");
+    const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
+    const bo = JsonReader.fromValue(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Bo", null, providerId, Harness.Provider, null, null, null, "all").toJson(), ShellClients.mainProcess)).readString("id");
+    const send = new MessageSendParams(chat, "@Bo tidy up", null, null, [], [bo]).toJson();
+
+    let ended = context.whenWorkEnds();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", send, ShellClients.commandLine);
+    await ended;
+    const askedFromCommandLine = asked.length;
+    ended = context.whenWorkEnds();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", send, ShellClients.mainProcess);
+    await ended;
+    await adapter.woken.promise;
+    const shown = await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(chat, null).toJson(), ShellClients.mainProcess);
+    const messages = (Array.isArray(shown) ? shown : []).map((t: unknown) => Message.fromJson(t));
+    await part.deactivateAsync();
+
+    const senders = messages.map(t => Object.isNull(t.sender) ? null : t.sender.toJson());
+    const written = JSON.stringify(messages.map(t => t.toJson()));
+    Assert.areEqual(JSON.stringify([1, ["teamrun.handOff"]]), JSON.stringify([askedFromCommandLine, asked]));
+    Assert.areEqual(JSON.stringify([MessageSender.fromCommandLine(chat).toJson(), null, null, null]), JSON.stringify(senders));
+    Assert.areEqual(JSON.stringify([MessageStatus.Completed, MessageStatus.Completed]), JSON.stringify(messages.slice(2).map(t => t.status)));
+    Assert.isTrue(written.includes("you didn't allow a message from the command line"), written);
   }
 
   @TestMethod
@@ -1929,7 +1983,7 @@ export class RuntimePartTests {
     const ended = context.whenWorkEnds();
 
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson());
+      new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     const session = await context.tools.whenSessionOpens();
     context.tools.stopSession(session.id, "The person took over the page.");
     await ended;
@@ -1959,7 +2013,7 @@ export class RuntimePartTests {
     const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "Work" }) as { id: string };
     const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
     const sent = MessageSendResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson()));
+      new MessageSendParams(chat.id, "Wait", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess));
     const session = await context.tools.whenSessionOpens();
     const [reply] = sent.replies;
     Assert.isDefined(reply);
@@ -2007,7 +2061,7 @@ export class RuntimePartTests {
     const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "Tidy up", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson());
+      new MessageSendParams(chat.id, "Tidy up", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
     const remaining = await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: project.id }) as { id: string }[];
     const archived = await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: archive.id }) as { id: string }[];
@@ -2055,7 +2109,7 @@ export class RuntimePartTests {
     const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "Pass it on", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson());
+      new MessageSendParams(chat.id, "Pass it on", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
     const listed = JSON.stringify(await RuntimePartTests.callAsync(context, "teamrun.messageList", new MessageListParams(inbox.id, null).toJson()));
     await part.deactivateAsync();
@@ -2102,7 +2156,7 @@ export class RuntimePartTests {
       new TeammatePlaceParams(organization, adapter.reportId, OrganizationParent.teammate(lead), 0).toJson());
 
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat, `@Lead ${ReportingAdapter.handOff}`, null, null, [], [lead]).toJson());
+      new MessageSendParams(chat, `@Lead ${ReportingAdapter.handOff}`, null, null, [], [lead]).toJson(), ShellClients.mainProcess);
     await adapter.woken.promise;
     await part.deactivateAsync();
 
@@ -2183,7 +2237,7 @@ export class RuntimePartTests {
         adapter.command = `"${process.execPath}" tree.mjs ${name}.pids`;
         const ended = context.whenWorkEnds();
         await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-          new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson());
+          new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
         await ended;
         const task = JSON.parse(RuntimePartTests.textOf(adapter.answers.at(-1))) as { id: string };
         trees.push({ chatId: chat.id, taskId: task.id, pids: await RuntimePartTests.pidsAsync(join(directory.path, `${name}.pids`)) });
@@ -2241,7 +2295,7 @@ export class RuntimePartTests {
       adapter.command = `"${process.execPath}" tree.mjs lasting.pids`;
       const replyEnded = context.whenWorkEnds();
       await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-        new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson());
+        new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
       await replyEnded;
       const pids = await RuntimePartTests.pidsAsync(join(directory.path, "lasting.pids"));
       while (![...context.openWork].some(t => RuntimePartTests.isTaskOf(adapter.command, t)))
@@ -2294,7 +2348,7 @@ export class RuntimePartTests {
         adapter.command = command;
         const ended = before.whenWorkEnds();
         await RuntimePartTests.callAsync(before, "teamrun.messageSend",
-          new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson());
+          new MessageSendParams(chat.id, "Build it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
         await ended;
       };
       await run(`"${process.execPath}" fails.mjs`);
@@ -2503,7 +2557,7 @@ export class RuntimePartTests {
     const chat = await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: "restart" }) as { id: string };
     const ended = before.whenWorkEnds();
     await RuntimePartTests.callAsync(before, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "Report it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson());
+      new MessageSendParams(chat.id, "Report it", new RequestedSettings(CommandModeAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
 
     await Assert.throwsAsync(() => part.deactivateAsync(), Error);
@@ -2549,7 +2603,7 @@ export class RuntimePartTests {
     const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "Rename Ada", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson());
+      new MessageSendParams(chat.id, "Rename Ada", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
     const teammates = await RuntimePartTests.callAsync(context, "teamrun.teammateList", null) as { id: string; name: string; providerId: string }[];
     await part.deactivateAsync();
@@ -2588,7 +2642,7 @@ export class RuntimePartTests {
 
     const ended = context.whenWorkEnds();
     await RuntimePartTests.callAsync(context, "teamrun.messageSend",
-      new MessageSendParams(chat.id, "Rename Ada", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson());
+      new MessageSendParams(chat.id, "Rename Ada", new RequestedSettings(ChangingAdapter.id, null, null), providerId).toJson(), ShellClients.mainProcess);
     await ended;
     const teammates = await RuntimePartTests.callAsync(context, "teamrun.teammateList", null) as JsonObject[];
     await part.deactivateAsync();
@@ -2630,7 +2684,8 @@ export class RuntimePartTests {
     ];
 
     const ended = context.whenWorkEnds();
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice build", null, null, [], [alice]).toJson());
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Alice build", null, null, [], [alice]).toJson(),
+      ShellClients.mainProcess);
     await ended;
     const listed = JsonReader.toJsonValue(await RuntimePartTests.callAsync(context, "teamrun.organizationList", null));
     await part.deactivateAsync();
@@ -2666,7 +2721,8 @@ export class RuntimePartTests {
       new TeammateCreateParams("Alice", "Alice", provider.id, Harness.Provider, null, null).toJson()) as { id: string };
 
     const replyEnded = context.whenWorkEnds();
-    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [teammate.id]).toJson());
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat.id, "@Alice start", null, null, [], [teammate.id]).toJson(),
+      ShellClients.mainProcess);
     await replyEnded;
     const posted = context.shownNotices().map(t => [t.kind.text, t.key, t.title]);
     await context.methods.get("teamrun.windowFocused")!.handleAsync(new RequestContext(ShellClients.mainProcess,
@@ -3490,7 +3546,7 @@ class TeamRunChat implements AsyncDisposable {
     this.adapter.writes = writes;
     const params = new MessageSendParams(this.chatId, `@Alice ${text}`, null, null, [], [this.teammateId]);
     const ended = this.context.whenWorkEnds();
-    await TeamRunChat.callAsync(this.context, "teamrun.messageSend", params.toJson());
+    await TeamRunChat.callAsync(this.context, "teamrun.messageSend", params.toJson(), ShellClients.mainProcess);
     await ended;
     const reply = (await this.messagesAsync()).filter(t => t.author !== MessageAuthor.User).at(-1);
     if (Object.isUndefined(reply))

@@ -18,17 +18,21 @@ export class MessageSender {
   public readonly teammateId: string | null;
   public readonly name: string;
   public readonly outside: boolean;
+  public readonly commandLine: boolean;
 
   public constructor(
     chatId: string,
     teammateId: string | null,
     name: string,
-    outside: boolean = false) {
+    outside: boolean = false,
+    commandLine: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (!Object.isNull(teammateId))
       ArgumentException.throwIfNullOrWhitespace(teammateId, Resources.teammateIdField);
     if (outside && !Object.isNull(teammateId))
       throw new ArgumentException(Resources.outsideSenderWithTeammate, Resources.teammateIdField);
+    if (commandLine && (!outside || name !== Resources.commandLineSenderLabel))
+      throw new ArgumentException(Resources.commandLineSenderNotOutside, Resources.commandLineField);
     if (outside)
       MessageSender.validateOutsideLabel(name);
     else if (Object.isNull(teammateId))
@@ -40,6 +44,11 @@ export class MessageSender {
     this.teammateId = teammateId;
     this.name = name;
     this.outside = outside;
+    this.commandLine = commandLine;
+  }
+
+  public static fromCommandLine(chatId: string): MessageSender {
+    return new MessageSender(chatId, null, Resources.commandLineSenderLabel, true, true);
   }
 
   public static fromJson(value: unknown, path?: string): MessageSender {
@@ -52,8 +61,14 @@ export class MessageSender {
     if (reader.hasField(Resources.outsideField) && reader.readBoolean(Resources.outsideField)) {
       if (!Object.isNull(teammateId))
         throw new JsonException(Resources.outsideSenderWithTeammate, `${reader.path}.${Resources.teammateIdField}`);
-      return new MessageSender(chatId, null, MessageSender.readOutsideLabel(reader), true);
+      const label = MessageSender.readOutsideLabel(reader);
+      const commandLine = reader.hasField(Resources.commandLineField) && reader.readBoolean(Resources.commandLineField);
+      if (commandLine && label !== Resources.commandLineSenderLabel)
+        throw new JsonException(Resources.commandLineSenderNotOutside, `${reader.path}.${Resources.commandLineField}`);
+      return new MessageSender(chatId, null, label, true, commandLine);
     }
+    if (reader.hasField(Resources.commandLineField) && reader.readBoolean(Resources.commandLineField))
+      throw new JsonException(Resources.commandLineSenderNotOutside, `${reader.path}.${Resources.commandLineField}`);
     return new MessageSender(chatId, teammateId, Object.isNull(teammateId) ? MessageSender.readDefaultName(reader) : TeammateName.read(reader));
   }
 
@@ -70,7 +85,8 @@ export class MessageSender {
       [Resources.chatIdField]: this.chatId,
       [Resources.teammateIdField]: this.teammateId,
       [Resources.nameField]: this.name,
-      ...(this.outside ? { [Resources.outsideField]: true } : {})
+      ...(this.outside ? { [Resources.outsideField]: true } : {}),
+      ...(this.commandLine ? { [Resources.commandLineField]: true } : {})
     };
   }
 

@@ -3332,10 +3332,10 @@ export declare class RequestedModeMethod implements IMethodHandler {
    * @param engine The engine that checks the requested mode.
    * @param read Reads the message from the request's payload; a payload it can't read goes on unchecked, and is refused there.
    * @param outside Answers a client other than the main process in the method's place, such as by marking a waiting message it adds as from
-   * outside; by default, the method answers every client.
+   * outside, or a send without a sender token as from the command line; by default, the method answers every client.
    */
   public constructor(method: IMethodHandler, engine: IRaisedModeRefuser, read: (payload: JsonValue) => MessageSendParams,
-    outside?: ((payload: JsonValue) => Promise<JsonValue>) | null);
+    outside?: ((request: RequestContext) => Promise<JsonValue>) | null);
 
   /**
    * Answers the request through the method at once for the main process, or once its requested mode passes through `outside` when given,

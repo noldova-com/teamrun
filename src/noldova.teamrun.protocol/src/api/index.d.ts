@@ -1661,6 +1661,10 @@ export declare class Resources {
   public static readonly teammateIdField: string;
   /** Wire field name of `MessageSender.outside`. */
   public static readonly outsideField: string;
+  /** Wire field name of `MessageSender.commandLine`. */
+  public static readonly commandLineField: string;
+  /** The label of a `MessageSender` that came from the command line without a sender token: `teamrun send`. */
+  public static readonly commandLineSenderLabel: string;
   /** Wire field name. */
   public static readonly teammateNameField: string;
   /** Wire field name. */
@@ -1733,6 +1737,8 @@ export declare class Resources {
   public static readonly invalidOutsideLabel: string;
   /** Why an outside sender with a teammate id is refused. */
   public static readonly outsideSenderWithTeammate: string;
+  /** Why a command-line sender that isn't an outside sender named `commandLineSenderLabel` is refused. */
+  public static readonly commandLineSenderNotOutside: string;
   /** Participant validation literal. */
   public static readonly invalidTeammateName: string;
   /** Participant validation literal. */
@@ -14520,16 +14526,24 @@ export declare class MessageSender {
    */
   public readonly outside: boolean;
   /**
+   * Whether the message came from a client other than the app's main process, such as `teamrun send`, without a sender token: then it is an
+   * outside sender named `Resources.commandLineSenderLabel`, since no one checked whether the person or a teammate's command sent it.
+   */
+  public readonly commandLine: boolean;
+  /**
    * Creates a validated immutable value.
    * @throws ArgumentException when the name doesn't fit its sender: a teammate's as `TeammateName` allows, a default teammate's as
-   * `Resources.defaultSenderNamePattern` allows and not only spaces, an outside sender's as `allowsOutsideLabel` allows; or when an outside
-   * sender has a teammate id.
+   * `Resources.defaultSenderNamePattern` allows and not only spaces, an outside sender's as `allowsOutsideLabel` allows; when an outside
+   * sender has a teammate id; or when a command-line sender isn't an outside sender named `Resources.commandLineSenderLabel`.
    */
   public constructor(
     chatId: string,
     teammateId: string | null,
     name: string,
-    outside?: boolean);
+    outside?: boolean,
+    commandLine?: boolean);
+  /** The command-line sender of a message that landed in a chat: an outside sender named `Resources.commandLineSenderLabel`. */
+  public static fromCommandLine(chatId: string): MessageSender;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): MessageSender;
   /**
@@ -14539,7 +14553,7 @@ export declare class MessageSender {
   public static allowsDefaultName(name: string): boolean;
   /** Whether a label fits an outside sender: not only spaces, and as `Resources.outsideLabelPattern` allows. */
   public static allowsOutsideLabel(label: string): boolean;
-  /** Returns the wire representation, with `outside` only when it is `true`. */
+  /** Returns the wire representation, with `outside` and `commandLine` only when they are `true`. */
   public toJson(): JsonObject;
 }
 
