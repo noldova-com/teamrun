@@ -46,6 +46,7 @@ export class BackgroundTasksViewComponent {
   private readonly finishedList: Signal<ElementRef<HTMLElement> | undefined> = viewChild("finishedList", { read: ElementRef });
   private readonly views: WritableSignal<ReadonlyMap<string, ToolCallViews>> = signal(new Map());
   private readonly folds: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
+  private opensFailed: boolean = ChatDetails.openFailedSteps();
   private readonly isAllShown: WritableSignal<boolean> = signal(false);
   private follower: ScrollEndFollower = new ScrollEndFollower(Resources.listFollowDistance);
 
@@ -89,6 +90,12 @@ export class BackgroundTasksViewComponent {
     effect(() => {
       this.conversationId();
       this.follower = new ScrollEndFollower(Resources.listFollowDistance);
+    });
+    effect(() => {
+      const opens = ChatDetails.openFailedSteps();
+      if (opens && !this.opensFailed)
+        untracked(() => this.readOpenedOutputs());
+      this.opensFailed = opens;
     });
     afterRenderEffect(() => {
       const isOpen = this.isFinishedOpen();
@@ -163,6 +170,14 @@ export class BackgroundTasksViewComponent {
 
   protected retry(conversationId: string): void {
     this.tasks.retry(conversationId);
+  }
+
+  private readOpenedOutputs(): void {
+    const loading = this.tasks.outputLoading();
+    const failed = this.tasks.outputFailed();
+    for (const task of this.shownFinished().filter(t => this.isFinishedOpen() && t.status === BackgroundTaskStatus.Failed && Object.isNull(t.output)
+      && Object.isUndefined(this.folds().get(t.id)) && !loading.has(t.id) && !failed.has(t.id)))
+      void this.tasks.readOutput(task);
   }
 
   private outputStateOf(task: BackgroundTask): ToolCallOutputState {

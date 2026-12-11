@@ -268,6 +268,51 @@ describe("BackgroundTasksViewComponent", () => {
     expect([expandedOf("exit 2"), expandedOf("exit 3"), expandedOf("exit 4")]).toEqual(["false", "true", "false"]);
   });
 
+  it("keeps a failed task folded by hand folded when Open failed steps goes off and on again, while an untouched one opens again", async () => {
+    tasks = [task("t6", "exit 2", BackgroundTaskStatus.Failed, 2, -50, -40, "boom\n"),
+      task("t8", "exit 3", BackgroundTaskStatus.Failed, 3, -45, -42, "bang\n")];
+    const followed = followOpenFailedSteps(true);
+    await create();
+    await Wait.until(() => expect([...titles(finished())].sort()).toEqual(["exit 2", "exit 3"]));
+    const opened = [expandedOf("exit 2"), expandedOf("exit 3")];
+
+    one<HTMLButtonElement>(".nol-tool-call-toggle", row("exit 3")).click();
+    await settle();
+    followed.changeSetting(Resources.openFailedStepsSetting, false);
+    await settle();
+    const off = [expandedOf("exit 2"), expandedOf("exit 3")];
+    followed.changeSetting(Resources.openFailedStepsSetting, true);
+    await settle();
+
+    expect([opened, off]).toEqual([["true", "true"], ["false", "false"]]);
+    expect([expandedOf("exit 2"), expandedOf("exit 3")]).toEqual(["true", "false"]);
+  });
+
+  it("reads the output of a failed task it opens once Open failed steps is turned on, and not of one folded by hand", async () => {
+    tasks = [task("t6", "exit 2", BackgroundTaskStatus.Failed, 2, -50, -40, null),
+      task("t8", "exit 3", BackgroundTaskStatus.Failed, 3, -45, -42, null)];
+    const followed = followOpenFailedSteps(false);
+    await create(parameters => {
+      const id = BackgroundTaskIdParams.fromJson(parameters).taskId;
+      return task(id, id === "t6" ? "exit 2" : "exit 3", BackgroundTaskStatus.Failed, 2, -50, -40, id === "t6" ? "boom\n" : "bang\n").toJson();
+    });
+    await Wait.until(() => expect([...titles(finished())].sort()).toEqual(["exit 2", "exit 3"]));
+    const untouched = context.count(MethodName.BackgroundTaskRead);
+    const toggle = (): HTMLButtonElement => one<HTMLButtonElement>(".nol-tool-call-toggle", row("exit 3"));
+    toggle().click();
+    await Wait.until(() => expect(texts(".nol-tool-call-output", row("exit 3"))).toEqual(["bang"]));
+    toggle().click();
+    await settle();
+    const byHand = context.count(MethodName.BackgroundTaskRead);
+
+    followed.changeSetting(Resources.openFailedStepsSetting, true);
+    await Wait.until(() => expect(texts(".nol-tool-call-output", row("exit 2"))).toEqual(["boom"]));
+
+    expect([untouched, byHand, context.count(MethodName.BackgroundTaskRead)]).toEqual([0, 1, 2]);
+    expect(BackgroundTaskIdParams.fromJson(context.parametersOf(MethodName.BackgroundTaskRead)!).taskId).toBe("t8");
+    expect([expandedOf("exit 2"), expandedOf("exit 3")]).toEqual(["true", "false"]);
+  });
+
   it("draws a finished task with no output and exit 0 as its title alone, with no twistie and no toggle, and keeps the twistie of one with output", async () => {
     tasks.push(task("t5", "true", BackgroundTaskStatus.Completed, 0, -50, -40));
     await create();
