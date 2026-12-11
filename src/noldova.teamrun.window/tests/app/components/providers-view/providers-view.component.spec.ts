@@ -93,6 +93,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { StatusToneCase } from "../../../fixtures/status-tone-case.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { UnderNameCase } from "../../../fixtures/under-name-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -2309,21 +2310,26 @@ describe("ProvidersViewComponent", () => {
       expect([headNote("antigravity"), accountOf("Space")]).toEqual([["version 1.21.0 is available"], "The download failed its check."]);
     });
 
-  it("links which sites TeamRun checks for newer tools and when to the docs, with how the person opened it, and not with the right button", async () => {
-    await create();
-    const link = button(".nol-teamrun-found-providers .nol-teamrun-update-checks .nol-teamrun-update-sites");
+  it("links which sites TeamRun checks for newer tools and when to the docs in the link colour, with how the person opened it, and not with the right button",
+    async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      await create();
+      const link = button(".nol-teamrun-found-providers .nol-teamrun-update-checks .nol-teamrun-update-sites");
+      expect(getComputedStyle(link).color).toBe(TokenColor.read("--nol-link", link));
+      expect(getComputedStyle(link).color).not.toBe(TokenColor.read("--nol-text", link));
 
-    link.dispatchEvent(new MouseEvent("click", { button: 0, bubbles: true }));
-    link.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }));
-    link.dispatchEvent(new MouseEvent("auxclick", { button: 2, bubbles: true }));
-    await settle();
+      link.dispatchEvent(new MouseEvent("click", { button: 0, bubbles: true }));
+      link.dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }));
+      link.dispatchEvent(new MouseEvent("auxclick", { button: 2, bubbles: true }));
+      await settle();
 
-    expect([link.textContent?.trim(), context.links, context.linkGestures]).toEqual([Resources.updateSitesLabel,
-      Array(2).fill("https://teamrun.noldova.dev/providers/#which-sites-and-when"), [LinkGesture.Plain, LinkGesture.Middle]]);
-    context.linkFailure = "No browser opens links.";
-    link.click();
-    await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["No browser opens links."]));
-  });
+      expect([link.textContent?.trim(), context.links, context.linkGestures]).toEqual([Resources.updateSitesLabel,
+        Array(2).fill("https://teamrun.noldova.dev/providers/#which-sites-and-when"), [LinkGesture.Plain, LinkGesture.Middle]]);
+      context.linkFailure = "No browser opens links.";
+      link.click();
+      await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual(["No browser opens links."]));
+    });
 
   it("says under Your providers where and when TeamRun looks for newer tools, and looks from Check for updates, off and busy while it looks, showing what it finds",
     async () => {

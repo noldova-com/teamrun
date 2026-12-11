@@ -57,8 +57,9 @@
   flex: none;
 }
 
-.nol-teamrun-update-sites {
+.nol-teamrun-update-checks .nol-teamrun-update-sites {
   margin-inline-end: auto;
+  color: var(--nol-link);
 }
 
 .nol-teamrun-sign-in-terminal,

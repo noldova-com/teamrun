@@ -128,17 +128,19 @@ TeamRun looks for newer versions when Noldova Desktop's **Check for updates** se
 
 - **At start:** with **Only at start**, once after TeamRun starts; with **Automatically**, then and each time TeamRun lists your providers again.
 - **Check for updates** or **Check every provider again**, in the Providers tab, whenever you choose them.
-- **Install or update:** only for the Codex app server, when you install or update Codex here.
+- **Install or update:** right after you install or update a provider here, TeamRun looks for that provider's newer version, with **Automatically**, or with **Only at start** if it hasn't looked yet.
+  Installing or updating Codex here also fetches the Codex app server for the new version, whatever the setting.
+- **Setting change:** when you change the setting so that it allows a look, such as from **Only when I ask** to **Automatically**, or to **Only at start** before its one look, TeamRun looks for every provider it has listed at once.
 
 | Provider | What TeamRun checks | Host | When |
 |---|---|---|---|
-| Claude Code | its newest version | `downloads.claude.ai` | At start, Check for updates, Check every provider again |
-| Codex | its newest version | `releases.openai.com`, and `api.github.com` if that fails | At start, Check for updates, Check every provider again |
-| Codex app server | the app server Codex publishes for your Codex version, which TeamRun downloads so its Codex chats stay out of the Codex app's recent chats | `api.github.com` and `github.com` | At start, Check for updates, Check every provider again, install or update Codex |
-| GitHub Copilot | its newest version | `api.github.com` | At start, Check for updates, Check every provider again |
-| Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm | their newest versions | `registry.npmjs.org` | At start, Check for updates, Check every provider again |
-| Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, Check for updates, Check every provider again |
-| ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, Check for updates, Check every provider again |
+| Claude Code | its newest version | `downloads.claude.ai` | At start, Check for updates, Check every provider again, install or update, setting change |
+| Codex | its newest version | `releases.openai.com`, and `api.github.com` if that fails | At start, Check for updates, Check every provider again, install or update, setting change |
+| Codex app server | the app server Codex publishes for your Codex version, which TeamRun downloads so its Codex chats stay out of the Codex app's recent chats | `api.github.com` and `github.com` | At start, Check for updates, Check every provider again, install or update Codex, setting change |
+| GitHub Copilot | its newest version | `api.github.com` | At start, Check for updates, Check every provider again, install or update, setting change |
+| Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm | their newest versions | `registry.npmjs.org` | At start, Check for updates, Check every provider again, install or update, setting change |
+| Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, Check for updates, Check every provider again, install or update, setting change |
+| ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, Check for updates, Check every provider again, install or update, setting change |
 
 Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as **Automatically**, so with **Only at start** or **Only when I ask** it may still look once before your choice arrives ([desktop#96](https://github.com/noldova-com/desktop/issues/96)).
 
