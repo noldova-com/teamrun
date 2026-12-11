@@ -73,6 +73,7 @@ npm run profile -- <label> --seed
 
 It starts the built app as the end-to-end test does, Electron with Noldova Desktop's `main.js`, but with a remote debugging port on a free port that it attaches to over the Chrome DevTools Protocol, with `chromium.connectOverCDP` from the Angular project's `playwright`.
 It uses the app's development data folder, `app/_build/data`, or the absolute folder `TEAMRUN_DATA_DIR` names, never a person's own data.
+On Windows, run as administrator, Desktop keeps the app's data in that folder's `-elevated` sibling, so the harness seeds and reads that one.
 `--seed` first writes the 10,000-message stress chat there with `app/seed-stress.ts`, as `npm run seed:stress` does, `--pairs <count>` passes on a smaller one, and it then adds a generated image of 1.3 MB to a reply that wrote an image.
 Before it starts the app it reads the data folder's TeamRun database: while the first launch is pending, with no provider and no finished `firstLaunch` preference, the app opens the Providers tab with its welcome line, and the harness waits for it and chooses Skip for now.
 It lays the page out at 1920 by 1080 whatever the screen, so runs on different machines compare.
@@ -81,7 +82,10 @@ It then runs each scenario with a renderer CPU profile, in this order: `idle-sta
 Each scenario waits for the state it needs, such as the context menu, a new tab group after the split or a history that has stopped moving, and fails with its reason and a screenshot when that state doesn't come, rather than measuring another layout; its fixed pauses only pace typing, scrolling and switching tabs.
 A failed scenario stops the run: the results mark it FAILED with its reason and keep no profile of it, mark each scenario after it SKIPPED, since each builds on the layout the ones before it leave, and `npm run profile` exits with 1.
 A start that fails closes the connection and stops the app and this data folder's runtime, as the end of a run does.
-For each scenario it prints the key-to-frame delays, the frame times, the slow events and the long animation frames, with the median, the 95th percentile, the maximum and the count over 16.7 ms, then the functions with the most self time and the app's functions with the most inclusive time, named through the window build's source maps.
+For each scenario it prints the key-to-frame and click-to-frame delays, the frame times, the slow events and the long animation frames, with the median, the 95th percentile, the maximum and the count over 16.7 ms, then the functions with the most self time and the app's functions with the most inclusive time, named through the window build's source maps.
+A key-to-frame or click-to-frame delay runs from the `keydown` or `pointerdown` to the first task after the next animation frame.
+A slow event is an Event Timing entry of 16 ms or more that started in the scenario; an entry the page reports later, for input an earlier scenario sent, stays out.
+Its duration runs to the presentation of the next frame Chrome draws for it, so an input whose frame draws without reaching the screen reads as long as the wait for the next one that does; the click-to-frame delay beside it shows when the page drew.
 It writes each scenario's `<scenario>.cpuprofile` to `_build/profile/<label>/`, with the scripts' sources in `sources/` and a screenshot at the end.
 `--node` also profiles the app's Node.js processes, into `node/` there, and prints their summaries after the app has quit.
 `--trace` records a Chrome trace of each scenario instead of its CPU profile, as `<scenario>.trace.json` there, and prints its renderer's layouts: how many and how long, how many a script forced, the frames over 16.7 ms by how many layouts each ran, and the functions that forced the most, named through the source maps.

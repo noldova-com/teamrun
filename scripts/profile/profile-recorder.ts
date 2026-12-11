@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import type { CDPSession, Frame, Page } from "playwright";
 
 import { CpuProfile } from "./cpu-profile.ts";
+import { EventWindow } from "./event-window.ts";
 import { FrameStatistics } from "./frame-statistics.ts";
 import type { IPagePerformance } from "./interfaces/i-page-performance.ts";
 import type { ISourceMap } from "./interfaces/i-source-map.ts";
@@ -65,7 +66,7 @@ export class ProfileRecorder {
   public static async startAsync(page: Page, frame: Frame, folder: string, root: string, log: (text: string) => void,
     trace: boolean = false): Promise<ProfileRecorder> {
     await frame.evaluate(() => {
-      window.__perf = { loaf: [], events: [], keys: [], frames: [], sampling: false };
+      window.__perf = { loaf: [], events: [], keys: [], clicks: [], frames: [], sampling: false, start: 0 };
       new PerformanceObserver(list => {
         for (const entry of list.getEntries().filter(t => t instanceof PerformanceLongAnimationFrameTiming))
           window.__perf.loaf.push({ duration: entry.duration, blocking: entry.blockingDuration,
@@ -73,11 +74,15 @@ export class ProfileRecorder {
       }).observe({ type: "long-animation-frame", buffered: false });
       new PerformanceObserver(list => {
         for (const entry of list.getEntries())
-          window.__perf.events.push({ duration: entry.duration });
+          window.__perf.events.push({ duration: entry.duration, startTime: entry.startTime });
       }).observe({ type: "event", durationThreshold: 16, buffered: false });
       document.addEventListener("keydown", event => {
         const start = event.timeStamp;
         requestAnimationFrame(() => setTimeout(() => window.__perf.keys.push(performance.now() - start), 0));
+      }, true);
+      document.addEventListener("pointerdown", event => {
+        const start = event.timeStamp;
+        requestAnimationFrame(() => setTimeout(() => window.__perf.clicks.push(performance.now() - start), 0));
       }, true);
       let last = 0;
       const loop = (now: number): void => {
@@ -97,7 +102,7 @@ export class ProfileRecorder {
   public async recordAsync(name: string, work: () => Promise<void>): Promise<boolean> {
     await this.frame.evaluate(() => {
       const perf = window.__perf;
-      Object.assign(perf, { loaf: [], events: [], keys: [], frames: [], sampling: true });
+      Object.assign(perf, { loaf: [], events: [], keys: [], clicks: [], frames: [], sampling: true, start: performance.now() });
     });
     if (this.trace)
       await this.cdp.send("Tracing.start",
@@ -120,8 +125,11 @@ export class ProfileRecorder {
     const perf = await this.stopSamplingAsync();
     const loafTotal = perf.loaf.reduce((sum, t) => sum + t.duration, 0);
     const blocking = perf.loaf.reduce((sum, t) => sum + t.blocking, 0);
-    this.report(`${name}: ${elapsed} ms; keys ${FrameStatistics.format(perf.keys)}; frames ${FrameStatistics.format(perf.frames)}; `
-      + `events>=16 ${perf.events.length} (${FrameStatistics.format(perf.events.map(t => t.duration))}); loaf ${perf.loaf.length} total=${loafTotal.toFixed(0)} blocking=${blocking.toFixed(0)}`);
+    const events = EventWindow.startedSince(perf.events, perf.start);
+    this.report(`${name}: ${elapsed} ms; keys ${FrameStatistics.format(perf.keys)}; clicks ${FrameStatistics.format(perf.clicks)}; `
+      + `frames ${FrameStatistics.format(perf.frames)}; `
+      + `events>=16 ${events.length} (${FrameStatistics.format(events.map(t => t.duration))}); `
+      + `loaf ${perf.loaf.length} total=${loafTotal.toFixed(0)} blocking=${blocking.toFixed(0)}`);
     const scripts = new Map<string, number>();
     for (const frame of perf.loaf)
       for (const script of frame.scripts) {
@@ -231,11 +239,11 @@ export class ProfileRecorder {
     return chunks.join(String.empty);
   }
 
-  private stopSamplingAsync(): Promise<Pick<IPagePerformance, "loaf" | "events" | "keys" | "frames">> {
+  private stopSamplingAsync(): Promise<Omit<IPagePerformance, "sampling">> {
     return this.frame.evaluate(() => {
       const perf = window.__perf;
       perf.sampling = false;
-      return { loaf: perf.loaf, events: perf.events, keys: perf.keys, frames: perf.frames };
+      return { loaf: perf.loaf, events: perf.events, keys: perf.keys, clicks: perf.clicks, frames: perf.frames, start: perf.start };
     });
   }
 
