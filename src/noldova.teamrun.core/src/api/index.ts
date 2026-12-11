@@ -200,6 +200,7 @@ export { SharedImages } from "../services/engine/shared-images.js";
 export { ChatEngine } from "../services/engine/chat-engine.js";
 export { ParticipantContext } from "../services/engine/participant-context.js";
 export { OfferedSettings } from "../models/offered-settings.js";
+export { SettingRefusal } from "../models/setting-refusal.js";
 export { CommandWrites } from "../services/engine/command-writes.js";
 export { CommandTargets } from "../models/command-targets.js";
 export { ToolWindows } from "../services/engine/tool-windows.js";

@@ -263,6 +263,27 @@ export class AcpClientTests {
   }
 
   @TestMethod
+  public async failsItsPendingRequestWithWhatTheAgentLastWroteToStderrWhenItExits(): Promise<void> {
+    await using host = new CopilotTestHost();
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const errors = new PassThrough();
+    const client = new AcpClient(host.command, host.environment, host.directory.path, host.programs.wrap(new GivenProcessStarter(started)),
+      AcpClientTests.TIMINGS, host.timer);
+    client.start();
+    started.attach(7, new PassThrough(), output, errors, () => Promise.resolve());
+    const failing = Assert.throwsAsync(() => client.request("initialize", {}, null), AcpConnectionException);
+
+    errors.end("Error: kimi-k3 does not offer the effort \"medium\".\n");
+    output.end();
+    started.end(1, null);
+    const failure = await failing;
+
+    Assert.areEqual(`${Resources.acpDisconnected} The agent wrote: Error: kimi-k3 does not offer the effort "medium".`, failure.message);
+    await client.stop();
+  }
+
+  @TestMethod
   public async boundsShutdownWhenTheProcessCannotBeTerminated(): Promise<void> {
     await using host = new GrokTestHost();
     const terminator = new ControlledProcessTerminator(process.platform);

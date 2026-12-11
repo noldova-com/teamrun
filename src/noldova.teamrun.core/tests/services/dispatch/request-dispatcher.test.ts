@@ -483,9 +483,101 @@ export class RequestDispatcherTests {
 
     Assert.areEqual(["ok", "ok", "ok", `${ErrorCode.InvalidParams} contextWindow ${Resources.formatContextWindowOutOfBounds(99_999, "100K", "200K")}`,
       `${ErrorCode.InvalidParams} contextWindow ${Resources.formatContextWindowOutOfBounds(200_001, "100K", "200K")}`,
-      `${ErrorCode.InvalidParams} contextWindow ${Resources.contextWindowUnavailable}`, `${ErrorCode.InvalidParams} contextWindow ${Resources.contextWindowUnavailable}`,
+      `${ErrorCode.InvalidParams} contextWindow ${Resources.contextWindowUnavailable}`,
+      `${ErrorCode.InvalidParams} model ${Resources.formatModelNotOffered("Work", "unlisted", ["fake-small", "fake-large"])}`,
       `${ErrorCode.NotFound} missing ${Resources.formatProviderNotFound("missing")}`].join("|"), outcomes.join("|"));
     Assert.areEqual("Ada 100000,Bo 200000,Cy null", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.contextWindow)}`).join(","));
+  }
+
+  @TestMethod
+  public async refusesATeammateModelOrEffortItsProvidersFixedCatalogDoesntListAndNamesWhatItOffers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const offered = ["fake-small", "fake-large"];
+
+    const created = [
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "fake-large", "high")),
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, null, "medium")),
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Cy", null, provider.id, Harness.Provider, "list-models-please", null)),
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Di", null, provider.id, Harness.Provider, "fake-small", "low"))];
+    const ada = (await host.teammates.listAsync()).find(t => t.name === "Ada")?.id ?? "missing";
+    const updated = [
+      await RequestDispatcherTests.updateOutcomeAsync(host, new TeammateUpdateParams(ada, undefined, undefined, undefined, undefined, "fake-huge", undefined,
+        undefined, undefined, provider.id)),
+      await RequestDispatcherTests.updateOutcomeAsync(host, new TeammateUpdateParams(ada, undefined, undefined, undefined, undefined, undefined, "low",
+        undefined, undefined, provider.id)),
+      await RequestDispatcherTests.updateOutcomeAsync(host, new TeammateUpdateParams(ada, undefined, undefined, undefined, undefined, "fake-small", "medium",
+        undefined, undefined, provider.id))];
+
+    Assert.areEqual(["ok", "ok", `${ErrorCode.InvalidParams} model ${Resources.formatModelNotOffered("Work", "list-models-please", offered)}`,
+      `${ErrorCode.InvalidParams} effort ${Resources.formatEffortNotOffered("fake-small", "low", ["medium", "high"])}`].join("|"), created.join("|"));
+    Assert.areEqual([`${ErrorCode.InvalidParams} model ${Resources.formatModelNotOffered("Work", "fake-huge", offered)}`,
+      `${ErrorCode.InvalidParams} effort ${Resources.formatEffortNotOffered("fake-large", "low", ["medium", "high"])}`, "ok"].join("|"), updated.join("|"));
+    Assert.areEqual("Ada fake-small medium,Bo null medium",
+      (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.model)} ${String(t.effort)}`).join(","));
+  }
+
+  @TestMethod
+  public async takesAnyTeammateModelUntilAProviderThatLearnsItsModelsListsThemOrWhileItsListIsPartialThenRefusesAnUnlistedOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.models = [];
+
+    const unlearned = await RequestDispatcherTests.createOutcomeAsync(host,
+      new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "fake-huge", null));
+    host.adapter.models = ["claude-sonnet-4.5", "gpt-5"];
+    host.adapter.listModelsPartial = true;
+    const partial = await RequestDispatcherTests.createOutcomeAsync(host,
+      new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, "fake-huge", null));
+    host.adapter.listModelsPartial = false;
+    const learned = await RequestDispatcherTests.createOutcomeAsync(host,
+      new TeammateCreateParams("Cy", null, provider.id, Harness.Provider, "fake-huge", null));
+    const listed = await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Di", null, provider.id, Harness.Provider, "gpt-5", null));
+
+    Assert.areEqual(["ok", "ok",
+      `${ErrorCode.InvalidParams} model ${Resources.formatModelNotOffered("Work", "fake-huge", ["claude-sonnet-4.5", "gpt-5"])}`, "ok"]
+      .join("|"), [unlearned, partial, learned, listed].join("|"));
+  }
+
+  @TestMethod
+  public async refusesAnEffortAListedModelDoesntOfferAsCopilotsKimiK3OffersOnlyLowHighAndMax(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.models = ["kimi-k3"];
+    host.adapter.effortLevels = ["low", "high", "max"];
+
+    const outcomes = [
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "kimi-k3", "medium")),
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, "kimi-k3", "high"))];
+    const bo = (await host.teammates.listAsync()).find(t => t.name === "Bo")?.id ?? "missing";
+    outcomes.push(await RequestDispatcherTests.updateOutcomeAsync(host,
+      new TeammateUpdateParams(bo, undefined, undefined, undefined, undefined, undefined, "medium", undefined, undefined, provider.id)));
+
+    Assert.areEqual([`${ErrorCode.InvalidParams} effort ${Resources.formatEffortNotOffered("kimi-k3", "medium", ["low", "high", "max"])}`, "ok",
+      `${ErrorCode.InvalidParams} effort ${Resources.formatEffortNotOffered("kimi-k3", "medium", ["low", "high", "max"])}`].join("|"), outcomes.join("|"));
+    Assert.areEqual("Bo kimi-k3 high", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.model)} ${String(t.effort)}`).join(","));
+  }
+
+  @TestMethod
+  public async takesAnyTeammateModelWhenItsProvidersModelListCantBeReadAndRefusesASpeedTheModelDoesntOffer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    host.adapter.listModelsFailure = new Error("The CLI didn't start.");
+
+    const created = await RequestDispatcherTests.createOutcomeAsync(host,
+      new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "fake-huge", "low"));
+    const ada = (await host.teammates.listAsync()).find(t => t.name === "Ada")?.id ?? "missing";
+    const unread = [created, await RequestDispatcherTests.updateOutcomeAsync(host,
+      new TeammateUpdateParams(ada, undefined, undefined, undefined, undefined, "fake-tiny", undefined, undefined, undefined, provider.id))];
+    host.adapter.listModelsFailure = null;
+    host.adapter.speeds = { "fake-small": ["fast"] };
+    const speeds = [
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Bo", null, provider.id, Harness.Provider, "fake-small", null, "slow")),
+      await RequestDispatcherTests.createOutcomeAsync(host, new TeammateCreateParams("Cy", null, provider.id, Harness.Provider, "fake-small", null, "fast"))];
+
+    Assert.areEqual("ok|ok", unread.join("|"));
+    Assert.areEqual([`${ErrorCode.InvalidParams} speed ${Resources.formatSpeedNotOffered("fake-small", "slow", ["fast"])}`, "ok"].join("|"), speeds.join("|"));
+    Assert.areEqual("Ada fake-tiny,Cy fake-small", (await host.teammates.listAsync()).map(t => `${t.name} ${String(t.model)}`).join(","));
   }
 
   @TestMethod
@@ -583,14 +675,15 @@ export class RequestDispatcherTests {
     const unread = await host.createProviderAsync("fake", "Unread");
     const work = await host.createProviderAsync("limited", "Work");
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, work.id, Harness.Provider, "fake-small", "high", null, null, null, [], true,
-      [new TeammateFallback(work.id, "fake-small", "low")]));
+      [new TeammateFallback(work.id, "fake-small", "medium")]));
     const update = async (changes: ITeammateChanges): Promise<string> =>
       RequestDispatcherTests.outcome(await host.dispatcher.dispatch(new Request("r", MethodName.TeammateUpdate,
         JsonReader.toJsonValue(TeammateUpdateParams.of(ada.id, changes, (await host.teammates.findAsync(ada.id))?.providerId).toJson()))));
-    const outcomes = [await update({ effort: "low" }), await update({ providerId: unread.id, model: null }), await update({ name: "Bo" }),
+    const outcomes = [await update({ effort: "medium" }), await update({ providerId: unread.id, model: null }), await update({ name: "Bo" }),
       await update({ sustain: false, providerId: unread.id, model: null }), await update({ sustain: true })];
 
-    Assert.areEqual([`${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryRepeated(2, 1, "Fake provider · Work", "fake-small", null, "low")}`,
+    Assert.areEqual([
+      `${ErrorCode.InvalidParams} fallbacks ${Resources.formatSustainEntryRepeated(2, 1, "Fake provider · Work", "fake-small", null, "medium")}`,
       `${ErrorCode.InvalidParams} sustain ${Resources.formatSustainLimitsUnread("Fake provider")}`, "ok", "ok",
       `${ErrorCode.InvalidParams} sustain ${Resources.formatSustainLimitsUnread("Fake provider")}`].join("|"), outcomes.join("|"));
     Assert.areEqual(`Bo ${unread.id} false 1`, [(await host.teammates.findAsync(ada.id))?.name, (await host.teammates.findAsync(ada.id))?.providerId, String((await host.teammates.findAsync(ada.id))?.sustain),
@@ -2412,6 +2505,14 @@ export class RequestDispatcherTests {
     const response: Response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
     Assert.isFalse(response.hasErrors);
     return response.payload;
+  }
+
+  private static async createOutcomeAsync(host: CoreHost, params: TeammateCreateParams): Promise<string> {
+    return RequestDispatcherTests.outcome(await host.dispatcher.dispatch(new Request("r", MethodName.TeammateCreate, JsonReader.toJsonValue(params.toJson()))));
+  }
+
+  private static async updateOutcomeAsync(host: CoreHost, params: TeammateUpdateParams): Promise<string> {
+    return RequestDispatcherTests.outcome(await host.dispatcher.dispatch(new Request("r", MethodName.TeammateUpdate, JsonReader.toJsonValue(params.toJson()))));
   }
 
   private static outcome(response: Response): string {
