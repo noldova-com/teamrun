@@ -3580,6 +3580,10 @@ export declare class Resources {
   public static readonly selectCreatedPullRequests: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
+  /** The listed approvals index migration's fixed id: `20261212100000_ListedApprovalsIndex`. */
+  public static readonly listedApprovalsIndexMigrationId: string;
+  /** Indexes the approvals a chat lists, its pending ones and its questions, so `ApprovalList` reads them without walking the chat's messages. */
+  public static readonly createListedApprovalsIndex: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -6698,6 +6702,13 @@ export declare class Resources {
    * @returns The condition.
    */
   public static formatHasPlanDetail(row: string | null): string;
+
+  /**
+   * Renders the SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_messageId_listed` indexes.
+   * @param row The approval row's name in the statement, or null for the table's own columns.
+   * @returns The condition.
+   */
+  public static formatIsListedApproval(row: string | null): string;
 
   /**
    * Renders the SQL condition that a message row's JSON names file changes or a file path, the condition `IX_messages_chatId_sequence_written` indexes.
@@ -13537,6 +13548,21 @@ export declare class CreatedPullRequestsMigration extends SqlMigration {
 
   /**
    * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Adds the partial index of the approvals a chat lists, so `ApprovalList` reads them without walking every message of a long chat.
+ */
+export declare class ListedApprovalsIndexMigration extends SqlMigration {
+  /**
+   * Uses the fixed listed approvals index migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the index.
    */
   public override apply(builder: MigrationBuilder): void;
 }
