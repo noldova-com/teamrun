@@ -40,6 +40,7 @@ test("a message that's only a link to a pull request or an issue shows its card 
   await page.getByRole("tree").locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").click();
 
   const cards = page.locator(".link-card nol-link-reference-card").filter({ visible: true });
+  const stops = page.getByRole("button", { name: "Stop", exact: true });
   for (const chat of ["no-folder", "folder"]) {
     if (chat === "folder") {
       const repository = GitRepository.create(app.work);
@@ -62,6 +63,7 @@ test("a message that's only a link to a pull request or an issue shows its card 
       await page.emulateMedia({ colorScheme: "light" });
       await app.sendAsync(link);
       await expect(cards.locator(".nol-link-reference-card-title")).toHaveText(titles, { timeout: 30_000 });
+      await expect(stops).toHaveCount(0, { timeout: 60_000 });
       for (const look of LOOKS) {
         await page.emulateMedia({ colorScheme: look });
         await cards.last().scrollIntoViewIfNeeded();
