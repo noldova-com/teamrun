@@ -37,12 +37,13 @@ export class OrganizationChatTitlesMigrationTests {
   }
 
   @TestMethod
-  public async retitlesAnOrganizationChatLeftWithARenamedTeammatesOldNameAndKeepsAChosenTitleAndEveryOtherChat(): Promise<void> {
+  public async retitlesAnOrganizationChatLeftWithARenamedTeammatesOldNameAndKeepsAChosenTitleAGoneTeammatesChatAndEveryOtherChat(): Promise<void> {
     const ada = new Teammate("t1", "Adele", null, "p1", Harness.Provider, "opus", "high", "t", "t");
     const bob = new Teammate("t2", "Robert", null, "p1", Harness.Provider, "opus", "high", "t", "t");
     const stale = OrganizationChatTitlesMigrationTests.chat("c1", "Organization · Ada", false, "t1");
     const chosen = OrganizationChatTitlesMigrationTests.chat("c2", "Bob's desk", true, "t2");
     const plain = OrganizationChatTitlesMigrationTests.chat("c3", "Organization · Ada", false, null);
+    const orphan = OrganizationChatTitlesMigrationTests.chat("c4", "Organization · Carol", false, "t3");
     using directory = new TemporaryDataDirectory();
     {
       const before = MigrationCatalog.all.slice(0, MigrationCatalog.all.findIndex(t => t instanceof OrganizationChatTitlesMigration));
@@ -51,11 +52,12 @@ export class OrganizationChatTitlesMigrationTests {
       for (const teammate of [ada, bob])
         await OrganizationChatTitlesMigrationTests.executeAsync(connection, "INSERT INTO teammates (id, name, json, createdAt, updatedAt) VALUES (?, ?, ?, 't', 't')",
           [teammate.id, teammate.name.toLowerCase(), JSON.stringify(teammate.toJson())]);
-      for (const chat of [stale, chosen, plain])
+      for (const chat of [stale, chosen, plain, orphan])
         await OrganizationChatTitlesMigrationTests.executeAsync(connection, Resources.insertChat,
           [chat.id, null, JSON.stringify(chat.toJson()), OrganizationChatTitlesMigrationTests.created, OrganizationChatTitlesMigrationTests.updated]);
-      for (const chat of [stale, chosen, plain])
+      for (const chat of [stale, chosen, plain, orphan])
         await legacy.database.changeFeed.appendAsync("Chat", chat.id, ChangeOperation.Update, JSON.stringify(chat.toJson()));
+      await legacy.database.changeFeed.appendAsync("Chat", "c5", ChangeOperation.Update, "not json");
       await legacy.database.changeFeed.appendAsync("Message", "m1", ChangeOperation.Insert, JSON.stringify({ title: "Organization · Ada" }));
     }
     await using current = await TestDatabase.openAsync(directory.path);
@@ -64,10 +66,11 @@ export class OrganizationChatTitlesMigrationTests {
     const changes = await current.database.changeFeed.readAfterAsync(0);
 
     Assert.areEqual(MigrationCatalog.all.length, (await current.database.getAppliedMigrationsAsync()).length);
-    Assert.areEqual("Organization · Adele|Bob's desk|Organization · Ada", chats.map(t => t.title).join("|"));
+    Assert.areEqual("Organization · Adele|Bob's desk|Organization · Ada|Organization · Carol", chats.map(t => t.title).join("|"));
     Assert.areEqual(OrganizationChatTitlesMigrationTests.updated, [...new Set(rows.map(t => t.readString("updatedAt")))].join(","));
-    Assert.areEqual("Organization · Adele|Bob's desk|Organization · Ada", changes.filter(t => t.entity === "Chat")
+    Assert.areEqual("Organization · Adele|Bob's desk|Organization · Ada|Organization · Carol", changes.filter(t => t.entity === "Chat" && t.entityId !== "c5")
       .map(t => Chat.fromJson(JsonReader.parse(t.payload).toJson()).title).join("|"));
+    Assert.areEqual("not json", changes.filter(t => t.entityId === "c5").map(t => t.payload).join(""));
     Assert.areEqual(JSON.stringify({ title: "Organization · Ada" }), changes.filter(t => t.entity === "Message").map(t => t.payload).join(""));
   }
 
