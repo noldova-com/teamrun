@@ -384,7 +384,7 @@ export class ChatsServiceTests {
     const relative = await Assert.throwsAsync(() => host.chats.requireAttachableAsync(new ChatFolderAttachParams(chat.id, "site")), ServiceException);
     const missing = await Assert.throwsAsync(() => host.chats.requireAttachableAsync(new ChatFolderAttachParams("missing", inside)), ServiceException);
 
-    Assert.areEqual([`${ErrorCode.Conflict} ${Resources.formatProjectBusy(inside)}`,
+    Assert.areEqual([`${ErrorCode.Conflict} ${Resources.formatProjectBusy(fs.realpathSync.native(inside))}`,
       `${ErrorCode.InvalidParams} ${Resources.formatFolderNotAbsolute("site")}`, ErrorCode.NotFound].join("|"),
       [`${held.info.name} ${held.message}`, `${relative.info.name} ${relative.message}`, missing.info.name].join("|"));
     Assert.isNull((await host.chats.findAsync(chat.id))?.attachedFolder ?? null);

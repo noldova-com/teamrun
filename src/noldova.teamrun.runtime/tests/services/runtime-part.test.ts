@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:net";
-import { delimiter, dirname, join, relative, resolve as resolvePath, sep } from "node:path";
+import { delimiter, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { FolderReference, ListRequest } from "@noldova/checkpoints.protocol";
@@ -2076,8 +2076,8 @@ export class RuntimePartTests {
     Assert.isTrue(attached instanceof ToolResult, JSON.stringify(attached));
     Assert.areEqual(1, asked.filter(t => t === "teamrun.attachChatFolder").length, asked.join(", "));
     const folders = new Map(chats.map(t => [t.id, t.folder]));
-    Assert.areEqual(resolvePath(other.path), folders.get(report.id));
-    Assert.isFalse(folders.get(own.id) === resolvePath(other.path), String(folders.get(own.id)));
+    Assert.areEqual(realpathSync.native(other.path), folders.get(report.id));
+    Assert.isFalse(folders.get(own.id) === realpathSync.native(other.path), String(folders.get(own.id)));
   }
 
   @TestMethod
