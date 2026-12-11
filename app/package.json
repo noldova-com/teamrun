@@ -137,7 +137,7 @@
     "start": "noldova-desktop-build start"
   },
   "dependencies": {
-    "@noldova/browser": "0.0.9",
+    "@noldova/browser": "0.0.10",
     "@noldova/checkpoints": "0.0.19",
     "@noldova/computer-use": "0.0.3",
     "@noldova/context.collections": "0.0.20",
