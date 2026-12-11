@@ -1736,6 +1736,36 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async answersTheCommandLineAddingOrEditingAWaitingMessageWithItsLongTextClipped(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const registry = new ProviderKindRegistry();
+    registry.register(new CommandModeAdapter());
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const project = await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }) as { id: string };
+    const chat = await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: null }) as { id: string };
+    const long = "z".repeat(ProtocolResources.contentClipLength * 2);
+    const send = new MessageSendParams(chat.id, `To nobody ${long}`, new RequestedSettings(CommandModeAdapter.id, null, null), "provider-gone", [], []);
+
+    let failed = RuntimePartTests.waitingFailed(context);
+    const added = await RuntimePartTests.callAsync(context, "teamrun.waitingMessageAdd", new WaitingMessageAddParams(send, MessageDelivery.Queue).toJson(),
+      ShellClients.commandLine);
+    await failed;
+    failed = RuntimePartTests.waitingFailed(context);
+    const edited = await RuntimePartTests.callAsync(context, "teamrun.waitingMessageEdit",
+      new WaitingMessageEditParams(WaitingMessage.fromJson(added).id, send).toJson(), ShellClients.commandLine);
+    await failed;
+    await part.deactivateAsync();
+
+    const replies = [added, edited].map(t => JSON.stringify(t));
+    Assert.areEqual("true,true", replies.map(t => t.length < ProtocolResources.contentClipLength && !t.includes(long)).join(","),
+      replies.map(t => t.length).join(","));
+  }
+
+  @TestMethod
   @TestData(ShellClients.commandLine)
   @TestData("module/teamrun")
   @TestData("teamrun.tools")

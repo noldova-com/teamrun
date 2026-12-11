@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FailureCode, ShellClients } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, ShellClients } from "@noldova/desktop.protocol";
 import { MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -93,6 +93,17 @@ export class RequestedModeMethodTests {
     Assert.areEqual(JSON.stringify(["acceptEdits", "none"]), JSON.stringify(checked));
     Assert.areEqual(JSON.stringify([send, failing]), JSON.stringify(outside));
     Assert.areEqual(JSON.stringify([send]), JSON.stringify(answered.map(t => t.payload)));
+  }
+
+  @TestMethod
+  public async passesTheOutsideHandlersOwnMethodFailureOnUnchangedSoATooLargeReplyStaysFrameTooLarge(): Promise<void> {
+    const tooLarge = new MethodFailureException(new Failure(FailureCode.FrameTooLarge, "The reply is too large."));
+    const method = RequestedModeMethodTests.wrapped([], [], null, () => Promise.reject(tooLarge));
+    const send = new MessageSendParams("c1", "Check the build", new RequestedSettings("fake", null, null), "p1").toJson();
+
+    const error = await method.handleAsync(RequestedModeMethodTests.request(ShellClients.commandLine, send)).then(() => null, (t: unknown) => t);
+
+    Assert.isTrue(error === tooLarge);
   }
 
   private static wrapped(checked: string[], answered: RequestContext[], refusal: Error | null,
