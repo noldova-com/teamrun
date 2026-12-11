@@ -1313,7 +1313,6 @@ export class AcpAdapter implements IProviderAdapter {
       finally {
         await this.close(client);
       }
-      this.agent.forgetSignIn?.(provider);
     });
   }
 
