@@ -4450,6 +4450,7 @@ export class ClaudeAdapterTests {
         { todos: [{ content: "Read the code", status: "in_progress", activeForm: "Reading the code" }] })], "claude-opus-5"),
       SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-plan", "ok")]), SdkMessages.success("s-plan", "Planned.")]);
     background.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-background", "none", null, []),
+      SdkMessages.taskStarted("s-background", "build", "tool-build", false, "npm run build"),
       SdkMessages.taskStarted("s-background", "server", undefined, true, "npm start"), new StampedStep(SdkMessages.success("s-background", "Started")), new WaitForCloseStep()]);
     subAgent.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-agent", "none", null, []),
       new StampedStep(SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("toolu_agent", "Agent",

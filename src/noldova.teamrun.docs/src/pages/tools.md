@@ -30,6 +30,7 @@ Teammates can work with TeamRun itself:
 - **Helpers:** start a helper to share the work; see [below](#helpers).
 - **Background commands:** run a command in the background; see [Terminals](terminals.md#background-commands).
 - **Stop:** stop a chat's working replies.
+- **Move to background:** move the command a direct report's reply waits on to the background; see [Move a command to the background](approving.md#move-a-command-to-the-background).
 
 ### When they ask you
 

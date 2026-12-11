@@ -57,6 +57,7 @@ import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
 import { Guid } from "../../models/guid.js";
+import type { MovableCommand } from "../../models/movable-command.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
@@ -99,6 +100,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly runningTasks: Map<string, TaskStart> = new Map();
   private readonly stoppedTasks: Set<string> = new Set();
   private readonly taskStarts: Map<string, Promise<void>> = new Map();
+  private readonly movableCommands: Map<string, MovableCommand> = new Map();
   private message: Message;
   private provenance: Provenance;
   private readonly run: ActiveRun;
@@ -432,6 +434,32 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.runningTasks.delete(end.taskId);
     this.windows.end(`${Resources.taskWindowPrefix}${end.taskId}`, Date.now());
     await this.releaseIfDoneAsync();
+  }
+
+  public onCommandMovable(command: MovableCommand): void {
+    if (!this.finished)
+      this.movableCommands.set(command.toolUseId, command);
+  }
+
+  public onCommandSettled(toolUseId: string): void {
+    this.movableCommands.delete(toolUseId);
+  }
+
+  public async moveCommandAsync(sequence: number, by: string | null): Promise<void> {
+    const detail = this.message.details.find(t => t.sequence === sequence && t.kind === DetailKind.Command);
+    const toolUseId = Object.isUndefined(detail) || !ReplyRun.isJsonObject(detail.payload) ? undefined : detail.payload[ProtocolResources.toolUseIdField];
+    const command = Object.isString(toolUseId) ? this.movableCommands.get(toolUseId) : undefined;
+    if (Object.isUndefined(command))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandNotMovable(this.message.id, sequence), [this.message.id]);
+    await this.moveAsync(command, by);
+  }
+
+  public async moveCommandsAsync(by: string | null): Promise<void> {
+    const commands = [...this.movableCommands.values()];
+    if (commands.length === 0)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatNoMovableCommand(this.message.id), [this.message.id]);
+    for (const command of commands)
+      await this.moveAsync(command, by);
   }
 
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
@@ -1095,6 +1123,23 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.runningSubAgents.delete(detail.providerItemId);
       await this.releaseIfDoneAsync();
     }
+  }
+
+  private async moveAsync(command: MovableCommand, by: string | null): Promise<void> {
+    let isMoved: boolean;
+    try {
+      isMoved = await command.move();
+    }
+    catch (error) {
+      throw new ServiceException(ErrorCode.ProviderError, Resources.formatCommandMoveFailed(error instanceof Error ? error.message : String(error)),
+        [this.message.id]);
+    }
+    this.movableCommands.delete(command.toolUseId);
+    if (!isMoved)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatNoMovableCommand(this.message.id), [this.message.id]);
+    if (!this.finished)
+      await this.appendDetailAsync(DetailKind.Note, Resources.formatCommandMoved(by),
+        { source: Resources.commandMovedSource, [ProtocolResources.toolUseIdField]: command.toolUseId, [ProtocolResources.byNameField]: by });
   }
 
   private async appendDetailAsync(kind: DetailKind, text: string, payload: JsonValue, parentSequence: number | null = null,

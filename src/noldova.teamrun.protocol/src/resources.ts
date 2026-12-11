@@ -715,6 +715,7 @@ export class Resources {
   public static readonly abilityBackgroundSubAgentsName: string = "A background sub-agent outlives its turn";
   public static readonly abilityStopSubAgentName: string = "Stop one sub-agent";
   public static readonly abilityBackgroundCommandsName: string = "Follow and stop background commands";
+  public static readonly abilityMoveCommandName: string = "Move a running command to the background";
   public static readonly abilityExplorerName: string = "TeamRun's explorer sub-agent";
   public static readonly abilityGeneratedImagesName: string = "Generated images in the reply";
   public static readonly abilityTeamRunToolsName: string = "TeamRun's tools in a turn";

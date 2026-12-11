@@ -666,6 +666,15 @@ export declare enum MethodName {
    */
   OrganizationReportChatOpen = "OrganizationReportChatOpen",
   /**
+   * Moves the commands a direct report's running reply in a chat waits on to the background, for the teammate whose turn holds the token,
+   * without asking the person, as a Stop would. The reply notes who moved them. Parameters: `ReportCommandMoveParams`. Result: the reply's
+   * `Message`.
+   * @throws ServiceException `NotFound` when the token, the report or the chat is unknown; `InvalidParams` when the report isn't the
+   * teammate's direct report; `Conflict` when the report runs no reply there or its reply waits on no command that can move;
+   * `ProviderError` when the provider refused the move.
+   */
+  ReportCommandMove = "ReportCommandMove",
+  /**
    * Adds a teammate to a chat. Parameters: `ChatMemberParams`. Result: `ChatMember`.
    */
   ChatAddMember = "ChatAddMember",
@@ -1165,6 +1174,14 @@ export declare enum MethodName {
    * plan." to the same responder in its usual mode. Parameters: `MessageIdParams`. Result: `MessageSendResult`, that send.
    */
   MessageApprovePlan = "MessageApprovePlan",
+  /**
+   * Moves a command a running reply waits on to the background, through its provider: the reply carries on, the command shows among the
+   * background tasks, and its end wakes the teammate. Parameters: `CommandMoveParams`, the reply and the sequence of the command's detail.
+   * Result: the reply's `Message`.
+   * @throws ServiceException `NotFound` when the reply doesn't exist; `Conflict` when it isn't running or its command can't move now;
+   * `ProviderError` when the provider refused the move.
+   */
+  MessageCommandMove = "MessageCommandMove",
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn. Parameters: `ChatIdParams`. Result: an array of `Message`, the replies it stopped.
@@ -3603,6 +3620,8 @@ export declare class Resources {
   public static readonly abilityStopSubAgentName: string;
   /** An ability's name, as the table and the Settings page show it: `Follow and stop background commands`. */
   public static readonly abilityBackgroundCommandsName: string;
+  /** An ability's name, as the table and the Settings page show it: `Move a running command to the background`. */
+  public static readonly abilityMoveCommandName: string;
   /** An ability's name, as the table and the Settings page show it: `TeamRun's explorer sub-agent`. */
   public static readonly abilityExplorerName: string;
   /** An ability's name, as the table and the Settings page show it: `Generated images in the reply`. */
@@ -7228,6 +7247,8 @@ export declare enum ProviderAbility {
   StopSubAgent = "StopSubAgent",
   /** Follow and stop background commands. */
   BackgroundCommands = "BackgroundCommands",
+  /** Move a running foreground command to the background, from its step or by a manager's tool. */
+  MoveCommand = "MoveCommand",
   /** Run TeamRun's read-only explorer sub-agent. */
   Explorer = "Explorer",
   /** Show images the provider generates. */
@@ -9771,6 +9792,76 @@ export declare class ChatSessionResetParams {
   /**
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, the nullable `teammateId`, and `senderToken` when there is one.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `MessageCommandMove`: the running reply, and the sequence of the command detail to move to the background.
+ */
+export declare class CommandMoveParams {
+  /** The reply's message id. */
+  public readonly messageId: string;
+  /** The sequence of the reply's command detail. */
+  public readonly sequence: number;
+
+  /**
+   * Initializes the parameters.
+   * @param messageId The reply's message id.
+   * @param sequence The command detail's sequence.
+   * @throws ArgumentException when the message id is blank.
+   * @throws ArgumentOutOfRangeException when the sequence is negative or not an integer.
+   */
+  public constructor(messageId: string, sequence: number);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `messageId` and `sequence`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): CommandMoveParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `messageId` and `sequence`.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ReportCommandMove`: the token of the managing teammate's turn, its direct report, and the chat of the report's running reply.
+ */
+export declare class ReportCommandMoveParams {
+  /** The token of the turn of the teammate that moves the commands. */
+  public readonly senderToken: string;
+  /** The id of the teammate's direct report. */
+  public readonly reportId: string;
+  /** The id of the chat the report's reply runs in. */
+  public readonly chatId: string;
+
+  /**
+   * Initializes the parameters.
+   * @param senderToken The moving turn's token.
+   * @param reportId The direct report's id.
+   * @param chatId The chat's id.
+   * @throws ArgumentException when any of them is blank.
+   */
+  public constructor(senderToken: string, reportId: string, chatId: string);
+
+  /**
+   * Reads the parameters from untrusted JSON.
+   * @param value The untrusted value, expected to carry `senderToken`, `reportId` and `chatId`.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The parameters.
+   * @throws JsonException when a field is missing or invalid.
+   */
+  public static fromJson(value: unknown, path?: string): ReportCommandMoveParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object with `senderToken`, `reportId` and `chatId`.
    */
   public toJson(): JsonObject;
 }

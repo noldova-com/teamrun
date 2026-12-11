@@ -16,6 +16,8 @@ export class ProtocolApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
+    Assert.isDefined(api.CommandMoveParams);
+    Assert.isDefined(api.ReportCommandMoveParams);
     Assert.isDefined(api.AcpAgentIdParams);
     Assert.isDefined(api.AcpAgentListing);
     Assert.isDefined(api.AcpLocalCommandAddParams);

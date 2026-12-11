@@ -60,6 +60,8 @@ export { ChatListParams } from "../models/methods/chat-list-params.js";
 export { ChatMoveParams } from "../models/methods/chat-move-params.js";
 export { ChatPlaceParams } from "../models/methods/chat-place-params.js";
 export { ChatSessionResetParams } from "../models/methods/chat-session-reset-params.js";
+export { CommandMoveParams } from "../models/methods/command-move-params.js";
+export { ReportCommandMoveParams } from "../models/methods/report-command-move-params.js";
 export { OrganizationReportParams } from "../models/methods/organization-report-params.js";
 export { ChatRenameParams } from "../models/methods/chat-rename-params.js";
 export { ChatResponderParams } from "../models/methods/chat-responder-params.js";

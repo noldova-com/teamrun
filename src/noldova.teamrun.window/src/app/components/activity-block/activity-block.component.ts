@@ -94,6 +94,9 @@ export class ActivityBlockComponent implements OnInit {
   public readonly runStates: InputSignal<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>> = input<ReadonlyMap<string, ReadonlyMap<number, ShellRunState>>>(new Map());
   public readonly terminalOwner: InputSignal<string | null> = input<string | null>(null);
   public readonly shellRun: OutputEmitterRef<IShellRunAt> = output<IShellRunAt>();
+  public readonly movesCommands: InputSignal<boolean> = input(false);
+  public readonly movingSteps: InputSignal<ReadonlySet<number>> = input<ReadonlySet<number>>(new Set());
+  public readonly commandMove: OutputEmitterRef<number> = output<number>();
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly chatLinkSchemes: MarkdownLinkSchemes = new MarkdownLinkSchemes([Resources.chatLinkScheme]);
@@ -126,6 +129,12 @@ export class ActivityBlockComponent implements OnInit {
     const page = this.formatter.pageOf(this.message(), Number(t.id));
     return Object.isNull(page) ? [] : [[t.id, page] as const];
   })));
+  protected readonly movableSteps: Signal<ReadonlySet<string>> = computed(() => {
+    if (!this.movesCommands())
+      return new Set();
+    const commands = new Set(this.entries().filter(t => t.detail.kind === DetailKind.Command).map(t => String(t.detail.sequence)));
+    return new Set(this.calls().filter(t => t.status === ToolCallStatus.Running && commands.has(t.id)).map(t => t.id));
+  });
   protected readonly rows: Signal<readonly ActivityRow[]> = computed(() => {
     const calls = new Map(this.calls().map(t => [t.id, t]));
     return this.shownEntries().map(t => new ActivityRow(String(t.detail.sequence), calls.get(String(t.detail.sequence)) ?? null, t.detail.text));
@@ -185,6 +194,12 @@ export class ActivityBlockComponent implements OnInit {
 
   protected sequenceOf(id: string): number {
     return Number(id);
+  }
+
+  protected moveClicked(key: string): void {
+    const sequence = this.sequenceOf(key);
+    if (!this.movingSteps().has(sequence))
+      this.commandMove.emit(sequence);
   }
 
   protected linked(text: string): string {

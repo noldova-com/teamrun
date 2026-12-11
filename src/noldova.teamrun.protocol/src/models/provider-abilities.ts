@@ -43,6 +43,7 @@ export class ProviderAbilities {
     [ProviderAbility.BackgroundSubAgents]: Resources.abilityBackgroundSubAgentsName,
     [ProviderAbility.StopSubAgent]: Resources.abilityStopSubAgentName,
     [ProviderAbility.BackgroundCommands]: Resources.abilityBackgroundCommandsName,
+    [ProviderAbility.MoveCommand]: Resources.abilityMoveCommandName,
     [ProviderAbility.Explorer]: Resources.abilityExplorerName,
     [ProviderAbility.GeneratedImages]: Resources.abilityGeneratedImagesName,
     [ProviderAbility.TeamRunTools]: Resources.abilityTeamRunToolsName,

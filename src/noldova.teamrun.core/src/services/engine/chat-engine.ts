@@ -51,11 +51,13 @@ import {
   MessageStatus,
   type ChatPlaceParams,
   type ChatSessionResetParams,
+  type CommandMoveParams,
   ChatMemberSettings,
   ChatMemberSettingsParams,
   type ChatMember,
   OrganizationChat,
   type OrganizationReportParams,
+  type ReportCommandMoveParams,
   type Project,
   Provenance,
   type ProviderMode,
@@ -757,6 +759,29 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public cancelAsync(params: MessageIdParams): Promise<Message> {
     return this.replyStops.cancelAsync(params);
+  }
+
+  public async moveCommandAsync(params: CommandMoveParams): Promise<Message> {
+    const work = [...this.state.replyRuns.keys()].find(t => t.message.id === params.messageId && !t.isEnded);
+    const run = Object.isUndefined(work) ? undefined : this.state.replyRuns.get(work);
+    if (Object.isUndefined(run)) {
+      await this.requireMessageAsync(params.messageId);
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyNotRunning(params.messageId), [params.messageId]);
+    }
+    await run.moveCommandAsync(params.sequence, null);
+    return this.requireMessageAsync(params.messageId);
+  }
+
+  public async moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<Message> {
+    const sender = await this.sendPlanner.senderOfAsync(this.requireTurn(params.senderToken));
+    const report = await this.organizationChats.requireReportAsync(sender.teammateId, params.reportId);
+    await this.requireChatAsync(params.chatId);
+    const work = [...this.state.replyRuns.keys()].find(t => t.message.chatId === params.chatId && t.message.teammateId === report.id && !t.isEnded);
+    const run = Object.isUndefined(work) ? undefined : this.state.replyRuns.get(work);
+    if (Object.isUndefined(work) || Object.isUndefined(run))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReportReply(report.name, params.chatId), [params.chatId]);
+    await run.moveCommandsAsync(sender.name);
+    return this.requireMessageAsync(work.message.id);
   }
 
   public async approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult> {

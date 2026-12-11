@@ -909,6 +909,8 @@ export declare class Resources {
   public static readonly messageReportTool: string;
   /** The name of the tool that resets a teammate's session in the caller's chat. */
   public static readonly resetSessionTool: string;
+  /** The name of the tool that moves the running commands of a direct report's reply to the background. */
+  public static readonly moveCommandTool: string;
   /** The name of the tool that sets the model, effort or speed a teammate uses in the caller's chat. */
   public static readonly setChatSettingsTool: string;
   /** A tool's name, as `module.json` declares it. */
@@ -977,6 +979,8 @@ export declare class Resources {
   public static readonly messageReportTitle: string;
   /** The title of `teamrun_reset_session`. */
   public static readonly resetSessionTitle: string;
+  /** The title of `teamrun_move_command_to_background`. */
+  public static readonly moveCommandTitle: string;
   /** The title of `teamrun_set_chat_settings`. */
   public static readonly setChatSettingsTitle: string;
   /** A tool's title. */
@@ -1023,6 +1027,12 @@ export declare class Resources {
   public static readonly resetTeammateIdDescription: string;
   /** The refusal of `teamrun_reset_session` when its turn has ended. */
   public static readonly resetNoRunningTurn: string;
+  /** The description of `teamrun_move_command_to_background`. */
+  public static readonly moveCommandDescription: string;
+  /** The description of `teamrun_move_command_to_background`'s `chat_id`. */
+  public static readonly moveCommandChatIdDescription: string;
+  /** The refusal of `teamrun_move_command_to_background` when its turn has ended. */
+  public static readonly moveCommandNoRunningTurn: string;
   /** The refusal of `teamrun_reset_session` for the chat's default teammate, whose session the person resets from the window. */
   public static readonly resetDefaultTeammate: string;
   /** The description of `teamrun_set_chat_settings`'s `teammate_id`. */
@@ -2280,6 +2290,8 @@ export declare class TeamRunChanges {
   public static readonly messageReport: IToolDescriptor;
   /** `teamrun_reset_session`: resets a teammate's session in the caller's chat, or the caller's own, asking the person first for another's. */
   public static readonly resetSession: IToolDescriptor;
+  /** `teamrun_move_command_to_background`: moves a direct report's running commands in a chat to the background, without asking. */
+  public static readonly moveCommand: IToolDescriptor;
   /**
    * `teamrun_set_chat_settings`: sets or clears the model, effort or speed a teammate uses in the caller's chat, or the caller's own, asking the person
    * first for another's.
@@ -2525,6 +2537,29 @@ export declare class ReportTool implements IToolHandler {
    * @throws ToolFailureException `Refused` for the default teammate, and for a blank `teammate_id`, `text` or given `organization_id`; the method's
    * failure as `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report; and the send's failures as `SendTool.sendToAsync`
    * gives them.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_move_command_to_background`: moves every command a direct report's running reply in a chat offers to the background, through
+ * `MethodName.ReportCommandMove` with the calling turn's token, without asking the person, as a manager's Stop of its report's reply.
+ */
+export declare class CommandMoveTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param handler The handler of `MethodName.ReportCommandMove`.
+   * @param senders The source of the calling turn's token.
+   */
+  public constructor(moduleId: string, handler: IMethodHandler, senders: ISenderTokens);
+
+  /**
+   * Moves the commands of `teammate_id`'s running reply in `chat_id`.
+   * @param call The call.
+   * @returns The reply's message, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` for a blank `teammate_id` or `chat_id` and once the calling turn has ended; the method's failure as
+   * `MethodFailures.ofRefusable` gives it, such as a teammate that isn't a direct report or a reply with nothing to move.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

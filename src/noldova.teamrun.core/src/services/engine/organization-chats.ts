@@ -100,14 +100,7 @@ export class OrganizationChats {
   public async openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject> {
     const caller = await this.requireTeammateAsync(params.teammateId);
     const report = await this.requireTeammateAsync(params.reportId);
-    const organizations = (await this.organization.listAsync()).filter(t => Object.isNull(params.organizationId) || t.id === params.organizationId);
-    const organization = organizations.find(t => t.managerOf(report.id) === caller.id);
-    if (Object.isUndefined(organization)) {
-      const through = organizations.map(t => OrganizationChats.reportOnPath(t, caller.id, report.id)).find(t => !Object.isNull(t)) ?? null;
-      const name = (await this.teammates.listAsync()).find(t => t.id === through)?.name ?? null;
-      throw new ServiceException(ErrorCode.InvalidParams, Object.isNull(name) ? Resources.formatNotYourReport(report.name)
-        : Resources.formatReportThrough(report.name, name), [report.id]);
-    }
+    const organization = await this.requireManagingAsync(caller, report, params.organizationId);
     const opening = await this.openAsync(new OrganizationChat(organization.id, report.id));
     return {
       [ProtocolResources.organizationIdField]: organization.id,
@@ -116,8 +109,27 @@ export class OrganizationChats {
     };
   }
 
+  public async requireReportAsync(callerId: string | null, reportId: string): Promise<Teammate> {
+    const report = await this.requireTeammateAsync(reportId);
+    if (Object.isNull(callerId))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatNotYourReport(report.name), [report.id]);
+    await this.requireManagingAsync(await this.requireTeammateAsync(callerId), report, null);
+    return report;
+  }
+
   public async openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat> {
     return (await this.openAsync(chat)).chat;
+  }
+
+  private async requireManagingAsync(caller: Teammate, report: Teammate, organizationId: string | null): Promise<Organization> {
+    const organizations = (await this.organization.listAsync()).filter(t => Object.isNull(organizationId) || t.id === organizationId);
+    const organization = organizations.find(t => t.managerOf(report.id) === caller.id);
+    if (!Object.isUndefined(organization))
+      return organization;
+    const through = organizations.map(t => OrganizationChats.reportOnPath(t, caller.id, report.id)).find(t => !Object.isNull(t)) ?? null;
+    const name = (await this.teammates.listAsync()).find(t => t.id === through)?.name ?? null;
+    throw new ServiceException(ErrorCode.InvalidParams, Object.isNull(name) ? Resources.formatNotYourReport(report.name)
+      : Resources.formatReportThrough(report.name, name), [report.id]);
   }
 
   private static unitOf(organization: Organization, unit: Department, teammates: readonly Teammate[], teammateId: string,

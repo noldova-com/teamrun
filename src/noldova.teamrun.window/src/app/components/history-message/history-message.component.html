@@ -150,7 +150,7 @@ LICENSE file in the root directory of this source tree.
         [streaming]="isActive()" [entering]="areStepsEntering()" [growing]="areStepsGrowing()" [asking]="isAsking()" [askers]="askers()" [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()"
         [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf" (linkOpen)="openLink($event)" (fileActivate)="openFile($event)"
         (linkMenu)="openFileMenu($event)" (pageActivate)="showChatPage()" [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()"
-        (shellRun)="runStepShell($event)" />
+        (shellRun)="runStepShell($event)" [movesCommands]="movesCommands()" [movingSteps]="movingSteps()" (commandMove)="moveCommand($event)" />
     }
   </ng-template>
   @for (segment of activitySegments(); track segment.key) {
@@ -165,7 +165,8 @@ LICENSE file in the root directory of this source tree.
             [streaming]="isActive() && isLiveRun(segment.key)" [entering]="areStepsEntering()" [growing]="areStepsGrowing() && isLiveRun(segment.key)" [asking]="isAsking()" [askers]="askers()"
             [catalog]="catalog()" [asked]="asked()" [mentions]="mentions()" [references]="references()" [shellRuns]="runsShell()" [revealStep]="revealedStep()" [revealStart]="flashStart()" [chatTitleOf]="chatTitleOf"
             (linkOpen)="openLink($event)" (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (pageActivate)="showChatPage()"
-            [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" />
+            [runBlocks]="runBlocks()" [runStates]="runStates()" [terminalOwner]="terminalOwner()" [movesCommands]="movesCommands()" [movingSteps]="movingSteps()"
+            (commandMove)="moveCommand($event)" />
         }
       }
     </ng-template>

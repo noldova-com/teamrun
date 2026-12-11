@@ -20,7 +20,7 @@ import { AbilityChecks, type AbilityProbe, type AbilityProbes } from "./ability-
 
 export type TurnAbility = ProviderAbility.RunTurn | ProviderAbility.Resume | ProviderAbility.Fork | ProviderAbility.Compact | ProviderAbility.Images |
   ProviderAbility.Files | ProviderAbility.SteerTurn | ProviderAbility.PermissionCards | ProviderAbility.Questions | ProviderAbility.PlanChecklist |
-  ProviderAbility.ReplyUsage | ProviderAbility.SubAgentRows | ProviderAbility.BackgroundCommands | ProviderAbility.GeneratedImages;
+  ProviderAbility.ReplyUsage | ProviderAbility.SubAgentRows | ProviderAbility.BackgroundCommands | ProviderAbility.MoveCommand | ProviderAbility.GeneratedImages;
 
 export type TurnScenarios = Readonly<Record<ProviderAbility.Questions | ProviderAbility.PlanChecklist | ProviderAbility.ReplyUsage | ProviderAbility.SubAgentRows |
   ProviderAbility.BackgroundCommands | ProviderAbility.GeneratedImages | ProviderAbility.PermissionCards | ProviderAbility.SteerTurn, string>>;
@@ -61,6 +61,7 @@ export class TurnAbilityProbes {
       [ProviderAbility.ReplyUsage]: shows(ProviderAbility.ReplyUsage, t => t.usages.some(u => !Object.isNull(u.inputTokens) || !Object.isNull(u.outputTokens) || !Object.isNull(u.costUsd))),
       [ProviderAbility.SubAgentRows]: shows(ProviderAbility.SubAgentRows, t => t.details.some(u => u.kind === DetailKind.SubAgent)),
       [ProviderAbility.BackgroundCommands]: shows(ProviderAbility.BackgroundCommands, t => t.taskStarts.length > 0),
+      [ProviderAbility.MoveCommand]: shows(ProviderAbility.BackgroundCommands, t => t.movables.length > 0),
       [ProviderAbility.GeneratedImages]: shows(ProviderAbility.GeneratedImages, t => t.details.some(u => TurnAbilityProbes.isGeneratedImage(u.payload)))
     };
   }

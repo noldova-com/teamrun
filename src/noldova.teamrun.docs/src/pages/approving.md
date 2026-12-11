@@ -127,6 +127,13 @@ When a task ends, the provider may start a new reply on its own, which shows as 
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
 
+### Move a command to the background
+
+On Claude Code, a command that holds up a reply shows **Move to background** under its step while it runs.
+It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows in **Background tasks**, and the teammate is woken when it ends.
+The reply notes "You moved the command to the background."
+A teammate's manager can do the same for its direct report, without asking you; the note then names the manager.
+
 ## Permission requests
 
 When a teammate wants to do something its mode doesn't allow by itself, the reply shows a permission card, and the teammate waits.
