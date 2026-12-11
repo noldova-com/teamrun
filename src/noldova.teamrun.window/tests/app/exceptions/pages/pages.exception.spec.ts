@@ -21,7 +21,7 @@ describe("PagesException", () => {
       expect(exception).toBeInstanceOf(PagesException);
       expect(exception).toBeInstanceOf(WindowException);
       expect(exception).toBeInstanceOf(Exception);
-      expect(Object.hasOwn(exception, "cause")).toBe(false);
+      expect(exception.cause).toBeUndefined();
     }
   });
 });

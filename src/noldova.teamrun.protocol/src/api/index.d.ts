@@ -2069,6 +2069,11 @@ export declare class Resources {
    */
   public static readonly wakeTaskField: string;
   /**
+   * Name of the field carrying, for one wake that folds the replies a restart cut in several chats, each chat's `wakeChatId`, the `count` of
+   * replies cut there and its `wakeEnd`, `lost` or `chatDeleted`: `wakeChats`.
+   */
+  public static readonly wakeChatsField: string;
+  /**
    * The `kind` of a sub-agent's wake in `wakeTask`: `subAgent`.
    */
   public static readonly wakeSubAgentTask: string;

@@ -191,7 +191,7 @@ describe("SubAgentsViewComponent", () => {
     expect(meta(reviewing.description)).toEqual(["Explore", "gpt-5.5-codex", "2m 3s", "21 tools", "61k tokens"]);
     expect([finding, checking, drafting, reviewing, failing].map(t => texts(".sub-agent-summary", card(t.description))))
       .toEqual([[], [], [], [reviewing.summary], [failing.summary]]);
-    expect([finding, checking].map(t => card(t.description).querySelector("nol-spinner.sub-agent-status") === null)).toEqual([false, false]);
+    expect([finding, checking].map(t => card(t.description).querySelector(".sub-agent-status[role='img'] nol-teamrun-teammate-status") === null)).toEqual([false, false]);
     expect([drafting, reviewing, failing].map(t => card(t.description).querySelector(".sub-agent-glyph")?.textContent?.trim()))
       .toEqual(["block", "check_circle", "error"]);
   });

@@ -10,7 +10,8 @@ LICENSE file in the root directory of this source tree.
   <li class="sub-agent" [class.sub-agent-selected]="card.shows(selected())" (click)="choose(card)">
     <div class="sub-agent-top">
       @if (card.agent.isRunning) {
-        <nol-spinner class="sub-agent-status" [label]="resources.runningTasksTitle" />
+        <span class="sub-agent-status sub-agent-dot" role="img" [attr.aria-label]="resources.runningTasksTitle"><nol-teamrun-teammate-status aria-hidden="true" [status]="workingStatus"
+          [labelled]="false" /></span>
       } @else {
         <span class="sub-agent-status sub-agent-glyph material-symbols-rounded" [attr.data-status]="card.agent.status" aria-hidden="true">{{ glyphOf(card) }}</span>
       }

@@ -806,6 +806,21 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async listsTheFolderOfANotebookAReplyEditedByItsNotebookPathAlone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    const own = host.context.chatFolders.pathOf(chat.id);
+    await host.messages.insertAsync(MessagesServiceTests.said(chat.id, 1, "tm-ada", MessageStatus.Completed, "t2", [
+      new MessageDetail(0, DetailKind.Command, "NotebookEdit", { tool: "NotebookEdit", input: { notebook_path: "notes/plan.ipynb", new_source: "x" } }, "t")]));
+
+    const folders = await host.messages.listWrittenFoldersAsync(chat.id, null);
+    const reply = await host.messages.listWrittenFoldersAsync(chat.id, "reply-1");
+
+    Assert.areEqual(join(own, "notes"), folders.folders.join("|"));
+    Assert.areEqual(join(own, "notes"), reply.folders.join("|"));
+  }
+
+  @TestMethod
   public async leavesOutTheFilesAChatsRepliesChangedInItsScratchFolder(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));

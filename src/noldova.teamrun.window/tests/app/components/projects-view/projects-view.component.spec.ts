@@ -545,7 +545,7 @@ describe("ProjectsViewComponent", () => {
     expect(texts("[role='treeitem'][aria-selected='true'] .nol-teamrun-conversation-title")).toEqual([second.title]);
     expect(element().querySelectorAll("[aria-selected='true']")).toHaveLength(1);
     expect(element().querySelectorAll(".nol-teamrun-conversation-row[aria-selected='false']")).toHaveLength(2);
-    expect(conversationRow(SampleData.conversation.title).querySelector(".nol-teamrun-working nol-spinner")).not.toBeNull();
+    expect(conversationRow(SampleData.conversation.title).querySelector(".nol-teamrun-working nol-teamrun-teammate-status")).not.toBeNull();
     expect(conversationRow(SampleData.conversation.title).querySelector(".nol-teamrun-working")?.getAttribute("aria-label")).toBe(Resources.workingLabel);
     expect(element().querySelectorAll(".nol-teamrun-working")).toHaveLength(1);
     const tooltip = fixture.debugElement.query(By.css(".nol-teamrun-conversation-row")).injector.get(TooltipDirective);
@@ -660,7 +660,7 @@ describe("ProjectsViewComponent", () => {
     context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson());
     await settle();
     expect(row.querySelector(".nol-teamrun-waiting")).toBeNull();
-    expect(row.querySelector(".nol-teamrun-working nol-spinner")).not.toBeNull();
+    expect(row.querySelector(".nol-teamrun-working nol-teamrun-teammate-status")).not.toBeNull();
   });
 
   it("marks a conversation whose reply waits only for answers with a question mark, and with the raised hand once a permission waits too", async () => {
@@ -1149,7 +1149,7 @@ describe("ProjectsViewComponent", () => {
     }
   });
 
-  it("draws a running conversation's spinner arc and ring in HighlightText on the shown row's Highlight fill under forced colours, and a Highlight arc over a GrayText ring once another row is shown", async () => {
+  it("draws a running conversation's working dot in HighlightText on the shown row's Highlight fill under forced colours, and in CanvasText once another row is shown", async () => {
     await create(t => t.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]));
     await store.conversationInView(SampleData.conversation.id);
     await settle();
@@ -1162,17 +1162,19 @@ describe("ProjectsViewComponent", () => {
     };
     const look = (): readonly string[] => {
       const row = conversationRow(SampleData.conversation.title);
-      const ring = getComputedStyle(part(row, ".nol-teamrun-working .nol-spinner-ring"));
-      return [getComputedStyle(row).backgroundColor, ring.borderTopColor, ring.borderBottomColor];
+      const dot = getComputedStyle(part(row, ".nol-teamrun-working .dot"));
+      return [getComputedStyle(row).backgroundColor, dot.borderTopColor];
     };
     try {
       await EmulatedMediaFixture.emulateAsync("forced-colors", "active");
-      const [highlight, text, gray] = ["Highlight", "HighlightText", "GrayText"].map(resolve);
+      const highlight = resolve("Highlight");
+      const text = resolve("HighlightText");
+      const canvasText = resolve("CanvasText");
       const shown = look();
       await store.conversationInView("c2");
       await settle();
 
-      expect([shown, look().slice(1)]).toEqual([[highlight, text, text], [highlight, gray]]);
+      expect([shown, look().slice(1)]).toEqual([[highlight, text], [canvasText]]);
     } finally {
       await EmulatedMediaFixture.resetAsync();
     }

@@ -18,7 +18,7 @@ export class RuntimePartExceptionTests {
 
     Assert.isInstanceOf(exception, RuntimeException);
     Assert.isInstanceOf(exception, Exception);
-    Assert.isFalse(Object.hasOwn(exception, "cause"));
+    Assert.isUndefined(exception.cause);
     Assert.areEqual("RuntimePartException", exception.name);
     Assert.areEqual("stopped", exception.message);
   }

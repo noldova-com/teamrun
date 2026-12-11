@@ -796,6 +796,7 @@ export class Resources {
   public static readonly organizationRemovedTeammate: string = "Removed teammate";
   public static readonly organizationGroupIcon: IconName = "forum";
   public static readonly senderChatGone: string = "from a deleted chat";
+  public static readonly wakeChatGone: string = "A deleted chat";
   public static readonly wakeNamesSeparator: string = ", ";
   public static readonly wakeNoReplyName: string = "No reply";
   public static readonly wakeTeammateName: string = "A teammate";
@@ -1471,7 +1472,6 @@ export class Resources {
   public static readonly organizationDeleteIcon: IconName = "delete";
   public static readonly organizationRemoveIcon: IconName = "person_remove";
   public static readonly organizationLeaveUnitIcon: IconName = "group_remove";
-  public static readonly organizationNowRunningIcon: IconName = "progress_activity";
   public static readonly organizationNowIdleIcon: IconName = "pause_circle";
   public static readonly organizationNothingRunning: string = "Nothing running";
   public static readonly organizationNowReplying: string = "Replying";
@@ -2369,6 +2369,20 @@ export class Resources {
 
   public static formatSenderToggleLabel(title: string | null): string {
     return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.senderChatGone : Resources.formatSenderChat(title)}`;
+  }
+
+  public static formatWakeLostReplies(count: number): string {
+    return `TeamRun restarted before its ${count} replies.`;
+  }
+
+  public static formatNoReplyChats(count: number): string {
+    return `No reply from ${count} chats`;
+  }
+
+  public static formatWakeChatNote(count: number, deleted: boolean): string {
+    if (deleted)
+      return "It was deleted before it replied.";
+    return count === 1 ? "TeamRun restarted before it replied." : `TeamRun restarted before its ${count} replies.`;
   }
 
   public static formatSenderChat(title: string): string {

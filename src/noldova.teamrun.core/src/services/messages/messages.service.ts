@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import { ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, Message, MessageAttachment, type MessageContentReadParams,
-  type MessageDetailsPageParams,
+import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, Message, MessageAttachment,
+  type MessageContentReadParams, MessageDetail, type MessageDetailsPageParams,
   type MessageListParams, MessagePage, type MessagePageParams, MessageStatus, PlansClearedPayload, Resources as ProtocolResources, ReplyPanel, ReplyPage, ReplyPlan, ReplySummary,
   ReplyUsage, TeammateDocument, TeammateLastReply, TeammateUsage, TeammateWork } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -274,8 +274,8 @@ export class MessagesService implements IMessagesService {
     const query = Object.isNull(messageId) ? new SqlQuery(Resources.selectChatWrittenReplies, [chatId]) : new SqlQuery(Resources.selectChatWrittenReply, [chatId, messageId]);
     const folders = new Set<string>();
     for (const record of await this.context.database.connection.queryAsync(query))
-      for (const detail of MessagesService.read(record).details)
-        for (const edit of MessagesService.fileChanges.editsIn([detail]))
+      for (const detail of JsonReader.parse(record.readString(Resources.jsonColumn)).readObjectArray(ProtocolResources.detailsField))
+        for (const edit of MessagesService.fileChanges.editsIn([MessageDetail.fromJson(detail.toJson())]))
           for (const file of Object.isNull(edit.movePath) ? [edit.path] : [edit.path, edit.movePath]) {
             const folder = path.dirname(path.resolve(this.folderOf(record), file));
             folders.delete(folder);
