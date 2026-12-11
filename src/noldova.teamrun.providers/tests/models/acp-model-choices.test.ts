@@ -20,8 +20,8 @@ import { LevelSuffixMembers } from "../fixtures/level-suffix-members.fixture.js"
 export class AcpModelChoicesTests {
   @TestMethod
   public groupsFlatChoicesThatNameTheirLevelInBothIdAndNameAsOneModelOnTheSessionsLevelWithNoDefaultMarked(): void {
-    const choices = AcpModelChoicesTests.choices("gemini-flash-medium", [["gemini-flash-high", "Gemini Flash (High)"], ["gemini-flash-medium", "Gemini Flash (Medium)"],
-      ["gemini-flash-low", "Gemini Flash (Low)"], ["gemini-pro-high", "Gemini Pro (High)"]]);
+    const choices = AcpModelChoicesTests.choices("gemini-flash-medium", ["gemini-flash-high", "gemini-flash-medium", "gemini-flash-low", "gemini-pro-high"],
+      ["Gemini Flash (High)", "Gemini Flash (Medium)", "Gemini Flash (Low)", "Gemini Pro (High)"]);
     const models = choices.models(true, undefined);
 
     Assert.areEqual("gemini-flash:Gemini Flash:gemini-flash-high,gemini-flash-medium,gemini-flash-low:null:gemini-flash-medium:true|gemini-pro-high:Gemini Pro (High)::null:null:false",
@@ -36,8 +36,8 @@ export class AcpModelChoicesTests {
 
   @TestMethod
   public runsAFamilyOtherThanTheSessionsOnItsFirstLevelAndMarksNoDefault(): void {
-    const choices = AcpModelChoicesTests.choices("gemini-flash-low", [["gemini-flash-high", "Gemini Flash (High)"], ["gemini-flash-low", "Gemini Flash (Low)"],
-      ["gemini-pro-high", "Gemini Pro (High)"], ["gemini-pro-low", "Gemini Pro (Low)"]]);
+    const choices = AcpModelChoicesTests.choices("gemini-flash-low", ["gemini-flash-high", "gemini-flash-low", "gemini-pro-high", "gemini-pro-low"],
+      ["Gemini Flash (High)", "Gemini Flash (Low)", "Gemini Pro (High)", "Gemini Pro (Low)"]);
 
     Assert.areEqual("gemini-flash:Gemini Flash:gemini-flash-high,gemini-flash-low:null:gemini-flash-low:true|"
       + "gemini-pro:Gemini Pro:gemini-pro-high,gemini-pro-low:null:gemini-pro-high:false", AcpModelChoicesTests.describe(choices.models(true, undefined)));
@@ -82,8 +82,8 @@ export class AcpModelChoicesTests {
 
   @TestMethod
   public joinsLevelsOnlyWhenTheirNamesShareTheBaseAndTakesAPlainChoiceWithTheirIdAndNameAsTheDefaultLevel(): void {
-    const choices = AcpModelChoicesTests.choices("alpha", [["alpha", "Alpha"], ["alpha-high", "Alpha (High)"], ["alpha-low", "Alpha (Low)"], ["mixed-high", "Alpha (High)"],
-      ["mixed-low", "Beta (Low)"], ["taken-high", "Taken (High)"], ["taken-low", "Taken (Low)"], ["taken", "Other"]]);
+    const choices = AcpModelChoicesTests.choices("alpha", ["alpha", "alpha-high", "alpha-low", "mixed-high", "mixed-low", "taken-high", "taken-low", "taken"],
+      ["Alpha", "Alpha (High)", "Alpha (Low)", "Alpha (High)", "Beta (Low)", "Taken (High)", "Taken (Low)", "Other"]);
     const models = choices.models(true, undefined);
 
     Assert.areEqual("alpha:Alpha:alpha,alpha-high,alpha-low:alpha:alpha:true|mixed-high:Alpha (High)::null:null:false|mixed-low:Beta (Low)::null:null:false|"
@@ -97,8 +97,8 @@ export class AcpModelChoicesTests {
 
   @TestMethod
   public opensAFamilyOtherThanTheSessionsOnItsStandardLevelWhateverItsFirstLevel(): void {
-    const choices = AcpModelChoicesTests.choices("beta-high", [["alpha-high", "Alpha (High)"], ["alpha", "Alpha"], ["alpha-low", "Alpha (Low)"], ["beta", "Beta"],
-      ["beta-high", "Beta (High)"]]);
+    const choices = AcpModelChoicesTests.choices("beta-high", ["alpha-high", "alpha", "alpha-low", "beta", "beta-high"],
+      ["Alpha (High)", "Alpha", "Alpha (Low)", "Beta", "Beta (High)"]);
 
     Assert.areEqual("alpha:Alpha:alpha-high,alpha,alpha-low:alpha:alpha:false|beta:Beta:beta,beta-high:beta:beta-high:true",
       AcpModelChoicesTests.describe(choices.models(true, undefined)));
@@ -107,7 +107,8 @@ export class AcpModelChoicesTests {
 
   @TestMethod
   public runsTheSessionsLevelInItsOwnFamilyWhenNothingIsChosenAndMarksTheStandardLevelAsTheDefault(): void {
-    const choices = AcpModelChoicesTests.choices("alpha-high", [["alpha", "Alpha"], ["alpha-high", "Alpha (High)"], ["alpha-low", "Alpha (Low)"]]);
+    const choices = AcpModelChoicesTests.choices("alpha-high", ["alpha", "alpha-high", "alpha-low"],
+      ["Alpha", "Alpha (High)", "Alpha (Low)"]);
 
     Assert.areEqual("alpha:Alpha:alpha,alpha-high,alpha-low:alpha:alpha-high:true", AcpModelChoicesTests.describe(choices.models(true, undefined)));
     Assert.areEqual("alpha-high:true|alpha-low:true|alpha-high:true", [choices.resolve("alpha", null), choices.resolve("alpha", "alpha-low"),
@@ -137,8 +138,8 @@ export class AcpModelChoicesTests {
 
   @TestMethod
   public keepsAsTheirOwnModelsTheChoicesWhoseIdOrNameDoesntNameTheSameLevel(): void {
-    const choices = AcpModelChoicesTests.choices("claude-sonnet", [["claude-sonnet", "Claude Sonnet 4.6 (Thinking)"], ["gpt-oss-medium", "GPT-OSS 120B"],
-      ["gemini-x-high", "Gemini X (Low)"], ["argon", "Gemini 4 Argon (High)"]]);
+    const choices = AcpModelChoicesTests.choices("claude-sonnet", ["claude-sonnet", "gpt-oss-medium", "gemini-x-high", "argon"],
+      ["Claude Sonnet 4.6 (Thinking)", "GPT-OSS 120B", "Gemini X (Low)", "Gemini 4 Argon (High)"]);
     const levels = new AcpConfigOption("effort", "thought_level", "medium", ["low", "medium"], ["Low", "Medium"]);
 
     Assert.areEqual("claude-sonnet:Claude Sonnet 4.6 (Thinking):low,medium:medium:null:true|gpt-oss-medium:GPT-OSS 120B:low,medium:medium:null:false|"
@@ -153,8 +154,8 @@ export class AcpModelChoicesTests {
     Assert.areEqual("levelName", Assert.throws(() => new AcpModelMember("id", "Name", " "), ArgumentException).parameterName);
   }
 
-  private static choices(current: string, values: readonly [string, string][]): AcpModelChoices {
-    return new AcpModelChoices(new AcpConfigOption("model", "model", current, values.map(t => t[0]), values.map(t => t[1])),
+  private static choices(current: string, values: readonly string[], names: readonly string[]): AcpModelChoices {
+    return new AcpModelChoices(new AcpConfigOption("model", "model", current, values, names),
       (value, name) => LevelSuffixMembers.memberOf(value, name));
   }
 

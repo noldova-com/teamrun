@@ -13,6 +13,7 @@ import path from "node:path";
 import "@noldova/context.core";
 import { expect } from "playwright/test";
 
+import { AntigravityFeedAddress } from "./fixtures/antigravity-feed-address.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const DOUBLE: string = path.join(import.meta.dirname, "fixtures", "acp-registry-double.ts");
@@ -24,20 +25,11 @@ const HOST: string = "cdn.agentclientprotocol.com";
 const FETCH_SCRIPT: string = `fetch(${JSON.stringify(UNSERVED)}).then(() => console.log("fetched"), error => console.log(error.message))`;
 const HTTPS_GET_SCRIPT: string = `require("node:https").get(${JSON.stringify(UNSERVED)}, () => console.log("got")).on("error", error => console.log(error.message))`;
 
-const RESOURCES: string = path.join(import.meta.dirname, "..", "..", "..", "noldova.teamrun.providers", "src", "resources.ts");
-const FEED_ADDRESS: RegExp = /antigravityFeedAddress: string = "([^"]+)"/u;
-const FEED: string = feedOf(readFileSync(RESOURCES, "utf8"));
+const FEED: string = AntigravityFeedAddress.read();
 const MANIFEST: string = `${FEED}linux_amd64.json`;
 const UNSERVED_FEED: string = `${new URL(FEED).origin}/unlisted.json`;
 const MANIFEST_SCRIPT: string = `fetch(${JSON.stringify(MANIFEST)}).then(t => t.json()).then(t => console.log([t.version, t.url, t.sha512.length].join(" ")))`;
 const UNSERVED_FEED_SCRIPT: string = `fetch(${JSON.stringify(UNSERVED_FEED)}).then(() => console.log("fetched"), error => console.log(error.message))`;
-
-function feedOf(source: string): string {
-  const found = FEED_ADDRESS.exec(source);
-  if (Object.isNull(found) || Object.isUndefined(found[1]))
-    throw new Error(`${RESOURCES} names no Antigravity feed address.`);
-  return found[1];
-}
 
 const linesOf = (log: string): readonly string[] => readFileSync(log, "utf8").split(/\r?\n/).filter(t => t !== "");
 
