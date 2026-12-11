@@ -18,6 +18,6 @@ export class ProtocolExceptionTests {
 
     Assert.isInstanceOf(exception, ProtocolException);
     Assert.isInstanceOf(exception, Exception);
-    Assert.isFalse(Object.hasOwn(exception, "cause"));
+    Assert.isUndefined(exception.cause);
   }
 }
