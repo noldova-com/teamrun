@@ -335,7 +335,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       holdWake: (messageId, chatId, folder) => this.holdWake(messageId, chatId, folder),
       interruptUnstartedAsync: reply => this.replyStops.interruptUnstartedAsync(reply),
       runGroup: (key, item, folder, lease) => this.runGroup(key, item, folder, lease),
-      createRun: (item, folder, requested, message) => this.createRun(item, folder, requested, message),
+      createRun: (item, folder, requested, message, handed) => this.createRun(item, folder, requested, message, handed),
       releaseWake: item => this.releaseWake(item),
       runningTasksAsync: chatId => this.runningWork.runningTasksAsync(chatId),
       resolveProviderAsync: (requested, providerId, transaction) => this.resolveProviderAsync(requested, providerId, transaction)
@@ -819,10 +819,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public async planFirstAsync(chatId: string): Promise<void> {
     const chat = await this.chats.findAsync(chatId);
-    if (!Object.isNull(chat))
+    if (!Object.isNull(chat)) {
       for (const [work, run] of this.state.replyRuns)
         if (work.message.chatId === chatId && chat.plansFirst(work.message.teammateId))
           run.ceiling.planFirst();
+      this.childRuns.planFirst(chat);
+    }
     const sessions = new Map<string, Set<string>>();
     for (const id of [...this.state.runs.keys()]) {
       const reply = await this.messages.findAsync(id);
@@ -1217,7 +1219,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         this.state.groups.delete(key);
   }
 
-  private createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings, message: Message = item.message): ReplyRun {
+  private createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings, message: Message = item.message,
+    handed: RequestedSettings = requested): ReplyRun {
     const provenance = item.provenance;
     const providerId = item.provider?.id ?? provenance.providerId;
     const started = requested === provenance.requested && providerId === provenance.providerId ? provenance
@@ -1227,7 +1230,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       this.log, this.tasks, this.planUsage, (source, wake, ahead) => this.wakeTurns.startWakeAsync(source, wake, ahead), this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain,
-      ModeCeiling.of(this.registry.all(), requested));
+      ModeCeiling.of(this.registry.all(), handed));
   }
 
   private runGroup(key: string, item: ReplyWork, folder: WorkFolder, lease: string): void {

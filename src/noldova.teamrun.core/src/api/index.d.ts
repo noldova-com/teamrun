@@ -5362,6 +5362,8 @@ export declare class Resources {
   public static readonly subAgentCappedFromField: string;
   /** The payload field of a teammate sub-agent's approval keeping the sub-agent its provider named, under TeamRun's own names. */
   public static readonly subAgentNativeField: string;
+  /** The payload field of a teammate sub-agent's approval keeping a payload its provider gave that isn't an object, under TeamRun's own names. */
+  public static readonly subAgentPayloadField: string;
   /** The payload field of a posted question's approval naming the provider's id its answer replies to. */
   public static readonly replyToField: string;
   /** The payload field of a user message's `Text` detail holding the prompt the provider gets instead of the shown text. */
@@ -5691,6 +5693,12 @@ export declare class Resources {
   public static formatSubAgentUnavailable(agent: string): string;
 
   /**
+   * The failure of a teammate sub-agent whose provider, mode or ceiling changed while TeamRun set it up, its account question, extra folders and memory.
+   * @param name The teammate's name.
+   */
+  public static formatSubAgentTeammateChanged(name: string): string;
+
+  /**
    * The refusal of a sub-agent start that names a teammate the chat doesn't have.
    * @param name The name the start gave.
    */
@@ -5740,23 +5748,10 @@ export declare class Resources {
   public static formatSubAgentTeammateReadOnly(name: string, provider: string, reason: string | null): string;
 
   /**
-   * The note under a running teammate sub-agent's row once Plan first, turned on for its reply, moved it to planning.
-   * @param description The sub-agent's description.
-   */
-  public static formatSubAgentLowered(description: string): string;
-
-  /**
-   * The note under a running teammate sub-agent's row once Plan first, turned on for its reply, stopped it, as its provider can't switch to planning.
+   * The note under a sub-agent's row once Plan first, turned on for its reply, stopped it, as it didn't only read.
    * @param description The sub-agent's description.
    */
   public static formatSubAgentStoppedByCeiling(description: string): string;
-
-  /**
-   * The note under a teammate sub-agent's row when moving it to planning failed.
-   * @param description The sub-agent's description.
-   * @param kind The failure's kind, as `formatFailureKind` gives it.
-   */
-  public static formatSubAgentNotLowered(description: string, kind: string): string;
 
   /**
    * The refusal of a sub-agent start for a reply that already runs the most sub-agents.
@@ -12948,11 +12943,6 @@ export declare class ModeCeiling {
    * @param id The mode's id, or `null` when none was chosen.
    */
   public static nameOf(mode: ProviderMode | null, id: string | null): string;
-
-  /**
-   * Lifts the ceiling to the work mode's once the turn's own plan is approved.
-   */
-  public approvePlan(): void;
 
   /**
    * Lowers the ceiling to planning when Plan first is turned on during the turn, and tells each watcher; nothing when the provider has no plan mode or

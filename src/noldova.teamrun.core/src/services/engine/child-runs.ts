@@ -8,9 +8,9 @@
 
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AuthStatus, type BackgroundTask, BackgroundTaskStatus, ChatIdParams, ChatMemberParams, type CommandStartParams, ErrorCode, type Message,
-  RequestedSettings, Resources as ProtocolResources, type SubAgent, type SubAgentStartParams, type SubAgentStopParams, type SubAgentWaitParams,
-  SubAgentWaitResult, type Teammate } from "@noldova/teamrun.protocol";
+import { AuthStatus, type BackgroundTask, BackgroundTaskStatus, type Chat, ChatIdParams, ChatMemberParams, type CommandStartParams, ErrorCode, type Message,
+  type Provider, ProviderIdParams, RequestedSettings, Resources as ProtocolResources, type SubAgent, type SubAgentStartParams, type SubAgentStopParams,
+  type SubAgentWaitParams, SubAgentWaitResult, type Teammate } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
@@ -56,6 +56,7 @@ export class ChildRuns {
   private readonly wakes: ChatWakes;
   private readonly stoppedCommands: StoppedCommands;
   private readonly subAgents: Map<string, SubAgentRun> = new Map();
+  private readonly parents: Map<string, ReplyWork> = new Map();
   private readonly commands: Map<string, CommandRun> = new Map();
   private readonly startingCommands: Set<CommandRun> = new Set();
   private readonly writers: Map<string, Promise<void>> = new Map();
@@ -107,6 +108,14 @@ export class ChildRuns {
     return [...this.subAgents.values()];
   }
 
+  public planFirst(chat: Chat): void {
+    for (const [id, turn] of this.parents) {
+      const child = this.subAgents.get(id);
+      if (!Object.isUndefined(child) && turn.message.chatId === chat.id && chat.plansFirst(turn.message.teammateId))
+        child.ceiling.planFirst();
+    }
+  }
+
   public async stopAllAsync(): Promise<void> {
     await Promise.all([...this.subAgents.values()].map(t => this.stopSubAgentAsync(t)));
     await Promise.all([...this.commands.values()].map(t => t.stopAsync()));
@@ -148,11 +157,14 @@ export class ChildRuns {
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const instructions = Object.isNull(now) ? turn.instructions : now.teammate.role;
+      const memory = await this.memories.ofAsync(teammateId, runs.kind);
+      if (!Object.isNull(now))
+        ChildRuns.requireUnchanged(now, await this.relaunchedAsync(turn.message, now, parent.ceiling));
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [], Resources.formatSubAgentInstructions(instructions, scratch, extras),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras,
-        await this.memories.ofAsync(teammateId, runs.kind));
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory);
     };
     this.subAgents.set(child.id, child);
+    this.parents.set(child.id, turn);
     turn.run.signal.addEventListener(Resources.abortEvent, () => {
       if (turn.run.isCancelled)
         void this.stopSubAgentAsync(child);
@@ -171,6 +183,7 @@ export class ChildRuns {
         this.writers.delete(root);
       if (!this.state.replyRuns.has(turn)) {
         this.subAgents.delete(child.id);
+        this.parents.delete(child.id);
         void this.wakeForSubAgentAsync(turn, child);
       }
     };
@@ -314,8 +327,10 @@ export class ChildRuns {
 
   private async forgetSubAgentsAsync(turn: ReplyWork, children: readonly SubAgentRun[]): Promise<void> {
     const running = children.filter(t => t.current.isRunning);
-    for (const child of children.filter(t => !running.includes(t)))
+    for (const child of children.filter(t => !running.includes(t))) {
       this.subAgents.delete(child.id);
+      this.parents.delete(child.id);
+    }
     for (const child of running) {
       if (turn.run.isCancelled || this.state.closing)
         continue;
@@ -365,8 +380,9 @@ export class ChildRuns {
   private async handedAsync(message: Message, teammate: Teammate, ceiling: number, ceilingName: string): Promise<HandedTeammate> {
     if (teammate.id === message.teammateId)
       throw new ServiceException(ErrorCode.InvalidParams, Resources.subAgentTeammateIsSelf, [teammate.id]);
-    const provider = await this.findProviderAsync(teammate.providerId);
-    if (Object.isNull(provider) || !this.canReply(provider) || provider.authStatus === AuthStatus.Expired || provider.authStatus === AuthStatus.Error)
+    const provider = await this.checkedAsync(await this.findProviderAsync(teammate.providerId));
+    if (Object.isNull(provider) || !this.canReply(provider) || provider.authStatus === AuthStatus.Expired || provider.authStatus === AuthStatus.Error
+      || provider.authStatus === AuthStatus.Unknown)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSubAgentTeammateUnavailable(teammate.name), [teammate.id]);
     const own = await this.teammateSettingsOfAsync(teammate, provider.kind, message.chatId, await this.answersOutsideAsync(message));
     const adapter = this.registry.get(provider.kind);
@@ -396,6 +412,17 @@ export class ChildRuns {
       Object.isNull(found) ? ownName : found.name, cappedFrom, level, ceiling, ceilingName);
   }
 
+  private async checkedAsync(provider: Provider | null): Promise<Provider | null> {
+    if (Object.isNull(provider) || !this.canReply(provider) || provider.authStatus !== AuthStatus.Unknown)
+      return provider;
+    try {
+      return await this.services.providers.checkAsync(new ProviderIdParams(provider.id));
+    }
+    catch {
+      return null;
+    }
+  }
+
   private async relaunchedAsync(message: Message, handed: HandedTeammate, ceiling: ModeCeiling): Promise<HandedTeammate> {
     const lower = ceiling.level < handed.ceiling;
     const member = await this.services.chats.findMemberAsync(new ChatMemberParams(message.chatId, handed.teammate.id));
@@ -412,6 +439,12 @@ export class ChildRuns {
         return teammate;
     }
     throw new ServiceException(ErrorCode.NotFound, Resources.formatSubAgentTeammateNotFound(name), [name]);
+  }
+
+  private static requireUnchanged(prepared: HandedTeammate, current: HandedTeammate): void {
+    if (current.provider.id !== prepared.provider.id || current.requested.kind !== prepared.requested.kind || current.requested.mode !== prepared.requested.mode
+      || current.requested.planFirst !== prepared.requested.planFirst || current.level !== prepared.level)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatSubAgentTeammateChanged(prepared.teammate.name), [prepared.teammate.id]);
   }
 
   private static explorerRequested(started: RequestedSettings, adapter: IProviderAdapter): RequestedSettings {

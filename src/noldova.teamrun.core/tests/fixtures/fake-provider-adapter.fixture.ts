@@ -107,7 +107,6 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public questionPosts: readonly QuestionAsk[] = [];
   public afterDetails: (() => unknown) | null = null;
   public readonly plannedSessions: (readonly string[])[] = [];
-  public plansFirstFailure: unknown = null;
   public holdTurn: ((request: TurnRequest, signal: AbortSignal) => Promise<void>) | null = null;
   public outcome: TurnOutcome = TurnOutcome.Completed;
   public error: string | null = null;
@@ -177,7 +176,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public plansFirst(nativeSessionIds: readonly string[]): Promise<void> {
     this.plannedSessions.push(nativeSessionIds);
     ChangeSignal.notify();
-    return Object.isNull(this.plansFirstFailure) ? Promise.resolve() : Promise.reject(this.plansFirstFailure);
+    return Promise.resolve();
   }
 
   public forkSession(request: ForkRequest): Promise<ForkedSession> {

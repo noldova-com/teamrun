@@ -26,10 +26,10 @@ import { DenyingTurn } from "../../enums/denying-turn.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
 import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deniable.exception.js";
 import type { ICeilingWatcher } from "../../interfaces/i-ceiling-watcher.js";
-import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
 import type { HandedTeammate } from "../../models/handed-teammate.js";
+import type { ModeCeiling } from "../../models/mode-ceiling.js";
 import { QuestionAsk } from "../../models/question-ask.js";
 import type { SharedMcpFailure } from "../../models/shared-mcp-failure.js";
 import { TaskEnd } from "../../models/task-end.js";
@@ -44,6 +44,8 @@ import type { ReplyRun } from "./reply-run.js";
 
 export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   private static readonly toolKinds: ReadonlySet<DetailKind> = new Set([DetailKind.Command, DetailKind.FileChange, DetailKind.SubAgent]);
+  private static readonly reserved: ReadonlySet<string> = new Set([Resources.subAgentField, Resources.subAgentTeammateField, Resources.subAgentModeField,
+    Resources.subAgentCappedFromField, Resources.subAgentNativeField, Resources.subAgentPayloadField]);
 
   private readonly controller: AbortController = new AbortController();
   private readonly ending: PromiseWithResolvers<SubAgent> = Promise.withResolvers();
@@ -52,7 +54,6 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   private readonly parent: ReplyRun;
   private readOnly: boolean;
   private handed: HandedTeammate | null;
-  private adapter: IProviderAdapter | null = null;
   private launched: string | null = null;
   private row: SubAgent;
   private started: boolean = false;
@@ -73,7 +74,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     this.parent = parent;
     this.readOnly = readOnly || SubAgentRun.readsOnly(handed);
     this.handed = handed;
-    if (!Object.isNull(handed))
+    if (!this.readOnly)
       parent.ceiling.watch(this);
   }
 
@@ -97,6 +98,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     return this.controller.signal;
   }
 
+  public get ceiling(): ModeCeiling {
+    return this.parent.ceiling;
+  }
+
   public get kind(): string | null {
     return this.launched;
   }
@@ -118,9 +123,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
         await this.endAsync(SubAgentStatus.Stopped, null);
         return;
       }
-      this.adapter = registry.get(prepared.requested.kind);
+      const adapter = registry.get(prepared.requested.kind);
       this.launched = prepared.requested.kind;
-      const result = await this.adapter.runTurn(prepared, this, this.controller.signal);
+      const result = await adapter.runTurn(prepared, this, this.controller.signal);
       this.session = result.nativeSessionId;
       status = result.outcome === TurnOutcome.Failed ? SubAgentStatus.Failed
         : result.outcome === TurnOutcome.Completed && !this.controller.signal.aborted ? SubAgentStatus.Completed : SubAgentStatus.Stopped;
@@ -159,8 +164,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   public onCeilingLowered(): void {
-    void this.lowerAsync().catch((error: unknown) => this.parent.onDetailAsync(new TurnDetail(DetailKind.Note,
-      Resources.formatSubAgentNotLowered(this.row.description, Resources.formatFailureKind(error)), null, null, this.id)));
+    void this.lowerAsync().catch(SubAgentRun.ignore);
   }
 
   public async onDetailAsync(detail: TurnDetail): Promise<void> {
@@ -181,11 +185,11 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     if (this.readOnly || (!options.some(t => t.outcome === ApprovalOutcome.Approved) && ask.options.some(t => t.outcome === ApprovalOutcome.Approved)))
       return await this.denyAsync(ask);
     return await this.parent.onApprovalRequested(
-      new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options), signal);
+      new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options), this.signalOf(signal));
   }
 
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
-    return this.parent.onQuestionsAsked(new QuestionAsk(ask.providerRequestId, ask.nativeKind, ask.questions, ask.subAgent ?? this.row.description), signal);
+    return this.parent.onQuestionsAsked(new QuestionAsk(ask.providerRequestId, ask.nativeKind, ask.questions, ask.subAgent ?? this.row.description), this.signalOf(signal));
   }
 
   public onQuestionsPostedAsync(): Promise<void> {
@@ -260,6 +264,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     return option.id;
   }
 
+  private signalOf(signal: AbortSignal | undefined): AbortSignal {
+    return Object.isUndefined(signal) ? this.controller.signal : AbortSignal.any([signal, this.controller.signal]);
+  }
+
   private allowedOf(ask: ApprovalAsk): readonly ApprovalOption[] {
     if (Object.isNull(this.handed) || this.handed.level >= Resources.handOffUnrestrictedLevel)
       return ask.options;
@@ -267,16 +275,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   private async lowerAsync(): Promise<void> {
-    const adapter = this.adapter;
-    if (this.readOnly || !this.row.isRunning || Object.isNull(adapter))
+    if (this.readOnly || !this.row.isRunning)
       return;
     this.readOnly = true;
-    const session = this.session;
-    if (!Object.isNull(session) && !Object.isNullOrUndefined(adapter.planMode) && !Object.isUndefined(adapter.plansFirst)) {
-      await adapter.plansFirst([session]);
-      await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatSubAgentLowered(this.row.description), null, null, this.id));
-      return;
-    }
     await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatSubAgentStoppedByCeiling(this.row.description), null, null, this.id));
     await this.stopAsync();
   }
@@ -297,9 +298,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
       ...Object.isNull(this.handed.cappedFrom) ? {} : { [Resources.subAgentCappedFromField]: this.handed.cappedFrom }
     };
     if (!SubAgentRun.isJsonObject(payload))
-      return Object.isNull(payload) ? names : payload;
+      return Object.isNull(payload) ? names : { [Resources.subAgentPayloadField]: payload, ...names };
+    const own = Object.fromEntries(Object.entries(payload).filter(t => !SubAgentRun.reserved.has(t[0])));
     const native = payload[Resources.subAgentField];
-    return { ...payload, ...Object.isUndefined(native) ? {} : { [Resources.subAgentNativeField]: native }, ...names };
+    return { ...own, ...Object.isUndefined(native) ? {} : { [Resources.subAgentNativeField]: native }, ...names };
   }
 
   private itemOf(id: string | null): string | null {
@@ -309,6 +311,8 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   private idOf(id: string): string {
     return `${this.id}${Resources.subAgentItemSeparator}${id}`;
   }
+
+  private static ignore(): void { }
 
   private static readsOnly(handed: HandedTeammate | null): boolean {
     return !Object.isNull(handed) && handed.level === Resources.handOffReadOnlyLevel;

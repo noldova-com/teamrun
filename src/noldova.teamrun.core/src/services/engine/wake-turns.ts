@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { type Chat, ChatMemberParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
-  ObservedSettings, Provenance, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
+  ObservedSettings, Provenance, RequestedSettings, Resources as ProtocolResources, SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -200,7 +200,8 @@ export class WakeTurns {
 
   public async followWithToolsAsync(item: ReplyWork, wake: WakeTurn, folder: WorkFolder): Promise<void> {
     const requested = await this.startedRequestedAsync(item.message);
-    const run = this.createRun(item, folder, requested);
+    const run = this.createRun(item, folder, requested, item.message, new RequestedSettings(requested.kind, requested.model, requested.effort,
+      requested.speed, wake.mode, wake.planFirst || requested.planFirst, requested.contextWindow));
     const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
     this.state.replyRuns.set(item, run);
     for (const resume of this.state.runWaits.get(item) ?? [])

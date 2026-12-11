@@ -59,10 +59,6 @@ export class ModeCeiling {
     return Object.isNull(id) ? Resources.handOffModeUnknown : Resources.formatHandOffModeUnlisted(id);
   }
 
-  public approvePlan(): void {
-    this.planning = false;
-  }
-
   public planFirst(): void {
     if (this.planning || Object.isNull(this.planName))
       return;

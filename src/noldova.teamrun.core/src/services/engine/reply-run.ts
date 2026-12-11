@@ -1093,7 +1093,6 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!approved)
       return;
     await chats.approvePlanAsync(this.message.chatId, this.message.teammateId);
-    this.ceiling.approvePlan();
     this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 

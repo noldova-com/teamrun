@@ -35,7 +35,7 @@ export class ModeCeilingTests {
   }
 
   @TestMethod
-  public holdsATurnThatPlansFirstAtItsPlanModeUntilItsPlanIsApprovedWhenItsProviderHasOne(): void {
+  public holdsATurnThatPlansFirstAtItsPlanModeForTheWholeTurnWhenItsProviderHasOne(): void {
     const listed = ModeCeilingTests.adapter();
     const unlisted = ModeCeilingTests.adapter();
     unlisted.planMode = "planning";
@@ -44,13 +44,8 @@ export class ModeCeilingTests {
     const none = ModeCeilingTests.adapter();
     none.planMode = null;
     const ceilings = [listed, unlisted, blank, none].map(t => ModeCeiling.of([t], new RequestedSettings("fake", null, null, null, "edits", true)));
-    const planning = ceilings.map(t => [t.level, t.name]);
 
-    for (const ceiling of ceilings)
-      ceiling.approvePlan();
-
-    Assert.areEqual(JSON.stringify([[0, "plan"], [0, "planning"], [2, "edits"], [2, "edits"]]), JSON.stringify(planning));
-    Assert.areEqual(JSON.stringify([2, 2, 2, 2]), JSON.stringify(ceilings.map(t => t.level)));
+    Assert.areEqual(JSON.stringify([[0, "plan"], [0, "planning"], [2, "edits"], [2, "edits"]]), JSON.stringify(ceilings.map(t => [t.level, t.name])));
   }
 
   @TestMethod

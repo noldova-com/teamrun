@@ -1181,6 +1181,7 @@ export class Resources {
   public static readonly subAgentModeField: string = "subAgentMode";
   public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
   public static readonly subAgentNativeField: string = "nativeSubAgent";
+  public static readonly subAgentPayloadField: string = "nativePayload";
   public static readonly replyToField: string = "replyTo";
   public static readonly answerUnsentField: string = "answerUnsent";
   public static readonly promptField: string = "prompt";
@@ -2035,6 +2036,10 @@ export class Resources {
       + "and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder.";
   }
 
+  public static formatSubAgentTeammateChanged(name: string): string {
+    return `${name} changed while TeamRun was setting it up as your sub-agent, so it didn't start; start it again to run it with its new settings.`;
+  }
+
   public static formatSubAgentTeammateNotFound(name: string): string {
     return `No teammate of this chat is named "${name}"; name one placed in this chat, or leave the teammate out for your own helper.`;
   }
@@ -2071,16 +2076,8 @@ export class Resources {
       : `${name} can't run as your sub-agent: it would have to be read-only, and ${provider} can't: ${reason}`;
   }
 
-  public static formatSubAgentLowered(description: string): string {
-    return `Plan first was turned on for this reply, so the sub-agent working on ${description} now plans and changes nothing.`;
-  }
-
   public static formatSubAgentStoppedByCeiling(description: string): string {
-    return `Plan first was turned on for this reply, and the sub-agent working on ${description} can't switch to planning, so TeamRun stopped it.`;
-  }
-
-  public static formatSubAgentNotLowered(description: string, kind: string): string {
-    return `TeamRun couldn't move the sub-agent working on ${description} to planning (${kind}).`;
+    return `Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on ${description}, which could change files.`;
   }
 
   public static formatSubAgentLimitReached(limit: number): string {
