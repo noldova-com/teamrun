@@ -34,7 +34,7 @@ export class CreatedPullRequests {
       pullRequest = this.read(chatId, result);
     }
     catch (error) {
-      this.log.write(Resources.formatCreatedPullRequestUnread(error instanceof Error ? error.message : String(error)));
+      this.log.write(Resources.formatCreatedPullRequestUnread(CreatedPullRequests.messageOf(error)));
       return;
     }
     try {
@@ -42,7 +42,7 @@ export class CreatedPullRequests {
         this.events.publish(new Event(EventName.PullRequestCreated, pullRequest.toJson()));
     }
     catch (error) {
-      this.log.write(Resources.formatCreatedPullRequestUnkept(pullRequest.url, error instanceof Error ? error.message : String(error)));
+      this.log.write(Resources.formatCreatedPullRequestUnkept(pullRequest.url, CreatedPullRequests.messageOf(error)));
     }
   }
 
@@ -57,6 +57,10 @@ export class CreatedPullRequests {
     return new CreatedPullRequest(chatId, new URL(url).host,
       `${reference.readNonBlankString(Resources.ownerField)}/${reference.readNonBlankString(Resources.repositoryField)}`,
       reference.readInteger(Resources.numberField), branch, url, this.clock().toISOString());
+  }
+
+  private static messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 
   private static now(): Date {

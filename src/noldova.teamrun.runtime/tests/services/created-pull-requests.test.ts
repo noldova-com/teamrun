@@ -19,7 +19,7 @@ import { RegistryToolsContext } from "../fixtures/registry-tools-context.fixture
 
 class KeptPullRequests implements ICreatedPullRequestStore {
   public readonly kept: CreatedPullRequest[] = [];
-  public failure: Error | null = null;
+  public failure: unknown = null;
 
   public recordPullRequestAsync(pullRequest: CreatedPullRequest): Promise<boolean> {
     if (!Object.isNull(this.failure))
@@ -76,13 +76,16 @@ export class CreatedPullRequestsTests {
     await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText("{\"url\":\"https://github.com/o/r/pull/1\"}", null)]));
     store.failure = new Error("The database is closed.");
     await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)]));
+    store.failure = "The database is locked.";
+    await keeper.keepAsync("c1", new ToolResult([ToolContent.fromText(CreatedPullRequestsTests.ANSWER, null)]));
 
     Assert.areEqual(0, store.kept.length);
     Assert.areEqual(0, events.events.length);
-    Assert.areEqual(3, logged.length);
+    Assert.areEqual(4, logged.length);
     Assert.isTrue(logged[0]?.includes("The tool's answer has no text.") ?? false);
     Assert.isTrue(logged[1]?.includes("couldn't be read") ?? false);
     Assert.areEqual("The pull request https://github.com/noldova-com/app/pull/7 a teammate opened wasn't kept: The database is closed.", logged[2]);
+    Assert.isTrue(logged[3]?.endsWith("wasn't kept: The database is locked.") ?? false);
   }
 
   @TestMethod
