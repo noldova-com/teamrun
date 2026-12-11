@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { type ILog, type ITurnListener, NodeTimer, TurnDetail } from "@noldova/teamrun.core";
+import { type ILog, type ITimer, type ITurnListener, NodeTimer, TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind } from "@noldova/teamrun.protocol";
 
 import { AppServerException } from "../../exceptions/app-server.exception.js";
@@ -38,6 +38,7 @@ export class AppServerClient {
   private readonly starter: IProcessStarter;
   private readonly timings: ProviderTimings;
   private readonly log: ILog | null;
+  private readonly timer: ITimer;
   private readonly pending: Map<number, PendingRequest> = new Map();
   private readonly notificationHandlers: Map<INotificationHandler, ITurnListener | null> = new Map();
   private readonly notedFailures: WeakMap<ITurnListener, Set<string>> = new WeakMap();
@@ -62,13 +63,15 @@ export class AppServerClient {
     clientInfo: AppServerClientInfo,
     starter: IProcessStarter,
     timings: ProviderTimings,
-    log: ILog | null = null) {
+    log: ILog | null = null,
+    timer: ITimer = new NodeTimer()) {
     this.command = command;
     this.environment = environment;
     this.clientInfo = clientInfo;
     this.starter = starter;
     this.timings = timings;
     this.log = log;
+    this.timer = timer;
   }
 
   public get isAlive(): boolean {
@@ -163,7 +166,7 @@ export class AppServerClient {
     const resolvers = Promise.withResolvers<JsonValue>();
     const elapsed = new AbortController();
     this.pending.set(id, new PendingRequest(method, resolvers, elapsed));
-    void new NodeTimer().delayAsync(timeoutMilliseconds, elapsed.signal).then(() => {
+    void this.timer.delayAsync(timeoutMilliseconds, elapsed.signal).then(() => {
       this.pending.delete(id);
       resolvers.reject(new AppServerUnavailableException(Resources.formatAppServerTimedOut(method)));
     }, () => undefined);
