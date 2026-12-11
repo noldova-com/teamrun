@@ -21,7 +21,8 @@ import {
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
 import type { IChatsService } from "@noldova/teamrun.core";
-import { Organization, OrganizationParent, TeammatePlaceParams } from "@noldova/teamrun.protocol";
+import { ChatFolderAttachParams, MethodName, Organization, OrganizationParent, TeammatePlaceParams } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeGuard } from "../enums/change-guard.js";
 import type { ChangeView } from "../models/change-view.js";
@@ -144,6 +145,17 @@ export class MethodTool implements IToolHandler {
     }
   }
 
+  private async requireAttachableAsync(payload: Readonly<Record<string, JsonValue>>): Promise<void> {
+    try {
+      await this.chats.requireAttachableAsync(ChatFolderAttachParams.fromJson(payload));
+    }
+    catch (error) {
+      if (error instanceof ServiceException)
+        throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, Resources.formatAttachRefused(error.message)));
+      throw error;
+    }
+  }
+
   private async isInProjectOfAsync(subject: JsonValue | undefined, chatId: string): Promise<boolean> {
     const project = await this.projectOfAsync(chatId);
     return Object.isString(subject) && !Object.isNull(project) && (await this.chats.findAsync(subject))?.projectId === project;
@@ -160,6 +172,8 @@ export class MethodTool implements IToolHandler {
     if (Object.isNull(found))
       return null;
     const view = Object.isNull(placing) ? found : await this.subjects.placingCreatorAsync(found, placing);
+    if (this.change.method === MethodName.ChatFolderAttach)
+      await this.requireAttachableAsync(payload);
     const outcome = await call.requestPermissionAsync({
       action: Resources.formatPermissionAction(this.moduleId, this.change.descriptor.name),
       subject: view.subject,
