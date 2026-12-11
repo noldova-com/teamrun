@@ -1391,10 +1391,12 @@ export class ProvidersServiceTests {
     };
 
     await host.providers.releaseAllAsync();
-    await new ProvidersService(host.context, new ProviderKindRegistry(), host.chats, host.events, undefined, host.log).releaseAllAsync();
+    const unregistered = new ProvidersService(host.context, new ProviderKindRegistry(), host.chats, host.events, undefined, host.log);
+    await unregistered.releaseAllAsync();
 
     Assert.areEqual(JSON.stringify([left.id]), JSON.stringify(released));
-    Assert.areEqual(`Releasing leaving for the provider ending in "${left.id.slice(-Resources.loggedIdLength)}" failed: Error EPERM.`, host.log.lines.join("\n"));
+    const ending = left.id.slice(-Resources.loggedIdLength);
+    Assert.areEqual(`Releasing leaving for the provider ending in "${ending}" failed: Error EPERM.`, host.log.lines.join("\n"));
   }
 
   @TestMethod
