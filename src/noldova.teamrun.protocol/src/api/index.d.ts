@@ -7039,24 +7039,8 @@ export declare class ProviderKind {
 export declare enum ApiKeyVendor {
   /** Anthropic, whose keys Claude Code takes. */
   Anthropic = "Anthropic",
-  /** OpenAI. */
-  OpenAI = "OpenAI",
-  /** Google. */
-  Google = "Google",
-  /** OpenRouter. */
-  OpenRouter = "OpenRouter",
-  /** Mistral. */
-  Mistral = "Mistral",
-  /** DeepSeek. */
-  DeepSeek = "DeepSeek",
-  /** Groq. */
-  Groq = "Groq",
-  /** Moonshot. */
-  Moonshot = "Moonshot",
-  /** Z.ai. */
-  ZAi = "Z.ai",
-  /** xAI. */
-  XAi = "xAI"
+  /** OpenAI, whose keys Codex takes. */
+  OpenAI = "OpenAI"
 }
 
 /**

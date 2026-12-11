@@ -830,18 +830,17 @@ describe("ProviderDialogComponent", () => {
   it("offers the keys of each vendor a provider's tool takes, naming each key's vendor", async () => {
     const pi = new ProviderKind("pi", "Pi", true, false, null, null, false, null, false, null, false, null, null, false, false,
       { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false,
-      [ApiKeyVendor.Anthropic, ApiKeyVendor.OpenRouter, ApiKeyVendor.XAi]);
+      [ApiKeyVendor.Anthropic, ApiKeyVendor.OpenAI]);
     const provider = new Provider("p1", "pi", "Work", "D:\\profiles\\pi", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
     const keys = [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp),
-      new ApiKey("k2", ApiKeyVendor.OpenAI, "Other", SampleData.timestamp, SampleData.timestamp),
-      new ApiKey("k3", ApiKeyVendor.OpenRouter, "Router", SampleData.timestamp, SampleData.timestamp)];
+      new ApiKey("k2", ApiKeyVendor.OpenAI, "Other", SampleData.timestamp, SampleData.timestamp)];
     await create(t => t.answer(MethodName.ProviderKindList, () => [pi.toJson()]).answer(MethodName.ApiKeyList, () => keys.map(u => u.toJson())), provider);
     const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
 
     await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
-      .toEqual([["", "Its own sign-in"], ["k3", "The OpenRouter API key Router"], ["k1", "The Anthropic API key Team"]]));
+      .toEqual([["", "Its own sign-in"], ["k2", "The OpenAI API key Other"], ["k1", "The Anthropic API key Team"]]));
     expect(Required.of(field(".nol-teamrun-provider-api-key-hint").textContent).trim())
-      .toBe("An API key replaces the provider's own sign-in. Add Anthropic, OpenRouter or xAI keys under Settings, API keys.");
+      .toBe("An API key replaces the provider's own sign-in. Add Anthropic or OpenAI keys under Settings, API keys.");
   });
 
   it("offers only the provider's own sign-in and says why when the API keys can't be read", async () => {

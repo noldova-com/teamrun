@@ -87,11 +87,11 @@ describe("ApiKeysPageComponent", () => {
 
   it("offers each vendor the provider types take once, in the vendors' order", async () => {
     ChatStoreService.release(page.context);
-    page = new ApiKeysPage([], [], [ApiKeysPage.keyed(SampleData.codex, [ApiKeyVendor.XAi, ApiKeyVendor.Groq]),
-      ApiKeysPage.keyed(SampleData.claude, [ApiKeyVendor.Anthropic, ApiKeyVendor.Groq])]);
+    page = new ApiKeysPage([], [], [ApiKeysPage.keyed(SampleData.codex, [ApiKeyVendor.OpenAI, ApiKeyVendor.Anthropic]),
+      ApiKeysPage.keyed(SampleData.claude, [ApiKeyVendor.Anthropic])]);
     await page.openAsync();
 
-    expect(page.vendors().options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => t.title)).toEqual(["Anthropic", "Groq", "xAI"]);
+    expect(page.vendors().options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => t.title)).toEqual(["Anthropic", "OpenAI"]);
   });
 
   it("offers no vendor and adds no key while no provider type takes one", async () => {

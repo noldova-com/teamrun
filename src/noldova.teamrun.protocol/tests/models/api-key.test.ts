@@ -27,8 +27,8 @@ export class ApiKeyTests {
   public refusesABlankIdNameOrTimeAndAVendorItDoesNotKnow(): void {
     Assert.areEqual("id", Assert.throws(() => new ApiKey(" ", ApiKeyVendor.OpenAI, "Work", "t", "t"), ArgumentException).parameterName);
     Assert.areEqual("vendor", Assert.throws(() => new ApiKey("k1", "Acme" as ApiKeyVendor, "Work", "t", "t"), ArgumentException).parameterName);
-    Assert.areEqual("label", Assert.throws(() => new ApiKey("k1", ApiKeyVendor.Google, "", "t", "t"), ArgumentException).parameterName);
-    Assert.areEqual("createdAt", Assert.throws(() => new ApiKey("k1", ApiKeyVendor.Google, "Work", " ", "t"), ArgumentException).parameterName);
-    Assert.areEqual("updatedAt", Assert.throws(() => new ApiKey("k1", ApiKeyVendor.Google, "Work", "t", ""), ArgumentException).parameterName);
+    Assert.areEqual("label", Assert.throws(() => new ApiKey("k1", ApiKeyVendor.OpenAI, "", "t", "t"), ArgumentException).parameterName);
+    Assert.areEqual("createdAt", Assert.throws(() => new ApiKey("k1", ApiKeyVendor.OpenAI, "Work", " ", "t"), ArgumentException).parameterName);
+    Assert.areEqual("updatedAt", Assert.throws(() => new ApiKey("k1", ApiKeyVendor.OpenAI, "Work", "t", ""), ArgumentException).parameterName);
   }
 }

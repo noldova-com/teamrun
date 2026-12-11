@@ -40,7 +40,7 @@ export class ProviderKindTests {
     reportsLimits: true,
     carriesSessions: false,
     sessionsChecked: true,
-    apiKeyVendors: ["OpenAI", "OpenRouter"],
+    apiKeyVendors: ["OpenAI", "Anthropic"],
     takesServerAddress: true
   };
 
@@ -134,9 +134,9 @@ export class ProviderKindTests {
   public namesTheVendorsWhoseKeysItsToolTakesThroughJsonAndACopyAndReadsAnOlderDescriptorWithout(): void {
     const untabled = { resume: false, fork: false, ownMcpServersUnavailable: null };
     const pi = new ProviderKind("pi", "Pi", true, false, null, null, false, null, false, null, false, null, null, false, false, untabled,
-      null, false, false, true, false, [ApiKeyVendor.Anthropic, ApiKeyVendor.ZAi, ApiKeyVendor.XAi]);
+      null, false, false, true, false, [ApiKeyVendor.Anthropic, ApiKeyVendor.OpenAI]);
 
-    Assert.areEqual(JSON.stringify([["Anthropic", "Z.ai", "xAI"], ["Anthropic", "Z.ai", "xAI"], ["OpenAI", "OpenRouter"], [], [], []]), JSON.stringify([
+    Assert.areEqual(JSON.stringify([["Anthropic", "OpenAI"], ["Anthropic", "OpenAI"], ["OpenAI", "Anthropic"], [], [], []]), JSON.stringify([
       ProviderKind.fromJson(pi.toJson()).apiKeyVendors, pi.withNamesChats(true).apiKeyVendors, ProviderKind.fromJson(ProviderKindTests.json).apiKeyVendors,
       ProviderKind.fromJson({ ...ProviderKindTests.json, apiKeyVendors: undefined }).apiKeyVendors,
       ProviderKind.fromJson({ ...ProviderKindTests.json, apiKeyVendors: undefined, apiKeyVendor: "OpenAI" }).apiKeyVendors,

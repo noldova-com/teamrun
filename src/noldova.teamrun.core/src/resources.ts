@@ -1280,8 +1280,7 @@ export class Resources {
   }
 
   public static formatApiKeyOfAnotherVendor(displayName: string, vendors: readonly string[], label: string): string {
-    const names = vendors.length < 2 ? vendors.join(String.empty) : `${vendors.slice(0, -1).join(", ")} or ${vendors.slice(-1).join(String.empty)}`;
-    return `${displayName} runs on ${names} API keys, and ${label} isn't one.`;
+    return `${displayName} runs on ${vendors.join(" or ")} API keys, and ${label} isn't one.`;
   }
 
   public static formatApiKeyUnreadable(label: string, reason: string): string {
