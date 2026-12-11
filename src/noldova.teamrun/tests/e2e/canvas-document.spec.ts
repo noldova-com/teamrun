@@ -42,6 +42,8 @@ class StageDrag {
   public readonly showsGrab: boolean;
   public readonly isPanReady: boolean;
   public readonly showsGrabbing: boolean;
+  public readonly furthestX: number;
+  public readonly furthestY: number;
 
   public constructor(values: readonly number[]) {
     this.scrolledX = values[0] ?? Number.NaN;
@@ -53,10 +55,13 @@ class StageDrag {
     this.showsGrab = values[6] === 1;
     this.isPanReady = values[7] === 1;
     this.showsGrabbing = values[8] === 1;
+    this.furthestX = values[9] ?? Number.NaN;
+    this.furthestY = values[10] ?? Number.NaN;
   }
 
   public get summary(): string {
-    const follows = this.movedX >= 40 && this.movedY >= 15 && Math.abs(this.scrolledX - this.movedX) <= 1 && Math.abs(this.scrolledY - this.movedY) <= 1;
+    const follows = this.movedX >= 40 && this.movedY >= 15 && this.scrolledX >= 40 && Math.abs(this.scrolledX - Math.min(this.movedX, this.furthestX)) <= 1
+      && Math.abs(this.scrolledY - Math.min(this.movedY, this.furthestY)) <= 1;
     const still = this.scrolledX === 0 && this.scrolledY === 0;
     return [follows ? "follows the pointer" : still ? "stays" : "moves elsewhere", `pressed ${String(this.presses)}`,
       this.showsGrab ? "grab" : "no grab", this.isPanReady ? "space ready" : "not ready", this.showsGrabbing ? "grabbing" : "not grabbing",
@@ -191,9 +196,11 @@ class CanvasFrames {
           const seen = globalThis.stageSeen;
           const presses = seen.filter(t => t[0] === "pointerdown");
           const moved = presses.length === 1 ? [presses[0][1] - seen[seen.length - 1][1], presses[0][2] - seen[seen.length - 1][2]] : [0, 0];
-          return [scrollX, scrollY, ...moved, presses.length, document.documentElement.classList.contains("is-panning") ? 1 : 0];
+          const root = document.documentElement;
+          return [scrollX, scrollY, ...moved, presses.length, root.classList.contains("is-panning") ? 1 : 0,
+            root.scrollWidth - innerWidth, root.scrollHeight - innerHeight];
         })()`);
-        found.push([...after, Number(start[2]), ready, grabbing]);
+        found.push([...after.slice(0, 6), Number(start[2]), ready, grabbing, ...after.slice(6)]);
       }
       return found;
     }, [CanvasFrames.STAGE, plan.target, plan.button, plan.pointerType, plan.isSpaceHeld]);

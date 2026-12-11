@@ -181,8 +181,8 @@ export class PagesResources {
     + ".empty { padding: 48px; } "
     + ".is-pannable body { cursor: grab; user-select: none; } "
     + ".is-pan-ready iframe, .is-panning iframe { pointer-events: none; } "
-    + ".is-pan-ready, .is-pan-ready * { cursor: grab; } "
-    + ".is-panning, .is-panning * { cursor: grabbing; } "
+    + ".is-pan-ready body, .is-pan-ready body * { cursor: grab; } "
+    + ".is-panning body, .is-panning body * { cursor: grabbing; } "
     + "@media (prefers-color-scheme: dark) { body { background: #1f1f1f; color: #cccccc; } "
     + ".artboard iframe { box-shadow: 0 0 0 1px rgb(255 255 255 / 16%); } }";
   public static readonly emptyCanvas: string = "This canvas has no artboards yet.";
