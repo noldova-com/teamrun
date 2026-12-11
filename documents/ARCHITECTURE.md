@@ -2138,6 +2138,7 @@ Antigravity's ACP server 1.3.0 names it in `_meta.mcp` as `server` and `tool`, b
     A reply it starts in a mode that allows more than read-only, the default teammate's included, first shows the hand-off card (`teamrun.handOff`) with the command line as its From side; denied, the reply ends with `formatCommandLineModeNotAllowed` and no turn runs.
     It keeps the mode the person chose for the teammate, with no cap for outside messages, so the card names the mode that would run.
     Its mentions, an Organization chat's own teammate and the default teammate still answer as for the person's message, and a waiting message from such a client goes the same way once it's sent.
+    Such a waiting message never steers a running reply, which would read it as the person's: a Steer one waits like Queue and goes as a message of its own.
     A send with a sender token is a teammate's, from its turn's own environment, and goes on as before.
   - A client names itself in its handshake, and Noldova Desktop checks the process of one that names itself `ShellClients.mainProcess`; what that proves on each platform is in its `RUNTIME.md`, "Endpoint and authentication".
     Until Noldova Desktop checks it there, Linux checks no program, so there a program a teammate runs, such as a plain `node` script, can still name itself the main process and answer; on Windows, a script the app's program runs in Node mode can too, until Noldova Desktop refuses it.
