@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, statSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import "@noldova/context.core";
@@ -120,7 +120,8 @@ export class AntigravityInstaller implements IProviderKindInstallation {
     if (!result.succeeded)
       throw new InstallFailedException(Resources.formatAntigravityUnpackFailed(result.timedOut ? null : result.exitCode));
     const member = join(unpacked, Resources.antigravityArchiveMember);
-    if (!existsSync(member) || !statSync(member).isFile())
+    const found = lstatSync(member, { throwIfNoEntry: false });
+    if (Object.isUndefined(found) || !found.isFile())
       throw new InstallFailedException(Resources.antigravityMemberMismatch);
     renameSync(member, placed);
     chmodSync(placed, Resources.executableMode);
