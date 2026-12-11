@@ -11,16 +11,15 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import type { ProviderModel } from "@noldova/teamrun.protocol";
-import { AcpConfigOption, AcpModelChoices, AcpModelMember, AntigravityAgent } from "@noldova/teamrun.providers";
+import { AcpConfigOption, AcpModelChoices, AcpModelMember } from "@noldova/teamrun.providers";
 
-import { AntigravitySessionModesRecording } from "../fixtures/antigravity-session-modes.recording.js";
+import { AntigravityCliRecording } from "../fixtures/antigravity-cli.recording.js";
+import { LevelSuffixMembers } from "../fixtures/level-suffix-members.fixture.js";
 
 @TestClass
 export class AcpModelChoicesTests {
-  private static readonly agent: AntigravityAgent = new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp");
-
   @TestMethod
-  public groupsAntigravitysFlatChoicesThatNameTheirLevelInBothIdAndNameAsOneModelOnTheSessionsLevelWithNoDefaultMarked(): void {
+  public groupsFlatChoicesThatNameTheirLevelInBothIdAndNameAsOneModelOnTheSessionsLevelWithNoDefaultMarked(): void {
     const choices = AcpModelChoicesTests.choices("gemini-flash-medium", [["gemini-flash-high", "Gemini Flash (High)"], ["gemini-flash-medium", "Gemini Flash (Medium)"],
       ["gemini-flash-low", "Gemini Flash (Low)"], ["gemini-pro-high", "Gemini Pro (High)"]]);
     const models = choices.models(true, undefined);
@@ -34,7 +33,7 @@ export class AcpModelChoicesTests {
   }
 
   @TestMethod
-  public runsAnAntigravityFamilyOtherThanTheSessionsOnItsFirstLevelAndMarksNoDefault(): void {
+  public runsAFamilyOtherThanTheSessionsOnItsFirstLevelAndMarksNoDefault(): void {
     const choices = AcpModelChoicesTests.choices("gemini-flash-low", [["gemini-flash-high", "Gemini Flash (High)"], ["gemini-flash-low", "Gemini Flash (Low)"],
       ["gemini-pro-high", "Gemini Pro (High)"], ["gemini-pro-low", "Gemini Pro (Low)"]]);
 
@@ -45,13 +44,13 @@ export class AcpModelChoicesTests {
   }
 
   @TestMethod
-  public offersAntigravitysRecordedFlashAsOneModelWithItsHighMediumAndLowLevelsInItsOrderOnTheSessionsLevelWithNoDefaultMarked(): void {
-    const [model] = AcpConfigOption.readAll(JsonReader.fromValue(JsonReader.toJsonValue(AntigravitySessionModesRecording.sessionNew)))!;
-    const models = new AcpModelChoices(model!, (value, name) => AcpModelChoicesTests.agent.memberOf(value, name)).models(true, undefined);
+  public offersTheAntigravityClisRecordedModelOnceWithItsThinkingLevelsExtraAmongThemAndTheSessionsLevel(): void {
+    const [model, levels] = AcpConfigOption.readAll(JsonReader.fromValue(AntigravityCliRecording.sessionNew))!;
+    const models = new AcpModelChoices(model!, (value, name) => LevelSuffixMembers.memberOf(value, name)).models(true, levels);
 
-    Assert.areEqual("gemini-3.8-flash:Gemini 3.8 Flash:gemini-3.8-flash-high,gemini-3.8-flash-medium,gemini-3.8-flash-low:null:gemini-3.8-flash-high:true",
-      AcpModelChoicesTests.describe(models));
-    Assert.areEqual("High,Medium,Low", Object.values(models[0]!.effortNames).join(","));
+    Assert.areEqual("thought_level", levels!.id);
+    Assert.areEqual("gemini-4-hydrogen:Gemini 4 Hydrogen:low,medium,high,xhigh:high:null:true", AcpModelChoicesTests.describe(models));
+    Assert.areEqual("Low,Medium,High,Extra", Object.values(models[0]!.effortNames).join(","));
   }
 
   @TestMethod
@@ -142,7 +141,7 @@ export class AcpModelChoicesTests {
 
   private static choices(current: string, values: readonly [string, string][]): AcpModelChoices {
     return new AcpModelChoices(new AcpConfigOption("model", "model", current, values.map(t => t[0]), values.map(t => t[1])),
-      (value, name) => AcpModelChoicesTests.agent.memberOf(value, name));
+      (value, name) => LevelSuffixMembers.memberOf(value, name));
   }
 
   private static describe(models: readonly ProviderModel[]): string {

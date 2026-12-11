@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, statSync, symlinkSync, unlinkSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, statSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
@@ -57,18 +57,8 @@ export class AntigravityProfile {
   }
 
   public prepareHiddenHome(): string {
-    const signIn = join(this.directory, Resources.antigravitySignInFolder);
-    mkdirSync(signIn, { recursive: true });
-    AntigravityProfile.link(join(this.hiddenHome, Resources.antigravitySignInFolder), signIn);
+    mkdirSync(this.hiddenHome, { recursive: true });
     return this.hiddenHome;
-  }
-
-  public hasToken(): boolean {
-    return existsSync(join(this.directory, ...Resources.antigravityTokenSegments));
-  }
-
-  public forgetToken(): void {
-    this.profile.removeFile(Resources.antigravityTokenSegments);
   }
 
   public readModels(): readonly ProviderModel[] | null {

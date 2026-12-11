@@ -61,6 +61,30 @@ export class ReleaseDownloadTests {
   }
 
   @TestMethod
+  public checksTheSha512InPlaceOfTheSha256WhenTheFileListsOne(): Promise<void> {
+    return ReleaseDownloadTests.withServer(async (server, directory) => {
+      const sha512 = createHash("sha512").update(body).digest("hex");
+      const cases: readonly [string, ReleaseFile, boolean][] = [
+        ["sha512", new ReleaseFile(server.url("/program"), null, null, sha512), true],
+        ["both", new ReleaseFile(server.url("/program"), "0".repeat(64), body.length, sha512), true],
+        ["wrong", new ReleaseFile(server.url("/program"), sha256, null, "0".repeat(128)), false],
+        ["sha256", new ReleaseFile(server.url("/program"), sha256, null, sha256), false]
+      ];
+      for (const [name, file, saved] of cases) {
+        const path = directory.resolve(name);
+        const saving = ReleaseDownload.save(file, path, "Antigravity", () => undefined, new AbortController().signal);
+
+        if (saved)
+          await saving;
+        else
+          Assert.areEqual(Resources.formatDownloadMismatch("Antigravity"), (await Assert.throwsAsync(() => saving, Error)).message, name);
+        Assert.areEqual(saved ? body.toString() : null, existsSync(path) ? readFileSync(path, "utf8") : null, name);
+      }
+      Assert.isNull(new ReleaseFile(server.url("/program"), sha256, null).sha512);
+    });
+  }
+
+  @TestMethod
   public saysTheReleasesCantBeReachedWhenTheirServerIsntThereOrTheConnectionDropsMidDownload(): Promise<void> {
     return ReleaseDownloadTests.withServer(async (server, directory) => {
       server.cut("/cut", body);

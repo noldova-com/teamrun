@@ -694,7 +694,6 @@ export class AcpTurn implements IAcpClientListener {
       await this.subAgents.noteToolAsync(id, `${this.kindId}-tool-${id}`, merged, this.denied.has(id));
       return;
     }
-    await this.subAgents.noteStartAsync(id, merged);
     const reading = Object.isNull(parent) && Object.isNull(unnamed) ? AcpSubAgents.readAgentOf(merged, this.kindId) : null;
     if (!Object.isNull(reading))
       await this.readBackgroundAsync(id, reading, merged);

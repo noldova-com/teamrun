@@ -46,6 +46,7 @@ export interface IAcpAgent {
   readonly signOut: IAcpSignOutReader | null;
   readonly logsOut: boolean;
   readonly authenticates: boolean;
+  readonly signInProbe?: string | null;
   readonly effortAtLaunch: boolean;
   readonly modelAtLaunch: boolean;
   readonly fallbackModels: readonly string[];

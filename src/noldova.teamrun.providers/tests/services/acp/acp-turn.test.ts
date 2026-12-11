@@ -16,7 +16,7 @@ import type { ApprovalAsk, QuestionAsk, TurnDetail } from "@noldova/teamrun.core
 import { ApprovalKind, DetailKind, ObservedSettings, PlanStep, PlanStepStatus, QuestionAnswer, ReplyPlan, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AcpClient, AcpConnectionException, AcpMcpTool, AcpPlan, AcpTurn, GrokToolGate, type IAcpPlanReader, Resources, SavedImage, StartedProcess }
   from "@noldova/teamrun.providers";
-import { AntigravitySubAgentRecording } from "../../fixtures/antigravity-sub-agent.recording.js";
+import { AntigravityCliRecording } from "../../fixtures/antigravity-cli.recording.js";
 import { ClosedRunError } from "../../fixtures/closed-run-error.fixture.js";
 import { CopilotApprovedToolRecording } from "../../fixtures/copilot-approved-tool.recording.js";
 import { CopilotSubAgentEndsRecording } from "../../fixtures/copilot-sub-agent-ends.recording.js";
@@ -743,7 +743,8 @@ export class AcpTurnTests {
 
   @TestMethod
   public async namesTheFileARecordedAgentsCommandSendsItsOutputToWhereverTheAgentPutsTheCommand(): Promise<void> {
-    const antigravity = await AcpTurnTests.outputWritesOfAsync("Antigravity", AntigravitySubAgentRecording.ended, "2>/dev/null", "> found.txt 2>/dev/null", "call-3");
+    const antigravity = await AcpTurnTests.outputWritesOfAsync("Antigravity", AntigravityCliRecording.denied, "ls -la", "ls -la > found.txt",
+      "call_9633470905488066378");
     const copilot = await AcpTurnTests.outputWritesOfAsync("Copilot", CopilotSubAgentEndsRecording.cancelled, "sleep 120", "sleep 120 > sleep.log 2>&1", "call-sleep");
     const grok = await AcpTurnTests.outputWritesOfAsync("Grok", GrokBackgroundTaskRecording.turn, "Write-Output 'background wait done'",
       "Write-Output 'background wait done'; Get-Date > wait.log", "CALL");

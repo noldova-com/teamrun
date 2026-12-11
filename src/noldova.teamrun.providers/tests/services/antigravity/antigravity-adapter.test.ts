@@ -15,7 +15,7 @@ import { ForkRequest, type ITimer, OfferedSettings, Resources as CoreResources, 
 import { AuthStatus, ChatMemberSettings, Provider, ProviderAbility, ProviderModel, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
 import { type AcpAdapter, AntigravityAdapter, AntigravityAgent, AntigravityInstallation, AntigravityInstaller, AntigravityProfile, AntigravityServer, CommandRunner,
-  ExecutableSource, type IProcessStarter, ProcessCommand, ProviderAbilityTable, type ProviderTimings, Resources,
+  ExecutableSource, type IProcessStarter, ProviderAbilityTable, type ProviderTimings, Resources,
   UnsupportedVersionException } from "@noldova/teamrun.providers";
 
 import { AbilityChecks } from "../../fixtures/ability-checks/ability-checks.fixture.js";
@@ -70,9 +70,9 @@ export class AntigravityAdapterTests {
     const signedIn = host.directory.resolve("signed-in");
     mkdirSync(join(signedIn, "antigravity-acp"), { recursive: true });
     writeFileSync(join(signedIn, "antigravity-acp", "acp_token.json"), "");
-    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, process.arch,
-      new ProcessCommand("/usr/bin/codesign", []), new CommandRunner(host.starter), 1000, 1000);
-    const adapter = new AntigravityAdapter(() => new AntigravityServer(host.command, host.directory.resolve("harness")), installer, process.platform, host.environment,
+    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
+      1000);
+    const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform, host.environment,
       host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
     const providerOf = (kind: string, folder: string): Provider => new Provider("a1", kind, "Work", folder, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
 
@@ -178,9 +178,9 @@ export class AntigravityAdapterTests {
     mkdirSync(join(profile, "config", "skills", "own"), { recursive: true });
     mkdirSync(host.directory.resolve("person", ".gemini", "config", "skills"), { recursive: true });
     const log = new RecordingLog();
-    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, process.arch,
-      new ProcessCommand("/usr/bin/codesign", []), new CommandRunner(host.starter), 1000, 1000);
-    const adapter = new AntigravityAdapter(() => new AntigravityServer(host.command, host.directory.resolve("harness")), installer, process.platform, host.environment,
+    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
+      1000);
+    const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform, host.environment,
       host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer, log);
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     try {
@@ -387,12 +387,12 @@ export class AntigravityAdapterTests {
 
   @TestMethod
   public async countsACompatibleServerOnPathAsInstalledAndSaysWhyAnotherDoesNotCount(): Promise<void> {
-    for (const { version, installed } of [new ServerOnPath("1.3.1", true), new ServerOnPath("1.5.2", true), new ServerOnPath("1.2.9", false)]) {
+    for (const { version, installed } of [new ServerOnPath("1.5.28", true), new ServerOnPath("1.6.0", true), new ServerOnPath("1.5.27", false)]) {
       await using host = new GrokTestHost();
-      const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, process.arch,
-        new ProcessCommand("/usr/bin/codesign", []), new CommandRunner(host.starter), 1000, 1000);
+      const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
+        1000);
       const capabilities: JsonObject = { agentCapabilities: {}, authMethods: [], agentInfo: { name: "antigravity-acp", version } };
-      const adapter = new AntigravityAdapter(() => new AntigravityServer(host.command, host.directory.resolve("harness"), ExecutableSource.Path), installer,
+      const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Path)], installer,
         process.platform, { ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) }, host.directory.resolve("default"),
         host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
       try {
@@ -625,9 +625,9 @@ export class AntigravityAdapterTests {
   @TestMethod
   public async failsATurnWhenTheServerIsNotInstalled(): Promise<void> {
     await using host = new GrokTestHost();
-    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, process.arch,
-      new ProcessCommand("/usr/bin/codesign", []), new CommandRunner(host.starter), 1000, 1000);
-    const adapter = new AntigravityAdapter(() => null, installer, process.platform, host.environment, host.directory.resolve("default"),
+    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
+      1000);
+    const adapter = new AntigravityAdapter(() => [], installer, process.platform, host.environment, host.directory.resolve("default"),
       host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
     try {
       Assert.areEqual("antigravity", adapter.descriptor.id);
@@ -647,9 +647,9 @@ export class AntigravityAdapterTests {
   @TestMethod
   public async offersNoListOfItsOwnMcpServersAndStartsNothingToSaySo(): Promise<void> {
     await using host = new GrokTestHost();
-    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, process.arch,
-      new ProcessCommand("/usr/bin/codesign", []), new CommandRunner(host.starter), 1000, 1000);
-    const adapter = new AntigravityAdapter(() => null, installer, process.platform, host.environment, host.directory.resolve("default"),
+    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
+      1000);
+    const adapter = new AntigravityAdapter(() => [], installer, process.platform, host.environment, host.directory.resolve("default"),
       host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
     try {
       Assert.isNull(await adapter.listOwnMcpServers(null));
@@ -670,9 +670,9 @@ export class AntigravityAdapterTests {
     const capabilities = { agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } },
       authMethods: [{ id: "oauth-personal", name: "Google" }], agentInfo: { name: "antigravity-acp", version: "1.3.0" } };
     const levels = { ...model, options: [...model.options, { group: "flash", name: "Flash", options: [{ value: "flash-low", name: "Low" }, { value: "flash-high", name: "High" }] }] };
-    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, process.arch,
-      new ProcessCommand("/usr/bin/codesign", []), new CommandRunner(host.starter), 1000, 1000);
-    const adapter = new AntigravityAdapter(() => new AntigravityServer(host.command, host.directory.resolve("harness")), installer, process.platform,
+    const installer = new AntigravityInstaller(null, host.directory.resolve("providers"), null, process.platform, new CommandRunner(host.starter),
+      1000);
+    const adapter = new AntigravityAdapter(() => [new AntigravityServer(host.command, ExecutableSource.Managed)], installer, process.platform,
       { ...host.environment, TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([levels, mode]), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) },
       host.directory.resolve("default"), host.directory.resolve("tmp"), host.info, host.programs.wrap(host.starter), host.timings, host.timer);
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
@@ -727,7 +727,7 @@ export class AntigravityAdapterTests {
       agentInfo: { name: "antigravity-acp", version } };
     const environment = { ...host.environment, TEAMRUN_FAKE_ACP_OPTIONS: JSON.stringify([model, mode]), TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities),
       TEAMRUN_FAKE_ACP_REQUIRE_AUTH: "1", ...extra, ...extraOf(host) };
-    const adapter = host.createAcpAdapter(new AntigravityAgent(() => new AntigravityServer(host.command, host.directory.resolve("harness")), platform, environment,
+    const adapter = host.createAcpAdapter(new AntigravityAgent(() => new AntigravityServer(host.command, ExecutableSource.Managed), platform, environment,
       host.directory.resolve("default"), host.directory.resolve("tmp")), starter, timings(host), null, timer(host), idleTimer(host));
     const provider = new Provider("a1", "antigravity", "Work", profile, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z");
     await test(adapter, host, provider);
