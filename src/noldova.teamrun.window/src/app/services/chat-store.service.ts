@@ -2749,9 +2749,10 @@ export class ChatStoreService {
       this.savingCheckpointSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.compactingSignal.update(t => resyncing ? new Set() : new Set([...t].filter(u => this.workingSignal().has(u))));
       this.retryingSignal.update(t => resyncing ? new Map() : new Map([...t].filter(([u]) => this.workingSignal().has(u))));
-      this.updateApprovals(t => t.filter(u => u.status !== ApprovalStatus.Pending));
+      this.approvalsSignal.update(t => t.filter(u => u.status !== ApprovalStatus.Pending));
       for (const approval of approvals)
         this.upsertApproval(approval);
+      this.markWaitingTabs();
       this.replaySnapshot(events);
       this.loadedSignal.set(true);
       void this.loadUsage();

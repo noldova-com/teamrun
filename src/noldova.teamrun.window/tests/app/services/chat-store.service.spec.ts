@@ -1033,6 +1033,47 @@ describe("ChatStoreService", () => {
     expect([context.workingMarks, context.waitingMarks]).toEqual([[], []]);
   });
 
+  it("keeps a chat's waiting mark through a reload that still finds its question pending, and clears it after a reload that finds the question gone", async () => {
+    const questions = [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)];
+    const asking = new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null, questions);
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()]);
+    await store.initialize();
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    context.emit(EventName.ApprovalCreated, asking.toJson());
+    const marked = context.waitingMarks[0];
+
+    context.answer(MethodName.MessageListOpen, () => []).answer(MethodName.ApprovalListPending, () => [asking.toJson()]);
+    await store.initialize();
+    const kept = [...context.waitingMarks];
+    context.answer(MethodName.ApprovalListPending, () => []);
+    await store.initialize();
+
+    expect(marked).toEqual(new DocumentMark(Resources.conversationDocumentName, "c1"));
+    expect(kept).toEqual([marked]);
+    expect(kept[0]).toBe(marked);
+    expect(context.waitingMarks).toEqual([]);
+  });
+
+  it("clears a chat's waiting mark once a rewind removes the reply whose question is pending", async () => {
+    const questions = [new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Web", "A browser")], false, false, false)];
+    const asking = new Approval("q1", "m2", ApprovalKind.Question, "AskUserQuestion", "Which platform?", null, SampleData.approval.options,
+      ApprovalStatus.Pending, null, SampleData.timestamp, null, questions);
+    const chat = new Chat("c1", "p1", "Chat", SampleData.timestamp, SampleData.timestamp, false);
+    context.answer(MethodName.MessageListOpen, () => [SampleData.reply.toJson()])
+      .answer(MethodName.ChatRewind, t => new ChatRewindResult(chat, [ChatRewindParams.fromJson(t).messageId, "m2"], 0).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(SampleData.reply, MessageStatus.Completed).toJson());
+    context.emit(EventName.ApprovalCreated, asking.toJson());
+    const asked = [...context.waitingMarks];
+
+    await store.rewind(SampleData.userMessage, false);
+
+    expect(asked).toEqual(marks("c1"));
+    expect(context.waitingMarks).toEqual([]);
+  });
+
   it("marks again the chats a reload finds working, clears the ones it finds idle, and clears every mark when it's disposed", async () => {
     const elsewhere = new Message("elsewhere", "c2", 0, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.reply.provenance, SampleData.timestamp, SampleData.timestamp, null);
     const asking = new Message("asking", "c3", 0, MessageAuthor.Provider, null, MessageStatus.AwaitingApproval, [], SampleData.reply.provenance, SampleData.timestamp,

@@ -10,6 +10,11 @@ import "@noldova/context.core";
 import type { IViewOptions } from "@noldova/desktop.window";
 
 export class ViewPlace implements IViewOptions {
-  public constructor(public readonly defaultGroup: number, public readonly defaultOrder: number) {
+  public readonly defaultGroup: number;
+  public readonly defaultOrder: number;
+
+  public constructor(defaultGroup: number, defaultOrder: number) {
+    this.defaultGroup = defaultGroup;
+    this.defaultOrder = defaultOrder;
   }
 }
