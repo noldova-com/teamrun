@@ -8,7 +8,7 @@
 
 import { CliCommandResult } from "@noldova/desktop.cli";
 import {
-  ContentClip, Conversation, ConversationListParams, DetailKind, type Message, type MessageDetail, MessagePage, MessagePageParams, MethodName, ProjectListing,
+  ContentClip, Chat, ChatListParams, DetailKind, type Message, type MessageDetail, MessagePage, MessagePageParams, MethodName, ProjectListing,
   Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
@@ -36,7 +36,7 @@ export class MessagesCommand extends TeamRunCommand {
     const titles = new Map<string, string>();
     const projects = await this.client.listAsync(MethodName.ProjectList, null, signal, t => ProjectListing.fromJson(t).project);
     for (const projectId of [...projects.map(t => t.id), null])
-      for (const chat of await this.client.listAsync(MethodName.ConversationList, new ConversationListParams(projectId).toJson(), signal, t => Conversation.fromJson(t)))
+      for (const chat of await this.client.listAsync(MethodName.ChatList, new ChatListParams(projectId).toJson(), signal, t => Chat.fromJson(t)))
         titles.set(chat.id, chat.title);
     return titles;
   }
@@ -44,7 +44,7 @@ export class MessagesCommand extends TeamRunCommand {
   private static describe(message: Message, titles: ReadonlyMap<string, string>): string {
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => MessagesCommand.textOf(message.id, t)).join(Resources.wordSeparator);
     const sender = message.sender;
-    const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.conversationId) ?? null);
+    const author = Object.isNull(sender) ? message.teammateName ?? message.author : Resources.formatSender(sender, titles.get(sender.chatId) ?? null);
     const cuts = message.details.flatMap(t => t.cuts.map(u => Resources.formatCutNote(message.id, t.sequence, u)));
     return Resources.formatMessage(message, author, [text, ...cuts].filter(t => t.length > 0).join(Resources.wordSeparator));
   }

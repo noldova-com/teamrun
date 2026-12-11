@@ -62,7 +62,7 @@ export class ProviderKindRegistryFactoryTests {
 
     const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new NoStarter());
 
-    Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse", registry.all().map(t => t.descriptor.id).join(","));
+    Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse,local", registry.all().map(t => t.descriptor.id).join(","));
     Assert.isTrue(registry.get("antigravity").installation!.isInstalled);
     Assert.isTrue(registry.get("claude").installation!.isInstalled);
     Assert.isTrue(registry.get("codex").installation!.isInstalled);
@@ -79,7 +79,7 @@ export class ProviderKindRegistryFactoryTests {
 
     const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, new NoStarter());
 
-    Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse", registry.all().map(t => t.descriptor.id).join(","));
+    Assert.areEqual("codex,claude,grok,copilot,opencode,cursor,fx,antigravity,pi,muse,local", registry.all().map(t => t.descriptor.id).join(","));
     Assert.isFalse(registry.get("antigravity").installation!.isInstalled);
     Assert.isFalse(registry.get("claude").installation!.isInstalled);
     Assert.isNull(registry.get("claude").installation!.unavailable);
@@ -254,7 +254,7 @@ export class ProviderKindRegistryFactoryTests {
 
     const registry = ProviderKindRegistryFactory.fromProcess().create("1.0.0", directory.path, new NoStarter());
 
-    Assert.areEqual(10, registry.all().length);
+    Assert.areEqual(11, registry.all().length);
   }
 
   @TestMethod

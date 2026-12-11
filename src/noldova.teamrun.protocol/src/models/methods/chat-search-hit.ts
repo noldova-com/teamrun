@@ -38,12 +38,11 @@ export class ChatSearchHit {
     this.sequence = sequence;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
+  public static fromJson(value: unknown, path?: string): ChatSearchHit {
+    return ChatSearchHit.fromReader(JsonReader.fromValue(value, path));
   }
 
-  public static fromJson(value: unknown, path?: string): ChatSearchHit {
-    const reader = JsonReader.fromValue(value, path);
+  public static fromReader(reader: JsonReader): ChatSearchHit {
     return new ChatSearchHit(
       reader.readNonBlankString(Resources.chatIdField),
       Object.isNull(reader.readNullableString(Resources.projectIdField)) ? null : reader.readNonBlankString(Resources.projectIdField),

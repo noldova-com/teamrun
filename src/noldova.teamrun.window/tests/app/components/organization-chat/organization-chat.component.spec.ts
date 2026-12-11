@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AttachmentInput, AuthStatus, ChatResponder, Conversation, ConversationIdParams, ConversationListParams, ConversationMember, Department, DetailKind, EventName, Harness,
+  AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, Department, DetailKind, EventName, Harness,
   Message, MessageAttachment, MessageAuthor, MessageDelivery, MessagePageParams, MessageSendParams, MessageSendResult, MessageStatus,
   MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
@@ -42,11 +42,11 @@ describe("OrganizationChatComponent", () => {
   const design = new Department("d1", "Design", "department", OrganizationParent.person, "alice", 0, "c", "u");
   const placed = (...ids: readonly string[]): TeammatePlacement[] => ids.map((t, i) => new TeammatePlacement(t, OrganizationParent.department("d1"), i));
   const pair = SampleData.organizationOf([design], placed("alice", "bob"));
-  const chatOf = (teammateId: string): Conversation => new Conversation(`org-${teammateId}`, null, `Organization · ${teammateId}`, SampleData.timestamp, SampleData.timestamp,
+  const chatOf = (teammateId: string): Chat => new Chat(`org-${teammateId}`, null, `Organization · ${teammateId}`, SampleData.timestamp, SampleData.timestamp,
     false, null, null, false, null, false, [], false, false, null, new OrganizationChat("my-organization", teammateId));
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<OrganizationChatComponent>;
-  let kept: readonly Conversation[];
+  let kept: readonly Chat[];
   let opened: string[];
   let refused: readonly string[];
   let organization: Organization;
@@ -82,9 +82,9 @@ describe("OrganizationChatComponent", () => {
         const params = WaitingMessageAddParams.fromJson(t);
         return new WaitingMessage(`w${context.count(MethodName.WaitingMessageAdd)}`, params.delivery, params.message, SampleData.timestamp).toJson();
       })
-      .answer(MethodName.ConversationList, async t => {
+      .answer(MethodName.ChatList, async t => {
         await listing;
-        return Object.isNull(ConversationListParams.fromJson(t).projectId) ? kept.map(u => u.toJson()) : [SampleData.conversation.toJson()];
+        return Object.isNull(ChatListParams.fromJson(t).projectId) ? kept.map(u => u.toJson()) : [SampleData.conversation.toJson()];
       })
       .answer(MethodName.OrganizationChatOpen, t => {
         const id = OrganizationChat.fromJson(t).teammateId;
@@ -177,7 +177,7 @@ describe("OrganizationChatComponent", () => {
     };
     await create(OrganizationTarget.teammate("grok"), data => {
       data.teammates.push(new Teammate("grok", "Grok", null, claude.id, Harness.Provider, null, null, "t", "t"));
-      data.members.push(new ConversationMember("org-grok", "grok", "t", null, false));
+      data.members.push(new ChatMember("org-grok", "grok", "t", null, false));
       context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), claude.toJson()]);
     });
     await Wait.until(() => expect(box()).not.toBeNull());
@@ -254,7 +254,7 @@ describe("OrganizationChatComponent", () => {
 
       await Wait.until(() => expect(sent().map(t => [t.chatId, t.responderTeammateId, t.text])).toEqual([["org-alice", "alice", "Hello"]]));
       await Wait.until(() => expect(box()?.value).toBe(""));
-      expect([whileOpening, context.count(MethodName.ConversationList) > 1]).toEqual([null, true]);
+      expect([whileOpening, context.count(MethodName.ChatList) > 1]).toEqual([null, true]);
       release();
     });
 
@@ -292,8 +292,8 @@ describe("OrganizationChatComponent", () => {
   });
 
   it.each(["my-organization", "studio"])("talks to a teammate in %s only in that organization's own chat, never one kept for another organization or left by a deleted one", async id => {
-    const own = (organizationId: string, teammateId: string, chat: OrganizationChat | null = new OrganizationChat(organizationId, teammateId)): Conversation =>
-      new Conversation(`${organizationId}-${teammateId}`, null, `Organization · ${teammateId}`, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null,
+    const own = (organizationId: string, teammateId: string, chat: OrganizationChat | null = new OrganizationChat(organizationId, teammateId)): Chat =>
+      new Chat(`${organizationId}-${teammateId}`, null, `Organization · ${teammateId}`, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null,
         false, [], false, false, null, chat);
     const others = [...["my-organization", "studio"].filter(t => t !== id).map(t => own(t, "alice")), own("gone", "alice", null)];
     const openings = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.OrganizationChatOpen))
@@ -382,7 +382,8 @@ describe("OrganizationChatComponent", () => {
     element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-send")?.click();
     await Wait.until(() => expect(sent()).toHaveLength(2));
 
-    expect([opened, sent().map(t => [t.chatId, t.responderTeammateId, t.text])]).toEqual([["bob"], [["org-alice", "alice", "Status?"], ["org-bob", "bob", "Status?"]]]);
+    expect([opened, sent().map(t => [t.chatId, t.responderTeammateId, t.text])])
+      .toEqual([["bob"], [["org-alice", "alice", "Status?"], ["org-bob", "bob", "Status?"]]]);
     await Wait.until(() => expect(element().querySelector<HTMLTextAreaElement>("nol-teamrun-composer textarea")?.value).toBe(""));
 
     element().querySelectorAll<HTMLButtonElement>(".nol-teamrun-organization-recipient")[1]?.click();
@@ -699,11 +700,11 @@ describe("OrganizationChatComponent", () => {
 
   describe("Stop", () => {
     const stopButton = (): HTMLButtonElement | null => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop");
-    const cancelled = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ConversationCancel))
-      .map(t => ConversationIdParams.fromJson(t.parameters).conversationId);
+    const cancelled = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatCancel))
+      .map(t => ChatIdParams.fromJson(t.parameters).chatId);
     const answerReplies = (): void => {
       context.answer(MethodName.MessageSend, t => new MessageSendResult(SampleData.userMessage, [reply(MessageSendParams.fromJson(t).chatId, MessageStatus.Running)]).toJson())
-        .answer(MethodName.ConversationCancel, t => [reply(ConversationIdParams.fromJson(t).conversationId, MessageStatus.Cancelled).toJson()]);
+        .answer(MethodName.ChatCancel, t => [reply(ChatIdParams.fromJson(t).chatId, MessageStatus.Cancelled).toJson()]);
     };
     const stop = async (): Promise<void> => {
       await Wait.until(() => expect(stopButton()?.disabled).toBe(false));
@@ -747,7 +748,7 @@ describe("OrganizationChatComponent", () => {
         context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", []).toJson());
         return null;
       });
-      const order = (): string[] => context.requests.map(t => t.method).filter(t => [MethodName.WaitingMessageRemove, MethodName.ConversationCancel]
+      const order = (): string[] => context.requests.map(t => t.method).filter(t => [MethodName.WaitingMessageRemove, MethodName.ChatCancel]
         .some(u => t === FakeWindowPartContext.qualify(u)));
       await type("Status?");
       await sendNow();

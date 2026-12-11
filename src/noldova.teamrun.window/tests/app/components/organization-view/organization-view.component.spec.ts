@@ -14,7 +14,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Conversation, ConversationListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessagePageParams, MessageSender,
+  Chat, ChatListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessagePageParams, MessageSender,
   MessageSendingPayload, MessageStatus, MethodName, NodeType, Organization, OrganizationChat, OrganizationLayoutSaveParams, OrganizationParent, PlanUsage,
   PlanWindow, PlanWindowName, Teammate, TeammateIdParams, TeammateLastReply, TeammatePlacement, TeammateWork
 } from "@noldova/teamrun.protocol";
@@ -147,7 +147,7 @@ describe("OrganizationViewComponent", () => {
       .answer(MethodName.OrganizationList, () => [organization.toJson()])
       .answer(MethodName.OrganizationChatOpen, t => {
         const teammateId = OrganizationChat.fromJson(t).teammateId;
-        return new Conversation(`org-${teammateId}`, null, teammateId, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
+        return new Chat(`org-${teammateId}`, null, teammateId, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
           null, new OrganizationChat("my-organization", teammateId)).toJson();
       })
       .answer(MethodName.OrganizationLayoutSave, t => {
@@ -270,7 +270,8 @@ describe("OrganizationViewComponent", () => {
       sample.departments, sample.placements).toJson());
 
     await Wait.until(() => expect(context.updates).toHaveLength(2));
-    expect([unread, other, context.updates]).toEqual([0, 1, [new UpdatedDocument(Resources.organizationDocumentName, "my-organization", { title: "My organization" }),
+    expect([unread, other, context.updates])
+      .toEqual([0, 1, [new UpdatedDocument(Resources.organizationDocumentName, "my-organization", { title: "My organization" }),
       new UpdatedDocument(Resources.organizationDocumentName, "my-organization", { title: "Studio" })]]);
   });
 
@@ -460,7 +461,8 @@ describe("OrganizationViewComponent", () => {
 
     await Wait.until(() => expect([shows("Alice"), shows("Bob")]).toEqual([["Idle", "40%", "gpt-5 · high"], ["Idle", "40%"]]));
     expect([one(".usage", card("Alice")).getAttribute("role"), one(".usage", card("Alice")).getAttribute("aria-valuenow")]).toEqual(["meter", "0.4"]);
-    expect(saves[1]).toEqual(expect.objectContaining({ cardsShow: { Status: true, Now: true, Usage: true, Last: false, Model: true, Git: false, PullRequests: false, Documents: false,
+    expect(saves[1])
+      .toEqual(expect.objectContaining({ cardsShow: { Status: true, Now: true, Usage: true, Last: false, Model: true, Git: false, PullRequests: false, Documents: false,
       Artifacts: false } }));
   });
 
@@ -649,10 +651,10 @@ describe("OrganizationViewComponent", () => {
 
   it("draws a teammate's send from its start to the teammate of the Organization chat it goes to, from its card up to the middle of its head's edge above it, and none to a chat with no Organization teammate or one the window doesn't know", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    const organizationChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
+    const organizationChat = new Chat("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
       null, new OrganizationChat("my-organization", "alice"));
-    const plain = new Conversation("plain", null, "Plain", SampleData.timestamp, SampleData.timestamp);
-    await create(t => t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [organizationChat.toJson(), plain.toJson()] : []));
+    const plain = new Chat("plain", null, "Plain", SampleData.timestamp, SampleData.timestamp);
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [organizationChat.toJson(), plain.toJson()] : []));
     await Wait.until(() => expect(ChatStoreService.of(context).conversation("plain")).not.toBeNull());
     const sending = async (sendId: string, toChatId: string): Promise<void> => {
       context.emit(EventName.MessageSending, new MessageSendingPayload(sendId, "c7", "bob", toChatId).toJson());
@@ -683,9 +685,9 @@ describe("OrganizationViewComponent", () => {
 
   it("draws a send from a card that renders after it starts, and draws it again from where the card moves while the tree keeps its size", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    const organizationChat = new Conversation("org-reviewer", null, "reviewer", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+    const organizationChat = new Chat("org-reviewer", null, "reviewer", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
       false, null, new OrganizationChat("my-organization", "reviewer"));
-    await create(t => t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? [organizationChat.toJson()] : []));
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? [organizationChat.toJson()] : []));
     await Wait.until(() => expect(ChatStoreService.of(context).conversation("org-reviewer")).not.toBeNull());
     const placed = (bob: boolean, designIndex: number): Organization => SampleData.organizationOf([
       new Department("design", "Design", "department", OrganizationParent.person, "alice", designIndex, "c", "u"),
@@ -727,9 +729,9 @@ describe("OrganizationViewComponent", () => {
   it.each([false, true])("draws a lead's message to each of its several reports from the lead's card down to that report, and a report's message to another " +
     "from its sender, with a unit under the lead: %s", async withUnit => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    const chats = ["bob", "offline", "reviewer"].map(t => new Conversation(`org-${t}`, null, t, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null,
+    const chats = ["bob", "offline", "reviewer"].map(t => new Chat(`org-${t}`, null, t, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null,
       false, [], false, false, null, new OrganizationChat("my-organization", t)));
-    await create(t => t.answer(MethodName.ConversationList, u => Object.isNull(ConversationListParams.fromJson(u).projectId) ? chats.map(v => v.toJson()) : []));
+    await create(t => t.answer(MethodName.ChatList, u => Object.isNull(ChatListParams.fromJson(u).projectId) ? chats.map(v => v.toJson()) : []));
     await Wait.until(() => expect(ChatStoreService.of(context).conversation("org-reviewer")).not.toBeNull());
     const units = withUnit ? [new Department("ops", "Ops", "department", OrganizationParent.teammate("alice"), null, 0, "c", "u")] : [];
     context.emit(EventName.OrganizationChanged, SampleData.organizationOf(units, [new TeammatePlacement("alice", OrganizationParent.person, 0),
@@ -750,7 +752,8 @@ describe("OrganizationViewComponent", () => {
         const box = one(`[data-flow-node=${key}]`).getBoundingClientRect();
         return new DOMRect((box.left - area.left) / scale, (box.top - area.top) / scale, box.width / scale, box.height / scale);
       };
-      const paths = all(".nol-teamrun-flow-overlay path").map(t => (t.getAttribute("d") ?? "").split(/[ML]/u).map(u => u.trim()).filter(u => !String.isNullOrEmpty(u))
+      const paths = all(".nol-teamrun-flow-overlay path")
+        .map(t => (t.getAttribute("d") ?? "").split(/[ML]/u).map(u => u.trim()).filter(u => !String.isNullOrEmpty(u))
         .map(u => u.split(" ").map(Number)));
       const lead = local("alice");
       const fromLead = paths.slice(0, 3).map((t, i) => {
@@ -1013,7 +1016,8 @@ describe("OrganizationViewComponent", () => {
         AppearanceFixture.expectPixels(narrowMessages.bottom, narrowBody.bottom);
         AppearanceFixture.expectPixels(narrowMessages.left, narrowChart.left);
         AppearanceFixture.expectPixels(narrowMessages.width, narrowChart.width);
-        expect([getComputedStyle(body).overflowY, getComputedStyle(messages).borderLeftWidth, getComputedStyle(messages).borderTopWidth]).toEqual(["auto", "0px", "1px"]);
+        expect([getComputedStyle(body).overflowY, getComputedStyle(messages).borderLeftWidth, getComputedStyle(messages).borderTopWidth])
+          .toEqual(["auto", "0px", "1px"]);
         expect([body.scrollHeight === body.clientHeight, narrowChart.height < 32 * rem + 0.5]).toEqual([true, true]);
       });
     });
@@ -1202,10 +1206,10 @@ describe("OrganizationViewComponent", () => {
       await answerAsync(".nol-teamrun-confirm");
 
       await Wait.until(() => expect(asked).toHaveLength(1));
-      expect([label, nested, cancelled, underTeammate, top, asked]).toEqual(["deleteDelete Department",
-        ["Delete Department", "Delete UI? Its units and members move to Design.", "Delete"], 0,
-        ["Delete Department", "Delete Lab? Its units and members move to Offline.", "Delete"],
-        ["Delete Department", "Delete Build? Its units move up to report to you, and its members leave every unit.", "Delete"],
+      expect([label, nested, cancelled, underTeammate, top, asked]).toEqual(["deleteDelete Build",
+        ["Delete UI", "Delete UI? Its units and members move to Design.", "Delete"], 0,
+        ["Delete Lab", "Delete Lab? Its units and members move to Offline.", "Delete"],
+        ["Delete Build", "Delete Build? Its units move up to report to you, and its members leave every unit.", "Delete"],
         [new RecordedRequest(MethodName.DepartmentDelete, { organizationId: "my-organization", departmentId: "build" })]]);
     });
 
@@ -1250,7 +1254,8 @@ describe("OrganizationViewComponent", () => {
       await Wait.until(() => expect(one(".top .edit").getAttribute("aria-pressed")).toBe("false"));
 
       expect([before, asking[1], reports()]).toEqual([[], "Move Bob out of Design? Bob will report to you.", ["Bob"]]);
-      expect(asked).toEqual([new RecordedRequest(MethodName.DepartmentMemberSet, { organizationId: "my-organization", teammateId: "bob", departmentId: null })]);
+      expect(asked)
+        .toEqual([new RecordedRequest(MethodName.DepartmentMemberSet, { organizationId: "my-organization", teammateId: "bob", departmentId: null })]);
     });
 
     it("takes a unit member, a unit leader, a teammate with reports and a direct report out of the organization from their cards once you confirm, saying where the reports go", async () => {
@@ -1383,7 +1388,8 @@ describe("OrganizationViewComponent", () => {
       await addClosedAsync();
 
       await Wait.until(() => expect(asked).toHaveLength(1));
-      expect([offered, shown, asked]).toEqual([["Choose a teammate", "Alice", "Bob", "Code Reviewer", "Offline", "New teammate…"], ["Add teammate", "Choose a teammate", true],
+      expect([offered, shown, asked])
+        .toEqual([["Choose a teammate", "Alice", "Bob", "Code Reviewer", "Offline", "New teammate…"], ["Add teammate", "Choose a teammate", true],
         [new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "alice", parent: { kind: "Department", id: "build" }, order: Resources.organizationLastOrder })]]);
     });
 
@@ -1658,7 +1664,8 @@ describe("OrganizationViewComponent", () => {
       await makeTypeAsync("Team");
       await Wait.until(() => expect(asked).toHaveLength(1));
 
-      expect([made.length, asked]).toEqual([1, [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "build", typeId: "team" })]]);
+      expect([made.length, asked])
+        .toEqual([1, [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "build", typeId: "team" })]]);
     });
 
     it("lists the organization's types from a Types button shown only while its structure is edited", async () => {
@@ -1736,7 +1743,8 @@ describe("OrganizationViewComponent", () => {
 
       expect([self, accepted, refused, otherData, owner, marked, left, draggable, asked.length - sent]).toEqual([[[false, false, false], [], 0], true,
         ["A teammate or department can't be under itself."], false, null, true, false, null, 0]);
-      expect(asked).toEqual([new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "offline", parent: { kind: "Department", id: "design" }, order: Resources.organizationLastOrder }),
+      expect(asked)
+        .toEqual([new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "offline", parent: { kind: "Department", id: "design" }, order: Resources.organizationLastOrder }),
         new RecordedRequest(MethodName.DepartmentMove, { organizationId: "my-organization", departmentId: "ui", parent: { kind: "Teammate", id: "offline" }, order: Resources.organizationLastOrder }),
         new RecordedRequest(MethodName.TeammatePlace, { organizationId: "my-organization", teammateId: "bob", parent: { kind: "Person", id: null }, order: Resources.organizationLastOrder })]);
     });
@@ -2081,12 +2089,12 @@ describe("OrganizationViewComponent", () => {
 
     it.each([ThemeMode.Light, ThemeMode.Dark])("hides the chat from the header's Chat toggle, the chart taking the freed width at the same zoom and place, and shows it again with its recipient, draft and scroll, keeping the choice on the server, in %s", async mode => {
       AppearanceFixture.apply(FixtureTheme.theme, mode);
-      const aliceChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+      const aliceChat = new Chat("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
         false, null, new OrganizationChat("my-organization", "alice"));
       const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
         MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
       await create(context => context
-        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
         .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
       const box = (selector: string): DOMRect => one(selector).getBoundingClientRect();
       const toggle = (): HTMLElement => one(".top .chat-shown");
@@ -2118,7 +2126,8 @@ describe("OrganizationViewComponent", () => {
         await fixture.whenStable();
         const shown = viewport().getBoundingClientRect();
         const rows = all("[data-nol-row]", viewport()).map(t => t.getBoundingClientRect());
-        expect([listShape(), viewport().scrollTop > 0, rows.some(t => t.top <= shown.top), rows.some(t => t.bottom >= shown.bottom)]).toEqual([before, true, true, true]);
+        expect([listShape(), viewport().scrollTop > 0, rows.some(t => t.top <= shown.top), rows.some(t => t.bottom >= shown.bottom)])
+          .toEqual([before, true, true, true]);
       }, { timeout: 5_000 });
       const scrolled = viewport().scrollTop;
       const bottom = viewport().scrollHeight - viewport().clientHeight;
@@ -2242,12 +2251,12 @@ describe("OrganizationViewComponent", () => {
     });
 
     it("keeps a narrow view's whole composer inside the chat panel and the view with a teammate's chat open, its long history giving up height first and the chart only once the chat is down to its head, To and composer", async () => {
-      const aliceChat = new Conversation("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
+      const aliceChat = new Chat("org-alice", null, "alice", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false,
         false, null, new OrganizationChat("my-organization", "alice"));
       const lines = (chatId: string): Message[] => Array.from({ length: 40 }, (_, index) => new Message(`m${index}`, chatId, index, MessageAuthor.User, null,
         MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, `Line ${index}`)], null, SampleData.timestamp, null, SampleData.timestamp));
       await create(context => context
-        .answer(MethodName.ConversationList, t => Object.isNull(ConversationListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
+        .answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [aliceChat.toJson()] : [])
         .answer(MethodName.MessagePage, t => SampleData.page(lines(MessagePageParams.fromJson(t).chatId), false, false).toJson()));
       const viewport = (): HTMLElement => one("aside.messages .nol-virtual-list-viewport");
       one(".name", card("Alice")).click();
@@ -2383,12 +2392,12 @@ describe("OrganizationViewComponent", () => {
         AppearanceFixture.expectPixels(fay.top, eve.top);
         AppearanceFixture.expectPixels(eve.left, ada.left);
         AppearanceFixture.expectPixels(fay.left, bea.left);
-        AppearanceFixture.expectPixels(eve.top - ada.bottom, space(3));
+        AppearanceFixture.expectPixels(eve.top - ada.bottom, space(3) * 2);
         AppearanceFixture.expectPixels(dee.right - ada.left, box(reports).width);
       });
     });
 
-    it("routes a message to a report below the grid's first row along the bus and down the column gap beside it, a space-2 gap from the cards on either side", async () => {
+    it("routes a message to a report below the grid's first row along the bus, down the grid's left rail and along its own row's bar", async () => {
       const named = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
       const team = [named("fay", "Fay"), named("ada", "Ada"), named("eve", "Eve"), named("bea", "Bea"), named("dee", "Dee"), named("cy", "Cy")];
       await create(t => {
@@ -2404,23 +2413,20 @@ describe("OrganizationViewComponent", () => {
         const reports = one(".chart .tree > .reports");
         const middle = box(reports).left + box(reports).width / 2;
         const bus = box(reports).top + AppearanceFixture.measureLook("space-3") * scale;
-        const gap = AppearanceFixture.measureLook("space-2");
-        const eve = box(card("Eve"));
         const fay = box(card("Fay"));
-        const bea = box(card("Bea"));
+        const rail = box(card("Ada")).left - AppearanceFixture.measureLook("space-4") / 2 * scale;
+        const bar = fay.top - AppearanceFixture.measureLook("space-3") * scale;
         const shown = (one(".nol-teamrun-flow-overlay path").getAttribute("d") ?? "").split(/[ML]/u).filter(t => t.trim().length > 0)
           .map(t => t.trim().split(" ").map(u => Number.parseFloat(u)))
           .map(t => new FlowPoint(box(tree).left + (t.at(0) ?? Number.NaN) * scale, box(tree).top + (t.at(1) ?? Number.NaN) * scale));
-        const expected = [new FlowPoint(middle, box(reports).top), new FlowPoint(middle, bus), new FlowPoint(bea.left - gap, bus),
-          new FlowPoint(bea.left - gap, fay.top + gap), new FlowPoint(fay.left + fay.width / 2, fay.top + gap)];
+        const expected = [new FlowPoint(middle, box(reports).top), new FlowPoint(middle, bus), new FlowPoint(rail, bus), new FlowPoint(rail, bar),
+          new FlowPoint(fay.left + fay.width / 2, bar), new FlowPoint(fay.left + fay.width / 2, fay.top)];
 
         expect(shown.length).toBe(expected.length);
         expected.forEach((point, i) => {
           AppearanceFixture.expectPixels(shown.at(i)?.x ?? Number.NaN, point.x);
           AppearanceFixture.expectPixels(shown.at(i)?.y ?? Number.NaN, point.y);
         });
-        AppearanceFixture.expectPixels(fay.left - (bea.left - gap), gap);
-        AppearanceFixture.expectPixels(bea.left - gap - eve.right, gap);
       });
     });
 
@@ -2545,7 +2551,7 @@ describe("OrganizationViewComponent", () => {
         });
       });
 
-      it("joins only a grid's first row to the bar, drawing no line from the reports below it into the row gap", async () => {
+      it("joins every row of a grid to its own bar, each row's first report but the last row's drawing a rail on the left to the next row's bar", async () => {
         const named = (id: string, name: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, "t", "t");
         const team = [named("ada", "Ada"), named("bea", "Bea"), named("cy", "Cy"), named("dee", "Dee"), named("eve", "Eve"), named("fay", "Fay")];
         await editAsync(SampleData.organizationOf([], team.map((t, i) => new TeammatePlacement(t.id, OrganizationParent.person, i))), team);
@@ -2553,13 +2559,19 @@ describe("OrganizationViewComponent", () => {
           const reports = one(".chart .tree > .reports");
           const shown = all(":scope > .report", reports);
           const parts = shown.slice(0, 4);
+          const ada = Required.of(shown.at(0));
+          const eve = Required.of(shown.at(4));
           const drawn = (line: CSSStyleDeclaration): boolean => line.display !== "none" && line.content !== "none";
 
           expect(shown.map(t => `${drawn(getComputedStyle(t, "::before"))} ${drawn(bar(t))}`))
-            .toEqual(["true true", "true true", "true true", "true true", "false false", "false false"]);
+            .toEqual(["true true", "true true", "true true", "true true", "true true", "true true"]);
+          expect([bar(ada).borderLeftStyle, bar(eve).borderLeftStyle]).toEqual(["solid", "none"]);
           expect(box(card("Eve")).top).toBeGreaterThan(box(card("Ada")).bottom);
-          AppearanceFixture.expectPixels(barStart(Required.of(parts.at(0))), centre(card("Ada")));
+          AppearanceFixture.expectPixels(barStart(ada), box(ada).left - AppearanceFixture.measureLook("space-4") / 2);
+          AppearanceFixture.expectPixels(barStart(eve), barStart(ada));
+          AppearanceFixture.expectPixels(box(ada).bottom - Number.parseFloat(bar(ada).bottom), barTop(eve));
           AppearanceFixture.expectPixels(barEnd(Required.of(parts.at(-1))), centre(card("Dee")));
+          AppearanceFixture.expectPixels(barEnd(Required.of(shown.at(-1))), centre(card("Fay")));
           parts.slice(1).forEach((view, i) => AppearanceFixture.expectPixels(barStart(view), barEnd(Required.of(parts.at(i)))));
         });
       });

@@ -1,0 +1,102 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { JsonObject } from "@noldova/context.json";
+import type {
+  ChatPlaceParams,
+  ChatSessionResetParams,
+  ChatMemberSettingsParams,
+  ChatMember,
+  ChatCreateParams,
+  OrganizationReportParams,
+  OrganizationChat,
+  Project,
+  AttachmentContent,
+  AttachmentInput,
+  AttachmentReadParams,
+  Draft,
+  MessageAttachment,
+  Approval,
+  BackgroundTask,
+  ApprovalDecideParams,
+  Chat,
+  CommandStartParams,
+  ChatIdParams,
+  ChatResponderParams,
+  ChatRewindParams,
+  ChatRewindResult,
+  ChatRewindScope,
+  LinkedFolderListParams,
+  LinkedPaths,
+  Message,
+  MessageIdParams,
+  MessageSendParams,
+  MessageSendResult,
+  McpToolCallParams,
+  McpToolListParams,
+  SubAgent,
+  SubAgentStartParams,
+  SubAgentStopParams,
+  SubAgentWaitParams,
+  SubAgentWaitResult,
+  WaitingMessage,
+  WaitingMessageAddParams,
+  WaitingMessageEditParams,
+  WaitingMessageIdParams,
+  WaitingMessagesPayload,
+  WrittenImageReadParams
+} from "@noldova/teamrun.protocol";
+
+import type { IOpenedFile } from "./i-opened-file.js";
+
+export interface IChatEngine {
+  prepareAttachment(input: AttachmentInput): MessageAttachment;
+  prepareOpenedAttachmentAsync(input: AttachmentInput, source: IOpenedFile): Promise<MessageAttachment>;
+  refuseRaisedModeAsync(params: MessageSendParams): Promise<void>;
+  discardAttachment(attachment: MessageAttachment): void;
+  readAttachmentAsync(params: AttachmentReadParams, draft: Draft | null): Promise<AttachmentContent>;
+  locateAttachmentAsync(params: AttachmentReadParams, draft: Draft | null): Promise<MessageAttachment>;
+  hasAttachmentAsync(params: AttachmentReadParams): Promise<boolean>;
+  listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
+  readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
+  locateWrittenImageAsync(params: WrittenImageReadParams): Promise<MessageAttachment>;
+  sendAsync(params: MessageSendParams, signal?: AbortSignal): Promise<MessageSendResult>;
+  cancelAsync(params: MessageIdParams): Promise<Message>;
+  approvePlanAsync(params: MessageIdParams): Promise<MessageSendResult>;
+  cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]>;
+  addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean): Promise<WaitingMessage>;
+  listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;
+  editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
+  removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
+  sendWaitingNowAsync(params: WaitingMessageIdParams): Promise<WaitingMessage>;
+  setResponderAsync(params: ChatResponderParams): Promise<Chat>;
+  forgetAsync(chatIds: readonly string[]): Promise<void>;
+  forgetTeammate(teammateId: string, chatId: string | null): void;
+  planFirstAsync(chatId: string): Promise<void>;
+  decideAsync(params: ApprovalDecideParams): Promise<Approval>;
+  rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult>;
+  rewindScopeAsync(params: ChatRewindParams): Promise<ChatRewindScope>;
+  releaseFolderAsync(chatId: string): Promise<void>;
+  releaseProjectAsync(project: Project): Promise<void>;
+  countProjectCheckpointsAsync(project: Project): Promise<number | null>;
+  openOrganizationChatAsync(chat: OrganizationChat): Promise<Chat>;
+  createChatAsync(params: ChatCreateParams): Promise<Chat>;
+  placeChatAsync(params: ChatPlaceParams): Promise<Chat>;
+  resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
+  setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
+  readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
+  openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
+  requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
+  sweepFoldersAsync(signal: AbortSignal): Promise<void>;
+  listMcpToolsAsync(params: McpToolListParams, signal?: AbortSignal): Promise<readonly JsonObject[]>;
+  callMcpToolAsync(params: McpToolCallParams, signal?: AbortSignal): Promise<JsonObject>;
+  startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
+  waitSubAgents(params: SubAgentWaitParams): Promise<SubAgentWaitResult>;
+  stopSubAgent(params: SubAgentStopParams): Promise<SubAgent>;
+  startCommandAsync(params: CommandStartParams): Promise<BackgroundTask>;
+}

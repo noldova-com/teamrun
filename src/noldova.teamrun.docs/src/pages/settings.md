@@ -14,6 +14,10 @@ With **Unlimited**, no hand-off stops for how deep it goes, so a lead and its re
 Your own messages are never limited.
 A change applies from the next hand-off.
 
+**Prevent sleeping**, on by default: while any teammate is replying, including while a reply waits for you to answer a permission card, the computer doesn't go to sleep on its own, and it can sleep again as soon as the last reply ends.
+Closing the lid, or putting the computer to sleep yourself, still puts it to sleep, and the screen can still turn off and lock.
+Turning it off lets the computer sleep at once, even mid-reply.
+
 ## Chats
 
 **Title model** chooses the model that names a new chat from its first message.
@@ -138,6 +142,8 @@ See [What each provider can do](provider-features.md).
 
 ## Settings of the app around TeamRun
 
+- **Follow .gitignore files**, on the Checkpoints page and on by default, keeps the files a folder's `.gitignore` files leave out, such as build output, out of checkpoints.
+  See [Checkpoints](projects.md#checkpoints).
 - **Check for updates** chooses when TeamRun looks for a newer version.
   Its choices are on [Install](install.md#updates).
 - Times follow the General page's **Time format** and **Date and time format**, in its Date and time group: a reply's time, a plan's reset today, and the date and time of a later reset, a computer use grant and a chat's tooltip in the Explorer.

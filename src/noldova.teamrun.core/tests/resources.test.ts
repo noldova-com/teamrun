@@ -59,7 +59,7 @@ export class ResourcesTests {
     Assert.areEqual("providers", Resources.providersTable);
     Assert.areEqual("updatedAt", Resources.updatedAtColumn);
     Assert.areEqual("20260908120000_Initial", Resources.initialMigrationId);
-    Assert.areEqual("New chat", Resources.defaultConversationTitle);
+    Assert.areEqual("New chat", Resources.defaultChatTitle);
     Assert.areEqual("The TeamRun window didn't answer.", Resources.windowDidNotAnswer);
     Assert.areEqual("The person is typing in TeamRun, so the panel was left as it is; ask again when they stop.", Resources.panelRefused);
     Assert.areEqual("The TeamRun window couldn't change the panel.", Resources.panelFailed);
@@ -153,7 +153,7 @@ export class ResourcesTests {
     Assert.areEqual("The computer-use grant \"g\" does not exist or was already revoked.", Resources.formatComputerUseGrantNotFound("g"));
     Assert.areEqual("The task could not be stopped: gone", Resources.formatBackgroundTaskStopFailed("gone"));
     Assert.areEqual("The background task t of a teammate who left could not be stopped: Error.", Resources.formatTeammateTaskStopFailed("t", "Error"));
-    Assert.areEqual("The chat \"c\" does not exist.", Resources.formatConversationNotFound("c"));
+    Assert.areEqual("The chat \"c\" does not exist.", Resources.formatChatNotFound("c"));
     Assert.areEqual("The draft's file \"a.txt\" does not exist.", Resources.formatDraftFileNotFound("a.txt"));
     Assert.areEqual(12, Resources.loggedIdLength);
     Assert.areEqual("The draft files of the chat ending in \"23456789abcd\" were not removed: EBUSY.",
@@ -166,6 +166,7 @@ export class ResourcesTests {
     Assert.areEqual("The profile directory \"x\" is not absolute.", Resources.formatProfileDirNotAbsolute("x"));
     Assert.areEqual("The server path \"x\" is not absolute.", Resources.formatBinaryPathNotAbsolute("x"));
     Assert.areEqual("A provider of \"codex\" runs only the server TeamRun finds, so it takes no server path.", Resources.formatBinaryPathUnavailable("codex"));
+    Assert.areEqual("A provider of \"codex\" takes no server address.", Resources.formatServerAddressUnavailable("codex"));
     Assert.areEqual("Shared working-tree changes (may include other chats or tools): a.ts, b.ts", Resources.formatWorkingTreeChanges("a.ts, b.ts"));
     Assert.areEqual("Commands ran in or wrote to /tmp, outside this chat's folder; files they changed there without naming them aren't listed.",
       Resources.formatCommandsOutsideFolders("/tmp"));
@@ -211,6 +212,8 @@ export class ResourcesTests {
     Assert.areEqual("The provider \"codex\" is already registered.", Resources.formatKindAlreadyRegistered("codex"));
     Assert.areEqual("The provider \"codex\" is not registered.", Resources.formatKindNotRegistered("codex"));
     Assert.areEqual("The chat \"c\" already has a reply in progress.", Resources.formatReplyInProgress("c"));
+    Assert.areEqual("The teammate \"t\" can't leave the chat \"c\" while its reply \"m\" is in progress.",
+      Resources.formatMemberReplyInProgress("c", "t", "m"));
     Assert.areEqual("The root path \"x\" is not absolute.", Resources.formatRootPathNotAbsolute("x"));
     Assert.areEqual("The provider's turn failed: boom", Resources.formatTurnFailed("boom"));
     Assert.areEqual("The approval \"a\" offers no option \"o\".", Resources.formatUnknownDecisionOption("a", "o"));
@@ -245,7 +248,7 @@ export class ResourcesTests {
       + "ending your turn after each, since a new turn always brings the replies' last text once they end, and reach a deeper teammate through the report who manages it.\n"));
     Assert.isTrue(note.includes("\nA read-only mode refuses `teamrun_send_message`, so in one, answer such a message in your reply instead.\n"));
     Assert.isTrue(note.includes("\nTeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-      + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization.\n`teamrun_list_messages` lists a chat's latest messages: "));
+      + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization you are placed in.\n`teamrun_list_messages` lists a chat's latest messages: "));
     Assert.isTrue(note.includes("\n`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` list the projects, "
       + "a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.\n"));
     Assert.isTrue(note.includes("\n`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "

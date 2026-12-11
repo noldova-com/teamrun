@@ -20,7 +20,7 @@ export class FxAgentTests {
   public findsFxOnceItIsInstalledAndFailsUntilThen(): void {
     using directory = new TemporaryDirectory();
     let installed: ProcessCommand | null = null;
-    const agent = new FxAgent(null, { HOME: directory.path }, () => installed, "linux");
+    const agent = new FxAgent(null, { HOME: directory.path }, () => installed, "linux", directory.resolve("launch"));
 
     Assert.areEqual(Resources.fxNotFound, Assert.throws(() => agent.launch(null, null), ExecutableNotFoundException).message);
     Assert.areEqual(Resources.fxWindowsNotFound, Assert.throws(() => new FxAgent(null, {}, () => null, "win32").launch(null, null), ExecutableNotFoundException).message);
@@ -28,8 +28,8 @@ export class FxAgentTests {
     const launch = agent.launch(null, null);
     const inChat = agent.launch(null, null, directory.resolve("chat"));
 
-    Assert.areEqual("fx|acp|" + directory.path + "|" + directory.resolve("chat"), [launch.command.executable, launch.command.arguments.join(" "), launch.directory,
-      inChat.directory].join("|"));
+    Assert.areEqual("fx|acp|" + directory.resolve("launch") + "|" + directory.resolve("chat"),
+      [launch.command.executable, launch.command.arguments.join(" "), launch.directory, inChat.directory].join("|"));
     Assert.isFalse(existsSync(join(directory.path, Resources.profileMarker)));
     Assert.isFalse(existsSync(join(directory.path, ".fx")));
   }

@@ -32,16 +32,12 @@ export class DraftSaveParams {
     this.revision = revision;
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): DraftSaveParams {
     const reader = JsonReader.fromValue(value, path);
     return new DraftSaveParams(
       reader.readNonBlankString(Resources.chatIdField),
       reader.readString(Resources.textField),
-      reader.readObjectArray(Resources.attachmentsField).map(t => AttachmentInput.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.attachmentsField).map(t => AttachmentInput.fromReader(t)),
       reader.hasField(Resources.revisionField) ? reader.readNullableInteger(Resources.revisionField) : null);
   }
 

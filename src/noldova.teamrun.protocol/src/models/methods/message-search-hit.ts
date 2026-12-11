@@ -59,7 +59,10 @@ export class MessageSearchHit {
   }
 
   public static fromJson(value: unknown, path?: string): MessageSearchHit {
-    const reader = JsonReader.fromValue(value, path);
+    return MessageSearchHit.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): MessageSearchHit {
     return new MessageSearchHit(
       reader.readNonBlankString(Resources.chatIdField),
       MessageSearchHit.readNullable(reader, Resources.projectIdField),

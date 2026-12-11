@@ -61,6 +61,7 @@ export class AntigravityAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean = false;
   public readonly fallbackModels: readonly string[] = [];
   public readonly compacts: boolean = false;
+  public readonly compactsIfListed: boolean = true;
   public readonly sharedServerTransports: readonly SharedMcpTransport[] = [];
   public readonly sharedServerRefusal: SharedMcpRefusal | null = new SharedMcpRefusal(Resources.antigravitySharedServersKept,
     Resources.antigravitySharedServersKeptShort);
@@ -75,8 +76,10 @@ export class AntigravityAgent implements IAcpAgent {
   public readonly interactiveSignIn: boolean = true;
   public readonly turnModels: IAcpModelStore;
   public readonly modes: readonly ProviderMode[] = [
-    new ProviderMode(Resources.antigravityDefaultMode, Resources.antigravityDefaultModeName, Resources.antigravityDefaultModeDescription),
-    new ProviderMode(Resources.antigravityAutoEditMode, Resources.antigravityAutoEditModeName, Resources.antigravityAutoEditModeDescription),
+    new ProviderMode(Resources.antigravityDefaultMode, Resources.antigravityDefaultModeName, Resources.antigravityDefaultModeDescription, false, false, false,
+      true),
+    new ProviderMode(Resources.antigravityAutoEditMode, Resources.antigravityAutoEditModeName, Resources.antigravityAutoEditModeDescription, false, false,
+      true),
     new ProviderMode(Resources.antigravityYoloMode, Resources.antigravityYoloModeName, Resources.antigravityYoloModeDescription, true)];
   public readonly defaultMode: string | null = Resources.antigravityDefaultMode;
   public readonly isolatedMode: string = Resources.antigravityDefaultMode;

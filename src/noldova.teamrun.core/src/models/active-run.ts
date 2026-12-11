@@ -19,9 +19,11 @@ export class ActiveRun {
   private stopAfterTurn: (() => Promise<void>) | null = null;
   private readonly decisions: Map<string, PromiseWithResolvers<ApprovalDecideParams>> = new Map();
   private readonly ending: PromiseWithResolvers<void> = Promise.withResolvers();
+  private readonly asking: PromiseWithResolvers<void> = Promise.withResolvers();
   private cancelled: boolean = false;
   private closed: boolean = false;
   private kept: boolean = false;
+  private firstStart: string | null = null;
 
   public readonly messageId: string;
 
@@ -33,6 +35,12 @@ export class ActiveRun {
 
   public get signal(): AbortSignal {
     return this.controller.signal;
+  }
+
+  public startOnce(now: string): string {
+    if (Object.isNull(this.firstStart))
+      this.firstStart = now;
+    return this.firstStart;
   }
 
   public get isCancelled(): boolean {
@@ -55,6 +63,10 @@ export class ActiveRun {
     return this.ending.promise;
   }
 
+  public get asked(): Promise<void> {
+    return this.asking.promise;
+  }
+
   public hasDecision(approvalId: string): boolean {
     return this.decisions.has(approvalId);
   }
@@ -65,6 +77,7 @@ export class ActiveRun {
       return Promise.reject(new ServiceException(ErrorCode.Conflict, Resources.formatMessageNotOpen(this.messageId), [this.messageId]));
     const decision = Promise.withResolvers<ApprovalDecideParams>();
     this.decisions.set(approvalId, decision);
+    this.asking.resolve();
     return decision.promise;
   }
 

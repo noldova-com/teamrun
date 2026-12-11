@@ -148,12 +148,16 @@ jobs:
     name: Build the release's docs
     needs: find
     if: needs.find.outputs.digest == '' && inputs.environment == 'staging'
-    uses: noldova-com/.github/.github/workflows/docs-image.yml@533bc386e1bff6ef088cfa1d52473f1973a6e4eb # v2.63.4
+    uses: noldova-com/.github/.github/workflows/docs-image.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
     permissions:
       contents: read
       packages: write
     with:
-      build: npm ci --no-audit --no-fund && npm run set-version -- ${{ needs.find.outputs.version }} && npm run build:docs
+      build: >-
+        npm ci --no-audit --no-fund
+        && { [ "$(node -p 'require("./version.json").version')" = '${{ needs.find.outputs.version }}' ]
+        || npm run set-version -- ${{ needs.find.outputs.version }}; }
+        && npm run build:docs
       output: _build/docs/browser
       image: teamrun-angular-docs
       ref: ${{ needs.find.outputs.commit }}
@@ -204,7 +208,7 @@ jobs:
     name: Move the environment's label
     needs: [image, approve]
     if: ${{ !cancelled() && needs.image.result == 'success' && needs.approve.result == 'success' }}
-    uses: noldova-com/.github/.github/workflows/move-image-label.yml@533bc386e1bff6ef088cfa1d52473f1973a6e4eb # v2.63.4
+    uses: noldova-com/.github/.github/workflows/move-image-label.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
     permissions:
       packages: write
     with:
@@ -216,7 +220,7 @@ jobs:
     name: Mark the image staging approved
     needs: [image, move]
     if: ${{ !cancelled() && inputs.environment == 'staging' && needs.move.result == 'success' }}
-    uses: noldova-com/.github/.github/workflows/move-image-label.yml@533bc386e1bff6ef088cfa1d52473f1973a6e4eb # v2.63.4
+    uses: noldova-com/.github/.github/workflows/move-image-label.yml@1df0ec0dc12479347c486c2c3d4c9d544a6f43a0 # v2.64.0
     permissions:
       packages: write
     with:

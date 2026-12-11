@@ -70,6 +70,25 @@ export class PagePingTests {
   }
 
   @TestMethod
+  public async sendsPageStoppedWithTheCanvasForACanvasViewThatTimesOut(): Promise<void> {
+    using harness = new PagesHarness();
+    const canvas = (await harness.callAsync("teamrun_canvas_create", { title: "Options" })).readObject("canvas").readString("id");
+    const serving = new PagesServing();
+    serving.views = [PagesServing.viewOf("v1", canvas, "canvas")];
+    serving.webViews.relay.answer("sendAsync", () => Promise.reject(PagesServing.timedOut()));
+    const timer = new ManualTimer();
+    await harness.pages.serveAsync(serving, timer);
+    try {
+      await PagePingTests.roundAsync(timer);
+
+      Assert.areEqual(`${canvas}:Canvas`, serving.publishedOf("teamrun.pageStopped").map(t => Page.fromJson(t)).map(t => `${t.id}:${t.kind}`).join(","));
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
   public async leavesAViewThatCrashedOrClosedToItsOwnEventsAndForgetsAClosedViewThatTimedOut(): Promise<void> {
     using harness = new PagesHarness();
     harness.file("a.html", "<p>a</p>");

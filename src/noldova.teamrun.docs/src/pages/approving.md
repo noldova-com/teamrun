@@ -10,27 +10,31 @@ This page covers what a reply shows and how you answer it.
 
 ### Its activity line
 
-Under the teammate's name, one line says where the reply is, with a timer:
+One line says where the reply is, with a timer.
+By default it sits at the reply's end, under its newest text or step and just above its time and **Stop**, so new texts and steps appear above it:
 
 - **Thinking…** and **Working for** *1m 3s* while it works;
 - **Saving a checkpoint…** while TeamRun saves the folder before the reply changes anything;
+- **Compacting context…** while the teammate's provider compacts its context, automatically or after `/compact`, if the provider reports it;
 - **Waiting for its turn**, behind another reply in the chat;
 - **Stopping…** from the moment you choose Stop until it has stopped;
-- **Worked for** *2m 10s* once it's done.
+- **Worked for** *2m 10s* once it's done, or **Did not start** for one that ended before it began, such as one stopped while it waited.
 
 A reply's header can also show **Waiting for permission**, **Waiting for your answer**, or a count such as `2 tasks running`.
 
 ### Steps
 
-Each step a teammate takes, such as reading a file, running a command or editing a file, is a row in the reply's **Activity**, summed up in a line such as `Ran 2 commands, edited 1 file, searched 3 times`.
-Open it to see the steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
+Each step a teammate takes, such as reading a file, running a command or editing a file, folds with the steps around it.
+Each run of steps between two texts, or before the first or after the last, folds into a line that names what it did, such as `Ran 2 commands, edited 1 file, searched 3 times`.
+Open the line to see that run's steps: each is titled in plain words, such as a search or a read of a file, and opening one shows the exact command and its output.
 
-While the reply works and its Activity is folded, the step running now shows beside it.
+While the reply works, the step running now shows under its **Working for** line, unless you open that run's steps or turn off **Live step** under Settings › TeamRun › Chat details.
 
 A step you denied shows **Denied**, not Failed.
 
-Text a teammate writes between its steps shows in place while it works.
-Once the reply ends, that text moves into the Activity, and the reply's answer below it starts after the last step.
+By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
+To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
+With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, only its last text shows, with the rest folded under its **Worked for** line.
 
 ### What changed
 
@@ -48,6 +52,16 @@ A figure the provider doesn't report is left out; some providers report none, as
 
 A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* asks: …" when a card appears.
 
+## The Activity and Changes panels
+
+The **Activity** panel, in the bottom dock, lists the chat's replies, the newest last, each with who wrote it and when.
+A finished reply also shows its tokens in and out, how long it worked and its cost, where its provider reports them.
+Under each reply, a line sums up its steps, such as `Ran 2 commands, edited 1 file`, and every step is listed below it; open one to see the exact command and its output.
+Choosing a reply shows it in the chat.
+A chat with no replies yet shows "No activity in this chat."
+
+The **Changes** panel, beside it, lists the files each reply's tools changed, reply by reply, with their diffs, and each reply's notes about files that something else changed.
+
 ## Plans and Plan first
 
 ### The plan
@@ -55,6 +69,13 @@ A screen reader hears "*teammate* replied" when a reply ends, and "*teammate* as
 A teammate keeps work of several steps in its own plan.
 TeamRun shows it in the reply as one block, with the plan's title and its progress, such as "1 of 3".
 Opening the block shows the plan and its checklist, and the **Plans** panel lists the chat's plans.
+
+In the Plans panel, each plan folds to its header, which shows who wrote it, when, how many steps are done, and **Copy**.
+Choose the header, or press Enter or Space on it, to open or fold the plan.
+A finished plan starts folded, and a running plan folds when it finishes, unless you opened it.
+While you read further up, a plan that finishes stays open until you're back at the end, so nothing moves under you.
+A plan you open or fold stays that way while the chat is open.
+
 **Clear finished plans**, at the top of the panel, clears the approved plans and those whose reply has ended from the panel; they stay in the chat, a plan waiting for your approval stays in the panel, and a reply that plans again shows again.
 When a teammate's reply stops with its plan unfinished and a newer reply of that teammate plans again, the panel shows only the newer plan; the stopped one stays in the chat.
 
@@ -121,6 +142,7 @@ It shows:
 - for a module's request, when it expires: five minutes after it was asked.
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
+A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
 

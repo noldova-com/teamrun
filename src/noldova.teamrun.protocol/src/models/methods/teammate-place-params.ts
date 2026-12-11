@@ -43,7 +43,7 @@ export class TeammatePlaceParams {
     return new TeammatePlaceParams(
       reader.readNonBlankString(Resources.organizationIdField),
       reader.readNonBlankString(Resources.teammateIdField),
-      Object.isNull(parent) ? null : OrganizationParent.fromJson(parent.toJson(), parent.path),
+      Object.isNull(parent) ? null : OrganizationParent.fromReader(parent),
       reader.readInteger(Resources.orderField));
   }
 

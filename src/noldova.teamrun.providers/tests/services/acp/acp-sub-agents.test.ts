@@ -23,7 +23,6 @@ import { HeldDelayTimer } from "../../fixtures/held-delay-timer.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 
 const description = "Read notes.txt first line";
 const answer = "The capture's first line.";
@@ -899,7 +898,7 @@ export class AcpSubAgentsTests {
   }
 
   private static pathOf(host: GrokTestHost, name: string): string {
-    return join(host.directory.resolve("person"), name);
+    return host.directory.resolve(name);
   }
 
   private static end(host: GrokTestHost, end: object): void {

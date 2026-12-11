@@ -45,6 +45,8 @@ import { OrganizationsMigration } from "../../models/migrations/organizations-mi
 import { UniqueIndexNamesMigration } from "../../models/migrations/unique-index-names-migration.js";
 import { ClearedPlansMigration } from "../../models/migrations/cleared-plans-migration.js";
 import { PlacementNameOrderMigration } from "../../models/migrations/placement-name-order-migration.js";
+import { ApiKeysMigration } from "../../models/migrations/api-keys-migration.js";
+import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
 
 export class MigrationCatalog {
   public static readonly all: readonly SqlMigration[] = [new InitialMigration(), new TeammatesMigration(), new DraftsMigration(), new ApprovalScopesMigration(),
@@ -58,5 +60,6 @@ export class MigrationCatalog {
     new CheckpointFoldersMigration(), new DepartmentsMigration(),
     new OrganizationMessagesMigration(), new TeammateLastRepliesMigration(), new TeammatePlacementsMigration(),
     new OrganizationMessagesDropMigration(), new OrganizationsMigration(), new UniqueIndexNamesMigration(), new NodeTypesMigration(),
-    new ClearedPlansMigration(), new PlacementNameOrderMigration()];
+    new ClearedPlansMigration(), new PlacementNameOrderMigration(), new ApiKeysMigration(),
+    new ReplyPanelIndexesMigration()];
 }

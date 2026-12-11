@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, ViewBadge } from "@noldova/desktop.window";
 import {
-  ConversationRewoundPayload,
+  ChatRewoundPayload,
   DetailEventPayload,
   DetailKind,
   EventName,
@@ -45,8 +45,8 @@ export class SubAgentsBadge {
     this.subscriptions = [
       store.onShownConversationChanged(t => this.select(t)),
       this.on(EventName.StateResyncRequested, () => this.reload()),
-      this.on(EventName.ConversationRewound, t => {
-        if (ConversationRewoundPayload.fromJson(t).conversationId === this.conversationId)
+      this.on(EventName.ChatRewound, t => {
+        if (ChatRewoundPayload.fromJson(t).chatId === this.conversationId)
           this.reload();
       }),
       ...[EventName.MessageCreated, EventName.MessageUpdated].map(t => this.on(t, u => this.note(Message.fromJson(u)))),
@@ -96,6 +96,9 @@ export class SubAgentsBadge {
   private async load(conversationId: string, generation: number): Promise<void> {
     const loaded = new Map<string, boolean>();
     let before: number | null = null;
+    await this.store.historyReadAsync(conversationId);
+    if (generation !== this.generation)
+      return;
     try {
       for (;;) {
         const page = ReplyPage.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(Resources.replyPanelPages[ReplyPanel.SubAgents]),
@@ -125,7 +128,7 @@ export class SubAgentsBadge {
   }
 
   private note(message: Message): void {
-    if (message.conversationId === this.conversationId && message.author === MessageAuthor.Provider)
+    if (message.chatId === this.conversationId && message.author === MessageAuthor.Provider)
       this.replies.add(message.id);
   }
 

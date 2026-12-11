@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { KeyChord, WebViewKey } from "@noldova/desktop.protocol";
 
+import { CanvasDocumentResources } from "./canvas-document-resources";
 import { PageDocumentResources } from "./page-document-resources";
 
 export class PageKeys {
@@ -19,7 +20,13 @@ export class PageKeys {
   public static readonly zoomOut: WebViewKey = new WebViewKey(PageDocumentResources.zoomOutKey, [KeyChord.parse(PageDocumentResources.zoomOutChord)]);
   public static readonly actualSize: WebViewKey = new WebViewKey(PageDocumentResources.actualSizeKey, [KeyChord.parse(PageDocumentResources.actualSizeChord)]);
   public static readonly print: WebViewKey = new WebViewKey(PageDocumentResources.printKey, [KeyChord.parse(PageDocumentResources.printChord)]);
-  public static readonly all: readonly WebViewKey[] = [PageKeys.reload, PageKeys.zoomIn, PageKeys.zoomOut, PageKeys.actualSize, PageKeys.print];
+  public static readonly fitCanvas: WebViewKey = new WebViewKey(CanvasDocumentResources.fitKey,
+    [KeyChord.parse(CanvasDocumentResources.fitChord)]);
+  public static readonly focusNextArtboard: WebViewKey = new WebViewKey(CanvasDocumentResources.focusNextKey,
+    [KeyChord.parse(CanvasDocumentResources.focusNextChord)]);
+  public static readonly all: readonly WebViewKey[] = [
+    PageKeys.reload, PageKeys.zoomIn, PageKeys.zoomOut, PageKeys.actualSize, PageKeys.print, PageKeys.fitCanvas, PageKeys.focusNextArtboard
+  ];
 
   public static platformOf(platform: string): string {
     if (platform.startsWith(PageDocumentResources.macPlatformPrefix))

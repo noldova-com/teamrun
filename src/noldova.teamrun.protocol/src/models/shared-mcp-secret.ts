@@ -28,7 +28,10 @@ export class SharedMcpSecret {
   }
 
   public static fromJson(value: unknown, path?: string): SharedMcpSecret {
-    const reader = JsonReader.fromValue(value, path);
+    return SharedMcpSecret.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SharedMcpSecret {
     return new SharedMcpSecret(reader.readNonBlankString(Resources.variableField), reader.readNonBlankString(Resources.referenceField),
       reader.hasField(Resources.updatedAtField) ? reader.readNullableString(Resources.updatedAtField) : null);
   }

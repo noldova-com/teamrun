@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -39,6 +40,7 @@ import { FxUsageReader } from "./fx-usage.reader.js";
 export class FxAgent implements IAcpAgent {
   private readonly commands: CommandSource;
   private readonly homeDirectory: string;
+  private readonly launchDirectory: string;
   private readonly platform: string;
 
   public readonly descriptor: ProviderKind;
@@ -61,6 +63,8 @@ export class FxAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean = false;
   public readonly fallbackModels: readonly string[] = [];
   public readonly compacts: boolean = false;
+  public readonly compactsIfListed: boolean = true;
+  public readonly reportsCompactionInReply: boolean = true;
   public readonly sharedServerTransports: readonly SharedMcpTransport[] = [];
   public readonly sharedServerRefusal: SharedMcpRefusal | null = null;
   public readonly followsTasks: boolean = false;
@@ -74,8 +78,8 @@ export class FxAgent implements IAcpAgent {
   public readonly interactiveSignIn: boolean = false;
   public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
-    new ProviderMode(Resources.fxAutoMode, Resources.fxAutoModeName, Resources.fxAutoModeDescription),
-    new ProviderMode(Resources.fxAskMode, Resources.fxAskModeName, Resources.fxAskModeDescription),
+    new ProviderMode(Resources.fxAutoMode, Resources.fxAutoModeName, Resources.fxAutoModeDescription, false, false, true),
+    new ProviderMode(Resources.fxAskMode, Resources.fxAskModeName, Resources.fxAskModeDescription, false, false, false, true),
     new ProviderMode(Resources.fxFullAccessMode, Resources.fxFullAccessModeName, Resources.fxFullAccessModeDescription, true)];
   public readonly defaultMode: string | null = Resources.fxAutoMode;
   public readonly isolatedMode: string = Resources.fxAskMode;
@@ -87,8 +91,9 @@ export class FxAgent implements IAcpAgent {
   public readonly launchMode: string | null = null;
 
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, locate: () => ProcessCommand | null = CommandSource.none,
-    platform: string = process.platform) {
+    platform: string = process.platform, launchDirectory: string = join(tmpdir(), Resources.providerLaunchFolderName)) {
     this.homeDirectory = UsualFolder.home(environment, platform);
+    this.launchDirectory = launchDirectory;
     const own = join(this.homeDirectory, Resources.fxFolderName);
     this.descriptor = new ProviderKind(Resources.fxKindId, Resources.fxDisplayName, true, false, null,
       new ProviderProfile(Resources.fxHomeVariable, Resources.fxSignInCommand, own, null, {}, {}, [own]),
@@ -101,22 +106,22 @@ export class FxAgent implements IAcpAgent {
 
   public launch(_provider: Provider | null, _requested: RequestedSettings | null, workingDirectory: string | null = null, _approvedTools: readonly string[] | null = null,
     environment: NodeJS.ProcessEnv = this.baseEnvironment): AcpLaunch {
-    return this.launchWith(Resources.fxArguments, environment, workingDirectory ?? this.homeDirectory);
+    return this.launchWith(Resources.fxArguments, environment, workingDirectory);
   }
 
   public statusLaunch(_provider: Provider, environment: NodeJS.ProcessEnv): AcpLaunch {
-    return this.launchWith(Resources.fxStatusArguments, environment, this.homeDirectory);
+    return this.launchWith(Resources.fxStatusArguments, environment, null);
   }
 
   public signOutLaunch(account: string, environment: NodeJS.ProcessEnv): AcpLaunch {
-    return this.launchWith([Resources.logoutArgument, account], environment, this.homeDirectory);
+    return this.launchWith([Resources.logoutArgument, account], environment, null);
   }
 
-  private launchWith(args: readonly string[], environment: NodeJS.ProcessEnv, directory: string): AcpLaunch {
+  private launchWith(args: readonly string[], environment: NodeJS.ProcessEnv, workingDirectory: string | null): AcpLaunch {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(this.platform === Resources.windowsPlatform ? Resources.fxWindowsNotFound : Resources.fxNotFound);
-    return new AcpLaunch(command.withArguments(...args), FxEnvironment.build(environment), directory);
+    return new AcpLaunch(command.withArguments(...args), FxEnvironment.build(environment), UsualFolder.startFolder(workingDirectory, this.launchDirectory));
   }
 
   public isSignedOutRefusal(code: number | null, message: string): boolean {

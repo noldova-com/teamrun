@@ -167,15 +167,15 @@ export class AttachmentStoreTests {
   }
 
   @TestMethod
-  public keepsDraftFilesInTheirConversationsFolderOnly(): void {
+  public keepsDraftFilesInTheirChatsFolderOnly(): void {
     using directory = new TemporaryDataDirectory();
     const store = new AttachmentStore(directory.path);
     const small = new AttachmentInput("a.txt", "text/plain", "YQ==", null);
 
     Assert.throws(() => store.saveDraft("c", Array.from({ length: 11 }, () => small)), ServiceException);
-    for (const conversationId of ["..", ".", "", "a/b"]) {
-      Assert.throws(() => store.saveDraft(conversationId, [small]), ServiceException);
-      Assert.throws(() => store.removeDraftFiles(conversationId), ServiceException);
+    for (const chatId of ["..", ".", "", "a/b"]) {
+      Assert.throws(() => store.saveDraft(chatId, [small]), ServiceException);
+      Assert.throws(() => store.removeDraftFiles(chatId), ServiceException);
     }
     store.removeDraftFiles("c");
     const [saved] = store.saveDraft("c", [small]);

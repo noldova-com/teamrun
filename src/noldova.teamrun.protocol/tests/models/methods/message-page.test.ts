@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Message, MessageAuthor, MessagePage, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, Message, MessageAuthor, MessageDetail, MessagePage, MessageStatus } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class MessagePageTests {
@@ -39,6 +39,20 @@ export class MessagePageTests {
     Assert.areEqual("$.messages", badMessages.path);
     Assert.areEqual("$.hasEarlier", badFlag.path);
     Assert.areEqual("$.count", badCount.path);
+  }
+
+  @TestMethod
+  public namesANestedValuesPathFromThePageDown(): void {
+    const detail = new MessageDetail(0, DetailKind.Text, "Add login", null, "t1");
+    const message = new Message("msg-1", "conv-1", 0, MessageAuthor.User, null, MessageStatus.Completed, [detail], null, "t1", null, "t1");
+    const value = { messages: [{ ...message.toJson(), details: [{ ...detail.toJson(), clips: [{ path: "$.\"text\"", length: "x" }] }] }],
+      hasEarlier: false, hasLater: false, count: 1 };
+
+    const fromRoot = Assert.throws(() => MessagePage.fromJson(value), JsonException);
+    const fromResult = Assert.throws(() => MessagePage.fromJson(value, "$.result"), JsonException);
+
+    Assert.areEqual("$.messages.0.details.0.clips.0.length", fromRoot.path);
+    Assert.areEqual("$.result.messages.0.details.0.clips.0.length", fromResult.path);
   }
 
   @TestMethod

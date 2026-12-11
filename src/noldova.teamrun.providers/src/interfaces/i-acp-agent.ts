@@ -51,6 +51,7 @@ export interface IAcpAgent {
   readonly fallbackModels: readonly string[];
   readonly compacts: boolean;
   readonly compactsIfListed?: boolean;
+  readonly reportsCompactionInReply?: boolean;
   readonly runsTerminals?: boolean;
   readonly sharedServerTransports: readonly SharedMcpTransport[];
   readonly sharedServerRefusal: SharedMcpRefusal | null;

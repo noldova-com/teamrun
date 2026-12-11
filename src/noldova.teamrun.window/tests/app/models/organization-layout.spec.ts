@@ -59,7 +59,8 @@ describe("OrganizationLayout", () => {
     const kept = { collapsedDepartments: ["d1"], cardsShow: { Usage: true }, cards: { t1: { Model: true } }, view: "Focus", focus: "Department:d1" };
     const read = OrganizationLayout.fromJson(kept);
 
-    expect([read.collapsedDepartments, fields(read.cardsShow), fields(read.fieldsOf("t1"))]).toEqual([["d1"], [OrganizationCardField.Usage], [OrganizationCardField.Model]]);
+    expect([read.collapsedDepartments, fields(read.cardsShow), fields(read.fieldsOf("t1"))])
+      .toEqual([["d1"], [OrganizationCardField.Usage], [OrganizationCardField.Model]]);
     expect([Object.keys(read.toJson()), read.isChatShown]).toEqual([["collapsedDepartments", "cardsShow", "cards", "chatShown"], true]);
   });
 

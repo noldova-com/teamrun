@@ -28,7 +28,7 @@ export class BackgroundTaskPage {
 
   public static fromJson(value: unknown, path?: string): BackgroundTaskPage {
     const reader = JsonReader.fromValue(value, path);
-    return new BackgroundTaskPage(reader.readObjectArray(Resources.tasksField).map(t => BackgroundTask.fromJson(t.toJson(), t.path)),
+    return new BackgroundTaskPage(reader.readObjectArray(Resources.tasksField).map(t => BackgroundTask.fromReader(t)),
       reader.readBoolean(Resources.hasLaterField), reader.readInteger(Resources.countField));
   }
 

@@ -16,6 +16,7 @@ import type { IPageToolRegistry } from "../../interfaces/pages/i-page-tool-regis
 import type { IPagesClock } from "../../interfaces/pages/i-pages-clock.js";
 import type { IPagesHost } from "../../interfaces/pages/i-pages-host.js";
 import type { IPagesServingContext } from "../../interfaces/pages/i-pages-serving-context.js";
+import { CanvasStage } from "./canvas-stage.js";
 import { CanvasStore } from "./canvas-store.js";
 import { CanvasTool } from "./canvas-tool.js";
 import { CanvasTools } from "./canvas-tools.js";
@@ -51,6 +52,10 @@ export class Pages {
     this.server = new PageServer(async (id, version) => {
       const page = await this.store.findAsync(id);
       return (await this.store.readAsync(page.chatId, id, version)).html;
+    }, async (id, version) => {
+      const canvas = await this.store.findCanvasAsync(id);
+      const stage = CanvasStage.of(await this.canvases.readAsync(canvas.chatId, id, version));
+      return stage.htmlOf((pageId, pageVersion) => this.server.addressOf(pageId, pageVersion));
     }, error => this.log.write(PagesResources.formatServerFailed(PagesResources.formatFailureKind(error))), server);
   }
 
@@ -64,12 +69,12 @@ export class Pages {
   }
 
   public async serveAsync(context: IPagesServingContext, clock: IPagesClock): Promise<void> {
-    const document = PagesResources.formatQualifiedName(context.moduleId, PagesResources.documentName);
+    const documents = [PagesResources.documentName, PagesResources.canvasDocumentName].map(t => PagesResources.formatQualifiedName(context.moduleId, t));
     for (const event of Object.values(PageEventName))
       this.channels.set(event, context.declareEvent(PagesResources.formatQualifiedName(context.moduleId, event)));
     for (const method of Object.values(PageMethodName))
       context.registerMethod(PagesResources.formatQualifiedName(context.moduleId, method),
-        new PageMethod(method, this.store, this.server, () => this.origins, t => this.publish(PageEventName.PageUpdated, t)));
+        new PageMethod(method, this.store, this.canvases, this.server, () => this.origins, t => this.publish(PageEventName.PageUpdated, t)));
     try {
       await this.server.listenAsync();
     }
@@ -77,9 +82,9 @@ export class Pages {
       this.log.write(PagesResources.formatServerNotListening(PagesResources.formatFailureKind(error)));
       return;
     }
-    this.origins = new PageOrigins(() => context.webViews, document, this.log);
+    this.origins = new PageOrigins(() => context.webViews, documents, this.log);
     await this.origins.allowAsync(this.server.origin);
-    this.ping = new PagePing(() => context.webViews, document, clock, t => this.publishStoppedAsync(t), this.log);
+    this.ping = new PagePing(() => context.webViews, documents, clock, t => this.publishStoppedAsync(t), this.log);
     this.ping.start();
   }
 
@@ -119,7 +124,7 @@ export class Pages {
   private async publishStoppedAsync(pageId: string): Promise<void> {
     let page: Page;
     try {
-      page = await this.store.findAsync(pageId);
+      page = await this.store.findShownAsync(pageId);
     }
     catch (error) {
       this.log.write(PagesResources.formatEventNotSent(PageEventName.PageStopped, PagesResources.formatFailureKind(error)));

@@ -7,7 +7,7 @@
  */
 
 import { ServiceException } from "@noldova/teamrun.services";
-import { type ConversationIdParams, DetailKind, ErrorCode, Event, EventName, type Message, MessageDetail, type MessageIdParams,
+import { type ChatIdParams, DetailKind, ErrorCode, Event, EventName, type Message, MessageDetail, type MessageIdParams,
   MessageStatus } from "@noldova/teamrun.protocol";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -49,11 +49,11 @@ export class ReplyStops {
     return this.requireMessageAsync(params.messageId);
   }
 
-  public async cancelConversationAsync(params: ConversationIdParams): Promise<readonly Message[]> {
-    const [key, group] = [...this.state.groups].find(t => t[1][0]?.message.conversationId === params.conversationId) ?? [String.empty, undefined];
+  public async cancelChatAsync(params: ChatIdParams): Promise<readonly Message[]> {
+    const [key, group] = [...this.state.groups].find(t => t[1][0]?.message.chatId === params.chatId) ?? [String.empty, undefined];
     const completion = this.completions.get(key);
     if (Object.isUndefined(group) || Object.isUndefined(completion))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReplyInProgress(params.conversationId), [params.conversationId]);
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatNoReplyInProgress(params.chatId), [params.chatId]);
 
     const open = group.filter(t => !t.isEnded && !t.run.isCancelled);
     const known = new Set(group);

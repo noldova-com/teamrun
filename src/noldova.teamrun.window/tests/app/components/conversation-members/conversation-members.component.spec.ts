@@ -13,7 +13,7 @@ import { By } from "@angular/platform-browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, ChatFolderAttachParams, ChatMissingFolders, ConversationListParams, ConversationMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
+  AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, DefaultTeammate, EventName, Harness, Message, MessageAuthor, MessageStatus, MethodName,
   ObservedSettings, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, ProviderProfile, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
@@ -26,6 +26,7 @@ import { ComposerDefaultService } from "../../../../src/app/services/composer-de
 import { EngineResync } from "../../../../src/app/services/engine-resync";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { ChatSettingsMenu } from "../../../fixtures/chat-settings-menu.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { FolderChat } from "../../../fixtures/folder-chat.fixture";
@@ -35,6 +36,7 @@ import { FoldersMenu } from "../../../fixtures/folders-menu.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MenuItemColors } from "../../../fixtures/menu-item-colors.fixture";
+import { MenuRow } from "../../../fixtures/menu-row.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -75,7 +77,7 @@ describe("ConversationMembersComponent", () => {
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);
     data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t"),
       new Teammate("dave", "Dave", null, "a2", Harness.Provider, null, null, "t", "t"));
-    data.members.push(new ConversationMember(SampleData.conversation.id, "carol", "t", null, false));
+    data.members.push(new ChatMember(SampleData.conversation.id, "carol", "t", null, false));
   };
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
@@ -112,12 +114,13 @@ describe("ConversationMembersComponent", () => {
   });
 
   it("shows the default teammate's avatar, then each member's, named with its provider, model and effort, then Add and the folders button", async () => {
-    await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false)));
+    await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false)));
 
     expect(element().getAttribute("role")).toBe("group");
     expect(element().getAttribute("aria-label")).toBe(Resources.conversationMembersLabel);
     expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "O"]);
-    expect(avatars()[0]?.getAttribute("aria-label")).toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
+    expect(avatars()[0]?.getAttribute("aria-label"))
+      .toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
     expect(member("Alice").contains(avatars()[1]!)).toBe(true);
     expect(member("Offline").contains(avatars()[2]!)).toBe(true);
     expect(addButton().getAttribute("aria-label")).toBe(Resources.addMemberLabel);
@@ -128,7 +131,7 @@ describe("ConversationMembersComponent", () => {
   it("sorts the members and Add's menu by name, ignoring case with an accented name beside its letter", async () => {
     await create(() => {
       data.teammates = ["zoe", "edgar", "Émile", "bob", "Élise", "Alice", "dora"].map(t => new Teammate(t, t, null, "a1", Harness.Provider, null, null, "t", "t"));
-      data.members = ["zoe", "Émile", "bob", "Alice"].map(t => new ConversationMember(SampleData.conversation.id, t, "t", null, false));
+      data.members = ["zoe", "Émile", "bob", "Alice"].map(t => new ChatMember(SampleData.conversation.id, t, "t", null, false));
     });
 
     expect([...element().querySelectorAll(".nol-teamrun-member")].map(t => t.getAttribute("aria-label"))).toEqual(["Alice", "bob", "Émile", "zoe"]);
@@ -140,7 +143,7 @@ describe("ConversationMembersComponent", () => {
   it("shows the initials of a spaced name's first two words on its member's avatar", async () => {
     await create(() => {
       data.teammates.push(data.reviewer);
-      data.members.push(new ConversationMember(SampleData.conversation.id, "reviewer", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "reviewer", "t", null, false));
     });
 
     expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "A", "CR"]);
@@ -149,7 +152,7 @@ describe("ConversationMembersComponent", () => {
 
   it("shows each avatar's name, provider, model and effort in its tooltip, and says when a member is unavailable", async () => {
     await parkPointerAsync();
-    await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false)));
+    await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false)));
     const tooltipOf = async (target: Element): Promise<string | null> => {
       PointerEventsFixture.enter(target);
       await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
@@ -159,7 +162,8 @@ describe("ConversationMembersComponent", () => {
       return shown;
     };
 
-    expect(await tooltipOf(avatars()[0]!)).toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
+    expect(await tooltipOf(avatars()[0]!))
+      .toBe(`${Resources.defaultTeammateLabel} · Codex · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
     expect(await tooltipOf(member("Alice"))).toBe("Alice · Codex · Work · gpt-5 · High");
     expect(await tooltipOf(member("Offline"))).toBe(
       `Offline · ${Resources.unavailableTeammateLabel} · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort} · ${Resources.unavailableTeammateLabel}`);
@@ -204,7 +208,7 @@ describe("ConversationMembersComponent", () => {
         new ProviderModel("gpt-5", "gpt-5", "Fixture", ["high", "xhigh"], true, null, true, "high", { xhigh: "Extra high" })]));
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "xhigh"), "a1").toJson());
       data.teammates.push(new Teammate("erin", "Erin", null, "a1", Harness.Provider, "gpt-5", "xhigh", "t", "t"));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "erin", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "erin", "t", null, false));
     });
     PointerEventsFixture.enter(member("Erin"));
 
@@ -256,7 +260,8 @@ describe("ConversationMembersComponent", () => {
       t.answer(MethodName.MessagePage, () => SampleData.page([reply("r1", 1, "high", "bob")], false, false).toJson());
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", null, null), "a1").toJson());
       data.teammates.push(new Teammate("carol", "Carol", null, "a1", Harness.Provider, null, null, "t", "t"));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false), new ConversationMember(SampleData.conversation.id, "carol", "t", null, false));
+      data.members
+        .push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false), new ChatMember(SampleData.conversation.id, "carol", "t", null, false));
     });
     const line = (name: string, model: string, effort: string): string => [name, "Codex", "Work", model, effort].join(Resources.titleSeparator);
     const tooltipOf = async (target: Element): Promise<string | null> => {
@@ -303,8 +308,8 @@ describe("ConversationMembersComponent", () => {
     await parkPointerAsync();
     await create(t => {
       t.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, false, "Auto").toJson()]);
-      data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "offline", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false));
     });
     const tooltipOf = async (target: Element): Promise<string | null> => {
       PointerEventsFixture.enter(target);
@@ -329,7 +334,7 @@ describe("ConversationMembersComponent", () => {
       t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]);
       t.answer(MethodName.DefaultTeammateRead, () => new DefaultTeammate(new RequestedSettings("codex", "gpt-5", "high"), "a3").toJson());
       data.teammates.push(new Teammate("pam", "Pam", null, "a3", Harness.Provider, "gpt-5", "high", "t", "t"));
-      data.members.push(new ConversationMember(SampleData.conversation.id, "pam", "t", null, false));
+      data.members.push(new ChatMember(SampleData.conversation.id, "pam", "t", null, false));
     });
     const tooltipOf = async (target: Element): Promise<string | null> => {
       PointerEventsFixture.enter(target);
@@ -409,7 +414,7 @@ describe("ConversationMembersComponent", () => {
     await Wait.until(() => expect(avatars().map(t => t.textContent?.trim())).toEqual(["D", "B"]));
 
     expect(offered).toEqual(["Bob", Resources.formatUnavailable("Offline")]);
-    expect(memberActions).toEqual([Resources.resetSessionLabel, Resources.removeMemberLabel]);
+    expect(memberActions).toEqual([Resources.chatSettingsLabel, Resources.resetSessionLabel, Resources.removeMemberLabel]);
     expect(data.members.map(t => t.teammateId)).toEqual(["bob"]);
   });
 
@@ -441,6 +446,136 @@ describe("ConversationMembersComponent", () => {
     expect(store.isWorking(SampleData.conversation.id)).toBe(true);
     expect(menuItem(Resources.removeMemberLabel).getAttribute("aria-disabled")).toBe("true");
     expect(data.members.map(t => t.teammateId)).toEqual(["alice"]);
+  });
+
+  describe("a member's Model and effort", () => {
+    it("lists the provider's models, the chosen model's efforts and its speeds, in their groups, checking the teammate's own while the chat sets none, and keeps Use own disabled", async () => {
+      await create(t => ChatSettingsMenu.answerModelsOn(t));
+
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+
+      await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf))
+        .toEqual([new MenuRow("GPT-5", "true"), new MenuRow("GPT-5 mini", "false"), new MenuRow("Low", "false"), new MenuRow("High", "true"),
+          new MenuRow(Resources.formatEffort("standard"), "true"), new MenuRow("Fast", "false"), new MenuRow(Resources.formatUseOwnSettings("Alice"), null)]));
+      expect(ChatSettingsMenu.groupLabels()).toEqual([Resources.chatModelGroupLabel, Resources.chatEffortGroupLabel, Resources.chatSpeedGroupLabel]);
+      expect([ChatSettingsMenu.separator() !== null, ChatSettingsMenu.useOwn().getAttribute("aria-disabled")]).toEqual([true, "true"]);
+    });
+
+    it("checks the chat's own model, effort and speed, filling what it leaves out from the teammate's own, the model's selected effort and the provider's default model while neither sets one, and clears them by Use own", async () => {
+      await create(t => {
+        ChatSettingsMenu.answerModelsOn(t);
+        data.members = [new ChatMember(SampleData.conversation.id, "alice", "t", null, false, null, new ChatMemberSettings("gpt-5-mini", "medium", null)),
+          new ChatMember(SampleData.conversation.id, "bob", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
+      });
+
+      await ChatSettingsMenu.openAsync("Bob", member, settle);
+      await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf))
+        .toEqual([new MenuRow("GPT-5", "true"), new MenuRow("GPT-5 mini", "false"), new MenuRow("Low", "false"), new MenuRow("High", "true"),
+          new MenuRow(Resources.formatEffort("standard"), "false"), new MenuRow("Fast", "true"), new MenuRow(Resources.formatUseOwnSettings("Bob"), null)]));
+      expect(ChatSettingsMenu.useOwn().getAttribute("aria-disabled")).not.toBe("true");
+      ChatSettingsMenu.useOwn().click();
+      await Wait.until(() => expect([ChatSettingsMenu.sentOf(context), ChatSettingsMenu.heldFor(store, "bob")])
+        .toEqual([[`${SampleData.conversation.id}/bob own`], "own"]));
+      await settle();
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf))
+        .toEqual([new MenuRow("GPT-5", "false"), new MenuRow("GPT-5 mini", "true"), new MenuRow("Low", "false"), new MenuRow("Medium", "true"),
+          new MenuRow(Resources.formatUseOwnSettings("Alice"), null)]));
+      const groups = ChatSettingsMenu.groupLabels();
+      ChatSettingsMenu.useOwn().click();
+
+      await Wait.until(() => expect([ChatSettingsMenu.sentOf(context), ChatSettingsMenu.heldFor(store, "alice")])
+        .toEqual([[`${SampleData.conversation.id}/bob own`, `${SampleData.conversation.id}/alice own`], "own"]));
+      expect(groups).toEqual([Resources.chatModelGroupLabel, Resources.chatEffortGroupLabel]);
+    });
+
+    it("sets the chat's model, effort and speed one choice at a time, keeps on a model change only an effort and speed the new model offers, and sends none for the teammate's own choice, but its own model and effort at another speed", async () => {
+      await create(t => ChatSettingsMenu.answerModelsOn(t));
+
+      for (const [label, held] of new Map([["Low", "gpt-5 low -"], ["Fast", "gpt-5 low fast"], ["GPT-5 mini", "gpt-5-mini low -"],
+        ["Medium", "gpt-5-mini medium -"], ["GPT-5", "gpt-5 - -"]])) {
+        await ChatSettingsMenu.openAsync("Alice", member, settle);
+        await Wait.until(() => expect(ChatSettingsMenu.rows().map(labelOf)).toContain(label));
+        menuItem(label).click();
+        await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).at(-1), ChatSettingsMenu.heldFor(store, "alice")])
+          .toEqual([`${SampleData.conversation.id}/alice ${held}`, held]));
+        await settle();
+      }
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      menuItem("Low").click();
+      await Wait.until(() => expect(ChatSettingsMenu.heldFor(store, "alice")).toBe("gpt-5 low -"));
+      await settle();
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      menuItem("High").click();
+      await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).at(-1), ChatSettingsMenu.heldFor(store, "alice")])
+        .toEqual([`${SampleData.conversation.id}/alice own`, "own"]));
+      await settle();
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+
+      await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf))
+        .toEqual([new MenuRow("GPT-5", "true"), new MenuRow("GPT-5 mini", "false"), new MenuRow("Low", "false"), new MenuRow("High", "true"),
+          new MenuRow(Resources.formatEffort("standard"), "true"), new MenuRow("Fast", "false"), new MenuRow(Resources.formatUseOwnSettings("Alice"), null)]));
+      expect(ChatSettingsMenu.useOwn().getAttribute("aria-disabled")).toBe("true");
+      menuItem("Fast").click();
+      await Wait.until(() => expect([ChatSettingsMenu.sentOf(context).length, ChatSettingsMenu.heldFor(store, "alice")]).toEqual([8, "gpt-5 high fast"]));
+    });
+
+    it("sends nothing for a checked model, effort or speed chosen again, the teammate's own or the chat's, and then sends the next real change", async () => {
+      await create(t => {
+        ChatSettingsMenu.answerModelsOn(t);
+        data.members = [new ChatMember(SampleData.conversation.id, "alice", "t", null, false, null, null),
+          new ChatMember(SampleData.conversation.id, "bob", "t", null, false, null, new ChatMemberSettings(null, null, "fast"))];
+      });
+
+      for (const label of ["GPT-5", "High", Resources.formatEffort("standard")]) {
+        await ChatSettingsMenu.openAsync("Alice", member, settle);
+        await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf)).toContainEqual(new MenuRow(label, "true")));
+        menuItem(label).click();
+        await settle();
+      }
+      for (const label of ["GPT-5", "High", "Fast"]) {
+        await ChatSettingsMenu.openAsync("Bob", member, settle);
+        await Wait.until(() => expect(ChatSettingsMenu.shownRowsOf(labelOf)).toContainEqual(new MenuRow(label, "true")));
+        menuItem(label).click();
+        await settle();
+      }
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+      menuItem("Fast").click();
+
+      await Wait.until(() => expect(ChatSettingsMenu.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice gpt-5 high fast`]));
+      expect(ChatSettingsMenu.heldFor(store, "bob")).toBe("- - fast");
+    });
+
+    it("offers only Use own to a teammate whose provider is gone, or whose provider's models aren't read", async () => {
+      await create(t => {
+        onDisabledProvider(t);
+        data.members.push(new ChatMember(SampleData.conversation.id, "offline", "t", null, false, null, new ChatMemberSettings("gpt-5", null, null)));
+      });
+
+      await ChatSettingsMenu.openAsync("Offline", member, settle);
+      const offline = [ChatSettingsMenu.shownRowsOf(labelOf), ChatSettingsMenu.groupLabels(),
+        ChatSettingsMenu.useOwn().getAttribute("aria-disabled") === "true"];
+      ChatSettingsMenu.useOwn().click();
+      await Wait.until(() => expect(ChatSettingsMenu.sentOf(context)).toEqual([`${SampleData.conversation.id}/offline own`]));
+      await settle();
+      await ChatSettingsMenu.openAsync("Carol (provider disabled)", member, settle);
+
+      expect(offline).toEqual([[new MenuRow(Resources.formatUseOwnSettings("Offline"), null)], [], false]);
+      expect([ChatSettingsMenu.shownRowsOf(labelOf), ChatSettingsMenu.groupLabels(), ChatSettingsMenu.separator(),
+        ChatSettingsMenu.useOwn().getAttribute("aria-disabled")])
+        .toEqual([[new MenuRow(Resources.formatUseOwnSettings("Carol"), null)], [], null, "true"]);
+    });
+
+    it("offers only Use own while the provider lists no models", async () => {
+      await create(t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([])));
+      await Wait.until(() => expect(context.count(MethodName.ProviderModelCatalog)).toBeGreaterThan(0));
+      await settle();
+
+      await ChatSettingsMenu.openAsync("Alice", member, settle);
+
+      expect([ChatSettingsMenu.shownRowsOf(labelOf), ChatSettingsMenu.groupLabels(), ChatSettingsMenu.useOwn().getAttribute("aria-disabled")])
+        .toEqual([[new MenuRow(Resources.formatUseOwnSettings("Alice"), null)], [], "true"]);
+    });
   });
 
   it("adds an extra folder chosen in the folder picker from the folder menu, marks a missing one, and removes one by its close button in the same menu", async () => {
@@ -522,7 +657,7 @@ describe("ConversationMembersComponent", () => {
     const chat = SampleData.conversation.withExtraFolders(chosen, SampleData.timestamp);
     const later = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
-      .answer(MethodName.ConversationRename, () => chat.withTitle("Renamed", SampleData.touchedAt).toJson())
+      .answer(MethodName.ChatRename, () => chat.withTitle("Renamed", SampleData.touchedAt).toJson())
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1
         ? new ChatMissingFolders(SampleData.conversation.id, ["/work/gone"]).toJson() : later.promise));
 
@@ -542,7 +677,7 @@ describe("ConversationMembersComponent", () => {
     const chat = SampleData.conversation.withExtraFolders(["/work/api", "/work/gone"], SampleData.timestamp);
     const first = new DeferredResponse();
     await create(t => t.answer(MethodName.ChatFolderAdd, () => chat.toJson())
-      .answer(MethodName.ConversationList, u => ConversationListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
+      .answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.project.id ? [chat.toJson()] : [])
       .answer(MethodName.ChatFolderCheck, () => context.count(MethodName.ChatFolderCheck) === 1 ? first.promise
         : new ChatMissingFolders(SampleData.conversation.id, []).toJson()));
 
@@ -687,7 +822,8 @@ describe("ConversationMembersComponent", () => {
       await Wait.until(() => expect(store.conversation(SampleData.conversation.id)?.extraFolders).toEqual(["/work/web", "/work/new"]));
       await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
 
-      expect(order).toEqual([Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.formatRemoveFolderLabel("api"), Resources.formatRemoveFolderLabel("web"),
+      expect(order)
+        .toEqual([Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.formatRemoveFolderLabel("api"), Resources.formatRemoveFolderLabel("web"),
         Resources.addFolderLabel]);
       expect([opened, removing]).toEqual([Resources.addFolderLabel, Resources.formatRemoveFolderLabel("api")]);
       expect(folders.requested(MethodName.ChatFolderRemove)).toEqual(["/work/api"]);
@@ -695,12 +831,13 @@ describe("ConversationMembersComponent", () => {
   });
 
   it("offers no teammate to add when every teammate is a member already", async () => {
-    await create(() => data.members.push(...["bob", "offline"].map(t => new ConversationMember(SampleData.conversation.id, t, "t", null, false))));
+    await create(() => data.members.push(...["bob", "offline"].map(t => new ChatMember(SampleData.conversation.id, t, "t", null, false))));
 
     addButton().click();
     await settle();
 
-    expect(menuItems().map(t => [labelOf(t), t.getAttribute("aria-disabled"), t.querySelector("nol-avatar")])).toEqual([[Resources.noTeammatesToAdd, "true", null]]);
+    expect(menuItems().map(t => [labelOf(t), t.getAttribute("aria-disabled"), t.querySelector("nol-avatar")]))
+      .toEqual([[Resources.noTeammatesToAdd, "true", null]]);
   });
 
   describe.each([
@@ -749,7 +886,8 @@ describe("ConversationMembersComponent", () => {
       const menuText = TokenColor.read("--nol-menu-text", folders.button());
       const actions = [menuItem(Resources.replaceFolderLabel), menuItem(Resources.detachFolderLabel)];
 
-      expect(FolderMenuEntry.listIn(menu).slice(0, 4)).toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("site (missing)", "/work/site"),
+      expect(FolderMenuEntry.listIn(menu).slice(0, 4))
+        .toEqual([FolderMenuEntry.caption(Resources.mainFolderLabel), FolderMenuEntry.folder("site (missing)", "/work/site"),
         FolderMenuEntry.item(Resources.replaceFolderLabel), FolderMenuEntry.item(Resources.detachFolderLabel)]);
       expect(FoldersMenu.nameColour("site (missing)")).toBe(muted);
       expect(actions.map(t => [MenuItemColors.of(t), t.disabled, t.getAttribute("aria-disabled") === "true"]))
@@ -992,7 +1130,8 @@ describe("ConversationMembersComponent", () => {
         .toEqual([monoFamily, `${AppearanceFixture.measureLook("text-small")}px`, "ellipsis", "nowrap"]);
       if (forcedColors === "none")
         expect(getComputedStyle(path).color).toBe(TokenColor.read("--nol-text-muted", menu));
-      expect([longPath.scrollWidth > longPath.clientWidth, extraName.scrollWidth > extraName.clientWidth, box(longPath).height]).toEqual([true, true, box(path).height]);
+      expect([longPath.scrollWidth > longPath.clientWidth, extraName.scrollWidth > extraName.clientWidth, box(longPath).height])
+        .toEqual([true, true, box(path).height]);
       expect(box(menu).right).toBeLessThanOrEqual(window.innerWidth);
       expect(box(longPath).right).toBeLessThanOrEqual(remove.left - AppearanceFixture.measureLook("space-2") + 0.5);
       AppearanceFixture.expectPixels(box(longPath).right, box(extraName).right);
@@ -1008,7 +1147,7 @@ describe("ConversationMembersComponent", () => {
     });
 
     it("sets its avatars and Add half a rem apart, a rem inside its start, Add half a rem inside its top and bottom, all centred, with no rule under them", async () => {
-      await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false)));
+      await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false)));
       const [first, second, third] = avatars().map(box);
       const add = box(addButton());
       const row = box(element());
@@ -1033,7 +1172,7 @@ describe("ConversationMembersComponent", () => {
     });
 
     it("scrolls its members from its top to its bottom edge, so their scrollbar sits on the row's bottom, with the avatars still centred", async () => {
-      await create(() => data.members.push(new ConversationMember(SampleData.conversation.id, "bob", "t", null, false)));
+      await create(() => data.members.push(new ChatMember(SampleData.conversation.id, "bob", "t", null, false)));
       const scroller = element().querySelector<HTMLElement>(".nol-teamrun-members")!;
       const row = box(element());
       const members = box(scroller);

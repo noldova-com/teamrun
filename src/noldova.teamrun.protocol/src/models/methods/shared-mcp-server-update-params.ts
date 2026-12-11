@@ -27,7 +27,7 @@ export class SharedMcpServerUpdateParams {
     const reader = JsonReader.fromValue(value, path);
     const definition = reader.readObject(Resources.definitionField);
     return new SharedMcpServerUpdateParams(reader.readNonBlankString(Resources.serverIdField),
-      SharedMcpServerDefinition.fromJson(definition.toJson(), definition.path));
+      SharedMcpServerDefinition.fromReader(definition));
   }
 
   public toJson(): JsonObject {

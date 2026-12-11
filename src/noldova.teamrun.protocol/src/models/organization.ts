@@ -91,6 +91,13 @@ export class Organization {
     return this.nodeTypes.find(t => t.id === typeId) ?? null;
   }
 
+  public typeOfUnit(department: Department): NodeType {
+    const type = this.nodeTypes.find(t => t.id === department.typeId);
+    if (Object.isUndefined(type))
+      throw new ArgumentException(Resources.unknownNodeType, Resources.departmentsField);
+    return type;
+  }
+
   public departmentsUnder(parent: OrganizationParent): readonly Department[] {
     return this.departments.filter(t => t.parent.equals(parent));
   }
@@ -224,9 +231,9 @@ export class Organization {
       reader.readInteger(Resources.orderField),
       reader.readNonBlankString(Resources.createdAtField),
       reader.readNonBlankString(Resources.updatedAtField),
-      reader.readObjectArray(Resources.nodeTypesField).map(t => NodeType.fromJson(t.toJson(), t.path)),
-      reader.readObjectArray(Resources.departmentsField).map(t => Department.fromJson(t.toJson(), t.path)),
-      reader.readObjectArray(Resources.placementsField).map(t => TeammatePlacement.fromJson(t.toJson(), t.path)));
+      reader.readObjectArray(Resources.nodeTypesField).map(t => NodeType.fromReader(t)),
+      reader.readObjectArray(Resources.departmentsField).map(t => Department.fromReader(t)),
+      reader.readObjectArray(Resources.placementsField).map(t => TeammatePlacement.fromReader(t)));
   }
 
   public toJson(): JsonObject {

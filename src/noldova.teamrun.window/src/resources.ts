@@ -10,8 +10,9 @@ import type { FocusOrigin } from "@angular/cdk/a11y";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus, PlanWindowName,
-  type ProviderKindInstallation, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, ApprovalKind, AuthStatus, DetailKind, MessageDelivery, MessageStatus, MethodName, type NodeType, PlanStepStatus as ReplyPlanStepStatus,
+  PlanWindowName, type ProviderKindInstallation, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource,
+  SubAgentStatus } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -96,9 +97,16 @@ export class Resources {
   public static readonly conversationMembersLabel: string = "Chat members";
   public static readonly otherTeammatesLabel: string = "Other teammates";
   public static readonly addMemberLabel: string = "Add chat member";
-  public static readonly sessionResetTimeFormat: string = "shortTime";
+  public static readonly noteLineTimeFormat: string = "shortTime";
   public static readonly resetSessionLabel: string = "Reset session";
   public static readonly removeMemberLabel: string = "Remove from chat";
+  public static readonly chatSettingsLabel: string = "Model and effort";
+  public static readonly chatModelGroupLabel: string = "Model in this chat";
+  public static readonly chatEffortGroupLabel: string = "Effort in this chat";
+  public static readonly chatSpeedGroupLabel: string = "Speed in this chat";
+  public static readonly modelValueName: string = "model";
+  public static readonly effortValueName: string = "effort";
+  public static readonly speedValueName: string = "speed";
   public static readonly noTeammatesToAdd: string = "No teammates yet";
   public static readonly attachmentsLabel: string = "Attachments";
   public static readonly addFilesLabel: string = "Add files";
@@ -591,6 +599,8 @@ export class Resources {
   public static readonly secretDetailValue: string = "hidden";
   public static readonly windowsLineBreak: RegExp = /\r\n/gu;
   public static readonly lineBreak: string = "\n";
+  public static readonly permissionBlockSeparator: string = "\n\n";
+  public static readonly agentTextLinePrefix: string = "\u2502 ";
   public static readonly unseenCharacters: RegExp =
     /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
   public static readonly unseenCharacterNames: ReadonlyMap<string, string> = new Map([["\t", "\\t"], ["\r", "\\r"]]);
@@ -626,8 +636,8 @@ export class Resources {
   public static readonly pagesSlot: string = "pages";
   public static readonly writtenImagesSlot: string = "writtenImages";
   public static readonly readingRestSlot: string = "readingRest";
-  public static readonly readingRestNote: string = "Reading the rest of this reply…";
-  public static readonly unreadRestNote: string = "The rest of this reply couldn't be read.";
+  public static readonly readingRestNote: string = "Reading this reply's earlier steps…";
+  public static readonly unreadRestNote: string = "This reply's earlier steps couldn't be read.";
   public static readonly attachedImagesSlot: string = "attachedImages";
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
@@ -812,6 +822,13 @@ export class Resources {
     [ToolCallStatus.Denied]: BrowserStepPhase.Denied
   };
   public static readonly subAgentField: string = "subAgent";
+  public static readonly askReasonField: string = "askReason";
+  public static readonly askReasonLabel: string = "Why you're asked";
+  public static readonly approvalInputField: string = "input";
+  public static readonly approvalToolCallField: string = "toolCall";
+  public static readonly approvalRawInputField: string = "rawInput";
+  public static readonly approvalCommandField: string = "command";
+  public static readonly approvalRawCommandFields: readonly string[] = [Resources.approvalCommandField, "CommandLine", "command_line"];
   public static readonly activityChildrenStep: number = 20;
   public static readonly paragraphSeparator: string = "\n\n";
   public static readonly paragraphBreak: RegExp = /\n\s*\n/;
@@ -984,6 +1001,27 @@ export class Resources {
   public static readonly providersViewIcon: IconName = "key";
   public static readonly mcpServersDocumentName: string = "teamrun.mcpServers";
   public static readonly abilitiesPageName: string = "teamrun.abilities";
+  public static readonly apiKeysPageName: string = "teamrun.apiKeys";
+  public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
+  public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+  };
+  public static readonly apiKeysAddTitle: string = "Add an API key";
+  public static readonly apiKeysListTitle: string = "Your API keys";
+  public static readonly apiKeyVendorLabel: string = "Vendor";
+  public static readonly apiKeyNameLabel: string = "Name";
+  public static readonly apiKeyNameHint: string = "How the key is listed and chosen for a provider.";
+  public static readonly apiKeyValueLabel: string = "Key";
+  public static readonly apiKeyValueHint: string =
+    "Kept in the system's secret store and passed only to the providers set to use it. TeamRun never shows it again.";
+  public static readonly addApiKeyLabel: string = "Add key";
+  public static readonly maskedApiKey: string = "••••••••";
+  public static readonly noApiKeys: string = "No API keys yet.";
+  public static readonly readingApiKeys: string = "Reading the API keys…";
+  public static readonly apiKeyUnused: string = "No provider uses it.";
+  public static readonly renameApiKeyLabel: string = "Rename";
+  public static readonly providerApiKeyLabel: string = "Signs in with";
+  public static readonly providerOwnSignInOption: string = "Its own sign-in";
   public static readonly abilitiesProviderLabel: string = "Provider";
   public static readonly abilitiesNoProviders: string = "TeamRun hasn't read its providers yet.";
   public static readonly abilityGroupChats: string = "Chats";
@@ -1733,6 +1771,11 @@ export class Resources {
   public static readonly noPlanTag: string = "—";
   public static readonly profileFolderLabel: string = "Profile folder";
   public static readonly binaryPathLabel: string = "Binary path";
+  public static readonly serverAddressLabel: string = "Server address";
+  public static readonly serverAddressPlaceholder: string = "http://127.0.0.1:11434";
+  public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
+  public static readonly serverAddressRefusal: string = "Give an http:// or https:// address, such as http://127.0.0.1:11434.";
+  public static readonly unencryptedServerWarning: string = "This address isn't on this computer and isn't https://, so chats go over the network unencrypted.";
   public static readonly binaryPathHint: string = "Leave it empty to run TeamRun's own copy, or a compatible server on PATH when TeamRun hasn't installed one.";
   public static readonly checkProviderLabel: string = "Check again";
   public static readonly editProviderMenuLabel: string = "Edit…";
@@ -2216,6 +2259,10 @@ export class Resources {
     return `in ${title}`;
   }
 
+  public static formatOrganizationPlace(place: string): string {
+    return `· ${place}`;
+  }
+
   public static formatSentToggleLabel(title: string | null): string {
     return `${Resources.wakeMessageWord} ${Object.isNull(title) ? Resources.sentToggleChatGone : `to ${title}`}`;
   }
@@ -2226,6 +2273,15 @@ export class Resources {
 
   public static formatSessionResetLine(teammate: string | null, by: string | null, time: string): string {
     return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} context reset by ${by ?? "you"} · ${time}`;
+  }
+
+  public static formatUseOwnSettings(teammate: string): string {
+    return `Use ${teammate}'s own model and effort`;
+  }
+
+  public static formatMemberSettingsLine(teammate: string, by: string | null, values: readonly string[], time: string): string {
+    const what = values.length === 0 ? `cleared ${teammate}'s model and effort for this chat` : `set ${teammate}'s ${values.join(", ")} for this chat`;
+    return `${by ?? "You"} ${what} · ${time}`;
   }
 
   public static formatNoticeKey(action: string, target: string): string {
@@ -2792,6 +2848,10 @@ export class Resources {
     return `${Resources.savingCheckpointLabel} ${duration}`;
   }
 
+  public static formatRetrying(attempt: number, maximum: number, reason: string): string {
+    return `Retrying (${attempt} of ${maximum})… ${reason}`;
+  }
+
   public static formatCompactingFor(duration: string): string {
     return `${Resources.compactingLabel} ${duration}`;
   }
@@ -3053,8 +3113,32 @@ export class Resources {
     return `${Resources.profileFolderLabel}: ${path}`;
   }
 
+  public static formatServerAddress(address: string): string {
+    return `Server: ${address}`;
+  }
+
   public static formatBinaryPath(path: string): string {
     return `Runs ${path}`;
+  }
+
+  public static formatApiKeyUsedBy(names: readonly string[]): string {
+    return `Used by ${names.join(", ")}.`;
+  }
+
+  public static formatProviderApiKeyOption(label: string): string {
+    return `The API key ${label}`;
+  }
+
+  public static formatProviderApiKeyHint(vendor: string): string {
+    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
+  }
+
+  public static formatProviderApiKeyInUse(label: string | null): string {
+    return Object.isNull(label) ? "Runs on an API key" : `Runs on the API key ${label}`;
+  }
+
+  public static formatApiKeyDescription(vendor: string, used: string): string {
+    return `${vendor} key ${Resources.maskedApiKey}. ${used}`;
   }
 
   public static formatRowAction(action: string, name: string): string {

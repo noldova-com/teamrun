@@ -9,7 +9,7 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { AuthStatus, MethodName, ProviderKind, ProviderProfile } from "@noldova/teamrun.protocol";
+import { AuthStatus, MethodName, ProviderKind, ProviderKindListParams, ProviderProfile } from "@noldova/teamrun.protocol";
 import { DialogService } from "@noldova/ui.components.angular";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
@@ -108,14 +108,15 @@ describe("ProviderSignOut", () => {
     const confirming = ProviderSignOut.confirmAsync(TestBed.inject(DialogService), store, provider, t => reports.push(t));
     const dialog = await ConfirmDialogPart.openedAsync();
     const asked = [context.count(MethodName.ProviderKindList) - listed, dialog.text.includes(Resources.formatSignOutPersonal(provider.label, "Codex")),
-      dialog.isOpenedOnCancel];
+      dialog.isOpenedOnCancel,
+      ProviderKindListParams.fromJson(context.requests.filter(t => t.method === "teamrun.providerKindList").at(-1)?.parameters).refresh];
     await ConfirmDialogPart.answerAsync(false);
     await confirming;
     context.fail(MethodName.ProviderKindList, "Not readable");
 
     const unread = await ProviderSignOut.confirmAsync(TestBed.inject(DialogService), store, provider, t => reports.push(t));
 
-    expect([asked, unread, ConfirmDialogPart.isOpen, reports]).toEqual([[1, true, true], false, false, [Resources.signOutKindsNotRead]]);
+    expect([asked, unread, ConfirmDialogPart.isOpen, reports]).toEqual([[1, true, true, true], false, false, [Resources.signOutKindsNotRead]]);
   });
 
   it("asks to run the kind's own sign-out command in a terminal, and takes the terminal's result when the command ends though the check still finds a sign-in",

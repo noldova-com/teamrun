@@ -43,7 +43,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
-import type { IConversationsService } from "../../interfaces/i-conversations.service.js";
+import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
@@ -59,7 +59,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 export class ProvidersService implements IProvidersService {
   private readonly context: DatabaseContext;
   private readonly registry: ProviderKindRegistry;
-  private readonly conversations: IConversationsService;
+  private readonly chats: IChatsService;
   private readonly events: IEventSink;
   private readonly signInTimeout: number;
   private readonly log: ILog | null;
@@ -68,11 +68,11 @@ export class ProvidersService implements IProvidersService {
   private readonly signOutRuns: Map<string, number> = new Map();
   private readonly discoveries: Map<string, Promise<ProviderProfileDiscovery>> = new Map();
 
-  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, conversations: IConversationsService, events: IEventSink,
+  public constructor(context: DatabaseContext, registry: ProviderKindRegistry, chats: IChatsService, events: IEventSink,
     signInTimeout: number = Resources.signInTimeout, log: ILog | null = null) {
     this.context = context;
     this.registry = registry;
-    this.conversations = conversations;
+    this.chats = chats;
     this.events = events;
     this.signInTimeout = signInTimeout;
     this.log = log;
@@ -106,7 +106,9 @@ export class ProvidersService implements IProvidersService {
     const now = new Date().toISOString();
     const id = Guid.createVersion7().toString();
     const ownMcpServers = Object.isNull(this.registry.get(params.kind).descriptor.ownMcpServersUnavailable);
-    const provider = new Provider(id, params.kind, params.label, profileDir, AuthStatus.Unknown, null, null, null, null, now, true, ownMcpServers);
+    const serverAddress = Object.isNull(params.serverAddress) ? null : this.serverAddressOf(params.kind, params.serverAddress);
+    const provider = new Provider(id, params.kind, params.label, profileDir, AuthStatus.Unknown, null, null, null, null, now, true, ownMcpServers, null,
+      null, serverAddress);
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.requireFreeFolderAsync(profileDir, null, transaction);
       await this.requireFreeKindAsync(params.kind, transaction);
@@ -138,15 +140,17 @@ export class ProvidersService implements IProvidersService {
         throw new ServiceException(ErrorCode.InvalidParams, unavailable, [current.kind]);
       if (!Object.isNull(chosen) && !this.registry.get(current.kind).descriptor.choosesServerPath)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatBinaryPathUnavailable(current.kind), [current.kind]);
+      const serverAddress = Object.isNull(params.serverAddress) ? null : this.serverAddressOf(current.kind, params.serverAddress);
       const moved = current.withProfile(params.label, resolve(params.profileDir));
       await this.requireFreeFolderAsync(moved.profileDir, moved.id, transaction);
       const kept = moved.profileDir === current.profileDir ? moved : moved.withOwnMcpServers(false);
       const switched = Object.isNull(params.ownMcpServers) ? kept : kept.withOwnMcpServers(params.ownMcpServers);
-      const provider = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
-      if (provider.profileDir !== current.profileDir) {
-        await this.conversations.resetProviderSessionsAsync(provider.id, transaction);
+      const pathed = Object.isNull(binaryPath) ? switched : switched.withBinaryPath(Object.isNull(chosen) ? null : resolve(chosen));
+      const provider = Object.isNull(params.serverAddress) ? pathed : pathed.withServerAddress(serverAddress);
+      if (provider.profileDir !== current.profileDir || provider.serverAddress !== current.serverAddress)
+        await this.chats.resetProviderSessionsAsync(provider.id, transaction);
+      if (provider.profileDir !== current.profileDir)
         this.prepareChosenProfile(provider);
-      }
       const now = new Date().toISOString();
       const json = JSON.stringify(provider.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
@@ -164,15 +168,14 @@ export class ProvidersService implements IProvidersService {
     return new ProviderMcpServerList(provider.id, servers);
   }
 
+  public async setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider> {
+    const updated = await this.changeAsync(providerId, t => t.withApiKey(apiKeyId));
+    this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
+    return updated;
+  }
+
   public async setEnabledAsync(params: ProviderEnabledParams): Promise<Provider> {
-    const updated = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const provider = (await this.requireAsync(params.providerId, transaction)).withEnabled(params.enabled);
-      const now = new Date().toISOString();
-      const json = JSON.stringify(provider.toJson());
-      await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
-      await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
-      return provider;
-    });
+    const updated = await this.changeAsync(params.providerId, t => t.withEnabled(params.enabled));
     if (!updated.enabled)
       this.signIns.get(updated.id)?.abort();
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
@@ -193,7 +196,7 @@ export class ProvidersService implements IProvidersService {
     const now = new Date().toISOString();
     const checked = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(provider.id, transaction);
-      if (current.profileDir !== provider.profileDir || this.signOutRuns.get(provider.id) !== signOutRuns)
+      if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || this.signOutRuns.get(provider.id) !== signOutRuns)
         return null;
 
       const result = current.withCheck(check.authStatus, check.identity, check.harnessVersion, now, check.error);
@@ -344,10 +347,22 @@ export class ProvidersService implements IProvidersService {
 
   private async searchAsync(adapters: readonly IProviderAdapter[]): Promise<ProviderProfileDiscovery> {
     const used = await this.usedFoldersAsync();
-    const found = adapters.flatMap(adapter => this.foldersOf(adapter).filter(t => !ProvidersService.isUsed(t, used)).map(t => this.profileOf(adapter, t)));
+    const found = adapters.flatMap(adapter => {
+      const refreshed = this.refreshForSearchAsync(adapter);
+      return this.foldersOf(adapter).filter(t => !ProvidersService.isUsed(t, used)).map(t => refreshed.then(() => this.profileOf(adapter, t)));
+    });
     const profiles = await Promise.all(found);
     const order = (profile: DiscoveredProfile): number => adapters.findIndex(t => t.descriptor.id === profile.kind);
     return new ProviderProfileDiscovery(profiles.toSorted((a, b) => order(a) - order(b) || Number(b.usual) - Number(a.usual) || a.label.localeCompare(b.label)));
+  }
+
+  private async refreshForSearchAsync(adapter: IProviderAdapter): Promise<void> {
+    try {
+      await this.registry.refreshDescriptorAsync(adapter, true);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatDescriptorNotRefreshed(adapter.descriptor.id, error instanceof Error ? error.name : typeof error));
+    }
   }
 
   private foldersOf(adapter: IProviderAdapter): readonly string[] {
@@ -489,12 +504,34 @@ export class ProvidersService implements IProvidersService {
     return provider;
   }
 
+  private changeAsync(providerId: string, change: (provider: Provider) => Provider): Promise<Provider> {
+    return this.context.database.connection.runInTransactionAsync(async transaction => {
+      const provider = change(await this.requireAsync(providerId, transaction));
+      const now = new Date().toISOString();
+      const json = JSON.stringify(provider.toJson());
+      await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
+      await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
+      return provider;
+    });
+  }
+
   private async requireAsync(providerId: string, transaction?: SqlTransaction): Promise<Provider> {
     const provider = await this.findAsync(providerId, transaction);
     if (Object.isNull(provider))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatProviderNotFound(providerId), [providerId]);
 
     return provider;
+  }
+
+  private serverAddressOf(kind: string, text: string): string | null {
+    if (text.trim() === String.empty)
+      return null;
+    if (!this.registry.get(kind).descriptor.takesServerAddress)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatServerAddressUnavailable(kind), [kind]);
+    const address = Provider.serverAddressOf(text);
+    if (Object.isNull(address))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.serverAddressInvalid, []);
+    return address;
   }
 
   private async requireFreeKindAsync(kind: string, transaction: SqlTransaction): Promise<void> {

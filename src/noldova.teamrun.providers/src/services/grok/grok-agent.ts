@@ -7,6 +7,7 @@
  */
 
 import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
@@ -53,6 +54,7 @@ export class GrokAgent implements IAcpAgent {
   private readonly commands: CommandSource;
   private readonly home: GrokHome;
   private readonly shortHome: GrokShortHome;
+  private readonly launchDirectory: string;
 
   public readonly descriptor: ProviderKind;
   public readonly baseEnvironment: NodeJS.ProcessEnv;
@@ -91,7 +93,7 @@ export class GrokAgent implements IAcpAgent {
   public readonly interactiveSignIn: boolean = false;
   public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
-    new ProviderMode(Resources.grokDefaultMode, Resources.grokDefaultModeName, Resources.grokDefaultModeDescription),
+    new ProviderMode(Resources.grokDefaultMode, Resources.grokDefaultModeName, Resources.grokDefaultModeDescription, false, false, false, true),
     new ProviderMode(Resources.grokPlanMode, Resources.grokPlanModeName, Resources.grokPlanModeDescription, false, true),
     new ProviderMode(Resources.grokAskMode, Resources.grokAskModeName, Resources.grokAskModeDescription, false, true),
     new ProviderMode(Resources.grokAlwaysApproveMode, Resources.grokAlwaysApproveModeName, Resources.grokAlwaysApproveModeDescription, true)];
@@ -104,7 +106,7 @@ export class GrokAgent implements IAcpAgent {
 
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string,
     locate: () => ProcessCommand | null = CommandSource.none, home: GrokHome = new GrokHome(environment, formerProfileDirectory),
-    shortHome: GrokShortHome = new GrokShortHome()) {
+    shortHome: GrokShortHome = new GrokShortHome(), launchDirectory: string = join(tmpdir(), Resources.providerLaunchFolderName)) {
     this.descriptor = new ProviderKind(Resources.grokKindId, Resources.grokDisplayName, true, true, null,
       new ProviderProfile(Resources.grokHomeVariable, null, home.directory, null, {}, {}, [home.directory, formerProfileDirectory]),
       true, null, false, null, false, null, ProviderAbilityTable.grok);
@@ -114,6 +116,7 @@ export class GrokAgent implements IAcpAgent {
     this.baseEnvironment = environment;
     this.home = home;
     this.shortHome = shortHome;
+    this.launchDirectory = launchDirectory;
   }
 
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null = null, _approvedTools: readonly string[] | null = null,
@@ -134,7 +137,7 @@ export class GrokAgent implements IAcpAgent {
     const launched = this.environmentOf(environment, home, added, requested, workingDirectory, titleSession);
     if (this.modes.some(t => t.id === requested?.mode && t.readOnly))
       launched[Resources.grokSubAgentsVariable] = Resources.grokDisabledValue;
-    return new AcpLaunch(command.withArguments(...args), launched, UsualFolder.home(environment));
+    return new AcpLaunch(command.withArguments(...args), launched, UsualFolder.startFolder(workingDirectory, this.launchDirectory));
   }
 
   private environmentOf(environment: NodeJS.ProcessEnv, home: string, added: boolean, requested: RequestedSettings | null, workingDirectory: string | null,

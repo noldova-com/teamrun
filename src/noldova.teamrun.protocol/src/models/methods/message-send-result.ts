@@ -29,8 +29,8 @@ export class MessageSendResult {
   public static fromJson(value: unknown, path?: string): MessageSendResult {
     const reader = JsonReader.fromValue(value, path);
     const sent = reader.readObject(Resources.sentField);
-    return new MessageSendResult(Message.fromJson(sent.toJson(), sent.path),
-      reader.readObjectArray(Resources.repliesField).map(t => Message.fromJson(t.toJson(), t.path)),
+    return new MessageSendResult(Message.fromReader(sent),
+      reader.readObjectArray(Resources.repliesField).map(t => Message.fromReader(t)),
       reader.hasField(Resources.wakeIdField) ? reader.readNonBlankString(Resources.wakeIdField) : null);
   }
 

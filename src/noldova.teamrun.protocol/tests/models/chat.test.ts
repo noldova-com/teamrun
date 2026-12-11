@@ -134,6 +134,29 @@ export class ChatTests {
   }
 
   @TestMethod
+  public remembersEachGitHubAccountAnswerThroughEveryCopyAndJsonTheLatestAnswerWinning(): void {
+    const chat = Chat.fromJson(ChatTests.json);
+    const answered = chat.withGitHubAccountAnswer("work-account", true, "t3").withGitHubAccountAnswer("side-account", false, "t4").withPlanFirst(true);
+    const copies = [answered.withTitle("Renamed", "t5"), answered.withFolder("E:/site"), answered.withAttachedFolder("E:/site", "t5"),
+      answered.withExtraFolders(["E:/api"], "t5"), answered.withSessionReset(true, "t5"), answered.withForkedSession(null, "t5"),
+      answered.withResponder(new ChatResponder("bob")), answered.asEdited(), answered.withChosenTitle("Chosen", "t5"), answered.withPlanApproved("bob"),
+      answered.withPlanApproved(null).withPlanReopened(null), answered.withPlanFirst(false), answered.withProjectId("prj-2", "t5"),
+      answered.withoutOrganizationChat(), answered.withPlace(null, "t5")];
+    const changed = answered.withGitHubAccountAnswer("work-account", false, "t6").withGitHubAccountAnswer("side-account", true, "t7");
+
+    Assert.areEqual(JSON.stringify([null, null]), JSON.stringify([chat.gitHubAccountAnswerOf("work-account"), chat.gitHubAccountAnswerOf("side-account")]));
+    Assert.isFalse(Object.hasOwn(chat.toJson(), "allowedGitHubAccounts") || Object.hasOwn(chat.toJson(), "refusedGitHubAccounts"));
+    Assert.areEqual("t4", answered.updatedAt);
+    Assert.areEqual(JSON.stringify([true, false, null]),
+      JSON.stringify(["work-account", "side-account", "other"].map(t => Chat.fromJson(answered.toJson()).gitHubAccountAnswerOf(t))));
+    Assert.areEqual(JSON.stringify(copies.map(() => "work-account|side-account")),
+      JSON.stringify(copies.map(t => `${t.allowedGitHubAccounts.join(",")}|${t.refusedGitHubAccounts.join(",")}`)));
+    Assert.areEqual("side-account|work-account", `${changed.allowedGitHubAccounts.join(",")}|${changed.refusedGitHubAccounts.join(",")}`);
+    Assert.throws(() => chat.withGitHubAccountAnswer(" ", true, "t3"), ArgumentException);
+    Assert.areEqual("$.refusedGitHubAccounts", Assert.throws(() => Chat.fromJson({ ...ChatTests.json, refusedGitHubAccounts: "x" }), JsonException).path);
+  }
+
+  @TestMethod
   public movesToAnotherProject(): void {
     const chat = Chat.fromJson(ChatTests.json);
 

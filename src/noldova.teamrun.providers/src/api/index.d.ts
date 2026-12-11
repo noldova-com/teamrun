@@ -8,10 +8,12 @@
 
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import type { EventEmitter } from "node:events";
+import type { Server } from "node:http";
 import type { PassThrough, Readable, Writable } from "node:stream";
 
-import type { AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, SDKMessage, SDKUserMessage }
-  from "@anthropic-ai/claude-agent-sdk";
+import type {
+  AccountInfo, McpServerConfig, McpServerStatus, McpSetServersResult, Options, PermissionMode, PermissionResult, SDKMessage, SDKUserMessage, Settings
+} from "@anthropic-ai/claude-agent-sdk";
 import type { IReadOnlyList } from "@noldova/context.collections";
 import type { ProcessIdentity, ProcessTreeEndOptions } from "@noldova/context.processes";
 import type {
@@ -22,6 +24,7 @@ import type {
   IAcpAgentCatalog,
   ILog,
   IProviderAdapter,
+  IProviderApiKeys,
   IProviderKindInstallation,
   IProviderTool,
   ISharedMcpSecrets,
@@ -32,6 +35,7 @@ import type {
   ProfileSearch,
   ProviderKindVersions,
   SessionCarry,
+  SessionCompaction,
   SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
@@ -417,6 +421,36 @@ export declare class WriteTargets {
   /**
    * Returns the payload fields of a command step that carry the targets.
    * @returns The `writes`, `unnamedWrites` and `outputWrites` fields.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The unified diff of a Claude Code edit, from the `structuredPatch` its Edit, MultiEdit or Write result carries, with each hunk's real line numbers.
+ */
+export declare class EditPatch {
+  /**
+   * The diff: each hunk's `@@ -oldStart,oldLines +newStart,newLines @@` header, then its lines, each starting with its sign or a space.
+   */
+  public readonly text: string;
+
+  /**
+   * Creates the patch.
+   * @param text The diff.
+   */
+  public constructor(text: string);
+
+  /**
+   * Returns the payload fields of a tool result's step that carry its patch.
+   * @param result The result message's `tool_use_result`, of any tool.
+   * @returns The `patch` field, or no field when the result has no `structuredPatch`, has no hunks, or one of its hunks lacks a whole-number
+   * range or its lines.
+   */
+  public static fieldsOf(result: unknown): JsonObject;
+
+  /**
+   * Returns the payload fields that carry the patch.
+   * @returns The `patch` field.
    */
   public toJson(): JsonObject;
 }
@@ -1885,6 +1919,8 @@ export declare class ProviderAbilityTable {
   public static readonly fx: ProviderAbilities;
   /** The answers of Muse Code. */
   public static readonly muse: ProviderAbilities;
+  /** The answers of Local models: a model server or a model file TeamRun runs with its own llama-server. */
+  public static readonly local: ProviderAbilities;
   /** The answers of an ACP agent a person adds, from the registry or a local command. */
   public static readonly acpAgent: ProviderAbilities;
 }
@@ -2291,10 +2327,11 @@ export declare class LocalAcpCommand {
    * arguments has none.
    * @param values The variables' values read from their saved secrets, or a function that throws why they can't be read.
    * @param environment The person's environment the agent's own is built from.
-   * @param homeDirectory The folder the agent starts in outside a turn.
+   * @param launchDirectory TeamRun's empty folder the agent starts in outside a turn, never the person's home folder.
    * @param platform The system the command runs on, the current one by default.
    */
-  public toAgent(values: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>), environment: NodeJS.ProcessEnv, homeDirectory: string, platform?: string): GeneralAcpAgent;
+  public toAgent(values: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>), environment: NodeJS.ProcessEnv, launchDirectory: string,
+    platform?: string): GeneralAcpAgent;
 
   /**
    * The program that runs the command, as `SharedMcpLauncher.commandOf` finds it for a shared MCP server: on Windows a `.cmd` or `.bat` file, found
@@ -2440,8 +2477,12 @@ export declare class AcpAgentInstaller implements IProviderKindInstallation {
  * saved values, read once when it opens; one that can't be read fails its launch with the reason.
  */
 export declare class AcpAgentCatalog implements IAcpAgentCatalog {
+  /**
+   * @param launchDirectory TeamRun's empty folder each agent it opens starts in outside a turn, never the person's home folder.
+   */
   public constructor(source: AcpRegistrySource, icons: AcpRegistryIcons, directory: string, target: string | null, platform: string, environment: NodeJS.ProcessEnv,
-    homeDirectory: string, tools: AcpInstallTools, runner: CommandRunner, rename: (from: string, to: string) => void, settle: (from: string, to: string) => Promise<void>,
+    launchDirectory: string, tools: AcpInstallTools, runner: CommandRunner, rename: (from: string, to: string) => void,
+    settle: (from: string, to: string) => Promise<void>,
     secrets: ISharedMcpSecrets, adapterOf: (agent: GeneralAcpAgent, installation: IProviderKindInstallation | null) => IProviderAdapter);
   public listAsync(stored: readonly AcpStoredAgent[]): Promise<AcpAgentListing>;
   public readIconAsync(id: string): Promise<string | null>;
@@ -2768,6 +2809,7 @@ export declare class Resources {
   public static readonly acpCloseCapabilityField: string;
   public static readonly acpAdditionalDirectoriesField: string;
   public static readonly profileMarker: string;
+  public static readonly providerLaunchFolderName: string;
   public static readonly profileDirectoryParameter: string;
   public static readonly acpModelsField: string;
   public static readonly acpStopReasonField: string;
@@ -4701,6 +4743,8 @@ export declare class Resources {
   public static readonly maximumCommandOutputLength: number;
   public static readonly maximumToolResultLength: number;
   public static readonly maximumInputKeys: number;
+  /** How long one input value may be in a tool's summary before it is cut with `ellipsis`: 200 characters. */
+  public static readonly maximumInputValueLength: number;
   public static readonly claudeMaximumTurns: number;
   /**
    * The Claude Code argument that chooses how thinking is shown: `thinking-display`.
@@ -4828,6 +4872,13 @@ export declare class Resources {
   public static readonly signInStatusPath: string;
   public static readonly toolInputPath: string;
   public static readonly claudeStructuredContentPath: string;
+  public static readonly claudeToolResultPath: string;
+  public static readonly structuredPatchField: string;
+  public static readonly oldStartField: string;
+  public static readonly oldLinesField: string;
+  public static readonly newStartField: string;
+  public static readonly newLinesField: string;
+  public static readonly patchLinesField: string;
   public static readonly systemMessageType: "system";
   public static readonly assistantMessageType: "assistant";
   public static readonly userMessageType: "user";
@@ -5735,6 +5786,26 @@ export declare class Resources {
    * The `error` of the assistant message Claude Code writes when the account's rate limit stops a turn: `rate_limit`.
    */
   public static readonly rateLimitAssistantError: string;
+  /**
+   * The assistant error and retry error Claude Code reports when Anthropic refuses the key or the sign-in.
+   */
+  public static readonly authenticationFailedError: string;
+  /**
+   * The retry error Claude Code reports when it knows no more about the failure, which the retry reason leaves out.
+   */
+  public static readonly unknownAssistantError: string;
+  /**
+   * The HTTP status of a refused key or sign-in.
+   */
+  public static readonly unauthorizedStatus: number;
+  /**
+   * The system message subtype of a retry Claude Code reports.
+   */
+  public static readonly apiRetrySubtype: "api_retry";
+  /**
+   * The turn error when Anthropic refuses Claude Code's own sign-in.
+   */
+  public static readonly claudeSignInRefused: string;
   public static readonly imageGenerationItemType: string;
   public static readonly collabAgentToolCallItemType: string;
   public static readonly subAgentActivityItemType: string;
@@ -5969,6 +6040,12 @@ export declare class Resources {
    * name can widen a rule into a pattern.
    */
   public static readonly approvedToolNamePattern: RegExp;
+  /** Terminal escape sequences, such as colors and window titles, that a Claude Code ask's reason drops. */
+  public static readonly terminalEscapes: RegExp;
+  /** Runs of whitespace, which a Claude Code ask's reason shows as one space. */
+  public static readonly spaceRuns: RegExp;
+  /** The field of a Claude Code ask's payload that says why Claude Code asks. */
+  public static readonly askReasonField: string;
   /** The control characters an approval's summary replaces with spaces: C0, DEL, C1 and the bidirectional controls. */
   public static readonly controlCharacters: RegExp;
   /**
@@ -6020,10 +6097,22 @@ export declare class Resources {
    * The Terminal tools a reply shows as command steps: `terminal_run` and `terminal_write`.
    */
   public static readonly terminalStepTools: readonly string[];
+  /**
+   * Browser's agent tool that types text into a page's field: `browser_type`.
+   */
+  public static readonly browserTypeTool: string;
+  /**
+   * TeamRun's tools whose input can carry a secret, such as a password typed into a field or a terminal, so a summary shows their input's keys
+   * without values: `browser_type` and `terminal_write`.
+   */
+  public static readonly secretInputTools: readonly string[];
   public static readonly terminalIdKey: string;
   public static readonly terminalCommandKey: string;
   public static readonly terminalKeysKey: string;
-  public static readonly terminalTitleKey: string;
+  public static readonly terminalAwaitingSecretMark: string;
+  public static readonly terminalAwaitingSecretKey: string;
+  public static readonly terminalNameKey: string;
+  public static readonly terminalShellNameKey: string;
   public static readonly terminalStatusKey: string;
   public static readonly terminalExitCodeKey: string;
   public static readonly terminalOutputKey: string;
@@ -6416,6 +6505,22 @@ export declare class Resources {
   public static readonly turnNotSettled: string;
   public static readonly claudeDenied: string;
   /**
+   * Why Claude Code asks when an ask rule in the person's settings matched.
+   * @param rule The rule, as the tool or the tool with its content.
+   */
+  public static formatClaudeAskRule(rule: string): string;
+  /**
+   * An ask rule as Claude Code writes it, the tool with its content in parentheses.
+   * @param tool The rule's tool.
+   * @param content The rule's content.
+   */
+  public static formatClaudeAskRuleContent(tool: string, content: string): string;
+  /**
+   * Claude Code's own reason for an ask, such as its safety check's.
+   * @param reason The reason in plain words.
+   */
+  public static formatClaudeAskReason(reason: string): string;
+  /**
    * The reason Claude Code gets for a sub-agent's tool use that TeamRun denies because the reply that started the sub-agent has ended and no reply in the
    * chat is running to ask in.
    */
@@ -6486,6 +6591,8 @@ export declare class Resources {
   public static formatPiDialogTimedOut(header: string, question: string): string;
 
   public static formatPiTurnNotFound(entryId: string): string;
+
+  public static formatPatchHunkHeader(oldStart: number, oldLines: number, newStart: number, newLines: number): string;
 
   public static formatRolePrompt(instructions: string | null, prompt: string): string;
 
@@ -7276,7 +7383,7 @@ export declare class Resources {
    */
   public static formatCompactionUnreported(kind: string): string;
   /**
-   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Antigravity can't compact its context.".
+   * Formats the note for a `/compact` sent to an agent that can't compact, such as "Cursor can't compact its context.".
    * @param kind The kind's display name.
    * @returns The note.
    */
@@ -8093,6 +8200,14 @@ export declare class Resources {
    * @param errors The errors, possibly empty.
    * @returns The text.
    */
+  /**
+   * The turn error when Anthropic refuses the API key the provider runs on, naming its label and never its value.
+   */
+  public static formatClaudeKeyRefused(label: string): string;
+  /**
+   * Why Claude Code is retrying, such as `HTTP 429: rate limit`, `HTTP 529: overloaded` or `No response`.
+   */
+  public static formatClaudeRetryReason(status: number | null, error: string): string;
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string;
 
   /**
@@ -8128,10 +8243,18 @@ export declare class Resources {
   /**
    * Formats `<tool> (<keys>)`.
    * @param tool The tool.
-   * @param keys The input keys.
+   * @param keys The input keys, or the keys with their values.
    * @returns The text.
    */
   public static formatToolWithKeys(tool: string, keys: string): string;
+
+  /**
+   * Formats `<key>: <value>` for one input value in a tool's summary.
+   * @param key The input key.
+   * @param value The value's text, already cut.
+   * @returns The text.
+   */
+  public static formatInputValue(key: string, value: string): string;
   /** What each ability is called, and each provider's detail on an ability, read from the providers' ability table. */
   public static readonly copilotResumeAbility: string;
   public static readonly cursorResumeAbility: string;
@@ -8541,9 +8664,14 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param homeDirectory The person's home folder, where the default profile's `.claude` and `.claude.json` are; this process's by default.
    * @param log Where the adapter notes an MCP server Claude couldn't set; nowhere by default.
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
+   * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper`,
+   * never in its environment or command line; none by default.
+   * @param keyFolder Where `ClaudeKeyServer` keeps its token folders, a folder only the person's account can read, such as one under TeamRun's
+   * data folder; a folder of this process's own in the system's temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, appVersion: string, queryFactory: IClaudeQueryFactory, runner: CommandRunner, versionReader: ExecutableVersionReader, timings: ProviderTimings, timer?: ITimer, locate?: () => ProcessCommand | null,
-    installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer);
+    installation?: IProviderKindInstallation | null, homeDirectory?: string, log?: ILog | null, idleTimer?: ITimer, apiKeys?: IProviderApiKeys | null,
+    keyFolder?: string);
 
   /**
    * How TeamRun installs and updates Claude Code, when it was given one.
@@ -8714,6 +8842,128 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * Interrupts and aborts every running turn.
    */
   public shutdown(): Promise<void>;
+
+  /**
+   * Why Claude Code asks for a tool in plain words, for the card's "Why you're asked" line: the person's ask rule that matched, then
+   * Claude Code's own reason, such as its safety check's, each with terminal escape sequences removed, control characters as spaces and
+   * runs of spaces as one; the joined reason is cut once at `Resources.maximumSummaryLength`, never between the two halves of a character.
+   * @param decisionReason The SDK's `decisionReason`, or `undefined`.
+   * @param ruleTool The tool the SDK's `matchedAskRule` names, or `undefined` when no ask rule matched.
+   * @param ruleContent That rule's content, such as a command pattern, or `undefined` for a rule on the whole tool.
+   * @returns The reason, or `null` when the SDK gives none.
+   */
+  public static askReasonOf(decisionReason: string | undefined, ruleTool: string | undefined, ruleContent: string | undefined): string | null;
+}
+
+/**
+ * The grant that lets one Claude Code process ask `ClaudeKeyServer` for its provider's API key: the server's loopback port, the process's token and
+ * the owner-only file that holds the token, so neither the key nor the token is in a command line or an environment.
+ */
+export declare class ClaudeKeyGrant {
+  /** The key server's port on 127.0.0.1. */
+  public readonly port: number;
+  /** The process's token; never logged. */
+  public readonly token: string;
+  /** The owner-only file holding the token, in a folder of its own that `ClaudeKeyServer.revokeAsync` removes. */
+  public readonly tokenFile: string;
+  /**
+   * @param port The key server's port.
+   * @param token The process's token.
+   * @param tokenFile The file holding the token.
+   */
+  public constructor(port: number, token: string, tokenFile: string);
+}
+
+/**
+ * Hands a provider's API key to the Claude Code process it was granted for, and to nothing else: it listens on 127.0.0.1 only, answers a `GET /`
+ * with a granted token as a bearer, the loopback host and no origin, reads the key of that grant's provider at that moment, and answers 404 to
+ * anything else. Its server doesn't keep TeamRun running.
+ */
+export declare class ClaudeKeyServer {
+  /**
+   * @param apiKeys Reads a provider's key; `null` when TeamRun has none.
+   * @param folder Where each grant's token folder goes: made owner-only when the server starts, which also clears the token folders a
+   * process that ended without revoking left there.
+   * @param server The HTTP server; a new one by default.
+   */
+  public constructor(apiKeys: IProviderApiKeys | null, folder: string, server?: Server);
+
+  /**
+   * Reads the provider's key and, when it has one, starts listening the first time, then grants one process a new random token for that
+   * provider's key and writes the token to an owner-only file; a failed read throws, and nothing is granted.
+   * @param provider The provider whose key the process may read; `null` for none.
+   * @returns The grant, or `null` when there are no API keys, no provider or the provider has no key.
+   */
+  public issueAsync(provider: Provider | null): Promise<ClaudeKeyGrant | null>;
+
+  /**
+   * Drops the grant's token, so it reads nothing more, and removes its token folder; called when its process ends.
+   * @param grant The grant, or `null` for none.
+   */
+  public revokeAsync(grant: ClaudeKeyGrant | null): Promise<void>;
+}
+
+/**
+ * What `ClaudeKeyPrinter` needs of its process: where the key goes and how it exits.
+ */
+export interface IClaudeKeyPrinterHost {
+  /** Where the key goes. */
+  readonly stdout: Writable;
+  /**
+   * Ends the process.
+   * @param code The exit code.
+   */
+  exit(code: number): void;
+}
+
+/**
+ * Claude Code's `apiKeyHelper` for a chosen API key, run as `print-claude-key.js <port> <token file>`: it reads the token from the file, asks
+ * `ClaudeKeyServer` on 127.0.0.1 for the key and prints only the key; it prints nothing and exits with 1 for wrong arguments or a refused,
+ * empty or failed answer.
+ */
+export declare class ClaudeKeyPrinter {
+  /**
+   * @param host Its process; `process` by default.
+   */
+  public constructor(host?: IClaudeKeyPrinterHost);
+
+  /**
+   * Prints the key, or exits with 1; does nothing when the script was only loaded.
+   * @param main Whether the script is the process's entry.
+   * @param args The port and the token file.
+   */
+  public runAsync(main: boolean, args: readonly string[]): Promise<void>;
+}
+
+/**
+ * The `apiKeyHelper` setting that has Claude Code run `ClaudeKeyPrinter` through TeamRun's runtime as Node, quoted for the shell Claude Code
+ * runs it in.
+ */
+export declare class ClaudeKeyCommand {
+  /** The program that runs the helper, TeamRun's runtime. */
+  public readonly program: string;
+  /** The helper's script, `print-claude-key.js` beside this class. */
+  public readonly script: string;
+  /**
+   * @param platform The platform Claude Code runs on.
+   * @param program The program; `process.execPath` by default.
+   * @param script The script; the one beside this class by default.
+   */
+  public constructor(platform: string, program?: string, script?: string);
+
+  /**
+   * The command line for a grant: the runtime as Node, the script, the port and the token file; never the key or the token.
+   * @param grant The grant.
+   * @returns The command line.
+   */
+  public commandOf(grant: ClaudeKeyGrant): string;
+
+  /**
+   * Claude Code settings that set `apiKeyHelper` to `commandOf(grant)`.
+   * @param grant The grant.
+   * @returns The settings.
+   */
+  public settingsOf(grant: ClaudeKeyGrant): Settings;
 }
 
 /**
@@ -9250,6 +9500,10 @@ export declare class ClaudeChat {
    */
   public readonly stderr: TailBuffer;
   /**
+   * The session's terminals that last reported they wait for a secret, kept across the query's turns.
+   */
+  public readonly terminalSecrets: TerminalSecrets;
+  /**
    * The query's shown tasks.
    */
   public readonly tasks: ClaudeTasks;
@@ -9407,9 +9661,11 @@ export declare class ClaudeChat {
    * @param signal The SDK's signal for the request.
    * @param toolUseId The SDK's id of the tool use.
    * @param agentId The SDK's id of the sub-agent asking, or `undefined` for the session's own request.
+   * @param reason Why Claude Code asks, which the request's payload carries; `null`, the default, when it gives no reason.
    * @returns The decision.
    */
-  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string): Promise<PermissionResult>;
+  public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
+    reason?: string | null): Promise<PermissionResult>;
 
   /**
    * Stops a turn: ends it at once while its message still waits, interrupts Claude Code's current turn when it is this turn's reply, or, when Claude
@@ -9459,10 +9715,17 @@ export declare class ClaudeTurn {
    * @param modelName The requested model's listed name, which the note names when the model's own window is smaller than `chosenWindow`; Claude Code,
    * the default, for a turn that chose no window. A reply whose context use reports a window smaller than `chosenWindow` ends with a note that
    * names what caps it: the model's own window, or else Claude Code's managed settings.
+   * @param terminalSecrets The chat's terminals that last reported they wait for a secret, which the turn tells each result's report and asks
+   * to mask a `terminal_write`'s keys; a new one by default.
+   * @param keyLabel The label of the API key the provider runs on, or `null`, the default, for its own sign-in. When Anthropic refuses the
+   * key or the sign-in, on Claude Code's first retry of it or on an assistant message that says so, the turn fails at once with a message
+   * naming the key's label, never its value, and stops Claude Code's retries. Any other retry Claude Code reports goes to the listener's
+   * `onRetrying` with its attempt, its maximum and why, and `null` once the turn goes on or ends. A result that succeeded but says it is an
+   * error fails the turn with its text.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
-    chosenWindow?: number | null, modelName?: string);
+    chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null);
 
   /**
    * Where the turn reports.
@@ -9567,10 +9830,11 @@ export declare class ClaudeTurn {
    * @param subAgent The description of the sub-agent asking, which the request's payload, or its questions' `QuestionAsk`, names; `null`, the default, for the
    * turn's own.
    * @param resultsIn The turn that reports the tool's result, whose detail a denial marks; `null`, the default, for this turn.
+   * @param reason Why Claude Code asks, which the request's payload carries in `Resources.askReasonField`; `null`, the default, when it gives none.
    * @returns Allow with the unchanged input, or with the answers, or deny.
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent?: string | null,
-    resultsIn?: ClaudeTurn | null): Promise<PermissionResult>;
+    resultsIn?: ClaudeTurn | null, reason?: string | null): Promise<PermissionResult>;
 
   /**
    * Builds the turn's result, with the turn's id: the uuid of its last top-level transcript entry, an assistant or user message, or `null`
@@ -10111,6 +10375,15 @@ export declare class UsualFolder {
    * @returns `USERPROFILE` on Windows and `HOME` elsewhere when it is set and not blank, else this process's home.
    */
   public static home(environment: NodeJS.ProcessEnv, platform?: string): string;
+
+  /**
+   * Finds the folder a provider's process starts in, so one with no chat folder never starts in the person's home folder, where macOS would
+   * charge what the tool reads there, such as Desktop, Documents or Downloads, to TeamRun.
+   * @param workingDirectory The chat's folder, or `null` for a launch outside a chat turn, such as a model list, a sign-in check or a probe.
+   * @param launchDirectory TeamRun's empty launch folder, made when missing.
+   * @returns `workingDirectory` when it is given, else `launchDirectory`.
+   */
+  public static startFolder(workingDirectory: string | null, launchDirectory: string): string;
 }
 
 /**
@@ -11325,6 +11598,28 @@ export declare class TerminalToolResult {
 }
 
 /**
+ * Keeps which terminals last reported, in Terminal's `is_awaiting_secret`, that they wait for a password or another secret, so a `terminal_write`
+ * sent to one is shown with `••••••••` in place of its keys, even if Terminal didn't refuse it.
+ */
+export declare class TerminalSecrets {
+  /**
+   * Notes a terminal's report: a report that names its terminal and says whether it waits for a secret.
+   * @param report Terminal's structured report, or `null`.
+   */
+  public note(report: JsonObject | null): void;
+
+  /**
+   * Gives a call's arguments to show: a `terminal_write`'s with `••••••••` in place of its keys when its terminal last reported it waits for a
+   * secret, or when the same call was masked before; any other call's as they are.
+   * @param callId The provider's id of the call, the same for the call and for it again with its result.
+   * @param tool The tool, without the server's name.
+   * @param input The call's arguments.
+   * @returns The arguments to show.
+   */
+  public inputOf(callId: string, tool: string, input: JsonValue): JsonValue;
+}
+
+/**
  * Reads a call of Terminal's `terminal_run` or `terminal_write` into a command step that names the terminal, for every provider that names the tool it called.
  */
 export declare class TerminalToolReader {
@@ -11348,6 +11643,35 @@ export declare class TerminalToolReader {
    * @returns The detail.
    */
   public static read(tool: string, input: JsonValue, result: TerminalToolResult | null, payload: JsonObject, id: string, parentItemId?: string | null): TurnDetail;
+}
+
+/**
+ * Shortens the text of a provider's tool summary, marking every cut with `Resources.ellipsis`.
+ */
+export declare class SummaryText {
+  /**
+   * Cuts text to a length, ending a cut text with `Resources.ellipsis`.
+   * @param text The text.
+   * @param length The longest text kept whole; `Resources.maximumSummaryLength` by default.
+   * @returns The text, whole or cut with the mark.
+   */
+  public static cut(text: string, length?: number): string;
+
+  /**
+   * Lists a tool input's first `Resources.maximumInputKeys` keys with their values, each value cut to `Resources.maximumInputValueLength`
+   * with the mark, and the mark after them when the input has more keys.
+   * @param input The tool input.
+   * @param isSecret Whether the input can carry a secret, so the list shows its keys alone, such as `element, text`; `false` by default.
+   * @returns The list, such as `url: https://example.com, prompt: Summarize it`; empty for an input with no keys.
+   */
+  public static ofValues(input: JsonReader, isSecret?: boolean): string;
+
+  /**
+   * Tells whether a tool is one of `Resources.secretInputTools`, by its own name or the name Claude gives it, such as `mcp__teamrun__browser_type`.
+   * @param tool The tool's name.
+   * @returns Whether its input can carry a secret.
+   */
+  public static isSecretTool(tool: string): boolean;
 }
 
 /**
@@ -11496,11 +11820,13 @@ export declare class CommandRunner {
    * @param environment The process environment.
    * @param timeoutMilliseconds How long the command may take before it is stopped, or `null` to let it run to its end.
    * @param cancel Stops the command when it is aborted, even before it starts; the command then ends as a stopped one. `null` by default.
+   * @param directory The folder the command starts in, or `null`, the default, for this process's own folder.
    * @returns How the command ended.
    * @throws ArgumentOutOfRangeException when the timeout is not `null` or a positive integer.
    * @throws Error when the process cannot be spawned.
    */
-  public run(command: ProcessCommand, environment: NodeJS.ProcessEnv, timeoutMilliseconds: number | null, cancel?: AbortSignal | null): Promise<CommandResult>;
+  public run(command: ProcessCommand, environment: NodeJS.ProcessEnv, timeoutMilliseconds: number | null, cancel?: AbortSignal | null,
+    directory?: string | null): Promise<CommandResult>;
 }
 
 /**
@@ -12306,9 +12632,11 @@ export declare class GrokAdapter extends AcpAdapter {
    * @param formerProfileDirectory The folder TeamRun once made for Grok, which `GrokHome` reads as the person's own home.
    * @param installation How TeamRun installs and updates Grok, kept as `installation`; none by default.
    * @param idleTimer Tells the time a kept session has had no turn, as `AcpAdapter` takes it; a `NodeTimer` by default.
+   * @param launchDirectory The empty folder Grok starts in outside a chat turn, as `GrokAgent` takes it; `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings, timer?: ITimer,
-    processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, installation?: IProviderKindInstallation | null, idleTimer?: ITimer);
+    processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, installation?: IProviderKindInstallation | null, idleTimer?: ITimer,
+    launchDirectory?: string);
 
   /**
    * How TeamRun installs and updates Grok, when it was given one.
@@ -12401,13 +12729,14 @@ export declare class MuseAgent extends GeneralAcpAgent {
   /**
    * @param command The `muse` to run, without `acp`, or `null` when none was found.
    * @param environment The environment to copy for a run, without the person's credentials.
-   * @param homeDirectory The folder a run with no chat folder starts in.
+   * @param homeDirectory The person's home folder, where Muse Code's usual config folder is.
    * @param locate Finds `muse` again for a launch when `command` is `null`.
    * @param platform The platform, by default this computer's; on macOS the kind's `singleAccount` is `Resources.museOneAccountPerMac`, since Muse Code
    * keeps its sign-in in the keychain every profile shares.
+   * @param launchDirectory The empty folder a run with no chat folder starts in, made when missing; `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, homeDirectory: string, locate?: () => ProcessCommand | null,
-    platform?: string);
+    platform?: string, launchDirectory?: string);
 
   public override launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
     environment?: NodeJS.ProcessEnv): AcpLaunch;
@@ -12426,11 +12755,50 @@ export declare class MuseAgent extends GeneralAcpAgent {
 /**
  * Runs Muse Code's chats through `MuseAgent` and the shared ACP client.
  */
+/**
+ * The local models kind: chats over the OpenAI-style API with a model on a model server. A provider with a `serverAddress` uses the server at that
+ * address, such as Ollama or LM Studio, and its sign-in check is whether that server answers; one without uses the GGUF files in the models folder,
+ * which TeamRun runs with `llama-server`. Each model offers the context window its server reports, or any window when the server doesn't say.
+ */
+export declare class LocalAdapter implements IProviderAdapter {
+  public readonly descriptor: ProviderKind;
+  public readonly modes: readonly ProviderMode[];
+  public readonly defaultMode: string | null;
+  public readonly explorerMode: string;
+  public readonly takesTeamRunTools: boolean;
+  /**
+   * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
+   * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;
+   * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
+   * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
+   * leftover `llama-server` is found; this computer's by default.
+   * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
+   * TeamRun starts it on the loopback address at a port the server picks, with a fresh key it reads from a file in a new folder only the
+   * person can read, removed once the server answers, and sends that key with each request. A leftover server is ended only when its
+   * command line names its key file.
+   * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
+   */
+  public constructor(environment: NodeJS.ProcessEnv, platform?: string, serverCommand?: ProcessCommand | null, startTimeout?: number);
+  public checkSignIn(provider: Provider): Promise<SignInCheck>;
+  public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
+  public listModels(provider: Provider | null): Promise<ProviderModelList>;
+  public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
+  public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+  /**
+   * Waits for a turn running on the session, then rewrites its file: the system message, the summary as one user message,
+   * and the latest whole turns that fit the budget, counting four characters a token.
+   * @throws Error when the session has no file.
+   */
+  public compactSessionAsync(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
+  public forkSession(request: ForkRequest): Promise<ForkedSession>;
+  public shutdown(): Promise<void>;
+}
+
 export declare class MuseAdapter extends AcpAdapter {
   /**
    * @param command The `muse` to run, or `null` when none was found.
    * @param environment The environment to copy for a run.
-   * @param homeDirectory The folder a run with no chat folder starts in.
+   * @param homeDirectory The person's home folder, where Muse Code's usual config folder is.
    * @param clientInfo How TeamRun names itself to Muse Code.
    * @param starter Starts `muse`.
    * @param timings The time limits.
@@ -12438,9 +12806,10 @@ export declare class MuseAdapter extends AcpAdapter {
    * @param timer Waits for a stop, by default `NodeTimer`.
    * @param log Takes the session lines, by default none.
    * @param platform The platform, by default this computer's.
+   * @param launchDirectory The empty folder a run with no chat folder starts in; `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, homeDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, locate?: () => ProcessCommand | null, timer?: ITimer, log?: ILog | null, platform?: string);
+    timings: ProviderTimings, locate?: () => ProcessCommand | null, timer?: ITimer, log?: ILog | null, platform?: string, launchDirectory?: string);
 }
 
 export declare class OpencodeAdapter extends AcpAdapter {
@@ -12448,9 +12817,12 @@ export declare class OpencodeAdapter extends AcpAdapter {
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`, and its session lines go to the log, by default none.
    * @param formerProfileDirectory The folder TeamRun once made for OpenCode's first provider, which now means the person's own.
    * @param npm The update of an OpenCode installed with npm, or `null`, the default, for none.
+   * @param launchDirectory The empty folder OpenCode starts in outside a chat turn, as `OpencodeAgent` takes it; `teamrun-launch` in the temporary folder
+   * by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, npm?: NpmFoundInstallation | null);
+    timings: ProviderTimings, timer?: ITimer, processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null,
+    npm?: NpmFoundInstallation | null, launchDirectory?: string);
 
   /**
    * `npm` while the OpenCode found is a global npm install of its package, so its version is checked and updated with npm; otherwise `undefined`, as for a
@@ -12912,9 +13284,10 @@ export declare class FxAdapter extends AcpAdapter {
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`, and its session lines go to the log, by default none.
    * @param platform The system whose home folder variable names the person's own fx, the current one by default.
+   * @param launchDirectory The empty folder fx starts in outside a chat turn, as `FxAgent` takes it; `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings, timer?: ITimer,
-    processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, platform?: string);
+    processTree?: IProcessTree, locate?: () => ProcessCommand | null, log?: ILog | null, platform?: string, launchDirectory?: string);
 
   /**
    * Asks `fx status --json` first: when its `auth` is `missing`, fx is signed out, with a hint to run `fx login`, and no `fx acp` starts. Otherwise, also
@@ -13478,6 +13851,12 @@ export interface IAcpAgent {
    * reports one in ACP's `compaction_update`; a reply without one says the context may not be compacted, and an unlisted command gets no prompt.
    */
   readonly compactsIfListed?: boolean;
+
+  /**
+   * Whether the agent reports a compaction `/compact` asked for in its own reply rather than in ACP's `compaction_update`, so a reply without one
+   * doesn't say the context may not be compacted.
+   */
+  readonly reportsCompactionInReply?: boolean;
 
   /**
    * Whether TeamRun offers the agent ACP's client terminals: it runs each command the agent asks for in the chat's folder, and a terminal still
@@ -14629,14 +15008,16 @@ export declare class GrokAgent implements IAcpAgent {
    * @param formerProfileDirectory The folder TeamRun once made for Grok, read as the person's own home.
    * @param home Where each provider's Grok home is; from the environment and `formerProfileDirectory` by default.
    * @param shortHome What a launch names as `GROK_HOME` when the Grok home is too deep for Grok's saved images on Windows.
+   * @param launchDirectory The empty folder Grok starts in outside a chat turn, made when missing, so it never starts in the person's home folder;
+   * `teamrun-launch` in the temporary folder by default.
    */
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, locate?: () => ProcessCommand | null,
-    home?: GrokHome, shortHome?: GrokShortHome);
+    home?: GrokHome, shortHome?: GrokShortHome, launchDirectory?: string);
 
   /**
-   * Launches Grok in the provider's Grok home, with `GrokEnvironment`, from the person's home folder, with `--permission-mode bypassPermissions`
-   * for Always-approve and `--permission-mode default` otherwise, and without its own sub-agents in a read-only mode; Grok's own settings,
-   * memory, rules and MCP servers apply, and TeamRun writes none of its files. A launch with no requested settings is outside a chat turn,
+   * Launches Grok in the provider's Grok home, with `GrokEnvironment`, from the turn's folder, or the launch folder without one, with
+   * `--permission-mode bypassPermissions` for Always-approve and `--permission-mode default` otherwise, and without its own sub-agents in a read-only
+   * mode; Grok's own settings, memory, rules and MCP servers apply, and TeamRun writes none of its files. A launch with no requested settings is outside a chat turn,
    * so its memory is off. A title session runs in `GrokHome.titleDirectory`, made if missing, signed in through the provider's Grok home's
    * `auth.json`, or the person's own `GROK_AUTH_PATH` for their home, so it reads none of the person's instructions, memory, configuration or
    * MCP servers.
@@ -14721,12 +15102,13 @@ export declare class GeneralAcpAgent implements IAcpAgent {
    * @param command The command that starts the agent's ACP server, with its arguments, or `null` when it isn't found yet.
    * @param variables The variables the agent starts with beside the person's own, such as a registry entry's `env`.
    * @param environment The person's environment the agent's own is built from.
-   * @param homeDirectory The folder the agent starts in outside a turn, such as for a sign-in check.
+   * @param launchDirectory TeamRun's empty folder the agent starts in outside a turn, such as for a sign-in check, made when missing, so it never starts in
+   * the person's home folder.
    * @param locate Finds the command at each launch while it is `null`, so an update's new version takes effect.
    * @param program The agent's own program, without a batch file's `cmd.exe`, for a terminal sign-in.
    */
   public constructor(id: string, displayName: string, command: ProcessCommand | null, variables: Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>),
-    environment: NodeJS.ProcessEnv, homeDirectory: string, locate?: () => ProcessCommand | null, program?: () => string | null);
+    environment: NodeJS.ProcessEnv, launchDirectory: string, locate?: () => ProcessCommand | null, program?: () => string | null);
 
   /**
    * The command a `terminal` entry of `authMethods` signs in with, when no `agent` entry is listed: the program's name and the entry's `args`, with the program's folder put before
@@ -14745,7 +15127,7 @@ export declare class GeneralAcpAgent implements IAcpAgent {
 
   /**
    * Launches the command with the person's environment, less what `Resources.generalAcpExcludedEnvironment` names, and the agent's variables on top,
-   * in the turn's folder or the home folder.
+   * in the turn's folder or the launch folder.
    * @throws Error when the command isn't found.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
@@ -14807,8 +15189,8 @@ export declare class GeneralAcpAgent implements IAcpAgent {
 }
 
 /**
- * The OpenCode part of the shared ACP adapter: the person's own OpenCode, 1.18.31 and later 1.x, started as `opencode acp` in their home folder with
- * their configuration, sign-in and environment (`OpencodeDataFolder`, `OpencodeEnvironment`). OpenCode keeps its own sign-in, made with
+ * The OpenCode part of the shared ACP adapter: the person's own OpenCode, 1.18.31 and later 1.x, started as `opencode acp` in the chat's folder, or in
+ * TeamRun's empty launch folder outside a chat turn, with their configuration, sign-in and environment (`OpencodeDataFolder`, `OpencodeEnvironment`). OpenCode keeps its own sign-in, made with
  * `opencode auth login` in a TeamRun terminal: its `authenticate` does nothing, so a `session/new` tells whether it is signed in, and its `model`
  * and `mode` config options name the models and the Build and Plan modes; each model's effort levels come from `opencode models --verbose`,
  * since the session's `effort` option names a model's levels only once that model is chosen. Allow All runs in Build with every tool allowed at
@@ -14862,11 +15244,15 @@ export declare class OpencodeAgent implements IAcpAgent {
    * Creates the agent, its command looked for again while it is missing.
    * @param formerProfileDirectory The folder TeamRun once made for OpenCode's first provider, which now means the person's own.
    * @param data Where its data goes; from the environment by default.
+   * @param launchDirectory The empty folder OpenCode starts in outside a chat turn, made when missing, so it never starts in the person's home folder;
+   * `teamrun-launch` in the temporary folder by default.
    */
-  public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, locate?: () => ProcessCommand | null, data?: OpencodeDataFolder);
+  public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, locate?: () => ProcessCommand | null,
+    data?: OpencodeDataFolder, launchDirectory?: string);
 
   /**
-   * Launches `opencode acp` in the person's home folder, with `OpencodeEnvironment` built for the provider's folder and the requested mode.
+   * Launches `opencode acp` in the turn's folder, or the launch folder without one, with `OpencodeEnvironment` built for the provider's folder and the
+   * requested mode.
    * @param approvedTools The TeamRun tools the person isn't asked about, as the turn's tools name them; a launch outside a turn, such as a sign-in
    * check, passes `null` and keeps the last turn's tools.
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
@@ -15082,7 +15468,7 @@ export declare class FxAgent implements IAcpAgent {
   public statusLaunch(provider: Provider, environment: NodeJS.ProcessEnv): AcpLaunch;
 
   /**
-   * How `fx logout <account>` runs, in the person's home folder with fx's environment.
+   * How `fx logout <account>` runs, in the launch folder with fx's environment.
    * @param environment The environment fx's own is built from.
    * @throws Error when fx isn't installed.
    */
@@ -15114,6 +15500,8 @@ export declare class FxAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean;
   public readonly fallbackModels: readonly string[];
   public readonly compacts: boolean;
+  public readonly compactsIfListed: boolean;
+  public readonly reportsCompactionInReply: boolean;
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
@@ -15138,11 +15526,14 @@ export declare class FxAgent implements IAcpAgent {
    * The kind's profile is the person's own `.fx` in the home folder that `HOME`, or `USERPROFILE` on Windows, names: its usual folder and a
    * person's folder, so the sign-in terminal runs `fx login` with no profile variable, and the Providers tab's search finds it by its `settings.json`
    * or `auth.json`. Its `singleAccount` is `Resources.fxOneAccountPerComputer` on every platform, since every fx provider would use that fx.
+   * @param launchDirectory The empty folder fx starts in without a working directory, made when missing, so it never starts in the person's home folder;
+   * `teamrun-launch` in the temporary folder by default.
    */
-  public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, locate?: () => ProcessCommand | null, platform?: string);
+  public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, locate?: () => ProcessCommand | null, platform?: string,
+    launchDirectory?: string);
 
   /**
-   * Starts `fx acp` in the working directory, or in the person's home folder without one; the provider's folder isn't passed.
+   * Starts `fx acp` in the working directory, or in the launch folder without one; the provider's folder isn't passed.
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
    * @throws Error with `Resources.fxNotFound`, or `Resources.fxWindowsNotFound` on Windows, when fx isn't installed.
    */
@@ -15238,6 +15629,7 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly modelAtLaunch: boolean;
   public readonly fallbackModels: readonly string[];
   public readonly compacts: boolean;
+  public readonly compactsIfListed: boolean;
   public readonly sharedServerTransports: readonly SharedMcpTransport[];
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;

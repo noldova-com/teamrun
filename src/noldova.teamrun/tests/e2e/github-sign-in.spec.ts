@@ -127,7 +127,8 @@ test("Settings' Accounts and hosts page lines up with Settings' other pages, and
 
 test("with the default Links setting, the GitHub card's sign-in on Settings' Accounts and hosts page opens a device code's page in the person's browser and not in the app's Browser", async ({ app }) => {
   const log = path.join(app.work, "github.log");
-  const page = await app.openChatAsync({ TEAMRUN_GITHUB_DOUBLE_CODE: USER_CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log, TEAMRUN_GITHUB_DOUBLE_VERIFICATION: OTHER_VERIFICATION_URI }, [DOUBLE]);
+  const page = await app
+    .openChatAsync({ TEAMRUN_GITHUB_DOUBLE_CODE: USER_CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log, TEAMRUN_GITHUB_DOUBLE_VERIFICATION: OTHER_VERIFICATION_URI }, [DOUBLE]);
   await app.electronApp.evaluate(({ shell }) => {
     const opened: OpenedLinks = [];
     globalThis.openedLinks = opened;

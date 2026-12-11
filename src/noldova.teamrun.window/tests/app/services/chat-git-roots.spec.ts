@@ -10,8 +10,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
-import { ChatFolderAttachParams, ChatWrittenFolders, ChatWrittenFoldersParams, Conversation, ConversationListParams, ConversationRewoundPayload, DetailEventPayload, DetailKind, EventName,
-  MessageDetail, MethodName } from "@noldova/teamrun.protocol";
+import { ChatFolderAttachParams, ChatWrittenFolders, ChatWrittenFoldersParams, Chat, ChatListParams, ChatRewoundPayload, DetailEventPayload, DetailKind, EventName,
+  MessageDetail, MessagePageParams, MethodName } from "@noldova/teamrun.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatGitRoots } from "../../../src/app/services/chat-git-roots";
@@ -23,8 +23,8 @@ import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("ChatGitRoots", () => {
-  const second: Conversation = new Conversation("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
-  const loose: Conversation = new Conversation("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
+  const second: Chat = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
+  const loose: Chat = new Chat("c3", null, "Loose", SampleData.timestamp, SampleData.timestamp);
   const written: MessageDetail = new MessageDetail(0, DetailKind.Command, "Write",
     { tool: "Write", input: { file_path: "D:\\api\\index.ts", content: "x" } }, SampleData.timestamp);
   const said: MessageDetail = SampleData.detail(1, DetailKind.Text, "Done.");
@@ -45,7 +45,7 @@ describe("ChatGitRoots", () => {
   const kept = (): string | null => localStorage.getItem(Resources.chatGitRepositoriesStorageKey);
   const create = async (shown: string | null = "c1"): Promise<void> => {
     context = SampleData.createContext()
-      .answer(MethodName.ConversationList, t => ConversationListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()]
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [SampleData.conversation.toJson(), second.toJson()]
         : [loose.toJson()])
       .answer(MethodName.ChatWrittenFolders, async t => {
         const answer: Promise<JsonValue> | undefined = held?.promise;
@@ -100,9 +100,27 @@ describe("ChatGitRoots", () => {
     expect(GitFolder.provideRoots).toHaveBeenCalledWith(context, roots, chosen);
   });
 
+  it("asks a newly shown chat's written folders only once that chat's first page is read", async () => {
+    await create();
+    provide();
+    await Wait.until(() => expect(asks()).toBe(1));
+    const read = new DeferredResponse();
+    context.answer(MethodName.MessagePage, () => read.promise);
+
+    const shown = store.conversationInView("c2");
+    await Wait.until(() => expect(context.requests.some(t => t.method === Resources.formatQualifiedName(MethodName.MessagePage)
+      && MessagePageParams.fromJson(t.parameters).chatId === "c2")).toBe(true));
+    expect(asks()).toBe(1);
+    read.resolve(SampleData.page([], false, false).toJson());
+    await shown;
+
+    await Wait.until(() => expect(asks()).toBe(2));
+  });
+
   it("gives the chat's extra folders after the written ones and its folder, each once, and follows a folder added to the chat", async () => {
     await create();
-    context.answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\docs", "D:\\repo", "D:\\elsewhere"], SampleData.timestamp).toJson());
+    context
+      .answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\docs", "D:\\repo", "D:\\elsewhere"], SampleData.timestamp).toJson());
     provide();
     await Wait.until(() => expect(roots()).toEqual(["D:\\elsewhere", "D:\\repo\\src", "D:\\repo"]));
 
@@ -119,7 +137,8 @@ describe("ChatGitRoots", () => {
     await create("c2");
     context.answerModule(GitNames.scanRepositoriesMethod, t => {
       const folder = GitFolderParams.fromJson(t).folder;
-      return (folder === SampleData.project.rootPath ? new GitRepositoryScan(ScanEnd.Complete, []) : new GitRepositoryScan(ScanEnd.Repository, [folder])).toJson();
+      return (folder === SampleData.project.rootPath ? new GitRepositoryScan(ScanEnd.Complete, []) : new GitRepositoryScan(ScanEnd.Repository, [folder]))
+        .toJson();
     }).answer(MethodName.ChatFolderAdd, u => {
       const params = ChatFolderAttachParams.fromJson(u);
       return (params.chatId === "c1" ? SampleData.conversation : second).withExtraFolders([params.folder], SampleData.timestamp).toJson();
@@ -150,7 +169,8 @@ describe("ChatGitRoots", () => {
     context.answerModule(GitNames.scanRepositoriesMethod, t => {
       const folder = GitFolderParams.fromJson(t).folder;
       if (folder === SampleData.project.rootPath)
-        return (repository ? new GitRepositoryScan(ScanEnd.Repository, [folder]) : new GitRepositoryScan(ScanEnd.Complete, ["D:\\repo\\api", "D:\\repo\\web"])).toJson();
+        return (repository ? new GitRepositoryScan(ScanEnd.Repository, [folder]) : new GitRepositoryScan(ScanEnd.Complete, ["D:\\repo\\api", "D:\\repo\\web"]))
+          .toJson();
 
       return new GitRepositoryScan(ScanEnd.Repository, [folder.split("\\").slice(0, 2).join("\\")]).toJson();
     }).answer(MethodName.ChatFolderAdd, () => SampleData.conversation.withExtraFolders(["D:\\context"], SampleData.timestamp).toJson());
@@ -213,6 +233,7 @@ describe("ChatGitRoots", () => {
     held = new DeferredResponse();
     provide();
     await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe(SampleData.reply.id));
+    await Wait.until(() => expect(asks()).toBe(1));
     context.emit(EventName.DetailAppended, new DetailEventPayload(SampleData.reply.id, written).toJson());
     context.emit(EventName.DetailUpdated, new DetailEventPayload(SampleData.reply.id, written).toJson());
     const waiting = asks();
@@ -230,6 +251,7 @@ describe("ChatGitRoots", () => {
     held = new DeferredResponse();
     provide();
     await Wait.until(() => expect(store.runningReplyOf("c1")?.id).toBe(SampleData.reply.id));
+    await Wait.until(() => expect(asks()).toBe(1));
     context.emit(EventName.DetailAppended, new DetailEventPayload(SampleData.reply.id, written).toJson());
     context.emit(EventName.StateResyncRequested, null);
     const first = held;
@@ -246,9 +268,9 @@ describe("ChatGitRoots", () => {
     provide();
     await Wait.until(() => expect(asks()).toBe(1));
 
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c2", 0).toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
     const other = asks();
-    context.emit(EventName.ConversationRewound, new ConversationRewoundPayload("c1", 0).toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 0).toJson());
     await Wait.until(() => expect(asks()).toBe(2));
     context.emit(EventName.StateResyncRequested, null);
 

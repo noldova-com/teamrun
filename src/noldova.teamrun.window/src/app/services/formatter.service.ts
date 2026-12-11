@@ -10,7 +10,8 @@ import { Injectable } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, FileChangeReader, type FileChangeSummary, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
-  PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ReplyAction, ReplyPlan, Resources as ProtocolResources, SubAgent, type Teammate,
+  PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
+  Resources as ProtocolResources, SubAgent, type Teammate,
   TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallInput, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -153,7 +154,7 @@ export class FormatterService {
       const sender = message.sender;
       if (message.author !== MessageAuthor.User || Object.isNull(sender))
         return null;
-      if (sender.chatId !== message.conversationId)
+      if (sender.chatId !== message.chatId)
         return new WakeReceived(sender.chatId, [], FormatterService.oldWakeEndOf(detail.text), null);
       const kind = FormatterService.oldLostTaskOf(detail.text);
       return Object.isNull(kind) ? new WakeReceived(null, [], null, null) : new WakeReceived(null, [], ProtocolResources.wakeLostEnd, new WakeTask(kind, null, null, null));
@@ -343,14 +344,14 @@ export class FormatterService {
     const savedPath = Object.isString(saved) ? saved : null;
     const stored = reader.storedPathOf(detail);
     if (!Object.isNull(stored))
-      return ViewedImage.stored(message.conversationId, message.id, stored, savedPath);
+      return ViewedImage.stored(message.chatId, message.id, stored, savedPath);
     const path = Object.isNull(rootPath) ? null : reader.generatedPathOf(detail, rootPath);
     if (!Object.isNull(path))
-      return ViewedImage.written(message.conversationId, message.id, path, this.isActive(message) ? detail.sequence : null);
+      return ViewedImage.written(message.chatId, message.id, path, this.isActive(message) ? detail.sequence : null);
     const data = payload?.[Resources.imageDataField];
     const mediaType = payload?.[Resources.mediaTypeField];
     return Object.isString(data) && Object.isString(mediaType)
-      ? ViewedImage.generated(message.conversationId, message.id, detail.sequence, savedPath, mediaType, data) : null;
+      ? ViewedImage.generated(message.chatId, message.id, detail.sequence, savedPath, mediaType, data) : null;
   }
 
   public missingImageOf(message: Message, detail: MessageDetail, rootPath: string | null): MissingImage | null {
@@ -495,7 +496,7 @@ export class FormatterService {
 
   public screenshotOf(message: Message, sequence: number): ViewedImage | null {
     const path = FormatterService.browserStepOf(message, sequence)?.storedPath ?? null;
-    return Object.isNull(path) ? null : ViewedImage.stored(message.conversationId, message.id, path, null);
+    return Object.isNull(path) ? null : ViewedImage.stored(message.chatId, message.id, path, null);
   }
 
   public pageOf(message: Message, sequence: number): string | null {
@@ -628,21 +629,30 @@ export class FormatterService {
     return String.isNullOrWhitespace(line) ? null : line;
   }
 
-  public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = []): string {
-    if (this.isWaitingForTurn(message))
+  public liveOf(message: Message, followers: readonly Message[] = []): Message | null {
+    const members = [message, ...followers];
+    return members.findLast(t => this.isActive(t) && !this.isWaitingForTurn(t)) ?? members.findLast(t => this.isActive(t)) ?? null;
+  }
+
+  public activityLabel(message: Message, now: number, activity: ReplyActivity | null = null, followers: readonly Message[] = [],
+    retry: ReplyRetryingPayload | null = null): string {
+    const live = this.liveOf(message, followers);
+    if (!Object.isNull(live) && this.isWaitingForTurn(live))
       return Resources.waitingForTurnLabel;
     if (Object.isNull(message.startedAt))
       return Resources.didNotStartLabel;
     const duration = Resources.formatDuration([message, ...followers].reduce((worked, t) => worked + FormatterService.workedOf(t, now), 0));
-    if (!this.isActive(message))
+    if (Object.isNull(live))
       return Resources.formatWorkedFor(duration);
     if (activity === ReplyActivity.Stopping)
       return Resources.stoppingLabel;
+    if (!Object.isNull(retry))
+      return Resources.formatRetrying(retry.attempt, retry.maximum, retry.reason);
     if (activity === ReplyActivity.SavingCheckpoint)
       return Resources.formatSavingCheckpointFor(duration);
     if (activity === ReplyActivity.Compacting)
       return Resources.formatCompactingFor(duration);
-    const isWaitingForFirst = message.status === MessageStatus.Running && this.segments(message).length === 0;
+    const isWaitingForFirst = live.status === MessageStatus.Running && this.segments(live).length === 0;
     return activity === ReplyActivity.Thinking || isWaitingForFirst ? Resources.formatThinkingFor(duration) : Resources.formatWorkingFor(duration);
   }
 

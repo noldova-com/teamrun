@@ -48,6 +48,12 @@ export class ResourcesTests {
     Assert.areEqual("foundPath", Resources.foundPathField);
     Assert.areEqual("notice", Resources.noticeField);
     Assert.areEqual("binaryPath", Resources.binaryPathField);
+    Assert.areEqual("serverAddress", Resources.serverAddressField);
+    Assert.areEqual("takesServerAddress", Resources.takesServerAddressField);
+    Assert.areEqual("http:", Resources.httpProtocol);
+    Assert.areEqual(JSON.stringify(["http:", "https:"]), JSON.stringify(Resources.serverProtocols));
+    Assert.isTrue(Resources.loopbackHostPattern.test("127.0.0.1"));
+    Assert.isTrue(Resources.versionSuffixPattern.test("/lab/v1"));
     Assert.areEqual("choosesServerPath", Resources.choosesServerPathField);
     Assert.areEqual("reportsLimits", Resources.reportsLimitsField);
     Assert.areEqual("carriesSessions", Resources.carriesSessionsField);

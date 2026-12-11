@@ -35,6 +35,8 @@ A dot before each teammate's name shows its status.
 
 - **Make one:** choose **+** on the **Organizations** header.
   A new organization starts empty, with no types.
+- **Open it:** choose its name, which also folds or unfolds its row, or **Open organization** in its row's menu (**More**, or right-click).
+  It opens in its own tab.
 - **Rename it:** open its row's menu (**More**, or right-click) and choose **Rename**.
 - **Give it a default folder:** **Set the default folder…** in its row's menu.
   Its teammates' Organization chats then work in that folder, unless a chat has a folder or a project of its own.

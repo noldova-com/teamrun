@@ -12,7 +12,7 @@ import type { ReadStream } from "node:tty";
 
 import { CliCommandException, CliCommandResult, UsageException } from "@noldova/desktop.cli";
 import {
-  DefaultTeammate, MentionResolver, MessageSendParams, MessageSendResult, MethodName, ProviderAbility, ProviderKind, type ProviderModel,
+  DefaultTeammate, MentionResolver, MessageSendParams, MessageSendResult, MethodName, ProviderAbility, ProviderKind, ProviderKindListParams, type ProviderModel,
   Resources as ProtocolResources, RequestedSettings, SenderEnvironment, Teammate, TeammateMention, TeammateName
 } from "@noldova/teamrun.protocol";
 
@@ -67,7 +67,8 @@ export class SendCommand extends TeamRunCommand {
   }
 
   private async refuseEffortAsync(kind: string, signal: AbortSignal): Promise<void> {
-    const found = (await this.client.listAsync(MethodName.ProviderKindList, null, signal, t => ProviderKind.fromJson(t))).find(t => t.id === kind);
+    const found = (await this.client.listAsync(MethodName.ProviderKindList, new ProviderKindListParams(false).toJson(), signal, t => ProviderKind.fromJson(t)))
+      .find(t => t.id === kind);
     if (Object.isUndefined(found))
       return;
     const reason = found.reasonAgainst(ProviderAbility.ChooseEffort);

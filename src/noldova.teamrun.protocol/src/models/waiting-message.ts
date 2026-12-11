@@ -59,16 +59,19 @@ export class WaitingMessage {
   }
 
   public static fromJson(value: unknown, path?: string): WaitingMessage {
-    const reader = JsonReader.fromValue(value, path);
+    return WaitingMessage.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): WaitingMessage {
     const message = reader.readObject(Resources.messageField);
     return new WaitingMessage(
       reader.readNonBlankString(Resources.idField),
       reader.readOneOf(Resources.deliveryField, Object.values(MessageDelivery)),
-      MessageSendParams.fromJson(message.toJson(), message.path),
+      MessageSendParams.fromReader(message),
       reader.readNonBlankString(Resources.createdAtField),
       reader.hasField(Resources.failureField) ? reader.readNonBlankString(Resources.failureField) : null,
       reader.hasField(Resources.fromOutsideField) && reader.readBoolean(Resources.fromOutsideField),
-      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromJson(t.toJson(), t.path)) : []);
+      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : []);
   }
 
   public toJson(): JsonObject {

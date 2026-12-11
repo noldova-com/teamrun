@@ -31,6 +31,7 @@ import {
   ProviderKind,
   ProviderModel,
   ReplyPlan,
+  ReplyRetryingPayload,
   RequestedSettings,
   SubAgent,
   SubAgentStatus,
@@ -234,7 +235,8 @@ describe("FormatterService", () => {
     expect(segments.map(t => `${t.kind}:${t.key}:${t.entries.length}`))
       .toEqual(["Activity:0:2", "Text:3:0", "Activity:4:2", "Image:6:0", "Activity:7:2", "Text:9:0"]);
     expect(formatter().activity(message).map(t => t.detail.sequence)).toEqual([0, 1, 4, 5, 7, 8]);
-    expect(segments.map(t => formatter().activitySummary(t.entries))).toEqual(["Read 1 file, 1 more step", "", "Ran 1 command, edited 1 file", "", "Searched once, thought once", ""]);
+    expect(segments.map(t => formatter().activitySummary(t.entries)))
+      .toEqual(["Read 1 file, 1 more step", "", "Ran 1 command, edited 1 file", "", "Searched once, thought once", ""]);
     expect(formatter().activitySummary(formatter().activity(reply([detail(0, DetailKind.Note, "a"), detail(1, DetailKind.Note, "b")])))).toBe("2 steps");
     expect(formatter().activitySummary(formatter().activity(reply([detail(0, DetailKind.Note, "a")])))).toBe("1 step");
     const commands = reply([detail(0, DetailKind.Command, "> a"), detail(1, DetailKind.Command, "> b"), detail(2, DetailKind.Note, "c"), detail(3, DetailKind.Note, "d")]);
@@ -245,8 +247,10 @@ describe("FormatterService", () => {
     expect(formatter().activitySummary(formatter().activity(many))).toBe("Ran 2 commands, read 2 files, searched 2 times");
     expect(formatter().activitySummary([...formatter().activity(commands).slice(0, 2), new ActivityEntry(detail(4, DetailKind.Text, "Then the rest."), null)]))
       .toBe("Ran 2 commands");
-    expect(message.details.map(t => formatter().isGeneratedImage(t))).toEqual([false, false, false, false, false, false, true, false, false, false, false, false]);
-    expect(message.details.map(t => formatter().isWorkingTreeEvidence(t))).toEqual([false, false, false, false, false, false, false, false, false, false, true, true]);
+    expect(message.details.map(t => formatter().isGeneratedImage(t)))
+      .toEqual([false, false, false, false, false, false, true, false, false, false, false, false]);
+    expect(message.details.map(t => formatter().isWorkingTreeEvidence(t)))
+      .toEqual([false, false, false, false, false, false, false, false, false, false, true, true]);
   });
 
   it("shows a generated image from TeamRun's stored copy, else from where it was saved in the project, else from its own bytes, else not at all", () => {
@@ -546,7 +550,8 @@ describe("FormatterService", () => {
     ]);
     const calls = formatter().callsOf(message, formatter().activity(message), null);
 
-    expect(calls.map(t => [t.outputLanguage, t.isOutputNumbered])).toEqual([["ts", true], ["py", false], [null, true], [null, false], [null, true], [null, false],
+    expect(calls.map(t => [t.outputLanguage, t.isOutputNumbered]))
+      .toEqual([["ts", true], ["py", false], [null, true], [null, false], [null, true], [null, false],
       [null, false], ["ts", true], ["py", false], [null, true]]);
     expect(calls[0]?.output).toBe(numbered);
   });
@@ -680,7 +685,7 @@ describe("FormatterService", () => {
     ]);
     const shot = formatter().screenshotOf(message, 1);
 
-    expect([shot?.key, shot?.conversationId, shot?.messageId, shot?.path]).toEqual([`${message.id}:${stored}`, message.conversationId, message.id, stored]);
+    expect([shot?.key, shot?.conversationId, shot?.messageId, shot?.path]).toEqual([`${message.id}:${stored}`, message.chatId, message.id, stored]);
     expect([0, 2, 3, 4].map(t => formatter().screenshotOf(message, t))).toEqual([null, null, null, null]);
     expect([0, 1, 2, 3, 4].map(t => formatter().pageOf(message, t))).toEqual([null, "shop.test/cart", "shop.test/cart", null, null]);
     expect(message.details.map(t => formatter().callOf(new ActivityEntry(t, null), false, null).hasOutputControl)).toEqual([false, true, true, false]);
@@ -827,10 +832,12 @@ describe("FormatterService", () => {
     const parallel = [detail(0, DetailKind.Command, "> a"), bash(1, "t1"), bash(2, "t2")];
 
     expect(statusesOf(parallel, MessageStatus.Running)).toEqual([ToolCallStatus.Succeeded, ToolCallStatus.Running, ToolCallStatus.Running]);
-    expect(statusesOf([...parallel, result(3, "t1")], MessageStatus.Running)).toEqual([ToolCallStatus.Succeeded, ToolCallStatus.Succeeded, ToolCallStatus.Running]);
+    expect(statusesOf([...parallel, result(3, "t1")], MessageStatus.Running))
+      .toEqual([ToolCallStatus.Succeeded, ToolCallStatus.Succeeded, ToolCallStatus.Running]);
     expect(statusesOf([...parallel, result(3, "t1"), result(4, "t2")], MessageStatus.Running))
       .toEqual([ToolCallStatus.Succeeded, ToolCallStatus.Succeeded, ToolCallStatus.Succeeded]);
-    expect(statusesOf([...parallel, result(3, "t1")], MessageStatus.Cancelled)).toEqual([ToolCallStatus.Succeeded, ToolCallStatus.Succeeded, ToolCallStatus.Cancelled]);
+    expect(statusesOf([...parallel, result(3, "t1")], MessageStatus.Cancelled))
+      .toEqual([ToolCallStatus.Succeeded, ToolCallStatus.Succeeded, ToolCallStatus.Cancelled]);
     expect(statusesOf([...parallel, result(3, "t1"), result(4, "t2")], MessageStatus.Completed))
       .toEqual([ToolCallStatus.Succeeded, ToolCallStatus.Succeeded, ToolCallStatus.Succeeded]);
     expect(statusesOf([result(0, "t9")], MessageStatus.Cancelled)).toEqual([ToolCallStatus.Succeeded]);
@@ -905,7 +912,8 @@ describe("FormatterService", () => {
 
     expect([statusOf(failed, MessageStatus.Running), statusOf(failed, MessageStatus.Completed)]).toEqual([ToolCallStatus.Failed, ToolCallStatus.Failed]);
     expect(statusOf("completed", MessageStatus.Running)).toBe(ToolCallStatus.Succeeded);
-    expect([statusOf("inProgress", MessageStatus.Running), statusOf("inProgress", MessageStatus.Cancelled)]).toEqual([ToolCallStatus.Running, ToolCallStatus.Cancelled]);
+    expect([statusOf("inProgress", MessageStatus.Running), statusOf("inProgress", MessageStatus.Cancelled)])
+      .toEqual([ToolCallStatus.Running, ToolCallStatus.Cancelled]);
   });
 
   it.each([
@@ -1011,9 +1019,29 @@ describe("FormatterService", () => {
     const start = Date.parse(SampleData.timestamp);
     const at = (seconds: number): string => new Date(start + seconds * 1000).toISOString();
     const ended = new Message("f1", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed, [], SampleData.provenance, at(0), at(10), at(40));
-    const waiting = new Message("f2", "c1", 3, MessageAuthor.Provider, "r1", MessageStatus.Pending, [], SampleData.provenance, at(50), null, null);
+    const unstarted = new Message("f2", "c1", 3, MessageAuthor.Provider, "r1", MessageStatus.Cancelled, [], SampleData.provenance, at(50), null, at(55));
 
-    expect(formatter().activityLabel(reply([]), start + 60_000, null, [ended, waiting])).toBe(Resources.formatWorkedFor("30s"));
+    expect(formatter().activityLabel(reply([]), start + 60_000, null, [ended, unstarted])).toBe(Resources.formatWorkedFor("30s"));
+  });
+
+  it("says a group works while a reply it continues with still runs or waits, though the reply that heads it has ended, and worked once all have", () => {
+    const start = Date.parse(SampleData.timestamp);
+    const started = new Date(start + 40_000).toISOString();
+    const ended = new Date(start + 50_000).toISOString();
+    const step = detail(0, DetailKind.Command, "> ls", { tool: "Bash", toolUseId: "t1" });
+    const working = new Message("f1", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [step], SampleData.provenance, started, started, null);
+    const thinking = new Message("f2", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Running, [], SampleData.provenance, started, started, null);
+    const asking = new Message("f3", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.AwaitingApproval, [step], SampleData.provenance, started, started,
+      null);
+    const waiting = new Message("f4", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Pending, [], SampleData.provenance, started, null, null);
+    const done = new Message("f5", "c1", 2, MessageAuthor.Provider, "r1", MessageStatus.Completed, [step], SampleData.provenance, started, started, ended);
+
+    expect([working, thinking, asking, waiting, done]
+      .map(t => formatter().activityLabel(reply([]), start + 60_000, t === asking ? ReplyActivity.Compacting : null, [t])))
+      .toEqual(["Working for 20s", "Thinking… 20s", "Compacting context… 20s", "Waiting for its turn", "Worked for 10s"]);
+    expect([formatter().liveOf(reply([]), [done, thinking])?.id, formatter().liveOf(reply([]), [done])]).toEqual(["f2", null]);
+    expect([formatter().liveOf(reply([]), [working, waiting])?.id, formatter().liveOf(reply([]), [done, waiting])?.id]).toEqual(["f1", "f4"]);
+    expect(formatter().activityLabel(reply([]), start + 60_000, null, [working, waiting])).toBe("Working for 20s");
   });
 
   it("labels activity with the duration and the step count", () => {
@@ -1050,6 +1078,17 @@ describe("FormatterService", () => {
       label([], MessageStatus.Pending, ReplyActivity.Thinking),
       label([], MessageStatus.Completed, ReplyActivity.Thinking)
     ]).toEqual(["Thinking… 12s", "Working for 12s", "Working for 12s", "Working for 12s", "Thinking… 12s", "Working for 12s", "Waiting for its turn", "Worked for 0s"]);
+  });
+
+  it("says a working reply is retrying with its attempt, maximum and reason unless it is stopping, and a reply that isn't working what it did", () => {
+    const at = Date.parse(SampleData.timestamp) + 12_000;
+    const retry = new ReplyRetryingPayload(SampleData.reply.id, 3, 10, "HTTP 429: rate limit");
+    const label = (status: MessageStatus, activity: ReplyActivity | null): string =>
+      formatter().activityLabel(reply([detail(0, DetailKind.Text, "Hello")], status), at, activity, [], retry);
+
+    expect([label(MessageStatus.Running, null), label(MessageStatus.Running, ReplyActivity.Compacting), label(MessageStatus.Running, ReplyActivity.Stopping),
+      label(MessageStatus.Completed, null)]).toEqual(["Retrying (3 of 10)… HTTP 429: rate limit", "Retrying (3 of 10)… HTTP 429: rate limit", "Stopping…",
+      "Worked for 0s"]);
   });
 
   it("says a working reply is saving a checkpoint, timed from its start, or stopping, and a reply that isn't working what it did", () => {
@@ -1145,7 +1184,8 @@ describe("FormatterService", () => {
     const ran = settings(new RequestedSettings("codex", null, null), new ObservedSettings("codex", "gpt-6.1-sol", "high", null));
     const unavailable = settings(new RequestedSettings("codex", "gpt-6.1-sol", null), new ObservedSettings("codex", null, null, null, true));
 
-    expect([formatter().modelLine(ran, [SampleData.codex], catalog), formatter().modelLine(ran, [SampleData.codex])]).toEqual(["GPT-6.1-Sol · high", "gpt-6.1-sol · high"]);
+    expect([formatter().modelLine(ran, [SampleData.codex], catalog), formatter().modelLine(ran, [SampleData.codex])])
+      .toEqual(["GPT-6.1-Sol · high", "gpt-6.1-sol · high"]);
     expect(formatter().modelLine(unavailable, [SampleData.codex], catalog)).toBe("Default model, GPT-6.1-Sol not available");
   });
 
@@ -1180,7 +1220,8 @@ describe("FormatterService", () => {
 
     expect(formatter().teammateSummary(teammate("a2", null), providers, kinds)).toBe(`GitHub Copilot · Home · Auto · ${Resources.modelDefaultEffort}`);
     expect(formatter().teammateSummary(teammate("a2", "gpt-5"), providers, kinds)).toBe(`GitHub Copilot · Home · gpt-5 · ${Resources.modelDefaultEffort}`);
-    expect(formatter().teammateSummary(teammate("a1", null), providers, kinds)).toBe(`Codex · Work · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
+    expect(formatter().teammateSummary(teammate("a1", null), providers, kinds))
+      .toBe(`Codex · Work · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
     expect(formatter().teammateSummary(teammate("gone", null), providers, kinds))
       .toBe(`${Resources.unavailableTeammateLabel} · ${Resources.providerDefaultModel} · ${Resources.modelDefaultEffort}`);
     expect(formatter().modelName(null, "copilot", kinds)).toBe("Auto");
@@ -1201,7 +1242,8 @@ describe("FormatterService", () => {
     const catalog = new ModelCatalog([new ProviderModel("gpt-6.1-sol", "GPT-6.1-Sol", "", [], true, null, true)], 1, false);
     const teammate = new Teammate("t1", "Tess", null, "a1", Harness.Provider, "gpt-6.1-sol", null, "t", "t");
 
-    expect(formatter().teammateSummary(teammate, [SampleData.provider], [SampleData.codex], catalog)).toBe(`Codex · Work · GPT-6.1-Sol · ${Resources.modelDefaultEffort}`);
+    expect(formatter().teammateSummary(teammate, [SampleData.provider], [SampleData.codex], catalog))
+      .toBe(`Codex · Work · GPT-6.1-Sol · ${Resources.modelDefaultEffort}`);
     expect(formatter().teammateModel(teammate, [SampleData.provider], [SampleData.codex], catalog)).toBe("GPT-6.1-Sol");
     expect(formatter().teammateModel(teammate, [SampleData.provider], [SampleData.codex])).toBe("gpt-6.1-sol");
     expect(formatter().modelName("gpt-6.1-sol", "codex", [SampleData.codex], catalog)).toBe("GPT-6.1-Sol");
@@ -1220,7 +1262,8 @@ describe("FormatterService", () => {
     for (const status of [MessageStatus.Completed, MessageStatus.Failed, MessageStatus.Cancelled, MessageStatus.Interrupted]) {
       const ended = formatter().planOf(shown(status));
       expect(ended).not.toBeNull();
-      expect([status, steps(ended), ended?.explanation, ended?.text, ended?.approved, ended?.completedCount]).toEqual([status, [["Read the code", PlanStepStatus.Completed, null],
+      expect([status, steps(ended), ended?.explanation, ended?.text, ended?.approved, ended?.completedCount])
+        .toEqual([status, [["Read the code", PlanStepStatus.Completed, null],
         ["Fix the bug", PlanStepStatus.Pending, null], ["Run the tests", PlanStepStatus.Pending, null]], "First the code", "# Fix it", true, 1]);
     }
   });
@@ -1255,7 +1298,8 @@ describe("FormatterService", () => {
         ["1", "Looking around", ToolCallStatus.Succeeded, null], ["2", "> ls", ToolCallStatus.Succeeded, "parser.ts"], ["6", "Grep: parse", ToolCallStatus.Running, null]]);
       expect(formatter().subAgentPlanOf(shown, 0)?.steps.map(t => t.text)).toEqual(["Read the parser"]);
       expect(formatter().planOf(shown)).toBeNull();
-      expect(formatter().activitySummary(formatter().activity(shown))).toBe(Resources.formatActivitySummary([Resources.formatCommandCount(1), Resources.formatOtherStepCount(1, false)]));
+      expect(formatter().activitySummary(formatter().activity(shown)))
+        .toBe(Resources.formatActivitySummary([Resources.formatCommandCount(1), Resources.formatOtherStepCount(1, false)]));
       expect(formatter().stepOf(Required.of(formatter().activity(shown)[0]), null).title).toBe("Explore the parser");
     });
 
@@ -1283,7 +1327,8 @@ describe("FormatterService", () => {
           [["Read the code", done, null], ["Fix the bug", running, "Fixing the bug"], ["Run the tests", pending, null]]]);
       for (const status of [SubAgentStatus.Completed, SubAgentStatus.Failed, SubAgentStatus.Stopped])
         for (const replyStatus of [MessageStatus.Running, MessageStatus.AwaitingApproval, MessageStatus.Completed])
-          expect(statuses(status, replyStatus)).toEqual([status, replyStatus, [["Read the code", done, null], ["Fix the bug", pending, null], ["Run the tests", pending, null]]]);
+          expect(statuses(status, replyStatus))
+            .toEqual([status, replyStatus, [["Read the code", done, null], ["Fix the bug", pending, null], ["Run the tests", pending, null]]]);
     });
 
     it("ends by its own state, timed by its usage, with its result as its text, or its summary when it ran in the background, and cuts off the steps it left open", () => {
@@ -1298,7 +1343,8 @@ describe("FormatterService", () => {
         .toEqual([ToolCallStatus.Succeeded, 3000, "claude-haiku-5\n\nFound it in parser.ts", true, [ToolCallStatus.Cancelled]]);
       expect([SubAgentStatus.Failed, SubAgentStatus.Stopped].map(t => ended(t).status)).toEqual([ToolCallStatus.Failed, ToolCallStatus.Cancelled]);
       expect(ended(SubAgentStatus.Completed, true).output).toBe("claude-haiku-5\n\nFinished the scan");
-      expect(formatter().stepOf(Required.of(formatter().activity(reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Failed))]))[0]), null).isFailed).toBe(true);
+      expect(formatter().stepOf(Required.of(formatter().activity(reply([detail(0, DetailKind.SubAgent, "Explore the parser", agent(SubAgentStatus.Failed))]))[0]), null).isFailed)
+        .toBe(true);
     });
 
     it("shows no output when it has no model, usage or text, and reads as a plain step when its payload doesn't read", () => {
@@ -1343,11 +1389,13 @@ describe("FormatterService", () => {
       const statusesOf = (askers: ReadonlySet<string | null> | null): ToolCallStatus[][] =>
         formatter().callsOf(shown, formatter().activity(shown), null, false, false, askers).map(t => [t.status, ...t.children.map(u => u.status)]);
 
-      expect(statusesOf(new Set(["One"]))).toEqual([[ToolCallStatus.Running, ToolCallStatus.AwaitingPermission], [ToolCallStatus.Running, ToolCallStatus.Running],
+      expect(statusesOf(new Set(["One"])))
+        .toEqual([[ToolCallStatus.Running, ToolCallStatus.AwaitingPermission], [ToolCallStatus.Running, ToolCallStatus.Running],
         [ToolCallStatus.Running]]);
       expect(statusesOf(new Set([null]))).toEqual([[ToolCallStatus.Running, ToolCallStatus.Running], [ToolCallStatus.Running, ToolCallStatus.Running],
         [ToolCallStatus.AwaitingPermission]]);
-      expect(statusesOf(null)).toEqual([[ToolCallStatus.Running, ToolCallStatus.AwaitingPermission], [ToolCallStatus.Running, ToolCallStatus.AwaitingPermission],
+      expect(statusesOf(null))
+        .toEqual([[ToolCallStatus.Running, ToolCallStatus.AwaitingPermission], [ToolCallStatus.Running, ToolCallStatus.AwaitingPermission],
         [ToolCallStatus.AwaitingPermission]]);
     });
 
@@ -1375,7 +1423,8 @@ describe("FormatterService", () => {
       expect(statusesOf(ended, new Set([null]))[1]).toEqual([ToolCallStatus.AwaitingPermission]);
       expect(statusesOf(ended, null)[0]).toEqual([ToolCallStatus.Running, ToolCallStatus.Running]);
       expect(statusesOf(running, new Set(["One"]))[0]).toEqual([ToolCallStatus.Running, ToolCallStatus.Running]);
-      expect([formatter().waitsOn(ended, new Set()), formatter().waitsOn(ended, null), formatter().waitsOn(running, new Set([null]))]).toEqual([true, false, false]);
+      expect([formatter().waitsOn(ended, new Set()), formatter().waitsOn(ended, null), formatter().waitsOn(running, new Set([null]))])
+        .toEqual([true, false, false]);
     });
 
     it("nests a sub-agent that one of its own steps starts", () => {

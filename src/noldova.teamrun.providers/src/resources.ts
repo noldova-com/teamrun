@@ -234,9 +234,12 @@ export class Resources {
     "    }",
     "  };",
     `  const toolsUrl = process.env[${JSON.stringify(Resources.piToolsUrlVariable)}];`,
+    `  const toolsToken = process.env[${JSON.stringify(Resources.piToolsTokenVariable)}];`,
+    `  delete process.env[${JSON.stringify(Resources.piToolsUrlVariable)}];`,
+    `  delete process.env[${JSON.stringify(Resources.piToolsTokenVariable)}];`,
     "  if (toolsUrl)",
     `    register(${JSON.stringify(ProtocolResources.mcpServerName)}, { url: toolsUrl, exposure: ${JSON.stringify(Resources.piDirectExposure)},`,
-    `      headers: { ${JSON.stringify(ProtocolResources.authorizationHeaderName)}: "Bearer " + process.env[${JSON.stringify(Resources.piToolsTokenVariable)}] } });`,
+    `      headers: { ${JSON.stringify(ProtocolResources.authorizationHeaderName)}: "Bearer " + toolsToken } });`,
     `  const shared = process.env[${JSON.stringify(Resources.piSharedServersVariable)}];`,
     "  if (shared)",
     "    for (const [name, config] of Object.entries(JSON.parse(shared)))",
@@ -407,6 +410,7 @@ export class Resources {
   public static readonly acpCloseCapabilityField: string = "close";
   public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";
   public static readonly profileMarker: string = ".teamrun-managed-profile";
+  public static readonly providerLaunchFolderName: string = "teamrun-launch";
   public static readonly profileDirectoryParameter: string = "profileDirectory";
   public static readonly acpModelsField: string = "models";
   public static readonly acpStopReasonField: string = "stopReason";
@@ -855,7 +859,6 @@ export class Resources {
   public static readonly savedSecretsStdioOnlyShort: string = "saved secrets reach its stdio servers only";
   public static readonly savedSecretsFromEnvironmentOnlyShort: string = "reads values only from its environment";
   public static readonly sharedMcpUnconfirmedShort: string = "not confirmed yet";
-  public static readonly antigravityExcludedEnvironment: RegExp = /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)|^(?:GEMINI|GOOGLE|GCLOUD|CLOUDSDK|AGY|ANTIGRAVITY)_|^(?:BROWSER|PYTHONUNBUFFERED|ELECTRON_RUN_AS_NODE|TEMP|TMP|TMPDIR)$/i;
   public static readonly antigravityDownloadOrigin: string = "https://dl.google.com/";
   public static readonly antigravityDownloadPath: string = "/agy-extensions/releases/";
   public static readonly antigravityNoRelease: string = "Antigravity's ACP server has no build for this computer.";
@@ -1043,7 +1046,7 @@ export class Resources {
   public static readonly acpRegistryIdMaxLength: number = 64;
   public static readonly acpRegistryDeviceNames: RegExp = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/u;
   public static readonly acpRegistryOwnProviderIds: readonly string[] = ["antigravity", "antigravity-acp", "claude", "claude-acp", "codex", "codex-acp", "copilot",
-    "cursor", "fx", "github-copilot-cli", "grok", "grok-build", "muse", "opencode", "opencode-v2", "pi", "pi-acp"];
+    "cursor", "fx", "github-copilot-cli", "grok", "grok-build", "local", "muse", "opencode", "opencode-v2", "pi", "pi-acp"];
   public static readonly acpRegistryLoopbackHosts: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
   public static readonly acpRegistryHttpsProtocol: string = "https:";
   public static readonly acpRegistryHttpProtocol: string = "http:";
@@ -1053,6 +1056,8 @@ export class Resources {
   public static readonly acpRegistryLengthHeader: string = "content-length";
   public static readonly generalAcpExcludedEnvironment: RegExp =
     /(?:KEY|TOKEN|SECRET|PASS|_PWD|CREDENTIAL|AUTH|COOKIE|JWT|BEARER)|^(?:ANTHROPIC|OPENAI|OPENROUTER|GROQ|DEEPSEEK|MISTRAL|XAI|GROK|GEMINI|GOOGLE|GCLOUD|CLOUDSDK|VERTEX|AWS|AZURE|CODEX|CLAUDE|COPILOT|GITHUB|GH|CURSOR|OPENCODE|ANTIGRAVITY|AGY|HF|HUGGINGFACE|TOGETHER|FIREWORKS|CEREBRAS|ZHIPU|MOONSHOT|CLOUDFLARE|VERCEL|AI_GATEWAY|FX|GIT_CONFIG|GIT_ASKPASS|SSH_ASKPASS)(?:_|$)/i;
+  public static readonly antigravityExcludedEnvironment: RegExp =
+    new RegExp(`${Resources.generalAcpExcludedEnvironment.source}|^(?:BROWSER|PYTHONUNBUFFERED|ELECTRON_RUN_AS_NODE|TEMP|TMP|TMPDIR)$`, "i");
   public static readonly acpRegistryVariablePattern: RegExp = /^[A-Za-z_][A-Za-z0-9_]*$/u;
   public static readonly localAcpKindPrefix: string = "local-";
   public static readonly geminiCliMetaField: string = "gemini-cli";
@@ -1359,6 +1364,24 @@ export class Resources {
   public static readonly enabledValue: string = "1";
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
+  public static readonly claudeSettingsArgument: string = "--settings";
+  public static readonly claudeKeyTokenBytes: number = 32;
+  public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
+  public static readonly claudeKeyTokenFile: string = "token";
+  public static readonly claudeKeyProcessFolderPrefix: string = "teamrun-keys-";
+  public static readonly claudeKeyPath: string = "/";
+  public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
+  public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+  public static readonly claudeKeyPrinterFailedExit: number = 1;
+  public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
+  public static readonly newFileFlag: string = "wx";
+  public static readonly ownerOnlyFileMode: number = 0o600;
+  public static readonly ownerOnlyFolderMode: number = 0o700;
+  public static readonly loopbackAddress: string = "127.0.0.1";
+  public static readonly requestEvent: string = "request";
+  public static readonly getMethod: string = "GET";
+  public static readonly okStatus: number = 200;
+  public static readonly notFoundStatus: number = 404;
   public static readonly claudeCredentialVariablePattern: RegExp = /^(CLAUDE_|CLAUDEPID$|CLAUDECODE$|ANTHROPIC_)/i;
   public static readonly claudeSettingVariables: ReadonlySet<string> = new Set([
     "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
@@ -1454,6 +1477,7 @@ export class Resources {
   public static readonly maximumCommandOutputLength: number = 4000;
   public static readonly maximumToolResultLength: number = 6000;
   public static readonly maximumInputKeys: number = 4;
+  public static readonly maximumInputValueLength: number = 200;
   public static readonly claudeMaximumTurns: number = 400;
   public static readonly claudeThinkingDisplayArgument: string = "thinking-display";
   public static readonly claudeSummarizedThinkingDisplay: string = "summarized";
@@ -1879,6 +1903,9 @@ export class Resources {
   public static readonly acpTeamRunToolPattern: RegExp = /^teamrun(?:__|-)([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*)$/u;
   public static readonly teamRunToolNamePattern: RegExp = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/u;
   public static readonly approvedToolNamePattern: RegExp = /^[A-Za-z0-9_-]+$/;
+  public static readonly terminalEscapes: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;
+  public static readonly spaceRuns: RegExp = /\s+/g;
+  public static readonly askReasonField: string = "askReason";
   public static readonly controlCharacters: RegExp = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
   public static readonly pathFolders: RegExp =
     /(?<=[("'])(?:[A-Za-z]:[\\/]|\\\\|~?\/)(?:[^()"'\r\n]*[\\/])?|(?<=^|[\s=])(?:[A-Za-z]:[\\/]|\\\\|~?\/)(?:[^\s()"'\\/]+[\\/])*/g;
@@ -2344,10 +2371,15 @@ export class Resources {
   public static readonly terminalRunTool: string = "terminal_run";
   public static readonly terminalWriteTool: string = "terminal_write";
   public static readonly terminalStepTools: readonly string[] = [Resources.terminalRunTool, Resources.terminalWriteTool];
+  public static readonly browserTypeTool: string = "browser_type";
+  public static readonly secretInputTools: readonly string[] = [Resources.browserTypeTool, Resources.terminalWriteTool];
   public static readonly terminalIdKey: string = "terminal_id";
   public static readonly terminalCommandKey: string = "command";
   public static readonly terminalKeysKey: string = "keys";
-  public static readonly terminalTitleKey: string = "title";
+  public static readonly terminalAwaitingSecretMark: string = "(terminal.awaitingSecret)";
+  public static readonly terminalAwaitingSecretKey: string = "is_awaiting_secret";
+  public static readonly terminalNameKey: string = "name";
+  public static readonly terminalShellNameKey: string = "shell_name";
   public static readonly terminalStatusKey: string = "status";
   public static readonly terminalExitCodeKey: string = "exit_code";
   public static readonly terminalOutputKey: string = "output";
@@ -2549,6 +2581,13 @@ export class Resources {
   public static readonly signInStatusPath: string = "$.status";
   public static readonly toolInputPath: string = "$.input";
   public static readonly claudeStructuredContentPath: string = "$.tool_use_result.structuredContent";
+  public static readonly claudeToolResultPath: string = "$.tool_use_result";
+  public static readonly structuredPatchField: string = "structuredPatch";
+  public static readonly oldStartField: string = "oldStart";
+  public static readonly oldLinesField: string = "oldLines";
+  public static readonly newStartField: string = "newStart";
+  public static readonly newLinesField: string = "newLines";
+  public static readonly patchLinesField: string = "lines";
 
   public static readonly systemMessageType: "system" = "system";
   public static readonly assistantMessageType: "assistant" = "assistant";
@@ -2558,6 +2597,11 @@ export class Resources {
   public static readonly rejectedRateLimitStatus: string = "rejected";
   public static readonly allowedRateLimitStatuses: readonly string[] = ["allowed", "allowed_warning"];
   public static readonly rateLimitAssistantError: string = "rate_limit";
+  public static readonly authenticationFailedError: string = "authentication_failed";
+  public static readonly unknownAssistantError: string = "unknown";
+  public static readonly unauthorizedStatus: number = 401;
+  public static readonly apiRetrySubtype: "api_retry" = "api_retry";
+  public static readonly claudeSignInRefused: string = "Anthropic refused Claude Code's sign-in. Sign in again in Settings, Providers.";
   public static readonly initSubtype: "init" = "init";
   public static readonly thinkingTokensSubtype: "thinking_tokens" = "thinking_tokens";
   public static readonly compactBoundarySubtype: "compact_boundary" = "compact_boundary";
@@ -2705,6 +2749,18 @@ export class Resources {
   public static readonly claudeWakeUnanswered: string = "Nothing answered this: Claude Code didn't start it.";
   public static readonly turnNotSettled: string = "The turn has not ended yet, so it has no result.";
   public static readonly claudeDenied: string = "Denied by the TeamRun user.";
+
+  public static formatClaudeAskRule(rule: string): string {
+    return `An ask rule in your Claude Code settings matches ${rule}.`;
+  }
+
+  public static formatClaudeAskRuleContent(tool: string, content: string): string {
+    return `${tool}(${content})`;
+  }
+
+  public static formatClaudeAskReason(reason: string): string {
+    return `Claude Code says: ${reason}`;
+  }
   public static readonly claudeSubAgentUnasked: string =
     "Denied by TeamRun: the reply that started this sub-agent has ended, and no reply in the chat is running to ask the person in.";
   public static readonly claudeQuestionsSkipped: string = "The TeamRun user skipped these questions.";
@@ -2759,9 +2815,9 @@ export class Resources {
   public static readonly grokCompactAbility: string = "/compact, listed and sent alone";
   public static readonly opencodeCompactAbility: string = "/compact runs summarize";
   public static readonly cursorCompactAbility: string = "it has no compact command; asking for one only makes the model write a summary";
-  public static readonly antigravityCompactAbility: string = "it has no compact command; one sent alone just gets an answer, and the context meter keeps rising";
+  public static readonly antigravityCompactAbility: string = "when it lists /compact; it also compacts on its own near the context limit";
   public static readonly piCompactAbility: string = "compact";
-  public static readonly fxCompactAbility: string = "it has no compact command";
+  public static readonly fxCompactAbility: string = "when it lists /compact, saying so in its reply; it also compacts on its own at 80% of the context";
   public static readonly fxCommandsAbility: string = "it lists no commands";
   public static readonly acpAgentCompactAbility: string = "when it lists /compact and reports the compaction";
   public static readonly copilotImagesAbility: string = "when offered";
@@ -3004,6 +3060,32 @@ export class Resources {
   public static readonly piInstallAbility: string = "moves it to a terminal; you update it with pi update";
   public static readonly fxInstallAbility: string = "moves it to a terminal on macOS and Linux, since fx has no Windows build; you update it with fx upgrade";
   public static readonly acpAgentInstallAbility: string = "from the registry";
+  public static readonly localResumeAbility: string = "TeamRun keeps the chat in a session file of its own";
+  public static readonly localForkAbility: string = "TeamRun copies its session file";
+  public static readonly localCompactAbility: string = "it has no compaction of its own";
+  public static readonly localImagesAbility: string = "for a model that sees images";
+  public static readonly localFilesAbility: string = "it takes only images";
+  public static readonly localExtraFoldersAbility: string = "its file tools reach any folder, and the instructions name them";
+  public static readonly localSteerTurnAbility: string = "a turn takes no message until it ends";
+  public static readonly localChatTitleAbility: string = "it names no chats";
+  public static readonly localChooseEffortAbility: string = "thinking on or off";
+  public static readonly localChooseSpeedAbility: string = "it offers no speed choice";
+  public static readonly localChooseContextAbility: string = "for a model file; a server's model runs at the context the server set";
+  public static readonly localPlanModeAbility: string = "it has no plan mode";
+  public static readonly localModesAbility: string = "TeamRun's own file and command tools";
+  public static readonly localQuestionsAbility: string = "it asks in its reply's text";
+  public static readonly localPlanChecklistAbility: string = "it writes its checklist as plain text";
+  public static readonly localPlanLimitsAbility: string = "a model server has no plan limits";
+  public static readonly localSubAgentsAbility: string = "it has no sub-agents";
+  public static readonly localBackgroundCommandsAbility: string = "it has no background commands";
+  public static readonly localExplorerAbility: string = "Read only mode, where it only lists and reads files";
+  public static readonly localGeneratedImagesAbility: string = "its replies carry only text, thinking and tool calls";
+  public static readonly localSharedServersAbility: string = "it reaches TeamRun's tools only, not shared servers";
+  public static readonly localOwnServersAbility: string = "it has no servers of its own";
+  public static readonly localSignInAbility: string = "a model server needs no sign-in";
+  public static readonly localAccountAbility: string = "a model server has no account";
+  public static readonly localInstallAbility: string = "you install the model server or llama-server yourself";
+  public static readonly localCommandsAbility: string = "it has no commands";
   public static readonly museRunTurnAbility: string = "TeamRun reaches it, but hasn't seen it answer a turn yet";
   public static readonly museResumeAbility: string = "TeamRun can ask it to resume a chat, but hasn't seen one resumed yet";
   public static readonly museForkAbility: string = "it offers no fork";
@@ -3366,6 +3448,22 @@ export class Resources {
     return `${provider} takes no HTTP MCP servers, so TeamRun can't pass it the shared server ${server}.`;
   }
 
+  public static formatLoopbackHost(port: number): string {
+    return `${Resources.loopbackAddress}:${port}`;
+  }
+
+  public static formatPosixKeyCommand(program: string, script: string, port: number, tokenFile: string): string {
+    return `ELECTRON_RUN_AS_NODE=1 ${Resources.quotePosix(program)} ${Resources.quotePosix(script)} ${port} ${Resources.quotePosix(tokenFile)}`;
+  }
+
+  private static quotePosix(value: string): string {
+    return `'${value.replaceAll("'", "'\\''")}'`;
+  }
+
+  public static formatWindowsKeyCommand(program: string, script: string, port: number, tokenFile: string): string {
+    return `set ELECTRON_RUN_AS_NODE=1&& "${program}" "${script}" ${port} "${tokenFile}"`;
+  }
+
   public static formatBearerValue(token: string): string {
     return `Bearer ${token}`;
   }
@@ -3498,6 +3596,16 @@ export class Resources {
     return `Claude Code didn't switch to its ${mode} mode within ${timeout} ms.`;
   }
 
+  public static formatClaudeKeyRefused(label: string): string {
+    return `Anthropic refused the API key ${label}. Check the key in Settings, API keys.`;
+  }
+
+  public static formatClaudeRetryReason(status: number | null, error: string): string {
+    const words = error === Resources.unknownAssistantError ? null : error.replaceAll("_", " ");
+    const cause = Object.isNull(status) ? "No response" : `HTTP ${status}`;
+    return Object.isNull(words) ? cause : `${cause}: ${words}`;
+  }
+
   public static formatClaudeFailure(subtype: string, errors: readonly string[]): string {
     return errors.length === 0 ? subtype : `${subtype}: ${errors.join("; ")}`;
   }
@@ -3524,6 +3632,10 @@ export class Resources {
 
   public static formatToolWithKeys(tool: string, keys: string): string {
     return `${tool} (${keys})`;
+  }
+
+  public static formatInputValue(key: string, value: string): string {
+    return `${key}: ${value}`;
   }
 
   public static formatAcpTimeout(method: string): string {
@@ -4459,6 +4571,10 @@ export class Resources {
 
   public static formatPiTurnNotFound(entryId: string): string {
     return `Pi's session has no message ${entryId} to fork after.`;
+  }
+
+  public static formatPatchHunkHeader(oldStart: number, oldLines: number, newStart: number, newLines: number): string {
+    return `@@ -${oldStart},${oldLines} +${newStart},${newLines} @@`;
   }
 
   public static formatRolePrompt(instructions: string | null, prompt: string): string {

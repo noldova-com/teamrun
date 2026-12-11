@@ -8,7 +8,7 @@
 
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import type { TurnDetail } from "@noldova/teamrun.core";
+import { Resources as CoreResources, type TurnDetail } from "@noldova/teamrun.core";
 import { DetailKind, ReplyPlan } from "@noldova/teamrun.protocol";
 import { CodexItemReader, UsageValues } from "@noldova/teamrun.providers";
 
@@ -339,7 +339,8 @@ export class CodexItemReaderTests {
     const started = CodexItemReaderTests.reader.readStarted(JsonReader.fromValue({ ...call, status: "inProgress", result: null, error: null }));
     const completed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...call, status: "completed", error: null, result: {
       content: [{ type: "text", text: "ok\n\n\n[Status: Exited. Exit code: 0.]" }],
-      structuredContent: { terminal_id: "t1", title: "bash - project", status: "Exited", exit_code: 0, output: "ok\n" }, _meta: null
+      structuredContent: { terminal_id: "t1", title: "bash - project", name: null, shell_name: "Bash", status: "Exited", exit_code: 0, output: "ok\n" },
+      _meta: null
     } }));
     const failed = CodexItemReaderTests.reader.readCompleted(JsonReader.fromValue({ ...call, status: "failed", result: null,
       error: { message: "user rejected MCP tool call" } }), true);
@@ -348,12 +349,34 @@ export class CodexItemReaderTests {
       status: "inProgress", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "" }), JSON.stringify(started?.payload));
     Assert.areEqual(DetailKind.Command, completed?.kind);
     Assert.areEqual("$ npm test\nok\n\n(exit 0)", completed?.text);
-    Assert.areEqual("Run in bash - project", CodexItemReaderTests.payloadOf(completed)["title"]);
+    Assert.areEqual("Run in Bash", CodexItemReaderTests.payloadOf(completed)["title"]);
     Assert.areEqual("completed", CodexItemReaderTests.payloadOf(completed)["status"]);
     Assert.areEqual("m1", completed?.providerItemId);
     Assert.areEqual("$ npm test\nuser rejected MCP tool call", failed?.text);
     Assert.areEqual(JSON.stringify({ server: "teamrun", denied: true, tool: "terminal_run", command: "npm test", terminalId: "t1", terminalTitle: null,
       exitCode: null, status: "failed", title: "Run in a terminal", shellCommand: "npm test", shellOutput: "user rejected MCP tool call" }), JSON.stringify(failed?.payload));
+  }
+
+  @TestMethod
+  public masksTheKeysOfAWriteToATerminalWhoseLastReportSaidItWaitedForASecretFromItsStartUntilItEnds(): void {
+    const reader = new CodexItemReader();
+    const read = { id: "m7", type: "mcpToolCall", server: "teamrun", tool: "terminal_read", arguments: { terminal_id: "t7" }, status: "completed",
+      error: null };
+    const write = { id: "m8", type: "mcpToolCall", server: "teamrun", tool: "terminal_write", arguments: { terminal_id: "t7", keys: "hunter2\r" },
+      error: null };
+    const sent = { content: [{ type: "text", text: "Sent the keys to terminal t7." }],
+      structuredContent: { terminal_id: "t7", name: null, shell_name: "Bash" } };
+
+    reader.readCompleted(JsonReader.fromValue({ ...read, result: { content: [], structuredContent: { terminal_id: "t7", is_awaiting_secret: true } } }));
+    const started = reader.readStarted(JsonReader.fromValue({ ...write, status: "inProgress", result: null }));
+    reader.readCompleted(JsonReader.fromValue({ ...read, result: { content: [], structuredContent: { terminal_id: "t7", is_awaiting_secret: false } } }));
+    const completed = reader.readCompleted(JsonReader.fromValue({ ...write, status: "completed", result: sent }));
+    const later = reader.readCompleted(JsonReader.fromValue({ ...write, id: "m9", arguments: { terminal_id: "t7", keys: "ls\r" }, status: "completed",
+      result: sent }));
+
+    Assert.areEqual(JSON.stringify([`$ ${CoreResources.maskedSecret}\n`, `$ ${CoreResources.maskedSecret}\n`, "$ ls\\r\n"]),
+      JSON.stringify([started?.text, completed?.text, later?.text]));
+    Assert.isFalse(JSON.stringify([started?.payload, completed?.payload]).includes("hunter2"));
   }
 
   @TestMethod

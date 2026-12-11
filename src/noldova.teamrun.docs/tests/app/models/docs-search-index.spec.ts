@@ -32,7 +32,8 @@ describe("DocsSearchIndex", () => {
     const [result, ...others] = DocsSearchIndex.catalog.search("SHA256");
 
     expect(others).toEqual([]);
-    expect([result?.page.title, result?.heading, result?.fragment, result?.link]).toEqual(["Install", "Checking a download", "checking-a-download", "/install#checking-a-download"]);
+    expect([result?.page.title, result?.heading, result?.fragment, result?.link])
+      .toEqual(["Install", "Checking a download", "checking-a-download", "/install#checking-a-download"]);
     expect(result?.snippet.filter(t => t.isMatch).map(t => t.text)).toEqual(["sha256"]);
   });
 
@@ -61,14 +62,16 @@ describe("DocsSearchIndex", () => {
     const fragments = DocsCatalog.pages.map(page => DocsSearchIndex.catalog.sections.filter(t => t.page === page && t.fragment !== null).map(t => t.fragment));
 
     expect(new Set(DocsSearchIndex.catalog.sections.map(t => t.page))).toEqual(new Set(DocsCatalog.pages));
-    expect(install.map(t => t.heading)).toEqual([null, "What your computer needs", "Windows", "macOS", "Linux", "Checking a download", "Updates"]);
+    expect(install.map(t => t.heading))
+      .toEqual([null, "What your computer needs", "Windows", "macOS", "Linux", "Checking a download", "Updates", "Quitting or updating while work runs"]);
     expect(install.slice(1).every(t => t.fragment === DocsOutline.idOf(t.heading ?? ""))).toBe(true);
     expect(fragments.every(t => new Set(t).size === t.length)).toBe(true);
     expect(DocsSearchIndex.catalog.sections.find(t => t.heading === "1. Add a provider")?.fragment).toBe("1-add-a-provider");
   });
 
   it("keeps the Markdown out of the text it searches: no links, images, emphasis, code marks or table rules", () => {
-    expect(DocsSearchIndex.catalog.sections.filter(t => /\]\(|!\[|\*\*|`|\|\s*-{3}|^#/u.test(t.text)).map(t => `${t.page.file}#${t.fragment ?? ""}`)).toEqual([]);
+    expect(DocsSearchIndex.catalog.sections.filter(t => /\]\(|!\[|\*\*|`|\|\s*-{3}|^#/u.test(t.text)).map(t => `${t.page.file}#${t.fragment ?? ""}`))
+      .toEqual([]);
   });
 
   it("cuts the snippet at spaces a little before the first hit, with an ellipsis where the text goes on", () => {

@@ -12,7 +12,7 @@ import { ManualTimer } from "@noldova/teamrun.core/testing";
 import "@noldova/context.core";
 import { type JsonValue, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Page, PageView } from "@noldova/teamrun.protocol";
+import { CanvasView, Page, PageView } from "@noldova/teamrun.protocol";
 
 import { PagesHarness } from "../../fixtures/pages-harness.fixture.js";
 import { PagesServing } from "../../fixtures/pages-serving.fixture.js";
@@ -46,6 +46,54 @@ export class PageMethodTests {
     finally {
       await harness.pages.closeAsync();
     }
+  }
+
+  @TestMethod
+  public async opensACanvasAtItsStagesAddressWithItsVersionsNewestFirstItsStagesSizeAndFramesAndGivesItsViewsTheOrigins(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<p>a</p>");
+    const canvas = (await harness.callAsync("teamrun_canvas_create", { title: "Options" })).readObject("canvas").readString("id");
+    await harness.callAsync("teamrun_canvas_add_artboard", { canvas_id: canvas, base_version: 1, path: "a.html", title: "A" }, "Sol");
+    const serving = new PagesServing();
+    serving.views = [PagesServing.viewOf("v1", canvas, "canvas"), PagesServing.viewOf("v2", canvas, "image"), PagesServing.viewOf("v3", "another", "canvas")];
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    try {
+      const view = CanvasView.fromJson(await serving.callAsync("teamrun.canvasOpen", { pageId: canvas, version: null }));
+      const kept = CanvasView.fromJson(await serving.callAsync("teamrun.canvasOpen", { pageId: canvas, version: 1 }));
+      const origin = new URL(view.address).origin;
+      const allowed = `${origin},${PageMethodTests.sources}`;
+
+      Assert.areEqual("2:Sol,1:Opus", view.versions.map(t => `${String(t.version)}:${t.editedBy.name}`).join(","));
+      Assert.areEqual(`${canvas},2,1`, [view.page.id, view.version, kept.version].join(","));
+      Assert.isTrue(view.address.startsWith(`${origin}/canvases/${canvas}?k=`));
+      Assert.areEqual(`${view.address}&v=1`, kept.address);
+      const frames = view.frames
+        .map(t => `${t.title}@${String(t.x)},${String(t.y)} ${String(t.width)}x${String(t.height)} ${t.anchor.replace(t.artboardId, "id")}`);
+      Assert.areEqual("1376x920 A@48,48 1280x824 artboard-id", [`${String(view.width)}x${String(view.height)}`, ...frames].join(" "));
+      Assert.areEqual("96x96 0", `${String(kept.width)}x${String(kept.height)} ${String(kept.frames.length)}`);
+      Assert.areEqual(`v1:${allowed};v3:${allowed};v1:${allowed};v1:${allowed}`, serving.allowed.map(t => `${t.viewId}:${t.origins.join(",")}`).join(";"));
+    }
+    finally {
+      await harness.pages.closeAsync();
+    }
+  }
+
+  @TestMethod
+  public async refusesToOpenAPageOrAnUnknownVersionAsACanvasAsNotFoundAndAnyCanvasOnceTheServerStopsAsUnavailable(): Promise<void> {
+    using harness = new PagesHarness();
+    harness.file("a.html", "<p>a</p>");
+    const page = await harness.showAsync();
+    const canvas = (await harness.callAsync("teamrun_canvas_create", { title: "Options" })).readObject("canvas").readString("id");
+    const serving = new PagesServing();
+    await harness.pages.serveAsync(serving, new ManualTimer());
+    const asPage = await Assert.throwsAsync(() => serving.callAsync("teamrun.canvasOpen", { pageId: page, version: null }), MethodFailureException);
+    const unknown = await Assert.throwsAsync(() => serving.callAsync("teamrun.canvasOpen", { pageId: canvas, version: 4 }), MethodFailureException);
+    await harness.pages.closeAsync();
+    const stopped = await Assert.throwsAsync(() => serving.callAsync("teamrun.canvasOpen", { pageId: canvas, version: null }), MethodFailureException);
+
+    Assert.areEqual([FailureCode.NotFound, FailureCode.NotFound, FailureCode.Unavailable].join(","),
+      [asPage, unknown, stopped].map(t => t.failure.code).join(","));
+    Assert.areEqual("That id is a page, not a canvas. Use teamrun_canvas_create to make a canvas.", asPage.failure.message);
   }
 
   @TestMethod

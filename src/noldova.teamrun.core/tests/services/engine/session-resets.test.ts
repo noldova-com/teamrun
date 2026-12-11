@@ -11,7 +11,7 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ParticipantContext, Resources } from "@noldova/teamrun.core";
 import {
-  ChatSessionResetParams, ConversationMemberParams, DetailKind, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
+  ChatSessionResetParams, ChatMemberParams, DetailKind, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams,
   MethodName, Request, RequestedSettings, Resources as ProtocolResources, type Response, SenderEnvironment, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
@@ -22,14 +22,14 @@ export class SessionResetsTests {
   @TestMethod
   public async resetsATeammatesSessionSoItsNextTurnStartsANewSessionWithNoEarlierMessageAndPostsADivider(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await SessionResetsTests.teammateAsync(host, "Alice");
     await SessionResetsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
     await SessionResetsTests.askAsync(host, chat.id, "@Alice shorten them", alice);
     const before = host.listener.count(EventName.MessageCreated);
 
     const response = await SessionResetsTests.dispatchAsync(host, new ChatSessionResetParams(chat.id, alice.id));
-    const member = await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, alice.id));
+    const member = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
     await SessionResetsTests.askAsync(host, chat.id, "@Alice plan the migration", alice);
     await SessionResetsTests.askAsync(host, chat.id, "@Alice go on", alice);
     const divider = (await SessionResetsTests.chatAsync(host, chat.id)).find(t => t.author === MessageAuthor.TeamRun);
@@ -51,7 +51,7 @@ export class SessionResetsTests {
   @TestMethod
   public async keepsTheDefaultTeammatesResetWhenAnotherLandsWhileItsFreshTurnRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const settings = new RequestedSettings("fake", null, null);
     const provider = (await host.providerOfAsync()).id;
     await host.engine.sendAsync(new MessageSendParams(chat.id, "Write the release notes", settings, provider));
@@ -65,7 +65,7 @@ export class SessionResetsTests {
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
     gate.resolve();
     await host.engine.waitForIdle();
-    const flagged = (await host.conversations.findAsync(chat.id))?.sessionReset;
+    const flagged = (await host.chats.findAsync(chat.id))?.sessionReset;
     await host.engine.sendAsync(new MessageSendParams(chat.id, "Go on", settings, provider));
     await host.engine.waitForIdle();
 
@@ -76,7 +76,7 @@ export class SessionResetsTests {
   @TestMethod
   public async resetsTheDefaultTeammatesSessionAndResumesTheNewOneAfterward(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const send = async (text: string): Promise<void> => {
       await host.engine.sendAsync(new MessageSendParams(chat.id, text, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
       await host.engine.waitForIdle();
@@ -85,9 +85,9 @@ export class SessionResetsTests {
     await send("Shorten them");
 
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, null));
-    const flagged = (await host.conversations.findAsync(chat.id))?.sessionReset;
+    const flagged = (await host.chats.findAsync(chat.id))?.sessionReset;
     await send("Plan the migration");
-    const cleared = (await host.conversations.findAsync(chat.id))?.sessionReset;
+    const cleared = (await host.chats.findAsync(chat.id))?.sessionReset;
     await send("Go on");
     const fresh = host.adapter.requests[2];
 
@@ -100,7 +100,7 @@ export class SessionResetsTests {
   @TestMethod
   public async dropsTheSessionOfATurnThatRunsWhileTheResetLandsAndOfOneAskedForBeforeIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await SessionResetsTests.teammateAsync(host, "Alice");
     const bob = await SessionResetsTests.teammateAsync(host, "Bob");
     const gate = Promise.withResolvers<void>();
@@ -112,8 +112,8 @@ export class SessionResetsTests {
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, bob.id));
     gate.resolve();
     await host.engine.waitForIdle();
-    const members = [await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, alice.id)),
-      await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, bob.id))];
+    const members = [await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)),
+      await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id))];
     await SessionResetsTests.askAsync(host, chat.id, "@Alice @Bob next", alice, bob);
 
     Assert.areEqual("null,null", members.map(t => String(t?.nativeSessionId ?? null)).join(","));
@@ -124,8 +124,8 @@ export class SessionResetsTests {
   @TestMethod
   public async letsATeammateResetAnotherFromItsTurnNamingItInTheDividerAndRefusesAnotherChatAnEndedTurnAndAnOutsider(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
-    const other = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
     const alice = await SessionResetsTests.teammateAsync(host, "Alice");
     const bob = await SessionResetsTests.teammateAsync(host, "Bob");
     const carol = await SessionResetsTests.teammateAsync(host, "Carol");
@@ -151,13 +151,13 @@ export class SessionResetsTests {
     Assert.areEqual(Resources.formatSessionReset("Bob", "Alice"), results[0]?.details[0]?.text);
     Assert.areEqual([ErrorCode.InvalidParams, ErrorCode.InvalidParams, ErrorCode.NotFound].join(","), refusals.join(","));
     Assert.areEqual(ErrorCode.Unauthorized, ended.info?.name);
-    Assert.isNull((await host.conversations.findMemberAsync(new ConversationMemberParams(chat.id, bob.id)))?.nativeSessionId ?? null);
+    Assert.isNull((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, bob.id)))?.nativeSessionId ?? null);
   }
 
   @TestMethod
   public async handsOverNothingFromBeforeTheResetWhenTheTeammatesNextTurnMovesOrCompacts(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const chat = await host.createConversationAsync();
+    const chat = await host.createChatAsync();
     const alice = await SessionResetsTests.teammateAsync(host, "Alice");
     await SessionResetsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
     await host.engine.resetSessionAsync(new ChatSessionResetParams(chat.id, alice.id));
@@ -169,7 +169,7 @@ export class SessionResetsTests {
     Assert.isDefined(reply);
     Assert.isDefined(sent);
     Assert.isDefined(divider);
-    const context = new ParticipantContext(host.messages, host.teammates, host.conversations);
+    const context = new ParticipantContext(host.messages, host.teammates, host.chats);
 
     const handover = await context.createHandoverAsync(reply, sent, null, [], null, null);
     const summary = await context.createSummaryPromptAsync(reply, sent, null, null);

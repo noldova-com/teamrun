@@ -24,6 +24,7 @@ import { Resources } from "../../resources.js";
 import { Deadline } from "../deadline.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
+import { TerminalSecrets } from "../terminal-secrets.js";
 import { ClaudeInput } from "./claude-input.js";
 import { ClaudeModes } from "./claude-modes.js";
 import { ClaudePendingRun } from "./claude-pending-run.js";
@@ -38,6 +39,7 @@ export class ClaudeChat {
   public readonly input: ClaudeInput = new ClaudeInput();
   public readonly abort: AbortController = new AbortController();
   public readonly stderr: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
+  public readonly terminalSecrets: TerminalSecrets = new TerminalSecrets();
   public readonly tasks: ClaudeTasks;
   public readonly plan: ClaudePlan;
   public readonly subAgents: ClaudeSubAgents;
@@ -277,7 +279,8 @@ export class ClaudeChat {
       await turn.finishAsync();
   }
 
-  public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string): Promise<PermissionResult> {
+  public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
+    reason: string | null = null): Promise<PermissionResult> {
     const subAgent = this.subAgents.ofTask(agentId);
     const owner = subAgent?.owner;
     const asked = new Set<ClaudeTurn>();
@@ -290,7 +293,7 @@ export class ClaudeChat {
       }
       asked.add(turn);
       try {
-        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null);
+        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null, reason);
       }
       catch (error) {
         if (Object.isUndefined(subAgent) || signal.aborted || !FailureDescriber.isClosedRun(error))
@@ -887,7 +890,7 @@ export class ClaudeChat {
 
   private beginWake(wake: WakeTurn, leave: (() => Promise<void>) | null): ClaudeTurn {
     const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval), null, this.tasks, this.requestTimeout, this.plan,
-      this.subAgents, leave);
+      this.subAgents, leave, null, Resources.claudeDisplayName, this.terminalSecrets);
     this.waker = { turn, wake };
     this.listener = wake;
     this.applied = turn;

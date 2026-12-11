@@ -81,7 +81,7 @@ export class CopilotAgent implements IAcpAgent {
   public readonly interactiveSignIn: boolean = false;
   public readonly turnModels: IAcpModelStore | null = null;
   public readonly modes: readonly ProviderMode[] = [
-    new ProviderMode(Resources.copilotAgentMode, Resources.copilotAgentModeName, Resources.copilotAgentModeDescription),
+    new ProviderMode(Resources.copilotAgentMode, Resources.copilotAgentModeName, Resources.copilotAgentModeDescription, false, false, false, true),
     new ProviderMode(Resources.copilotPlanMode, Resources.copilotPlanModeName, Resources.copilotPlanModeDescription, false, true),
     new ProviderMode(Resources.copilotAutopilotMode, Resources.copilotAutopilotModeName, Resources.copilotAutopilotModeDescription, true),
     new ProviderMode(Resources.copilotAllowAllMode, Resources.copilotAllowAllModeName, Resources.copilotAllowAllModeDescription, true)];

@@ -26,7 +26,10 @@ export class SharedMcpTeammateSetting {
   }
 
   public static fromJson(value: unknown, path?: string): SharedMcpTeammateSetting {
-    const reader = JsonReader.fromValue(value, path);
+    return SharedMcpTeammateSetting.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): SharedMcpTeammateSetting {
     return new SharedMcpTeammateSetting(reader.readNonBlankString(Resources.teammateIdField),
       reader.readOneOf(Resources.settingField, Object.values(SharedMcpSetting)));
   }

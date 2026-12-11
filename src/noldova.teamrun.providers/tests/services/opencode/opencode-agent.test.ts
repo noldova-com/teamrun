@@ -27,7 +27,8 @@ export class OpencodeAgentTests {
     using directory = new TemporaryDirectory();
     const home = directory.resolve("person");
     const environment = { HOME: home, USERPROFILE: home, XDG_DATA_HOME: directory.resolve("data") };
-    const agent = new OpencodeAgent(new ProcessCommand("opencode", []), environment, directory.resolve("former"));
+    const agent = new OpencodeAgent(new ProcessCommand("opencode", []), environment, directory.resolve("former"), undefined, undefined,
+      directory.resolve("launch"));
     const rules = (launch: { readonly environment: NodeJS.ProcessEnv }): Record<string, string> => JSON.parse(launch.environment["OPENCODE_PERMISSION"]!) as Record<string, string>;
 
     const approved = agent.launch(null, null, null, ["open_panel"]);
@@ -36,7 +37,8 @@ export class OpencodeAgentTests {
     const after = agent.launch(null, null, null);
 
     Assert.areEqual("opencode acp", [approved.command.executable, ...approved.command.arguments].join(" "));
-    Assert.areEqual(home, kept.directory);
+    Assert.areEqual(directory.resolve("launch"), kept.directory);
+    Assert.areEqual(directory.resolve("chat"), agent.launch(null, null, directory.resolve("chat")).directory);
     Assert.areEqual(directory.resolve("data"), kept.environment["XDG_DATA_HOME"]);
     Assert.areEqual("allow", rules(approved)["teamrun_open_panel"]);
     Assert.areEqual("allow", rules(kept)["teamrun_open_panel"]);
@@ -160,7 +162,8 @@ export class OpencodeAgentTests {
     const environment = { HOME: home, USERPROFILE: home, XDG_DATA_HOME: directory.resolve("data"), XDG_CONFIG_HOME: directory.resolve("config"),
       OPENCODE_CONFIG: directory.resolve("named.json"), OPENCODE_CONFIG_DIR: directory.resolve("folder"),
       OPENCODE_CONFIG_CONTENT: JSON.stringify({ mcp: { own: { type: "local", command: ["own"] } } }) };
-    const agent = new OpencodeAgent(new ProcessCommand("opencode", []), environment, directory.resolve("former"));
+    const agent = new OpencodeAgent(new ProcessCommand("opencode", []), environment, directory.resolve("former"), undefined, undefined,
+      join(home, "app-data", "launch"));
     const servers = (launch: { readonly environment: NodeJS.ProcessEnv }): string => {
       const reader = JsonReader.parse(launch.environment[Resources.opencodeConfigContentVariable] ?? "{}");
       if (!reader.hasField("mcp"))
@@ -176,10 +179,14 @@ export class OpencodeAgentTests {
     Assert.areEqual(`${off("docs", "dot", "folder", "legacy", "named")} ${own} ${off("quoted")}`,
       servers(agent.launch(null, null, null, null, { ...environment, OPENCODE_DISABLE_PROJECT_CONFIG: "TRUE" })));
     const other = directory.resolve("other");
-    Assert.areEqual("none", servers(agent.launch(null, null, null, null, { HOME: other, USERPROFILE: other, XDG_DATA_HOME: directory.resolve("data"),
+    const otherAgent = new OpencodeAgent(new ProcessCommand("opencode", []), environment, directory.resolve("former"), undefined, undefined,
+      join(other, "launch"));
+    Assert.areEqual("none", servers(otherAgent.launch(null, null, null, null, { HOME: other, USERPROFILE: other, XDG_DATA_HOME: directory.resolve("data"),
       XDG_CONFIG_HOME: directory.resolve("empty"), OPENCODE_CONFIG: " ", OPENCODE_CONFIG_DIR: "" })));
     const loose = directory.resolve("loose");
-    Assert.areEqual(off("outside"), servers(agent.launch(null, null, null, null, { HOME: loose, USERPROFILE: loose, XDG_DATA_HOME: directory.resolve("data"),
+    const looseAgent = new OpencodeAgent(new ProcessCommand("opencode", []), environment, directory.resolve("former"), undefined, undefined,
+      join(loose, "launch"));
+    Assert.areEqual(off("outside"), servers(looseAgent.launch(null, null, null, null, { HOME: loose, USERPROFILE: loose, XDG_DATA_HOME: directory.resolve("data"),
       XDG_CONFIG_HOME: directory.resolve("empty") })));
   }
 
@@ -191,7 +198,8 @@ export class OpencodeAgentTests {
     mkdirSync(join(home, ".git"), { recursive: true });
     mkdirSync(directory.resolve("config", "opencode"), { recursive: true });
     const environment = { HOME: home, USERPROFILE: home, XDG_DATA_HOME: directory.resolve("data"), XDG_CONFIG_HOME: directory.resolve("config") };
-    const agent = new OpencodeAgent(new ProcessCommand("opencode", []), environment, directory.resolve("former"));
+    const launchFolder = join(home, "app-data", "launch");
+    const agent = new OpencodeAgent(new ProcessCommand("opencode", []), environment, directory.resolve("former"), undefined, undefined, launchFolder);
     const refusal = (): string => Assert.throws(() => agent.launch(null, null, null), Error).message;
 
     writeFileSync(file, "{ not json");
@@ -208,7 +216,7 @@ export class OpencodeAgentTests {
     const folder = refusal();
 
     Assert.areEqual(Resources.formatOpencodeMcpConfigUnreadable(file), malformed);
-    Assert.areEqual(home, chat.directory);
+    Assert.areEqual(launchFolder, chat.directory);
     Assert.areEqual(Resources.formatOpencodeMcpConfigUnreadable(file), notAnObject);
     Assert.areEqual(Resources.formatOpencodeMcpConfigUnreadable(file), openString);
     Assert.areEqual(Resources.formatOpencodeMcpConfigTooLarge(file), tooLarge);

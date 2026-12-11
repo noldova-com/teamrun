@@ -12,7 +12,7 @@ import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
-import { ChatWrittenFolders, ChatWrittenFoldersParams, ConversationRewoundPayload, DetailEventPayload, EventName, FileChangeReader, MethodName }
+import { ChatWrittenFolders, ChatWrittenFoldersParams, ChatRewoundPayload, DetailEventPayload, EventName, FileChangeReader, MethodName }
   from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -48,7 +48,7 @@ export class ChatGitRoots {
     this.subscriptions = [
       store.onShownConversationChanged(t => this.load(t, null)),
       this.on(EventName.StateResyncRequested, () => this.load(store.shownConversationId(), null)),
-      this.on(EventName.ConversationRewound, t => this.reloadIfShown(ConversationRewoundPayload.fromJson(t).conversationId)),
+      this.on(EventName.ChatRewound, t => this.reloadIfShown(ChatRewoundPayload.fromJson(t).chatId)),
       ...[EventName.DetailAppended, EventName.DetailUpdated].map(t => this.on(t, u => this.note(DetailEventPayload.fromJson(u))))
     ];
     globalThis.addEventListener(Resources.pageHideEvent, this.hidden);
@@ -152,6 +152,7 @@ export class ChatGitRoots {
   }
 
   private async readAsync(chatId: string, messageId: string | null): Promise<readonly string[] | null> {
+    await this.store.historyReadAsync(chatId);
     try {
       return ChatWrittenFolders.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.ChatWrittenFolders),
         new ChatWrittenFoldersParams(chatId, messageId).toJson())).folders;

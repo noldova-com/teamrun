@@ -28,6 +28,8 @@ A reply in its chats fails before the teammate starts, with a note naming the fo
 Restore the folder, or move the chat with its menu's **Move to another project…**.
 The next reply runs once the folder is back.
 
+A chat whose attached folder is missing or doesn't answer shows the same way: its title muted, and a crossed-out folder after it, with the folder in its tooltip.
+
 ## Chats without a project
 
 **New chat** with no project open, or from a chat without a project, starts a chat that asks for no folder.
@@ -46,13 +48,31 @@ Deleting a chat with an attached folder leaves that folder and its files as they
 
 A move, attach or detach is refused while a reply or a teammate's background work still runs in the chat; the refusal names that work.
 
+## Extra folders
+
+A chat can work in more than one folder: beside its main folder, it can have extra folders, such as a clone next to it.
+Teammates read and edit in an extra folder as in the main folder, which stays the folder they start in.
+
+Add one with **Add an extra folder…** in the chat's menu, or from the folder button in the chat's members bar.
+For a chat with an attached folder, that button shows the folder's name, and "+2" while the chat has two extra folders; its tooltip names them.
+A chat in a project works in the project's folder, so its button shows just the glyph and "+2".
+Its menu lists:
+
+- **Main folder**, for a chat with an attached folder, with its full path, **Replace the folder…** and **Detach the folder**;
+- **Extra folders**, each with its full path and a button to remove it, such as **Remove clone from chat**;
+- **Add a folder…**.
+
+A folder that is gone shows "(missing)" after its name, and a missing extra folder also turns the button to the warning color.
+A provider in the chat that can't work in extra folders is named at the end of the menu, with the reason.
+
 ## Checkpoints
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder.
 After the reply, it compares the folder with that checkpoint, and the reply lists the files its tools changed, with their diffs.
 The **Changes** panel shows them for the whole chat.
 
-- Files Git ignores, such as build output, are left out of the list, but the checkpoint still keeps every file.
+- Files Git ignores, such as build output in `node_modules`, are left out of the list.
+  While **Follow .gitignore files** is on, as it is by default, they stay out of checkpoints too; with it off, the checkpoint keeps every file.
 - A reply lists at most 1,000 changed files and 4 MiB of diffs.
   Past that, it says the list is incomplete.
 - Files that changed while none of the reply's tools ran, such as by a pull or another program, get their own note on the reply, not the Changes panel.
@@ -60,6 +80,18 @@ The **Changes** panel shows them for the whole chat.
 
 Checkpoints need no Git, so a folder without Git has them too.
 They never touch your project's own Git.
+
+### A folder too large to checkpoint
+
+A checkpoint holds up to 1 GiB of the folder.
+When the folder is larger, the reply shows a card, **This folder is too large to checkpoint**:
+
+- only the changes the teammate's own tools made are listed;
+- rewinding to this reply won't restore its files;
+- rewinding to an earlier reply still restores the whole folder.
+
+While **Follow .gitignore files** is off, the card offers **Turn on Follow .gitignore files**, which leaves out build output and other ignored files, so the folder fits.
+The card shows once per chat until its reason changes; its close button dismisses it.
 
 ### Rewind
 
@@ -89,7 +121,7 @@ A named teammate always starts a fresh session the same way.
 
 ## Git and GitHub in a chat
 
-The **Git** view shows the folder the chat on screen works in.
+The **Git** view shows the repositories the chat on screen works in; see [Git and GitHub](git.md).
 
 A GitHub link to an issue or a pull request in a message, yours or a teammate's, shows as a chip with GitHub's mark.
 Its card shows the item's state, number, title, repository and author, and each part opens its page on GitHub.

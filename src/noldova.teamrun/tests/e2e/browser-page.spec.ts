@@ -50,12 +50,14 @@ test("a teammate opens a site on this computer without a card at Low risk, reads
     await app.submitAsync(`${CodexDouble.FORM_PREFIX}${origin}/`);
 
     await expect(page.getByRole("tab", { name: "Order", exact: true })).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText("Codex is waiting for your answer", { exact: true }).and(page.locator(".nol-browser-agent-bar-message"))).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("Codex is waiting for your answer", { exact: true }).and(page.locator(".nol-browser-agent-bar-message")))
+      .toBeVisible({ timeout: 60_000 });
     await page.getByRole("tree").locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").click();
     const allowOnce = (title: string): Locator => page.locator("nol-permission-card").filter({ hasText: title }).getByRole("button", { name: "Allow once", exact: true });
     await expect(allowOnce("Type into")).toBeVisible({ timeout: 60_000 });
     await expect(page.locator("nol-permission-card")).toHaveCount(1);
-    await expect(page.locator(".nol-teamrun-low-risk-text")).toHaveText(new RegExp(`^Low risk, allowed without asking: .+ opened 127\\.0\\.0\\.1:${port}/`, "u"));
+    await expect(page.locator(".nol-teamrun-low-risk-text"))
+      .toHaveText(new RegExp(`^Low risk, allowed without asking: .+ opened 127\\.0\\.0\\.1:${port}/`, "u"));
     await allowOnce("Type into").click();
     await expect(allowOnce("Submit a form")).toBeVisible({ timeout: 60_000 });
     expect(received).toEqual([]);
@@ -95,7 +97,8 @@ test("a teammate's click, key, typing into a password field and submit of the fo
     await app.submitAsync(`${CodexDouble.SIGN_IN_PREFIX}${origin}/`);
 
     await expect(page.getByRole("tab", { name: "Sign in", exact: true })).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText("Codex is waiting for your answer", { exact: true }).and(page.locator(".nol-browser-agent-bar-message"))).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText("Codex is waiting for your answer", { exact: true }).and(page.locator(".nol-browser-agent-bar-message")))
+      .toBeVisible({ timeout: 60_000 });
     await page.getByRole("tree").locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").click();
     const cards = page.locator("nol-permission-card");
     const lines = (): string[] => existsSync(app.codexLog) ? readFileSync(app.codexLog, "utf8").split("\n") : [];
@@ -125,7 +128,9 @@ test("a teammate's click, key, typing into a password field and submit of the fo
         await card.getByRole("button", { name: answer, exact: true }).click();
         await expect(page.locator(`nol-permission-card[data-nol-teamrun-approval="${String(answered)}"]`)).toHaveCount(0, { timeout: 60_000 });
         if (answer === "Deny") {
-          await expect.poll(() => lines().some(t => t.endsWith(` ${CodexDouble.SIGN_IN_PREFIX}${item} ${CodexDouble.SIGN_IN_DENIED}`)), TeamRunApp.pollOf(60_000)).toBe(true);
+          await expect
+            .poll(() => lines().some(t => t.endsWith(` ${CodexDouble.SIGN_IN_PREFIX}${item} ${CodexDouble.SIGN_IN_DENIED}`)), TeamRunApp.pollOf(60_000))
+            .toBe(true);
           expect(events).not.toContain(event);
         }
       }
@@ -145,7 +150,9 @@ test("a teammate's click, key, typing into a password field and submit of the fo
     await expect(leave.getByRole("button", { name: "Allow once", exact: true })).toHaveCount(0);
     await expect(async () => testInfo.attach("card-new-site", { body: await leave.screenshot(), contentType: "image/png" })).toPass({ timeout: 60_000 });
     await leave.getByRole("button", { name: "Deny", exact: true }).click();
-    await expect.poll(() => lines().some(t => t.endsWith(` ${CodexDouble.SIGN_IN_PREFIX}away ${CodexDouble.SIGN_IN_DENIED}`)), TeamRunApp.pollOf(60_000)).toBe(true);
+    await expect
+      .poll(() => lines().some(t => t.endsWith(` ${CodexDouble.SIGN_IN_PREFIX}away ${CodexDouble.SIGN_IN_DENIED}`)), TeamRunApp.pollOf(60_000))
+      .toBe(true);
     expect([reached, events.filter(t => t.startsWith("/"))]).toEqual([[], [`/sent pw=${CodexDouble.SIGN_IN_SECRET}`]]);
     await expect.poll(() => events, TeamRunApp.pollOf(60_000)).toContain("submit:find");
     await expect.poll(() => lines().some(t => t.includes(" browser_wait_for: ") && t.includes('"isError":false')), TeamRunApp.pollOf(60_000)).toBe(true);

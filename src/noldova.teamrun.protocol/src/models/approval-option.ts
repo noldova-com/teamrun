@@ -30,7 +30,10 @@ export class ApprovalOption {
   }
 
   public static fromJson(value: unknown, path?: string): ApprovalOption {
-    const reader = JsonReader.fromValue(value, path);
+    return ApprovalOption.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): ApprovalOption {
     return new ApprovalOption(
       reader.readNonBlankString(Resources.idField),
       reader.readNonBlankString(Resources.labelField),

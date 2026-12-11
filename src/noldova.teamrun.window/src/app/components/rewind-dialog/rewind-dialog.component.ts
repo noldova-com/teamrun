@@ -41,7 +41,7 @@ export class RewindDialogComponent implements OnInit {
   protected readonly forkUnavailable: Signal<string | null> = computed(() => {
     const target = this.message();
     const store = this.store();
-    const history = store.historyOf(target.conversationId);
+    const history = store.historyOf(target.chatId);
     const held: readonly Message[] = Object.isNull(history) || Object.isNull(history.find(target.id)) ? [] : history.held;
     const kept = held.findLast(t => t.sequence < target.sequence && t.author === MessageAuthor.Provider && Object.isNull(t.teammateId));
     const kind = store.kinds().find(t => t.id === kept?.provenance?.requested.kind);

@@ -41,7 +41,7 @@ export class Message {
   public readonly teammateName: string | null;
   public readonly mentions: readonly TeammateMention[];
   public readonly sender: MessageSender | null;
-  public readonly hasLaterDetails: boolean;
+  public readonly hasEarlierDetails: boolean;
 
   public constructor(
     id: string,
@@ -60,7 +60,7 @@ export class Message {
     teammateName: string | null = null,
     mentions: readonly TeammateMention[] = [],
     sender: MessageSender | null = null,
-    hasLaterDetails: boolean = false) {
+    hasEarlierDetails: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (!Number.isInteger(sequence) || sequence < 0)
@@ -105,15 +105,14 @@ export class Message {
     this.teammateName = teammateName;
     this.mentions = [...mentions];
     this.sender = sender;
-    this.hasLaterDetails = hasLaterDetails;
-  }
-
-  public get conversationId(): string {
-    return this.chatId;
+    this.hasEarlierDetails = hasEarlierDetails;
   }
 
   public static fromJson(value: unknown, path?: string): Message {
-    const reader = JsonReader.fromValue(value, path);
+    return Message.fromReader(JsonReader.fromValue(value, path));
+  }
+
+  public static fromReader(reader: JsonReader): Message {
     return new Message(
       reader.readNonBlankString(Resources.idField),
       reader.readNonBlankString(Resources.chatIdField),
@@ -121,18 +120,18 @@ export class Message {
       reader.readOneOf(Resources.authorField, Object.values(MessageAuthor)),
       reader.readNullableString(Resources.inReplyToField),
       reader.readOneOf(Resources.statusField, Object.values(MessageStatus)),
-      reader.readObjectArray(Resources.detailsField).map(t => MessageDetail.fromJson(t.toJson(), t.path)),
+      reader.readObjectArray(Resources.detailsField).map(t => MessageDetail.fromReader(t)),
       Message.provenanceFromJson(reader),
       reader.readNonBlankString(Resources.createdAtField),
       Message.startFromJson(reader),
       reader.readNullableString(Resources.endedAtField),
       reader.hasField(Resources.attachmentsField)
-        ? reader.readObjectArray(Resources.attachmentsField).map(t => MessageAttachment.fromJson(t.toJson(), t.path)) : [],
+        ? reader.readObjectArray(Resources.attachmentsField).map(t => MessageAttachment.fromReader(t)) : [],
       reader.hasField(Resources.teammateIdField) ? reader.readNullableString(Resources.teammateIdField) : null,
       reader.hasField(Resources.teammateNameField) ? reader.readNullableString(Resources.teammateNameField) : null,
-      reader.hasField(Resources.mentionsField) ? reader.readObjectArray(Resources.mentionsField).map(t => TeammateMention.fromJson(t.toJson(), t.path)) : [],
+      reader.hasField(Resources.mentionsField) ? reader.readObjectArray(Resources.mentionsField).map(t => TeammateMention.fromReader(t)) : [],
       Message.senderFromJson(reader),
-      reader.hasField(Resources.hasLaterDetailsField) && reader.readBoolean(Resources.hasLaterDetailsField));
+      reader.hasField(Resources.hasEarlierDetailsField) && reader.readBoolean(Resources.hasEarlierDetailsField));
   }
 
   public toJson(): JsonObject {
@@ -152,38 +151,38 @@ export class Message {
       ...(this.mentions.length === 0 ? {} : { [Resources.mentionsField]: this.mentions.map(t => t.toJson()) }),
       ...(Object.isNull(this.sender) ? {} : { [Resources.senderField]: this.sender.toJson() }),
       ...(this.attachments.length === 0 ? {} : { [Resources.attachmentsField]: this.attachments.map(t => t.toJson()) }),
-      ...(this.hasLaterDetails ? { [Resources.hasLaterDetailsField]: true } : {})
+      ...(this.hasEarlierDetails ? { [Resources.hasEarlierDetailsField]: true } : {})
     };
   }
 
   public withStart(startedAt: string): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, MessageStatus.Running, this.details, this.provenance,
-      this.createdAt, startedAt, null, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasLaterDetails);
+      this.createdAt, startedAt, null, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails);
   }
 
   public withStatus(status: MessageStatus, endedAt: string | null): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, status, this.details, this.provenance, this.createdAt,
-      this.startedAt, endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasLaterDetails);
+      this.startedAt, endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails);
   }
 
-  public withDetails(details: readonly MessageDetail[], hasLaterDetails: boolean = false): Message {
+  public withDetails(details: readonly MessageDetail[], hasEarlierDetails: boolean = false): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, details, this.provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, hasLaterDetails);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, hasEarlierDetails);
   }
 
   public withDetail(detail: MessageDetail): Message {
     const details = [...this.details, detail];
-    return this.withDetails(details, this.hasLaterDetails);
+    return this.withDetails(details, this.hasEarlierDetails);
   }
 
   public withProvenance(provenance: Provenance): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasLaterDetails);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails);
   }
 
   public withMentions(mentions: readonly TeammateMention[]): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, this.status, this.details, this.provenance, this.createdAt,
-      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, mentions, this.sender, this.hasLaterDetails);
+      this.startedAt, this.endedAt, this.attachments, this.teammateId, this.teammateName, mentions, this.sender, this.hasEarlierDetails);
   }
 
   public awaitsPlanApproval(chat: Chat | null): boolean {
@@ -194,14 +193,14 @@ export class Message {
 
   private static provenanceFromJson(reader: JsonReader): Provenance | null {
     const provenance = reader.readNullableObject(Resources.provenanceField);
-    return Object.isNull(provenance) ? null : Provenance.fromJson(provenance.toJson(), provenance.path);
+    return Object.isNull(provenance) ? null : Provenance.fromReader(provenance);
   }
 
   private static senderFromJson(reader: JsonReader): MessageSender | null {
     if (!reader.hasField(Resources.senderField))
       return null;
     const sender = reader.readObject(Resources.senderField);
-    return MessageSender.fromJson(sender.toJson(), sender.path);
+    return MessageSender.fromReader(sender);
   }
 
   private static startFromJson(reader: JsonReader): string | null {

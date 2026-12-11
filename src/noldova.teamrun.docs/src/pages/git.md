@@ -5,8 +5,9 @@ The Git view also shows a repository's pull request and checks from GitHub or Az
 
 ## The Git view
 
-The **Git** view, in the right dock, shows the folder that the chat on screen works in.
-At the default window size it waits behind **Show all tabs**.
+The **Git** view, a tab beside **Explorer** on the left, shows the repositories that the chat on screen works in.
+Its picker lists the chat's folder, its extra folders, and each folder whose files its replies changed, with the repositories inside it.
+The repository you pick stays for each chat, after a restart too.
 
 ## Sign in to GitHub
 
@@ -32,6 +33,26 @@ Under it, **My work items** opens your work items.
 Signed out of the remote's organization, the row names that organization and says to sign in to it in Settings › Accounts and hosts.
 
 Your teammates' Git tools work in an Azure DevOps repository as in any other; the GitHub tools below don't reach Azure DevOps.
+
+## Changes and commits in the Git view
+
+The Git view lists the repository's changed files in two groups, **Changes** and **Staged**, as a tree of folders or as a list.
+During a merge that stopped on conflicts, a **Conflicts** group shows above them; it doesn't fold, and choosing a file there opens its conflicts to resolve them.
+Choose a file to open its diff, where each change's actions sit in the gutter.
+
+- Point at a file or folder row, or move the keyboard to it, for its buttons: **Stage** and **Discard** in Changes, **Unstage** in Staged.
+  A folder's buttons act on every file under it.
+- Each group's header folds it, and its buttons act on the whole group: **Stage all** and **Discard all** on Changes, **Unstage all** on Staged.
+- Discarding asks first, and **Discard all** names how many files it discards.
+  A discard keeps a checkpoint, so **Recent actions** can undo it.
+- A long stage counts the files Git has added so far, with **Cancel**, which keeps what was already staged.
+
+The branch card above the lists names the branch, with **Open history**, **Pull**, **Push** and **Publish**; point at a button for its name, or, for **Pull**, what it runs.
+In the history, choose a commit to open it with its files.
+**Recent actions** lists what you did in the Git view, and undoes it.
+
+Fetch, Pull, Push, Stash, Stage all, Commit and New branch are commands too: Search finds them, and each can take a key in Settings › Keyboard shortcuts.
+See [Keyboard shortcuts](shortcuts.md#in-the-git-view) for the keys they start with.
 
 ## What teammates can do
 

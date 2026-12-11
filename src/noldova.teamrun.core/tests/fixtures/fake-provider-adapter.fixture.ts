@@ -21,11 +21,13 @@ import {
   type ProfileSearch,
   type QuestionAsk,
   type SessionCarry,
+  type SessionCompaction,
   type SharedMcpRefusal,
   SignInCheck,
   TurnDetail,
   type TurnRequest,
   TurnResult,
+  TurnRetry,
   TurnStart,
   TurnOutcome,
   UsageLimit
@@ -33,8 +35,8 @@ import {
 import { AuthStatus, DetailKind, ForkedSession, ObservedSettings, type Provider, ProviderIdentity, ProviderKind, ProviderContextWindows, ProviderMode, ProviderModel, ProviderModelList,
   ProviderProfile, type ProviderSignInCommand, ProviderSpeed }
   from "@noldova/teamrun.protocol";
-import { AbilityCell, AbilitySource, type OwnMcpServer, ProviderAbilities, ProviderAbility, type ReplyAction, type ReplyUsage, RoleApplication, type SharedMcpServerDefinition }
-  from "@noldova/teamrun.protocol";
+import { AbilityCell, AbilitySource, type ApiKeyVendor, type OwnMcpServer, ProviderAbilities, ProviderAbility, type ReplyAction, type ReplyUsage,
+  RoleApplication, type SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
 
@@ -51,6 +53,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public refreshDescriptorAsync?: () => Promise<void>;
   public readCompaction?: (provider: Provider | null, nativeSessionId: string) => Promise<string | null>;
   public carrySession?: (from: Provider | null, to: Provider, nativeSessionId: string) => Promise<SessionCarry>;
+  public compactSessionAsync?: (compaction: SessionCompaction, signal: AbortSignal) => Promise<void>;
   public lastListener: ITurnListener | null = null;
   public readonly checkedProviders: Provider[] = [];
   public readonly foundCheckedProviders: Provider[] = [];
@@ -78,6 +81,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public modeIds: readonly string[] = [];
   public unrestrictedModes: readonly string[] = [];
   public readOnlyModes: readonly string[] = [];
+  public editsUnaskedModes: readonly string[] = [];
+  public asksBeforeEditsModes: readonly string[] = [];
   public explorerMode?: string;
   public explorerUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
@@ -94,6 +99,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public thinkingBeforeDetails: number = 0;
   public thinkingAfterDetails: number = 0;
   public compacts: boolean = false;
+  public retries: boolean = false;
   public approvalAsk: ApprovalAsk | null = null;
   public approvalAsks: readonly ApprovalAsk[] = [];
   public questionAsk: QuestionAsk | null = null;
@@ -131,7 +137,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
 
   public constructor(id: string = "fake", supportsFork: boolean = false, supportsSignIn: boolean = false, usualFolder: string | null = null,
     ownMcpServersUnavailable: string | null = null, supportsSignOut: boolean = false, singleAccount: string | null = null,
-    choosesServerPath: boolean = false, reportsLimits: boolean = false) {
+    choosesServerPath: boolean = false, reportsLimits: boolean = false, apiKeyVendor: ApiKeyVendor | null = null,
+    takesServerAddress: boolean = false) {
     const works = AbilityCell.works(AbilitySource.Acp);
     const cells = Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works])) as Record<ProviderAbility, AbilityCell>;
     const abilities = new ProviderAbilities({ ...cells, [ProviderAbility.Fork]: supportsFork ? works : AbilityCell.cannot("The fake provider doesn't fork."),
@@ -139,7 +146,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
       [ProviderAbility.SeveralAccounts]: Object.isNull(singleAccount) ? works : AbilityCell.cannot(singleAccount) });
     this.descriptor = new ProviderKind(id, "Fake provider", true, supportsSignIn, null,
       Object.isNull(usualFolder) ? null : new ProviderProfile("FAKE_HOME", null, usualFolder), supportsSignOut, null, false, singleAccount, false, null, abilities,
-      false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, choosesServerPath, reportsLimits);
+      false, false, { resume: false, fork: false, ownMcpServersUnavailable: null }, null, choosesServerPath, reportsLimits, true, false, apiKeyVendor,
+      takesServerAddress);
     if (supportsSignOut)
       this.signOut = async provider => {
         this.signedOutProviders.push(provider);
@@ -205,7 +213,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
   }
 
   public get modes(): readonly ProviderMode[] {
-    return this.modeIds.map(t => new ProviderMode(t, t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t)));
+    return this.modeIds.map(t => new ProviderMode(t, t, null, this.unrestrictedModes.includes(t), this.readOnlyModes.includes(t),
+      this.editsUnaskedModes.includes(t), this.asksBeforeEditsModes.includes(t)));
   }
 
   public get defaultMode(): string | null {
@@ -267,6 +276,10 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (this.compacts) {
       listener.onCompacting(true);
       listener.onCompacting(false);
+    }
+    if (this.retries) {
+      listener.onRetrying?.(new TurnRetry(2, 10, "HTTP 429: rate limit"));
+      listener.onRetrying?.(null);
     }
     for (const detail of this.extraDetails)
       await listener.onDetailAsync(detail);

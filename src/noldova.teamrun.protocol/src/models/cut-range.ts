@@ -34,7 +34,7 @@ export class CutRange {
   public static fromJson(value: unknown, path?: string): CutRange {
     const reader = JsonReader.fromValue(value, path);
     return new CutRange(reader.readValue(Resources.valueField), reader.readInteger(Resources.nextField), reader.readBoolean(Resources.isEndField),
-      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromJson(t.toJson(), t.path)) : []);
+      reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : []);
   }
 
   public toJson(): JsonObject {

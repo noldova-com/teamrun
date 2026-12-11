@@ -31,10 +31,6 @@ export class MessageListParams {
     this.kinds = [...kinds];
   }
 
-  public get conversationId(): string {
-    return this.chatId;
-  }
-
   public static fromJson(value: unknown, path?: string): MessageListParams {
     const reader = JsonReader.fromValue(value, path);
     return new MessageListParams(reader.readNonBlankString(Resources.chatIdField), reader.readNullableInteger(Resources.afterSequenceField),

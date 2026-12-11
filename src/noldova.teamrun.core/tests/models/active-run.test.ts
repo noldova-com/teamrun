@@ -15,6 +15,14 @@ import { ApprovalDecideParams, ErrorCode, QuestionAnswer } from "@noldova/teamru
 @TestClass
 export class ActiveRunTests {
   @TestMethod
+  public keepsTheFirstStartOfARunThatStartsAgain(): void {
+    const run = new ActiveRun("msg-1");
+
+    Assert.areEqual("2026-12-10T10:00:00.000Z", run.startOnce("2026-12-10T10:00:00.000Z"));
+    Assert.areEqual("2026-12-10T10:00:00.000Z", run.startOnce("2026-12-10T10:05:00.000Z"));
+  }
+
+  @TestMethod
   public async resolvesADecisionWithTheParametersItWasMadeWith(): Promise<void> {
     const run = new ActiveRun("msg-1");
     const params = new ApprovalDecideParams("a", "answer", [new QuestionAnswer("q", ["Yes"], null)]);
@@ -28,6 +36,22 @@ export class ActiveRunTests {
     Assert.isFalse(run.isAwaitingDecision);
     Assert.isFalse(run.isCancelled);
     Assert.isFalse(run.signal.aborted);
+  }
+
+  @TestMethod
+  public async settlesAskedOnlyOnceADecisionIsAwaited(): Promise<void> {
+    const run = new ActiveRun("msg-1");
+    let asked = false;
+    void run.asked.then(() => {
+      asked = true;
+    });
+    await Promise.resolve();
+    Assert.isFalse(asked);
+
+    void run.awaitDecision("a").catch(() => undefined);
+    await run.asked;
+
+    Assert.isTrue(asked);
   }
 
   @TestMethod

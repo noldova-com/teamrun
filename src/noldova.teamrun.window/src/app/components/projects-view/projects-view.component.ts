@@ -13,7 +13,7 @@ import { Component, DestroyRef, ElementRef, Injector, type Signal, type Writable
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { Conversation, MethodName, OrganizationChat, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
+import { Chat, MethodName, OrganizationChat, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
 import {
   AnnouncementPoliteness,
   Announcer,
@@ -84,8 +84,8 @@ export class ProjectsViewComponent {
   protected readonly groups: typeof ProjectsGroup = ProjectsGroup;
   protected readonly rowShortcuts: string = `${this.moveShortcuts} ${Resources.renameKey}`;
 
-  protected readonly pinnedConversations: Signal<readonly Conversation[]> = computed(() =>
-    this.layout.pinnedConversations().map(t => this.store.conversation(t)).filter((t): t is Conversation => !Object.isNull(t) && ProjectsViewComponent.isListed(t)));
+  protected readonly pinnedConversations: Signal<readonly Chat[]> = computed(() =>
+    this.layout.pinnedConversations().map(t => this.store.conversation(t)).filter((t): t is Chat => !Object.isNull(t) && ProjectsViewComponent.isListed(t)));
 
   protected readonly orderedProjects: Signal<readonly Project[]> = computed(() => this.layout.ordered(this.store.projects()));
 
@@ -95,7 +95,7 @@ export class ProjectsViewComponent {
 
   protected readonly canOpenBrowser: Signal<boolean> = computed(() => BrowserAvailability.isActive(this.context));
 
-  protected readonly chats: Signal<readonly Conversation[]> = computed(() => this.orderedConversationsOf(null));
+  protected readonly chats: Signal<readonly Chat[]> = computed(() => this.orderedConversationsOf(null));
 
   private readonly catalog: OrganizationCatalog = OrganizationCatalog.of(this.context);
   protected readonly organizations: Signal<readonly OrganizationExplorer[]> = computed(() =>
@@ -117,8 +117,8 @@ export class ProjectsViewComponent {
     return !Object.isUndefined(target) && this.placeParents().get(target.data) === this.placeParents().get(drag.data);
   };
 
-  private readonly organizationChats: Signal<ReadonlyMap<string, Conversation>> = computed(() => {
-    const chats = new Map<string, Conversation>();
+  private readonly organizationChats: Signal<ReadonlyMap<string, Chat>> = computed(() => {
+    const chats = new Map<string, Chat>();
     for (const projectId of [null, ...this.store.projects().map(t => t.id)])
       for (const chat of this.store.newestConversationsOf(projectId))
         if (!Object.isNull(chat.organizationChat))
@@ -126,8 +126,8 @@ export class ProjectsViewComponent {
     return chats;
   });
 
-  private readonly placedChats: Signal<ReadonlyMap<string, readonly Conversation[]>> = computed(() => {
-    const chats = new Map<string, Conversation[]>();
+  private readonly placedChats: Signal<ReadonlyMap<string, readonly Chat[]>> = computed(() => {
+    const chats = new Map<string, Chat[]>();
     for (const organization of this.catalog.organizations())
       for (const chat of this.store.placedChats(organization.id)) {
         const key = ProjectsViewComponent.placeKeyOf(organization.id, chat.place.parent);
@@ -136,7 +136,7 @@ export class ProjectsViewComponent {
     return chats;
   });
 
-  protected readonly shownChats: Signal<readonly Conversation[]> = computed(() =>
+  protected readonly shownChats: Signal<readonly Chat[]> = computed(() =>
     this.areChatsUnfolded() ? this.chats() : this.chats().slice(0, Resources.projectConversationCount));
 
   public constructor() {
@@ -144,22 +144,22 @@ export class ProjectsViewComponent {
       t => this.focusedRow()?.moved.emit(t)));
   }
 
-  protected open(conversation: Conversation): void {
+  protected open(conversation: Chat): void {
     this.store.leaveOrganization();
     ConversationActions.open(this.context, this.store, conversation);
     if (conversation.id === this.store.shownConversationId())
       void this.store.selectConversation(conversation.id);
   }
 
-  protected chatsUnderDepartment(organizationId: string, departmentId: string): readonly Conversation[] {
+  protected chatsUnderDepartment(organizationId: string, departmentId: string): readonly Chat[] {
     return this.placedChats().get(ProjectsViewComponent.placeKeyOf(organizationId, OrganizationParent.department(departmentId))) ?? [];
   }
 
-  protected chatsUnderTeammate(organizationId: string, teammateId: string): readonly Conversation[] {
+  protected chatsUnderTeammate(organizationId: string, teammateId: string): readonly Chat[] {
     return this.placedChats().get(ProjectsViewComponent.placeKeyOf(organizationId, OrganizationParent.teammate(teammateId))) ?? [];
   }
 
-  protected chatOf(organizationId: string, teammate: Teammate): Conversation | null {
+  protected chatOf(organizationId: string, teammate: Teammate): Chat | null {
     return this.organizationChats().get(Resources.formatOrganizationChatKey(organizationId, teammate.id)) ?? null;
   }
 
@@ -264,15 +264,15 @@ export class ProjectsViewComponent {
       () => OrganizationActions.remove(this.context, organization.id));
   }
 
-  private async withOrganizationChat(organizationId: string, teammate: Teammate, use: (chat: Conversation) => void | Promise<void>): Promise<void> {
+  private async withOrganizationChat(organizationId: string, teammate: Teammate, use: (chat: Chat) => void | Promise<void>): Promise<void> {
     const known = this.chatOf(organizationId, teammate);
     if (!Object.isNull(known)) {
       await use(known);
       return;
     }
-    let chat: Conversation;
+    let chat: Chat;
     try {
-      chat = Conversation.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.OrganizationChatOpen),
+      chat = Chat.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.OrganizationChatOpen),
         new OrganizationChat(organizationId, teammate.id).toJson()));
     }
     catch (error) {
@@ -286,7 +286,7 @@ export class ProjectsViewComponent {
     return Object.isNull(this.store.markedConversationId()) && Object.isNull(this.store.organizationInView()) && projectId === this.store.selectedProjectId();
   }
 
-  protected keepOpen(conversation: Conversation): void {
+  protected keepOpen(conversation: Chat): void {
     this.context.keepDocument(Resources.conversationDocumentName, conversation.id);
   }
 
@@ -322,7 +322,7 @@ export class ProjectsViewComponent {
     return `${Resources.conversationListIdPrefix}${projectId}`;
   }
 
-  protected shownConversationsOf(projectId: string): readonly Conversation[] {
+  protected shownConversationsOf(projectId: string): readonly Chat[] {
     const all = this.orderedConversationsOf(projectId);
     return this.unfoldedProjects().has(projectId) ? all : all.slice(0, Resources.projectConversationCount);
   }
@@ -366,7 +366,7 @@ export class ProjectsViewComponent {
     this.moveRow(this.projectsTree, project.id, project.name, this.orderedProjects().map(t => t.id), step, ids => this.layout.orderProjects(ids));
   }
 
-  protected moveConversation(conversation: Conversation, tree: TreeFocus, projectId: string | null, step: number): void {
+  protected moveConversation(conversation: Chat, tree: TreeFocus, projectId: string | null, step: number): void {
     if (tree === this.chatsTree)
       this.moveRow(tree, conversation.id, conversation.title, this.chats().map(t => t.id), step, ids => {
         this.layout.orderConversations(Resources.chatsOrderKey, ids);
@@ -383,7 +383,7 @@ export class ProjectsViewComponent {
       });
   }
 
-  protected tooltipOf(conversation: Conversation): string {
+  protected tooltipOf(conversation: Chat): string {
     if (!Object.isNull(conversation.attachedFolder) && this.store.isAttachedFolderMissing(conversation))
       return Resources.formatProjectFolderMissing(conversation.attachedFolder);
     const place = Object.isNull(conversation.attachedFolder) ? ConversationActions.breadcrumbOf(this.store, conversation.projectId, null)
@@ -455,7 +455,7 @@ export class ProjectsViewComponent {
     this.layout.orderConversations(to, toOrder);
   }
 
-  protected rename(conversation: Conversation, tree: TreeFocus): void {
+  protected rename(conversation: Chat, tree: TreeFocus): void {
     const dialog = this.dialogs.open(RenameDialogComponent, ".nol-teamrun-rename-title");
     dialog.componentRef?.setInput("initialTitle", conversation.title);
     dialog.componentInstance?.answered.subscribe(title => {
@@ -466,7 +466,7 @@ export class ProjectsViewComponent {
     });
   }
 
-  protected async remove(conversation: Conversation, tree: TreeFocus): Promise<void> {
+  protected async remove(conversation: Chat, tree: TreeFocus): Promise<void> {
     const count = Object.isNull(conversation.projectId) ? await this.store.countFolderFilesAsync(conversation.id, ChatAction.DeleteChat) : 0;
     if (Object.isNull(count))
       return;
@@ -487,7 +487,7 @@ export class ProjectsViewComponent {
     });
   }
 
-  protected otherProjectsOf(conversation: Conversation): readonly Project[] {
+  protected otherProjectsOf(conversation: Chat): readonly Project[] {
     return this.orderedProjects().filter(t => t.id !== conversation.projectId);
   }
 
@@ -557,7 +557,7 @@ export class ProjectsViewComponent {
     this.announcer.announce(message, AnnouncementPoliteness.Polite, { group: Resources.treeMoveGroup });
   }
 
-  private static isListed(conversation: Conversation): boolean {
+  private static isListed(conversation: Chat): boolean {
     return Object.isNull(conversation.organizationChat) && Object.isNull(conversation.place);
   }
 
@@ -565,11 +565,11 @@ export class ProjectsViewComponent {
     return [organizationId, parent.kind, parent.id].join(Resources.imageKeySeparator);
   }
 
-  private orderedConversationsOf(projectId: string | null): readonly Conversation[] {
+  private orderedConversationsOf(projectId: string | null): readonly Chat[] {
     const pinned = this.layout.pinnedConversations();
     const newest = this.store.newestConversationsOf(projectId).filter(t => !pinned.includes(t.id) && ProjectsViewComponent.isListed(t));
     const order = this.layout.layout().conversationOrderOf(projectId ?? Resources.chatsOrderKey);
-    const named = order.map(id => newest.find(t => t.id === id)).filter((t): t is Conversation => !Object.isUndefined(t));
+    const named = order.map(id => newest.find(t => t.id === id)).filter((t): t is Chat => !Object.isUndefined(t));
     return [...named, ...newest.filter(t => !order.includes(t.id))];
   }
 }

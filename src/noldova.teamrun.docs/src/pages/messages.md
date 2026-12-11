@@ -131,9 +131,19 @@ Each reply also has its own **Stop**, in its footer.
 
 Choose **Add files** (the **+** in the box), or paste or drop files on it.
 You can attach up to 10 files to a message: up to 10 MiB per image and 100 MiB per other file.
+Pasting more than 262,144 characters of text attaches it as a text file, `pasted.txt`, instead of filling the box.
 
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
 Clicking an attached document, text or data file opens it in its usual app; any other file, such as a program, is shown in its folder and never run.
+
+## Images in a chat
+
+An image you attach, or one a teammate's reply writes or links, shows in the message.
+Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
+Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
+
+The popup has **Previous image** and **Next image** for the message's other images, **Zoom in**, **Zoom out** and **Fit image**, from 10% to 400%, and **Copy Image** and **Download Image**.
+Its keys are on [Keyboard shortcuts](shortcuts.md#in-an-image).
 
 ## Slash commands
 
@@ -141,9 +151,11 @@ A message that is only a `/` command, such as `/review src`, goes to the provide
 A command the provider doesn't list gets a note naming the commands it does list.
 A command goes alone, without files.
 
-Two commands are TeamRun's own:
+Three commands are TeamRun's own:
 
 - **`/compact`** summarises the teammate's context, so a long chat can go on.
   `@Codex /compact` compacts only Codex.
   Not every provider can; see [What each provider can do](provider-features.md).
 - **`/logout`**, alone, signs the chat's provider out, after you confirm, where TeamRun can sign it out.
+- **`/reset`** starts a teammate's session in the chat afresh, as [Reset session](teammates.md#teammates-in-a-chat) does.
+  Alone, it resets the teammate your message would go to; `/reset @Codex @Reviewer` resets each one named.
