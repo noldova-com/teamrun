@@ -189,7 +189,7 @@ describe("ChatChangesViewComponent", () => {
     await ChatStoreService.of(context).conversationInView(SampleData.conversation.id);
 
     await Wait.until(() => expect(shown.texts(".title")).toEqual(["#5 Change 5", "#6 Change 6", "#3 Change 3"]));
-    expect(shown.texts(".group .note")).toEqual(["GitHub's rate limit is used up."]);
+    expect(shown.texts(".group .note")).toEqual(["Couldn't read the pull request of noldova-com/app feature: GitHub's rate limit is used up."]);
   });
 
   it("says when no folder of the chat is in a Git repository, and not when its folders couldn't be read", async () => {

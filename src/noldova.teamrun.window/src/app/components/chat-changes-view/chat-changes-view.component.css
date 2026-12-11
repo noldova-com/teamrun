@@ -134,6 +134,7 @@
 .note {
   margin: 0;
   padding-inline: var(--nol-space-2);
+  white-space: pre-line;
 }
 
 .repository {

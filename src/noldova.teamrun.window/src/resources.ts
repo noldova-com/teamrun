@@ -430,7 +430,7 @@ export class Resources {
   public static readonly chatNoRepositoriesText: string = "No Git repository in this chat's folders.";
   public static readonly chatNoUncommittedText: string = "No uncommitted changes";
   public static readonly chatLinesUnreadText: string = "Couldn't read the changes";
-  public static readonly chatPullRequestFailureSeparator: string = " ";
+  public static readonly chatPullRequestFailureSeparator: string = "\n";
   public static readonly teammateNoDocuments: string = "None";
   public static readonly teammateNoArtifacts: string = "No artifacts yet";
   public static readonly teammateDraftPullRequest: string = "Draft";
@@ -2025,6 +2025,10 @@ export class Resources {
 
   public static formatChatPullRequestFoldersUnread(reason: string): string {
     return `Couldn't read the folders this chat wrote in: ${reason}`;
+  }
+
+  public static formatPullRequestUnread(path: string, branch: string, reason: string): string {
+    return `Couldn't read the pull request of ${path} ${branch}: ${reason}`;
   }
 
   public static formatChatRepositoryUnread(folder: string, reason: string): string {

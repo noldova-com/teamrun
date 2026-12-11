@@ -126,7 +126,8 @@ export class PullRequestWatch {
       }
       entry.failures++;
       const previous = entry.read();
-      read = new PullRequestRead(Object.isNull(previous) ? null : previous.pullRequest, error.message);
+      const reason = Resources.formatPullRequestUnread(entry.branch.path, entry.branch.branch, error.message);
+      read = new PullRequestRead(Object.isNull(previous) ? null : previous.pullRequest, reason);
     }
     if (isLimited)
       this.holdAll();
@@ -147,7 +148,7 @@ export class PullRequestWatch {
   private holdUntilLimitEnds(entry: PullRequestWatchEntry): void {
     const previous = entry.read();
     if (Object.isNull(previous))
-      entry.read.set(new PullRequestRead(null, this.limitedFailure));
+      entry.read.set(new PullRequestRead(null, Resources.formatPullRequestUnread(entry.branch.path, entry.branch.branch, this.limitedFailure)));
     this.wait(entry, this.limitedUntil - this.timer.now());
   }
 

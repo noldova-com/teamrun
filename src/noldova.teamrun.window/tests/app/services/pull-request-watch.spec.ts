@@ -93,7 +93,7 @@ describe("PullRequestWatch", () => {
 
     failure = PullRequestSamples.failure("offline");
     timer.fire();
-    await Wait.until(() => expect(read()?.failure).toBe("offline"));
+    await Wait.until(() => expect(read()?.failure).toBe("Couldn't read the pull request of noldova-com/app feature: offline"));
     expect(read()?.pullRequest?.item.title).toBe("Change 7");
     timer.fire();
     await Wait.until(() => expect(timer.waits).toEqual([180_000, 360_000, 720_000]));
@@ -119,7 +119,7 @@ describe("PullRequestWatch", () => {
     const held = watch.follow(third);
     context.emitModule("git-github.signInChanged", HostSignIn.signedOut().toJson());
     expect(context.requestCount(method)).toBe(3);
-    expect(held()?.failure).toBe("The rate limit is used up.");
+    expect(held()?.failure).toBe("Couldn't read the pull request of noldova-com/app next: The rate limit is used up.");
 
     failure = null;
     timer.time += 2_400_000;

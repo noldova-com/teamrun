@@ -149,7 +149,7 @@ export class ChatPullRequests {
   }
 
   private static failureOf(failures: readonly string[]): string | null {
-    return failures.length === 0 ? null : failures.join(Resources.chatPullRequestFailureSeparator);
+    return failures.length === 0 ? null : [...new Set(failures)].join(Resources.chatPullRequestFailureSeparator);
   }
 
   private static listed(failure: string | null): readonly string[] {

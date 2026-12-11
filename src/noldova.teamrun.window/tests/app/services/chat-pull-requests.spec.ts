@@ -35,6 +35,7 @@ describe("ChatPullRequests", () => {
   const agent = "/work/agent";
   const app = "/work/agent/app";
   const site = "/work/agent/site";
+  const offline = "Couldn't read the pull request of noldova-com/app feature: offline";
   const signedIn = HostSignIn.signedIn(new HostAccount("dev", null, null, ["repo"])).toJson();
   let context: FakeWindowPartContext;
   let lists: ChatPullRequests;
@@ -205,16 +206,16 @@ describe("ChatPullRequests", () => {
       return new BranchPullRequest(pullRequests.get("noldova-com/lib:fix") ?? null, []).toJson();
     });
     const list = lists.follow("c2");
-    await Wait.until(() => expect([list().state, list().failure]).toEqual([TeammateSourceState.Failed, "offline"]));
+    await Wait.until(() => expect([list().state, list().failure]).toEqual([TeammateSourceState.Failed, offline]));
 
     context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c2", "lib", 3, "fix").toJson());
-    await Wait.until(() => expect([PullRequestSamples.names(list()), list().failure]).toEqual([["lib 3"], "offline"]));
+    await Wait.until(() => expect([PullRequestSamples.names(list()), list().failure]).toEqual([["lib 3"], offline]));
 
     context.answerModule(writtenMethod, () => {
       throw PullRequestSamples.failure("closed");
     });
     context.emit(EventName.ChatRewound, new ChatRewoundPayload("c2", 0).toJson());
-    await Wait.until(() => expect(list().failure).toBe("Couldn't read the folders this chat wrote in: closed offline"));
+    await Wait.until(() => expect(list().failure).toBe(["Couldn't read the folders this chat wrote in: closed", offline].join("\n")));
     expect(context.lines).toContain("Couldn't read the folders this chat wrote in: closed");
   });
 
@@ -241,7 +242,7 @@ describe("ChatPullRequests", () => {
     await Wait.until(() => expect([list().repositories, PullRequestSamples.names(list())]).toEqual([[`${site}/pages`], ["lib 3"]]));
     expect([list().state, list().failure]).toEqual([TeammateSourceState.Shown, [
       `Couldn't read the Git repository of ${app}/src: The index is locked.`, `Couldn't read the Git repository of ${app}/docs: The index is locked.`,
-      `Couldn't read the branch of ${site}/pages: Git is busy.`, "Couldn't read the pull requests teammates opened: The database is locked."].join(" ")]);
+      `Couldn't read the branch of ${site}/pages: Git is busy.`, "Couldn't read the pull requests teammates opened: The database is locked."].join("\n")]);
     expect(context.requestCount(scanMethod)).toBe(4);
 
     context.answerModule(createdMethod, () => new CreatedPullRequestList(created).toJson());
