@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { statSync } from "node:fs";
 import "@noldova/context.core";
 
@@ -17,7 +18,7 @@ import { FoundServer } from "../../models/found-server.js";
 export class AntigravityServerChoice {
   private readonly find: (chosen: string | null) => readonly AntigravityServer[];
   private found: FoundServer | null = null;
-  private reads: number = 0;
+  private readonly reading: AsyncLocalStorage<boolean> = new AsyncLocalStorage<boolean>();
 
   public constructor(find: (chosen: string | null) => readonly AntigravityServer[]) {
     this.find = find;
@@ -30,7 +31,8 @@ export class AntigravityServerChoice {
     if (Object.isNull(own))
       return Object.isUndefined(managed) ? null : managed;
     const found = this.foundAt(own.command.executable);
-    return Object.isUndefined(managed) || this.reads > 0 || (!Object.isNull(found) && AntigravityRelease.accepts(found.version)) ? own : managed;
+    const accepted = !Object.isNull(found) && AntigravityRelease.accepts(found.version);
+    return Object.isUndefined(managed) || this.reading.getStore() === true || accepted ? own : managed;
   }
 
   public current(): FoundServer | null {
@@ -47,14 +49,7 @@ export class AntigravityServerChoice {
     if (!Object.isNull(known))
       return known;
     const stamp = AntigravityServerChoice.stampOf(path);
-    let version: string | null;
-    this.reads++;
-    try {
-      version = await readVersion().catch(() => null);
-    }
-    finally {
-      this.reads--;
-    }
+    const version = await this.reading.run(true, readVersion).catch(() => null);
     const found = new FoundServer(path, stamp, version);
     this.found = found;
     return found;

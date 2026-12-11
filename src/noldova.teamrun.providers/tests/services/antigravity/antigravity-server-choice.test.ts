@@ -62,6 +62,33 @@ export class AntigravityServerChoiceTests {
   }
 
   @TestMethod
+  public async runsTeamRunsCliForEveryOtherLaunchWhileTheOwnCliIsStartedToReadItsVersion(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    const path = directory.resolve("agy");
+    writeFileSync(path, "own");
+    const own = new AntigravityServer(new ProcessCommand(path, []), ExecutableSource.Path);
+    const managed = new AntigravityServer(new ProcessCommand(directory.resolve("1.5.28", "agy"), []), ExecutableSource.Managed);
+    const choice = new AntigravityServerChoice(() => [own, managed]);
+    const answer = Promise.withResolvers<string | null>();
+    const seen: (AntigravityServer | null)[] = [];
+
+    const read = choice.readAsync(async () => {
+      await Promise.resolve();
+      seen.push(choice.locate(null));
+      return answer.promise;
+    });
+    await Promise.resolve();
+    const outside = choice.locate(null);
+    answer.resolve("1.5.20");
+    const found = await read;
+
+    Assert.areEqual(managed, outside);
+    Assert.areEqual(own, seen[0]);
+    Assert.areEqual("1.5.20", found?.version ?? null);
+    Assert.areEqual(managed, choice.locate(null));
+  }
+
+  @TestMethod
   public async runsTheOwnCliWhateverItsVersionWhileTeamRunsIsntInstalled(): Promise<void> {
     using directory = new TemporaryDirectory();
     const path = directory.resolve("agy");

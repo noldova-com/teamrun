@@ -16134,7 +16134,8 @@ export declare class AntigravityServerChoice {
   public constructor(find: (chosen: string | null) => readonly AntigravityServer[]);
 
   /**
-   * The CLI a launch runs, as `AntigravityAgent` takes it; while `readAsync` reads the person's own CLI's version, the person's own, so that the read starts it.
+   * The CLI a launch runs, as `AntigravityAgent` takes it; within `readAsync`'s version read alone, the person's own, so that the read starts it, while
+   * every other launch in the meantime gets the choice it gets outside a read.
    * @param chosen The provider's chosen path, or `null` for none.
    * @returns The CLI, or `null` when none is there.
    */
