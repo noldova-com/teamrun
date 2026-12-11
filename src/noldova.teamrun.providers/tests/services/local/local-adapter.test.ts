@@ -602,6 +602,22 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async startsOneLlamaServerForTwoTurnsThatNeedItAtOnceAndBothUseItAsync(): Promise<void> {
+    await using turn = await LocalTurn.startWithFakeServerAsync(null, LocalTurn.HELD);
+    LocalAdapterTests.download(turn);
+
+    const both = Promise.all([turn.runAsync({ managed: true }), turn.runAsync({ managed: true })]);
+    await Wait.until(() => turn.listener.observations.length === 2 && turn.serverStarts === 1 && existsSync(turn.record),
+      "The two turns never both reached the server's start.");
+    writeFileSync(FakeLlamaServer.releaseOf(turn.record), String.empty);
+    const results = await both;
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed]), JSON.stringify(results.map(t => t.outcome)));
+    Assert.areEqual(1, turn.serverStarts);
+    Assert.areEqual(2, turn.server.bodies.length);
+  }
+
+  @TestMethod
   public async startsItsOwnLlamaServerWithAKeyOnlyItHoldsKeepsItForTheSameModelAndSeesImagesThroughItAsync(): Promise<void> {
     await using turn = await LocalTurn.startWithFakeServerAsync();
     LocalAdapterTests.download(turn);
@@ -1264,6 +1280,7 @@ class LocalToolHost implements IMcpToolHost {
 }
 
 class LocalTurn implements AsyncDisposable {
+  public static readonly HELD: string = "--held";
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
   public readonly models: TemporaryDirectory = new TemporaryDirectory();
   public readonly listener: RecordingTurnListener = new RecordingTurnListener();
@@ -1282,8 +1299,8 @@ class LocalTurn implements AsyncDisposable {
     const folders = Object.isNull(serverFolder) ? { NOLDOVA_MODELS_DIR: this.models.path }
       : { NOLDOVA_MODELS_DIR: this.models.path, NOLDOVA_LLAMA_SERVER_DIR: this.serverFolder };
     const command = fake ? new ProcessCommand(process.execPath, FakeLlamaServer.argumentsOf(server.address, this.record, exit, health)) : null;
-    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, platform, command, Object.isNull(health) ? undefined : 600,
-      commandTimeout);
+    const startTimeout = Object.isNull(health) || health === LocalTurn.HELD ? undefined : 600;
+    this.adapter = new LocalAdapter({ ...environment, ...folders }, this.starter, platform, command, startTimeout, commandTimeout);
   }
 
   public get provider(): Provider {
