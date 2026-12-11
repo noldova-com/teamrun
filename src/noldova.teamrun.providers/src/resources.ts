@@ -2351,6 +2351,9 @@ export class Resources {
   public static readonly codexContextWindowExceeded: string = "contextWindowExceeded";
   public static readonly codexUsageLimitExceeded: string = "usageLimitExceeded";
   public static readonly codexUnauthorized: string = "unauthorized";
+  public static readonly codexErrorInfoKinds: readonly string[] = ["contextWindowExceeded", "usageLimitExceeded", "serverOverloaded", "httpConnectionFailed",
+    "responseStreamConnectionFailed", "internalServerError", "unauthorized", "badRequest", "threadRollbackFailed", "sandboxError", "responseStreamDisconnected",
+    "responseTooManyFailedAttempts", "other"];
   public static readonly httpStatusCodeField: string = "httpStatusCode";
   public static readonly imageGenerationItemType: string = "imageGeneration";
   public static readonly collabAgentToolCallItemType: string = "collabAgentToolCall";
@@ -2813,6 +2816,7 @@ export class Resources {
   public static readonly appServerExitedDuringSignIn: string = "The Codex app-server exited during the sign-in.";
   public static readonly codexSignInCancelled: string = "The Codex sign-in was cancelled.";
   public static readonly codexShutDown: string = "Codex was stopped because TeamRun is closing.";
+  public static readonly codexProviderReleased: string = "Codex was stopped because its provider changed. Try again.";
   public static readonly codexSignInNotCompleted: string = "the sign-in did not complete";
   public static readonly codexSignInPageRefused: string = "Codex asked to open a sign-in page that isn't on auth.openai.com over HTTPS, so TeamRun didn't open it.";
   public static readonly codexSignInUnreadable: string = "Codex reported the end of the sign-in in a form TeamRun can't read.";

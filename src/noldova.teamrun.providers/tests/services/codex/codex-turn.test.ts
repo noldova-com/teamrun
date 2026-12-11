@@ -80,7 +80,7 @@ export class CodexTurnTests {
   }
 
   @TestMethod
-  public async showsOnlyTheKindAndStatusOfAKeyedTurnsOtherErrorsAndCodexsOwnTextForATurnWithoutAKey(): Promise<void> {
+  public async showsOnlyTheKnownKindAndStatusOfAKeyedTurnsOtherErrorsAndCodexsOwnTextForATurnWithoutAKey(): Promise<void> {
     const listener = new RecordingTurnListener();
     const keyed = CodexTurnTests.createTurn(listener, "t-1", "Work key");
     const signedIn = CodexTurnTests.createTurn(listener, "t-2");
@@ -88,7 +88,8 @@ export class CodexTurnTests {
     const errors: JsonValue[] = [{ message: `a ${marker}` }, { message: `b ${marker}`, codexErrorInfo: "usageLimitExceeded" },
       { message: `c ${marker}`, codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 502 } } },
       { message: `d ${marker}`, codexErrorInfo: { httpConnectionFailed: 401 } }, { message: `e ${marker}`, codexErrorInfo: [401] },
-      { message: `g ${marker}`, codexErrorInfo: {} }];
+      { message: `g ${marker}`, codexErrorInfo: {} }, { message: "h", codexErrorInfo: marker },
+      { message: "i", codexErrorInfo: { [marker]: { httpStatusCode: 500 } } }];
 
     for (const error of errors)
       await keyed.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
@@ -97,7 +98,8 @@ export class CodexTurnTests {
 
     Assert.areEqual([Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure("usageLimitExceeded", null),
       Resources.formatCodexKeyedFailure("httpConnectionFailed", 502), Resources.formatCodexKeyedFailure("httpConnectionFailed", null),
-      Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure(null, null), "f"].join(","),
+      Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure(null, null),
+      Resources.formatCodexKeyedFailure(null, null), "f"].join(","),
       listener.texts.map(t => t.replace(Resources.retryableErrorPrefix, String.empty)).join(","));
     Assert.isFalse(listener.texts.some(t => t.includes(marker)));
     Assert.isFalse(keyed.isComplete || signedIn.isComplete);

@@ -2552,6 +2552,10 @@ export class Resources {
     return `"${label}" is signing out.`;
   }
 
+  public static formatSignOutUnverified(label: string): string {
+    return `"${label}" was signed out, but TeamRun couldn't check its profile afterwards. Its API key stays in use.`;
+  }
+
   public static formatStillSignedIn(label: string): string {
     return `"${label}" is still signed in after signing out: its tool keeps another sign-in, such as an API key.`;
   }

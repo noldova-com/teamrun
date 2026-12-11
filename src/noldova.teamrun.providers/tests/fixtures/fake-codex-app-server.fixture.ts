@@ -148,6 +148,11 @@ export class FakeCodexAppServer {
     }
     if (method === "model/list")
       this.heldAnswers.splice(0).forEach(t => t());
+    const failing = process.env["TEAMRUN_FAKE_CODEX_FAIL_METHOD"];
+    if (failing === method) {
+      this.fail(id, -32000, `${method} failed: ${process.env["TEAMRUN_FAKE_CODEX_FAIL_TEXT"] ?? "unknown"}`);
+      return;
+    }
     switch (method) {
       case "initialize":
         this.handleInitialize(id);
@@ -349,6 +354,8 @@ export class FakeCodexAppServer {
         writeFileSync(join(String(process.env["CODEX_HOME"]), "auth.json"), JSON.stringify({ OPENAI_API_KEY: params["apiKey"] }));
       if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "refuse")
         this.fail(id, -32600, "API key login is disabled. Use ChatGPT login instead.");
+      else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "flood")
+        process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
       else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "echo")
         this.fail(id, -32600, `Invalid API key ${String(params["apiKey"])}`);
       else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "exit") {
@@ -495,6 +502,8 @@ export class FakeCodexAppServer {
     const requirements = process.env["TEAMRUN_FAKE_CODEX_REQUIREMENTS"];
     if (requirements === "fail")
       this.fail(id, -32000, "requirements unreadable");
+    else if (requirements === "absent")
+      this.respond(id, { supportsIndependentSpeedModes: true });
     else
       this.respond(id, { supportsIndependentSpeedModes: true, requirements: requirements === undefined ? null : JSON.parse(requirements) });
   }
@@ -512,9 +521,13 @@ export class FakeCodexAppServer {
     const servers = process.env["TEAMRUN_FAKE_CODEX_MCP_SERVERS"];
     if (servers === "fail")
       this.fail(id, -32000, "config unreadable");
-    else
-      this.respond(id, { config: { ...servers === undefined ? { model: null } : { model: null, mcp_servers: JSON.parse(servers) },
-        ...FakeCodexAppServer.configured(params["cwd"] ?? null), ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed() }, origins: {} });
+    else {
+      const config: Json = { ...servers === undefined ? { model: null } : { model: null, mcp_servers: JSON.parse(servers) },
+        ...FakeCodexAppServer.configured(params["cwd"] ?? null), ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed(),
+        ...JSON.parse(params["cwd"] === undefined ? "{}" : process.env["TEAMRUN_FAKE_CODEX_PROJECT_ROUTE"] ?? "{}") as Json };
+      const dropped = process.env["TEAMRUN_FAKE_CODEX_CONFIG_DROP"];
+      this.respond(id, { config: Object.fromEntries(Object.entries(config).filter(([name]) => name !== dropped)), origins: {} });
+    }
     const pending = this.pendingResume;
     this.pendingResume = null;
     pending?.();

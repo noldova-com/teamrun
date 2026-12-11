@@ -1481,14 +1481,45 @@ export class ProvidersServiceTests {
     const signedOut = await host.providers.signOutAsync(new ProviderIdParams(provider.id));
     adapter.checkSignIn = checked => Object.isNull(checked.apiKeyId) ? Promise.reject(new TypeError("check failed"))
       : Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
-    const unread = await host.providers.signOutAsync(new ProviderIdParams(provider.id));
+    const thrown = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
+    adapter.checkSignIn = checked => Promise.resolve(Object.isNull(checked.apiKeyId) ? new SignInCheck(AuthStatus.Error, null, null, "profile unreadable")
+      : new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    const unread = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
+    const kept = await host.providers.findAsync(provider.id);
     adapter.checkSignIn = () => Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
     const refused = await ProvidersServiceTests.rejection(host.providers.signOutAsync(new ProviderIdParams(provider.id)));
+    const unverified = Resources.formatSignOutUnverified(provider.label);
 
-    Assert.areEqual(`${AuthStatus.LoggedIn} k1|${AuthStatus.LoggedIn} k1`,
-      `${signedOut.authStatus} ${signedOut.apiKeyId}|${unread.authStatus} ${unread.apiKeyId}`);
+    Assert.areEqual(`${AuthStatus.LoggedIn} k1`, `${signedOut.authStatus} ${signedOut.apiKeyId}`);
+    Assert.areEqual(`${ErrorCode.Unavailable} ${unverified}|${ErrorCode.Unavailable} ${unverified}`,
+      `${thrown.info.name} ${thrown.message}|${unread.info.name} ${unread.message}`);
+    Assert.areEqual(`${AuthStatus.LoggedIn} k1 null`, `${kept?.authStatus} ${kept?.apiKeyId} ${kept?.lastError}`);
     Assert.areEqual(JSON.stringify(["k1", null]), JSON.stringify(keyless));
     Assert.areEqual(ErrorCode.Unavailable, refused.info.name);
+    Assert.areEqual(Resources.formatStillSignedIn(provider.label), refused.message);
+  }
+
+  @TestMethod
+  public async checksNoProfileOfAKeyedProviderDisabledWhileItSignsOut(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const adapter = ProvidersServiceTests.leaving(host);
+    const provider = await host.createProviderAsync("leaving");
+    await host.providers.setApiKeyAsync(provider.id, "k1");
+    const held = Promise.withResolvers<void>();
+    let keyless = 0;
+    adapter.signOutHold = held.promise;
+    adapter.checkSignIn = asked => {
+      keyless += Object.isNull(asked.apiKeyId) ? 1 : 0;
+      return Promise.resolve(new SignInCheck(AuthStatus.LoggedIn, null, null, null));
+    };
+
+    const signingOut = host.providers.signOutAsync(new ProviderIdParams(provider.id));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(provider.id, false));
+    held.resolve();
+    const signedOut = await signingOut;
+
+    Assert.isFalse(signedOut.enabled);
+    Assert.areEqual(0, keyless);
   }
 
   @TestMethod

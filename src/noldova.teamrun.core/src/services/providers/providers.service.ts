@@ -328,11 +328,13 @@ export class ProvidersService implements IProvidersService {
     const current = await this.recordUnknownAsync(provider);
     const settled = current.profileDir !== provider.profileDir || !current.enabled ? current
       : await this.checkAsync(params).catch((error: unknown) => { throw Object.isNull(failure) ? error : failure.error; });
-    const ownFolder = settled.profileDir === provider.profileDir;
+    const ownFolder = settled.enabled && settled.profileDir === provider.profileDir;
     const own = ownFolder ? await ProvidersService.ownStatusAsync(adapter, settled) : settled.authStatus;
     if (Object.isNull(failure)) {
       if (ownFolder && own === AuthStatus.LoggedIn)
         throw new ServiceException(ErrorCode.Unavailable, Resources.formatStillSignedIn(settled.label), [settled.id]);
+      if (ownFolder && !Object.isNull(settled.apiKeyId) && (own === AuthStatus.Error || own === AuthStatus.Unknown))
+        throw new ServiceException(ErrorCode.Unavailable, Resources.formatSignOutUnverified(settled.label), [settled.id]);
       return settled;
     }
     if (ownFolder && own === AuthStatus.LoggedOut)

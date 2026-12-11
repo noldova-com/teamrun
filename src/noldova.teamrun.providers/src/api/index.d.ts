@@ -5924,6 +5924,16 @@ export declare class Resources {
   public static readonly codexUnauthorized: string;
 
   /**
+   * The `codexErrorInfo` kinds Codex 0.177 names, the only kinds a turn on an API key shows; any other kind shows as a plain error.
+   */
+  public static readonly codexErrorInfoKinds: readonly string[];
+
+  /**
+   * The failure of Codex work that waited for a version check while its provider's key, profile or state changed and its app-servers were released.
+   */
+  public static readonly codexProviderReleased: string;
+
+  /**
    * The field of a `codexErrorInfo` HTTP failure that holds the response's status: `httpStatusCode`.
    */
   public static readonly httpStatusCodeField: string;
@@ -10108,6 +10118,11 @@ export declare class AppServerClient {
    * Whether the process was started, has not exited and was not stopped for a reason of TeamRun's.
    */
   public get isAlive(): boolean;
+
+  /**
+   * Whether the process never started or has exited; a client that TeamRun stopped for a reason of its own but whose process lives has not exited.
+   */
+  public get hasExited(): boolean;
 
   /**
    * Why TeamRun stopped the app-server, such as `Resources.appServerMessageTooLarge`, kept past its exit to fail its requests and turn with;
