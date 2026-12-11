@@ -4027,6 +4027,7 @@ export declare class Resources {
   public static readonly modelCatalogTooLarge: string;
   public static readonly modelDiscoveryTimedOut: string;
   public static readonly claudeDefaultModel: string;
+  public static readonly claudeStampingVersion: string;
   public static readonly claudeModelVersion: RegExp;
   public static readonly claudeModelNoteStart: string;
   public static readonly claudeModelVersionStart: RegExp;
@@ -9521,7 +9522,10 @@ export declare class ClaudeInput implements AsyncIterable<SDKUserMessage> {
  * One chat's Claude Code query, kept open so its background tasks run past the reply that started them. Each turn's message goes on its open
  * input, and each reply frame goes to the turn whose message's uuid it carries (`user_message_uuid`, or `user_message_uuids` for a batch). An
  * unstamped frame follows the frame before it; the first one of a reply goes to the turn waiting for its reply only while Claude Code has stamped none,
- * as an older Claude Code does, and otherwise belongs to a turn Claude Code started itself, such as one a task's end wakes. Such a turn asks the last
+ * as an older Claude Code does, and otherwise belongs to a turn Claude Code started itself, such as one a task's end wakes. A Claude Code that its init
+ * frame shows stamps (`claudeStampingVersion` or later) counts as stamping from that frame on, so on a query that resumes a session after a restart,
+ * the turn Claude Code first runs itself for the turn the restart cut, whose frames name no turn, gets a wake reply of its own, and the waiting turn's
+ * reply stays the one that answers its message. Such a turn asks the last
  * turn's listener for a wake reply (`onWake`), marked with the task that ended, and reports to it, with the tasks it starts; a wake reply that plans first
  * finds the query back in its plan mode, since the adapter returns it there as soon as the chat plans first again (`plansFirst`), and otherwise returns
  * it there before the turn goes on, or stops the turn if Claude Code refuses or doesn't answer in time; either way, the person's approval of the wake's

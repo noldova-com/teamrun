@@ -8057,8 +8057,13 @@ export declare class TurnWake {
    * The task's short description, such as `Run the probes`, or `null` when the provider gave none.
    */
   public readonly description: string | null;
+  /**
+   * Whether the provider began the turn while a message sent to it still waits for its reply's first frame, as Claude Code does on a query that resumes
+   * a session after a restart; such a turn doesn't go on the chain of the waiting reply's lead, so the lead is woken by the reply to its message.
+   */
+  public readonly precedesReply: boolean;
 
-  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null);
+  public constructor(taskId: string | null, command: string | null, compaction?: boolean, description?: string | null, precedesReply?: boolean);
 }
 
 /**
