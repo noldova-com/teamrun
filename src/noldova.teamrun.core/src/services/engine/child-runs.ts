@@ -22,7 +22,6 @@ import { ChatWake } from "../../models/chat-wake.js";
 import type { CommandExit } from "../../models/command-exit.js";
 import { Guid } from "../../models/guid.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import { TaskEnd } from "../../models/task-end.js";
 import { TaskStart } from "../../models/task-start.js";
 import { TurnRequest } from "../../models/turn-request.js";
@@ -34,6 +33,7 @@ import { ChatWakes } from "./chat-wakes.js";
 import { CommandRun } from "./command-run.js";
 import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
+import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import { SubAgentRun } from "./sub-agent-run.js";
 import type { TurnMemories } from "./turn-memories.js";
@@ -110,6 +110,7 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.Unavailable,
         Resources.formatSubAgentOnProviderUnavailable(adapter.descriptor.displayName, adapter.subAgentUnavailable), [started.kind]);
     const requested = isExplorer ? ChildRuns.explorerRequested(started, adapter) : started;
+    const readOnly = isExplorer || ReadOnlyLaunch.isReadOnly(started, adapter);
     const chat = await this.requireChatAsync(turn.message.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
     if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
@@ -118,11 +119,12 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSubAgentLimitReached(Resources.subAgentLimit), [turn.message.id]);
     const root = ProjectActivity.rootOf(folder.path);
     const request = async (): Promise<TurnRequest> => {
-      const shared = isExplorer ? SharedMcpSelection.none
-        : await this.sharedOfAsync(turn.provider, turn.message.teammateId, folder.path, turn.message.chatId, parent, turn.run.signal);
+      const { provider, shared } = await ReadOnlyLaunch.serversAsync(readOnly, turn.provider,
+        launched => this.sharedOfAsync(launched, turn.message.teammateId, folder.path, turn.message.chatId, parent, turn.run.signal));
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
-      return new TurnRequest(turn.provider, folder.path, params.brief, requested, null, [], Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
+      return new TurnRequest(provider, folder.path, params.brief, requested, null, [],
+        Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras,
         await this.memories.ofAsync(turn.message.teammateId, requested.kind), false);
     };

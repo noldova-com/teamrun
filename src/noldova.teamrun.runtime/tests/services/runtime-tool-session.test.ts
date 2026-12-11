@@ -60,6 +60,15 @@ export class RuntimeToolSessionTests {
   }
 
   @TestMethod
+  public namesOnlyTheServedToolsTheirModulesDeclareAsReads(): void {
+    const session = new RuntimeToolSession(RuntimeToolSessionTests.tools().openSession("c1/default", {}));
+
+    const reads = session.readTools();
+
+    Assert.areEqual("teamrun_picture,teamrun_broken,terminal_list,computer_list_apps,browser_snapshot,git_github_read", reads.join(","));
+  }
+
+  @TestMethod
   public async answersWithTheResultsImagesAndTextButNotTheFieldsOfATeamRunTool(): Promise<void> {
     const session = new RuntimeToolSession(RuntimeToolSessionTests.tools().openSession("c1/default", {}));
 

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { JsonObject } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { ITurnToolSession } from "@noldova/teamrun.core";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
@@ -17,6 +17,7 @@ export class FakeTurnToolSession implements ITurnToolSession {
   public readonly calls: { name: string; input: JsonObject; signal: AbortSignal }[] = [];
   public ends: number = 0;
   public listed: readonly JsonObject[] | null = null;
+  public reads: readonly string[] | null = null;
   public listFailure: Error | null = null;
   public listHold: { readonly reached: () => void; readonly released: Promise<void> } | null = null;
 
@@ -39,6 +40,19 @@ export class FakeTurnToolSession implements ITurnToolSession {
     this.calls.push({ name, input, signal });
     ChangeSignal.notify();
     return Promise.resolve({ content: [{ type: "text", text: `${this.scope} ${name}` }], isError: false });
+  }
+
+  public readTools(): readonly string[] {
+    return this.reads ?? (this.listed ?? []).filter(t => FakeTurnToolSession.hintsReadOnly(t)).map(t => String(t["name"]));
+  }
+
+  private static hintsReadOnly(tool: JsonObject): boolean {
+    const annotations = tool["annotations"];
+    return FakeTurnToolSession.isObject(annotations) && annotations["readOnlyHint"] === true;
+  }
+
+  private static isObject(value: JsonValue | undefined): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
   }
 
   public end(): void {
