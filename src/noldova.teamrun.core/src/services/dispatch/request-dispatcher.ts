@@ -800,6 +800,7 @@ export class RequestDispatcher {
         const params = DepartmentIdParams.fromJson(payload);
         await organization.deleteAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
       case MethodName.NodeTypeCreate: {
@@ -824,6 +825,8 @@ export class RequestDispatcher {
         const params = TeammatePlaceParams.fromJson(payload);
         await organization.placeAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (Object.isNull(params.parent))
+          this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
       default: {
