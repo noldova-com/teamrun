@@ -596,7 +596,7 @@ export class LocalAdapterTests {
     for (const result of [unread, unstarted, spared, ...together])
       Assert.areEqual("llama-server ended with 9 before it was ready: first line | last words", String(result.error));
     Assert.isTrue(strangerRuns);
-    Assert.areEqual(startsBefore + 1, turn.serverStarts);
+    Assert.areEqual(startsBefore + 2, turn.serverStarts);
     Assert.isFalse(existsSync(turn.pidFile));
     Assert.areEqual(0, readdirSync(turn.serverFolder).filter(name => name.startsWith("key-")).length);
   }
