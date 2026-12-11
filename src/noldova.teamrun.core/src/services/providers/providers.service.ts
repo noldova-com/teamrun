@@ -392,6 +392,11 @@ export class ProvidersService implements IProvidersService {
     await this.releaseAsync(removed);
   }
 
+  public async releaseAllAsync(): Promise<void> {
+    for (const provider of await this.listAsync())
+      await this.releaseAsync(provider);
+  }
+
   public async readFirstLaunchAsync(transaction?: SqlTransaction): Promise<FirstLaunch> {
     const [record] = await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectPreference, [Resources.firstLaunchPreference]));
     return Object.isUndefined(record) ? new FirstLaunch(null) : FirstLaunch.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());

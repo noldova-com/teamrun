@@ -3772,8 +3772,8 @@ export declare class Resources {
   public static readonly vendorField: string;
   /** Name of the field naming an API key: `apiKeyId`. */
   public static readonly apiKeyIdField: string;
-  /** Name of a provider descriptor's field naming the vendor whose API key its tool takes: `apiKeyVendor`. */
-  public static readonly apiKeyVendorField: string;
+  /** Name of a provider descriptor's field listing the vendors whose API keys its tool takes: `apiKeyVendors`. */
+  public static readonly apiKeyVendorsField: string;
   public static readonly sharedMcpSignInReferencePattern: RegExp;
   public static readonly aboutField: string;
   public static readonly notCheckedField: string;
@@ -6962,9 +6962,9 @@ export declare class ProviderKind {
   public readonly takesServerAddress: boolean;
 
   /**
-   * The vendor whose API key the kind's tool can run on, such as `Anthropic` for Claude, or `null` when it takes none.
+   * The vendors whose API keys the kind's tool can run on, such as `Anthropic` for Claude, and none when it takes no key.
    */
-  public readonly apiKeyVendor: ApiKeyVendor | null;
+  public readonly apiKeyVendors: readonly ApiKeyVendor[];
 
   /**
    * Initializes a provider descriptor.
@@ -6992,10 +6992,10 @@ export declare class ProviderKind {
    * @param reportsLimits Whether TeamRun reads the kind's usage limits; `false` by default.
    * @param carriesSessions Whether a session of the kind goes on under another of its accounts; `true` by default, until a check says otherwise.
    * @param sessionsChecked Whether `carriesSessions` was checked rather than assumed; `false` by default.
-   * @param apiKeyVendor The vendor whose API key the kind's tool can run on; `null` by default.
+   * @param apiKeyVendors The vendors whose API keys the kind's tool can run on; none by default.
    * @param takesServerAddress Whether a provider of the kind can name a model server by its address; `false` by default.
    * @throws ArgumentException when `id`, `displayName` or a given `signOutCommand`, `singleAccount` or `ownMcpServersShortNote` are blank, or
-   * `apiKeyVendor` isn't an `ApiKeyVendor`.
+   * one of `apiKeyVendors` isn't an `ApiKeyVendor`.
    */
   public constructor(
     id: string,
@@ -7016,7 +7016,7 @@ export declare class ProviderKind {
     reportsLimits?: boolean,
     carriesSessions?: boolean,
     sessionsChecked?: boolean,
-    apiKeyVendor?: ApiKeyVendor | null,
+    apiKeyVendors?: readonly ApiKeyVendor[],
     takesServerAddress?: boolean);
 
   /**
@@ -7060,7 +7060,7 @@ export declare class ProviderKind {
    * `takesServerAddress` (each `false` when absent),
    * `carriesSessions` (`true` when absent), and
    * `defaultModelName`, the `profile` object, `ownMcpServersUnavailable`, `signOutCommand`, `singleAccount`, the `abilities` object
-   * and `apiKeyVendor` (each `null` when absent).
+   * (each `null` when absent), and `apiKeyVendors` (none when absent).
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The provider descriptor.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -7073,7 +7073,7 @@ export declare class ProviderKind {
    * @returns The object with `id`, `displayName`, `supportsResume`, `supportsSignInCheck`, `supportsFork`, `supportsSignIn`, `defaultModelName`,
    * `profile`, `ownMcpServersUnavailable`, `supportsSignOut`, `signOutCommand`, `signOutEndsWithCommand`, `singleAccount`, `followsOwnConfig`,
    * `ownMcpServersNote`, `abilities`, `namesChats`, `confirmsSignInAtPrompt`, `choosesServerPath`, `reportsLimits`, `carriesSessions`, `sessionsChecked`,
-   * `apiKeyVendor` and `takesServerAddress`.
+   * `apiKeyVendors` and `takesServerAddress`.
    */
   public toJson(): JsonObject;
 }
@@ -7082,10 +7082,8 @@ export declare class ProviderKind {
 export declare enum ApiKeyVendor {
   /** Anthropic, whose keys Claude Code takes. */
   Anthropic = "Anthropic",
-  /** OpenAI. */
-  OpenAI = "OpenAI",
-  /** Google. */
-  Google = "Google"
+  /** OpenAI, whose keys Codex takes. */
+  OpenAI = "OpenAI"
 }
 
 /**
@@ -7095,8 +7093,8 @@ export declare enum ApiKeyVendor {
 export declare class ApiKey {
   /** The key's id. */
   public readonly id: string;
-  /** Its vendor. */
-  public readonly vendor: ApiKeyVendor;
+  /** Its vendor, or null for a vendor TeamRun no longer offers; such a key is kept but not used. */
+  public readonly vendor: ApiKeyVendor | null;
   /** The name the person gave it. */
   public readonly label: string;
   /** When it was added. */
@@ -7104,9 +7102,11 @@ export declare class ApiKey {
   /** When it was last renamed, or added. */
   public readonly updatedAt: string;
   /** Creates a validated immutable value; throws `ArgumentException` for a blank id, label or time, or a vendor that isn't an `ApiKeyVendor`. */
-  public constructor(id: string, vendor: ApiKeyVendor, label: string, createdAt: string, updatedAt: string);
-  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public constructor(id: string, vendor: ApiKeyVendor | null, label: string, createdAt: string, updatedAt: string);
+  /** Reads a wire value and reports malformed fields at their JSON path; a vendor TeamRun no longer offers reads as null. */
   public static fromJson(value: unknown, path?: string): ApiKey;
+  /** The `ApiKeyVendor` of that name, or null for a missing name or one TeamRun no longer offers. */
+  public static vendorOf(name: string | null): ApiKeyVendor | null;
   /** Returns the wire representation, with `id`, `vendor`, `label`, `createdAt` and `updatedAt`. */
   public toJson(): JsonObject;
 }

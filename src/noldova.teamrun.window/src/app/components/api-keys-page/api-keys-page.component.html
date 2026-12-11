@@ -38,9 +38,11 @@ LICENSE file in the root directory of this source tree.
               <span class="nol-teamrun-api-key-description">{{ describe(key) }}</span>
             </span>
             <span class="nol-teamrun-api-key-actions">
-              <button type="button" nol-icon-button class="nol-teamrun-api-key-rename-start" [icon]="resources.editIcon"
-                [label]="resources.formatRowAction(resources.renameApiKeyLabel, key.label)" [nolTooltip]="resources.renameApiKeyLabel"
-                [disabled]="store.isBusy()" (click)="startRename(key)"></button>
+              @if (key.vendor !== null) {
+                <button type="button" nol-icon-button class="nol-teamrun-api-key-rename-start" [icon]="resources.editIcon"
+                  [label]="resources.formatRowAction(resources.renameApiKeyLabel, key.label)" [nolTooltip]="resources.renameApiKeyLabel"
+                  [disabled]="store.isBusy()" (click)="startRename(key)"></button>
+              }
               <button type="button" nol-icon-button class="nol-teamrun-api-key-remove" [icon]="resources.forgetIcon"
                 [label]="resources.formatRowAction(resources.removeLabel, key.label)" [nolTooltip]="resources.removeLabel" [disabled]="store.isBusy()"
                 (click)="remove(key)"></button>
@@ -63,7 +65,7 @@ LICENSE file in the root directory of this source tree.
         <span class="nol-setting-row-title">{{ resources.apiKeyVendorLabel }}</span>
       </div>
       <div class="nol-setting-row-control">
-        <nol-select class="nol-teamrun-api-key-vendor" [label]="resources.apiKeyVendorLabel" [options]="vendorOptions" [value]="vendor()"
+        <nol-select class="nol-teamrun-api-key-vendor" [label]="resources.apiKeyVendorLabel" [options]="vendorOptions()" [value]="vendorValue()"
           [disabled]="store.isBusy()" (valueChange)="chooseVendor($event)" />
       </div>
     </div>

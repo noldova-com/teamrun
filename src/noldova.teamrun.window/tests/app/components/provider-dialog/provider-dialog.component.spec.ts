@@ -672,7 +672,7 @@ describe("ProviderDialogComponent", () => {
 
   it("adds a provider of a type that takes a server address with the address, checks it, and refuses one that isn't an address", async () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, null, true);
+      false, false, true, false, [], true);
     await create(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), served.toJson()])
       .answer(MethodName.ProviderCreate, u => {
         const params = ProviderCreateParams.fromJson(u);
@@ -714,7 +714,7 @@ describe("ProviderDialogComponent", () => {
 
   it("adds a provider of a type that takes a server address without one when the field is left empty, and changes an address it has", async () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, null, true);
+      false, false, true, false, [], true);
     const provider = new Provider("a3", "local", "Ollama", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, true, false,
       null, null, "http://127.0.0.1:11434");
     await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()])
@@ -732,7 +732,7 @@ describe("ProviderDialogComponent", () => {
 
   it("doesn't check a provider again when a save keeps its server address", async () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, null, true);
+      false, false, true, false, [], true);
     const provider = new Provider("a3", "local", "Ollama", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp, true, false,
       null, null, "http://127.0.0.1:11434");
     await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()]).answer(MethodName.ProviderList, () => [provider.toJson()])
@@ -749,7 +749,7 @@ describe("ProviderDialogComponent", () => {
 
   it("takes the server address only from its own field, and sends an empty one to clear it", async () => {
     const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-      false, false, true, false, null, true);
+      false, false, true, false, [], true);
     const provider = new Provider("a3", "local", "Folder", "D:\\profiles\\local", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
     await create(t => t.answer(MethodName.ProviderKindList, () => [served.toJson()]).answer(MethodName.ProviderUpdate, () => provider.toJson()), provider);
 
@@ -804,7 +804,7 @@ describe("ProviderDialogComponent", () => {
 
   it("chooses the API key a provider whose tool takes one signs in with, offering only its vendor's keys, and sends the choice after the edit", async () => {
     const claude = new ProviderKind("claude", "Claude", true, false, null, null, false, null, false, null, false, null, null, false, false,
-      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false, ApiKeyVendor.Anthropic);
+      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false, [ApiKeyVendor.Anthropic]);
     const provider = new Provider("c1", "claude", "Work", "D:\\profiles\\claude", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
     const keys = [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp),
       new ApiKey("k2", ApiKeyVendor.OpenAI, "Other", SampleData.timestamp, SampleData.timestamp)];
@@ -827,9 +827,27 @@ describe("ProviderDialogComponent", () => {
     expect(Listed.at(store.providers().filter(t => t.id === "c1"), 0).apiKeyId).toBe("k1");
   });
 
+  it("offers the keys of each vendor a provider's tool takes, naming each key's vendor", async () => {
+    const pi = new ProviderKind("pi", "Pi", true, false, null, null, false, null, false, null, false, null, null, false, false,
+      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false,
+      [ApiKeyVendor.Anthropic, ApiKeyVendor.OpenAI]);
+    const provider = new Provider("p1", "pi", "Work", "D:\\profiles\\pi", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
+    const keys = [new ApiKey("k1", ApiKeyVendor.Anthropic, "Team", SampleData.timestamp, SampleData.timestamp),
+      new ApiKey("k2", ApiKeyVendor.OpenAI, "Other", SampleData.timestamp, SampleData.timestamp),
+      new ApiKey("k3", null, "Gone", SampleData.timestamp, SampleData.timestamp)];
+    await create(t => t.answer(MethodName.ProviderKindList, () => [pi.toJson()]).answer(MethodName.ApiKeyList, () => keys.map(u => u.toJson())), provider);
+    const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);
+
+    await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
+      .toEqual([["", "Its own sign-in"], ["k2", "The OpenAI API key Other"], ["k1", "The Anthropic API key Team"]]));
+    expect(Required.of(field(".nol-teamrun-provider-api-key-hint").textContent).trim())
+      .toBe("Pi uses the API key only while this Pi folder has no sign-in of its own for the key's vendor; to use the key, sign out of that vendor in Pi "
+        + "first with pi auth logout. Add Anthropic or OpenAI keys under Settings, API keys.");
+  });
+
   it("offers only the provider's own sign-in and says why when the API keys can't be read", async () => {
     const claude = new ProviderKind("claude", "Claude", true, false, null, null, false, null, false, null, false, null, null, false, false,
-      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false, ApiKeyVendor.Anthropic);
+      { resume: false, fork: false, ownMcpServersUnavailable: null }, null, false, false, true, false, [ApiKeyVendor.Anthropic]);
     const provider = new Provider("c1", "claude", "Work", "D:\\profiles\\claude", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
     await create(t => t.answer(MethodName.ProviderKindList, () => [claude.toJson()]).disconnect(MethodName.ApiKeyList, "The runtime is restarting."), provider);
     const select = fixture.debugElement.query(By.css("nol-select.nol-teamrun-provider-api-key")).injector.get(SelectComponent);

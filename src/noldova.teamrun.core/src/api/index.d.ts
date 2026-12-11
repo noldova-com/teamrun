@@ -192,7 +192,8 @@ import type {
   ChatSessionResetParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
-  OrganizationUpdateParams
+  OrganizationUpdateParams,
+  ApiKeyVendor
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -754,9 +755,10 @@ export interface IProviderAdapter {
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
 
   /**
-   * Stops the programs the adapter keeps for one provider, including one still starting, so none outlives a credential the provider no longer
-   * uses; `ProvidersService` calls it after its key changes, it is turned off or deleted, or a keyed provider's profile or server address changes,
-   * and logs a failure by the provider's kind and id only.
+   * Stops the programs and servers the adapter keeps for one provider, including one still starting, so none outlives a credential the provider
+   * no longer uses, and removes what it keeps for the provider outside TeamRun, such as Pi's `auth.json` entry for an API key. `ProvidersService`
+   * calls it after its key changes, it is turned off or deleted, or a keyed provider's profile or server address changes, and for each provider at
+   * startup, and logs a failure by the provider's kind and id only.
    * @param provider The provider as it was before the change.
    */
   releaseProviderAsync?(provider: Provider): Promise<void>;
@@ -3625,9 +3627,11 @@ export declare class Resources {
   /** Refusal of a key whose saved value another key already refers to. */
   public static readonly apiKeyReferenceTaken: string;
   public static formatApiKeySecretKept(label: string, reason: string): string;
+  public static formatApiKeyVendorDropped(vendor: string | null, apiKeyId: string): string;
+  public static formatApiKeyVendorGone(label: string): string;
   public static formatApiKeyNotFound(apiKeyId: string): string;
   public static formatApiKeysUnsupported(displayName: string): string;
-  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendors: readonly string[], label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**
@@ -6463,8 +6467,8 @@ export declare class Resources {
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string;
 
   /**
-   * Composes the log line for an adapter that failed to stop a provider's programs after the provider changed, with its kind, its provider and the
-   * failure's kind.
+   * Composes the log line for an adapter that failed to stop a provider's programs, after the provider changed or at startup, with its kind, its
+   * provider and the failure's kind.
    */
   public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string;
 
@@ -10384,6 +10388,12 @@ export declare class ProvidersService implements IProvidersService {
   public deleteAsync(params: ProviderIdParams): Promise<void>;
 
   /**
+   * Asks each provider's adapter to release it, at startup, so it can remove what a run that crashed left outside TeamRun, such as Pi's
+   * `auth.json` entry; a failure is logged by its kind, never its message, and the others go on.
+   */
+  public releaseAllAsync(): Promise<void>;
+
+  /**
    * @inheritdoc
    */
   public readFirstLaunchAsync(transaction?: SqlTransaction): Promise<FirstLaunch>;
@@ -13700,6 +13710,11 @@ export interface IProviderApiKeys {
    * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
    */
   readLabelAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The vendor of the key the provider runs on, for a tool that keeps a credential per vendor, such as Pi; never its value.
+   * @returns The vendor, or `null` when the provider runs on its own sign-in or its key is gone.
+   */
+  readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null>;
 }
 
 /**
@@ -13707,8 +13722,9 @@ export interface IProviderApiKeys {
  * only the database and the store, so the adapters can have it before the services.
  */
 export declare class ApiKeyStore implements IProviderApiKeys {
-  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets);
-  /** The stored keys, oldest first. */
+  /** Logs a key whose vendor TeamRun no longer offers by its vendor and id, once per key. */
+  public constructor(context: DatabaseContext, secrets: ISharedMcpSecrets, log?: ILog | null);
+  /** The stored keys, oldest first, including one whose vendor TeamRun no longer offers, whose `vendor` is null. */
   public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredApiKey[]>;
   /**
    * The stored key.
@@ -13717,6 +13733,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
+  public readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null>;
 }
 
 /**

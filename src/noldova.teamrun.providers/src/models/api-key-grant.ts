@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export class ClaudeKeyGrant {
+export class ApiKeyGrant {
   public readonly port: number;
   public readonly token: string;
   public readonly tokenFile: string;

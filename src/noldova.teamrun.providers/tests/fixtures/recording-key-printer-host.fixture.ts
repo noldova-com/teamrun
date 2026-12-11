@@ -7,9 +7,9 @@
  */
 import { Writable } from "node:stream";
 
-import type { IClaudeKeyPrinterHost } from "@noldova/teamrun.providers";
+import type { IApiKeyPrinterHost } from "@noldova/teamrun.providers";
 
-export class RecordingKeyPrinterHost implements IClaudeKeyPrinterHost {
+export class RecordingKeyPrinterHost implements IApiKeyPrinterHost {
   public readonly chunks: string[] = [];
   public readonly codes: number[] = [];
   public readonly stdout: Writable = new Writable({

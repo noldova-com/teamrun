@@ -252,7 +252,7 @@ export class RuntimePart implements IRuntimePart {
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(context.database), new DataSource(Resources.dataSourceName, context.moduleFolder));
     const database = DatabaseContext.attach(options, context.moduleFolder, context.log);
     this.database = database;
-    const apiKeyStore = new ApiKeyStore(database, context.secrets);
+    const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore);
     this.registry = registry;
     const events = new EventHub(context.log);
@@ -301,6 +301,7 @@ export class RuntimePart implements IRuntimePart {
     const channels = new Map<string, EventChannel>(Object.values(EventName).map(t => [t, context.declareEvent(Resources.formatQualifiedName(context.moduleId, t))]));
     this.subscriptions.push(events.subscribe(new EventForwarder(channels, context.log)));
     await engine.reconcileAsync();
+    await providers.releaseAllAsync();
     this.answerer = RuntimePart.registerAnswerer(context, engine, calls);
     await database.database.connection.runInTransactionAsync(async transaction => {
       const usual = new Map<string, string | null>();

@@ -1287,6 +1287,14 @@ export class Resources {
     return `The value of the API key ${label} couldn't be removed from the secret store: ${reason}`;
   }
 
+  public static formatApiKeyVendorDropped(vendor: string | null, apiKeyId: string): string {
+    return `The API key ${apiKeyId} is kept but not used: TeamRun no longer offers its vendor ${String(vendor)}.`;
+  }
+
+  public static formatApiKeyVendorGone(label: string): string {
+    return `TeamRun no longer offers the vendor of ${label}, so it can only be removed.`;
+  }
+
   public static formatApiKeyNotFound(apiKeyId: string): string {
     return `There's no API key ${apiKeyId}.`;
   }
@@ -1295,8 +1303,8 @@ export class Resources {
     return `${displayName} doesn't run on an API key TeamRun keeps.`;
   }
 
-  public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string {
-    return `${displayName} runs on ${vendor} API keys, and ${label} isn't one.`;
+  public static formatApiKeyOfAnotherVendor(displayName: string, vendors: readonly string[], label: string): string {
+    return `${displayName} runs on ${vendors.join(" or ")} API keys, and ${label} isn't one.`;
   }
 
   public static formatApiKeyUnreadable(label: string, reason: string): string {
@@ -2561,7 +2569,7 @@ export class Resources {
   }
 
   public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string {
-    return `Stopping the ${kind} programs of ${Resources.formatLoggedProvider(providerId)} after its change failed: ${failureKind}.`;
+    return `Stopping the ${kind} programs of ${Resources.formatLoggedProvider(providerId)} failed: ${failureKind}.`;
   }
 
   public static formatSignInTimedOut(label: string): string {

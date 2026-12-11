@@ -11,22 +11,22 @@ import { get, type IncomingMessage } from "node:http";
 
 import "@noldova/context.core";
 
-import type { IClaudeKeyPrinterHost } from "../../interfaces/i-claude-key-printer-host.js";
+import type { IApiKeyPrinterHost } from "../../interfaces/i-api-key-printer-host.js";
 import { Resources } from "../../resources.js";
 
-export class ClaudeKeyPrinter {
-  private readonly host: IClaudeKeyPrinterHost;
+export class ApiKeyPrinter {
+  private readonly host: IApiKeyPrinterHost;
 
-  public constructor(host: IClaudeKeyPrinterHost = process) {
+  public constructor(host: IApiKeyPrinterHost = process) {
     this.host = host;
   }
 
   public async runAsync(main: boolean, args: readonly string[]): Promise<void> {
     if (!main)
       return;
-    const key = args.length === 2 ? await ClaudeKeyPrinter.readAsync(Number(args[0]), args[1]!).catch(() => null) : null;
+    const key = args.length === 2 ? await ApiKeyPrinter.readAsync(Number(args[0]), args[1]!).catch(() => null) : null;
     if (Object.isNull(key)) {
-      this.host.exit(Resources.claudeKeyPrinterFailedExit);
+      this.host.exit(Resources.apiKeyPrinterFailedExit);
       return;
     }
     this.host.stdout.write(key);
@@ -36,7 +36,7 @@ export class ClaudeKeyPrinter {
     const token = (await readFile(tokenFile, Resources.utf8Encoding)).trim();
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
       const headers = { [Resources.authorizationHeader]: Resources.formatBearerValue(token) };
-      get({ host: Resources.loopbackAddress, port, path: Resources.claudeKeyPath, headers }, resolve).once(Resources.errorEvent, reject);
+      get({ host: Resources.loopbackAddress, port, path: Resources.apiKeyPath, headers }, resolve).once(Resources.errorEvent, reject);
     });
     response.setEncoding(Resources.utf8Encoding);
     let body = String.empty;

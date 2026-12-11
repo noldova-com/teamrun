@@ -1050,7 +1050,7 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
-    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
+    [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI"
   };
   public static readonly apiKeysAddTitle: string = "Add an API key";
   public static readonly apiKeysListTitle: string = "Your API keys";
@@ -1065,6 +1065,7 @@ export class Resources {
   public static readonly noApiKeys: string = "No API keys yet.";
   public static readonly readingApiKeys: string = "Reading the API keys…";
   public static readonly apiKeyUnused: string = "No provider uses it.";
+  public static readonly apiKeyVendorDropped: string = "Not used: TeamRun no longer offers this vendor";
   public static readonly renameApiKeyLabel: string = "Rename";
   public static readonly providerApiKeyLabel: string = "Signs in with";
   public static readonly providerOwnSignInOption: string = "Its own sign-in";
@@ -1815,6 +1816,10 @@ export class Resources {
   public static readonly serverAddressLabel: string = "Server address";
   public static readonly serverAddressPlaceholder: string = "http://127.0.0.1:11434";
   public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
+  public static readonly providerApiKeyReplacesSignIn: string = "An API key replaces the provider's own sign-in.";
+  public static readonly providerApiKeyHints: ReadonlyMap<string, string> = new Map([
+    ["pi", "Pi uses the API key only while this Pi folder has no sign-in of its own for the key's vendor; to use the key, sign out of that vendor in Pi "
+      + "first with pi auth logout."]]);
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
     ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
@@ -3273,8 +3278,12 @@ export class Resources {
     return `The API key ${label}`;
   }
 
-  public static formatProviderApiKeyHint(vendor: string): string {
-    return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
+  public static formatProviderVendorApiKeyOption(label: string, vendor: string): string {
+    return `The ${vendor} API key ${label}`;
+  }
+
+  public static formatProviderApiKeyHint(kind: string, vendors: readonly string[]): string {
+    return `${Resources.providerApiKeyHints.get(kind) ?? Resources.providerApiKeyReplacesSignIn} Add ${vendors.join(" or ")} keys under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null): string {

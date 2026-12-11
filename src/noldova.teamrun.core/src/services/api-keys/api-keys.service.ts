@@ -66,6 +66,8 @@ export class ApiKeysService implements IApiKeysService {
   public async renameAsync(params: ApiKeyRenameParams): Promise<ApiKey> {
     const renamed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.store.requireAsync(params.apiKeyId, transaction);
+      if (Object.isNull(current.key.vendor))
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatApiKeyVendorGone(current.key.label), [current.id]);
       const now = new Date().toISOString();
       const stored = new StoredApiKey(new ApiKey(current.id, current.key.vendor, params.label.trim(), current.createdAt, now), current.reference);
       const json = JSON.stringify(stored.key.toJson());
@@ -97,9 +99,9 @@ export class ApiKeysService implements IApiKeysService {
     if (!Object.isNull(params.apiKeyId)) {
       const stored = await this.store.requireAsync(params.apiKeyId);
       const descriptor = this.registry.get(provider.kind).descriptor;
-      if (descriptor.apiKeyVendor !== stored.key.vendor)
-        throw new ServiceException(ErrorCode.InvalidParams, Object.isNull(descriptor.apiKeyVendor) ? Resources.formatApiKeysUnsupported(descriptor.displayName)
-          : Resources.formatApiKeyOfAnotherVendor(descriptor.displayName, descriptor.apiKeyVendor, stored.key.label), [stored.id]);
+      if (Object.isNull(stored.key.vendor) || !descriptor.apiKeyVendors.includes(stored.key.vendor))
+        throw new ServiceException(ErrorCode.InvalidParams, descriptor.apiKeyVendors.length === 0 ? Resources.formatApiKeysUnsupported(descriptor.displayName)
+          : Resources.formatApiKeyOfAnotherVendor(descriptor.displayName, descriptor.apiKeyVendors, stored.key.label), [stored.id]);
     }
     return this.providers.setApiKeyAsync(provider.id, params.apiKeyId);
   }

@@ -36,9 +36,25 @@ export class ApiKeysPageComponent {
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly store: ChatStoreService = inject(ChatStoreService);
-  protected readonly vendorOptions: readonly SelectOption[] = Object.values(ApiKeyVendor)
-    .map(t => new SelectOption(t, Resources.apiKeyVendorNames[t]));
-  protected readonly vendor: WritableSignal<ApiKeyVendor> = signal(ApiKeyVendor.Anthropic);
+  private readonly offered: Signal<readonly ApiKeyVendor[]> = computed(() => {
+    const kinds = this.store.kinds();
+    return Object.values(ApiKeyVendor).filter(t => kinds.some(u => u.apiKeyVendors.includes(t)));
+  });
+  protected readonly vendorOptions: Signal<readonly SelectOption[]> = computed(() => this.offered()
+    .map(t => new SelectOption(t, Resources.apiKeyVendorNames[t])));
+  private readonly chosen: WritableSignal<ApiKeyVendor | null> = signal(null);
+  protected readonly vendor: Signal<ApiKeyVendor | null> = computed(() => {
+    const chosen = this.chosen();
+    const offered = this.offered();
+    if (!Object.isNull(chosen) && offered.includes(chosen))
+      return chosen;
+    const first = offered.at(0);
+    return Object.isUndefined(first) ? null : first;
+  });
+  protected readonly vendorValue: Signal<string> = computed(() => {
+    const vendor = this.vendor();
+    return Object.isNull(vendor) ? String.empty : vendor;
+  });
   protected readonly label: WritableSignal<string> = signal(String.empty);
   protected readonly value: WritableSignal<string> = signal(String.empty);
   protected readonly renaming: WritableSignal<string | null> = signal(null);
@@ -47,7 +63,7 @@ export class ApiKeysPageComponent {
   protected readonly readError: WritableSignal<string | null> = signal(null);
   protected readonly reading: WritableSignal<boolean> = signal(false);
   protected readonly canAdd: Signal<boolean> = computed(() => !String.isNullOrWhitespace(this.label()) && !String.isNullOrWhitespace(this.value())
-    && !this.store.isBusy());
+    && !Object.isNull(this.vendor()) && !this.store.isBusy());
   protected readonly hasKeys: Signal<boolean> = computed(() => {
     const keys = this.store.apiKeys();
     return !Object.isNull(keys) && keys.length > 0;
@@ -58,13 +74,16 @@ export class ApiKeysPageComponent {
   }
 
   protected describe(key: ApiKey): string {
+    if (Object.isNull(key.vendor))
+      return Resources.apiKeyVendorDropped;
     const names = this.store.providers().filter(t => t.apiKeyId === key.id).map(t => t.label);
     return Resources.formatApiKeyDescription(Resources.apiKeyVendorNames[key.vendor],
       names.length === 0 ? Resources.apiKeyUnused : Resources.formatApiKeyUsedBy(names));
   }
 
   protected chooseVendor(id: string): void {
-    this.vendor.set(Object.values(ApiKeyVendor).find(t => t === id) ?? ApiKeyVendor.Anthropic);
+    const vendor = Object.values(ApiKeyVendor).find(t => t === id);
+    this.chosen.set(Object.isUndefined(vendor) ? null : vendor);
   }
 
   protected edit(target: WritableSignal<string>, event: Event): void {
@@ -74,10 +93,11 @@ export class ApiKeysPageComponent {
 
   protected async add(event: Event): Promise<void> {
     event.preventDefault();
-    if (!this.canAdd())
+    const vendor = this.vendor();
+    if (!this.canAdd() || Object.isNull(vendor))
       return;
     this.error.set(null);
-    if (await this.store.createApiKey(this.vendor(), this.label().trim(), this.value().trim(), t => this.error.set(t))) {
+    if (await this.store.createApiKey(vendor, this.label().trim(), this.value().trim(), t => this.error.set(t))) {
       this.label.set(String.empty);
       this.value.set(String.empty);
     }

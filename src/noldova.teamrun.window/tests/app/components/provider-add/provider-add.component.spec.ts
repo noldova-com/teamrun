@@ -41,7 +41,7 @@ describe("ProviderAddComponent", () => {
   const droid = new ProviderKind("droid", "Droid", true, false);
   const singleCodex = new ProviderKind("codex", "Codex", true, false, null, null, false, null, false, oneAccount);
   const served = new ProviderKind("local", "Local models", true, false, null, null, false, null, false, null, false, null, null, false, false, undefined, null,
-    false, false, true, false, null, true);
+    false, false, true, false, [], true);
   const notInstalled = new ProviderKindInstallation("claude", ProviderKindInstallState.NotInstalled);
   const unavailable = new ProviderKindInstallation("antigravity", ProviderKindInstallState.Unavailable, unzip, 0, 0, null, null, true, "unzip");
   let part: ProviderAddPart;
@@ -111,9 +111,9 @@ describe("ProviderAddComponent", () => {
 
   it("gives Claude Code and Codex a server address hint of their own, which says their sign-in is used without an address", async () => {
     const servedClaude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, null, false, false,
-      undefined, null, false, true, true, false, null, true);
+      undefined, null, false, true, true, false, [], true);
     const servedCodex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
-      false, true, true, true, null, true);
+      false, true, true, true, [], true);
     part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [servedCodex.toJson(), servedClaude.toJson()]));
 
     part.card("Claude Code").click();
