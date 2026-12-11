@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import "@noldova/context.core";
@@ -110,6 +110,7 @@ export class ProvidersService implements IProvidersService {
     const provider = new Provider(id, params.kind, params.label, profileDir, AuthStatus.Unknown, null, null, null, null, now, true, ownMcpServers, null,
       null, serverAddress);
     let made = false;
+    let created = false;
     try {
       await this.context.database.connection.runInTransactionAsync(async transaction => {
         await this.requireFreeFolderAsync(profileDir, null, transaction);
@@ -118,7 +119,7 @@ export class ProvidersService implements IProvidersService {
         await transaction.executeAsync(new SqlQuery(Resources.insertProvider, [provider.id, provider.kind, json, now, now]));
         await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Insert, json, transaction);
         if (Object.isNull(params.profileDir)) {
-          ProvidersService.makeProfileDir(params.label, profileDir);
+          created = ProvidersService.makeProfileDir(params.label, profileDir);
           made = true;
           this.registry.get(provider.kind).prepareProfile?.(provider);
         }
@@ -127,7 +128,9 @@ export class ProvidersService implements IProvidersService {
       });
     }
     catch (error) {
-      if (made)
+      if (created)
+        rmSync(profileDir, { recursive: true, force: true });
+      else if (made)
         ProvidersService.removeEmptyFolder(profileDir);
       throw error;
     }
@@ -474,15 +477,16 @@ export class ProvidersService implements IProvidersService {
     }
   }
 
-  private static makeProfileDir(label: string, profileDir: string): void {
+  private static makeProfileDir(label: string, profileDir: string): boolean {
     mkdirSync(dirname(profileDir), { recursive: true, mode: Resources.profileDirectoryMode });
     try {
       mkdirSync(profileDir, { mode: Resources.profileDirectoryMode });
+      return true;
     }
     catch (error) {
       if (FileSystemErrors.isFileSystemError(error) && error.code === Resources.existsErrorCode && ProvidersService.isEmptyFolder(profileDir)) {
         chmodSync(profileDir, Resources.profileDirectoryMode);
-        return;
+        return false;
       }
       if (FileSystemErrors.isFileSystemError(error) && error.code === Resources.existsErrorCode)
         throw new ServiceException(ErrorCode.Conflict, Resources.formatProfileFolderExists(label, profileDir), [profileDir]);

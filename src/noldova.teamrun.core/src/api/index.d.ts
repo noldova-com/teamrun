@@ -2194,7 +2194,8 @@ export interface IProvidersService {
    * starts unknown. Without a directory, it makes a new, empty one, private to the person, at
    * `profiles/<kind>/<name>` in the data directory, in the same transaction as the provider, and has the kind's `prepareProfile` ready
    * it; a folder already there that is empty is taken over and made private. When the transaction fails after that, `prepareProfile`
-   * included, the folder is removed while it is empty, never with anything in it, and the error passes on. A directory the person chose that is empty gets the same
+   * included, a folder this add made is removed with what was written into it, and a folder it took over only while it is empty;
+   * the error passes on. A directory the person chose that is empty gets the same
    * `prepareProfile`, and is kept when it throws. The
    * name is the label with `<>:"/\|?*` and control characters as `-`, without leading or trailing
    * dots and spaces, cut to 60 characters, and with `_` before a name Windows reserves, such as
