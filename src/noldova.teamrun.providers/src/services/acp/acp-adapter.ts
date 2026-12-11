@@ -137,6 +137,10 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.backgroundSubAgentsNote;
   }
 
+  public get startsNoOwnServers(): boolean {
+    return this.agent.startsNoOwnServers === true;
+  }
+
   public sharedServerUnavailable(server: SharedMcpServerDefinition, provider: Provider | null = null, workingDirectory: string | null = null)
     : SharedMcpRefusal | null {
     return AcpAdapter.launch.refusalOf(server, this.descriptor.displayName)

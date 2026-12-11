@@ -544,6 +544,12 @@ export interface IProviderAdapter {
   readonly backgroundSubAgentsNote?: string | null;
 
   /**
+   * `true` on an adapter whose launch starts none of the person's own MCP servers, such as one whose dedicated profile holds none, so a read-only
+   * run on it starts whatever its kind's own-servers switch says; absent or `false` when its own servers run unless it turns them off.
+   */
+  readonly startsNoOwnServers?: boolean;
+
+  /**
    * Whether the adapter gives its turns TeamRun's tools when the engine serves them. A turn's instructions name the tools only then, and name the command line otherwise;
    * absent or `false` for an adapter that doesn't.
    */
@@ -14409,7 +14415,15 @@ export declare class LaunchServers {
  */
 export declare class ReadOnlyLaunch {
   /**
-   * Tells whether settings make a run read-only.
+   * The one test of whether a run only reads, which both the launch and the TeamRun tools a turn is offered go by.
+   * @param mode The mode the run is in, or `null` for none.
+   * @param planning Whether the run plans first and its plan isn't approved yet.
+   * @returns `true` while it plans first, whatever its plan mode says, or when its mode is marked read-only.
+   */
+  public static readsOnly(mode: ProviderMode | null, planning: boolean): boolean;
+
+  /**
+   * Tells whether settings make a run read-only, by `readsOnly`.
    * @param requested The settings the run starts with.
    * @param adapter The adapter of their kind, whose modes say which only read.
    * @returns `true` when they plan first, or their mode, or else the adapter's default mode, is one the adapter marks read-only.
@@ -14417,15 +14431,19 @@ export declare class ReadOnlyLaunch {
   public static isReadOnly(requested: RequestedSettings, adapter: IProviderAdapter): boolean;
 
   /**
-   * The provider a read-only run launches with: a copy with its own MCP servers off.
-   * @param provider The run's provider, or `null` for none.
-   * @returns The copy, or the provider itself when it is `null` or its own servers are already off.
+   * The mode a turn's TeamRun tools go by: a planning turn in a plan mode not marked read-only gets a read-only copy of it, so it is offered and
+   * may call only the reads its launch was cut to.
+   * @param mode The turn's mode, or `null` for none.
+   * @param planning Whether the turn plans first and its plan isn't approved yet.
+   * @returns The read-only copy, keeping the mode's id, name and description, when `readsOnly` says it only reads and the mode isn't marked so;
+   * otherwise the mode itself.
    */
-  public static providerOf(provider: Provider | null): Provider | null;
+  public static toolModeOf(mode: ProviderMode | null, planning: boolean): ProviderMode | null;
 
   /**
-   * The provider and shared MCP servers a run launches with, which every request builder takes from here: a read-only run gets its provider with its
-   * own servers off and no shared servers, without selecting any; any other run gets the provider as it is and the servers the selection gives.
+   * The provider and shared MCP servers a run launches with, which every request builder takes from here: a read-only run gets its provider as a
+   * copy with its own servers off, or as it is when it is `null` or they are already off, and no shared servers, without selecting any; any other
+   * run gets the provider as it is and the servers the selection gives.
    * @param readOnly Whether the run is read-only, as `isReadOnly` tells or `true` for an Explorer.
    * @param provider The provider the run launches on: the parent's, or a named teammate's own.
    * @param selectAsync Selects the shared servers for that provider, called only when the run isn't read-only.
@@ -14435,11 +14453,13 @@ export declare class ReadOnlyLaunch {
     selectAsync: (provider: Provider | null) => Promise<SharedMcpSelection>): Promise<LaunchServers>;
 
   /**
-   * Why a read-only run can't start on a provider whose kind can't turn its own MCP servers off for a run.
+   * Why a read-only run can't start on a provider whose launch can't turn its own MCP servers off.
    * @param adapter The adapter of the provider's kind.
    * @param provider The run's provider, or `null` for the kind's usual one.
-   * @returns The refusal while the kind's table says it can't turn them off, it lists its own servers, and the list has some, reads `null`
-   * or fails; otherwise `null`.
+   * @returns `null` when the adapter's `startsNoOwnServers` says it starts none, its kind's table says it turns them off for a run, an untabled
+   * kind has no reason against it, or its own servers' list reads empty; otherwise the refusal, also when it lists none, its list reads `null` or
+   * its reader throws an `Exception`.
+   * @throws Error, as it came, when the list's reader fails with anything but an `Exception`.
    */
   public static refusalAsync(adapter: IProviderAdapter, provider: Provider | null): Promise<string | null>;
 }

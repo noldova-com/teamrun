@@ -72,6 +72,7 @@ export class TestAcpAgent implements IAcpAgent {
   public readonly isolatedMode: string = "ask";
   public defaultMode: string | null = null;
   public planMode: string | null = null;
+  public startsNoOwnServers?: boolean;
   public takesUnlistedModes: boolean = false;
   public plans: IAcpPlanReader | null = null;
   public permissionSwitch: AcpPermissionSwitch | null = null;

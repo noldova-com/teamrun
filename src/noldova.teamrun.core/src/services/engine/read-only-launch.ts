@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { AbilityAnswer, type OwnMcpServer, type Provider, ProviderAbility, type RequestedSettings } from "@noldova/teamrun.protocol";
+import { Exception } from "@noldova/context.exceptions";
+import { AbilityAnswer, type OwnMcpServer, type Provider, ProviderAbility, ProviderMode, type RequestedSettings } from "@noldova/teamrun.protocol";
 
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import { LaunchServers } from "../../models/launch-servers.js";
@@ -15,11 +16,18 @@ import { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import { Resources } from "../../resources.js";
 
 export class ReadOnlyLaunch {
+  public static readsOnly(mode: ProviderMode | null, planning: boolean): boolean {
+    return planning || mode?.readOnly === true;
+  }
+
   public static isReadOnly(requested: RequestedSettings, adapter: IProviderAdapter): boolean {
-    if (requested.planFirst)
-      return true;
-    const id = requested.mode ?? adapter.defaultMode;
-    return adapter.modes.find(t => t.id === id)?.readOnly === true;
+    const id = requested.planFirst ? adapter.planMode ?? null : requested.mode ?? adapter.defaultMode;
+    return ReadOnlyLaunch.readsOnly(adapter.modes.find(t => t.id === id) ?? null, requested.planFirst);
+  }
+
+  public static toolModeOf(mode: ProviderMode | null, planning: boolean): ProviderMode | null {
+    return Object.isNull(mode) || mode.readOnly || !ReadOnlyLaunch.readsOnly(mode, planning) ? mode
+      : new ProviderMode(mode.id, mode.name, mode.description, false, true, false, false);
   }
 
   public static async serversAsync(readOnly: boolean, provider: Provider | null,
@@ -27,27 +35,31 @@ export class ReadOnlyLaunch {
     return readOnly ? new LaunchServers(ReadOnlyLaunch.providerOf(provider), SharedMcpSelection.none) : new LaunchServers(provider, await selectAsync(provider));
   }
 
-  public static providerOf(provider: Provider | null): Provider | null {
-    return Object.isNull(provider) || !provider.ownMcpServers ? provider : provider.withOwnMcpServers(false);
+  public static async refusalAsync(adapter: IProviderAdapter, provider: Provider | null): Promise<string | null> {
+    const descriptor = adapter.descriptor;
+    const cell = descriptor.abilities?.cellOf(ProviderAbility.OwnServersSwitch) ?? null;
+    if (adapter.startsNoOwnServers === true || cell?.answer === AbilityAnswer.Works
+      || (Object.isNull(cell) && Object.isNull(descriptor.ownMcpServersUnavailable)))
+      return null;
+    const list = adapter.listOwnMcpServers;
+    if (!Object.isUndefined(list) && (await ReadOnlyLaunch.ownServersOfAsync(list.bind(adapter), provider))?.length === 0)
+      return null;
+    const reason = Object.isNull(cell) ? descriptor.ownMcpServersUnavailable : cell.reasonFor(descriptor.displayName);
+    return Resources.formatReadOnlyOwnServersRefused(descriptor.displayName, reason);
   }
 
-  public static async refusalAsync(adapter: IProviderAdapter, provider: Provider | null): Promise<string | null> {
-    const cell = adapter.descriptor.abilities?.cellOf(ProviderAbility.OwnServersSwitch) ?? null;
-    const list = adapter.listOwnMcpServers;
-    if (Object.isNull(cell) || cell.answer !== AbilityAnswer.Cannot || Object.isUndefined(list))
-      return null;
-    if ((await ReadOnlyLaunch.ownServersOfAsync(list.bind(adapter), provider))?.length === 0)
-      return null;
-    return Resources.formatReadOnlyOwnServersRefused(adapter.descriptor.displayName, cell.reasonFor(adapter.descriptor.displayName));
+  private static providerOf(provider: Provider | null): Provider | null {
+    return Object.isNull(provider) || !provider.ownMcpServers ? provider : provider.withOwnMcpServers(false);
   }
 
   private static async ownServersOfAsync(list: NonNullable<IProviderAdapter["listOwnMcpServers"]>, provider: Provider | null)
     : Promise<readonly OwnMcpServer[] | null> {
     try {
       return await list(provider);
-    }
-    catch {
-      return null;
+    } catch (error) {
+      if (error instanceof Exception)
+        return null;
+      throw error;
     }
   }
 }

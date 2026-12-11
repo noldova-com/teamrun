@@ -8,8 +8,8 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type LaunchServers, ReadOnlyLaunch, Resources, SharedMcpSelection } from "@noldova/teamrun.core";
-import { AuthStatus, OwnMcpServer, OwnMcpServerState, Provider, ProviderKind, RequestedSettings, SharedMcpServerDefinition,
+import { type LaunchServers, ReadOnlyLaunch, Resources, SharedMcpSelection, TimeoutException } from "@noldova/teamrun.core";
+import { AbilityCell, AuthStatus, OwnMcpServer, OwnMcpServerState, Provider, ProviderKind, ProviderMode, RequestedSettings, SharedMcpServerDefinition,
   SharedMcpTransport } from "@noldova/teamrun.protocol";
 
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -33,14 +33,42 @@ export class ReadOnlyLaunchTests {
   }
 
   @TestMethod
-  public turnsTheProvidersOwnServersOffInACopyAndKeepsAProviderWhoseAreOffOrNone(): void {
+  public readsOnlyWhilePlanningWhateverThePlanModeSaysOrInAModeMarkedSo(): void {
+    const plan = new ProviderMode("plan", "Plan", "Plans first.", false, false, false, true);
+    const read = new ProviderMode("read", "Read only", null, false, true);
+
+    const answers = [ReadOnlyLaunch.readsOnly(plan, true), ReadOnlyLaunch.readsOnly(plan, false), ReadOnlyLaunch.readsOnly(read, false),
+      ReadOnlyLaunch.readsOnly(null, true), ReadOnlyLaunch.readsOnly(null, false)];
+
+    Assert.areEqual("true,false,true,true,false", answers.join(","));
+  }
+
+  @TestMethod
+  public givesAPlanningTurnsToolsAReadOnlyCopyOfAPlanModeNotMarkedSoAndKeepsAnyOtherMode(): void {
+    const plan = new ProviderMode("plan", "Plan", "Plans first.", false, false, false, true);
+    const read = new ProviderMode("read", "Read only", null, false, true);
+
+    const copy = ReadOnlyLaunch.toolModeOf(plan, true);
+
+    Assert.areEqual(JSON.stringify(["plan", "Plan", "Plans first.", true, false, false]),
+      JSON.stringify([copy?.id, copy?.name, copy?.description, copy?.readOnly, copy?.unrestricted, plan.readOnly]));
+    Assert.areEqual(plan, ReadOnlyLaunch.toolModeOf(plan, false));
+    Assert.areEqual(read, ReadOnlyLaunch.toolModeOf(read, true));
+    Assert.isNull(ReadOnlyLaunch.toolModeOf(null, true));
+  }
+
+  @TestMethod
+  public async launchesAReadOnlyRunOnACopyWithItsOwnServersOffAndOnAProviderWhoseAreOffOrNoneAsItIs(): Promise<void> {
     const off = ReadOnlyLaunchTests.provider.withOwnMcpServers(false);
 
-    const copy = ReadOnlyLaunch.providerOf(ReadOnlyLaunchTests.provider);
+    const launched: (Provider | null)[] = [];
+    for (const provider of [ReadOnlyLaunchTests.provider, off, null])
+      launched.push((await ReadOnlyLaunch.serversAsync(true, provider, () => Promise.reject(new Error("selected")))).provider);
 
+    const [copy, kept, none] = launched;
     Assert.areEqual(JSON.stringify([false, "p1", true]), JSON.stringify([copy?.ownMcpServers, copy?.id, ReadOnlyLaunchTests.provider.ownMcpServers]));
-    Assert.areEqual(off, ReadOnlyLaunch.providerOf(off));
-    Assert.isNull(ReadOnlyLaunch.providerOf(null));
+    Assert.areEqual(off, kept);
+    Assert.isNull(none);
   }
 
   @TestMethod
@@ -66,31 +94,62 @@ export class ReadOnlyLaunchTests {
   }
 
   @TestMethod
-  public async refusesOnlyAKindThatCantTurnItsOwnServersOffWhileItsListHasSomeReadsNullOrFails(): Promise<void> {
-    const stuck = new FakeProviderAdapter("stuck", false, false, null, "it always runs them");
-    const switches = new FakeProviderAdapter("switches");
-    const untabled = new FakeProviderAdapter("untabled");
-    untabled.descriptor = new ProviderKind("untabled", "Untabled", true, false, null);
-    const unlisted = new FakeProviderAdapter("unlisted", false, false, null, "it has no servers of its own");
+  public async refusesAKindWhoseLaunchCantTurnItsOwnServersOffWhileItsListHasSomeReadsNullFailsOrIsMissing(): Promise<void> {
+    const cell = AbilityCell.notBuilt("TeamRun doesn't support this for it yet");
+    const unbuilt = FakeProviderAdapter.withOwnServersSwitch("unbuilt", cell);
     const answers: (readonly OwnMcpServer[] | null)[] = [[new OwnMcpServer("files", OwnMcpServerState.Enabled)], null, []];
     const listed: (Provider | null)[] = [];
-    for (const adapter of [switches, untabled])
-      adapter.listOwnMcpServers = () => Promise.resolve(answers[0] ?? null);
-    stuck.listOwnMcpServers = provider => {
+    unbuilt.listOwnMcpServers = provider => {
       listed.push(provider);
       const answer = answers.shift();
-      return Object.isUndefined(answer) ? Promise.reject(new Error("unreadable")) : Promise.resolve(answer);
+      return Object.isUndefined(answer) ? Promise.reject(new TimeoutException("unreadable")) : Promise.resolve(answer);
     };
-    const refusal = Resources.formatReadOnlyOwnServersRefused("Fake provider", "Fake provider always runs them");
+    const stuck = new FakeProviderAdapter("stuck", false, false, null, "it always runs them");
+    stuck.listOwnMcpServers = () => Promise.resolve([new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
+    const unlisted = new FakeProviderAdapter("unlisted", false, false, null, "it always runs them");
+    const untabled = new FakeProviderAdapter("untabled");
+    untabled.descriptor = new ProviderKind("untabled", "Untabled", true, false, null, null, false, null, false, null, false, null, null, false, false,
+      { resume: false, fork: false, ownMcpServersUnavailable: "Untabled can't switch them." });
+    const refusal = Resources.formatReadOnlyOwnServersRefused("Fake provider", cell.reasonFor("Fake provider"));
+    const always = Resources.formatReadOnlyOwnServersRefused("Fake provider", "Fake provider always runs them");
 
-    const others = await Promise.all([switches, untabled, unlisted].map(t => ReadOnlyLaunch.refusalAsync(t, ReadOnlyLaunchTests.provider)));
     const refusals: (string | null)[] = [];
     for (let step = 0; step < 4; step++)
-      refusals.push(await ReadOnlyLaunch.refusalAsync(stuck, step === 0 ? null : ReadOnlyLaunchTests.provider));
+      refusals.push(await ReadOnlyLaunch.refusalAsync(unbuilt, step === 0 ? null : ReadOnlyLaunchTests.provider));
+    const others = await Promise.all([stuck, unlisted, untabled].map(t => ReadOnlyLaunch.refusalAsync(t, ReadOnlyLaunchTests.provider)));
 
-    Assert.areEqual(JSON.stringify([null, null, null]), JSON.stringify(others));
     Assert.areEqual(JSON.stringify([refusal, refusal, null, refusal]), JSON.stringify(refusals));
     Assert.areEqual(JSON.stringify([null, "p1", "p1", "p1"]), JSON.stringify(listed.map(t => t?.id ?? null)));
+    Assert.areEqual(JSON.stringify([always, always, Resources.formatReadOnlyOwnServersRefused("Untabled", "Untabled can't switch them.")]),
+      JSON.stringify(others));
+  }
+
+  @TestMethod
+  public async startsAKindThatTurnsItsOwnServersOffOrStartsNoneOrAnUntabledOneWithNoReasonAgainstWhateverItLists(): Promise<void> {
+    const switches = new FakeProviderAdapter("switches");
+    const none = new FakeProviderAdapter("none", false, false, null, "it has no servers of its own");
+    none.startsNoOwnServers = true;
+    const untabled = new FakeProviderAdapter("untabled");
+    untabled.descriptor = new ProviderKind("untabled", "Untabled", true, false, null);
+    for (const adapter of [switches, none, untabled])
+      adapter.listOwnMcpServers = () => Promise.resolve([new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
+    const unlistedNone = new FakeProviderAdapter("quiet", false, false, null, "it has no servers of its own");
+    unlistedNone.startsNoOwnServers = true;
+
+    const refusals = await Promise.all([switches, none, untabled, unlistedNone].map(t => ReadOnlyLaunch.refusalAsync(t, ReadOnlyLaunchTests.provider)));
+
+    Assert.areEqual(JSON.stringify([null, null, null, null]), JSON.stringify(refusals));
+  }
+
+  @TestMethod
+  public async letsAFailureOfItsOwnServersReaderThatIsntAnExceptionSurface(): Promise<void> {
+    const unbuilt = FakeProviderAdapter.withOwnServersSwitch("unbuilt", AbilityCell.notBuilt("TeamRun doesn't support this for it yet"));
+    const broken = new TypeError("list is not a function");
+    unbuilt.listOwnMcpServers = () => Promise.reject(broken);
+
+    const thrown = await Assert.throwsAsync(() => ReadOnlyLaunch.refusalAsync(unbuilt, ReadOnlyLaunchTests.provider), TypeError);
+
+    Assert.isTrue(thrown === broken);
   }
 
   @TestMethod

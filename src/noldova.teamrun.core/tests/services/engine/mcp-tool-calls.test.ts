@@ -713,6 +713,39 @@ export class McpToolCallsTests {
   }
 
   @TestMethod
+  public async offersAndCallsOnlyTheDeclaredReadsWhilePlanningFirstInAPlanModeNotMarkedReadOnly(): Promise<void> {
+    const tools = new FakeTurnToolSessions(McpToolCallsTests.url);
+    await using host = await McpToolCallsTests.hostAsync(tools);
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.holdUntilAbort = true;
+    const chat = await host.createChatAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const signal = new AbortController().signal;
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"),
+      (await host.providerOfAsync()).id));
+    await host.adapter.requested(1);
+    const turnTools = McpToolCallsTests.toolsOf(host, -1);
+    const token = McpToolCallsTests.tokenOf(turnTools);
+    const session = Listed.at(tools.opened, -1);
+    session.listed = [{ name: "git_status" }, { name: "terminal_run" }, { name: "git_push" }];
+    session.reads = ["git_status"];
+    const offered = [(await host.engine.listMcpToolsAsync(new McpToolListParams(token))).map(t => String(t["name"])).join(),
+      (await turnTools.host.listToolsAsync(signal)).map(t => String(t["name"])).join()];
+    const answer = JSON.stringify(await host.engine.callMcpToolAsync(new McpToolCallParams(token, "git_push", {})));
+    await host.engine.cancelAsync(McpToolCallsTests.replyOf(sent));
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(Listed.at(host.adapter.requests, -1).requested.planFirst);
+    Assert.areEqual(JSON.stringify(["git_status", "git_status"]), JSON.stringify(offered));
+    Assert.areEqual(JSON.stringify({
+      content: [{ type: "text", text: `Denied (teamrun.readOnlyMode): ${Resources.formatReadOnlyModeRefused("git_push", "plan")}` }], isError: true
+    }), answer);
+    Assert.areEqual("", Listed.at(tools.opened, -1).calls.map(t => t.name).join());
+  }
+
+  @TestMethod
   public async deniesATokenItDidNotIssueAndAMembersKeptTokenOnceItLeavesTheChatOrTheChatIsDeleted(): Promise<void> {
     const tools = new FakeTurnToolSessions(McpToolCallsTests.url);
     await using host = await McpToolCallsTests.hostAsync(tools);

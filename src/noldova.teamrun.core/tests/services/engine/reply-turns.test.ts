@@ -372,6 +372,44 @@ export class ReplyTurnsTests {
   }
 
   @TestMethod
+  public async answersAPlanFirstOrReadOnlyReplyOnAKindWhoseOwnServersSwitchIsntBuiltAndStartsOneOnAKindThatStartsNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cell = AbilityCell.notBuilt("TeamRun doesn't support this for it yet");
+    const listing = FakeProviderAdapter.withOwnServersSwitch("listing", cell);
+    listing.listOwnMcpServers = () => Promise.resolve([new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
+    const unlisted = FakeProviderAdapter.withOwnServersSwitch("unlisted", cell);
+    const quiet = FakeProviderAdapter.withOwnServersSwitch("quiet", cell);
+    quiet.startsNoOwnServers = true;
+    const adapters = [listing, unlisted, quiet];
+    for (const adapter of adapters) {
+      adapter.modeIds = ["ask", "plan", "read"];
+      adapter.readOnlyModes = ["read"];
+      adapter.planMode = "plan";
+      host.registry.register(adapter);
+    }
+    const planning = await host.createChatAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(planning.id, true));
+    const reading = await host.createChatAsync();
+    const replies: MessageSendResult[] = [];
+
+    for (const adapter of adapters) {
+      const kind = adapter.descriptor.id;
+      const provider = await host.createProviderAsync(kind, kind);
+      const mode = adapter === unlisted ? "read" : "ask";
+      replies.push(await host.engine.sendAsync(new MessageSendParams(adapter === unlisted ? reading.id : planning.id, kind,
+        new RequestedSettings(kind, null, null, null, mode), provider.id)));
+      await host.engine.waitForIdle();
+    }
+
+    const refusal = Resources.formatReadOnlyOwnServersRefused("Fake provider", cell.reasonFor("Fake provider"));
+    const texts = await Promise.all(replies.map(async t => (await ReplyTurnsTests.messageAsync(host, Listed.at(t.replies, 0).id)).details
+      .filter(u => u.kind === DetailKind.Note).map(u => u.text).join()));
+    Assert.areEqual(JSON.stringify([refusal, refusal, ""]), JSON.stringify(texts));
+    Assert.areEqual(JSON.stringify([0, 0, 1]), JSON.stringify(adapters.map(t => t.requests.filter(u => !u.isolated).length)));
+    Assert.isTrue(Listed.at(quiet.requests.filter(t => !t.isolated), 0).requested.planFirst);
+  }
+
+  @TestMethod
   public async forksTheSessionOfAChatWhoseRepliesATeammatesSendsStartedWithoutAProvider(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();

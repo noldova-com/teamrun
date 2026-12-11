@@ -30,6 +30,7 @@ export interface IProviderAdapter {
   readonly explorerMode?: string;
   readonly explorerUnavailable?: string;
   readonly backgroundSubAgentsNote?: string | null;
+  readonly startsNoOwnServers?: boolean;
   readonly takesTeamRunTools?: boolean;
   readonly planMode?: string | null;
 

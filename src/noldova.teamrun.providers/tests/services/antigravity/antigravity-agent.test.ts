@@ -55,6 +55,11 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
+  public startsNoOwnServersOnItsDedicatedProfile(): void {
+    Assert.isTrue(new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").startsNoOwnServers);
+  }
+
+  @TestMethod
   public leavesItsQuestionsToTheElicitationFormsEveryAcpTurnReads(): void {
     Assert.isNull(new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").questions);
   }

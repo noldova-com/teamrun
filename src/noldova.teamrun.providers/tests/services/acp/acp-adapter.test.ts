@@ -148,6 +148,18 @@ export class AcpAdapterTests {
   }
 
   @TestMethod
+  public async startsNoOwnServersOnlyWhenItsAgentSaysSo(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, host.environment, host.directory.path);
+    const adapter = host.createAcpAdapter(agent);
+
+    const before = adapter.startsNoOwnServers;
+    agent.startsNoOwnServers = true;
+
+    Assert.areEqual("false,true", [before, adapter.startsNoOwnServers].join(","));
+  }
+
+  @TestMethod
   public async refusesWhatATitleSessionAsksAndFindsNoTitleInAFailedOne(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = host.createAdapter();

@@ -88,6 +88,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public explorerUnavailable?: string;
   public backgroundSubAgentsNote?: string | null;
   public planMode: string | null = null;
+  public startsNoOwnServers: boolean = false;
   public listModelsFailure: unknown = null;
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
@@ -157,6 +158,15 @@ export class FakeProviderAdapter implements IProviderAdapter {
         if (!Object.isNull(this.signOutFailure))
           throw this.signOutFailure;
       };
+  }
+
+  public static withOwnServersSwitch(id: string, cell: AbilityCell): FakeProviderAdapter {
+    const adapter = new FakeProviderAdapter(id);
+    const works = AbilityCell.works(AbilitySource.Acp);
+    const cells = ProviderAbilities.fromJson({ cells: Object.fromEntries(Object.values(ProviderAbility).map(t => [t, works.toJson()])) }).cells;
+    adapter.descriptor = new ProviderKind(id, "Fake provider", true, false, null, null, false, null, false, null, false, null,
+      new ProviderAbilities({ ...cells, [ProviderAbility.OwnServersSwitch]: cell }));
+    return adapter;
   }
 
   public answerTitles(ask: (request: TurnRequest, signal: AbortSignal) => Promise<string | null>): void {

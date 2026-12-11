@@ -12925,6 +12925,10 @@ export declare class LocalAdapter implements IProviderAdapter {
   public readonly explorerMode: string;
   public readonly takesTeamRunTools: boolean;
   /**
+   * `true`: a local model has no MCP servers of its own, so a read-only run on it starts.
+   */
+  public readonly startsNoOwnServers: boolean;
+  /**
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
    * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;
    * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
@@ -14039,6 +14043,11 @@ export interface IAcpAgent {
    */
   readonly followsTasks: boolean;
   readonly backgroundSubAgentsNote: string | null;
+  /**
+   * `true` for an agent whose launch starts none of the person's own MCP servers, so a read-only run on it starts; absent or `false` when they
+   * run as the person set them up.
+   */
+  readonly startsNoOwnServers?: boolean;
 
   /**
    * The tool through which the agent calls every MCP tool, as Grok's `use_tool`, so TeamRun refuses such a call to anything but its own tools;
@@ -14868,6 +14877,10 @@ export declare class AcpAdapter implements IProviderAdapter {
    * need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
    */
   public readonly backgroundSubAgentsNote: string | null;
+  /**
+   * Whether the agent's `startsNoOwnServers` is `true`; `false` when it is absent.
+   */
+  public readonly startsNoOwnServers: boolean;
 
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`.
@@ -15789,6 +15802,11 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /**
+   * `true`: the agent runs on a dedicated profile that holds no MCP server, and TeamRun adds none until Antigravity is shown to read a profile's
+   * servers, so a read-only run on it starts.
+   */
+  public readonly startsNoOwnServers: boolean;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;

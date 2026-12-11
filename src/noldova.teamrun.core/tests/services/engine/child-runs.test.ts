@@ -29,6 +29,7 @@ import {
   TurnWake
 } from "@noldova/teamrun.core";
 import {
+  AbilityCell,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
@@ -1507,6 +1508,38 @@ export class ChildRunsTests {
       JSON.stringify(refusals.map(t => [t.info.name, t.message])));
     Assert.areEqual(JSON.stringify([Resources.helperType]), JSON.stringify(types));
     Assert.areEqual("Check it.", stuck.requests.filter(t => ["Check it.", "Look."].includes(t.prompt)).map(t => t.prompt).join());
+  }
+
+  @TestMethod
+  public async refusesAHelperOfAReadOnlyTurnAndAnExplorerOnAKindWhoseOwnServersSwitchIsntBuiltOnceItListsSome(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cell = AbilityCell.notBuilt("TeamRun doesn't support this for it yet");
+    const unbuilt = FakeProviderAdapter.withOwnServersSwitch("unbuilt", cell);
+    unbuilt.modeIds = ["ask", "read"];
+    unbuilt.readOnlyModes = ["read"];
+    unbuilt.explorerMode = "read";
+    const lists: (readonly OwnMcpServer[])[] = [[]];
+    unbuilt.listOwnMcpServers = () => Promise.resolve(lists.shift() ?? [new OwnMcpServer("files", OwnMcpServerState.Enabled)]);
+    host.registry.register(unbuilt);
+    const provider = await host.createProviderAsync("unbuilt", "Unbuilt");
+    const chat = await host.createChatAsync();
+    const refusals: ServiceException[] = [];
+    unbuilt.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      refusals.push(await Assert.throwsAsync(() => host.engine.startSubAgentAsync(new SubAgentStartParams(token, "explorer", "Find", "Look.")), ServiceException));
+      refusals.push(await Assert.throwsAsync(() => host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check", "Check it.")),
+        ServiceException));
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "read", new RequestedSettings("unbuilt", null, null, null, "read"), provider.id));
+    await host.engine.waitForIdle();
+
+    const refusal = Resources.formatReadOnlyOwnServersRefused("Fake provider", cell.reasonFor("Fake provider"));
+    Assert.areEqual(JSON.stringify([[ErrorCode.InvalidParams, refusal], [ErrorCode.InvalidParams, refusal]]),
+      JSON.stringify(refusals.map(t => [t.info.name, t.message])));
+    Assert.areEqual("read", unbuilt.requests.filter(t => !t.isolated).map(t => t.prompt).join());
   }
 
   @TestMethod
