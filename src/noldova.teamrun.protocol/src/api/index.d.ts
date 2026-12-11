@@ -737,6 +737,13 @@ export declare enum MethodName {
    * looked at either, and one reached through a symbolic link is left out without following the link.
    */
   LinkedFolderList = "LinkedFolderList",
+  /**
+   * Reads the head of a file a chat's message links to, for its card; LinkedFileReadParams in, LinkedFile out. Only a regular file inside the
+   * chat's own folder or one of the folders added to the chat is read, reached without a symbolic link, and only its first lines, never more
+   * than a few kilobytes. A path that isn't absolute, names a network share, holds a control character, lies outside those folders, passes
+   * through a symbolic link, is gone or isn't a regular file fails with NotFound.
+   */
+  LinkedFileRead = "LinkedFileRead",
   /** Saves a chat's unsent draft, replacing the one it holds; DraftSaveParams in, Draft out. */
   DraftSave = "DraftSave",
   /** Reads a chat's unsent draft; ChatIdParams in, Draft or null out. */
@@ -1627,6 +1634,11 @@ export declare class Resources {
   public static readonly mentionNextWordPattern: RegExp;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]>;
   public static readonly mentionQuoteWordPattern: RegExp;
+  public static readonly modelFilePathPattern: RegExp;
+  public static readonly modelFileNamePattern: RegExp;
+  public static readonly modelFileTrailingSeparatorsPattern: RegExp;
+  /** The model-file extensions `ProviderModel.nameOf` leaves off a file path's name, matched in any case. */
+  public static readonly modelFileExtensions: readonly string[];
   public static readonly mentionAddressLeadPattern: RegExp;
   public static readonly mentionAddressJoinPattern: RegExp;
   /**
@@ -8102,6 +8114,49 @@ export declare class LinkedPaths {
   public toJson(): JsonObject;
 }
 
+/** A file a chat's message links to, to read the head of for its card. */
+export declare class LinkedFileReadParams {
+  /** The chat's id. */
+  public readonly chatId: string;
+  /** The file's absolute path, as the window resolved it from the link. */
+  public readonly path: string;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the id or the path is blank.
+   */
+  public constructor(chatId: string, path: string);
+
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): LinkedFileReadParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/** The head of a file a chat's message links to, as its card shows it. */
+export declare class LinkedFile {
+  /** The file's name. */
+  public readonly name: string;
+  /**
+   * The folder the file is in: the name of the chat's folder it lies in, then the folders under it, joined with `/`, such as `app/documents`;
+   * empty for a file at the top of a drive.
+   */
+  public readonly folder: string;
+  /** The file's first lines, or null for a file whose head is empty, only white space or not text. */
+  public readonly lines: string | null;
+  /** When the file last changed, as an ISO 8601 time. */
+  public readonly changedAt: string;
+  /**
+   * Creates a validated immutable value.
+   * @throws ArgumentException when the name, the time or given lines are blank.
+   */
+  public constructor(name: string, folder: string, lines: string | null, changedAt: string);
+
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): LinkedFile;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 export declare class WrittenImageReadParams {
   /**
    * The chat's id.
@@ -13078,6 +13133,20 @@ export declare class ProviderModel {
     contextWindows?: ProviderContextWindows | null, unavailableReason?: string | null, configuredEffort?: string | null);
   /** Reads validated wire metadata. */
   public static fromJson(value: unknown, path?: string): ProviderModel;
+  /** Whether the id is an absolute file path, as a model server such as llama-server names its model. */
+  public get isFile(): boolean;
+  /**
+   * Whether a model id is an absolute file path: it starts with `/`, a drive letter and `\` or `/`, or `\\`.
+   * @param id The model id.
+   */
+  public static isFilePath(id: string): boolean;
+  /**
+   * The name to show for a model id: an absolute file path's last name, its trailing separators left off, without a model-file
+   * extension from `Resources.modelFileExtensions`, such as `.gguf`, unless the name is only that; any other id, or a path with
+   * no name, as it is.
+   * @param id The model id.
+   */
+  public static nameOf(id: string): string;
   /** Matches a selected id, resolved alias, or null for the provider default. */
   public matches(id: string | null): boolean;
   /** Returns the wire representation. */

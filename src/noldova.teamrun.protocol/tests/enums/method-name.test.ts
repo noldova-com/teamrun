@@ -119,6 +119,7 @@ export class MethodNameTests {
     Assert.areEqual("WrittenImageRead", MethodName.WrittenImageRead);
     Assert.areEqual("WrittenImageShare", MethodName.WrittenImageShare);
     Assert.areEqual("LinkedFolderList", MethodName.LinkedFolderList);
+    Assert.areEqual("LinkedFileRead", MethodName.LinkedFileRead);
     Assert.areEqual("DraftSave", MethodName.DraftSave);
     Assert.areEqual("DraftRead", MethodName.DraftRead);
     Assert.areEqual("DraftDiscard", MethodName.DraftDiscard);

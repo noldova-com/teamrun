@@ -233,6 +233,8 @@ export class ResourcesTests {
     Assert.areEqual(Resources.subAgentInstructions, Resources.formatSubAgentInstructions(null));
     Assert.areEqual(`Review.\n\n${Resources.subAgentInstructions}`, Resources.formatSubAgentInstructions("Review."));
     Assert.areEqual("No sub-agent named \"reviewer\" can run here; start \"explorer\" or \"helper\".", Resources.formatSubAgentUnavailable("reviewer"));
+    Assert.areEqual("A sub-agent can't run on Cursor: It can't turn its own sub-agents off.",
+      Resources.formatSubAgentOnProviderUnavailable("Cursor", "It can't turn its own sub-agents off."));
     Assert.areEqual("An explorer can't run on Grok, which has no read-only mode TeamRun can enforce; start \"helper\" instead.",
       Resources.formatExplorerUnavailable("Grok", null));
     Assert.areEqual("An explorer can't run on Codex: It can't promise read-only. Start \"helper\" instead.",

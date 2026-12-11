@@ -55,6 +55,11 @@ export class AntigravityAgentTests {
   }
 
   @TestMethod
+  public refusesTeamRunSubAgentsSinceNoLaunchTurnsItsOwnInvokeSubagentOff(): void {
+    Assert.areEqual(Resources.acpSubAgentUnavailable, new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").subAgentUnavailable);
+  }
+
+  @TestMethod
   public leavesItsQuestionsToTheElicitationFormsEveryAcpTurnReads(): void {
     Assert.isNull(new AntigravityAgent(() => null, "linux", {}, "/data/default", "/data/tmp").questions);
   }

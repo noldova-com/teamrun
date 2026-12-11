@@ -26,6 +26,10 @@ export class Resources {
     ["«", ["»"]], ["‹", ["›"]], ["「", ["」"]], ["『", ["』"]]
   ]);
   public static readonly mentionQuoteWordPattern: RegExp = /[\p{L}\p{M}\p{Nd}_]/u;
+  public static readonly modelFilePathPattern: RegExp = /^(?:\/|[A-Za-z]:[\\\/]|\\\\)/u;
+  public static readonly modelFileNamePattern: RegExp = /[^\\\/]+$/u;
+  public static readonly modelFileTrailingSeparatorsPattern: RegExp = /[\\\/]+$/u;
+  public static readonly modelFileExtensions: readonly string[] = [".gguf", ".ggml", ".bin", ".safetensors", ".onnx", ".mlx", ".pt", ".pth", ".llamafile"];
   public static readonly mentionAddressLeadPattern: RegExp = /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?[*_]{0,3}$/u;
   public static readonly mentionAddressJoinPattern: RegExp = /^[*_]{0,3}[ \t]*(?:,[ \t]*)?(?:and[ \t]+)?[*_]{0,3}$/iu;
   public static readonly invalidMentionToken: string = "A mention token's label is text without ] or a line break, and its teammate id is text without spaces or parentheses.";
@@ -387,6 +391,7 @@ export class Resources {
   public static readonly foldersField: string = "folders";
   public static readonly documentsField: string = "documents";
   public static readonly changedAtField: string = "changedAt";
+  public static readonly linesField: string = "lines";
   public static readonly projectIdField: string = "projectId";
   public static readonly expectedFilesField: string = "expectedFiles";
   public static readonly projectField: string = "project";

@@ -10,7 +10,7 @@ import { Injectable } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { DetailKind, FileChangeReader, type FileChangeSummary, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
-  PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
+  PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ProviderModel, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
   Resources as ProtocolResources, SubAgent, type Teammate,
   TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallInput, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -801,7 +801,7 @@ export class FormatterService {
   }
 
   private static listedName(model: string, catalog: ModelCatalog | undefined): string {
-    return catalog?.models.find(t => t.matches(model))?.displayName ?? model;
+    return catalog?.models.find(t => t.matches(model))?.displayName ?? ProviderModel.nameOf(model);
   }
 
   private static usageOf(agent: SubAgent, catalog: ModelCatalog | undefined): string | null {

@@ -167,6 +167,8 @@ import type {
   WindowIdParams,
   WrittenImageReadParams,
   LinkedFolderListParams,
+  LinkedFileReadParams,
+  LinkedFile,
   LinkedPaths,
   Department,
   DepartmentCreateParams,
@@ -534,6 +536,11 @@ export interface IProviderAdapter {
    * past its read-only mode; absent when the general reason fits.
    */
   readonly explorerUnavailable?: string;
+  /**
+   * Why no TeamRun sub-agent runs on the provider, a sentence the person sees in the refusal, for a provider that can't turn its own
+   * sub-agents off for one turn, so a sub-agent there could start sub-agents of its own; absent where every sub-agent's turn has them off.
+   */
+  readonly subAgentUnavailable?: string | undefined;
 
   /**
    * The line a teammate's instructions add on a provider whose own background sub-agents' results don't reach the chat after its turn, asking
@@ -1248,6 +1255,13 @@ export interface IProjectsService {
    * @returns What the check found.
    */
   checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
+  /**
+   * Reads the head of a file a message links to, through the probe's limit on such reads.
+   * @param path The file's path.
+   * @param within The folder the file lies in, whose entries on the way to it are read without following a symbolic link.
+   * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
+   */
+  readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 
   /**
    * Finds a project by id.
@@ -2193,7 +2207,9 @@ export interface IProvidersService {
    * Creates a provider for a profile directory the provider tooling will own; the sign-in status
    * starts unknown. Without a directory, it makes a new, empty one, private to the person, at
    * `profiles/<kind>/<name>` in the data directory, in the same transaction as the provider, and has the kind's `prepareProfile` ready
-   * it; when that throws, the folder is removed and the error passes on. A directory the person chose that is empty gets the same
+   * it; a folder already there that is empty is taken over and made private. When the transaction fails after that, `prepareProfile`
+   * included, a folder this add made is removed with what was written into it, and a folder it took over only while it is empty;
+   * the error passes on. A directory the person chose that is empty gets the same
    * `prepareProfile`, and is kept when it throws. The
    * name is the label with `<>:"/\|?*` and control characters as `-`, without leading or trailing
    * dots and spaces, cut to 60 characters, and with `_` before a name Windows reserves, such as
@@ -2203,7 +2219,8 @@ export interface IProvidersService {
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered,
    * `ErrorCode.InvalidParams` when the directory is not absolute or the label leaves no folder name,
    * and `ErrorCode.Conflict`, with the directory as its argument, when another provider already uses the directory, compared as
-   * `ProfileFolderPath` compares folders, or when the new directory already exists, and, with the kind's
+   * `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode, as a case-insensitive
+   * file system or a link makes it, or when the new directory already exists and is not an empty folder, and, with the kind's
    * `singleAccount` as its message and the kind as its argument, when the kind has a `singleAccount` and a provider of it exists;
    * and whatever the kind's `prepareProfile` throws.
    */
@@ -2221,7 +2238,8 @@ export interface IProvidersService {
    * `choosesServerPath`, or the switch turns on the servers of a kind whose
    * `ownMcpServersUnavailable` says why they can't be, with that reason as the message, and `ErrorCode.Conflict` when the
    * directory changes while a reply on the provider is open, or, with the directory as its argument, when another provider already uses
-   * the directory, compared as `ProfileFolderPath` compares folders; and whatever the kind's `prepareProfile` throws, with the provider
+   * the directory, compared as `ProfileFolderPath` compares folders or found to be the same folder on disk by its device and inode;
+   * and whatever the kind's `prepareProfile` throws, with the provider
    * left as it was.
    */
   updateAsync(params: ProviderUpdateParams): Promise<Provider>;
@@ -2324,7 +2342,8 @@ export interface IProvidersService {
   discoverAsync(params: ProviderProfileDiscoverParams): Promise<ProviderProfileDiscovery>;
 
   /**
-   * Forgets a provider, stopping its sign-in if one runs; the profile directory is left in place.
+   * Forgets a provider, stopping its sign-in if one runs. Its profile directory is removed when it is at `profiles/<kind>/<name>` in the
+   * data directory and empty, and is otherwise left in place, as it is when the system refuses to remove it.
    * In the same transaction it forgets the default teammate's provider when it is this one, and removes the provider's Sustain entries from
    * every teammate's `fallbacks`, each changed teammate going out on the change feed.
    * @param params The provider id.
@@ -2498,6 +2517,18 @@ export interface IChatEngine {
    * @throws ServiceException NotFound when the link wasn't clicked and the chat doesn't exist.
    */
   listLinkedFolders(params: LinkedFolderListParams): Promise<LinkedPaths>;
+
+  /**
+   * Reads the head of a file a chat's message links to, for the card the window shows under the link.
+   * @param params The chat and the file's absolute path, as the window resolved it from the link.
+   * @returns The file's name, its folder from the chat's folder it lies in, its first `Resources.maximumLinkedFileLines` lines within
+   * its first `Resources.maximumLinkedFileBytes` bytes, or none for a file that isn't text, and when it last changed.
+   * @throws ServiceException NotFound when the chat doesn't exist, or the path isn't absolute, names a network share, holds a control
+   * character, lies outside the chat's own folder and the folders added to it, passes through a symbolic link on the way from that
+   * folder, isn't a regular file, can't be read or doesn't answer within the folder probe's deadline. The file is read through the
+   * projects' folder probe, under its limit on linked reads.
+   */
+  readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile>;
 
   /**
    * Reads the bytes of an image file a reply wrote in its conversation's project, as `WrittenImageReader` finds it in that reply, or one
@@ -2861,8 +2892,8 @@ export interface IChatEngine {
    * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped; `InvalidParams` for
    * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason, or `explorer`
    * with a teammate, or a teammate that is the turn's own, or one whose provider has no mode low enough; `NotFound` for a teammate name no teammate
-   * of the chat has; `Unavailable` for a teammate whose provider is off, signed out or not installed; `Conflict` when the reply already runs
-   * `Resources.subAgentLimit` sub-agents.
+   * of the chat has; `Unavailable` for a teammate whose provider is off, signed out or not installed, or on a provider with a `subAgentUnavailable`,
+   * the teammate's own for a teammate, giving it as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit` sub-agents.
    */
   startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
 
@@ -3599,6 +3630,16 @@ export declare class Resources {
   public static readonly selectCreatedPullRequests: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
+  /** The listed approvals index migration's fixed id: `20261212100000_ListedApprovalsIndex`. */
+  public static readonly listedApprovalsIndexMigrationId: string;
+  /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
+  public static readonly isListedApproval: string;
+  /** Adds the chat of each approval's message to the approvals table. */
+  public static readonly addApprovalChat: string;
+  /** Fills each stored approval's chat from its message, leaving it null when the message is gone. */
+  public static readonly fillApprovalChats: string;
+  /** Indexes the approvals a chat lists, its pending ones and its questions, by chat, so `ApprovalList` reads only that chat's rows. */
+  public static readonly createListedApprovalsIndex: string;
   /** Selects the ids of a teammate's Organization chats, in every organization, oldest first. */
   public static readonly selectTeammateOrganizationChatIds: string;
   public static readonly apiKeysTable: string;
@@ -4339,6 +4380,26 @@ export declare class Resources {
    */
   public static readonly maximumLinkedFolderChecks: number;
   /**
+   * Bytes at the start of a linked file that its card's read takes: 4096.
+   */
+  public static readonly maximumLinkedFileBytes: number;
+  /**
+   * Lines at the start of a linked file that its card shows: 6.
+   */
+  public static readonly maximumLinkedFileLines: number;
+  /**
+   * A line break in a linked file's head, with or without a carriage return.
+   */
+  public static readonly linkedFileLineBreakPattern: RegExp;
+  /**
+   * Joins the lines of a linked file's head.
+   */
+  public static readonly linkedFileLineBreak: string;
+  /**
+   * Joins the folders on the way to a linked file.
+   */
+  public static readonly linkedFileFolderSeparator: string;
+  /**
    * Milliseconds a projects listing waits for its folder checks before it answers each folder's last known state: 500.
    */
   public static readonly projectListWait: number;
@@ -4679,7 +4740,7 @@ export declare class Resources {
    */
   public static readonly deleteApprovalsByChat: string;
   /**
-   * Inserts an approval: `id`, `messageId`, `status`, `json`, `createdAt`, `updatedAt`.
+   * Inserts an approval with its message's chat: `id`, `messageId`, `messageId` again for the chat, `status`, `json`, `createdAt`, `updatedAt`.
    */
   public static readonly insertApproval: string;
   /**
@@ -4691,7 +4752,7 @@ export declare class Resources {
    */
   public static readonly selectApprovalsByChat: string;
   /**
-   * Selects the JSON of the pending approvals of a conversation's messages: `chatId`.
+   * Selects the JSON of a chat's pending approvals and questions stored after an approval, in stored order: `chatId`, the approval id or an empty string.
    */
   public static readonly selectListedApprovalsByChat: string;
   /**
@@ -5717,6 +5778,13 @@ export declare class Resources {
    * @param parent The name of the starting turn's mode.
    */
   public static formatSubAgentModeTooHigh(name: string, own: string, parent: string): string;
+
+  /**
+   * The refusal of any sub-agent on a provider that can't turn its own sub-agents off for one turn, which names the provider and gives its reason.
+   * @param provider The provider's display name.
+   * @param reason The adapter's `subAgentUnavailable`.
+   */
+  public static formatSubAgentOnProviderUnavailable(provider: string, reason: string): string;
 
   /**
    * The refusal of an Explorer on a provider with no read-only mode TeamRun can enforce, which names the provider and gives its reason.
@@ -7846,6 +7914,11 @@ export declare class TurnRequest {
    * leaves memory where the provider keeps it, such as a title's or a handover summary's. An adapter whose memory doesn't follow its profile ignores it.
    */
   public readonly memory: TurnMemory | null;
+  /**
+   * Whether the provider's own sub-agent tools stay on for the turn; `true` by default. A sub-agent's turn is `false`, so it starts no
+   * sub-agent of its own: each adapter turns its provider's delegation off at launch, or refuses its sub-agent call where it has no such switch.
+   */
+  public readonly delegates: boolean;
 
   /**
    * Initializes the request.
@@ -7871,6 +7944,7 @@ export declare class TurnRequest {
    * @param scratchDirectory The chat's scratch folder, or `null`, the default; a non-null path must not be blank.
    * @param extraDirectories The chat's extra folders that are present; none by default, and none may be blank.
    * @param memory Where the teammate's memory is kept, or `null`, the default.
+   * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -7895,7 +7969,8 @@ export declare class TurnRequest {
     compactsWhenIdle?: boolean,
     scratchDirectory?: string | null,
     extraDirectories?: readonly string[],
-    memory?: TurnMemory | null);
+    memory?: TurnMemory | null,
+    delegates?: boolean);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -8884,7 +8959,8 @@ export declare class FolderProbe {
    * @param lstatAsync Reads a path's own details without following a symbolic link; `lstat` from `node:fs/promises` by default.
    */
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
-    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>);
+    lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
+    readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>);
 
   /**
    * Checks a path.
@@ -8911,6 +8987,18 @@ export declare class FolderProbe {
    * @param checks The checks.
    */
   public withinListWaitAsync(checks: Promise<unknown>): Promise<void>;
+
+  /**
+   * Reads the head of a file a message links to, sharing the limit of `checkLinkedAsync`: at most
+   * `Resources.maximumLinkedFolderChecks` linked reads run at once, a read waits its turn within its deadline, and while that many
+   * reads have passed their deadline unanswered, a read of another file answers `null` at once and starts none.
+   * @param path The file's path.
+   * @param within The folder the file lies in: each entry from it to the file is read without following a symbolic link, and a
+   * link, a missing entry or anything but folders on the way and a regular file at its end leaves the file unread.
+   * @returns The file's name, folder, first lines and time, or `null` when it is left unread, its read fails or the timings'
+   * deadline passes.
+   */
+  public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 }
 
 /**
@@ -9089,6 +9177,14 @@ export declare class ProjectsService implements IProjectsService {
    * @returns What the check found.
    */
   public checkLinkedFolderAsync(path: string, within?: string | null): Promise<FolderState>;
+
+  /**
+   * Reads the head of a file a message links to, through the probe's limit on such reads.
+   * @param path The file's path.
+   * @param within The folder the file lies in, whose entries on the way to it are read without following a symbolic link.
+   * @returns The file's name, folder, first lines and time, or `null` when it can't be read.
+   */
+  public readLinkedFileAsync(path: string, within: string): Promise<LinkedFile | null>;
 
   /**
    * Finds a project by id.
@@ -11732,6 +11828,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
+  public readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile>;
+
+  /**
+   * @inheritdoc
+   */
   public readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent>;
 
   /**
@@ -13704,6 +13805,21 @@ export declare class CreatedPullRequestsMigration extends SqlMigration {
 
   /**
    * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/**
+ * Adds each approval's chat, filled from its message, and indexes the approvals a chat lists by chat, so `ApprovalList` reads only that chat's rows.
+ */
+export declare class ListedApprovalsIndexMigration extends SqlMigration {
+  /**
+   * Uses the fixed listed approvals index migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the index.
    */
   public override apply(builder: MigrationBuilder): void;
 }

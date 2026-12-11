@@ -305,6 +305,24 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async startsTheThreadOfATurnThatDelegatesNothingWithCodexsOwnSubAgentsOffAndLeavesThemOnOtherwise(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const asked = host.createRequest("echo");
+    const listener = new RecordingTurnListener();
+    await adapter.runTurn(new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested, null, [], null, null, {}, false, null, [], null,
+      () => false, SharedMcpValues.none, null, false, null, false, null, [], null, false), listener, new AbortController().signal);
+    await adapter.runTurn(asked, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    const features = listener.texts.map(t => JSON.stringify((JSON.parse(String(t)) as { thread: { config: Record<string, unknown> } }).thread
+      .config["features"]));
+    Assert.areEqual(JSON.stringify([
+      JSON.stringify({ plugins: false, apps: false, browser_use: false, computer_use: false, multi_agent: false, multi_agent_v2: false }),
+      JSON.stringify({ plugins: false, apps: false, browser_use: false, computer_use: false })]), JSON.stringify(features));
+  }
+
+  @TestMethod
   public async asksForATitleInAThreadWithNoToolsThatCodexKeepsNowhere(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter();

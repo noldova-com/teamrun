@@ -137,6 +137,10 @@ export class AcpAdapter implements IProviderAdapter {
     return this.agent.backgroundSubAgentsNote;
   }
 
+  public get subAgentUnavailable(): string | undefined {
+    return this.agent.subAgentUnavailable;
+  }
+
   public sharedServerUnavailable(server: SharedMcpServerDefinition, provider: Provider | null = null, workingDirectory: string | null = null)
     : SharedMcpRefusal | null {
     return AcpAdapter.launch.refusalOf(server, this.descriptor.displayName)
@@ -399,7 +403,7 @@ export class AcpAdapter implements IProviderAdapter {
       const key = request.isolated ? null : AcpAdapter.keyOf(request, this.agent.extraFolderOption, approvedTools, await ServedToolNames.listAsync(request.tools, signal));
       const taken = await this.take(key, request, sender);
       const launched = taken ?? await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-        launchArguments, !request.isolated, request.isolated);
+        launchArguments, !request.isolated, request.isolated, request.delegates);
       client = turnClient.set(launched.client);
       launchEnvironment = launched.environment;
       const initialized = taken?.initialized ?? await this.initialize(client);
@@ -440,7 +444,7 @@ export class AcpAdapter implements IProviderAdapter {
         if (shutdowns !== this.shutdowns)
           throw failure;
         const relaunched = await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
-          launchArguments, !request.isolated, request.isolated);
+          launchArguments, !request.isolated, request.isolated, request.delegates);
         client = turnClient.set(relaunched.client);
         launchEnvironment = relaunched.environment;
         await this.initialize(client);
@@ -1067,19 +1071,20 @@ export class AcpAdapter implements IProviderAdapter {
   private async createClient(provider: Provider | null, requested: RequestedSettings | null, signingIn: boolean = false,
     environment: Readonly<Record<string, string>> = {}, workingDirectory: string | null = null, approvedTools: readonly string[] | null = null,
     shutdowns: number = this.shutdowns, extraArguments: readonly string[] = [], chatTurn: boolean = false,
-    titleSession: boolean = false): Promise<LaunchedAcpClient> {
+    titleSession: boolean = false, delegates: boolean = true): Promise<LaunchedAcpClient> {
     const base = await this.starter.readEnvironmentAsync(this.agent.baseEnvironment);
     if (shutdowns !== this.shutdowns)
       throw new ProviderStoppedException(Resources.formatStoppedForShutdown(this.descriptor.displayName));
     if (this.signingOut.has(provider?.id ?? null))
       throw new SignOutException(Resources.formatSigningOut(this.descriptor.displayName));
-    return this.launchClient(provider, requested, base, signingIn, environment, workingDirectory, approvedTools, extraArguments, chatTurn, titleSession);
+    return this.launchClient(provider, requested, base, signingIn, environment, workingDirectory, approvedTools, extraArguments, chatTurn, titleSession,
+      delegates);
   }
 
   private launchClient(provider: Provider | null, requested: RequestedSettings | null, base: NodeJS.ProcessEnv, signingIn: boolean = false,
     environment: Readonly<Record<string, string>> = {}, workingDirectory: string | null = null, approvedTools: readonly string[] | null = null,
-    extraArguments: readonly string[] = [], chatTurn: boolean = false, titleSession: boolean = false): LaunchedAcpClient {
-    const launch = this.agent.launch(provider, requested, workingDirectory, approvedTools, base, chatTurn, titleSession);
+    extraArguments: readonly string[] = [], chatTurn: boolean = false, titleSession: boolean = false, delegates: boolean = true): LaunchedAcpClient {
+    const launch = this.agent.launch(provider, requested, workingDirectory, approvedTools, base, chatTurn, titleSession, delegates);
     if (!signingIn && this.agent.isSignedIn(provider) === false)
       throw new SignInException(this.agent.formatSignIn(provider));
     const command = launch.command.withArguments(...extraArguments).withOrigin(this.originOf(provider)).inOwnGroup();
@@ -1366,7 +1371,7 @@ export class AcpAdapter implements IProviderAdapter {
   private static keyOf(request: TurnRequest, extraFolderOption: string | undefined, approvedTools: readonly string[], tools: readonly string[] | null): string {
     const environment = Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable);
     return JSON.stringify([request.provider?.id ?? null, request.provider?.profileDir ?? null, request.provider?.binaryPath ?? null, request.requested.toJson(),
-      request.workingDirectory, Object.isUndefined(extraFolderOption) ? [] : request.extraDirectories, approvedTools, tools, environment]);
+      request.workingDirectory, Object.isUndefined(extraFolderOption) ? [] : request.extraDirectories, approvedTools, tools, environment, request.delegates]);
   }
 
   private async take(key: string | null, request: TurnRequest, sender: string | null): Promise<AcpKeptSession | null> {

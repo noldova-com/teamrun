@@ -7,6 +7,7 @@
  */
 
 import { ChangeOperation } from "@noldova/context.data";
+import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChangeEntity } from "@noldova/teamrun.core";
 import {
@@ -30,6 +31,7 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
 @TestClass
 export class ApprovalsServiceTests {
+  private static readonly selectChats: string = "SELECT id || ':' || chatId AS chat FROM approvals ORDER BY id";
   private static readonly accept: ApprovalOption = new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once);
 
   @TestMethod
@@ -92,6 +94,29 @@ export class ApprovalsServiceTests {
     Assert.areEqual("b2,c3,a1", (await host.approvals.listAsync(new ChatIdParams(chat.id))).map(t => t.id).join(","));
     Assert.areEqual("a1", (await host.approvals.listAsync(new ChatIdParams(chat.id), "c3")).map(t => t.id).join(","));
     Assert.areEqual("c3,a1", (await host.approvals.listPendingAllAsync(undefined, "b2")).map(t => t.id).join(","));
+  }
+
+  @TestMethod
+  public async storesEachApprovalWithItsMessagesChatAndDropsThemWithTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    await host.messages.insertAsync(ApprovalsServiceTests.message(chat.id, "m1"));
+    await host.messages.insertAsync(ApprovalsServiceTests.message(other.id, "m2"));
+    await host.approvals.insertAsync(ApprovalsServiceTests.approval("a1", "m1"));
+    await host.approvals.insertAsync(ApprovalsServiceTests.approval("a2", "m2"));
+
+    Assert.areEqual(`a1:${chat.id},a2:${other.id}`, await ApprovalsServiceTests.listChatsAsync(host));
+
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
+
+    Assert.areEqual(`a2:${other.id}`, await ApprovalsServiceTests.listChatsAsync(host));
+    Assert.areEqual(0, (await host.approvals.listAsync(new ChatIdParams(chat.id))).length);
+    Assert.areEqual("a2", (await host.approvals.listAsync(new ChatIdParams(other.id))).map(t => t.id).join(","));
+  }
+
+  private static async listChatsAsync(host: CoreHost): Promise<string> {
+    return (await host.context.database.connection.queryAsync(new SqlQuery(ApprovalsServiceTests.selectChats))).map(t => t.readString("chat")).join(",");
   }
 
   private static message(chatId: string, id: string): Message {

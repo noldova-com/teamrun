@@ -1050,6 +1050,19 @@ export class LocalAdapterTests {
     Assert.areEqual(200, listed.models.length);
   }
 
+  @TestMethod
+  public async namesAServersModelWhoseIdIsAFilePathByItsFileNameAndSendsTheIdAsItIsAsync(): Promise<void> {
+    const path = "/models/Qwen3-4B-Q4_K_M.gguf";
+    await using turn = await LocalTurn.startAsync({ text: "Done." });
+    turn.server.models = [path, "Qwen/Qwen3-4B"];
+
+    const listed = await turn.adapter.listModels(turn.provider);
+    await turn.runAsync({ model: path });
+
+    Assert.areEqual(JSON.stringify([[path, "Qwen3-4B-Q4_K_M"], ["Qwen/Qwen3-4B", "Qwen/Qwen3-4B"]]), JSON.stringify(listed.models.map(t => [t.id, t.displayName])));
+    Assert.areEqual(path, turn.server.bodies.at(-1)?.["model"]);
+  }
+
   private static async describeAsync(turn: LocalTurn): Promise<unknown> {
     const [model] = (await turn.adapter.listModels(turn.provider)).models;
     return Object.isUndefined(model) ? null : [model.description, model.supportsImages, LocalAdapterTests.windowsOf(model)];

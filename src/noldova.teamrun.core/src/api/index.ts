@@ -88,6 +88,7 @@ export { ReplyPanelIndexesMigration } from "../models/migrations/reply-panel-ind
 export { OrganizationChatTitlesMigration } from "../models/migrations/organization-chat-titles-migration.js";
 export { PlanRepliesIndexMigration } from "../models/migrations/plan-replies-index-migration.js";
 export { CreatedPullRequestsMigration } from "../models/migrations/created-pull-requests-migration.js";
+export { ListedApprovalsIndexMigration } from "../models/migrations/listed-approvals-index-migration.js";
 export { ReplyIdentityMigration } from "../models/migrations/reply-identity-migration.js";
 export { WaitingMessagesMigration } from "../models/migrations/waiting-messages-migration.js";
 export { RunOutputsMigration } from "../models/migrations/run-outputs-migration.js";

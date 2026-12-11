@@ -120,7 +120,7 @@ export class GrokAgent implements IAcpAgent {
   }
 
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null = null, _approvedTools: readonly string[] | null = null,
-    environment: NodeJS.ProcessEnv = this.baseEnvironment, _chatTurn: boolean = false, titleSession: boolean = false): AcpLaunch {
+    environment: NodeJS.ProcessEnv = this.baseEnvironment, _chatTurn: boolean = false, titleSession: boolean = false, delegates: boolean = true): AcpLaunch {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.grokNotFound);
@@ -135,7 +135,7 @@ export class GrokAgent implements IAcpAgent {
     const home = this.home.of(provider, environment);
     const added = this.home.isAdded(provider);
     const launched = this.environmentOf(environment, home, added, requested, workingDirectory, titleSession);
-    if (this.modes.some(t => t.id === requested?.mode && t.readOnly))
+    if (!delegates || this.modes.some(t => t.id === requested?.mode && t.readOnly))
       launched[Resources.grokSubAgentsVariable] = Resources.grokDisabledValue;
     return new AcpLaunch(command.withArguments(...args), launched, UsualFolder.startFolder(workingDirectory, this.launchDirectory));
   }

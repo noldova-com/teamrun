@@ -1295,7 +1295,7 @@ export class CodexAdapter implements IProviderAdapter {
     served: ServedEndpoint | null, reissue: () => ServedEndpoint | null): Promise<ThreadStartResult | null> {
     const paramsOf = (connection: ServedEndpoint | null): JsonObject => CodexAdapter.createThreadParams(request.workingDirectory, requested, servers,
       request.instructions, request.environment, CodexAdapter.teamRunServerOf(request.tools ?? null, connection), request.sharedServers, request.isolated,
-      CodexAdapter.rootsOf(request));
+      CodexAdapter.rootsOf(request), request.delegates);
     const params = paramsOf(served);
     const resumeId = request.resumeNativeSessionId;
     if (Object.isNull(resumeId))
@@ -1382,12 +1382,12 @@ export class CodexAdapter implements IProviderAdapter {
     const environment = Object.fromEntries(Object.entries(request.environment).filter(([t]) => t !== ProtocolResources.senderTokenVariable));
     const settings = new RequestedSettings(requested.kind, null, null, null, null, false, requested.contextWindow);
     return JSON.stringify(CodexAdapter.createThreadParams(request.workingDirectory, settings, servers, request.instructions, environment, null, request.sharedServers,
-      request.isolated, CodexAdapter.rootsOf(request)));
+      request.isolated, CodexAdapter.rootsOf(request), request.delegates));
   }
 
   private static createThreadParams(workingDirectory: string, requested: RequestedSettings, servers: readonly string[] | null, instructions: string | null = null,
     environment: Readonly<Record<string, string>> = {}, teamRun: JsonObject | null = null, shared: readonly SharedMcpServerDefinition[] = [], isolated: boolean = false,
-    roots: readonly string[] = []): JsonObject {
+    roots: readonly string[] = [], delegates: boolean = true): JsonObject {
     const mcpServers: Record<string, JsonValue> = {
       ...Object.fromEntries((servers ?? []).map(t => [t, { [Resources.enabledSetting]: false }])),
       ...Object.fromEntries(shared.map(t => [t.name, CodexAdapter.sharedServerOf(t)]))
@@ -1395,7 +1395,9 @@ export class CodexAdapter implements IProviderAdapter {
     if (!Object.isNull(teamRun))
       mcpServers[ProtocolResources.mcpServerName] = teamRun;
     const config: { [key: string]: JsonValue } = {
-      mcp_servers: mcpServers, features: { ...Object.isNull(servers) ? {} : { plugins: false, apps: false }, ...Resources.codexOwnComputerToolsOff },
+      mcp_servers: mcpServers,
+      features: { ...Object.isNull(servers) ? {} : { plugins: false, apps: false }, ...Resources.codexOwnComputerToolsOff,
+        ...delegates ? {} : Resources.codexDelegationOff },
       tools: { update_plan: { enabled: true } },
       ...isolated ? Resources.codexNoToolsConfig : {}
     };

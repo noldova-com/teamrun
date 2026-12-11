@@ -135,6 +135,8 @@ export class ChildRuns {
     const handed = Object.isNull(params.teammate) ? null
       : await this.handedAsync(turn.message, await this.teammateNamedAsync(turn.message.chatId, params.teammate), parent.ceiling.level, parent.ceiling.name);
     const adapter = this.registry.get(Object.isNull(handed) ? started.kind : handed.requested.kind);
+    if (Object.isNull(handed))
+      ChildRuns.requireDelegationOff(adapter);
     const requested = !Object.isNull(handed) ? handed.requested : isExplorer ? ChildRuns.explorerRequested(started, adapter) : started;
     const chat = await this.requireChatAsync(turn.message.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
@@ -161,7 +163,7 @@ export class ChildRuns {
       if (!Object.isNull(now))
         ChildRuns.requireUnchanged(now, await this.relaunchedAsync(turn.message, now, parent.ceiling));
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [], Resources.formatSubAgentInstructions(instructions, scratch, extras),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory);
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false);
     };
     this.subAgents.set(child.id, child);
     this.parents.set(child.id, turn);
@@ -386,6 +388,7 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSubAgentTeammateUnavailable(teammate.name), [teammate.id]);
     const own = await this.teammateSettingsOfAsync(teammate, provider.kind, message.chatId, await this.answersOutsideAsync(message));
     const adapter = this.registry.get(provider.kind);
+    ChildRuns.requireDelegationOff(adapter);
     const ownId = Object.isNull(own.mode) ? adapter.defaultMode : own.mode;
     const listed = adapter.modes.find(t => t.id === ownId);
     const ownMode = Object.isUndefined(listed) ? null : listed;
@@ -439,6 +442,12 @@ export class ChildRuns {
         return teammate;
     }
     throw new ServiceException(ErrorCode.NotFound, Resources.formatSubAgentTeammateNotFound(name), [name]);
+  }
+
+  private static requireDelegationOff(adapter: IProviderAdapter): void {
+    if (!Object.isUndefined(adapter.subAgentUnavailable))
+      throw new ServiceException(ErrorCode.Unavailable,
+        Resources.formatSubAgentOnProviderUnavailable(adapter.descriptor.displayName, adapter.subAgentUnavailable), [adapter.descriptor.id]);
   }
 
   private static requireUnchanged(prepared: HandedTeammate, current: HandedTeammate): void {

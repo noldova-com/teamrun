@@ -24,6 +24,7 @@ import {
   type Signal,
   signal,
   untracked,
+  viewChild,
   type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
@@ -38,14 +39,18 @@ import {
   ButtonVariant,
   ChipComponent,
   ChipKind,
+  ContextMenuTriggerDirective,
   DialogService,
   IconButtonComponent,
   type ILinkReferenceSource,
   type LinkReference,
   LinkReferenceCardComponent,
+  type LinkMenuEvent,
   LinkOpenEvent,
   MarkdownLinkSchemes,
   type MentionCandidate,
+  MenuComponent,
+  MenuItemComponent,
   MessageActionDirective,
   MessageAttachment as AttachmentBlock,
   MessageAuthor as Author,
@@ -78,6 +83,8 @@ import { TeammateStatus } from "../../enums/teammate-status";
 import { ActivityEntry } from "../../models/activity-entry";
 import { ApprovalGroup } from "../../models/approval-group";
 import { LinkCard } from "../../models/link-card";
+import { FileMenuTarget } from "../../models/file-menu-target";
+import { FolderShowLabel } from "../../models/folder-show-label";
 import type { IRowReveal } from "../../interfaces/i-row-reveal";
 import type { IShellRunAt } from "../../interfaces/i-shell-run-at";
 import type { ActivityStep } from "../../models/activity-step";
@@ -105,6 +112,8 @@ import type { WakeReceived } from "../../models/wake-received";
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
+import { ChatFileReferences } from "../../services/chat-file-references";
+import { ShownCardReferences } from "../../services/shown-card-references";
 import { ChatLinkReferences } from "../../services/chat-link-references";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ChatTerminals } from "../../services/chat-terminals";
@@ -139,8 +148,9 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
 @Component({
   selector: "nol-teamrun-history-message",
   imports: [
-    ActivityBlockComponent, ButtonComponent, ChipComponent, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent, InlineTerminalComponent,
-    LinkReferenceCardComponent, MessageActionDirective, MessageComponent, MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective,
+    ActivityBlockComponent, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
+    InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
+    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
     ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, WakeLineComponent
   ],
@@ -164,6 +174,9 @@ export class HistoryMessageComponent implements OnInit {
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly terminals: ChatTerminals | null = ChatTerminals.of(this.context);
   private readonly injector: Injector = inject(Injector);
+  private readonly fileMenu: Signal<ContextMenuTriggerDirective> = viewChild.required(ContextMenuTriggerDirective);
+  protected readonly fileMenuTarget: WritableSignal<FileMenuTarget | null> = signal<FileMenuTarget | null>(null);
+  protected readonly folderShowLabel: string = FolderShowLabel.of(navigator.platform);
   private readonly rowReveal: IRowReveal | null = inject(ScrollReveal.rows, { optional: true });
   private readonly hasStepLine: Signal<boolean> = computed(() => !Object.isNull(this.latestStep()));
   private readonly motion: MotionPreferenceService = inject(MotionPreferenceService);
@@ -285,7 +298,11 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly clippedChanges: Signal<readonly number[]> = computed(() =>
     this.message().details.filter(t => t.kind === DetailKind.FileChange && t.isPartial).map(t => t.sequence));
   protected readonly rootPath: Signal<string | null> = computed(() => this.store.folderOf(this.message().chatId));
-  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath);
+  private readonly fileReferences: Signal<ILinkReferenceSource | null> = computed(() => {
+    const rootPath = this.rootPath();
+    return this.isPerson() || Object.isNull(rootPath) ? null : new ChatFileReferences(this.store, this.message().chatId, rootPath);
+  });
+  protected readonly references: Signal<ILinkReferenceSource | null> = ChatLinkReferences.of(this.rootPath, this.fileReferences);
   protected readonly linkCard: Signal<LinkCard | null> = computed(() => HistoryMessageComponent.cardOf(this.onlyLinkRead()));
   protected readonly pageCards: Signal<readonly { readonly pageId: string; readonly page: Page | null }[]> = computed(() => {
     const message = this.message();
@@ -486,10 +503,29 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isFolded: Signal<boolean> = computed(() => !Object.isNull(this.senderToggleLabel()) && !this.isSenderOpen());
   protected readonly isReadingRest: Signal<boolean> = computed(() => !this.isPerson() && !this.isActive() && this.message().hasEarlierDetails);
   protected readonly isRestUnread: Signal<boolean> = computed(() => this.isReadingRest() && this.store.hasUnreadRest(this.message().id));
+  private readonly onlyLinkUrl: Signal<string | null> = computed(() => {
+    const text = this.copyTextOf(this.message()).trim();
+    if (Resources.webAddressPattern.test(text))
+      return text;
+    const link = Resources.onlyMarkdownLinkPattern.exec(text);
+    return Object.isNull(link) ? null : String(link[2]);
+  });
+  protected readonly bodyReferences: Signal<ILinkReferenceSource | null> = computed(() => {
+    const references = this.references();
+    const card = this.linkCard();
+    const url = this.onlyLinkUrl();
+    return Object.isNull(references) || Object.isNull(card) || Object.isNull(url) ? references : new ShownCardReferences(references, url, card.reference);
+  });
   private readonly onlyLinkRead: Signal<Signal<LinkReference | null> | null> = computed(() => {
     const text = this.copyTextOf(this.message()).trim();
     const references = this.references();
-    return Object.isNull(references) || !Resources.webAddressPattern.test(text) ? null : references.find(text, text);
+    if (Object.isNull(references))
+      return null;
+    if (Resources.webAddressPattern.test(text))
+      return references.find(text, text);
+    const link = Resources.onlyMarkdownLinkPattern.exec(text);
+    const files = this.fileReferences();
+    return Object.isNull(link) || Object.isNull(files) ? null : files.find(String(link[2]), String(link[1]));
   });
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
     if (this.isFolded())
@@ -723,6 +759,33 @@ export class HistoryMessageComponent implements OnInit {
 
   protected runStepShell(at: IShellRunAt): void {
     this.runShell(at.run, at.site);
+  }
+
+  protected openCardLink(opened: LinkOpenEvent): void {
+    if (this.linkCard()?.reference.kind === Resources.fileReferenceKind)
+      this.openFile(opened.url);
+    else
+      this.openLink(opened);
+  }
+
+  protected openFileMenu(asked: LinkMenuEvent): void {
+    const rootPath = this.rootPath();
+    const target = asked.event.target;
+    if (!asked.isReference || Object.isNull(rootPath) || !(target instanceof HTMLElement))
+      return;
+    const path = ChatFileReferences.pathOf(asked.url, rootPath);
+    if (Object.isNull(path))
+      return;
+    this.fileMenuTarget.set(new FileMenuTarget(asked.url, path));
+    this.fileMenu().openAtPointer(asked.event, target);
+  }
+
+  protected openMenuFile(target: FileMenuTarget): void {
+    this.openFile(target.url);
+  }
+
+  protected showMenuFile(target: FileMenuTarget): void {
+    this.links.showInFolder(target.path, this.message());
   }
 
   protected openLink(opened: LinkOpenEvent): void {

@@ -20,6 +20,8 @@ import {
   AttachmentInput,
   type AttachmentReadParams,
   type LinkedFolderListParams,
+  type LinkedFileReadParams,
+  type LinkedFile,
   LinkedPaths,
   Approval,
   type ApprovalDecideParams,
@@ -435,6 +437,19 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       .slice(0, Resources.maximumLinkedFolderPaths);
     const states = await Promise.all(candidates.map(t => this.projects.checkLinkedFolderAsync(t, root)));
     return new LinkedPaths(candidates.filter((_, i) => states[i] === FolderState.Present));
+  }
+
+  public async readLinkedFileAsync(params: LinkedFileReadParams): Promise<LinkedFile> {
+    const chat = await this.requireChatAsync(params.chatId);
+    const main = (await this.workFolders.requireWorkFolderAsync(chat, false)).path;
+    const path = params.path;
+    const isLookedAt = isAbsolute(path) && !Resources.linkedNetworkPathPattern.test(path) && !Resources.linkedControlCharacterPattern.test(path);
+    const folders = isLookedAt ? [main, ...await this.workFolders.extraFoldersOfAsync(chat, main)] : [];
+    const within = folders.find(t => ChatEngine.isInside(t, path));
+    const file = Object.isUndefined(within) ? null : await this.projects.readLinkedFileAsync(path, within);
+    if (Object.isNull(file))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatLinkedFileNotFound(path), [path]);
+    return file;
   }
 
   public async readWrittenImageAsync(params: WrittenImageReadParams): Promise<AttachmentContent> {

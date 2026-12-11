@@ -58,6 +58,27 @@ import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.
 @TestClass
 export class ClaudeAdapterTests {
   @TestMethod
+  public async turnsItsOwnSubAgentToolsOffForATurnThatDelegatesNothingAndLeavesThemOnOtherwise(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    mkdirSync(provider.profileDir, { recursive: true });
+    writeFileSync(join(provider.profileDir, ".claude.json"), "{}");
+    const disallowed: (string | null)[] = [];
+    for (const [delegates, own] of [[false, false], [false, true], [true, true]]) {
+      const plain = host.createRequest("Brief", own ? provider.withOwnMcpServers(true) : provider);
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-sub", "none", null, []), SdkMessages.success("s-sub", "done")]);
+      await adapter.runTurn(new TurnRequest(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, null, [], null, null, {}, false, null, [],
+        null, undefined, undefined, null, false, null, false, null, [], null, delegates), new RecordingTurnListener(), new AbortController().signal);
+      disallowed.push(host.factory.lastOptions?.disallowedTools?.join(",") ?? null);
+    }
+    await adapter.shutdown();
+
+    const off = "Agent,Task,Workflow,RemoteTrigger,Skill";
+    Assert.areEqual(JSON.stringify([`mcp__*,${off}`, off, ""]), JSON.stringify(disallowed));
+  }
+
+  @TestMethod
   public async offKeepsThePersonsServersAndConnectorsOutOfTheTurnAndOnPassesThePersonsServersAndAsksForTheirTools(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

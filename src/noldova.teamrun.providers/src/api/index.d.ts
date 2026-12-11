@@ -3382,6 +3382,10 @@ export declare class Resources {
    */
   public static readonly codexOwnComputerToolsOff: JsonObject;
   /**
+   * The Codex features a turn that delegates nothing turns off, Codex's own sub-agents, so a TeamRun sub-agent starts no sub-agent of its own.
+   */
+  public static readonly codexDelegationOff: JsonObject;
+  /**
    * The Codex settings of a thread with no tools.
    */
   public static readonly codexNoToolsConfig: JsonObject;
@@ -5031,6 +5035,11 @@ export declare class Resources {
    */
   public static readonly claudeAgentTools: readonly string[];
   /**
+   * The Claude tools a turn that delegates nothing turns off: `claudeAgentTools`, and `Workflow`, `RemoteTrigger` and `Skill`, each of which can start
+   * an agent.
+   */
+  public static readonly claudeDelegationTools: readonly string[];
+  /**
    * The field of the sub-agent tool's input naming the kind of sub-agent: `subagent_type`.
    */
   public static readonly claudeSubagentTypeField: string;
@@ -5493,6 +5502,11 @@ export declare class Resources {
    * result for the thread's next turn and starts none itself.
    */
   public static readonly codexWakePrompt: string;
+  /**
+   * Why no TeamRun sub-agent runs on an ACP agent with sub-agents of its own and no switch to turn them off for one turn: Antigravity, Cursor and a
+   * general ACP agent.
+   */
+  public static readonly acpSubAgentUnavailable: string;
   /** The line the instructions of an ACP agent whose tasks TeamRun doesn't follow add: its background sub-agents end with its turn, so it waits for them. */
   public static readonly acpBackgroundSubAgentsNote: string;
   /** Tells Copilot its background sub-agents keep its turn open until they end, since its ACP prompt answers only then, and that a stop ends them. */
@@ -5698,6 +5712,8 @@ export declare class Resources {
   public static readonly cursorPermissionsField: string;
   public static readonly cursorAllowField: string;
   public static readonly cursorDenyField: string;
+  /** The OpenCode permission rule that refuses a tool without asking: `deny`. */
+  public static readonly opencodeDenyRule: string;
   /** The server part of a Cursor `Mcp(<server>:<tool>)` rule. */
   public static readonly cursorMcpRuleServer: RegExp;
   public static readonly cursorRuleWildcard: string;
@@ -6472,6 +6488,11 @@ export declare class Resources {
   public static readonly copilotNotice: RegExp;
   /** Why Copilot takes no shared MCP server named like one of its own: TeamRun turns Copilot's own servers off by name, and while they're on, which one Copilot uses is unknown. */
   public static readonly copilotSharedServerNamedLikeOwn: string;
+  /**
+   * The launch arguments of a Copilot turn that delegates nothing: they take the Copilot tools that start or drive an agent out of its tool list,
+   * `task`, `run_dynamic_workflow`, `dynamic_workflows_manage`, `write_agent` and `skill`.
+   */
+  public static readonly copilotDelegationOffArguments: readonly string[];
   /** The launch argument that lists the tools Copilot runs without asking: `--allow-tool`. */
   public static readonly copilotAllowToolArgument: string;
   /**
@@ -12845,9 +12866,11 @@ export declare class OpencodeEnvironment {
    * `OPENCODE_CONFIG_CONTENT`, also go into the built-in agents' rules after TeamRun's rule for every file, so they apply there too.
    * @param serversOff The MCP servers to turn off, by name, for a launch outside a chat turn, or `null` to leave them: each of them, and each server the person's own
    * `OPENCODE_CONFIG_CONTENT` names, gets `enabled: false` there, beside its other fields; given, the launch also gets `OPENCODE_PURE` set to `1`.
+   * @param delegates Whether the chat agents may start OpenCode's own sub-agents; `false` sets their `task` rule to `deny` over every other rule.
+   * `true` by default.
    */
   public static build(base: NodeJS.ProcessEnv, dataFolder: string, added: boolean, mode?: string | null, approvedTools?: readonly string[], ownTools?: boolean,
-    serversOff?: readonly string[] | null): NodeJS.ProcessEnv;
+    serversOff?: readonly string[] | null, delegates?: boolean): NodeJS.ProcessEnv;
 }
 
 /**
@@ -12882,6 +12905,8 @@ export declare class MuseAgent extends GeneralAcpAgent {
   public override readonly descriptor: ProviderKind;
   public override readonly logsOut: boolean;
   public override readonly compacts: boolean;
+  /** Absent: Muse Code has no sub-agents of its own. */
+  public override readonly subAgentUnavailable: string | undefined;
   public override readonly sharedServerTransports: readonly SharedMcpTransport[];
 
   /**
@@ -13769,10 +13794,13 @@ export declare class CopilotAgent implements IAcpAgent {
    * that doesn't match `Resources.approvedToolNamePattern` is left out, so Copilot still asks before it.
    * @param environment The environment Copilot's own is built from; `baseEnvironment` by default.
    * @param chatTurn Whether it starts a chat turn, whose own MCP servers follow the provider's switch; `false` by default.
+   * @param _titleSession Unused: Copilot's title session takes its own arguments.
+   * @param delegates Whether the turn may start Copilot's own sub-agents; `false` adds `Resources.copilotDelegationOffArguments`, so its tools that
+   * start or drive an agent aren't there. `true` by default.
    * @throws Error when Copilot CLI isn't installed, or when a file naming MCP servers exists but can't be read.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools?: readonly string[] | null,
-    environment?: NodeJS.ProcessEnv, chatTurn?: boolean): AcpLaunch;
+    environment?: NodeJS.ProcessEnv, chatTurn?: boolean, _titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * Like `launch`, for `copilot --headless --no-auto-update --stdio`, which lists the models.
@@ -14039,6 +14067,11 @@ export interface IAcpAgent {
    */
   readonly followsTasks: boolean;
   readonly backgroundSubAgentsNote: string | null;
+  /**
+   * Why no TeamRun sub-agent runs on the agent, for an agent with sub-agents of its own that no launch can turn off; absent for one whose launch
+   * turns them off when it delegates nothing, or one without them.
+   */
+  readonly subAgentUnavailable?: string | undefined;
 
   /**
    * The tool through which the agent calls every MCP tool, as Grok's `use_tool`, so TeamRun refuses such a call to anything but its own tools;
@@ -14065,10 +14098,12 @@ export interface IAcpAgent {
    * @param chatTurn Whether it starts a chat turn, rather than a title session, a listing, a sign-in or a fork; only a chat turn may keep the person's
    * own MCP servers.
    * @param titleSession Whether it starts a title session, a hidden turn that keeps the person's own setup out; `false` by default.
+   * @param delegates Whether the turn may start the agent's own sub-agents; `false` for a TeamRun sub-agent's turn, whose launch turns them off.
+   * `true` by default.
    * @throws Error when the agent isn't installed or its profile can't be used.
    */
   launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools: readonly string[] | null,
-    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean): AcpLaunch;
+    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * Says whether the provider is signed in when the agent can tell from its own files, or `null` when only the server can tell. With
@@ -14868,6 +14903,8 @@ export declare class AcpAdapter implements IProviderAdapter {
    * need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
    */
   public readonly backgroundSubAgentsNote: string | null;
+  /** The agent's own `subAgentUnavailable`. A turn's `delegates` reaches the agent's launch and is part of a kept session's key. */
+  public readonly subAgentUnavailable: string | undefined;
 
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`.
@@ -15176,10 +15213,11 @@ export declare class GrokAgent implements IAcpAgent {
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
    * @param _chatTurn Unused: Grok's servers don't follow the own-servers switch.
    * @param titleSession Whether it starts a title session; `false` by default.
+   * @param delegates Whether the turn may start Grok's own sub-agents; `false`, like a read-only mode, sets `GROK_SUBAGENTS` off. `true` by default.
    * @throws Error when Grok isn't installed.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
-    environment?: NodeJS.ProcessEnv, _chatTurn?: boolean, titleSession?: boolean): AcpLaunch;
+    environment?: NodeJS.ProcessEnv, _chatTurn?: boolean, titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * Reads the servers Grok blocked through `GrokMcpBlockReader`, from the provider's Grok home.
@@ -15240,6 +15278,8 @@ export declare class GeneralAcpAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `Resources.acpSubAgentUnavailable`: whether a general ACP agent has sub-agents of its own, and a switch for them, is unknown. */
+  public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -15409,10 +15449,12 @@ export declare class OpencodeAgent implements IAcpAgent {
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
    * @param chatTurn Whether it starts a chat turn, the only launch whose rules ask for the person's own tools while the provider's own servers are on;
    * any other launch refuses them. `false` by default.
+   * @param _titleSession Unused.
+   * @param delegates Whether the chat agents may start OpenCode's own sub-agents, passed to `OpencodeEnvironment.build`; `true` by default.
    * @throws Error when OpenCode isn't installed.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
-    environment?: NodeJS.ProcessEnv, chatTurn?: boolean): AcpLaunch;
+    environment?: NodeJS.ProcessEnv, chatTurn?: boolean, _titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * The command the agent's turns start, found again on each call, or `null` when it isn't found.
@@ -15501,6 +15543,8 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
+  public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -15789,6 +15833,8 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
+  public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;

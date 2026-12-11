@@ -66,6 +66,11 @@ export class MuseAgentTests {
   }
 
   @TestMethod
+  public runsTeamRunSubAgentsSinceItHasNoSubAgentsOfItsOwn(): void {
+    Assert.isUndefined(new MuseAgent(COMMAND, {}, "home").subAgentUnavailable);
+  }
+
+  @TestMethod
   public readsMuseCodesSignInRefusalBeforeASessionAsSignedOutWhateverItsCode(): void {
     const agent = new MuseAgent(COMMAND, {}, "home");
 
