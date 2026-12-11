@@ -187,6 +187,17 @@ export class Resources {
   public static readonly piSharedServersVariable: string = "TEAMRUN_PI_SHARED_SERVERS";
   public static readonly piOwnVariablePrefix: string = "TEAMRUN_PI_";
   public static readonly piAuthFile: string = "auth.json";
+  public static readonly piEmptyAuth: string = "{}";
+  public static readonly piAuthIndent: number = 2;
+  public static readonly piAuthLockSuffix: string = ".lock";
+  public static readonly piAuthLockAttempts: number = 600;
+  public static readonly piAuthLockWait: number = 50;
+  public static readonly piAuthStaleTime: number = 30000;
+  public static readonly piCommandPrefix: string = "!";
+  public static readonly piApiKeyType: string = "api_key";
+  public static readonly piCredentialTypeField: string = "type";
+  public static readonly piCredentialKeyField: string = "key";
+  public static readonly piKeyProcessFolderPrefix: string = "teamrun-pi-keys-";
   public static readonly piSettingsFile: string = "settings.json";
   public static readonly piExtensionFile: string = "teamrun-approvals.js";
   public static readonly piMinimumVersion: readonly number[] = [1, 1, 0];
@@ -1380,15 +1391,16 @@ export class Resources {
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
   public static readonly claudeSettingsArgument: string = "--settings";
-  public static readonly claudeKeyTokenBytes: number = 32;
-  public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
-  public static readonly claudeKeyTokenFile: string = "token";
-  public static readonly claudeKeyProcessFolderPrefix: string = "teamrun-keys-";
-  public static readonly claudeKeyPath: string = "/";
-  public static readonly claudeKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
-  public static readonly claudeKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
-  public static readonly claudeKeyPrinterFailedExit: number = 1;
-  public static readonly claudeKeyServerWithoutPort: string = "TeamRun's key server for Claude Code got no port.";
+  public static readonly apiKeyTokenBytes: number = 32;
+  public static readonly apiKeyFolderPrefix: string = "teamrun-key-";
+  public static readonly apiKeyTokenFile: string = "token";
+  public static readonly apiKeyScriptName: string = "print-api-key.js";
+  public static readonly apiKeyProcessFolderPrefix: string = "teamrun-keys-";
+  public static readonly apiKeyPath: string = "/";
+  public static readonly apiKeyBearerPattern: RegExp = /^Bearer (\S+)$/;
+  public static readonly apiKeyHeaders: Readonly<Record<string, string>> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+  public static readonly apiKeyPrinterFailedExit: number = 1;
+  public static readonly apiKeyServerWithoutPort: string = "TeamRun's API key server got no port.";
   public static readonly newFileFlag: string = "wx";
   public static readonly ownerOnlyFileMode: number = 0o600;
   public static readonly ownerOnlyFolderMode: number = 0o700;
@@ -4592,6 +4604,15 @@ export class Resources {
 
   public static formatPiUnsupported(version: string): string {
     return `Pi ${version} is too old for TeamRun, which works with Pi ${Resources.piMinimumVersion.join(".")} and later. Update Pi, then check again.`;
+  }
+
+  public static formatPiOwnSignIn(credential: string): string {
+    return `This Pi profile has your own ${credential} sign-in, so TeamRun won't use the provider's API key in its place. `
+      + `To use the key, sign out of ${credential} in this profile with \`pi auth logout ${credential}\`, then try again.`;
+  }
+
+  public static formatPiAuthLocked(path: string): string {
+    return `Pi kept its sign-in file ${path} locked, so TeamRun couldn't set the provider's API key in it. Try again.`;
   }
 
   public static formatPiNotReady(provider: string): string {

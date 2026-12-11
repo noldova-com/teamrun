@@ -9,14 +9,17 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.core";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, ProfileSearch, SharedMcpRefusal, SignInCheck, type IProviderKindInstallation,
-  SharedMcpFailure, SharedMcpFailureKind, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, type TurnSteer, type TurnTools } from "@noldova/teamrun.core";
-import { AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind, ProviderMode, ProviderModel, ProviderModelList, ProviderProfile,
-  type ProviderSignInCommand, ReplyAction, type RequestedSettings, Resources as ProtocolResources, SenderEnvironment, type SharedMcpServerDefinition }
+import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type IProviderApiKeys, type ITimer, type ITurnListener, NodeTimer, ProfileSearch,
+  SharedMcpRefusal, SignInCheck, type IProviderKindInstallation, SharedMcpFailure, SharedMcpFailureKind, TurnDetail, TurnOutcome, type TurnRequest, TurnResult,
+  TurnStart, type TurnSteer, type TurnTools } from "@noldova/teamrun.core";
+import { ApiKeyVendor, AuthStatus, DetailKind, ForkedSession, type MessageAttachment, ObservedSettings, type OwnMcpServer, type Provider, ProviderKind,
+  ProviderMode, ProviderModel, ProviderModelList, ProviderProfile, type ProviderSignInCommand, ReplyAction, type RequestedSettings,
+  Resources as ProtocolResources, SenderEnvironment, type SharedMcpServerDefinition }
   from "@noldova/teamrun.protocol";
 
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
@@ -45,6 +48,7 @@ import type { CommandRunner } from "../process/command-runner.js";
 import { TerminalSignIn } from "../terminal-sign-in.js";
 import { UsageValues } from "../usage-values.js";
 import { UsualFolder } from "../usual-folder.js";
+import { PiApiKeys } from "./pi-api-keys.js";
 import { PiRpcClient } from "./pi-rpc-client.js";
 import { PiTurn } from "./pi-turn.js";
 
@@ -83,15 +87,19 @@ export class PiAdapter implements IProviderAdapter {
   private readonly defaults: Map<string, PiDefaults> = new Map();
   private readonly tokens: Map<PiRpcClient, { readonly token: string; readonly revoke: () => void }> = new Map();
   private readonly listing: Set<PiRpcClient> = new Set();
+  private readonly keyHolders: Map<PiRpcClient, Provider | null> = new Map();
+  private readonly keys: PiApiKeys;
   private versionCheck: { readonly stamp: string | null; readonly unsupported: string | null } | null = null;
 
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter,
     runner: CommandRunner, timings: ProviderTimings, versionReader: ExecutableVersionReader, locate: () => ProcessCommand | null = CommandSource.none,
-    promptTimeout: number = Resources.piCompactTimeout, idleTimer: ITimer = new NodeTimer(), npm: NpmFoundInstallation | null = null) {
+    promptTimeout: number = Resources.piCompactTimeout, idleTimer: ITimer = new NodeTimer(), npm: NpmFoundInstallation | null = null,
+    apiKeys: IProviderApiKeys | null = null, keyFolder: string = join(tmpdir(), `${Resources.piKeyProcessFolderPrefix}${process.pid}`)) {
     this.usualFolder = UsualFolder.of(environment, Resources.piAgentDirectoryVariable, Resources.piAgentDirectoryName);
     this.descriptor = new ProviderKind(Resources.piKindId, Resources.piDisplayName, true, false, null,
       new ProviderProfile(Resources.piAgentDirectoryVariable, Resources.piSignInCommand, this.usualFolder, Resources.piSignInCommand),
-      false, Resources.toolLogoutCommand, false, null, false, null, ProviderAbilityTable.pi);
+      false, Resources.toolLogoutCommand, false, null, false, null, ProviderAbilityTable.pi, false, false, undefined, null, false, false, true, false,
+      [ApiKeyVendor.Anthropic, ApiKeyVendor.OpenAI]);
     this.commands = new CommandSource(command, locate);
     this.environment = environment;
     this.extensionDirectory = extensionDirectory;
@@ -102,6 +110,7 @@ export class PiAdapter implements IProviderAdapter {
     this.promptTimeout = promptTimeout;
     this.idleTimer = idleTimer;
     this.npm = npm;
+    this.keys = new PiApiKeys(apiKeys, keyFolder);
   }
 
   public get installation(): IProviderKindInstallation | undefined {
@@ -121,15 +130,26 @@ export class PiAdapter implements IProviderAdapter {
     const unsupported = PiAdapter.formatUnsupported(version);
     if (!Object.isNull(unsupported))
       return new SignInCheck(AuthStatus.Error, null, version, unsupported);
-    const defaultProvider = this.readDefaultProvider(provider) ?? await this.readStartingProvider(provider);
-    if (Object.isNull(defaultProvider))
-      return new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.piChooseModel);
-    const result = await this.runner.run(command.withArguments(...Resources.piAuthCheckArguments, defaultProvider, Resources.piJsonArgument), environment,
-      this.timings.signInCheckTimeout);
-    if (result.exitCode === 0)
-      return new SignInCheck(AuthStatus.LoggedIn, null, version, null);
-    return result.exitCode === 1 && !result.timedOut ? new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.formatPiNotReady(defaultProvider))
-      : new SignInCheck(AuthStatus.Error, null, version, Resources.formatPiAuthInvalid(defaultProvider, result.timedOut));
+    try {
+      await this.keys.holdAsync(provider);
+    }
+    catch (error) {
+      return new SignInCheck(AuthStatus.Error, null, version, FailureDescriber.describe(error));
+    }
+    try {
+      const defaultProvider = this.readDefaultProvider(provider) ?? await this.readStartingProvider(provider);
+      if (Object.isNull(defaultProvider))
+        return new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.piChooseModel);
+      const result = await this.runner.run(command.withArguments(...Resources.piAuthCheckArguments, defaultProvider, Resources.piJsonArgument), environment,
+        this.timings.signInCheckTimeout);
+      if (result.exitCode === 0)
+        return new SignInCheck(AuthStatus.LoggedIn, null, version, null);
+      return result.exitCode === 1 && !result.timedOut ? new SignInCheck(AuthStatus.LoggedOut, null, version, Resources.formatPiNotReady(defaultProvider))
+        : new SignInCheck(AuthStatus.Error, null, version, Resources.formatPiAuthInvalid(defaultProvider, result.timedOut));
+    }
+    finally {
+      await this.keys.releaseAsync(provider);
+    }
   }
 
   public listOwnMcpServers(provider: Provider | null): Promise<readonly OwnMcpServer[]> {
@@ -145,7 +165,7 @@ export class PiAdapter implements IProviderAdapter {
     const kept = refresh ? undefined : this.models.get(key);
     if (!Object.isUndefined(kept))
       return this.modelList(kept);
-    const client = this.open(provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
+    const client = await this.openAsync(provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
     try {
       const listed = await client.request(Resources.piGetModelsCommand, {}, this.timings.requestTimeout);
       const defaults = await this.readDefaults(client, PiAdapter.settingsTimeOf(key));
@@ -198,7 +218,8 @@ export class PiAdapter implements IProviderAdapter {
       sender = Object.isNull(taken) ? SenderEnvironment.read(request.environment) : taken.sender;
       const served = Object.isNull(taken) && !request.isolated ? PiAdapter.serve(request.tools) : null;
       try {
-        client = taken?.client ?? this.open(request.provider, request.requested.mode, { ...request.environment, ...served?.variables, ...shared }, request.isolated
+        client = taken?.client ?? await this.openAsync(request.provider, request.requested.mode, { ...request.environment, ...served?.variables, ...shared },
+          request.isolated
           ? [Resources.piNoSessionArgument, Resources.piNoToolsArgument, Resources.piNoExtensionsArgument,
             ...Resources.piBuiltInProviderExtensions.flatMap(t => [Resources.piExtensionArgument, t]), ...Resources.piSetupOffArguments]
           : [Resources.piExtensionArgument, this.writeExtension(), ...Object.isNull(resume) ? [] : [Resources.piSessionArgument, resume]], request.workingDirectory);
@@ -340,7 +361,7 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   public async forkSession(request: ForkRequest): Promise<ForkedSession> {
-    const client = this.open(request.provider, null, null, [...Resources.piSetupOffArguments, Resources.piSessionArgument, request.nativeSessionId],
+    const client = await this.openAsync(request.provider, null, null, [...Resources.piSetupOffArguments, Resources.piSessionArgument, request.nativeSessionId],
       request.workingDirectory);
     try {
       const messages = (await client.request(Resources.piGetForkMessagesCommand, {}, this.timings.requestTimeout)).readObjectArray(Resources.piMessagesField)
@@ -380,15 +401,17 @@ export class PiAdapter implements IProviderAdapter {
     await Promise.all([...this.clients].map(t => this.close(t)));
   }
 
-  private open(provider: Provider | null, mode: string | null, environment: Readonly<Record<string, string>> | null, args: readonly string[],
-    directory: string | null = null): PiRpcClient {
+  private async openAsync(provider: Provider | null, mode: string | null, environment: Readonly<Record<string, string>> | null, args: readonly string[],
+    directory: string | null = null): Promise<PiRpcClient> {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.piNotFound);
+    await this.keys.holdAsync(provider);
     const client = new PiRpcClient(command.withArguments(Resources.piModeArgument, Resources.piRpcMode, ...args), this.environmentFor(provider, mode, environment),
       directory, this.starter, this.timings.stopGrace);
-    client.start(null);
+    this.keyHolders.set(client, provider);
     this.clients.add(client);
+    client.start(null);
     return client;
   }
 
@@ -407,7 +430,14 @@ export class PiAdapter implements IProviderAdapter {
     this.tokens.delete(client);
     this.listing.delete(client);
     this.clients.delete(client);
-    await client.stop();
+    const holder = this.keyHolders.get(client);
+    this.keyHolders.delete(client);
+    try {
+      await client.stop();
+    }
+    finally {
+      await this.keys.releaseAsync(holder);
+    }
   }
 
   private async defaultsFor(request: TurnRequest, client: PiRpcClient, resumes: boolean): Promise<PiDefaults> {
@@ -424,7 +454,7 @@ export class PiAdapter implements IProviderAdapter {
       return PiDefaults.none;
     if (!Object.isNull(current))
       return current;
-    const reader = this.open(request.provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
+    const reader = await this.openAsync(request.provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
     try {
       const defaults = await this.readDefaults(reader, time);
       this.defaults.set(key, defaults);
@@ -514,7 +544,7 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   private async readStartingProvider(provider: Provider): Promise<string | null> {
-    const client = this.open(provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
+    const client = await this.openAsync(provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
     try {
       const state = await client.request(Resources.piGetStateCommand, {}, this.timings.signInCheckTimeout);
       const starting = state.hasField(Resources.modelField) ? state.readObject(Resources.modelField).readNonBlankString(Resources.providerField) : null;

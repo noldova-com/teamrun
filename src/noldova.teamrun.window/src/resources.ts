@@ -1782,6 +1782,10 @@ export class Resources {
   public static readonly serverAddressLabel: string = "Server address";
   public static readonly serverAddressPlaceholder: string = "http://127.0.0.1:11434";
   public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
+  public static readonly providerApiKeyReplacesSignIn: string = "An API key replaces the provider's own sign-in.";
+  public static readonly providerApiKeyHints: ReadonlyMap<string, string> = new Map([
+    ["pi", "Pi uses the API key only while this Pi folder has no sign-in of its own for the key's vendor; to use the key, sign out of that vendor in Pi "
+      + "first with pi auth logout."]]);
   public static readonly serverAddressHints: ReadonlyMap<string, string> = new Map([
     ["claude", "A model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio. Leave it empty to use your Claude sign-in."],
     ["codex", "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. "
@@ -3157,8 +3161,8 @@ export class Resources {
     return `The ${vendor} API key ${label}`;
   }
 
-  public static formatProviderApiKeyHint(vendors: readonly string[]): string {
-    return `An API key replaces the provider's own sign-in. Add ${vendors.join(" or ")} keys under Settings, API keys.`;
+  public static formatProviderApiKeyHint(kind: string, vendors: readonly string[]): string {
+    return `${Resources.providerApiKeyHints.get(kind) ?? Resources.providerApiKeyReplacesSignIn} Add ${vendors.join(" or ")} keys under Settings, API keys.`;
   }
 
   public static formatProviderApiKeyInUse(label: string | null): string {

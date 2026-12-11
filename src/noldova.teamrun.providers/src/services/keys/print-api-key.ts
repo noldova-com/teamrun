@@ -6,9 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Writable } from "node:stream";
+import { ApiKeyPrinter } from "./api-key-printer.js";
 
-export interface IClaudeKeyPrinterHost {
-  readonly stdout: Writable;
-  exit(code: number): void;
-}
+await new ApiKeyPrinter().runAsync(import.meta.main, process.argv.slice(2));

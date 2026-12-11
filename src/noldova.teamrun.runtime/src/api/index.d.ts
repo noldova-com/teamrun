@@ -1448,6 +1448,8 @@ export declare class Resources {
    * key server starts.
    */
   public static readonly claudeKeySegments: readonly string[];
+  /** Where Pi's key token folders go, under the data folder, like `claudeKeySegments`. */
+  public static readonly piKeySegments: readonly string[];
   /**
    * Where Copilot's versions are installed on Windows, under the data folder; elsewhere it goes in `~/.local/bin`.
    */

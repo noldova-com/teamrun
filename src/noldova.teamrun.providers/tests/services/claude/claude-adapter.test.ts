@@ -2759,7 +2759,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual("Claude Code didn't start.", listing);
     Assert.isTrue(turn.includes("Claude Code didn't start."));
     Assert.areEqual(2, host.factory.optionsList.length);
-    Assert.isTrue(listingHelper.includes("print-claude-key.js") && turnHelper.includes("print-claude-key.js"));
+    Assert.isTrue(listingHelper.includes("print-api-key.js") && turnHelper.includes("print-api-key.js"));
     Assert.areNotEqual(listingHelper, turnHelper);
     Assert.areEqual(JSON.stringify(["1|", "1|"]), JSON.stringify([afterListing, afterTurn]));
     Assert.areEqual(0, readdirSync(keyFolder).length);
@@ -2800,11 +2800,11 @@ export class ClaudeAdapterTests {
     const value = FixedApiKeys.value;
     Assert.areEqual(JSON.stringify([value, null]), JSON.stringify([keyedCheck.identity?.organization, keyedCheck.error]));
     Assert.areEqual("no-key", otherCheck.identity?.organization);
-    Assert.isTrue(helper.includes("print-claude-key.js"));
+    Assert.isTrue(helper.includes("print-api-key.js"));
     Assert.isTrue(helper.includes(keyFolder) && listingHelper.includes(keyFolder));
     Assert.areEqual("1|", afterClose);
     Assert.isFalse(JSON.stringify(otherTurn?.settings).includes("apiKeyHelper"));
-    Assert.isTrue(listingHelper.includes("print-claude-key.js"));
+    Assert.isTrue(listingHelper.includes("print-api-key.js"));
     Assert.areEqual("1|", afterListing);
     Assert.isUndefined(otherListing);
     Assert.isFalse(JSON.stringify(host.starter.environments).includes(value));

@@ -840,7 +840,8 @@ describe("ProviderDialogComponent", () => {
     await Wait.until(() => expect(select.options().filter((t): t is SelectOption => t instanceof SelectOption).map(t => [t.value, t.title]))
       .toEqual([["", "Its own sign-in"], ["k2", "The OpenAI API key Other"], ["k1", "The Anthropic API key Team"]]));
     expect(Required.of(field(".nol-teamrun-provider-api-key-hint").textContent).trim())
-      .toBe("An API key replaces the provider's own sign-in. Add Anthropic or OpenAI keys under Settings, API keys.");
+      .toBe("Pi uses the API key only while this Pi folder has no sign-in of its own for the key's vendor; to use the key, sign out of that vendor in Pi "
+        + "first with pi auth logout. Add Anthropic or OpenAI keys under Settings, API keys.");
   });
 
   it("offers only the provider's own sign-in and says why when the API keys can't be read", async () => {

@@ -127,7 +127,7 @@ export class ProviderDialogComponent {
     return vendors.length === 0 ? null : new ProviderKeyChoice([new SelectOption(String.empty, Resources.providerOwnSignInOption),
       ...(this.store().apiKeys() ?? []).filter(t => vendors.includes(t.vendor)).map(t => new SelectOption(t.id, vendors.length === 1
         ? Resources.formatProviderApiKeyOption(t.label) : Resources.formatProviderVendorApiKeyOption(t.label, Resources.apiKeyVendorNames[t.vendor])))],
-      Resources.formatProviderApiKeyHint(vendors.map(t => Resources.apiKeyVendorNames[t])));
+      Resources.formatProviderApiKeyHint(this.kind(), vendors.map(t => Resources.apiKeyVendorNames[t])));
   });
   protected readonly makesFolder: Signal<boolean> = computed(() => Object.isNull(this.provider()) && this.folderChoice() === this.newFolderChoice);
   protected readonly folderName: Signal<string | null> = computed(() => ProfileFolderName.of(this.label().trim()));

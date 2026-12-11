@@ -184,7 +184,8 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
     registry.register(new PiAdapter(ProviderKindRegistryFactory.toCommand(locatePi()), this.baseEnvironment,
       join(dataDirectory, ...Resources.piExtensionSegments), starter, runner, timings, versionReader,
       () => ProviderKindRegistryFactory.toCommand(locatePi()), undefined, undefined,
-      fromNpm(new FoundProgramInstallation(locatePi, ProviderResources.piDisplayName), ProviderResources.piDisplayName, ProviderResources.piNpmPackage)),
+      fromNpm(new FoundProgramInstallation(locatePi, ProviderResources.piDisplayName), ProviderResources.piDisplayName, ProviderResources.piNpmPackage), apiKeys,
+      join(dataDirectory, ...Resources.piKeySegments)),
       tool(ProviderResources.piKindId, locatePi, ProviderResources.piPosixInstallCommand, ProviderResources.piWindowsInstallCommand, null,
         hints(ProviderResources.piNpmPackage, null, ProviderResources.formatUpdateWith(ProviderResources.piSelfUpdateCommand))));
     const locateMuse = (): LocatedExecutable | null => this.locator.locateMuse(null, this.baseEnvironment[ProviderResources.museInstallDirectoryVariable] ?? null);

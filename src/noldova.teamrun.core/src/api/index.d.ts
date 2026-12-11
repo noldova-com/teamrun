@@ -188,7 +188,8 @@ import type {
   ChatSessionResetParams,
   OrganizationIdParams,
   OrganizationLayoutSaveParams,
-  OrganizationUpdateParams
+  OrganizationUpdateParams,
+  ApiKeyVendor
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -13524,6 +13525,11 @@ export interface IProviderApiKeys {
    * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
    */
   readLabelAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The vendor of the key the provider runs on, for a tool that keeps a credential per vendor, such as Pi; never its value.
+   * @returns The vendor, or `null` when the provider runs on its own sign-in or its key is gone.
+   */
+  readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null>;
 }
 
 /**
@@ -13541,6 +13547,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
+  public readVendorAsync(provider: Provider): Promise<ApiKeyVendor | null>;
 }
 
 /**
