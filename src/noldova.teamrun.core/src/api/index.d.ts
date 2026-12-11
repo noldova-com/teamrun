@@ -4636,12 +4636,13 @@ export declare class Resources {
   public static readonly selectTeammateDocumentReplies: string;
   /**
    * A chat's messages whose JSON names a changed file, with each one's chat and working folder, in sequence order: it walks the chat's
-   * sequence index, so it reads no other chat's message and sorts nothing. Its one parameter is the chat's id.
+   * sequence index, so it reads no other chat's message and sorts nothing. Each row's JSON holds only the message's `details` that can name
+   * a file, its file changes and the tool calls with a file or notebook path. Its one parameter is the chat's id.
    */
   public static readonly selectChatWrittenReplies: string;
   /**
-   * One message of a chat, by its id, with its chat and working folder; its parameters are the chat's id and the message's id. A message of
-   * another chat gives no row.
+   * One message of a chat, by its id, with its chat and working folder, and as JSON only the `details` that can name a file; its parameters
+   * are the chat's id and the message's id. A message of another chat gives no row.
    */
   public static readonly selectChatWrittenReply: string;
   /**
