@@ -284,13 +284,13 @@ describe("ConversationComponent", () => {
 
     it("asks once to stop it from the store, Stop, Escape and the reply's own Stop, and keeps Stop disabled while any of them stops it", async () => {
       const stop = (): HTMLButtonElement => element().querySelector<HTMLButtonElement>(".nol-teamrun-composer-stop")!;
-      await Wait.until(() => expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull(), MarkdownWait.coldImport);
+      await Wait.until(() => expect(element().querySelector(".nol-message-tools .cancel")).not.toBeNull(), MarkdownWait.coldImport);
       const first = store().stop("c1");
       await settle();
 
       expect(stop().disabled).toBe(true);
       expect(press(element().querySelector(".nol-teamrun-composer-text")!)).toBe(true);
-      element().querySelector<HTMLButtonElement>(".nol-message-footer .cancel")!.click();
+      element().querySelector<HTMLButtonElement>(".nol-message-tools .cancel")!.click();
       expect(await store().stop("c1")).toBe(false);
       expect(context.count(MethodName.ChatCancel)).toBe(1);
       expect(context.count(MethodName.MessageCancel)).toBe(0);

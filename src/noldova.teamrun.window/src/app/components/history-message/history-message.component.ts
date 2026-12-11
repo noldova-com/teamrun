@@ -199,8 +199,8 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly loading: ToolCallOutputState = ToolCallOutputState.Loading;
   protected readonly failed: ToolCallOutputState = ToolCallOutputState.Failed;
   protected readonly below: OverlaySide = OverlaySide.below;
-  protected readonly start: OverlayAlignment = OverlayAlignment.Start;
-  protected readonly column: MessageLayout = MessageLayout.Column;
+  protected readonly end: OverlayAlignment = OverlayAlignment.End;
+  protected readonly gutter: MessageLayout = MessageLayout.Gutter;
   protected readonly footerEnd: MessageFooterPlacement = MessageFooterPlacement.End;
   protected readonly clockTime: MessageTimeFormat = MessageTimeFormat.Clock;
   protected readonly references: Signal<ILinkReferenceSource | null> =
@@ -404,6 +404,14 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(groups) || !groups.continues(this.message()) ? null : groups.headOf(this.message());
   });
   protected readonly continued: Signal<boolean> = computed(() => !Object.isNull(this.head()));
+  protected readonly grouped: Signal<boolean> = computed(() => this.continued() || this.joinsRun());
+  private readonly hasOwnHeader: Signal<boolean> = computed(() => !Object.isNull(this.statusLabel()) || !Object.isNull(this.runningTasksLabel()) || this.isOutside()
+    || !Object.isNull(this.senderToggleLabel()));
+  private readonly joinsRun: Signal<boolean> = computed(() => {
+    const before = this.groups()?.shownBeforeOf(this.message()) ?? null;
+    return !Object.isNull(before) && !this.hasOwnHeader() && !before.details.some(t => this.formatter.isHandOffNote(t)) && HistoryMessageComponent.isSameRun(before, this.message())
+      && this.authorOf(before).id === this.author().id;
+  });
   protected readonly followers: Signal<readonly Message[]> = computed(() => this.groups()?.followersOf(this.message()) ?? []);
   protected readonly groupHasActivity: Signal<boolean> = computed(() => this.hasActivity()
     || this.followers().some(t => this.formatter.segments(t).some(segment => segment.kind === SegmentKind.Activity)));
@@ -938,6 +946,12 @@ export class HistoryMessageComponent implements OnInit {
       default:
         return new Author(Resources.moduleId, name, MessageAuthorKind.System);
     }
+  }
+
+  private static isSameRun(before: Message, message: Message): boolean {
+    const start = new Date(before.createdAt);
+    const end = new Date(message.createdAt);
+    return before.sender?.chatId === message.sender?.chatId && start.toDateString() === end.toDateString() && end.getTime() - start.getTime() <= Resources.senderRunGap;
   }
 
   private static statusOf(status: MessageStatus): Status {

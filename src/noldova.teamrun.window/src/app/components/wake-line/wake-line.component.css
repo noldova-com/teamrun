@@ -45,8 +45,18 @@
 }
 
 .wake-line-sender {
-  gap: var(--nol-space-1) var(--nol-space-3);
+  gap: var(--nol-space-1) var(--nol-space-2);
   font-size: var(--nol-text-panel);
+}
+
+.wake-line-sender .wake-toggle {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+.wake-line-sender .wake-toggle:hover {
+  color: var(--nol-text-strong);
+  text-decoration: underline;
 }
 
 .wake-label,
