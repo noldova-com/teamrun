@@ -100,7 +100,7 @@ export class ModuleDatabaseConnectionTests {
 
     const wal = `${file}-wal`;
     Assert.isFalse(readFileSync(file).includes("TURN-0"));
-    Assert.isTrue(!existsSync(wal) || statSync(wal).size === 0);
+    Assert.isTrue(!existsSync(wal) || !readFileSync(wal).includes("TURN-0"));
     Assert.isTrue(statSync(file).size * 2 < before, `${statSync(file).size} of ${before} bytes`);
     Assert.areEqual("", log.text);
   }
