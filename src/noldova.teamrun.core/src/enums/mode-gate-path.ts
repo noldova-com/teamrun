@@ -15,5 +15,8 @@ export enum ModeGatePath {
   ApprovalDecision = "ApprovalDecision",
   MovedTurn = "MovedTurn",
   SubAgent = "SubAgent",
-  Push = "Push"
+  Push = "Push",
+  Steer = "Steer",
+  Grant = "Grant",
+  Send = "Send"
 }

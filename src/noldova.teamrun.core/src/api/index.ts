@@ -207,6 +207,7 @@ export { ChatEngine } from "../services/engine/chat-engine.js";
 export { ParticipantContext } from "../services/engine/participant-context.js";
 export { ModeGateCeiling } from "../models/mode-gate-ceiling.js";
 export { ModeGateItem } from "../models/mode-gate-item.js";
+export { ModeGateVerdict } from "../models/mode-gate-verdict.js";
 export { ModeLevels } from "../models/mode-levels.js";
 export { ReadOnlyLaunch } from "../services/engine/read-only-launch.js";
 export { OfferedSettings } from "../models/offered-settings.js";

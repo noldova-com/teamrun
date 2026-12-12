@@ -61,6 +61,45 @@ export class ModeGateTests {
   }
 
   @TestMethod
+  public async refusesAnAskOrASendWithoutStoppingTheRunWhenTheTeammatesModeOnlyReadsUnlessTheRunPlans(): Promise<void> {
+    const gate = ModeGateTests.gate(ModeGateTests.readOnly, false);
+
+    const verdicts = await Promise.all([ModeGatePath.Grant, ModeGatePath.Send, ModeGatePath.ApprovalDecision, ModeGatePath.Steer]
+      .map(t => gate.verdictAsync(ModeGateTests.item("read", false, t))));
+    const planning = await gate.verdictAsync(ModeGateTests.item("read", true, ModeGatePath.Grant));
+    const stopping = await gate.verdictAsync(ModeGateTests.item("edit", false, ModeGatePath.Grant));
+
+    const readOnly = Resources.formatGrantReadOnly("Bob", "Fake provider");
+    Assert.areEqual([readOnly, readOnly, readOnly, ""].join("|"), verdicts.map(t => t.refusal ?? "").join("|"));
+    Assert.isFalse(verdicts.some(t => t.stops));
+    Assert.isNull(planning.refusal);
+    Assert.areEqual(`${Resources.formatModeCeilingChanged("Bob", "Fake provider")} true`, `${stopping.refusal ?? ""} ${String(stopping.stops)}`);
+  }
+
+  @TestMethod
+  public async checksAgainWhenTheTeammatesModeChangesWhileTheCeilingIsRead(): Promise<void> {
+    const item = ModeGateTests.item("edit", false);
+    const levels = [ModeGateTests.unrestricted, ModeGateTests.readOnly];
+    const read: number[] = [];
+    const gate: ModeGate = new ModeGate(() => ModeGateTests.adapter(), () => {
+      const level = levels[read.length] ?? ModeGateTests.readOnly;
+      read.push(level);
+      if (read.length === 1)
+        gate.changed(null, "chat");
+      return Promise.resolve(new ModeGateCeiling("Bob", level, false, null, null));
+    });
+    const before = gate.generationOf(item);
+
+    const refusal = await gate.passAsync(item);
+    gate.changed("bob", null);
+
+    Assert.areEqual(2, read.length);
+    Assert.areEqual(ModeGateTests.changed, refusal);
+    Assert.areEqual("0:0", before);
+    Assert.areEqual("0:1", gate.generationOf(item));
+  }
+
+  @TestMethod
   public async passesEveryTurnWithNoCeilingToKeep(): Promise<void> {
     const gate = new ModeGate(() => ModeGateTests.adapter(), () => Promise.resolve(null));
 
@@ -79,11 +118,11 @@ export class ModeGateTests {
     return new ModeGate(() => adapter, () => Promise.resolve(new ModeGateCeiling("Bob", level, plansFirst, null, null)));
   }
 
-  private static item(mode: string | null, planning: boolean): ModeGateItem {
+  private static item(mode: string | null, planning: boolean, path: ModeGatePath = ModeGatePath.TurnStart): ModeGateItem {
     const requested = new RequestedSettings("fake", null, null);
     const provenance = new Provenance(null, requested, new ObservedSettings(null, null, null, null), null, false);
     const reply = new Message("gated", "chat", 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], provenance, "t", null, null, []);
-    return new ModeGateItem(ModeGatePath.TurnStart, reply, "fake", mode, planning);
+    return new ModeGateItem(path, reply, "fake", mode, planning);
   }
 
   private static adapter(): FakeProviderAdapter {

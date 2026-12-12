@@ -840,7 +840,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.stoppedCommands.forgetTeammate(teammateId, chatId);
   }
 
+  public modeChanged(teammateId: string | null, chatId: string | null): void {
+    this.modeGate.changed(teammateId, chatId);
+  }
+
   public async regateAsync(teammateId: string, chatId: string | null): Promise<void> {
+    this.modeGate.changed(teammateId, chatId);
     for (const [item, run] of [...this.state.replyRuns])
       if (item.message.teammateId === teammateId && (Object.isNull(chatId) || item.message.chatId === chatId) && run.isDispatched) {
         const refusal = await run.modeRefusalAsync(ModeGatePath.Push);

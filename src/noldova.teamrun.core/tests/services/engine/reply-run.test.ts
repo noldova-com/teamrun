@@ -122,11 +122,44 @@ export class ReplyRunTests {
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
 
     const ungated = await run.modeRefusalAsync(ModeGatePath.Push);
+    const before = `${(await run.grantVerdictAsync(ModeGatePath.Send)).refusal ?? "none"} ${run.modeGeneration || "empty"}`;
     run.guardMode(new ModeGate(() => host.adapter, () => Promise.resolve(new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, true, null, null))));
 
     Assert.isNull(ungated);
+    Assert.areEqual("none empty", before);
     Assert.isNull(await run.modeRefusalAsync(ModeGatePath.Push));
+    Assert.isNull((await run.grantVerdictAsync(ModeGatePath.Grant)).refusal);
+    Assert.areEqual("", run.modeGeneration);
     Assert.areEqual("ungated", run.messageId);
+  }
+
+  @TestMethod
+  public async deniesAnAllowedAskAndStopsTheTurnWhenItsGateRefusesTheRunAsTheDecisionReachesTheProvider(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { run, active, executed, approval } = await ReplyRunTests.decidedAsync(host, ReplyRunTests.ask("Leave plan"),
+      new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, true, "fake", null));
+    await executed;
+    const saved = await host.approvals.findAsync(approval.id);
+    const texts = (await host.messages.findAsync(approval.messageId))?.details.map(t => t.text) ?? [];
+
+    Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
+    Assert.isTrue(active.isCancelled);
+    Assert.isTrue(texts.some(t => t.includes(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"))));
+    await Assert.throwsAsync(() => run.requireSendAsync("other"), ServiceException);
+  }
+
+  @TestMethod
+  public async cancelsAnAllowedAskWithNoDenialAndKeepsTheTurnWhenTheTeammatesModeOnlyReadsAsTheDecisionReachesTheProvider(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const only = new ApprovalAsk("only", ApprovalKind.Command, "command", "Only allow", null,
+      [new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
+    const { active, executed, approval } = await ReplyRunTests.decidedAsync(host, only, new ModeGateCeiling("Bob", 0, false, null, null));
+    await executed.catch(() => undefined);
+    const saved = await host.approvals.findAsync(approval.id);
+
+    Assert.areEqual(ApprovalStatus.Cancelled, saved?.status);
+    Assert.isFalse(active.isCancelled);
+    Assert.isFalse((await host.messages.findAsync(approval.messageId))?.details.some(t => t.text === "decided yes") ?? true);
   }
 
   @TestMethod
@@ -1224,6 +1257,27 @@ export class ReplyRunTests {
     Assert.areEqual(JSON.stringify([{ servedTool: "browser_console", servedInput: {}, page: ReplyRunTests.cart }, { servedTool: "browser_screenshot", servedInput: {}, page: ReplyRunTests.paid }]),
       JSON.stringify(stored?.details.filter(t => t.text !== "Answered").map(t => t.payload)));
     Assert.areEqual(1, stored?.details.filter(t => t.text === "Answered").length);
+  }
+
+  private static async decidedAsync(host: CoreHost, ask: ApprovalAsk, later: ModeGateCeiling):
+    Promise<{ run: ReplyRun; active: ActiveRun; executed: Promise<void>; approval: Approval }> {
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const reply = new Message("delivered-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const active = new ActiveRun(reply.id);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, active, host.messages, host.approvals, host.events, host.directory.path);
+    const ceilings: ModeGateCeiling[] = [new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, false, "fake", null)];
+    run.guardMode(new ModeGate(() => host.adapter, () => Promise.resolve(ceilings[0] ?? later)));
+    host.adapter.approvalAsk = ask;
+    const created = host.listener.next(EventName.ApprovalCreated);
+    const executed = run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
+    await created;
+    const approval = await ReplyRunTests.pendingAsync(host, reply.id, ask.summary);
+    ceilings.length = 0;
+    active.decide(new ApprovalDecideParams(approval.id, "yes"));
+    return { run, active, executed, approval };
   }
 
   private static ask(summary: string): ApprovalAsk {

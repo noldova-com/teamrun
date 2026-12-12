@@ -8,26 +8,65 @@
 
 import "@noldova/context.core";
 
+import { ModeGatePath } from "../../enums/mode-gate-path.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { ModeGateCeiling } from "../../models/mode-gate-ceiling.js";
 import type { ModeGateItem } from "../../models/mode-gate-item.js";
+import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import { ModeLevels } from "../../models/mode-levels.js";
 import { Resources } from "../../resources.js";
 
 export class ModeGate {
+  private static readonly grants: readonly ModeGatePath[] = [ModeGatePath.ApprovalDecision, ModeGatePath.Grant, ModeGatePath.Send];
   private readonly adapterOf: (kind: string) => IProviderAdapter;
   private readonly ceilingOfAsync: (item: ModeGateItem) => Promise<ModeGateCeiling | null>;
+  private readonly teammates: Map<string, number> = new Map();
+  private readonly chats: Map<string, number> = new Map();
 
   public constructor(adapterOf: (kind: string) => IProviderAdapter, ceilingOfAsync: (item: ModeGateItem) => Promise<ModeGateCeiling | null>) {
     this.adapterOf = adapterOf;
     this.ceilingOfAsync = ceilingOfAsync;
   }
 
+  public changed(teammateId: string | null, chatId: string | null): void {
+    if (!Object.isNull(teammateId))
+      this.teammates.set(teammateId, (this.teammates.get(teammateId) ?? 0) + 1);
+    if (!Object.isNull(chatId))
+      this.chats.set(chatId, (this.chats.get(chatId) ?? 0) + 1);
+  }
+
+  public generationOf(item: ModeGateItem): string {
+    return `${String(this.teammates.get(item.reply.teammateId ?? "") ?? 0)}:${String(this.chats.get(item.reply.chatId) ?? 0)}`;
+  }
+
   public async passAsync(item: ModeGateItem): Promise<string | null> {
+    return (await this.verdictAsync(item)).refusal;
+  }
+
+  public async verdictAsync(item: ModeGateItem): Promise<ModeGateVerdict> {
+    for (;;) {
+      const generation = this.generationOf(item);
+      const verdict = await this.checkAsync(item);
+      if (this.generationOf(item) === generation)
+        return verdict;
+    }
+  }
+
+  private async checkAsync(item: ModeGateItem): Promise<ModeGateVerdict> {
     const ceiling = await this.ceilingOfAsync(item);
     if (Object.isNull(ceiling))
-      return null;
+      return new ModeGateVerdict(null, false);
     const adapter = this.adapterOf(item.kind);
+    const kind = adapter.descriptor.displayName;
+    const refusal = ModeGate.refusalOf(item, ceiling, adapter);
+    if (!Object.isNull(refusal))
+      return new ModeGateVerdict(refusal, true);
+    if (ModeGate.grants.includes(item.path) && !item.planning && ceiling.level <= Resources.handOffReadOnlyLevel)
+      return new ModeGateVerdict(Resources.formatGrantReadOnly(ceiling.teammate, kind), false);
+    return new ModeGateVerdict(null, false);
+  }
+
+  private static refusalOf(item: ModeGateItem, ceiling: ModeGateCeiling, adapter: IProviderAdapter): string | null {
     const kind = adapter.descriptor.displayName;
     if (ceiling.plansFirst && !item.planning)
       return Resources.formatPlanFirstTurnedOn(ceiling.teammate, kind);

@@ -14,7 +14,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatMemberParams,
   Approval,
-  type ApprovalDecideParams,
+  ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
   ApprovalOutcome,
@@ -59,6 +59,7 @@ import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
 import { Guid } from "../../models/guid.js";
 import { ModeGateItem } from "../../models/mode-gate-item.js";
+import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
@@ -302,6 +303,26 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return await this.gate.passAsync(new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning));
   }
 
+  public async grantVerdictAsync(path: ModeGatePath): Promise<ModeGateVerdict> {
+    const gated = this.gated;
+    if (Object.isNull(this.gate) || Object.isNull(gated))
+      return new ModeGateVerdict(null, false);
+    return await this.gate.verdictAsync(new ModeGateItem(path, gated.reply, gated.kind, gated.mode, gated.planning));
+  }
+
+  public get modeGeneration(): string {
+    return Object.isNull(this.gate) || Object.isNull(this.gated) ? "" : this.gate.generationOf(this.gated);
+  }
+
+  public async requireSendAsync(chatId: string): Promise<string> {
+    const verdict = await this.grantVerdictAsync(ModeGatePath.Send);
+    if (Object.isNull(verdict.refusal))
+      return this.modeGeneration;
+    if (verdict.stops)
+      this.stopRefused(verdict.refusal);
+    throw new ServiceException(ErrorCode.Unauthorized, verdict.refusal, [chatId]);
+  }
+
   public stopRefused(refusal: string): void {
     this.noteStop(refusal);
     this.run.cancel();
@@ -503,6 +524,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const to = this.steerTo;
     if (Object.isNull(to))
       return false;
+    const refusal = await this.modeRefusalAsync(ModeGatePath.Steer);
+    if (!Object.isNull(refusal)) {
+      this.stopRefused(refusal);
+      return false;
+    }
     try {
       return await to(steer);
     }
@@ -989,9 +1015,25 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       signal?.removeEventListener(Resources.abortEvent, withdraw);
       await Promise.all(withdrawals);
     }
+    const allowed = approval.options.some(t => t.id === decided.optionId && t.outcome === ApprovalOutcome.Approved);
+    const verdict = allowed ? await this.grantVerdictAsync(ModeGatePath.ApprovalDecision) : new ModeGateVerdict(null, false);
+    if (!Object.isNull(verdict.refusal))
+      return await this.refuseDecisionAsync(approval, verdict.refusal, verdict.stops);
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
       await this.updateAsync(this.message.withStatus(MessageStatus.Running, null));
     return decided;
+  }
+
+  private async refuseDecisionAsync(approval: Approval, refusal: string, stops: boolean): Promise<ApprovalDecideParams> {
+    const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
+    const effective = Object.isUndefined(denial) ? approval.withCancellation(ReplyRun.now()) : approval.withDecision(denial.id, ReplyRun.now());
+    await this.approvals.updateAsync(effective);
+    this.events.publish(new Event(EventName.ApprovalUpdated, effective.toJson()));
+    if (stops)
+      this.stopRefused(refusal);
+    if (Object.isUndefined(denial))
+      throw new ServiceException(ErrorCode.Conflict, refusal, [approval.id]);
+    return new ApprovalDecideParams(approval.id, denial.id);
   }
 
   private async passAsync(item: ModeGateItem): Promise<string | null> {

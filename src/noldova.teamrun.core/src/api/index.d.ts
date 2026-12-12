@@ -290,7 +290,19 @@ export declare enum ModeGatePath {
   /**
    * When a teammate's mode or provider changes, for each of its replies a provider is running.
    */
-  Push = "Push"
+  Push = "Push",
+  /**
+   * Right before a message is steered into a running turn.
+   */
+  Steer = "Steer",
+  /**
+   * When a provider's tool asks TeamRun for permission, whether or not a card is shown.
+   */
+  Grant = "Grant",
+  /**
+   * When a reply sends a message to another chat, as it asks and again as the send is saved.
+   */
+  Send = "Send"
 }
 
 /**
@@ -2761,6 +2773,14 @@ export interface IChatEngine {
    * @returns When every such provider has been told.
    */
   planFirstAsync(chatId: string): Promise<void>;
+
+  /**
+   * Tells {@link ModeGate} that a teammate's mode, or a chat's Plan first, is changing or has changed, so a check that read the settings before the
+   * change runs again.
+   * @param teammateId The teammate whose mode or provider changes, or `null` for a change of the whole chat.
+   * @param chatId The chat whose member mode or Plan first changes, or `null` for every chat.
+   */
+  modeChanged(teammateId: string | null, chatId: string | null): void;
 
   /**
    * Checks each reply of the teammate that a provider is running against {@link ModeGate} again, and stops each the gate refuses with the refusal as
@@ -6347,6 +6367,14 @@ export declare class Resources {
    * @returns The note.
    */
   public static formatModeCeilingChanged(teammate: string, kind: string): string;
+
+  /**
+   * Why an ask or a send wasn't allowed: its teammate's own mode only reads.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The note.
+   */
+  public static formatGrantReadOnly(teammate: string, kind: string): string;
 
   /**
    * The answer of a reply refused because Plan first was turned on for its teammate after the reply was prepared to run without it.
@@ -11542,6 +11570,27 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public modeRefusalAsync(path: ModeGatePath): Promise<string | null>;
 
   /**
+   * Checks an ask or a send of the run against its gate: whether the run's mode still passes, and whether its teammate's mode lets anything be
+   * allowed at all.
+   * @param path Where the check comes from.
+   * @returns The verdict; an empty one when the run has no gate or hasn't reached its gate yet.
+   */
+  public grantVerdictAsync(path: ModeGatePath): Promise<ModeGateVerdict>;
+
+  /**
+   * The gate's version of the run's teammate and chat, which changes with every mode change; empty when the run has no gate or hasn't reached it.
+   */
+  public get modeGeneration(): string;
+
+  /**
+   * Checks that the run may send a message to another chat, and stops the run when its own mode no longer passes.
+   * @param chatId The chat the message goes to.
+   * @returns The gate's version the check passed at, to compare as the send is saved.
+   * @throws {ServiceException} `Unauthorized` with the refusal when the gate refuses the send.
+   */
+  public requireSendAsync(chatId: string): Promise<string>;
+
+  /**
    * Stops the run's turn because its gate refused its mode, with the refusal as its stop note.
    * @param refusal The refusal.
    */
@@ -11992,6 +12041,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public forgetTeammate(teammateId: string, chatId: string | null): void;
+
+  /**
+   * @inheritdoc
+   */
+  public modeChanged(teammateId: string | null, chatId: string | null): void;
 
   /**
    * @inheritdoc
@@ -14577,6 +14631,49 @@ export declare class ModeGate {
    * @returns The refusal, or `null` when the mode passes.
    */
   public passAsync(item: ModeGateItem): Promise<string | null>;
+
+  /**
+   * Checks an item like {@link ModeGate.passAsync}, and for an ask or a send also refuses, without stopping the run, when the teammate's mode only reads.
+   * A check that read the settings while they changed runs again.
+   * @param item The item.
+   * @returns The verdict.
+   */
+  public verdictAsync(item: ModeGateItem): Promise<ModeGateVerdict>;
+
+  /**
+   * Notes that a teammate's mode, or a chat's, changes, so checks that read the settings before it run again.
+   * @param teammateId The teammate, or `null` for a change of the whole chat.
+   * @param chatId The chat, or `null` for every chat.
+   */
+  public changed(teammateId: string | null, chatId: string | null): void;
+
+  /**
+   * The version of an item's teammate and chat, which changes with every change {@link ModeGate.changed} notes.
+   * @param item The item.
+   * @returns The version.
+   */
+  public generationOf(item: ModeGateItem): string;
+}
+
+/**
+ * What {@link ModeGate} decides for an item.
+ */
+export declare class ModeGateVerdict {
+  /**
+   * The refusal, or `null` when the item passes.
+   */
+  public readonly refusal: string | null;
+  /**
+   * Whether the refusal stops the run, rather than only the ask or send.
+   */
+  public readonly stops: boolean;
+
+  /**
+   * Creates the verdict.
+   * @param refusal The refusal, or `null` when the item passes.
+   * @param stops Whether the refusal stops the run.
+   */
+  public constructor(refusal: string | null, stops: boolean);
 }
 
 /**

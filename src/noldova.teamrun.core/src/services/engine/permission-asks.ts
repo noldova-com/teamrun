@@ -84,7 +84,8 @@ export class PermissionAsks {
     const reply = Object.isNull(pending) || !Object.isNull(ReplyRun.replyToOf(pending)) ? undefined
       : [...this.state.replyRuns.values()].find(t => t.messageId === pending.messageId);
     const allows = pending?.options.some(t => t.id === asked.optionId && t.outcome === ApprovalOutcome.Approved) === true;
-    const refusal = Object.isUndefined(reply) || !allows ? null : await reply.modeRefusalAsync(ModeGatePath.ApprovalDecision);
+    const verdict = Object.isUndefined(reply) || !allows ? null : await reply.grantVerdictAsync(ModeGatePath.ApprovalDecision);
+    const refusal = verdict?.refusal ?? null;
     const denial = Object.isNull(refusal) ? undefined : pending?.options.find(t => t.outcome === ApprovalOutcome.Denied);
     const params = Object.isUndefined(denial) ? asked : new ApprovalDecideParams(asked.approvalId, denial.id);
     const cancels = !Object.isNull(refusal) && Object.isUndefined(denial);
@@ -109,9 +110,13 @@ export class PermissionAsks {
     });
     this.events.publish(new Event(EventName.ApprovalUpdated, decided.toJson()));
     const run = this.state.runs.get(decided.messageId);
-    if (!cancels && Object.isNull(ReplyRun.replyToOf(decided)) && !Object.isUndefined(run) && run.hasDecision(decided.id))
-      run.decide(params);
-    if (!Object.isUndefined(reply) && !Object.isNull(refusal))
+    if (Object.isNull(ReplyRun.replyToOf(decided)) && !Object.isUndefined(run) && run.hasDecision(decided.id)) {
+      if (cancels)
+        run.withdraw(decided.id);
+      else
+        run.decide(params);
+    }
+    if (!Object.isUndefined(reply) && !Object.isNull(refusal) && verdict?.stops === true)
       reply.stopRefused(refusal);
     if (!Object.isNull(queued)) {
       this.queueAnswer(queued);
@@ -124,6 +129,12 @@ export class PermissionAsks {
     const turn = this.state.sessions.find(t => t.session.id === session);
     if (Object.isUndefined(turn)) {
       this.log?.write(Resources.formatPermissionWithoutTurn(module, ask.action));
+      return PermissionAnswer.Denied;
+    }
+    const verdict = await turn.run.grantVerdictAsync(ModeGatePath.Grant);
+    if (!Object.isNull(verdict.refusal)) {
+      if (verdict.stops)
+        turn.run.stopRefused(verdict.refusal);
       return PermissionAnswer.Denied;
     }
     const mode = await this.toolModeOfAsync(turn);
@@ -144,6 +155,7 @@ export class PermissionAsks {
     const run = this.state.replyRuns.get(origin) ?? await this.startedRunOf(origin, ended);
     if (Object.isUndefined(run))
       throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
+    await run.requireSendAsync(ask.chatId);
     const open = this.state.sessions.find(t => t.run === run) ?? new ReplyMode(origin.message, this.modeIn(await this.startedRequestedAsync(origin.message)));
     if ((await this.toolModeOfAsync(open))?.unrestricted === true)
       return ask.starts;
