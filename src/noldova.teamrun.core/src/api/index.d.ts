@@ -11737,13 +11737,16 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * Moves the command of a detail to the background and appends a note naming who moved it, with the `source` `commandMoved`, the
    * `movedToolUseId` and the `byName`, to the reply as stored when the reply ended before the provider answered. The move takes the
-   * command's offer before it starts, so a second move of it at the same time is refused; a failed move offers it again.
+   * command's offer before it starts, so a second move of it at the same time is refused, and refuses on a stopped reply; a failed move
+   * offers it again unless the provider settled the command meanwhile or the reply stopped. A move the provider took stays taken when its
+   * note can't be saved: the note is kept in the reply only once it is saved, and the failure goes to the log.
    * @param sequence The sequence of the command's detail.
    * @param by The moving teammate's name, or `null` for the person.
+   * @returns The reply as the run holds it after the move.
    * @throws ServiceException named `ErrorCode.Conflict` when the detail is no command with a move or its command had already ended, and
    * `ErrorCode.ProviderError` with the reason when the move failed.
    */
-  public moveCommandAsync(sequence: number, by: string | null): Promise<void>;
+  public moveCommandAsync(sequence: number, by: string | null): Promise<Message>;
 
   /**
    * Moves every command with a move to the background, in the order they were offered, noting each. Before each move it checks the mover

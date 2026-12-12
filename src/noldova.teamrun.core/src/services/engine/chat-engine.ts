@@ -770,8 +770,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.requireMessageAsync(params.messageId);
       throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyNotRunning(params.messageId), [params.messageId]);
     }
-    await run.moveCommandAsync(params.sequence, null);
-    return this.requireMessageAsync(params.messageId);
+    return await run.moveCommandAsync(params.sequence, null);
   }
 
   public async moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult> {
@@ -789,7 +788,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private async checkMoverAsync(token: string, turn: ReplyWork, reportId: string): Promise<void> {
     const sender = await this.sendPlanner.senderOfAsync(turn);
     await this.organizationChats.requireReportAsync(sender.teammateId, reportId);
-    if (this.state.turns.get(token) !== turn || turn.run.isCancelled)
+    if (this.state.turns.get(token) !== turn || turn.run.signal.aborted)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
   }
 

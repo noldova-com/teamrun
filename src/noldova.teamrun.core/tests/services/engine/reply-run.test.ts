@@ -19,7 +19,7 @@ import { ActiveRun, ApprovalAsk, ChatAccountConsent, ChatEngine, HandoverNote, t
   ReplyCheckpoints, ReplyRun, Resources, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, ToolCallPermission, ToolCallRecord, TurnDetail,
   TurnOutcome, TurnRequest, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn, WorkFolder } from "@noldova/teamrun.core";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, BackgroundTaskStatus,
-  ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
+  ContextUsage, ChatCreateParams, ChatIdParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PlanWindow, PlanWindowName,
   Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyRetryingPayload, ReplyUsage, RequestedSettings, SenderEnvironment,
   SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport, SubAgent, SubAgentStartParams, SubAgentStatus,
@@ -1456,7 +1456,7 @@ export class ReplyRunTests {
     const failed = new Set<string>();
     host.messages.updateAsync = async (message, transaction) => {
       const last = message.details.at(-1);
-      const key = `${message.id} ${last?.sequence}`;
+      const key = `${message.id} ${JSON.stringify(last?.payload ?? null)}`;
       if (!Object.isUndefined(last) && last.text.endsWith("moved the command to the background.") && !failed.has(key)) {
         failed.add(key);
         throw new RangeError("The disk is full.");
@@ -1489,6 +1489,157 @@ export class ReplyRunTests {
     Assert.areEqual(JSON.stringify([["npm run e2e", "npm run dev"], ["npm run e2e", "npm run dev"], ["npm run lint"], ["npm run lint"], ["npm run watch"]]),
       JSON.stringify([live.moved, live.unrecorded, after.moved, after.unrecorded, unloggedResult.unrecorded]));
     Assert.areEqual(4, host.log.lines.filter(t => t === Resources.formatCommandMoveNotRecorded(chat.id, "RangeError")).length);
+  }
+
+  @TestMethod
+  public async answersEachMoveOutcomeInEachStateTheCallerAndTheReplyReachWhileTheMoveWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const update = host.messages.updateAsync.bind(host.messages);
+    const unsaved = new Set<string>();
+    host.messages.updateAsync = async (message, transaction) => {
+      if (unsaved.has(message.id) && ReplyRunTests.moveOf(message.details.at(-1)?.payload ?? null)?.startsWith("tu1") === true) {
+        unsaved.delete(message.id);
+        throw new RangeError("The disk is full.");
+      }
+      await update(message, transaction);
+    };
+    const lines: string[] = [];
+    const expected: string[] = [];
+    const a = "npm test";
+    const b = "npm run e2e";
+    const failure = Resources.formatCommandMoveFailure(a, "boom");
+    const open = new Map<string, string>([
+      ["moved", `${ReplyRunTests.moveResult([a, b], [], [], [], false)} Conflict tu1:Lead,tu2:Lead`],
+      ["ended", `${ReplyRunTests.moveResult([b], [a], [], [], false)} Conflict tu2:Lead`],
+      ["failed", `${ReplyRunTests.moveResult([b], [], [failure], [], false)} moved tu2:Lead,tu1:you`],
+      ["settled", `${ReplyRunTests.moveResult([b], [], [failure], [], false)} Conflict tu2:Lead`],
+      ["unsaved", `${ReplyRunTests.moveResult([a, b], [], [], [a], false)} Conflict tu2:Lead`]
+    ]);
+    const refused = new Map<string, string>([
+      ["moved", `${ReplyRunTests.moveResult([a], [], [], [], true)} Conflict tu1:Lead`],
+      ["ended", `${ReplyRunTests.moveResult([], [a], [], [], true)} Conflict `],
+      ["failed", `${ReplyRunTests.moveResult([], [], [failure], [], true)} moved tu1:you`],
+      ["settled", `${ReplyRunTests.moveResult([], [], [failure], [], true)} Conflict `],
+      ["unsaved", `${ReplyRunTests.moveResult([a], [], [], [a], true)} Conflict `]
+    ]);
+    const closed = new Map<string, string>([
+      ["moved", `${ReplyRunTests.moveResult([a], [], [], [], true)} Conflict tu1:Lead`],
+      ["ended", `${ReplyRunTests.moveResult([], [a], [], [], true)} Conflict `],
+      ["failed", `${ReplyRunTests.moveResult([], [], [failure], [], true)} Conflict `],
+      ["settled", `${ReplyRunTests.moveResult([], [], [failure], [], true)} Conflict `],
+      ["unsaved", `${ReplyRunTests.moveResult([a], [], [], [a], true)} Conflict `]
+    ]);
+
+    for (const caller of ["allowed", "refused"])
+      for (const state of ["live", "stopping", "completed", "stopped"])
+        for (const outcome of open.keys()) {
+          lines.push(await ReplyRunTests.moveCaseAsync(host, chat.id, lines.length, caller, state, outcome, unsaved));
+          const table = state !== "live" ? closed : caller === "allowed" ? open : refused;
+          expected.push(`${caller} ${state} ${outcome} ${table.get(outcome) ?? "missing"}`);
+        }
+
+    Assert.areEqual(expected.join("\n"), lines.join("\n"));
+    Assert.areEqual(8, host.log.lines.filter(t => t === Resources.formatCommandMoveNotRecorded(chat.id, "RangeError")).length);
+  }
+
+  @TestMethod
+  public async savesAMoveNoteAgainAfterADetailThatArrivedWhileItWasBeingSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
+    const update = host.messages.updateAsync.bind(host.messages);
+    const reached = Promise.withResolvers<void>();
+    const go = Promise.withResolvers<void>();
+    let holding = true;
+    host.messages.updateAsync = async (message, transaction) => {
+      if (holding && !Object.isNull(ReplyRunTests.moveOf(message.details.at(-1)?.payload ?? null))) {
+        holding = false;
+        reached.resolve();
+        await go.promise;
+      }
+      await update(message, transaction);
+    };
+    run.onCommandMovable(new MovableCommand("tu1", () => Promise.resolve(true)));
+
+    const moving = run.moveCommandAsync(0, null);
+    await reached.promise;
+    await run.onDetailAsync(new TurnDetail(DetailKind.Note, "Still building", null, "item-2"));
+    go.resolve();
+    const returned = await moving;
+    const stored = await host.messages.findAsync(reply.id);
+    await run.endStoppedAsync();
+    const notes = host.listener.events.filter(t => t.name === EventName.DetailAppended).map(t => DetailEventPayload.fromJson(t.payload).detail)
+      .filter(t => !Object.isNull(ReplyRunTests.moveOf(t.payload)));
+
+    const texts = JSON.stringify(["npm test", "Still building", Resources.formatCommandMoved(null)]);
+    Assert.areEqual(texts, JSON.stringify(stored?.details.map(t => t.text)));
+    Assert.areEqual(texts, JSON.stringify(returned.details.map(t => t.text)));
+    Assert.areEqual("2", notes.map(t => t.sequence).join());
+  }
+
+  private static async moveCaseAsync(host: CoreHost, chatId: string, index: number, caller: string, state: string, outcome: string,
+    unsaved: Set<string>): Promise<string> {
+    const reply = new Message(`case-${index}`, chatId, index, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t",
+      null, null, []);
+    await host.messages.insertAsync(reply);
+    const active = new ActiveRun(reply.id);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, active, host.messages, host.approvals, host.events, host.directory.path, null, host.log);
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
+    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run e2e", { toolUseId: "tu2" }, "item-2"));
+    const held = Promise.withResolvers<boolean>();
+    let tries = 0;
+    run.onCommandMovable(new MovableCommand("tu1", () => ++tries === 1 ? held.promise : Promise.resolve(true)));
+    run.onCommandMovable(new MovableCommand("tu2", () => Promise.resolve(true)));
+    if (outcome === "unsaved")
+      unsaved.add(reply.id);
+    let checks = 0;
+    const batch = run.moveCommandsAsync("Lead", () => ++checks > 1 && caller === "refused"
+      ? Promise.reject(new ServiceException(ErrorCode.Unauthorized, "The sender's turn has ended.", []))
+      : Promise.resolve());
+    await host.until("the first move starts", () => tries === 1);
+    if (state === "stopping" || state === "stopped")
+      active.cancel();
+    if (state === "completed")
+      await run.answerAsync("Done");
+    if (state === "stopped")
+      await run.endStoppedAsync();
+    if (outcome === "settled")
+      run.onCommandSettled("tu1");
+    if (outcome === "failed" || outcome === "settled")
+      held.reject(new Error("boom"));
+    else
+      held.resolve(outcome !== "ended");
+    const result = JSON.stringify((await batch).toJson());
+    let again = "moved";
+    try {
+      await run.moveCommandAsync(0, null);
+    }
+    catch (error) {
+      again = error instanceof ServiceException ? error.info.name : String(error);
+    }
+    if (state === "live" || state === "stopping")
+      await run.endStoppedAsync();
+    const stored = (await host.messages.findAsync(reply.id))?.details.map(t => ReplyRunTests.moveOf(t.payload)).filter(t => !Object.isNull(t)) ?? [];
+    const published = host.listener.events.filter(t => t.name === EventName.DetailAppended).map(t => DetailEventPayload.fromJson(t.payload))
+      .filter(t => t.messageId === reply.id).map(t => ReplyRunTests.moveOf(t.detail.payload)).filter(t => !Object.isNull(t));
+    const events = published.join() === stored.join() ? "" : ` events=${published.join()}`;
+    return `${caller} ${state} ${outcome} ${result} ${again} ${stored.join()}${events}`;
+  }
+
+  private static moveResult(moved: string[], ended: string[], failed: string[], unrecorded: string[], interrupted: boolean): string {
+    return JSON.stringify({ moved, ended, failed, skipped: [], unrecorded, interrupted });
+  }
+
+  private static moveOf(payload: JsonValue): string | null {
+    if (!JSON.stringify(payload).includes("\"movedToolUseId\""))
+      return null;
+    const reader = JsonReader.fromValue(payload);
+    return `${reader.readString("movedToolUseId")}:${reader.readNullableString("byName") ?? "you"}`;
   }
 
   @TestMethod

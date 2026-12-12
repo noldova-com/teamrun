@@ -13,7 +13,7 @@ import { MovableCommand, Resources, TurnDetail } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   ChatSessionResetParams, CommandMoveParams, CommandMoveResult, DepartmentCreateParams, DepartmentMemberSetParams, DetailKind, ErrorCode, Harness,
-  Message, MessageIdParams, MessageListParams, MessageSendParams,
+  Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams,
   MethodName, OrganizationParent, ReportCommandMoveParams, Request, RequestedSettings, type Response, SenderEnvironment, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
@@ -22,7 +22,7 @@ import { CoreHost } from "../../fixtures/core-host.fixture.js";
 @TestClass
 export class CommandMovesTests {
   @TestMethod
-  public async movesACommandOfARunningReplyForThePersonAndRefusesAnEndedOrUnknownReply(): Promise<void> {
+  public async movesACommandOfARunningReplyForThePersonAnsweringWithTheReplyItHoldsAndRefusesAnEndedOrUnknownReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const bob = await CommandMovesTests.teammateAsync(host, "Bob");
@@ -36,9 +36,14 @@ export class CommandMovesTests {
         return Promise.resolve(true);
       }));
       const reply = await CommandMovesTests.replyOfAsync(host, chat.id, bob);
-      if (!Object.isUndefined(reply))
-        moved.push(Message.fromJson((await CommandMovesTests.dispatchAsync(host, MethodName.MessageCommandMove,
-          new CommandMoveParams(reply.id, reply.details.findIndex(t => t.text === "npm test")).toJson())).payload));
+      if (Object.isUndefined(reply))
+        return;
+      const find = host.messages.findAsync.bind(host.messages);
+      host.messages.findAsync = (id, transaction) => id === reply.id ? Promise.reject(new RangeError("The disk is full.")) : find(id, transaction);
+      const response = await CommandMovesTests.dispatchAsync(host, MethodName.MessageCommandMove,
+        new CommandMoveParams(reply.id, reply.details.findIndex(t => t.text === "npm test")).toJson());
+      host.messages.findAsync = find;
+      moved.push(Message.fromJson(response.payload));
     };
 
     await CommandMovesTests.askAsync(host, chat.id, "@Bob run the tests", bob);
@@ -245,6 +250,128 @@ export class CommandMovesTests {
 
     Assert.areEqual(CommandMovesTests.interrupted("npm run tu1"), results.join());
     Assert.areEqual("tu1", moves.join(","));
+  }
+
+  @TestMethod
+  public async movesNoFurtherCommandOnceTheManagersTurnStopsOrEndsWhileItsFirstMoveWaitsWhateverThatMoveAnswers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await CommandMovesTests.teammateAsync(host, "Alice");
+    const bob = await CommandMovesTests.teammateAsync(host, "Bob");
+    const devs = await host.organization.createAsync(new DepartmentCreateParams(Resources.defaultOrganizationId, "DEVS", await host.typeAsync(),
+      OrganizationParent.person, alice.id));
+    await host.organization.setMemberAsync(new DepartmentMemberSetParams(Resources.defaultOrganizationId, bob.id, devs.id));
+    const lines: string[] = [];
+    const expected: string[] = [];
+    const failure = Resources.formatCommandMoveFailure("npm run tu1", "boom");
+    const live = new Map<string, string>([
+      ["moved", JSON.stringify({ moved: ["npm run tu1", "npm run tu2"], ended: [], failed: [], skipped: [], unrecorded: [], interrupted: false })],
+      ["ended", JSON.stringify({ moved: ["npm run tu2"], ended: ["npm run tu1"], failed: [], skipped: [], unrecorded: [], interrupted: false })],
+      ["failed", JSON.stringify({ moved: ["npm run tu2"], ended: [], failed: [failure], skipped: [], unrecorded: [], interrupted: false })]
+    ]);
+    const lost = new Map<string, string>([
+      ["moved", JSON.stringify({ moved: ["npm run tu1"], ended: [], failed: [], skipped: [], unrecorded: [], interrupted: true })],
+      ["ended", JSON.stringify({ moved: [], ended: ["npm run tu1"], failed: [], skipped: [], unrecorded: [], interrupted: true })],
+      ["failed", JSON.stringify({ moved: [], ended: [], failed: [failure], skipped: [], unrecorded: [], interrupted: true })]
+    ]);
+    const token = new Map<string, string>([["live", ErrorCode.InvalidParams], ["stopping", ErrorCode.InvalidParams],
+      ["cleaning", ErrorCode.InvalidParams], ["ended", ErrorCode.Unauthorized]]);
+
+    for (const state of token.keys())
+      for (const outcome of live.keys()) {
+        lines.push(await CommandMovesTests.managerCaseAsync(host, alice, bob, state, outcome));
+        expected.push(`${state} ${outcome} ${token.get(state)} ${(state === "live" ? live : lost).get(outcome)} ${state === "live" ? "tu1,tu2" : "tu1"}`);
+      }
+
+    Assert.areEqual(expected.join("\n"), lines.join("\n"));
+  }
+
+  private static async managerCaseAsync(host: CoreHost, alice: Teammate, bob: Teammate, state: string, outcome: string): Promise<string> {
+    const own = await host.createChatAsync();
+    const work = await host.createChatAsync();
+    const offered = Promise.withResolvers<void>();
+    const entered = Promise.withResolvers<void>();
+    const aborted = Promise.withResolvers<void>();
+    const cleanup = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<boolean>();
+    const release = Promise.withResolvers<void>();
+    const moves: string[] = [];
+    const batches: Promise<string>[] = [];
+    const tokens: string[] = [];
+    let closed = false;
+    host.adapter.holdTurn = async (request, signal) => {
+      if (request.instructions?.startsWith("Bob") === true) {
+        const listener = host.adapter.lastListener;
+        for (const id of ["tu1", "tu2"])
+          await listener?.onDetailAsync(new TurnDetail(DetailKind.Command, `npm run ${id}`, { toolUseId: id }, `command-${id}`));
+        listener?.onCommandMovable?.(new MovableCommand("tu1", () => {
+          moves.push("tu1");
+          entered.resolve();
+          return held.promise;
+        }));
+        listener?.onCommandMovable?.(new MovableCommand("tu2", () => {
+          moves.push("tu2");
+          return Promise.resolve(true);
+        }));
+        offered.resolve();
+        await release.promise;
+        return;
+      }
+      const sender = SenderEnvironment.read(request.environment);
+      if (Object.isNull(sender))
+        return;
+      tokens.push(sender);
+      signal.addEventListener("abort", () => {
+        closed = true;
+        aborted.resolve();
+      });
+      const moving = host.engine.moveReportCommandsAsync(new ReportCommandMoveParams(sender, bob.id, work.id))
+        .then(t => JSON.stringify(t.toJson()), (error: unknown) => error instanceof ServiceException ? error.info.name : String(error));
+      batches.push(moving);
+      if (state === "live" || state === "stopping")
+        await moving;
+      else
+        await entered.promise;
+    };
+    const find = host.messages.findAsync.bind(host.messages);
+    host.messages.findAsync = async (id, transaction) => {
+      const found = await find(id, transaction);
+      if (state === "cleaning" && closed && found?.chatId === own.id && found.author === MessageAuthor.Provider)
+        await cleanup.promise;
+      return found;
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(work.id, "@Bob run the tests", null, null, [], [bob.id]));
+    await offered.promise;
+    await host.engine.sendAsync(new MessageSendParams(own.id, "@Alice check on Bob", null, null, [], [alice.id]));
+    await entered.promise;
+    const [sent] = tokens;
+    Assert.isDefined(sent, "Alice's turn has no token.");
+    const resetName = async (): Promise<string | undefined> =>
+      (await CommandMovesTests.dispatchAsync(host, MethodName.ChatSessionReset, new ChatSessionResetParams(work.id, null, sent).toJson())).info?.name;
+    const stops: Promise<unknown>[] = [];
+    if (state === "stopping") {
+      const manager = await CommandMovesTests.replyOfAsync(host, own.id, alice);
+      Assert.isDefined(manager, "Alice has no reply to stop.");
+      stops.push(host.engine.cancelAsync(new MessageIdParams(manager.id)));
+    }
+    if (state !== "live")
+      await aborted.promise;
+    if (state === "ended")
+      await host.until("Alice's turn ends", async () => await resetName() === ErrorCode.Unauthorized);
+    const tokenAtAnswer = await resetName();
+    if (outcome === "failed")
+      held.reject(new Error("boom"));
+    else
+      held.resolve(outcome === "moved");
+    const [moving] = batches;
+    Assert.isDefined(moving, "Alice started no batch.");
+    const result = await moving;
+    cleanup.resolve();
+    await Promise.all(stops);
+    release.resolve();
+    await host.engine.waitForIdle();
+    host.messages.findAsync = find;
+    return `${state} ${outcome} ${tokenAtAnswer} ${result} ${moves.join(",")}`;
   }
 
   private static interrupted(moved: string): string {

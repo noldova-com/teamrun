@@ -441,7 +441,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onCommandMovable(command: MovableCommand): void {
-    if (this.finished)
+    if (this.isClosedToMoves)
       return;
     this.movableCommands.set(command.toolUseId, command);
     this.markMovable(command.toolUseId);
@@ -454,7 +454,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.markMovable(toolUseId);
   }
 
-  public async moveCommandAsync(sequence: number, by: string | null): Promise<void> {
+  public async moveCommandAsync(sequence: number, by: string | null): Promise<Message> {
     const detail = this.message.details.find(t => t.sequence === sequence && t.kind === DetailKind.Command);
     const toolUseId = Object.isUndefined(detail) || !ReplyRun.isJsonObject(detail.payload) ? undefined : detail.payload[ProtocolResources.toolUseIdField];
     const command = Object.isString(toolUseId) ? this.claim(toolUseId) : undefined;
@@ -470,6 +470,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!isMoved)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandEnded(this.message.id, sequence), [this.message.id]);
     await this.recordMoveAsync(command, by);
+    return this.message;
   }
 
   public async moveCommandsAsync(by: string | null, allowAsync: () => Promise<void>): Promise<CommandMoveResult> {
@@ -1216,7 +1217,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const payload = { source: Resources.commandMovedSource, [ProtocolResources.movedToolUseIdField]: command.toolUseId, [ProtocolResources.byNameField]: by };
     try {
       if (!this.finished)
-        await this.appendDetailAsync(DetailKind.Note, text, payload);
+        await this.appendNoteAsync(text, payload);
       else {
         const appended = Promise.allSettled([this.followed]).then(() => this.appendLateAsync(text, payload));
         this.followed = appended;
@@ -1235,7 +1236,21 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (Object.isNull(stored))
       return;
     this.message = stored;
-    await this.appendDetailAsync(DetailKind.Note, text, payload);
+    await this.appendNoteAsync(text, payload);
+  }
+
+  private async appendNoteAsync(text: string, payload: JsonObject): Promise<void> {
+    for (;;) {
+      const before = this.message;
+      const detail = new MessageDetail(before.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
+      const noted = before.withDetail(detail);
+      await this.messages.updateAsync(noted);
+      if (this.message === before) {
+        this.message = noted;
+        this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(noted.id, detail).toJson()));
+        return;
+      }
+    }
   }
 
   private commandStepOf(toolUseId: string): MessageDetail | undefined {
