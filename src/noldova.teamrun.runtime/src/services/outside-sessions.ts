@@ -46,6 +46,8 @@ export class OutsideSessions implements IMcpEndpointHost {
   private failure: string | null = null;
   private note: string | null = null;
   private waits: AbortController = new AbortController();
+  private generation: AbortController = new AbortController();
+  private readonly sending: Set<Promise<JsonValue>> = new Set();
   private applying: Promise<void> = Promise.resolve();
   private closed: boolean = false;
 
@@ -114,6 +116,7 @@ export class OutsideSessions implements IMcpEndpointHost {
   public async callMcpToolAsync(params: McpToolCallParams, signal: AbortSignal = new AbortController().signal): Promise<JsonObject> {
     if (!this.acceptsSessionToken(params.token))
       return McpServer.toolError(Resources.outsideTokenRefused);
+    const revoked = this.generation.signal;
     try {
       switch (params.name) {
         case Resources.outsideListTool:
@@ -121,7 +124,7 @@ export class OutsideSessions implements IMcpEndpointHost {
         case Resources.outsideChatsTool:
           return OutsideSessions.result(await this.outside.listOutsideChatsAsync());
         case Resources.outsideSendTool:
-          return OutsideSessions.result(await this.sendAsync(params.arguments));
+          return OutsideSessions.result(await this.trackAsync(this.sendAsync(params.arguments, revoked)));
         case Resources.outsideReadTool:
           return OutsideSessions.result(await this.readRepliesAsync(params.arguments, signal));
         default:
@@ -135,7 +138,17 @@ export class OutsideSessions implements IMcpEndpointHost {
     }
   }
 
-  private async sendAsync(input: JsonObject): Promise<JsonValue> {
+  private async trackAsync(sending: Promise<JsonValue>): Promise<JsonValue> {
+    this.sending.add(sending);
+    try {
+      return await sending;
+    }
+    finally {
+      this.sending.delete(sending);
+    }
+  }
+
+  private async sendAsync(input: JsonObject, revoked: AbortSignal): Promise<JsonValue> {
     const chatId = OutsideSessions.idOf(input[Resources.chatIdArgument], Resources.outsideChatRequired);
     const teammateId = OutsideSessions.idOf(input[Resources.teammateIdArgument], Resources.outsideTeammateRequired);
     const text = input[Resources.textArgument];
@@ -146,7 +159,7 @@ export class OutsideSessions implements IMcpEndpointHost {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.outsideTextRequired);
     if (!Object.isNull(from) && !Object.isString(from))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.outsideFromNotText);
-    const messageId = await this.outside.sendOutsideAsync(teammateId, text, OutsideSessions.labelOf(from), chatId);
+    const messageId = await this.outside.sendOutsideAsync(teammateId, text, OutsideSessions.labelOf(from), chatId, revoked);
     return { [CoreResources.outsideMessageIdField]: messageId };
   }
 
@@ -209,7 +222,10 @@ export class OutsideSessions implements IMcpEndpointHost {
     const token = randomBytes(Resources.outsideTokenBytes).toString("base64url");
     await this.secrets.saveAsync(Resources.outsideTokenSecret, token);
     this.tokenHash = OutsideSessions.hashOf(token);
+    this.generation.abort();
+    this.generation = new AbortController();
     this.endWaits();
+    await Promise.allSettled([...this.sending]);
     await this.outside.forgetOutsideAsync();
   }
 

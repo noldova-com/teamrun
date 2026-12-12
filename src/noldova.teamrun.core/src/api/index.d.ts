@@ -924,12 +924,14 @@ export interface IOutsideMessages {
    * @param text The message.
    * @param label The name the outside session gave itself, as `MessageSender.allowsOutsideLabel` takes it.
    * @param chatId The chat's id, or `null` for the teammate's outside chat.
+   * @param revoked Aborts when the token the send came with is reset; once it has, the message isn't sent. Never by default.
    * @returns The message's handle: 16 random bytes, base64url. The last `Resources.outsideMessagesKept` handles are kept.
    * @throws ServiceException named `ErrorCode.NotFound` for an unknown teammate or chat, `ErrorCode.InvalidParams` for neither a teammate
    * nor a chat, a teammate that isn't the chat's member or a chat with no teammate that answers it, and `ErrorCode.Conflict` while the
-   * chat is still answering, or while a background task in it runs and the cap on an unrestricted mode would change the teammate's mode.
+   * chat is still answering, or while a background task in it runs and the cap on an unrestricted mode would change the teammate's mode, and
+   * `ErrorCode.Unauthorized` once `revoked` has aborted by the time the message would be sent.
    */
-  sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null): Promise<string>;
+  sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null, revoked?: AbortSignal): Promise<string>;
 
   /**
    * Reads where the reply to a message stands.
@@ -3541,6 +3543,7 @@ export declare class Resources {
    * The error for an outside message that names neither a teammate nor a chat.
    */
   public static readonly outsideTeammateOrChatRequired: string;
+  public static readonly outsideSendRevoked: string;
   public static readonly outsideTitleField: string;
   public static readonly outsideProjectField: string;
   public static readonly outsideMainFolderField: string;
@@ -11796,7 +11799,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null): Promise<string>;
+  public sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId?: string | null, revoked?: AbortSignal): Promise<string>;
 
   /**
    * @inheritdoc
