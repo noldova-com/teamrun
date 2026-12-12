@@ -90,6 +90,7 @@ export class AcpAdapter implements IProviderAdapter {
   private readonly kept: Map<AcpClient, AcpKeptSession> = new Map();
   private readonly runningSessions: Set<string> = new Set();
   private readonly closingSessions: Set<string> = new Set();
+  private readonly plansFirstRaised: Map<string | null, number> = new Map();
   private readonly sessionModes: Map<AcpClient | null, string | null> = new Map();
   private shutdowns: number = 0;
 
@@ -369,6 +370,7 @@ export class AcpAdapter implements IProviderAdapter {
     const terminals = this.agent.runsTerminals === true ? new AcpTerminals(listener, this.descriptor.displayName, this.starter, this.timer, request.workingDirectory,
       () => ({ ...launchEnvironment, ...request.environment }), this.originOf(request.provider), this.processTree, process.platform) : null;
     const channel = new AcpChannel(turn, this.agent.followsTasks ? listener : null, this.timer, this.timings.wakeGrace, async (t, u) => {
+      const raised = this.plansFirstRaisedOf(sessionId);
       await t.onToolsAsync(v => {
         adopt(v);
         return Promise.resolve();
@@ -381,7 +383,7 @@ export class AcpAdapter implements IProviderAdapter {
       const woken = createTurn(t, u, policy, planned);
       woken.switchingMode(this.keepsLaunchMode(request, planned)
         ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForLaunchMode(this.descriptor.displayName))
-        : this.switchWakeMode(client, sessionId, t, planned));
+        : this.switchWakeMode(client, sessionId, t, planned, raised));
       return woken;
     },
       t => client?.notify(Resources.acpSessionCancel, { sessionId: t }), (reason, session, seen) => this.wakeResult(reason, session, seen), this.descriptor.displayName,
@@ -653,6 +655,12 @@ export class AcpAdapter implements IProviderAdapter {
       if (!Object.isNull(client))
         await this.close(client);
     }
+  }
+
+  public plansFirst(nativeSessionIds: readonly string[]): Promise<void> {
+    for (const sessionId of nativeSessionIds)
+      this.plansFirstRaised.set(sessionId, (this.plansFirstRaised.get(sessionId) ?? 0) + 1);
+    return Promise.resolve();
   }
 
   public closeSessions(nativeSessionIds: readonly string[]): Promise<void> {
@@ -992,21 +1000,26 @@ export class AcpAdapter implements IProviderAdapter {
     return !Object.isNull(launchMode) && launched.requested.mode === launchMode && planned.requested.mode !== launchMode;
   }
 
-  private switchWakeMode(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, planned: TurnRequest): Promise<string | null> {
+  private switchWakeMode(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, planned: TurnRequest, raised: number): Promise<string | null> {
     const modeId = this.sessionModeOf(planned.requested.mode);
     let switched = Promise.resolve<string | null>(null);
     if (!Object.isNull(client) && !Object.isNull(sessionId) && !Object.isNull(modeId))
       switched = client.request(Resources.acpSessionSetMode, { sessionId, modeId }).then(() => {
         this.sessionModes.set(client, modeId);
-        return null;
+        return this.plansFirstRaisedOf(sessionId) === raised || modeId === this.planMode ? null
+          : this.stopWakeAsync(client, sessionId, wake, Resources.formatWakeStoppedForPlanFirst(this.descriptor.displayName));
       }, (error: unknown) => this.stopWakeAsync(client, sessionId, wake, Resources.formatWakeStoppedForMode(this.descriptor.displayName,
         FailureDescriber.describe(error))));
     return switched;
   }
 
+  private plansFirstRaisedOf(sessionId: string | null): number {
+    return this.plansFirstRaised.get(sessionId) ?? 0;
+  }
+
   private async stopWakeAsync(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, note: string): Promise<string> {
     if (!Object.isNull(sessionId)) {
-      this.closingSessions.add(sessionId);
+      await this.closeSessions([sessionId]);
       client?.notify(Resources.acpSessionCancel, { sessionId });
     }
     await wake.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null))

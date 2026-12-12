@@ -22,7 +22,7 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
-import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const command = "Write-Output 'background wait started'; Start-Sleep -Seconds 60; Write-Output 'background wait done'";
 
@@ -633,6 +633,53 @@ export class AcpTasksTests {
     Assert.areEqual(0, reply.asks.length);
     Assert.isTrue(reply.texts.some(t => t.startsWith(Resources.formatWakeStoppedForMode(Resources.grokDisplayName, "")) && t.includes("Mode refused")));
     Assert.isTrue(reply.texts.some(t => t.includes(`"outcome":"${Resources.acpCancelled}"`)));
+  }
+
+  @TestMethod
+  public async stopsTheTurnGrokStartsWhenPlanFirstIsTurnedOnWhileGrokConfirmsTheChatsEarlierModeAndOnlyThen(): Promise<void> {
+    const seen: string[] = [];
+    for (const raises of [true, false]) {
+      await using host = new GrokTestHost();
+      const listener = new RecordingTurnListener();
+      const reply = new RecordingTurnListener();
+      reply.decisions.push("yes");
+      listener.wakeTurn = new WakeTurn({}, false, () => false, "ask");
+      const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+      const adapter = AcpTasksTests.adapter(host, host.elapsedIdleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "hold" });
+
+      const started = await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
+      AcpTasksTests.endTask(host, { wakeReason: "approve" });
+      await Wait.until(() => existsSync(host.directory.resolve("mode-held.txt")), "Grok did not hold the mode switch.");
+      await adapter.plansFirst(raises ? [String(started.nativeSessionId)] : ["other-session"]);
+      writeFileSync(host.directory.resolve("mode-released.txt"), "");
+      await woken;
+
+      seen.push(`${String(reply.asks.length)} ${String(reply.texts.includes(Resources.formatWakeStoppedForPlanFirst(Resources.grokDisplayName)))}`);
+    }
+
+    Assert.areEqual("0 true,1 false", seen.join(","));
+  }
+
+  @TestMethod
+  public async startsAFreshGrokForTheNextMessageAfterGrokRefusedTheSwitchOfATurnItStartedOnceItsOwnTurnEnded(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpTasksTests.adapter(host, host.idleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "fail" });
+    const groks = (): number[] => host.programs.started.filter(t => t.arguments.some(a => a.endsWith("fake-acp-agent.fixture.js"))).map(t => t.processId);
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    reply.decisions.push("yes");
+    listener.wakeTurn = new WakeTurn({}, false, () => false, "ask");
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+
+    const started = await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
+    AcpTasksTests.endTask(host, { wakeReason: "approve" });
+    await woken;
+    const first = groks()[0] ?? 0;
+    await Wait.until(() => host.programs.ended.includes(first), "The Grok whose wake was stopped did not close.");
+    const next = await adapter.runTurn(host.request("complete", started.nativeSessionId), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, 2]), JSON.stringify([next.outcome, groks().length]));
+    Assert.isTrue(reply.texts.some(t => t.startsWith(Resources.formatWakeStoppedForMode(Resources.grokDisplayName, ""))));
   }
 
   @TestMethod

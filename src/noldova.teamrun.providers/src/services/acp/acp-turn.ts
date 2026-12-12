@@ -530,7 +530,7 @@ export class AcpTurn implements IAcpClientListener {
 
   private async reviewPlan(id: string, params: JsonReader, reader: IAcpPlanReader): Promise<JsonValue> {
     const sessionId = params.toJson()[Resources.sessionIdField] === this.sessionId ? this.sessionId : null;
-    if (this.cancelled.delete(id) || !this.canAsk || Object.isNull(sessionId))
+    if (this.cancelled.delete(id) || !this.canAsk || Object.isNull(sessionId) || !Object.isNull(await this.modeSwitch))
       return reader.reply(params, null);
     const plan = await this.readPlanAsync(params, reader);
     const shown = Object.isNull(plan) ? null : PlanDetails.text(plan.text);

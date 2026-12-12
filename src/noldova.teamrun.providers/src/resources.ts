@@ -4628,6 +4628,11 @@ export class Resources {
       + `again in the chat's current mode. ${reason}`;
   }
 
+  public static formatWakeStoppedForPlanFirst(kind: string): string {
+    return `Plan first was turned on while ${kind} switched this reply to the chat's earlier mode, so TeamRun stopped it before it ran any tool. `
+      + `Your next message starts ${kind} again in plan mode.`;
+  }
+
   public static formatWakeBeganInEarlierMode(kind: string): string {
     return `${kind} began this reply on its own, so the steps it took before switching to the chat's current mode may have run in the mode it had.`;
   }

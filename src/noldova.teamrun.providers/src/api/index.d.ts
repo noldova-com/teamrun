@@ -7591,6 +7591,14 @@ export declare class Resources {
    */
   public static formatWakeStoppedForMode(kind: string, reason: string): string;
   /**
+   * Notes on a woken reply that Plan first was turned on while the provider switched it to the mode the chat had when it woke, so TeamRun stopped it
+   * before any tool; the session is closed, so the next message starts the provider again.
+   * @param kind The provider's display name.
+   * @returns Such as "Plan first was turned on while Grok switched this reply to the chat's earlier mode, so TeamRun stopped it before it ran any tool.
+   * Your next message starts Grok again in plan mode.".
+   */
+  public static formatWakeStoppedForPlanFirst(kind: string): string;
+  /**
    * Notes on a woken reply whose chat's mode differs from its session's that the steps before the switch may have run in the earlier mode.
    * @param kind The provider's display name.
    * @returns Such as "Grok began this reply on its own, so the steps it took before switching to the chat's current mode may have run in the mode it had.".
@@ -15700,6 +15708,14 @@ export declare class AcpAdapter implements IProviderAdapter {
    * `session/load` is unknown.
    */
   public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
+
+  /**
+   * Notes that Plan first was turned on for these sessions, so a woken reply whose switch to the chat's earlier working mode was still pending is
+   * stopped before any tool once the switch ends.
+   * @param nativeSessionIds The chat's running sessions.
+   * @returns At once.
+   */
+  public plansFirst(nativeSessionIds: readonly string[]): Promise<void>;
 
   /**
    * Retires the agents kept for these sessions, so each closes once its work ends, an idle one now, and no turn takes it; a session running
