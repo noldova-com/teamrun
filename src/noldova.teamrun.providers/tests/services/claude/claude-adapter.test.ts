@@ -1518,6 +1518,90 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData(false, false)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async switchesAWakeWithNoModeFromBypassToTheDefaultModeOrAbortsTheQueryWhenClaudeKeepsBypassAndWontStopOnAnInterrupt(refused: boolean,
+    hangs: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-cleared", "none", null, []),
+      SdkMessages.taskStarted("s-cleared", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-cleared", "Started")), gate,
+      SdkMessages.taskNotification("s-cleared", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      ...refused ? [] : [SdkMessages.success("s-cleared", "Stopped")], new WaitForCloseStep()]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false);
+    const follower = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+
+    await adapter.runTurn(new TurnRequest(null, host.directory.path, "Start", new RequestedSettings("claude", null, null, null, Resources.bypassPermissionMode),
+      null, [], null, null), listener, new AbortController().signal);
+    const abort = host.factory.lastOptions?.abortController;
+    if (refused) {
+      query.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+      query.interruptFailure = hangs ? null : new Error("Interrupt refused");
+      query.interruptHang = hangs;
+    }
+    gate.open();
+    const reply = await woken;
+    const aborted = abort?.signal.aborted ?? false;
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([refused ? TurnOutcome.Interrupted : TurnOutcome.Completed, refused]), JSON.stringify([reply.outcome, aborted]));
+    Assert.areEqual(refused ? String.empty : Resources.acceptEditsPermissionMode, query.permissionModes.join(","));
+    Assert.areEqual(JSON.stringify(refused ? [Resources.formatClaudeWakeModeRefused(Resources.claudeAcceptEditsModeName, "Mode refused")] : []),
+      JSON.stringify(follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsAReplyInANewChatWhenClaudeRefusesToSwitchItsOpenChatFromTheBypassAWakeLeftItInOrMayHaveToTheRepliesMode(hung: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
+    const gate = new GateStep();
+    const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "Go on",
+      new RequestedSettings("claude", null, null, null, Resources.acceptEditsPermissionMode, false), resume, [], null, null);
+    const wide = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-wide", "none", null, []),
+      SdkMessages.taskStarted("s-wide", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-wide", "Started")), gate,
+      SdkMessages.taskNotification("s-wide", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      ...hung ? [new WaitForInterruptStep(), SdkMessages.failure("s-wide", "error_during_execution", ["interrupted"])]
+        : [SdkMessages.success("s-wide", "Stopped")],
+      new WaitForInputStep(), new StampedStep(SdkMessages.success("s-wide", "Again")), new WaitForCloseStep()]);
+    host.factory.next = wide;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.bypassPermissionMode);
+    const woken = listener.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    await adapter.runTurn(request(null), listener, new AbortController().signal);
+    if (hung)
+      wide.permissionModeHangs.add(Resources.bypassPermissionMode);
+    gate.open();
+    const wake = await woken;
+    wide.permissionModeHangs.clear();
+    wide.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    const fresh = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-wide", "none", null, []), SdkMessages.success("s-wide", "Fresh"),
+      new WaitForCloseStep()]);
+    host.factory.next = fresh;
+    const next = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(request("s-wide"), next, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([hung ? TurnOutcome.Interrupted : TurnOutcome.Completed, TurnOutcome.Completed, 2]),
+      JSON.stringify([wake.outcome, result.outcome, host.factory.queries.length]));
+    Assert.areEqual(JSON.stringify([Resources.formatClaudeChatEndedForMode(Resources.claudeAcceptEditsModeName, "Mode refused")]),
+      JSON.stringify(next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
+    Assert.areEqual(JSON.stringify([hung ? String.empty : Resources.bypassPermissionMode, Resources.acceptEditsPermissionMode, "s-wide"]),
+      JSON.stringify([wide.permissionModes.join(","), String(host.factory.lastOptions?.permissionMode), String(host.factory.lastOptions?.resume)]));
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
   public async saysTeamRunsToolsAreUnavailableInAWakeWhoseTokenIsRefusedAndResumesTheNextTurnOnANewChat(expired: boolean): Promise<void> {
@@ -4016,7 +4100,8 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(TurnOutcome.Interrupted, reply.outcome);
     Assert.areEqual(0, warm.permissionModes.length);
-    Assert.areEqual(JSON.stringify([Resources.formatClaudeWakePlanModeRefused(unanswered ? Resources.formatClaudeModeSwitchTimedOut("plan", 50) : "Mode refused")]),
+    Assert.areEqual(JSON.stringify([Resources.formatClaudeWakePlanModeRefused(unanswered
+      ? Resources.formatClaudeModeSwitchTimedOut(Resources.claudePlanModeName, 50) : "Mode refused")]),
       JSON.stringify(follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
   }
 
@@ -4091,7 +4176,8 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(TurnOutcome.Completed, reply.outcome);
     Assert.areEqual("plan", warm.permissionModes.join(","));
-    Assert.areEqual(JSON.stringify([Resources.formatClaudePlanModeNotReturned("s-kept", unanswered ? Resources.formatClaudeModeSwitchTimedOut("plan", 50) : "Mode refused")]),
+    Assert.areEqual(JSON.stringify([Resources.formatClaudePlanModeNotReturned("s-kept", unanswered
+      ? Resources.formatClaudeModeSwitchTimedOut(Resources.claudePlanModeName, 50) : "Mode refused")]),
       JSON.stringify(log.lines));
   }
 
@@ -4197,7 +4283,7 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(TurnOutcome.Completed, reply.outcome);
     Assert.areEqual(`${pushed ? "plan,plan" : "plan"}|plan,plan,acceptEdits`, `${resent}|${warm.permissionModes.join(",")}`);
-    Assert.areEqual(JSON.stringify([Resources.formatClaudePlanModeStayed(Resources.formatClaudeModeSwitchTimedOut("acceptEdits", 50))]),
+    Assert.areEqual(JSON.stringify([Resources.formatClaudePlanModeStayed(Resources.formatClaudeModeSwitchTimedOut(Resources.claudeAcceptEditsModeName, 50))]),
       JSON.stringify(next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
     Assert.areEqual("ExitPlanMode", follower.asks.map(t => t.nativeKind).join(","));
   }
@@ -4229,7 +4315,8 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(TurnOutcome.Completed, reply.outcome);
     Assert.areEqual(1, host.factory.queries.length);
-    Assert.areEqual(JSON.stringify([Resources.formatClaudePlanModeNotReturned("s-late", Resources.formatClaudeModeSwitchTimedOut("plan", 50))]), JSON.stringify(log.lines));
+    const timedOut = Resources.formatClaudeModeSwitchTimedOut(Resources.claudePlanModeName, 50);
+    Assert.areEqual(JSON.stringify([Resources.formatClaudePlanModeNotReturned("s-late", timedOut)]), JSON.stringify(log.lines));
     Assert.areEqual(refused ? "|" : "|acceptEdits", warm.modesAtInputs.join("|"));
     Assert.areEqual(JSON.stringify(refused ? [Resources.formatClaudePlanModeStayed("Mode refused")] : []),
       JSON.stringify(next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
