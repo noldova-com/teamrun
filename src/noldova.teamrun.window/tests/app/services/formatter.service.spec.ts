@@ -511,6 +511,32 @@ describe("FormatterService", () => {
     expect(context.requests.map(t => t.method)).toEqual([FakeWindowPartContext.qualify(MethodName.MessageContentRead)]);
   });
 
+  it.each([
+    { tool: "Bash", command: "npm test", title: "Check the build", expected: "Check the build" },
+    { tool: "bash", command: "cat index.ts", title: "Read index.ts", expected: "Read index.ts" },
+    { tool: "run_command", command: "npm test", title: null, expected: "Running a command" },
+    { tool: "execute", command: "npm test", title: "npm test", expected: "Running a command" }
+  ])("keeps $tool commands behind their titles while running and after failure", ({ tool, command, title, expected }) => {
+    const step = detail(0, DetailKind.Command, `${tool}: ${command}`, { tool, shellCommand: command, title, toolUseId: "t1" });
+    const running = reply([step], MessageStatus.Running);
+    const entries = formatter().activity(running);
+    expect(formatter().latestStepOf(running, entries, null, false)?.title).toBe(expected);
+    expect(formatter().activitySummary(entries)).toBe("Ran 1 command");
+    const failed = new ActivityEntry(step, detail(1, DetailKind.Note, "No tests found", { toolUseId: "t1", isError: true }));
+    const call = formatter().callOf(failed, false, null);
+    const ended = expected === "Running a command" ? "Ran a command" : expected;
+
+    expect([formatter().stepOf(failed, null).title, call.title, call.input?.code, call.output, call.status])
+      .toEqual([ended, ended, command, "No tests found", ToolCallStatus.Failed]);
+  });
+
+  it("keeps the command and output of a tool that finishes in its own step", () => {
+    const step = detail(0, DetailKind.Command, "bash: make", { tool: "bash", toolUseId: "t1", shellCommand: "make", output: "failed", isError: true });
+    const message = reply([step], MessageStatus.Running);
+    const call = Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    expect([call.title, call.input?.code, call.output, call.status]).toEqual(["Ran a command", "make", "failed", ToolCallStatus.Failed]);
+  });
+
   it("shows a command step's shell command as its input, colored by its language, and only the command's output as its output", () => {
     const message = reply([
       detail(0, DetailKind.Command, "Bash: ls -la", { tool: "Bash", toolUseId: "t0", shellCommand: "ls -la", shellLanguage: "bash" }),

@@ -1507,6 +1507,27 @@ describe("HistoryMessageComponent", () => {
     expect(error.bottom).toBeLessThanOrEqual(card.bottom);
   });
 
+  it.each([ThemeMode.Light, ThemeMode.Dark])("keeps the command behind the activity chevron in %s", async mode => {
+    AppearanceFixture.apply(undefined, mode);
+    const command = "npm test -- --filter Parser";
+    const step = detail(0, DetailKind.Command, `bash: ${command}`, { tool: "bash", shellCommand: command, toolUseId: "test" });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [step]));
+    await fixture.whenStable();
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    expect(textOf(".activity-step-title")).toBe("Running a command");
+    expect((box(".activity-step-title").left - box(".activity-label").left) / rem).toBeCloseTo(0, 2);
+    expect((box(".activity-step").top - box(".activity-line").bottom) / rem).toBeCloseTo(0.5, 2);
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [step,
+      detail(1, DetailKind.Note, "3 tests passed", { toolUseId: "test", isError: false })]));
+    expect(element().textContent).not.toContain(command);
+    await click(one(".run-toggle"));
+    await Wait.until(() => expect(textOf(".nol-tool-call-title")).toBe("Ran a command"));
+    expect(element().textContent).not.toContain(command);
+    await click(one(".nol-tool-call-toggle"));
+    await Wait.until(() => expect(textOf(".nol-tool-call")).toContain(command), MarkdownWait.coldImport);
+    expect(textOf(".nol-tool-call")).toContain("3 tests passed");
+  });
+
   it("folds a failed step with its Failed status on its line while Open failed steps is off, opens it in the reply already shown once the setting is on, and keeps a step opened or folded by hand", async () => {
     const failed = (sequence: number): MessageDetail => detail(sequence, DetailKind.Command, `$ npm test ${sequence}\n(exit 1)`, { command: `npm test ${sequence}`, cwd: "D:\\repo", exitCode: 1, status: "failed" });
     const toggles = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".nol-tool-call-toggle")];

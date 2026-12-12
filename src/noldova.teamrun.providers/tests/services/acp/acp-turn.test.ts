@@ -185,6 +185,21 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async prefersTheDescriptionAndReadsCommandsWhenTheTitleRepeatsThem(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);
+    const update = (value: JsonObject): Promise<void> => turn.onNotificationAsync("session/update", JsonReader.fromValue({ sessionId: "s", update: value }));
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    await update({ sessionUpdate: "tool_call", toolCallId: "a", title: "npm test", kind: "execute", rawInput: { command: "npm test", description: "Check the build" } });
+    await update({ sessionUpdate: "tool_call", toolCallId: "b", title: "cat index.ts", kind: "execute", rawInput: { CommandLine: "cat index.ts" } });
+    await update({ sessionUpdate: "tool_call", toolCallId: "c", title: "Execute `npm test`", kind: "execute", rawInput: { command: "npm test" } });
+    await turn.finishAsync();
+
+    Assert.areEqual("Check the build|Read index.ts|", listener.details.filter(t => t.kind === DetailKind.Command)
+      .map(t => AcpTurnTests.payloadOf(t).toJson()["title"]).join("|"));
+  }
+
+  @TestMethod
   public async givesAnExecuteCallItsShellCommandAndTheLanguageOfTheShellItNames(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = new AcpTurn("agent", "Agent", "Agent tool", listener, new AbortController().signal, 1);

@@ -229,6 +229,17 @@ export class PiTurnTests {
   }
 
   @TestMethod
+  public async namesTheFileACommandReadsOnBothUpdates(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = PiTurnTests.turn(listener, []);
+    PiTurnTests.feed(turn, { type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: { command: "cat index.ts" } },
+      { type: "tool_execution_end", toolCallId: "c1", toolName: "bash", result: { content: [{ type: "text", text: "hello" }] }, isError: false });
+    await turn.drainAsync();
+
+    Assert.areEqual("Read index.ts|Read index.ts", listener.details.map(t => UsageValues.fieldOf(t.payload, "title")).join("|"));
+  }
+
+  @TestMethod
   public async givesACommandToolItsShellCommandAndTheToolsLanguage(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = PiTurnTests.turn(listener, []);
