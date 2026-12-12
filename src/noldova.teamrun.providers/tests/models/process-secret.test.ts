@@ -31,9 +31,10 @@ export class ProcessSecretTests {
   }
 
   @TestMethod
-  public keepsItsValueOutOfACopyAndOfAnInspectionWithoutTheHiddenForm(): void {
+  public keepsItsValueOutOfACopyAndOfADeepInspectionOfItOrItsClassWhileUnspent(): void {
     const secret = new ProcessSecret("sk-vaulted");
-    const shown = `${inspect(secret, { customInspect: false, showHidden: true })}${inspect({ ...secret }, { customInspect: false, showHidden: true })}`;
+    const deep = { customInspect: false, showHidden: true, depth: Infinity };
+    const shown = `${inspect(secret, deep)}${inspect({ ...secret }, deep)}${inspect(ProcessSecret, deep)}`;
 
     const copied = Object.getOwnPropertyNames({ ...secret });
 

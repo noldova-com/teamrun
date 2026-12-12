@@ -21,7 +21,7 @@ import { Resources } from "../../resources.js";
 export class ClaudeKeyServer {
   private readonly folder: string;
   private readonly server: Server;
-  private readonly keys: Map<string, string> = new Map();
+  readonly #keys: Map<string, string> = new Map();
   private listening: Promise<number> | null = null;
   private host: string = String.empty;
 
@@ -37,14 +37,14 @@ export class ClaudeKeyServer {
     const token = randomBytes(Resources.claudeKeyTokenBytes).toString(Resources.hexEncoding);
     const tokenFile = join(await mkdtemp(join(this.folder, Resources.claudeKeyFolderPrefix)), Resources.claudeKeyTokenFile);
     await writeFile(tokenFile, token, { flag: Resources.newFileFlag, mode: Resources.ownerOnlyFileMode });
-    this.keys.set(token, key);
+    this.#keys.set(token, key);
     return new ClaudeKeyGrant(port, token, tokenFile);
   }
 
   public async revokeAsync(grant: ClaudeKeyGrant | null): Promise<void> {
     if (Object.isNull(grant))
       return;
-    this.keys.delete(grant.token);
+    this.#keys.delete(grant.token);
     await rm(dirname(grant.tokenFile), { recursive: true, force: true });
   }
 
@@ -76,7 +76,7 @@ export class ClaudeKeyServer {
   private answer(request: IncomingMessage, response: ServerResponse): void {
     const token = Resources.claudeKeyBearerPattern.exec(request.headers.authorization ?? String.empty)?.[1];
     const key = request.method === Resources.getMethod && request.headers.host === this.host && Object.isUndefined(request.headers.origin)
-      && !Object.isUndefined(token) ? this.keys.get(token) : undefined;
+      && !Object.isUndefined(token) ? this.#keys.get(token) : undefined;
     if (Object.isUndefined(key)) {
       response.writeHead(Resources.notFoundStatus).end();
       return;

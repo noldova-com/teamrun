@@ -24,6 +24,7 @@ import { ApiKeyVendor, RoleApplication, AuthStatus, DetailKind, ForkedSession, O
   from "@noldova/teamrun.protocol";
 
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
+import { ProviderRefusedException } from "../../exceptions/provider-refused.exception.js";
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
 import { SignOutException } from "../../exceptions/sign-out.exception.js";
 import { ToolsUnavailableException } from "../../exceptions/tools-unavailable.exception.js";
@@ -37,6 +38,7 @@ import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import type { ProviderTimings } from "../../models/provider-timings.js";
+import type { SecretMask } from "../../models/secret-mask.js";
 import { Resources } from "../../resources.js";
 import { AcpCommands } from "../acp/acp-commands.js";
 import type { ExecutableVersionReader } from "../executables/executable-version.reader.js";
@@ -201,11 +203,12 @@ export class ClaudeAdapter implements IProviderAdapter {
     const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
     const environment = { ...ClaudeEnvironment.build(passed, this.ownFolderOf(passed, provider.profileDir), this.appVersion), ...quiet };
     const own = command.withOrigin(this.originOf(provider));
+    const stamp = this.versionReader.readStamp(own);
     const version = await this.versionReader.read(own, environment);
-    this.keepKeyedVersion(provider, own, version);
+    const usable = this.keepKeyedVersion(provider, own, stamp, version);
     let handoff: ClaudeKeyHandoff;
     try {
-      handoff = await this.keys.handOffAsync(provider, version, environment);
+      handoff = await this.confirmAsync(provider, own, stamp, await this.keys.handOffAsync(provider, usable, environment), environment);
     }
     catch (error) {
       return new SignInCheck(AuthStatus.Error, null, version, FailureDescriber.describe(error));
@@ -282,7 +285,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     let run: ClaudeRun | null = null;
     const ended = new AbortController();
     try {
-      handoff = await this.keys.handOffAsync(provider, await this.keyedVersionAsync(provider, command, environment), environment);
+      handoff = await this.handOffCurrentAsync(provider, command, environment);
       if (shutdowns !== this.shutdowns)
         throw this.stoppedForShutdown();
       const query = this.queryFactory.start(ClaudeAdapter.emptyPrompt(), {
@@ -298,6 +301,9 @@ export class ClaudeAdapter implements IProviderAdapter {
       });
       return await read(query, timeout);
     }
+    catch (error) {
+      throw ClaudeAdapter.hiddenFailure(handoff.mask, error);
+    }
     finally {
       ended.abort();
       if (!Object.isNull(run)) {
@@ -309,6 +315,18 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private static async *emptyPrompt(): AsyncGenerator<SDKUserMessage> {}
+
+  private static hiddenFailure(mask: SecretMask | null, error: unknown): unknown {
+    if (Object.isNull(mask))
+      return error;
+    const description = FailureDescriber.describe(error);
+    const hidden = mask.hide(description);
+    return hidden === description ? error : new ProviderRefusedException(hidden);
+  }
+
+  private static hiddenBy(mask: SecretMask | null, text: string): string {
+    return Object.isNull(mask) ? text : mask.hide(text);
+  }
 
   private static async answerNothingToCompactAsync(listener: ITurnListener, observed: ObservedSettings): Promise<TurnResult> {
     await listener.onDetailAsync(new TurnDetail(DetailKind.Note, CoreResources.nothingToCompact, null, null));
@@ -568,24 +586,29 @@ export class ClaudeAdapter implements IProviderAdapter {
     return Object.isUndefined(value) ? undefined : handoff.hide(value);
   }
 
-  private async keyedVersionAsync(provider: Provider | null, command: ProcessCommand, environment: NodeJS.ProcessEnv): Promise<string | null> {
+  private async handOffCurrentAsync(provider: Provider | null, command: ProcessCommand, environment: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff> {
     if (Object.isNull(provider) || Object.isNull(provider.apiKeyId) || this.platform === Resources.windowsPlatform)
-      return null;
+      return await this.keys.handOffAsync(provider, null, environment);
     const stamp = this.versionReader.readStamp(command);
     const known = Object.isNull(stamp) ? undefined : this.keyedVersions.get(stamp);
-    if (!Object.isUndefined(known))
-      return known;
-    const version = await this.versionReader.read(command, environment);
-    this.keepKeyedVersion(provider, command, version);
+    const version = Object.isUndefined(known) ? this.keepKeyedVersion(provider, command, stamp, await this.versionReader.read(command, environment)) : known;
+    return await this.confirmAsync(provider, command, stamp, await this.keys.handOffAsync(provider, version, environment), environment);
+  }
+
+  private keepKeyedVersion(provider: Provider, command: ProcessCommand, stamp: string | null, version: string | null): string | null {
+    if (this.versionReader.readStamp(command) !== stamp)
+      return null;
+    if (!Object.isNull(provider.apiKeyId) && !Object.isNull(stamp) && !Object.isNull(version))
+      this.keyedVersions.set(stamp, version);
     return version;
   }
 
-  private keepKeyedVersion(provider: Provider, command: ProcessCommand, version: string | null): void {
-    if (Object.isNull(provider.apiKeyId) || Object.isNull(version))
-      return;
-    const stamp = this.versionReader.readStamp(command);
-    if (!Object.isNull(stamp))
-      this.keyedVersions.set(stamp, version);
+  private async confirmAsync(provider: Provider, command: ProcessCommand, stamp: string | null, handoff: ClaudeKeyHandoff,
+    environment: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff> {
+    if (Object.isNull(handoff.secret) || this.versionReader.readStamp(command) === stamp)
+      return handoff;
+    await this.keys.revokeAsync(handoff);
+    return await this.keys.handOffAsync(provider, null, environment);
   }
 
   private ownFolderOf(passed: NodeJS.ProcessEnv, profileDir: string | null): string | null {
@@ -727,7 +750,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       revoke();
       void this.keys.revokeAsync(handoff);
     }, new ClaudeTasks(this.timer, this.timings.taskOutputInterval), (Object.isNull(continued) ? undefined : this.plans.get(continued)) ?? new ClaudePlan(),
-      undefined, served?.token ?? null, this.log, this.timings.requestTimeout, withheld ? (t, named) => this.ownServersStartedAsync(t, passed, [...fromProject, ...named]) : null,
+      undefined, served?.token ?? null, this.log, this.timings.requestTimeout,
+      withheld ? (t, named) => this.ownServersStartedAsync(t, passed, [...fromProject, ...named], handoff.mask) : null,
       this.idleTimer, this.timings.silenceLimit, this.timings.idleLimit);
     const environment: Record<string, string | undefined> = { ...ClaudeEnvironment.build(base, this.ownFolderOf(base, profileDir), this.appVersion, !request.isolated),
       [Resources.claudeSessionStateEventsVariable]: Resources.enabledValue, ...Object.fromEntries(Object.entries(request.environment)
@@ -740,7 +764,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       const keyed = Object.isNull(request.provider) || Object.isNull(request.provider.apiKeyId) ? null : signal;
       this.throwIfStopped(shutdowns, keyed);
       handoff = Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress)
-        ? await this.keys.handOffAsync(request.provider, await this.keyedVersionAsync(request.provider, command, environment), environment)
+        ? await this.handOffCurrentAsync(request.provider, command, environment)
         : ClaudeKeyHandoff.none;
       this.throwIfStopped(shutdowns, keyed);
       chat.keepKeyHandoff(handoff);
@@ -869,16 +893,17 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
     catch (error) {
       chat.close();
-      throw own.length > 0 ? new ToolsUnavailableException(Resources.claudeOwnServersNotSet) : error;
+      throw own.length > 0 ? new ToolsUnavailableException(Resources.claudeOwnServersNotSet) : ClaudeAdapter.hiddenFailure(chat.keyMask, error);
     }
     for (const [name, error] of Object.entries(errors))
-      this.log?.write(own.includes(name) ? Resources.formatClaudeOwnServerNotSet(name) : Resources.formatClaudeServerNotSet(name, error));
+      this.log?.write(own.includes(name) ? Resources.formatClaudeOwnServerNotSet(name)
+        : ClaudeAdapter.hiddenBy(chat.keyMask, Resources.formatClaudeServerNotSet(name, error)));
     const shared = request.sharedServers.map(t => t.name);
-    return shared.length === 0 ? null : signal => this.settleServers(query, request, shared, errors, listener, signal);
+    return shared.length === 0 ? null : signal => this.settleServers(query, request, shared, errors, listener, signal, chat.keyMask);
   }
 
   private async settleServers(query: IClaudeQuery, request: TurnRequest, shared: readonly string[], errors: Readonly<Record<string, string>>,
-    listener: ITurnListener, signal: AbortSignal): Promise<void> {
+    listener: ITurnListener, signal: AbortSignal, mask: SecretMask | null): Promise<void> {
     const report = (name: string, kind: SharedMcpFailureKind): Promise<void> => listener.onSharedServerFailedAsync(new SharedMcpFailure(
       request.provider?.id ?? this.descriptor.id, request.provider?.label ?? this.descriptor.displayName, name, kind));
     for (const name of shared.filter(t => Object.hasOwn(errors, t)))
@@ -895,7 +920,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     try {
       const deadline = this.timer.now() + Resources.claudeServerSettleTimeout;
       while (waiting.length > 0) {
-        const statuses = await this.readServerStatuses(query, signal);
+        const statuses = await this.readServerStatuses(query, signal, mask);
         if (signal.aborted)
           return;
         const pending: string[] = [];
@@ -926,7 +951,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  private async ownServersStartedAsync(query: IClaudeQuery, passed: readonly string[], named: readonly string[]): Promise<boolean> {
+  private async ownServersStartedAsync(query: IClaudeQuery, passed: readonly string[], named: readonly string[], mask: SecretMask | null): Promise<boolean> {
     const deadline = this.timer.now() + Resources.claudeServerSettleTimeout;
     const signal = new AbortController().signal;
     for (;;) {
@@ -935,7 +960,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         statuses = await query.mcpServerStatus();
       }
       catch (error) {
-        this.log?.write(Resources.formatClaudeServerStatusUnread(FailureDescriber.describe(error)));
+        this.log?.write(ClaudeAdapter.hiddenBy(mask, Resources.formatClaudeServerStatusUnread(FailureDescriber.describe(error))));
         return false;
       }
       if (!statuses.some(t => t.status === Resources.claudePendingStatus && !passed.includes(t.name))
@@ -947,13 +972,13 @@ export class ClaudeAdapter implements IProviderAdapter {
     }
   }
 
-  private async readServerStatuses(query: IClaudeQuery, signal: AbortSignal): Promise<readonly McpServerStatus[]> {
+  private async readServerStatuses(query: IClaudeQuery, signal: AbortSignal, mask: SecretMask | null): Promise<readonly McpServerStatus[]> {
     try {
       return await query.mcpServerStatus();
     }
     catch (error) {
       if (!signal.aborted)
-        this.log?.write(Resources.formatClaudeServerStatusUnread(FailureDescriber.describe(error)));
+        this.log?.write(ClaudeAdapter.hiddenBy(mask, Resources.formatClaudeServerStatusUnread(FailureDescriber.describe(error))));
       return [];
     }
   }

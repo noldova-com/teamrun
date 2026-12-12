@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { basename, dirname, join } from "node:path";
+import { inspect } from "node:util";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -43,7 +44,7 @@ export class ClaudeKeyServerTests {
   }
 
   @TestMethod
-  public async letsEachGrantedProcessReadOnlyTheKeyItWasGrantedThroughTheHelperUntilItIsRevoked(): Promise<void> {
+  public async letsEachGrantedProcessReadOnlyTheKeyItWasGrantedThroughTheHelperUntilItIsRevokedAndKeepsItOutOfAnInspection(): Promise<void> {
     using folder = new TemporaryDirectory();
     const keys = new ClaudeKeyServer(folder.path);
     const command = new ClaudeKeyCommand(process.platform);
@@ -52,6 +53,7 @@ export class ClaudeKeyServerTests {
 
     const read = [await KeyCommandRun.runAsync(command.commandOf(first)), await KeyCommandRun.runAsync(command.commandOf(second))];
     const tokenInFile = readFileSync(first.tokenFile, "utf8");
+    const inspected = inspect(keys, { customInspect: false, showHidden: true, depth: 6 });
     const mode = statSync(first.tokenFile).mode & ClaudeKeyServerTests.PERMISSION_BITS;
     await keys.revokeAsync(first);
     const afterRevoke = [await KeyCommandRun.runAsync(command.commandOf(first)), await KeyCommandRun.runAsync(command.commandOf(second))];
@@ -60,6 +62,7 @@ export class ClaudeKeyServerTests {
     Assert.areEqual(JSON.stringify([`0|${NamedApiKeys.valueOf("k1")}`, `0|${NamedApiKeys.valueOf("k2")}`]), JSON.stringify(read));
     Assert.areEqual(JSON.stringify(["1|", `0|${NamedApiKeys.valueOf("k2")}`]), JSON.stringify(afterRevoke));
     Assert.areEqual(first.token, tokenInFile);
+    Assert.isFalse(inspected.includes(NamedApiKeys.valueOf("k1")) || inspected.includes(NamedApiKeys.valueOf("k2")));
     Assert.areNotEqual(first.token, second.token);
     Assert.areEqual(first.port, second.port);
     Assert.isTrue(process.platform === ClaudeKeyServerTests.WINDOWS || mode === ClaudeKeyServerTests.OWNER_ONLY);

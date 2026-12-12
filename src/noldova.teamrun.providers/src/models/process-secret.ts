@@ -14,28 +14,28 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { Resources } from "../resources.js";
 
 export class ProcessSecret {
-  private static readonly vault: WeakMap<ProcessSecret, string> = new WeakMap();
+  static readonly #vault: WeakMap<ProcessSecret, string> = new WeakMap();
 
   public constructor(value: string) {
     ArgumentException.throwIfNullOrWhitespace(value, Resources.valueParameterName);
     if (Resources.processSecretBreakPattern.test(value))
       throw new ArgumentException(Resources.processSecretBreak, Resources.valueParameterName);
 
-    ProcessSecret.vault.set(this, value);
+    ProcessSecret.#vault.set(this, value);
   }
 
   public get isSpent(): boolean {
-    return !ProcessSecret.vault.has(this);
+    return !ProcessSecret.#vault.has(this);
   }
 
   public take(): string | null {
-    const value = ProcessSecret.vault.get(this);
-    ProcessSecret.vault.delete(this);
+    const value = ProcessSecret.#vault.get(this);
+    ProcessSecret.#vault.delete(this);
     return Object.isUndefined(value) ? null : value;
   }
 
   public revoke(): void {
-    ProcessSecret.vault.delete(this);
+    ProcessSecret.#vault.delete(this);
   }
 
   public toJSON(): string {

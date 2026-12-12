@@ -889,14 +889,15 @@ export class ClaudeChat {
   }
 
   private async endUnsentWakeAsync(wake: WakeTurn): Promise<void> {
-    const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval));
+    const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval), null, undefined, undefined, undefined, undefined, null,
+      null, undefined, undefined, null, null, this.keyMask);
     await turn.endUnsentAsync(null);
     wake.end(turn.toResult());
   }
 
   private beginWake(wake: WakeTurn, leave: (() => Promise<void>) | null): ClaudeTurn {
     const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval), null, this.tasks, this.requestTimeout, this.plan,
-      this.subAgents, leave, null, Resources.claudeDisplayName, this.terminalSecrets);
+      this.subAgents, leave, null, Resources.claudeDisplayName, this.terminalSecrets, null, null, this.keyMask);
     this.waker = { turn, wake };
     this.listener = wake;
     this.applied = turn;
@@ -931,7 +932,7 @@ export class ClaudeChat {
   private describe(error: unknown): string {
     const description = FailureDescriber.describe(error);
     const stderr = this.stderr;
-    return this.keyHandoff.hide(stderr.isEmpty ? description
+    return this.keyHandoff.hide(stderr.isEmpty || this.keyHandoff.isKeyed ? description
       : `${description}${Resources.lineSeparator}${Resources.stderrHeading}${Resources.lineSeparator}${stderr.toString()}`);
   }
 }

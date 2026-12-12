@@ -19,6 +19,7 @@ export class StampedVersionReader extends ExecutableVersionReader {
   public ended: number = 0;
   public versions: readonly (string | null)[] = [];
   public given: number = 0;
+  public onRead: (() => void) | null = null;
 
   public constructor(starter: WatchingProcessStarter = new WatchingProcessStarter(() => undefined)) {
     super(new CommandRunner(starter), 5000);
@@ -33,6 +34,7 @@ export class StampedVersionReader extends ExecutableVersionReader {
     if (this.given < this.versions.length) {
       const version = this.versions[this.given];
       this.given += 1;
+      this.onRead?.();
       return Object.isUndefined(version) ? null : version;
     }
     try {
