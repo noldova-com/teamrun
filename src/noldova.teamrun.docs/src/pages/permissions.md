@@ -76,7 +76,9 @@ Turning Plan first on again makes every teammate plan first again.
 
 Turning Plan first on during a reply also reaches the helpers that reply started:
 
-- A helper that's running switches to planning when its provider confirms the switch. When the provider can't switch it or doesn't confirm, TeamRun stops the helper, and the reply notes "Plan first was turned on, and this helper's provider couldn't switch it to planning, so TeamRun stopped it."
+- A helper that's running switches to planning when its provider confirms the switch.
+  When the provider can't switch it or doesn't confirm, TeamRun stops the helper, and the reply notes:
+  "Plan first was turned on, and this helper's provider couldn't switch it to planning, so TeamRun stopped it."
 - A helper still waiting for its folder starts planning, without shared servers.
 - A helper that was starting just as Plan first turned on starts nothing, and the reply notes it.
 
