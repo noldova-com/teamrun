@@ -54,9 +54,12 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     const pane = page.locator(".cdk-overlay-container .nol-search-pane");
     await pane.locator(".nol-search-filter[data-source='teamrun.messages']").click();
     await expect(pane.getByRole("option")).toHaveCount(3, { timeout: 60_000 });
+    await search.hover();
     await DocsShot.takeAsync(page, "chats-search", pane);
-    await page.keyboard.press("Escape");
-    await expect(search).toBeHidden();
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await expect(search).toBeHidden({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
 
     const asked = team.panel.locator("nol-teamrun-history-message").filter({ hasText: ChatFlow.BUILD }).first();
     await asked.hover();
