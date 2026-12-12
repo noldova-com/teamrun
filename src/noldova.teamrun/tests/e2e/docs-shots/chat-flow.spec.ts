@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+
 import { expect } from "playwright/test";
 
 import { CodexDouble } from "../fixtures/codex-double.ts";
@@ -77,6 +80,8 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     await card.getByRole("button", { name: "Deny" }).click();
     await expect(card).toBeHidden({ timeout: 60_000 });
 
+    for (const profile of [".bash_profile", ".bashrc"])
+      writeFileSync(path.join(app.home, profile), "PS1='trail-notes $ '\n");
     await app.sendAsync(`${CodexDouble.REPLY_PREFIX}Count them with:\n\n\`\`\`bash\n${ChatFlow.COUNT}\n\`\`\``);
     const run = team.panel.getByRole("button", { name: /^Run bash command/u });
     await run.click({ timeout: 60_000 });

@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { expect } from "playwright/test";
 
-import { CodexDouble } from "../fixtures/codex-double.ts";
+import { ChatDocks } from "../fixtures/chat-docks.ts";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
 import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
@@ -21,11 +21,13 @@ class Git {
   public static readonly CODE: string = "E2ED-0002";
   public static readonly ACCOUNT: string = "nol-git-accounts [data-setting='git.account.git-github.account']";
   public static readonly PULL: string = "https://github.com/octocat/hello-world/pull/42";
+  public static readonly ASK: string = "Open a pull request for the greeting fix.";
 }
 
 test("the git page's shot: a reply's pull request chip with its card open", async ({ app }) => {
   const log = path.join(app.work, "github.log");
-  const variables = { ...new DocsScene().variablesIn(app.work), TEAMRUN_GITHUB_DOUBLE_CODE: Git.CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log };
+  const scene = new DocsScene().reply(Git.ASK, `I opened [the greeting fix](${Git.PULL}) for review.`);
+  const variables = { ...scene.variablesIn(app.work), TEAMRUN_GITHUB_DOUBLE_CODE: Git.CODE, TEAMRUN_GITHUB_DOUBLE_LOG: log };
   const page = await app.openChatAsync(variables, [Git.DOUBLE], DocsScene.SCALE_SWITCHES);
   await app.electronApp.evaluate(({ shell }) => {
     shell.openExternal = (): Promise<void> => Promise.resolve();
@@ -41,7 +43,9 @@ test("the git page's shot: a reply's pull request chip with its card open", asyn
   await page.keyboard.press("Escape");
   await page.getByRole("tree").locator(".nol-teamrun-conversation-row[aria-selected='true'] .nol-teamrun-conversation-title").click();
 
-  await app.sendAsync(`${CodexDouble.REPLY_PREFIX}I opened [the greeting fix](${Git.PULL}) for review.`);
+  await app.sendAsync(Git.ASK);
+  await ChatDocks.collapseDockAsync(page, "Left");
+  await ChatDocks.collapseDockAsync(page, "Right");
   const chip = page.locator("a.nol-link-reference-chip").filter({ visible: true }).last();
   await expect(chip).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0, { timeout: 60_000 });
@@ -51,6 +55,6 @@ test("the git page's shot: a reply's pull request chip with its card open", asyn
     await chip.hover();
     await expect(card.locator(".nol-link-reference-card-title")).toHaveText("Fix the greeting", { timeout: 10_000 });
   };
-  await DocsShot.takeAsync(page, "git-chip", page.locator("nol-teamrun-conversation").filter({ visible: true }), showCardAsync);
+  await DocsShot.takeAsync(page, "git-chip", null, showCardAsync);
   expect(app.unexpectedFailures).toEqual([]);
 });

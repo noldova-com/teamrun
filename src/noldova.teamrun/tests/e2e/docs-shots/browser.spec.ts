@@ -25,6 +25,7 @@ test("the browser page's shots: a chat with its Browser page and the reply's Bro
   await app.submitAsync(`${CodexDouble.BROWSER_PREFIX}browser_snapshot`);
   await expect(page.getByRole("tab", { name: "New tab", exact: true })).toBeVisible({ timeout: 60_000 });
   await DocsTeam.openAsync(page, DocsTeam.CHAT);
+  await expect(team.panel.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0, { timeout: 60_000 });
   await expect(team.panel.getByRole("combobox", { name: "Message", exact: true })).toHaveValue("");
   await DocsShot.takeAsync(page, "browser-chat-page");
 
