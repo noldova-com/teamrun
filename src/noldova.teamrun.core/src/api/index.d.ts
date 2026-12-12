@@ -1945,6 +1945,15 @@ export interface IMessagesService {
    * @param transaction The transaction to work in, or none for its own.
    */
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Replaces a message's stored form and logs the update when a stored message has its id, in one transaction, so a message removed meanwhile gets no
+   * update and no logged change.
+   * @param message The message.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether a stored message had its id and was replaced.
+   */
+  updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   /**
    * Records the id of the checkpoint taken of the reply's folder before a reply.
    * @param messageId The reply's id.
@@ -9750,6 +9759,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }

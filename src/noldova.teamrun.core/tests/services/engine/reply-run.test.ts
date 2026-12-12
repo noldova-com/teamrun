@@ -1294,29 +1294,51 @@ export class ReplyRunTests {
       null, []);
     const lost = new Message("lost-reply", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
       null, []);
+    const gone = new Message("gone-reply", chat.id, 2, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, []);
     await host.messages.insertAsync(reply);
     await host.messages.insertAsync(lost);
+    await host.messages.insertAsync(gone);
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
     const lostRun = new ReplyRun(lost, ReplyRunTests.provenance, new ActiveRun(lost.id), host.messages, host.approvals, host.events, host.directory.path);
+    const goneRun = new ReplyRun(gone, ReplyRunTests.provenance, new ActiveRun(gone.id), host.messages, host.approvals, host.events, host.directory.path);
     const held = Promise.withResolvers<boolean>();
     run.onCommandMovable(new MovableCommand("tu1", () => held.promise));
     lostRun.onCommandMovable(new MovableCommand("tu9", () => held.promise));
+    goneRun.onCommandMovable(new MovableCommand("tu8", () => held.promise));
 
     const moving = run.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
     const losing = lostRun.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
+    const going = goneRun.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
     await run.endStoppedAsync();
     await lostRun.endStoppedAsync();
+    await goneRun.endStoppedAsync();
     const find = host.messages.findAsync.bind(host.messages);
-    host.messages.findAsync = (id, transaction) => id === lost.id ? Promise.resolve(null) : find(id, transaction);
+    host.messages.findAsync = async (id, transaction) => {
+      if (id === lost.id)
+        return null;
+      const found = await find(id, transaction);
+      if (id === gone.id)
+        await host.chats.removeFromAsync(chat.id, gone.sequence);
+      return found;
+    };
+    const seen = host.listener.events.length;
+    const logged = (await host.context.database.changeFeed.readAfterAsync(0, Number.MAX_SAFE_INTEGER)).at(-1)?.sequence ?? 0;
     held.resolve(true);
-    const results = [await moving, await losing];
+    const results = [await moving, await losing, await going];
+    const changes = await host.context.database.changeFeed.readAfterAsync(logged, Number.MAX_SAFE_INTEGER);
     host.messages.findAsync = find;
     run.onCommandMovable(new MovableCommand("tu2", () => Promise.resolve(true)));
     const late = await Assert.throwsAsync(() => run.moveCommandsAsync(null, ReplyRunTests.allowedAsync), ServiceException);
     const refused = await Assert.throwsAsync(() => run.moveCommandAsync(0, null), ServiceException);
     const stored = await host.messages.findAsync(reply.id);
 
-    Assert.areEqual(JSON.stringify([[["tu1"], []], [["tu9"], ["tu9"]]]), JSON.stringify(results.map(t => [t.moved, t.unrecorded])));
+    Assert.areEqual(JSON.stringify([[["tu1"], []], [["tu9"], ["tu9"]], [["tu8"], ["tu8"]]]), JSON.stringify(results.map(t => [t.moved, t.unrecorded])));
+    Assert.areEqual(JSON.stringify([reply.id]), JSON.stringify(host.listener.events.slice(seen).filter(t => t.name === EventName.DetailAppended)
+      .map(t => DetailEventPayload.fromJson(t.payload).messageId)));
+    Assert.areEqual(JSON.stringify([`Message ${gone.id}`, `Message ${reply.id}`]),
+      JSON.stringify(changes.map(t => `${t.entity} ${t.entityId}`).toSorted()));
+    Assert.isNull(await host.messages.findAsync(gone.id));
     Assert.areEqual(`${ErrorCode.Conflict} ${ErrorCode.Conflict}`, `${late.info.name} ${refused.info.name}`);
     Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, Resources.formatCommandMoved(null)]),
       JSON.stringify([stored?.status, stored?.details.map(t => t.text).join()]));
@@ -1452,16 +1474,16 @@ export class ReplyRunTests {
       null, null, []);
     await host.messages.insertAsync(reply);
     await host.messages.insertAsync(unlogged);
-    const update = host.messages.updateAsync.bind(host.messages);
+    const update = host.messages.updateFoundAsync.bind(host.messages);
     const failed = new Set<string>();
-    host.messages.updateAsync = async (message, transaction) => {
+    host.messages.updateFoundAsync = async (message, transaction) => {
       const last = message.details.at(-1);
       const key = `${message.id} ${JSON.stringify(last?.payload ?? null)}`;
       if (!Object.isUndefined(last) && last.text.endsWith("moved the command to the background.") && !failed.has(key)) {
         failed.add(key);
         throw new RangeError("The disk is full.");
       }
-      await update(message, transaction);
+      return await update(message, transaction);
     };
     const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path,
       null, host.log);
@@ -1495,14 +1517,14 @@ export class ReplyRunTests {
   public async answersEachMoveOutcomeInEachStateTheCallerAndTheReplyReachWhileTheMoveWaits(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const update = host.messages.updateAsync.bind(host.messages);
+    const update = host.messages.updateFoundAsync.bind(host.messages);
     const unsaved = new Set<string>();
-    host.messages.updateAsync = async (message, transaction) => {
+    host.messages.updateFoundAsync = async (message, transaction) => {
       if (unsaved.has(message.id) && ReplyRunTests.moveOf(message.details.at(-1)?.payload ?? null)?.startsWith("tu1") === true) {
         unsaved.delete(message.id);
         throw new RangeError("The disk is full.");
       }
-      await update(message, transaction);
+      return await update(message, transaction);
     };
     const lines: string[] = [];
     const expected: string[] = [];
@@ -1544,7 +1566,7 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  public async savesADetailThatArrivesWhileAMoveNoteIsSavedAfterTheNoteWhetherTheNoteIsSavedOrNot(): Promise<void> {
+  public async writesTheReplyAfterAMoveNoteSavesAndWithoutItWhenItsSaveFailsWhateverArrivesMeanwhile(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const lines: string[] = [];
@@ -1555,53 +1577,131 @@ export class ReplyRunTests {
       const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path,
         null, host.log);
       await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
+      await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run e2e", { toolUseId: "tu2" }, "item-2"));
       const update = host.messages.updateAsync.bind(host.messages);
       const reached = Promise.withResolvers<void>();
       const go = Promise.withResolvers<void>();
-      let holding = true;
-      let early = 0;
+      const writes: string[] = [];
+      const updateFound = host.messages.updateFoundAsync.bind(host.messages);
+      let early = -1;
       host.messages.updateAsync = async (message, transaction) => {
-        if (!holding && message.details.some(t => t.text === "Still building") && early >= 0)
-          early++;
-        if (holding && !Object.isNull(ReplyRunTests.moveOf(message.details.at(-1)?.payload ?? null))) {
-          holding = false;
-          reached.resolve();
-          await go.promise;
-          if (way === "failed")
-            throw new RangeError("disk full");
-        }
+        if (Object.isUndefined(transaction))
+          writes.push(ReplyRunTests.stepsOf(message));
         await update(message, transaction);
+      };
+      host.messages.updateFoundAsync = async (message, transaction) => {
+        if (!Object.isUndefined(transaction))
+          return await updateFound(message, transaction);
+        writes.push(ReplyRunTests.stepsOf(message));
+        early = writes.length - 1;
+        reached.resolve();
+        await go.promise;
+        if (way === "failed")
+          throw new RangeError("disk full");
+        return await updateFound(message, transaction);
       };
       run.onCommandMovable(new MovableCommand("tu1", () => Promise.resolve(true)));
       const seen = host.listener.events.length;
 
       const moving = run.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
       await reached.promise;
-      const building = run.onDetailAsync(new TurnDetail(DetailKind.Note, "Still building", null, "item-2"));
-      await new Promise(resolve => setTimeout(resolve, 20));
-      const waited = early;
-      early = -1;
+      const building = run.onDetailAsync(new TurnDetail(DetailKind.Note, "Still building", null, "item-3"));
+      const using = run.onUsageAsync(new ReplyUsage(1200, 340, null, null));
+      const replacing = run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run e2e -- --ci", { toolUseId: "tu2" }, "item-2"));
+      await new Promise(resolve => setImmediate(resolve));
+      const waited = writes.length - early - 1;
       go.resolve();
       const result = await moving;
-      await building;
+      await Promise.all([building, using, replacing]);
       host.messages.updateAsync = update;
+      host.messages.updateFoundAsync = updateFound;
       const stored = await host.messages.findAsync(reply.id);
-      const appended = host.listener.events.slice(seen).filter(t => t.name === EventName.DetailAppended)
-        .map(t => DetailEventPayload.fromJson(t.payload).detail).map(t => `${t.sequence} ${t.text}`);
-      lines.push(`${way}: written early ${waited}, moved ${result.moved.join()}, unrecorded ${result.unrecorded.join()}`,
-        `  stored ${stored?.details.map(t => `${t.sequence} ${t.text}`).join(", ")}`, `  appended ${appended.join(", ")}`);
+      const published = host.listener.events.slice(seen).map(t => t.name === EventName.MessageUpdated
+        ? `updated ${Message.fromJson(t.payload).details.map(d => d.sequence).join("")}`
+        : `${t.name} ${DetailEventPayload.fromJson(t.payload).detail.sequence}`);
+      lines.push(`${way}: written while the note's save is held ${waited}, moved ${result.moved.join()}, unrecorded ${result.unrecorded.join()}`,
+        ...writes.map(t => `  wrote ${t}`), `  stored ${stored?.details.map(t => `${t.sequence} ${t.text}`).join(", ")}`,
+        `  published ${published.join(", ")}`);
       await run.endStoppedAsync();
     }
 
     const noted = Resources.formatCommandMoved(null);
     Assert.areEqual([
-      "saved: written early 0, moved npm test, unrecorded ",
-      `  stored 0 npm test, 1 ${noted}, 2 Still building`,
-      `  appended 1 ${noted}, 2 Still building`,
-      "failed: written early 0, moved npm test, unrecorded npm test",
-      "  stored 0 npm test, 1 Still building",
-      "  appended 1 Still building"
+      "saved: written while the note's save is held 0, moved npm test, unrecorded ",
+      "  wrote npm test, npm run e2e",
+      "  wrote npm test, npm run e2e, tu1:you",
+      "  wrote npm test, npm run e2e, tu1:you",
+      "  wrote npm test, npm run e2e -- --ci, tu1:you",
+      "  wrote npm test, npm run e2e -- --ci, tu1:you",
+      "  wrote npm test, npm run e2e -- --ci, tu1:you, Still building",
+      `  stored 0 npm test, 1 npm run e2e -- --ci, 2 ${noted}, 3 Still building`,
+      `  published ${EventName.DetailUpdated} 0, ${EventName.DetailAppended} 2, updated 012, ${EventName.DetailUpdated} 1, ${EventName.DetailUpdated} 0, `
+        + `${EventName.DetailAppended} 3`,
+      "failed: written while the note's save is held 0, moved npm test, unrecorded npm test",
+      "  wrote npm test, npm run e2e",
+      "  wrote npm test, npm run e2e, tu1:you",
+      "  wrote npm test, npm run e2e",
+      "  wrote npm test, npm run e2e -- --ci",
+      "  wrote npm test, npm run e2e -- --ci",
+      "  wrote npm test, npm run e2e -- --ci, Still building",
+      "  stored 0 npm test, 1 npm run e2e -- --ci, 2 Still building",
+      `  published ${EventName.DetailUpdated} 0, updated 01, ${EventName.DetailUpdated} 1, ${EventName.DetailUpdated} 0, ${EventName.DetailAppended} 2`
     ].join("\n"), lines.join("\n"));
+  }
+
+  @TestMethod
+  public async savesTwoMoveNotesConfirmedTogetherOneAfterTheOtherWhetherTheFirstIsSavedOrNot(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const lines: string[] = [];
+    for (const [index, way] of ["saved", "failed"].entries()) {
+      const reply = new Message(`noting-both-${way}`, chat.id, index, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance,
+        "t", null, null, []);
+      await host.messages.insertAsync(reply);
+      const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path,
+        null, host.log);
+      await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
+      await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm run e2e", { toolUseId: "tu2" }, "item-2"));
+      const update = host.messages.updateFoundAsync.bind(host.messages);
+      const writes: string[] = [];
+      host.messages.updateFoundAsync = async (message, transaction) => {
+        if (!Object.isUndefined(transaction))
+          return await update(message, transaction);
+        writes.push(ReplyRunTests.stepsOf(message));
+        if (writes.length === 1 && way === "failed")
+          throw new RangeError("disk full");
+        return await update(message, transaction);
+      };
+      const held = Promise.withResolvers<boolean>();
+      run.onCommandMovable(new MovableCommand("tu1", () => held.promise));
+      run.onCommandMovable(new MovableCommand("tu2", () => held.promise));
+      const seen = host.listener.events.length;
+
+      const first = run.moveCommandAsync(0, null);
+      const second = run.moveCommandAsync(1, "Lead");
+      held.resolve(true);
+      const replies = [await first, await second];
+      host.messages.updateFoundAsync = update;
+      const stored = await host.messages.findAsync(reply.id);
+      const appended = host.listener.events.slice(seen).filter(t => t.name === EventName.DetailAppended)
+        .map(t => DetailEventPayload.fromJson(t.payload).detail).map(t => `${t.sequence} ${ReplyRunTests.moveOf(t.payload)}`);
+      lines.push(`${way}: wrote ${writes.join(" | ")}`, `  stored ${ReplyRunTests.movesOf(stored)}`,
+        `  answered ${ReplyRunTests.movesOf(replies[1] ?? null)}`,
+        `  appended ${appended.join(", ")}`);
+      await run.endStoppedAsync();
+    }
+
+    Assert.areEqual([
+      "saved: wrote npm test, npm run e2e, tu1:you | npm test, npm run e2e, tu1:you, tu2:Lead",
+      "  stored 0 npm test, 1 npm run e2e, 2 tu1:you, 3 tu2:Lead",
+      "  answered 0 npm test, 1 npm run e2e, 2 tu1:you, 3 tu2:Lead",
+      "  appended 2 tu1:you, 3 tu2:Lead",
+      "failed: wrote npm test, npm run e2e, tu1:you | npm test, npm run e2e, tu2:Lead",
+      "  stored 0 npm test, 1 npm run e2e, 2 tu2:Lead",
+      "  answered 0 npm test, 1 npm run e2e, 2 tu2:Lead",
+      "  appended 2 tu2:Lead"
+    ].join("\n"), lines.join("\n"));
+    Assert.areEqual(1, host.log.lines.filter(t => t === Resources.formatCommandMoveNotRecorded(chat.id, "RangeError")).length);
   }
 
   private static async moveCaseAsync(host: CoreHost, chatId: string, index: number, caller: string, state: string, outcome: string,
@@ -1655,6 +1755,14 @@ export class ReplyRunTests {
 
   private static moveResult(moved: string[], ended: string[], failed: string[], unrecorded: string[], interrupted: boolean): string {
     return JSON.stringify({ moved, ended, failed, skipped: [], unrecorded, interrupted });
+  }
+
+  private static stepsOf(message: Message): string {
+    return message.details.map(t => ReplyRunTests.moveOf(t.payload) ?? t.text).join(", ");
+  }
+
+  private static movesOf(message: Message | null): string | undefined {
+    return message?.details.map(t => `${t.sequence} ${ReplyRunTests.moveOf(t.payload) ?? t.text}`).join(", ");
   }
 
   private static moveOf(payload: JsonValue): string | null {

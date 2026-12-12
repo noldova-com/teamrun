@@ -2543,7 +2543,8 @@ export declare class ReportTool implements IToolHandler {
 
 /**
  * Handles `teamrun_move_command_to_background`: moves every command a direct report's running reply in a chat offers to the background, through
- * `MethodName.ReportCommandMove` with the calling turn's token, without asking the person, as a manager's Stop of its report's reply.
+ * `MethodName.ReportCommandMove` with the calling turn's token, without asking the person, since a move ends nothing and the command keeps running in
+ * the background.
  */
 export declare class CommandMoveTool implements IToolHandler {
   /**

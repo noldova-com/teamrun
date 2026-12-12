@@ -276,7 +276,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async endStoppedAsync(): Promise<void> {
     await this.toolCalls;
-    await this.updateAsync(this.message.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
+    await this.updateAsync(t => t.withStatus(MessageStatus.Cancelled, ReplyRun.now()));
     this.finished = true;
   }
 
@@ -285,7 +285,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.startAsync();
     await this.noteMovedAsync(moved, { source: Resources.sustainSource }, early);
     await this.appendDetailAsync(DetailKind.Note, note, payload);
-    await this.updateAsync(this.message.withStatus(MessageStatus.Completed, ReplyRun.now()));
+    await this.updateAsync(t => t.withStatus(MessageStatus.Completed, ReplyRun.now()));
     this.finished = true;
     this.run.close();
   }
@@ -295,7 +295,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     this.provenance = this.provenance.withNativeSession(start.nativeSessionId, start.resumedNativeSession).withRoleApplied(start.roleApplied);
     await this.saveMemberSessionAsync();
-    await this.updateAsync(this.message.withProvenance(this.provenance));
+    await this.updateAsync(t => t.withProvenance(this.provenance));
   }
 
   public async onDetailAsync(reported: TurnDetail): Promise<void> {
@@ -399,14 +399,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (this.finished)
       return;
     this.provenance = this.provenance.withObserved(observed);
-    await this.updateAsync(this.message.withProvenance(this.provenance));
+    await this.updateAsync(t => t.withProvenance(this.provenance));
   }
 
   public async onUsageAsync(usage: ReplyUsage): Promise<void> {
     if (this.finished)
       return;
     this.provenance = this.provenance.withUsage(usage);
-    await this.updateAsync(this.message.withProvenance(this.provenance));
+    await this.updateAsync(t => t.withProvenance(this.provenance));
   }
 
   public async onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {
@@ -654,7 +654,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async startAsync(): Promise<void> {
     if (!Object.isNull(this.folder))
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
-    await this.updateAsync(this.message.withStart(this.run.startOnce(ReplyRun.now())));
+    await this.updateAsync(t => t.withStart(this.run.startOnce(ReplyRun.now())));
   }
 
   private async captureAsync(): Promise<string | null> {
@@ -899,7 +899,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.notePlanFromAnswerAsync();
     if (status === MessageStatus.Cancelled && !Object.isNull(this.stopNote))
       await this.appendDetailAsync(DetailKind.Note, this.stopNote, null);
-    await this.updateAsync(this.message.withStatus(status, ReplyRun.now()));
+    await this.updateAsync(t => t.withStatus(status, ReplyRun.now()));
   }
 
   private usedUp(): PlanUsage | undefined {
@@ -938,10 +938,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const [text, payload] = [this.failureText(this.failedTurn), this.failurePayload(this.failedTurn)];
     if (text === error.text && JSON.stringify(payload) === JSON.stringify(error.payload))
       return;
-    const updated = new MessageDetail(error.sequence, error.kind, text, payload, error.createdAt, error.parentSequence);
-    this.message = this.message.withDetails(this.message.details.map(t => t.sequence === error.sequence ? updated : t));
-    await this.messages.updateAsync(this.message);
-    this.events.publish(new Event(EventName.DetailUpdated, new DetailEventPayload(this.message.id, updated).toJson()));
+    await this.replaceDetailAsync(error, new TurnDetail(error.kind, text, payload, null));
   }
 
   private async notePlanFromAnswerAsync(): Promise<void> {
@@ -956,7 +953,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async failAsync(text: string, kind: string, payload: JsonValue = null): Promise<void> {
     this.log?.write(Resources.formatReplyFailed(this.provenance.requested.kind, this.provenance.providerId, kind));
     await this.appendDetailAsync(DetailKind.Error, text, payload);
-    await this.updateAsync(this.message.withStatus(MessageStatus.Failed, ReplyRun.now()));
+    await this.updateAsync(t => t.withStatus(MessageStatus.Failed, ReplyRun.now()));
   }
 
   private async hasLeftAsync(): Promise<boolean> {
@@ -1010,7 +1007,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return await decision;
     }
     if (this.isTurnOpen)
-      await this.updateAsync(this.message.withStatus(MessageStatus.AwaitingApproval, null));
+      await this.updateAsync(t => t.withStatus(MessageStatus.AwaitingApproval, null));
     this.events.publish(new Event(EventName.ApprovalCreated, approval.toJson()));
     const withdrawals: Promise<void>[] = [];
     const withdraw = (): void => {
@@ -1029,7 +1026,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await Promise.all(withdrawals);
     }
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
-      await this.updateAsync(this.message.withStatus(MessageStatus.Running, null));
+      await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
     return decided;
   }
 
@@ -1040,7 +1037,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     await this.approvals.updateAsync(cancelled);
     this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
-      await this.updateAsync(this.message.withStatus(MessageStatus.Running, null));
+      await this.updateAsync(t => t.withStatus(MessageStatus.Running, null));
   }
 
   private get isTurnOpen(): boolean {
@@ -1238,14 +1235,18 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const stored = await this.messages.findAsync(this.message.id);
     if (Object.isNull(stored))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
-    this.message = stored;
-    await this.appendNoteAsync(text, payload);
+    const detail = new MessageDetail(stored.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
+    const message = stored.withDetail(detail);
+    if (!await this.messages.updateFoundAsync(message))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
+    this.message = message;
+    this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));
   }
 
   private async appendNoteAsync(text: string, payload: JsonObject): Promise<void> {
-    await this.untilNotedAsync();
+    const before = this.noting;
     this.notes++;
-    const noted = this.saveNoteAsync(text, payload);
+    const noted = this.saveNoteAsync(before, text, payload);
     this.noting = Promise.allSettled([noted]);
     try {
       await noted;
@@ -1255,17 +1256,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
-  private async saveNoteAsync(text: string, payload: JsonObject): Promise<void> {
+  private async saveNoteAsync(before: Promise<unknown>, text: string, payload: JsonObject): Promise<void> {
+    await before;
     const detail = new MessageDetail(this.message.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
+    await this.messages.updateFoundAsync(this.message.withDetail(detail));
     this.message = this.message.withDetail(detail);
-    try {
-      await this.messages.updateAsync(this.message);
-    }
-    catch (error) {
-      this.message = this.message.withDetails(this.message.details.filter(t => t !== detail));
-      await Promise.allSettled([this.messages.updateAsync(this.message)]);
-      throw error;
-    }
     this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));
   }
 
@@ -1330,7 +1325,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const early = Object.isNull(sequence) ? undefined : this.message.details.find(t => t.sequence === sequence);
     if (Object.isNull(moved)) {
       if (!Object.isUndefined(early))
-        await this.updateAsync(this.message.withDetails(this.message.details.filter(t => t !== early)));
+        await this.updateAsync(message => message.withDetails(message.details.filter(t => t !== early)));
     }
     else if (Object.isUndefined(early))
       await this.appendDetailAsync(DetailKind.Note, moved, payload);
@@ -1339,6 +1334,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async replaceDetailAsync(previous: MessageDetail, detail: TurnDetail): Promise<void> {
+    if (this.notes > 0)
+      await this.untilNotedAsync();
     const replaced = new MessageDetail(previous.sequence, detail.kind, detail.text, detail.payload, previous.createdAt, previous.parentSequence);
     const details = this.message.details.map(t => t.sequence === previous.sequence ? replaced : t);
     this.message = this.message.withDetails(details);
@@ -1348,7 +1345,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.events.publish(new Event(EventName.DetailUpdated, new DetailEventPayload(this.message.id, replaced).toJson()));
   }
 
-  private async updateAsync(message: Message): Promise<void> {
+  private async updateAsync(change: (message: Message) => Message): Promise<void> {
+    if (this.notes > 0)
+      await this.untilNotedAsync();
+    const message = change(this.message);
     this.message = message;
     await this.messages.updateAsync(message);
     this.events.publish(new Event(EventName.MessageUpdated, message.toJson()));
