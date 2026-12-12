@@ -172,9 +172,9 @@ describe("HistoryMessageComponent", () => {
   const detail = (sequence: number, kind: DetailKind, text: string, payload: Record<string, unknown> | null = null): MessageDetail =>
     new MessageDetail(sequence, kind, text, Object.isNull(payload) ? null : JSON.parse(JSON.stringify(payload)), SampleData.timestamp);
   const steps = [
-    detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }),
+    detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" }),
     detail(1, DetailKind.Text, "Here is **the** answer."),
-    detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } }),
+    detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", title: "Edited D:\\other\\a.ts", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } }),
     detail(3, DetailKind.Note, "Generated image (completed): out.png", { itemType: "imageGeneration" }),
     detail(4, DetailKind.Text, "Done.")
   ];
@@ -271,7 +271,7 @@ describe("HistoryMessageComponent", () => {
   const planned = (...statuses: PlanStepStatus[]): MessageDetail => detail(1, DetailKind.Plan, "Plan", new ReplyPlan(statuses.map((t, i) =>
     new PlanStep(Required.of(["Read the code", "Fix the bug", "Run the tests"][i]), t, i === 1 ? "Fixing the bug" : null)), null).toJson());
   const planReply = (plan: MessageDetail): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running,
-    [detail(0, DetailKind.Text, "Here's my plan."), plan, detail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" }), detail(3, DetailKind.Text, "Done.")]);
+    [detail(0, DetailKind.Text, "Here's my plan."), plan, detail(2, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" }), detail(3, DetailKind.Text, "Done.")]);
   const openConversation = async (): Promise<void> => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
@@ -507,7 +507,7 @@ describe("HistoryMessageComponent", () => {
     expect(textOf(".activity-chevron")).toBe("keyboard_arrow_down");
     expect(blocks).toHaveLength(1);
     expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent))
-      .toEqual(["> ls", "Edit: D:\\other\\a.ts"]);
+      .toEqual(["Listed the folder", "Edited D:\\other\\a.ts"]);
     await Wait.until(() => expect(blocks[0]?.querySelector(".step-text strong")?.textContent).toBe("the"), MarkdownWait.coldImport);
     const answer = Required.of([...element().querySelectorAll(".nol-markdown-view")].at(-1));
     expect(answer.textContent?.trim()).toBe("Done.");
@@ -570,14 +570,14 @@ describe("HistoryMessageComponent", () => {
     expect([first?.getAttribute("aria-expanded"), last?.getAttribute("aria-expanded"), last?.querySelector(".run-chevron")?.textContent])
       .toEqual(["false", "true", "keyboard_arrow_down"]);
     expect(element().querySelectorAll("nol-teamrun-activity-block")).toHaveLength(1);
-    expect([...block.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["Edit: D:\\other\\a.ts"]);
+    expect([...block.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["Edited D:\\other\\a.ts"]);
     expect(block.querySelector(".summary")).toBeNull();
     expect(block.getBoundingClientRect().top).toBeGreaterThanOrEqual(Required.of(last).getBoundingClientRect().bottom - 0.5);
     expect(Required.of(texts[1]).getBoundingClientRect().top).toBeGreaterThanOrEqual(block.getBoundingClientRect().bottom - 0.5);
     expect(Required.of(texts[0]).getBoundingClientRect().bottom).toBeLessThanOrEqual(Required.of(last).getBoundingClientRect().top + 0.5);
     await click(first ?? null);
     expect([...element().querySelectorAll("nol-teamrun-activity-block")].map(t => [...t.querySelectorAll(".nol-tool-call-title")].map(u => u.textContent)))
-      .toEqual([["> ls"], ["Edit: D:\\other\\a.ts"]]);
+      .toEqual([["Listed the folder"], ["Edited D:\\other\\a.ts"]]);
 
     await click(last ?? null);
     await click(first ?? null);
@@ -719,9 +719,9 @@ describe("HistoryMessageComponent", () => {
   });
 
   describe("the text a working reply writes between its steps", () => {
-    const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" });
+    const ls = detail(0, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" });
     const narration = detail(1, DetailKind.Text, "Now the edit.");
-    const edit = detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } });
+    const edit = detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", title: "Edited D:\\other\\a.ts", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } });
     const running = (...details: MessageDetail[]): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
     const shownTexts = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
       .map(t => Required.of(t.textContent).trim());
@@ -737,12 +737,12 @@ describe("HistoryMessageComponent", () => {
       const before = box("nol-teamrun-activity-block");
 
       await show(running(ls, narration, edit));
-      await frames(() => element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")[1]?.textContent === "Edit: D:\\other\\a.ts");
+      await frames(() => element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")[1]?.textContent === "Edited D:\\other\\a.ts");
       const after = box("nol-teamrun-activity-block");
 
       expect(shownTexts()).toEqual([]);
       const order = [...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title, nol-teamrun-activity-block .step-text")].map(t => Required.of(t.textContent).trim());
-      expect(order).toEqual(["> ls", "Now the edit.", "Edit: D:\\other\\a.ts"]);
+      expect(order).toEqual(["Listed the folder", "Now the edit.", "Edited D:\\other\\a.ts"]);
       expect(after.top).toBe(before.top);
       expect(after.height).toBeGreaterThan(before.height);
 
@@ -794,7 +794,7 @@ describe("HistoryMessageComponent", () => {
 
       await show(running(ls, narration, edit));
       await Wait.until(() => expect(element().querySelectorAll(".run-toggle")).toHaveLength(2));
-      await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
+      await frames(() => textOf(".activity-step-title") === "Edited D:\\other\\a.ts");
       expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
 
       await show(running(ls, narration, edit, detail(3, DetailKind.Text, "Checking.")));
@@ -813,7 +813,7 @@ describe("HistoryMessageComponent", () => {
     it("keeps its Working line and live step above its texts and steps while it runs, and its Worked for line in its footer under its answer once it ends, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       render(running(ls, narration, edit));
-      await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
+      await frames(() => textOf(".activity-step-title") === "Edited D:\\other\\a.ts");
 
       expect(box(".activity-line").top - box(".nol-message-header").bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
       expect(box(".activity-step").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
@@ -828,7 +828,7 @@ describe("HistoryMessageComponent", () => {
 
     it("moves its Working line between its top and its end at once as only a reply's last text is turned on and off while it works", async () => {
       render(running(ls, narration, edit));
-      await frames(() => textOf(".activity-step-title") === "Edit: D:\\other\\a.ts");
+      await frames(() => textOf(".activity-step-title") === "Edited D:\\other\\a.ts");
       expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
 
       context.changeSetting(Resources.showLastTextOnlySetting, true);
@@ -860,7 +860,7 @@ describe("HistoryMessageComponent", () => {
       expect(shownTexts()).toEqual(["Now the edit."]);
       expect(blockTexts()).toEqual([]);
       expect(runs.map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
-      expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["> ls"]);
+      expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["Listed the folder"]);
       expect([box("nol-teamrun-activity-block").top, box(".nol-markdown-view").top]).toEqual([before.top, textBefore.top]);
       expect(Required.of(runs[1]).getBoundingClientRect().top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
 
@@ -925,7 +925,7 @@ describe("HistoryMessageComponent", () => {
       await show(reply(MessageStatus.Completed));
 
       expect([running, lines(), statsButton()?.getAttribute("aria-label")])
-        .toEqual([[null, "> npm test", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
+        .toEqual([[null, "Running a command", null], [null, null, Resources.statsGlyph], Resources.showStatsLabel]);
       ChatDetails.release(fresh);
     });
 
@@ -1034,14 +1034,14 @@ describe("HistoryMessageComponent", () => {
     const line = (): HTMLElement | null => element().querySelector<HTMLElement>(".activity-step");
     const stepTitle = (): string | null => textOf(".activity-step-title");
     const glyph = (): string | null => textOf(".activity-step-glyph");
-    const ls = detail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" });
-    const edit = detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } });
+    const ls = detail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" });
+    const edit = detail(2, DetailKind.FileChange, "Edit: D:\\other\\a.ts", { tool: "Edit", title: "Edited D:\\other\\a.ts", input: { file_path: "D:\\other\\a.ts", old_string: "a", new_string: "b" } });
     const running = (...details: MessageDetail[]): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
 
     it("shows the step's icon and title in muted text while the turn runs, with no border, status or chevron", async () => {
       render(running(ls));
 
-      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Command], "> ls"]);
+      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Command], "Listed the folder"]);
       const style = getComputedStyle(one(".activity-step"));
       expect(style.color).toBe(getComputedStyle(one(".activity-label")).color);
       expect(style.borderTopWidth).toBe("0px");
@@ -1055,15 +1055,15 @@ describe("HistoryMessageComponent", () => {
 
       await show(running(ls));
       const shown = line();
-      await frames(() => stepTitle() === "> ls");
-      expect(stepTitle()).toBe("> ls");
+      await frames(() => stepTitle() === "Listed the folder");
+      expect(stepTitle()).toBe("Listed the folder");
 
       await show(running(ls, detail(2, DetailKind.Text, "Now the edit.")));
-      expect([line(), stepTitle()]).toEqual([shown, "> ls"]);
+      expect([line(), stepTitle()]).toEqual([shown, "Listed the folder"]);
 
-      await show(running(ls, detail(2, DetailKind.Text, "Now the edit."), detail(3, DetailKind.Command, "> pwd", { tool: "Bash" })));
-      await frames(() => stepTitle() === "> pwd");
-      expect([line(), stepTitle()]).toEqual([shown, "> pwd"]);
+      await show(running(ls, detail(2, DetailKind.Text, "Now the edit."), detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" })));
+      await frames(() => stepTitle() === "Check the working folder");
+      expect([line(), stepTitle()]).toEqual([shown, "Check the working folder"]);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls]));
       expect(line()).toBeNull();
@@ -1093,21 +1093,21 @@ describe("HistoryMessageComponent", () => {
     it("shows the newest of several running steps", async () => {
       render(running(detail(1, DetailKind.Command, "> first", { tool: "Bash", toolUseId: "t1" }), detail(2, DetailKind.Command, "> second", { tool: "Bash", toolUseId: "t2" }), edit));
 
-      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Edit], "Edit: D:\\other\\a.ts"]);
+      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Edit], "Edited D:\\other\\a.ts"]);
     });
 
     it("names the newest step not yet ended while an older one runs, and the last step once all have ended", async () => {
-      const build = detail(1, DetailKind.Command, "> build", { tool: "Bash", toolUseId: "t1" });
-      const read = detail(2, DetailKind.Note, "Read: a", { tool: "Read", toolUseId: "t2" });
+      const build = detail(1, DetailKind.Command, "> build", { tool: "Bash", title: "Build the app", toolUseId: "t1" });
+      const read = detail(2, DetailKind.Note, "Read: a", { tool: "Read", title: "Read a", toolUseId: "t2" });
       const readDone = detail(3, DetailKind.Note, "text", { toolUseId: "t2", isError: false });
       render(running(build, read));
-      expect(stepTitle()).toBe("Read: a");
+      expect(stepTitle()).toBe("Read a");
 
       await show(running(build, read, readDone));
-      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Command], "> build"]);
+      expect([glyph(), stepTitle()]).toEqual([Resources.stepGlyphs[StepCategory.Command], "Build the app"]);
 
       await show(running(build, read, readDone, detail(4, DetailKind.Note, "done", { toolUseId: "t1", isError: false })));
-      expect(stepTitle()).toBe("Read: a");
+      expect(stepTitle()).toBe("Read a");
     });
 
     it("names a running sub-agent over a newer one that has ended", async () => {
@@ -1121,8 +1121,8 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("offers a cut title's whole text in a tooltip", async () => {
-      const long = `> ${"a very long command ".repeat(60)}`.trimEnd();
-      render(running(detail(1, DetailKind.Command, long, { tool: "Bash" })));
+      const long = "Check the build and its dependencies ".repeat(30).trimEnd();
+      render(running(detail(1, DetailKind.Command, "make", { tool: "Bash", title: long })));
       const title = one(".activity-step-title");
 
       await userEvent.hover(title);
@@ -1140,9 +1140,9 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("streams a new step's title in from its first letter a little each frame, the way the reply's text comes", async () => {
-      const make = detail(2, DetailKind.Command, "> make all", { tool: "Bash" });
+      const make = detail(2, DetailKind.Command, "> make all", { tool: "Bash", title: "Build all targets" });
       render(running(ls));
-      expect(stepTitle()).toBe("> ls");
+      expect(stepTitle()).toBe("Listed the folder");
 
       await show(running(ls, make));
       const seen = [Required.of(stepTitle())];
@@ -1150,32 +1150,32 @@ describe("HistoryMessageComponent", () => {
         const title = Required.of(stepTitle());
         if (title !== seen.at(-1))
           seen.push(title);
-        return title === "> make all";
+        return title === "Build all targets";
       });
-      expect(seen[0]?.length).toBeLessThan("> make all".length);
+      expect(seen[0]?.length).toBeLessThan("Build all targets".length);
       expect(seen.length).toBeGreaterThan(2);
-      expect(seen.every((title, index) => "> make all".startsWith(title) && title.length > (index === 0 ? 0 : Required.of(seen[index - 1]).length))).toBe(true);
-      expect(seen.at(-1)).toBe("> make all");
+      expect(seen.every((title, index) => "Build all targets".startsWith(title) && title.length > (index === 0 ? 0 : Required.of(seen[index - 1]).length))).toBe(true);
+      expect(seen.at(-1)).toBe("Build all targets");
     });
 
     it("shows whole a step it showed before when that step is the latest again, and every new step under reduced motion", async () => {
-      const build = detail(1, DetailKind.Command, "> build", { tool: "Bash", toolUseId: "t1" });
-      const read = detail(2, DetailKind.Note, "Read: a", { tool: "Read", toolUseId: "t2" });
+      const build = detail(1, DetailKind.Command, "> build", { tool: "Bash", title: "Build the app", toolUseId: "t1" });
+      const read = detail(2, DetailKind.Note, "Read: a", { tool: "Read", title: "Read a", toolUseId: "t2" });
       const readDone = detail(3, DetailKind.Note, "text", { toolUseId: "t2", isError: false });
       render(running());
       await show(running(build));
-      await frames(() => stepTitle() === "> build");
+      await frames(() => stepTitle() === "Build the app");
       await show(running(build, read));
-      await frames(() => stepTitle() === "Read: a");
+      await frames(() => stepTitle() === "Read a");
 
       await show(running(build, read, readDone));
-      expect(stepTitle()).toBe("> build");
+      expect(stepTitle()).toBe("Build the app");
 
       await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
       try {
         await Wait.until(() => expect(TestBed.inject(MotionPreferenceService).reduced()).toBe(true));
-        await show(running(build, read, readDone, detail(4, DetailKind.Command, "> make all", { tool: "Bash", toolUseId: "t4" })));
-        expect(stepTitle()).toBe("> make all");
+        await show(running(build, read, readDone, detail(4, DetailKind.Command, "> make all", { tool: "Bash", title: "Build all targets", toolUseId: "t4" })));
+        expect(stepTitle()).toBe("Build all targets");
       }
       finally {
         await EmulatedMediaFixture.resetAsync();
@@ -1188,25 +1188,25 @@ describe("HistoryMessageComponent", () => {
 
       await click(toggle);
       expect(line()).toBeNull();
-      expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")?.textContent).toBe("> ls");
+      expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")?.textContent).toBe("Listed the folder");
 
       await show(running(ls, edit));
       expect(line()).toBeNull();
 
       await click(toggle);
       expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
-      expect(stepTitle()).toBe("Edit: D:\\other\\a.ts");
+      expect(stepTitle()).toBe("Edited D:\\other\\a.ts");
     });
 
     it("keeps the line with the latest step while an earlier run is open, and hides it only while the live run is open", async () => {
-      render(running(ls, detail(2, DetailKind.Text, "Now the edit."), detail(3, DetailKind.Command, "> pwd", { tool: "Bash" })));
-      await frames(() => stepTitle() === "> pwd");
+      render(running(ls, detail(2, DetailKind.Text, "Now the edit."), detail(3, DetailKind.Command, "> pwd", { tool: "Bash", title: "Check the working folder" })));
+      await frames(() => stepTitle() === "Check the working folder");
       const toggles = [...element().querySelectorAll<HTMLElement>(".run-toggle")];
 
       await click(toggles[0] ?? null);
       expect(toggles.map(t => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
-      expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")?.textContent).toBe("> ls");
-      expect(stepTitle()).toBe("> pwd");
+      expect(element().querySelector("nol-teamrun-activity-block .nol-tool-call-title")?.textContent).toBe("Listed the folder");
+      expect(stepTitle()).toBe("Check the working folder");
 
       await click(toggles[1] ?? null);
       expect(line()).toBeNull();
@@ -1228,8 +1228,8 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("keeps a long title on one line, cut with an ellipsis inside the reply, with the whole title still in the page", async () => {
-      const long = `> ${"a very long command ".repeat(60)}`.trimEnd();
-      render(running(detail(1, DetailKind.Command, long, { tool: "Bash" })));
+      const long = "Check the build and its dependencies ".repeat(30).trimEnd();
+      render(running(detail(1, DetailKind.Command, "make", { tool: "Bash", title: long })));
       const title = one(".activity-step-title");
 
       expect(title.textContent).toBe(long);
@@ -2168,9 +2168,9 @@ describe("HistoryMessageComponent", () => {
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought, detail(1, DetailKind.Text, "Building now.")]));
     expect(titles()).toEqual(["Weighing a temporary project."]);
 
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought, detail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash" })]));
-    await frames(() => titles().at(-1) === "> ls");
-    expect(titles()).toEqual(["Weighing a temporary project.", "> ls"]);
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [thought, detail(1, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", title: "Listed the folder" })]));
+    await frames(() => titles().at(-1) === "Listed the folder");
+    expect(titles()).toEqual(["Weighing a temporary project.", "Listed the folder"]);
   });
 
   it("shows a reply's plan as a one-line card with its title and progress in its place among its answers, never as a step, and updates it in place", async () => {
@@ -2193,7 +2193,7 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector("nol-teamrun-plan-card")).toBe(card);
     expect(textOf("nol-teamrun-plan-card .progress")).toBe("1 of 3");
     await click(element().querySelector<HTMLButtonElement>(".run-toggle"));
-    expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["> ls"]);
+    expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent)).toEqual(["Listed the folder"]);
     expect(element().querySelector("nol-teamrun-activity-block .step-text")).toBeNull();
     expect(follows(paragraph("Here's my plan."), card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
@@ -2867,7 +2867,7 @@ describe("HistoryMessageComponent", () => {
 
     expect(textOf(".reply-error-text")).toBe("The files could not be restored.");
     await click(element().querySelector(".run-toggle"));
-    expect([...element().querySelectorAll("nol-teamrun-activity-block")].map(t => t.querySelector(".nol-tool-call-title")?.textContent)).toEqual(["> ls"]);
+    expect([...element().querySelectorAll("nol-teamrun-activity-block")].map(t => t.querySelector(".nol-tool-call-title")?.textContent)).toEqual(["Listed the folder"]);
   });
 
   it("ends a finished reply with a stats button that shows its tokens in and out, and drops the separate tokens and time line", async () => {
@@ -3183,8 +3183,8 @@ describe("HistoryMessageComponent", () => {
     AppearanceFixture.expectPixels(box(".activity-step").top, line.top);
     AppearanceFixture.expectPixels(box(".activity-step").height, line.height);
 
-    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [text, detail(1, DetailKind.Text, "Then a check."), detail(2, DetailKind.Command, "> ls", { tool: "Bash" })]));
-    await frames(() => textOf(".activity-step-title") === "> ls");
+    await show(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [text, detail(1, DetailKind.Text, "Then a check."), detail(2, DetailKind.Command, "> ls", { tool: "Bash", title: "Listed the folder" })]));
+    await frames(() => textOf(".activity-step-title") === "Listed the folder");
     expect(ReplyTexts.outsideSteps(element())).toEqual([]);
     AppearanceFixture.expectPixels(box(".activity-step").top, line.top);
     AppearanceFixture.expectPixels(box(".activity-step").height, line.height);
@@ -3275,8 +3275,9 @@ describe("HistoryMessageComponent", () => {
 
     await Wait.until(() => expect(replyTexts().map(t => t.textContent?.trim())).toEqual(["First a look.", "Then a check.", "Done."]), MarkdownWait.coldImport);
     expect(replyTexts().map(t => t.classList.contains("nol-message-interim"))).toEqual([false, false, false]);
-    await frames(() => textOf(".activity-step-title") === "> npm test");
-    expect(textOf(".activity-step-title")).toBe("> npm test");
+    const stepTitle = provider === "claude" ? "Running a command" : "Ran a command";
+    await frames(() => textOf(".activity-step-title") === stepTitle);
+    expect(textOf(".activity-step-title")).toBe(stepTitle);
 
     await show(reply(MessageStatus.Completed));
     await expectFolded();
@@ -3303,9 +3304,9 @@ describe("HistoryMessageComponent", () => {
     expect(bar()).toBe(0);
     AppearanceFixture.expectPixels(start(), before);
 
-    await show(running(text, detail(1, DetailKind.Command, "> ls", { tool: "Bash" })));
-    await frames(() => textOf(".activity-step-title") === "> ls");
-    expect(textOf(".activity-step-title")).toBe("> ls");
+    await show(running(text, detail(1, DetailKind.Command, "> ls", { tool: "Bash", title: "Listed the folder" })));
+    await frames(() => textOf(".activity-step-title") === "Listed the folder");
+    expect(textOf(".activity-step-title")).toBe("Listed the folder");
     expect([...element().querySelectorAll(".nol-markdown-view")].map(t => t.textContent?.trim())).toEqual(["First a look."]);
     AppearanceFixture.expectPixels(start(), before);
     expect(box(".run-toggle").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
@@ -3313,12 +3314,12 @@ describe("HistoryMessageComponent", () => {
 
   it.each([MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed])(
     "keeps a working reply's narration in its place once it ends as %s, the run after it folded and the text after the run, with its Worked for line in its footer under them", async status => {
-      const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Text, "Then the rest.")];
+      const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash", title: "Listed the folder" }), detail(2, DetailKind.Text, "Then the rest.")];
       const shown = (): string[] => [...element().querySelectorAll(".nol-markdown-view")].filter(t => Object.isNull(t.closest("nol-teamrun-activity-block")))
         .map(t => Required.of(t.textContent).trim());
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details));
       await Wait.until(() => expect(shown()).toEqual(["First a look.", "Then the rest."]), MarkdownWait.coldImport);
-      await frames(() => textOf(".activity-step-title") === "> ls");
+      await frames(() => textOf(".activity-step-title") === "Listed the folder");
       const place = new ReplyLinePlace(element);
       const working = place.topsTo("Then the rest.");
 
@@ -3334,7 +3335,7 @@ describe("HistoryMessageComponent", () => {
       expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
       expect(Required.of(element().textContent).includes("The provider failed.")).toBe(status === MessageStatus.Failed);
       await click(element().querySelector<HTMLButtonElement>(".run-toggle"));
-      await Wait.until(() => expect(textOf("nol-teamrun-activity-block .nol-tool-call-title")).toBe("> ls"));
+      await Wait.until(() => expect(textOf("nol-teamrun-activity-block .nol-tool-call-title")).toBe("Listed the folder"));
       expect(element().querySelector("nol-teamrun-activity-block .step-text")).toBeNull();
     });
 
@@ -4545,7 +4546,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it("keeps the reader's choices in the store's message index, so a row made again shows them, with paths relative to the project", async () => {
-    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Note, "Read: D:\\repo\\a.ts", { tool: "Read" })]);
+    const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Note, "Read: D:\\repo\\a.ts", { tool: "Read", title: "Read D:\\repo\\a.ts" })]);
     context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, reply], false, false).toJson());
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await store().selectConversation("c1");
@@ -4554,7 +4555,7 @@ describe("HistoryMessageComponent", () => {
     render(reply);
     await click(element().querySelector(".run-toggle"));
     expect([...store().messageIndex().find(t => t.id === reply.id)?.controls?.openRuns() ?? []]).toEqual([0]);
-    expect(textOf(".nol-tool-call-title")).toBe("Read: .\\a.ts");
+    expect(textOf(".nol-tool-call-title")).toBe("Read .\\a.ts");
 
     fixture.destroy();
     render(reply);

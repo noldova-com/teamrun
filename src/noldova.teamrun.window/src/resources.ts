@@ -835,6 +835,8 @@ export class Resources {
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
+  public static readonly runningCommandLabel: string = "Running a command";
+  public static readonly endedCommandLabel: string = "Ran a command";
   public static readonly stepLabel: string = "Step";
   public static readonly deniedStepLabel: string = "Denied";
   public static readonly showMoreLabel: string = "Show more";
@@ -3012,6 +3014,10 @@ export class Resources {
 
   public static formatCompactingFor(duration: string): string {
     return `${Resources.compactingLabel} ${duration}`;
+  }
+
+  public static formatUsedTool(tool: string): string {
+    return `Used ${tool}`;
   }
 
   public static formatCommandCount(count: number): string {

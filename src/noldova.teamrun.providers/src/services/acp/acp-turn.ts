@@ -29,7 +29,6 @@ import { AcpToolCall } from "../../models/acp-tool-call.js";
 import { AcpUnreadImage } from "../../models/acp-unread-image.js";
 import { ReadStep } from "../../models/read-step.js";
 import { SavedImage } from "../../models/saved-image.js";
-import { ShellStep } from "../../models/shell-step.js";
 import type { WriteTargets } from "../../models/write-targets.js";
 import { Resources } from "../../resources.js";
 import type { RoleApplication } from "@noldova/teamrun.protocol";
@@ -39,6 +38,8 @@ import { ImageDataReader } from "../image-data.reader.js";
 import { PlanDetails } from "../plan-details.js";
 import { ScratchFolder } from "../scratch-folder.js";
 import { ShellCommandReader } from "../shell-command.reader.js";
+import { ToolTitleResources } from "../tool-title-resources.js";
+import { ToolTitleReader } from "../tool-title.reader.js";
 import { UsageValues } from "../usage-values.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 import { AcpBackgroundReplies } from "./acp-background-replies.js";
@@ -718,12 +719,15 @@ export class AcpTurn implements IAcpClientListener {
       ? tool.readObjectArray(Resources.contentField).filter(t => t.readOptionalString(Resources.typeField) === Resources.acpDiffType).map(t => AcpTurn.readChange(t))
       : [];
     const served = this.teamRunToolOf(merged);
-    const shell = kind === Resources.acpExecuteKind && Object.isNull(served) && Object.isNull(this.mcpToolOf(tool));
+    const mcp = this.mcpToolOf(tool);
+    const shell = kind === Resources.acpExecuteKind && Object.isNull(served) && Object.isNull(mcp);
+    const name = served?.name ?? mcp?.tool;
     const writes = shell ? AcpTurn.writesOf(merged) : null;
     const payload = {
-      ...merged, files: paths, tool: kind, ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served)), ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
+      ...AcpTurn.without(merged, Resources.titleField), files: paths, tool: kind, ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served)), ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
       ...(Object.isNull(writes) ? {} : writes.toJson()),
-      ...(shell ? AcpTurn.shellOf(merged) : {}),
+      ...(shell ? AcpTurn.shellOf(merged) : { title: Object.isUndefined(name)
+        ? ToolTitleReader.titleOf(kind, merged[Resources.acpRawInputField], paths) : ToolTitleResources.used(name) }),
       ...(kind === Resources.acpReadKind && paths.length === 1 ? new ReadStep(paths.join(String.empty), Resources.acpNumberedReadKindIds.includes(this.kindId)).toJson() : {}),
       ...(Object.isUndefined(image) ? {} : { [Resources.imageDataField]: image.data, [Resources.mediaTypeField]: image.mediaType })
     };
@@ -792,10 +796,13 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private static shellOf(tool: JsonObject): JsonObject {
-    const command = AcpTurn.objectOf(tool[Resources.acpRawInputField])?.[Resources.commandField];
-    if (!Object.isString(command) || String.isNullOrWhitespace(command))
+    const command = AcpTurn.commandIn(tool);
+    if (Object.isNull(command))
       return {};
-    return new ShellStep(ShellCommandReader.innerCommand(command) ?? command, ShellCommandReader.dialectOf(command)).toJson();
+    const raw = tool[Resources.acpRawOutputField];
+    const output = Object.isString(raw) ? raw : AcpSubAgents.outputOf(tool);
+    return ToolTitleReader.shell(ShellCommandReader.innerCommand(command) ?? command, ShellCommandReader.dialectOf(command),
+      tool[Resources.acpRawInputField], tool[Resources.titleField], output);
   }
 
   private static writesOf(tool: JsonObject): WriteTargets | null {
@@ -923,13 +930,13 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private static commandOf(tool: JsonReader): string | null {
-    return AcpTurn.commandIn(tool.toJson());
+    return AcpTurn.commandIn(tool.toJson())?.trim() ?? null;
   }
 
   private static commandIn(tool: JsonObject): string | null {
     const input = AcpTurn.objectOf(tool[Resources.acpRawInputField]);
     const command = Resources.acpCommandFields.map(t => input?.[t]).find(t => Object.isString(t) && !String.isNullOrWhitespace(t));
-    return Object.isString(command) ? command.trim() : null;
+    return Object.isString(command) ? command : null;
   }
 
   private static cleaned(text: string): string {

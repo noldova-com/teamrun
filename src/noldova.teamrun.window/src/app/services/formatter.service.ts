@@ -442,10 +442,11 @@ export class FormatterService {
     const isDenied = FormatterService.isDenied(detail) || (!Object.isNull(entry.result) && FormatterService.isDenied(entry.result)) || browser?.isDenied === true;
     const payload = FormatterService.payloadOf(detail);
     const shell = FormatterService.shellOf(payload);
+    const input = shell ?? FormatterService.legacyInputOf(detail);
     const body = Object.isNull(shell) ? this.bodyOf(entry) : FormatterService.shellOutputOf(payload, entry);
     const exitCode = this.exitCodeOf(detail);
-    const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail);
-    const isColored = !isFailed && !this.isErrorResult(detail) && body?.includes(Resources.terminalEscape) !== true;
+    const isFailed = detail.kind === DetailKind.Error || (!Object.isNull(entry.result) && this.isErrorResult(entry.result)) || this.isFailedStep(detail) || this.isErrorResult(detail);
+    const isColored = !isFailed && body?.includes(Resources.terminalEscape) !== true;
     const outputLanguage = isColored ? FormatterService.outputLanguageOf(payload, Object.isNull(shell) ? ProtocolResources.readOutputLanguageField
       : ProtocolResources.shellOutputLanguageField) : null;
     const isOutputNumbered = Object.isNull(shell) && payload?.[ProtocolResources.readOutputNumberedField] === true;
@@ -458,7 +459,7 @@ export class FormatterService {
     const title = isLive ? this.latestThought(detail) : Object.isNull(browser) ? this.stepTitle(entry, rootPath, status) : browser.title(Resources.browserStepPhases[status]);
     const fallback = isLive ? Resources.thinkingLabel : Resources.stepLabel;
     return new ToolCall(String(detail.sequence), String.isNullOrWhitespace(title) ? fallback : title, FormatterService.kindOf(this.categoryOf(detail)),
-      status, { ...(Object.isNull(shell) ? {} : { input: shell }),
+      status, { ...(Object.isNull(input) ? {} : { input }),
         ...(clips.length > 0 ? { outputState: Object.isNull(messageId) || Object.isNull(clipped) ? ToolCallOutputState.Idle : clipped.outputStateOf(messageId, detail.sequence, clips.filter(t => t !== detail.sequence)) }
           : Object.isNull(body) ? { outputState: ToolCallOutputState.None } : { output: body }),
         ...(Object.isNull(outputLanguage) ? {} : { outputLanguage }), ...(isOutputNumbered ? { isOutputNumbered } : {}),
@@ -561,7 +562,7 @@ export class FormatterService {
     const category = this.categoryOf(detail);
     const agent = this.subAgentOf(detail);
     const status = Object.isNull(agent) ? this.callOf(entry, false, rootPath).status : Resources.subAgentStatuses[agent.status];
-    return new ActivityStep(detail.sequence, this.stepTitle(entry, rootPath, status), category, this.glyphOf(detail, category), this.bodyOf(entry),
+    return new ActivityStep(detail.sequence, this.stepTitle(entry, rootPath, status), category, this.glyphOf(detail, category), this.bodyOf(entry, true),
       status === ToolCallStatus.Failed, status === ToolCallStatus.Denied);
   }
 
@@ -579,12 +580,15 @@ export class FormatterService {
   public stepTitle(entry: ActivityEntry, rootPath: string | null, status: ToolCallStatus): string {
     const detail = entry.detail;
     return PageCardComponent.stepTitleOf(detail.payload, detail.text, entry.result?.text ?? null, status === ToolCallStatus.Running, status === ToolCallStatus.Failed)
-      ?? this.title(detail, rootPath);
+      ?? this.title(detail, rootPath, status === ToolCallStatus.Running);
   }
 
-  public bodyOf(entry: ActivityEntry): string | null {
-    const own = this.body(entry.detail);
-    const result = Object.isNull(entry.result) || String.isNullOrWhitespace(entry.result.text) ? null : entry.result.text;
+  public bodyOf(entry: ActivityEntry, includeCommand: boolean = false): string | null {
+    const payload = FormatterService.payloadOf(entry.detail);
+    const shell = includeCommand ? FormatterService.shellOf(payload) : null;
+    const own = shell?.code ?? (includeCommand && entry.detail.kind === DetailKind.Command ? entry.detail.text : this.body(entry.detail));
+    const output = Object.isNull(shell) ? entry.result?.text ?? payload?.[ProtocolResources.outputField] : FormatterService.shellOutputOf(payload, entry);
+    const result = Object.isString(output) && !String.isNullOrWhitespace(output) ? output : null;
     if (Object.isNull(own))
       return result;
     return Object.isNull(result) ? own : `${own}${Resources.lineSeparator}${result}`;
@@ -603,11 +607,11 @@ export class FormatterService {
     return !Object.isNull(payload) && payload[Resources.isErrorField] === true;
   }
 
-  public title(detail: MessageDetail, rootPath: string | null = null): string {
+  public title(detail: MessageDetail, rootPath: string | null = null, isRunning: boolean = false): string {
     if (detail.kind === DetailKind.Reasoning)
       return FormatterService.plainOf(FormatterService.firstSentence(detail.text));
     const first = FormatterService.firstLineOf(detail.text);
-    const line = FormatterService.commandTitleOf(detail) ?? (this.isProse(detail) ? FormatterService.plainOf(first) : first);
+    const line = this.toolTitleOf(detail, isRunning) ?? (this.isProse(detail) ? FormatterService.plainOf(first) : first);
     if (Object.isNull(rootPath) || String.isNullOrWhitespace(rootPath))
       return line;
     return line.split(rootPath).join(Resources.projectRootMarker);
@@ -618,8 +622,6 @@ export class FormatterService {
       const rest = detail.text.slice(FormatterService.firstSentence(detail.text).length).trimStart();
       return rest.length === 0 ? null : rest;
     }
-    if (!Object.isNull(FormatterService.commandTitleOf(detail)))
-      return detail.text;
     const index = detail.text.indexOf(Resources.lineSeparator);
     return index < 0 ? null : detail.text.slice(index + 1);
   }
@@ -752,7 +754,8 @@ export class FormatterService {
 
   private hasEnded(entry: ActivityEntry): boolean {
     const status = this.stepStatusOf(entry.detail);
-    return Object.isNull(status) ? !Object.isNull(entry.result) : Resources.endedStepStatuses.includes(status);
+    return Object.isNull(status) ? !Object.isNull(entry.result) || Object.isString(FormatterService.payloadOf(entry.detail)?.[ProtocolResources.outputField])
+      : Resources.endedStepStatuses.includes(status);
   }
 
   private hasStepStatus(detail: MessageDetail, statuses: readonly string[]): boolean {
@@ -847,10 +850,23 @@ export class FormatterService {
     return String.fromCharCode(escaped.charCodeAt(0) - Resources.markdownEscapeBase);
   }
 
-  private static commandTitleOf(detail: MessageDetail): string | null {
+  private toolTitleOf(detail: MessageDetail, isRunning: boolean): string | null {
     const payload = FormatterService.payloadOf(detail);
-    const title = detail.kind === DetailKind.Command && !Object.isString(payload?.[Resources.acpToolCallIdField]) ? payload?.[Resources.titleField] : null;
-    return Object.isString(title) && !String.isNullOrWhitespace(title) && title !== FormatterService.firstLineOf(detail.text) ? title : null;
+    const title = payload?.[Resources.titleField];
+    const tool = this.toolName(detail);
+    if (this.categoryOf(detail) === StepCategory.Command) {
+      const command = payload?.[ProtocolResources.shellCommandField] ?? payload?.[ProtocolResources.commandField];
+      const raw = Object.isString(command) ? Object.isString(title) && title.includes(command.trim())
+        : Object.isString(payload?.[Resources.acpToolCallIdField]) || title === FormatterService.firstLineOf(detail.text);
+      if (Object.isString(title) && !String.isNullOrWhitespace(title) && !raw)
+        return FormatterService.firstLineOf(title);
+      return isRunning ? Resources.runningCommandLabel : Resources.endedCommandLabel;
+    }
+    if (Object.isNull(tool) && detail.kind !== DetailKind.FileChange)
+      return null;
+    if (Object.isString(title) && !String.isNullOrWhitespace(title))
+      return title;
+    return Object.isNull(tool) ? null : Resources.formatUsedTool(tool);
   }
 
   private static firstLineOf(text: string): string {
@@ -889,6 +905,13 @@ export class FormatterService {
     return Object.isNull(message.startedAt) ? 0 : (Object.isNull(message.endedAt) ? now : Date.parse(message.endedAt)) - Date.parse(message.startedAt);
   }
 
+  private static legacyInputOf(detail: MessageDetail): ToolCallInput | null {
+    if (detail.kind !== DetailKind.Command)
+      return null;
+    const first = FormatterService.firstLineOf(detail.text);
+    return String.isNullOrWhitespace(first) ? null : ToolCallInput.fromCode(first, null);
+  }
+
   private static shellOf(payload: JsonObject | null): ToolCallInput | null {
     const command = payload?.[ProtocolResources.shellCommandField];
     if (!Object.isString(command) || String.isNullOrWhitespace(command))
@@ -903,7 +926,7 @@ export class FormatterService {
   }
 
   private static shellOutputOf(payload: JsonObject | null, entry: ActivityEntry): string | null {
-    const own = payload?.[ProtocolResources.shellOutputField];
+    const own = payload?.[ProtocolResources.shellOutputField] ?? payload?.[ProtocolResources.outputField];
     const output = Object.isString(own) ? own : entry.result?.text ?? null;
     return Object.isNull(output) || String.isNullOrWhitespace(output) ? null : output.replace(Resources.outerLineBreaksPattern, String.empty);
   }
