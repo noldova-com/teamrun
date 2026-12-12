@@ -727,7 +727,7 @@ export class AcpTurn implements IAcpClientListener {
       ...AcpTurn.without(merged, Resources.titleField), files: paths, tool: kind, ...(Object.isNull(served) ? {} : AcpTurn.servedFieldsOf(served)), ...(this.denied.has(id) ? { [Resources.deniedField]: true } : {}), ...(changes.length > 0 ? { [Resources.changesField]: changes } : {}),
       ...(Object.isNull(writes) ? {} : writes.toJson()),
       ...(shell ? AcpTurn.shellOf(merged) : { title: Object.isUndefined(name)
-        ? ToolTitleReader.titleOf(kind, merged[Resources.acpRawInputField], paths) : ToolTitleResources.used(name) }),
+        ? ToolTitleReader.titleOf(kind, merged[Resources.acpRawInputField], paths, title) : ToolTitleResources.used(name) }),
       ...(kind === Resources.acpReadKind && paths.length === 1 ? new ReadStep(paths.join(String.empty), Resources.acpNumberedReadKindIds.includes(this.kindId)).toJson() : {}),
       ...(Object.isUndefined(image) ? {} : { [Resources.imageDataField]: image.data, [Resources.mediaTypeField]: image.mediaType })
     };

@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { MessageDetail } from "@noldova/teamrun.protocol";
 
 import { ShellDialect } from "../enums/shell-dialect.js";
 import { ShellStep } from "../models/shell-step.js";
@@ -20,12 +21,12 @@ export class ToolTitleReader {
   public static shell(command: string, dialect: ShellDialect | null, input: JsonValue | undefined, label?: JsonValue,
     output: string | null = null): JsonObject {
     const description = ToolTitleReader.field(input, Resources.descriptionField);
-    const title = [description, label].find(t => Object.isString(t) && !String.isNullOrWhitespace(t) && !t.includes(command.trim()))
+    const title = [description, label].find(t => Object.isString(t) && !String.isNullOrWhitespace(t) && !MessageDetail.repeatsCommand(t, command))
       ?? CommandTitleReader.titleOf(command, dialect ?? ShellDialect.Posix);
     return { ...new ShellStep(command, dialect, output).toJson(), ...(Object.isNull(title) ? {} : { title }) };
   }
 
-  public static titleOf(tool: string, input: JsonValue | undefined, locations: readonly string[] = []): string {
+  public static titleOf(tool: string, input: JsonValue | undefined, locations: readonly string[] = [], fallback?: string): string {
     const path = ToolTitleReader.field(input, Resources.claudeFileToolPathKeys.get(tool) ?? Resources.claudeReadPathField)
       ?? ToolTitleReader.field(input, Resources.pathField);
     const files = locations.length > 0 ? locations : Object.isNull(path) ? [] : [path];
@@ -47,7 +48,7 @@ export class ToolTitleReader {
       if (Object.isString(site) && site.length > 0)
         return Resources.formatReadTitle([site]);
     }
-    return ToolTitleResources.used(tool);
+    return fallback ?? ToolTitleResources.used(tool);
   }
 
   private static field(input: JsonValue | undefined, name: string): string | null {

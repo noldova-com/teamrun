@@ -109,4 +109,7 @@ A command that showed **Running a command** now reads **Ran a command**.
 
 ![The open list shows a thought, Check the working tree and Ran a command](/screenshots/chats-activity-steps.png)
 
+When a tool call fails, its step shows **Failed**, including calls from Pi and local models.
+To see the input and output of a failed step automatically, turn on **Open failed steps** in Settings › TeamRun › Chat details.
+
 See [Steps](approving.md#steps) for how to show or hide the live step.

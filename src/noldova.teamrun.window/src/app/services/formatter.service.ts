@@ -858,7 +858,7 @@ export class FormatterService {
       if (Object.isString(tool) && Resources.terminalStepTools.includes(tool) && Object.isString(title))
         return title;
       const command = payload?.[ProtocolResources.shellCommandField] ?? payload?.[ProtocolResources.commandField];
-      const raw = Object.isString(command) ? Object.isString(title) && title.includes(command.trim())
+      const raw = Object.isString(command) ? Object.isString(title) && MessageDetail.repeatsCommand(title, command)
         : Object.isString(payload?.[Resources.acpToolCallIdField]) || title === FormatterService.firstLineOf(detail.text);
       if (Object.isString(title) && !String.isNullOrWhitespace(title) && !raw)
         return FormatterService.firstLineOf(title);

@@ -1528,6 +1528,18 @@ describe("HistoryMessageComponent", () => {
     expect(textOf(".nol-tool-call")).toContain("3 tests passed");
   });
 
+  it.each(["bash", "run_command"])("marks an inline %s error failed and follows Open failed steps", async tool => {
+    const failed = detail(0, DetailKind.Command, `${tool}: make`, { tool, shellCommand: "make", toolUseId: "t1", output: "Build failed", isError: true });
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, [failed]));
+    await click(one(".run-toggle"));
+    await Wait.until(() => expect(textOf(".nol-tool-call-status")).toBe("Failed"));
+    expect(one(".nol-tool-call-toggle").getAttribute("aria-expanded")).toBe("false");
+
+    context.changeSetting(Resources.openFailedStepsSetting, true);
+    await Wait.until(() => expect(one(".nol-tool-call-toggle").getAttribute("aria-expanded")).toBe("true"));
+    expect(textOf(".nol-tool-call-output")).toBe("Build failed");
+  });
+
   it("folds a failed step with its Failed status on its line while Open failed steps is off, opens it in the reply already shown once the setting is on, and keeps a step opened or folded by hand", async () => {
     const failed = (sequence: number): MessageDetail => detail(sequence, DetailKind.Command, `$ npm test ${sequence}\n(exit 1)`, { command: `npm test ${sequence}`, cwd: "D:\\repo", exitCode: 1, status: "failed" });
     const toggles = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".nol-tool-call-toggle")];

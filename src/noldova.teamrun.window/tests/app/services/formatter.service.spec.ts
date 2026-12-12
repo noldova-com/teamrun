@@ -512,6 +512,8 @@ describe("FormatterService", () => {
   });
 
   it.each([
+    { tool: "Bash", command: "ls", title: "Check the tools folder", expected: "Check the tools folder" },
+    { tool: "execute", command: "npm test", title: "Execute `npm test`", expected: "Running a command" },
     { tool: "terminal_run", command: "ls", title: "Run in Tools", expected: "Run in Tools" },
     { tool: "Bash", command: "npm test", title: "Check the build", expected: "Check the build" },
     { tool: "bash", command: "cat index.ts", title: "Read index.ts", expected: "Read index.ts" },
@@ -530,6 +532,13 @@ describe("FormatterService", () => {
 
     expect([formatter().stepOf(failed, null).title, call.title, call.input?.code, call.output, call.status])
       .toEqual([ended, ended, command, "No tests found", ToolCallStatus.Failed]);
+  });
+
+  it("shows only the output when an old command starts with a blank line", () => {
+    const entry = new ActivityEntry(detail(0, DetailKind.Command, "\nStill here"), null);
+    const call = formatter().callOf(entry, false, null);
+
+    expect([call.title, call.input, call.output]).toEqual(["Ran a command", null, "Still here"]);
   });
 
   it("keeps the command and output of a tool that finishes in its own step", () => {
