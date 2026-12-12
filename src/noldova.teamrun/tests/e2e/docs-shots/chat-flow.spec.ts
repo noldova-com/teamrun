@@ -45,6 +45,7 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     const built = team.panel.locator("nol-teamrun-history-message").filter({ hasText: ChatFlow.BUILT });
     await expect(built).toBeVisible({ timeout: 60_000 });
     await built.locator("[aria-expanded='false']").first().click();
+    await built.getByRole("button", { name: "Ran a command", exact: true }).click({ timeout: 60_000 });
     await expect(built.getByText("npm test").first()).toBeVisible({ timeout: 60_000 });
     await DocsShot.takeAsync(page, "approving-reply", built);
 
