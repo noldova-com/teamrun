@@ -146,7 +146,7 @@ describe("OrganizationUnitEditorComponent", () => {
     const head = box(one(".head"));
     const close = box(one(".close"));
     const fields = [...element().querySelectorAll(".nol-teamrun-field")].map(box);
-    const controls = [one("input.name-field"), one(".type-field .type-choice"), one(".color-field"), one(".leader-field"), one(".place-field")].map(box);
+    const controls = [one("input.name-field"), one(".type-field .type-choice"), one(".unit-color"), one(".leader-field"), one(".place-field")].map(box);
     const remove = box(one(".delete"));
 
     AppearanceFixture.expectPixels(head.left, host.left + space(3));
