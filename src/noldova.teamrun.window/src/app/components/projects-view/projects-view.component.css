@@ -56,6 +56,7 @@
   margin-block-start: var(--nol-tree-row-gap);
 }
 
+.nol-teamrun-action + .nol-teamrun-action,
 nol-section-header + p.nol-teamrun-row,
 :is(.nol-teamrun-pins, .nol-teamrun-project-list, .nol-teamrun-chat-list) > .nol-teamrun-drag-item:first-child,
 .nol-teamrun-organization-list > .nol-teamrun-drag-item:first-child > .nol-teamrun-row:first-child {
