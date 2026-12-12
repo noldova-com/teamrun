@@ -61,6 +61,8 @@ export class FakeCheckpoints implements ICheckpointsService {
   public readonly lists: ListRequest[] = [];
   public readonly releases: ReleaseFolderRequest[] = [];
   public releaseError: Error | null = null;
+  public releaseGate: Promise<void> | null = null;
+  public releasesAnswered: number = 0;
   public listError: Error | null = null;
   public deleteError: Error | null = null;
   public deleteOutcome: DeleteFolderOutcome = DeleteFolderOutcome.Deleted;
@@ -243,6 +245,8 @@ export class FakeCheckpoints implements ICheckpointsService {
       return this.holdAsync(signal);
     if (!Object.isNull(this.releaseError))
       return Promise.reject(this.releaseError);
+    if (!Object.isNull(this.releaseGate))
+      return this.releaseGate.then(() => { this.releasesAnswered += 1; });
     return Promise.resolve();
   }
 

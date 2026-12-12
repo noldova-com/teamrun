@@ -110,19 +110,38 @@ export class FolderLeavesTests {
   }
 
   @TestMethod
-  public async logsAReleaseTheModuleNeverAnswersAtTenSeconds(): Promise<void> {
+  public async answersADeleteBeforeItsReleaseAndReleasesWhenTheModuleTakesItLaterThanTenSeconds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    const { promise: turn, resolve: takeTurn } = Promise.withResolvers<void>();
+    host.checkpoints.releaseGate = turn;
+
+    const response = await host.dispatcher.dispatch(new Request("r", MethodName.ChatDelete, JsonReader.toJsonValue(new ChatDeleteParams(chat.id).toJson())));
+    await host.until("the release", () => host.checkpoints.releases.length === 1);
+    const answered = host.checkpoints.releasesAnswered;
+    host.timer.advance(Resources.checkpointDeleteDeadline * 2);
+    takeTurn();
+    await host.engine.waitForIdle();
+
+    const released = `${host.checkpoints.releasesAnswered} ${FolderLeavesTests.released(host)} ${host.checkpoints.signals.at(-1)?.aborted ?? false}`;
+    Assert.areEqual(`false 0 1 ${project.id} false`, `${response.hasErrors} ${answered} ${released}`);
+    Assert.areEqual("", host.log.lines.join("\n"));
+  }
+
+  @TestMethod
+  public async abortsAReleaseStillWaitingAtShutdownWithoutLoggingIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
     host.checkpoints.holds = "release";
-    host.checkpoints.isAbortIgnored = true;
-    const deleting = host.dispatcher.dispatch(new Request("r", MethodName.ChatDelete, JsonReader.toJsonValue(new ChatDeleteParams(chat.id).toJson())));
+    await FolderLeavesTests.answerAsync(host, MethodName.ChatDelete, new ChatDeleteParams(chat.id).toJson());
     await host.until("the release", () => host.checkpoints.releases.length === 1);
 
-    host.timer.advance(Resources.checkpointDeleteDeadline);
+    await host.engine.shutdown();
 
-    Assert.isFalse((await deleting).hasErrors);
-    Assert.areEqual(Resources.formatFolderNotReleased(project.id, Resources.releaseTimedOut), host.log.lines.join("\n"));
+    Assert.areEqual("true", `${host.checkpoints.signals.at(-1)?.aborted}`);
+    Assert.areEqual("", host.log.lines.join("\n"));
   }
 
   @TestMethod
@@ -142,6 +161,12 @@ export class FolderLeavesTests {
   }
 
   private static async succeedAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {
+    const answer = await FolderLeavesTests.answerAsync(host, method, payload);
+    await host.engine.waitForIdle();
+    return answer;
+  }
+
+  private static async answerAsync(host: CoreHost, method: MethodName, payload: unknown): Promise<unknown> {
     const response: Response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
     Assert.isFalse(response.hasErrors);
     return response.payload;

@@ -98,8 +98,7 @@ export class ReplyCheckpoints {
   }
 
   public async releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void> {
-    const request = new ReleaseFolderRequest(ReplyCheckpoints.referenceOf(folder));
-    await this.withinAsync(within => this.service.releaseFolderAsync(request, within), Resources.checkpointDeleteDeadline, Resources.releaseTimedOut, signal);
+    await this.service.releaseFolderAsync(new ReleaseFolderRequest(ReplyCheckpoints.referenceOf(folder)), signal);
   }
 
   private async compareAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal: AbortSignal): Promise<ReplyEvidence> {

@@ -9,7 +9,6 @@
 import "@noldova/context.core";
 import { ChatListParams } from "@noldova/teamrun.protocol";
 
-import { TimeoutException } from "../../exceptions/timeout.exception.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -25,13 +24,16 @@ export class FolderLeaves {
   private readonly checkpoints: ReplyCheckpoints | null;
   private readonly log: ILog | null;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
+  private readonly track: IEngineCallbacks["track"];
+  private readonly closing: AbortController = new AbortController();
 
-  public constructor(services: EngineServices, findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"]) {
+  public constructor(services: EngineServices, findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"], track: IEngineCallbacks["track"]) {
     this.chats = services.chats;
     this.projects = services.projects;
     this.checkpoints = services.checkpoints;
     this.log = services.log;
     this.findWorkFolderAsync = findWorkFolderAsync;
+    this.track = track;
   }
 
   public async leaveAsync<T>(chatId: string, change: () => Promise<T>): Promise<T> {
@@ -42,17 +44,22 @@ export class FolderLeaves {
     const left = Object.isNull(chat) ? null : await this.findWorkFolderAsync(chat, false);
     const changed = await change();
     if (!Object.isNull(left))
-      await this.releaseUnusedAsync(checkpoints, left);
+      this.track(chatId, this.releaseUnusedAsync(checkpoints, left));
     return changed;
+  }
+
+  public close(): void {
+    this.closing.abort();
   }
 
   private async releaseUnusedAsync(checkpoints: ReplyCheckpoints, folder: WorkFolder): Promise<void> {
     try {
       if (!await this.isUsedAsync(folder.id))
-        await checkpoints.releaseAsync(folder);
+        await checkpoints.releaseAsync(folder, this.closing.signal);
     }
     catch (error) {
-      this.log?.write(Resources.formatFolderNotReleased(folder.id, error instanceof TimeoutException ? error.message : Resources.formatFailureKind(error)));
+      if (!this.closing.signal.aborted)
+        this.log?.write(Resources.formatFolderNotReleased(folder.id, Resources.formatFailureKind(error)));
     }
   }
 

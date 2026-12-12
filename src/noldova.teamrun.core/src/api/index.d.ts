@@ -2771,9 +2771,11 @@ export interface IChatEngine {
   releaseProjectAsync(project: Project): Promise<void>;
 
   /**
-   * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, then asks the
-   * checkpoints module to stop watching that folder when no conversation uses it any more; the folder's checkpoints stay. A release
-   * the module refuses or doesn't answer in time is logged with `Resources.formatFolderNotReleased`, never thrown.
+   * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, and returns once the
+   * change is done. Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching
+   * that folder when no conversation uses it any more; the folder's checkpoints stay. The release has no deadline, so one queued behind
+   * the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
+   * `Resources.formatFolderNotReleased`, never thrown.
    * @param chatId The conversation the change is for.
    * @param change The change.
    * @returns What the change returns.
@@ -5096,10 +5098,6 @@ export declare class Resources {
    * Why a chat's folder was kept when its checkpoints weren't deleted within `checkpointDeleteDeadline`.
    */
   public static readonly deleteTimedOut: string;
-  /**
-   * Why the checkpoints module still watches a folder no conversation uses, when its release took longer than `checkpointDeleteDeadline`.
-   */
-  public static readonly releaseTimedOut: string;
   /**
    * Why a project's checkpoints weren't counted when the list took longer than `checkpointListDeadline`.
    */
@@ -11040,7 +11038,6 @@ export declare class ReplyCheckpoints {
    * @param folder The work folder.
    * @param signal Ends the release when it aborts.
    * @throws {Error} When the module refuses the release, or the signal aborts it.
-   * @throws {TimeoutException} When the release takes longer than the delete deadline, with `Resources.releaseTimedOut`.
    */
   public releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void>;
 }
