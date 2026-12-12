@@ -142,7 +142,7 @@ export class ProviderModelTests {
   }
 
   @TestMethod
-  public keepsEffortNotesThroughJsonWritesNoneWhenEmptyAndRefusesABlankOrUnlistedNote(): void {
+  public keepsEffortNotesThroughJsonWritesNoneWhenEmptyAndRefusesABlankNoteOrOneForALevelNotListed(): void {
     const model = new ProviderModel("astra", "Astra", "", ["medium", "persistent"], true, null, null, "medium", {}, [], null, null, null, null,
       { persistent: "Runs for hours." });
     const plain = new ProviderModel("id", "Label", "", ["low"], false, null, null, "low");
@@ -155,6 +155,8 @@ export class ProviderModelTests {
       { low: " " }), ArgumentException).parameterName);
     Assert.areEqual("effortNotes", Assert.throws(() => new ProviderModel("id", "Label", "", ["low"], false, null, null, null, {}, [], null, null, null, null,
       { max: "Max" }), ArgumentException).parameterName);
+    Assert.areEqual("effortNotes", Assert.throws(() => new ProviderModel("id", "Label", "", null, false, null, null, null, {}, [], null, null, null, null,
+      { low: "Low" }), ArgumentException).parameterName);
   }
 
   @TestMethod
