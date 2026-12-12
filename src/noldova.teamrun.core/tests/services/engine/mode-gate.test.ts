@@ -77,6 +77,20 @@ export class ModeGateTests {
   }
 
   @TestMethod
+  public async refusesAnAskForAReadOnlyOwnModeOnlyWhenTheOwnKindListsModes(): Promise<void> {
+    const listing = ModeGateTests.adapter();
+    const bare = new FakeProviderAdapter();
+    const gate = (adapter: FakeProviderAdapter, mode: string | null): ModeGate =>
+      new ModeGate(() => adapter, () => Promise.resolve(new ModeGateCeiling("Bob", ModeGateTests.readOnly, false, "fake", mode)));
+
+    const listed = await gate(listing, "read").verdictAsync(ModeGateTests.item("read", false, ModeGatePath.Grant));
+    const unlisted = await gate(bare, null).verdictAsync(ModeGateTests.item(null, false, ModeGatePath.Grant));
+
+    Assert.areEqual(Resources.formatGrantReadOnly("Bob", "Fake provider"), listed.refusal);
+    Assert.isNull(unlisted.refusal);
+  }
+
+  @TestMethod
   public async checksAgainWhenTheTeammatesModeChangesWhileTheCeilingIsRead(): Promise<void> {
     const item = ModeGateTests.item("edit", false);
     const levels = [ModeGateTests.unrestricted, ModeGateTests.readOnly];

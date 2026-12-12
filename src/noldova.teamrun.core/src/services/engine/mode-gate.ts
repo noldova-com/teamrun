@@ -61,9 +61,15 @@ export class ModeGate {
     const refusal = ModeGate.refusalOf(item, ceiling, adapter);
     if (!Object.isNull(refusal))
       return new ModeGateVerdict(refusal, true);
-    if (ModeGate.grants.includes(item.path) && !item.planning && ceiling.level <= Resources.handOffReadOnlyLevel)
+    if (ModeGate.grants.includes(item.path) && !item.planning && this.readsOnly(ceiling))
       return new ModeGateVerdict(Resources.formatGrantReadOnly(ceiling.teammate, kind), false);
     return new ModeGateVerdict(null, false);
+  }
+
+  private readsOnly(ceiling: ModeGateCeiling): boolean {
+    if (ceiling.level > Resources.handOffReadOnlyLevel)
+      return false;
+    return Object.isNull(ceiling.ownKind) || this.adapterOf(ceiling.ownKind).modes.length > 0;
   }
 
   private static refusalOf(item: ModeGateItem, ceiling: ModeGateCeiling, adapter: IProviderAdapter): string | null {

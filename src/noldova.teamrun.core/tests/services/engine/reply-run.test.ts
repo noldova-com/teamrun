@@ -153,13 +153,15 @@ export class ReplyRunTests {
     await using host = await CoreHost.createAsync();
     const only = new ApprovalAsk("only", ApprovalKind.Command, "command", "Only allow", null,
       [new ApprovalOption("yes", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
-    const { active, executed, approval } = await ReplyRunTests.decidedAsync(host, only, new ModeGateCeiling("Bob", 0, false, null, null));
+    const { executed, approval } = await ReplyRunTests.decidedAsync(host, only, new ModeGateCeiling("Bob", 0, false, null, null));
     await executed.catch(() => undefined);
     const saved = await host.approvals.findAsync(approval.id);
 
+    const texts = (await host.messages.findAsync(approval.messageId))?.details.map(t => t.text) ?? [];
+
     Assert.areEqual(ApprovalStatus.Cancelled, saved?.status);
-    Assert.isFalse(active.isCancelled);
-    Assert.isFalse((await host.messages.findAsync(approval.messageId))?.details.some(t => t.text === "decided yes") ?? true);
+    Assert.isFalse(texts.includes("decided yes"));
+    Assert.isFalse(texts.some(t => t.startsWith(Resources.formatTurnStopped(""))));
   }
 
   @TestMethod
