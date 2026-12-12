@@ -131,6 +131,8 @@ export class Resources {
   public static readonly copilotSharedServerNamedLikeOwnShort: string = "has its own server by this name";
   public static readonly copilotSharedServerNamedLikeOwn: string = "GitHub Copilot has an MCP server of its own by this name. TeamRun turns "
     + "Copilot's own servers off by name, which would turn this one off too, and while they're on, both load under one name and which one Copilot uses is unknown.";
+  public static readonly copilotDelegationOffArguments: readonly string[] = ["task", "run_dynamic_workflow", "dynamic_workflows_manage", "write_agent", "skill"]
+    .map(t => `--excluded-tools=${t}`);
   public static readonly copilotAllowToolArgument: string = "--allow-tool";
   public static readonly copilotUserMcpSource: string = "user";
   public static readonly copilotProjectMcpSource: string = "project";
@@ -441,6 +443,7 @@ export class Resources {
   public static readonly grokFallbackModels: readonly string[] = ["grok-4.6", "grok-4.5"];
   public static readonly codexDefaultReasoningEffortField: string = "defaultReasoningEffort";
   public static readonly codexEffortNames: Readonly<Record<string, string>> = { xhigh: "Extra high" };
+  public static readonly codexEffortNotes: Readonly<Record<string, string>> = { persistent: "Can run for hours and uses much more of your plan." };
   public static readonly codexServiceTiersField: string = "serviceTiers";
   public static readonly codexSpeedTiersField: string = "additionalSpeedTiers";
   public static readonly codexDefaultServiceTierField: string = "defaultServiceTier";
@@ -602,6 +605,7 @@ export class Resources {
   }
 
   public static readonly codexOwnComputerToolsOff: JsonObject = { browser_use: false, computer_use: false };
+  public static readonly codexDelegationOff: JsonObject = { multi_agent: false, multi_agent_v2: false };
   public static readonly codexNoToolsConfig: JsonObject = {
     plugins: {},
     notify: [],
@@ -630,10 +634,16 @@ export class Resources {
   public static readonly acpSignalField: string = "signal";
   public static readonly acpTerminalIdPrefix: string = "teamrun-terminal-";
   public static readonly acpTerminalCommandSeparator: string = " ";
+  public static readonly acpTerminalPlainArgument: RegExp = /^[^\s"'\\]+$/u;
+  public static readonly acpTerminalBareArgument: RegExp = /^[^\s"']+$/u;
   public static readonly acpTerminalOutputLimit: number = 1024 * 1024;
   public static readonly acpTerminalExitWait: number = 5_000;
   public static readonly acpEndedToolStatuses: readonly string[] = ["completed", "failed"];
   public static readonly acpTerminalOtherSession: string = "This terminal request names a session other than the turn's.";
+  public static readonly acpTerminalRunOption: string = "teamrun-terminal-run";
+  public static readonly acpTerminalSkipOption: string = "teamrun-terminal-skip";
+  public static readonly acpTerminalAllowName: string = "Run once";
+  public static readonly acpTerminalRejectName: string = "Don't run";
   public static readonly utf8ContinuationMask: number = 0xc0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly acpModeField: string = "mode";
@@ -2106,6 +2116,8 @@ export class Resources {
   public static readonly codexReadOnlyModeDescription: string = "Reads files in the workspace, and asks before edits and internet access.";
   public static readonly codexWakePrompt: string = "A sub-agent you started in the background has ended, and its result is in this turn. "
     + "Go on with the work it was for, or end your turn if nothing is left.";
+  public static readonly acpSubAgentUnavailable: string = "It can't turn its own sub-agents off for one turn, "
+    + "so a sub-agent there could start sub-agents of its own.";
   public static readonly acpBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background ends when your turn ends, "
     + "and nothing it finds reaches you after that, so wait for each one's result before you end your turn.";
   public static readonly copilotBackgroundSubAgentsNote: string = "A sub-agent of your own that you start in the background keeps your turn open until it ends, "
@@ -2242,6 +2254,7 @@ export class Resources {
   public static readonly cursorPermissionsField: string = "permissions";
   public static readonly cursorAllowField: string = "allow";
   public static readonly cursorDenyField: string = "deny";
+  public static readonly opencodeDenyRule: string = "deny";
   public static readonly cursorMcpRuleServer: RegExp = /^\s*Mcp\(\s*([^:)]*)/i;
   public static readonly cursorRuleWildcard: string = "*";
   public static readonly cursorPosixInstallCommand: string = "curl https://cursor.com/install -fsS | bash";
@@ -2708,6 +2721,7 @@ export class Resources {
     completed: SubAgentStatus.Completed, failed: SubAgentStatus.Failed, stopped: SubAgentStatus.Stopped
   };
   public static readonly claudeAgentTools: readonly string[] = ["Agent", "Task"];
+  public static readonly claudeDelegationTools: readonly string[] = [...Resources.claudeAgentTools, "Workflow", "RemoteTrigger", "Skill"];
   public static readonly claudeSubagentTypeField: string = "subagent_type";
   public static readonly claudeRunInBackgroundField: string = "run_in_background";
   public static readonly claudeAgentCompletedStatus: string = "completed";
@@ -3042,6 +3056,13 @@ export class Resources {
   public static readonly piBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly fxBackgroundCommandsAbility: string = "it offers no way to stop one";
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
+  public static readonly codexMoveCommandAbility: string = "it has no request to move a running command; its shell tool returns to it after at most 30 seconds and leaves the command running";
+  public static readonly copilotMoveCommandAbility: string = "only its own developer kit can move one, not the agent protocol TeamRun uses";
+  public static readonly grokMoveCommandAbility: string = "TeamRun doesn't send Grok's own request to move one yet";
+  public static readonly cursorMoveCommandAbility: string = "its agent protocol server offers no way to move one";
+  public static readonly antigravityMoveCommandAbility: string = "it offers no way to move one";
+  public static readonly fxMoveCommandAbility: string = "it moves every command to the background on its own after 30 seconds";
+  public static readonly acpAgentMoveCommandAbility: string = "the agent protocol has no way to let a command TeamRun runs outlive its tool call without ending it";
   public static readonly claudeExplorerAbility: string = "Plan mode";
   public static readonly codexExplorerAbility: string = "a command a rule allows runs outside its sandbox, so an explorer could change files";
   public static readonly copilotExplorerAbility: string = "TeamRun doesn't support this for it yet; Copilot has a read-only mode, but TeamRun names none for it";
@@ -3610,6 +3631,16 @@ export class Resources {
     return `Tool ${tool}`;
   }
 
+  public static formatSleep(milliseconds: number | null): string {
+    if (Object.isNull(milliseconds))
+      return "Waiting";
+    const seconds = Math.max(0, Math.round(milliseconds / 1000));
+    if (seconds < 60)
+      return `Waiting up to ${seconds}s`;
+    const minutes = Math.floor(seconds / 60);
+    return minutes < 60 ? `Waiting up to ${minutes}m ${seconds % 60}s` : `Waiting up to ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  }
+
   public static formatWebSearch(query: string): string {
     return `Web search: ${query}`;
   }
@@ -4011,6 +4042,22 @@ export class Resources {
 
   public static formatAcpTerminalUnknown(terminalId: string): string {
     return `TeamRun has no terminal ${terminalId} for this session.`;
+  }
+
+  public static formatAcpTerminalRefused(providerName: string, command: string): string {
+    return `TeamRun didn't run ${providerName}'s command ${command}: no running turn of this chat approved it.`;
+  }
+
+  public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string {
+    return assignments.length === 0 ? `${command} in ${directory}` : `${command} in ${directory} with ${assignments.join(", ")}`;
+  }
+
+  public static formatAcpTerminalQuoted(argument: string): string {
+    return `"${argument.replaceAll("\"", "\\\"")}"`;
+  }
+
+  public static formatAcpTerminalVariable(name: string, value: string): string {
+    return `${name}=${value}`;
   }
 
   public static formatAcpTerminalOutside(providerName: string, directory: string): string {

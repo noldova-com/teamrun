@@ -60,6 +60,27 @@ import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.
 @TestClass
 export class ClaudeAdapterTests {
   @TestMethod
+  public async turnsItsOwnSubAgentToolsOffForATurnThatDelegatesNothingAndLeavesThemOnOtherwise(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    mkdirSync(provider.profileDir, { recursive: true });
+    writeFileSync(join(provider.profileDir, ".claude.json"), "{}");
+    const disallowed: (string | null)[] = [];
+    for (const [delegates, own] of [[false, false], [false, true], [true, true]]) {
+      const plain = host.createRequest("Brief", own ? provider.withOwnMcpServers(true) : provider);
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-sub", "none", null, []), SdkMessages.success("s-sub", "done")]);
+      await adapter.runTurn(new TurnRequest(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, null, [], null, null, {}, false, null, [],
+        null, undefined, undefined, null, false, null, false, null, [], null, delegates), new RecordingTurnListener(), new AbortController().signal);
+      disallowed.push(host.factory.lastOptions?.disallowedTools?.join(",") ?? null);
+    }
+    await adapter.shutdown();
+
+    const off = "Agent,Task,Workflow,RemoteTrigger,Skill";
+    Assert.areEqual(JSON.stringify([`mcp__*,${off}`, off, ""]), JSON.stringify(disallowed));
+  }
+
+  @TestMethod
   public async offKeepsThePersonsServersAndConnectorsOutOfTheTurnAndOnPassesThePersonsServersAndAsksForTheirTools(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
@@ -4934,6 +4955,7 @@ export class ClaudeAdapterTests {
         { todos: [{ content: "Read the code", status: "in_progress", activeForm: "Reading the code" }] })], "claude-opus-5"),
       SdkMessages.user("22222222-2222-2222-2222-222222222222", [SdkMessages.toolResult("tu-plan", "ok")]), SdkMessages.success("s-plan", "Planned.")]);
     background.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-background", "none", null, []),
+      SdkMessages.taskStarted("s-background", "build", "tool-build", false, "npm run build"),
       SdkMessages.taskStarted("s-background", "server", undefined, true, "npm start"), new StampedStep(SdkMessages.success("s-background", "Started")), new WaitForCloseStep()]);
     subAgent.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-agent", "none", null, []),
       new StampedStep(SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.toolUse("toolu_agent", "Agent",

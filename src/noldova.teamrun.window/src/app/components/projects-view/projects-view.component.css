@@ -16,7 +16,10 @@
 .nol-teamrun-projects {
   --nol-teamrun-group-indent: calc(var(--nol-space-2) + var(--nol-icon));
   --nol-teamrun-nested-step: calc(var(--nol-icon) + var(--nol-space-1));
-  --nol-section-header-space-above: var(--nol-row-gap, calc(2 * var(--nol-tab-inset)));
+  --nol-section-header-space-above: var(--nol-row-gap);
+  --nol-teamrun-action-height: calc(var(--nol-space-6) + var(--nol-space-half));
+  --nol-tree-row-height: var(--nol-space-6);
+  --nol-tree-row-gap: var(--nol-space-half);
 
   flex: auto;
   min-height: 0;
@@ -46,15 +49,25 @@
 
 .nol-teamrun-row + .nol-teamrun-row,
 .nol-teamrun-row + .nol-teamrun-conversation-list,
-nol-section-header + p.nol-teamrun-row,
-:is(.nol-teamrun-pins, .nol-teamrun-project-list, .nol-teamrun-chat-list) > .nol-teamrun-drag-item:first-child,
 .nol-teamrun-drag-item + :is(.nol-teamrun-drag-item, .nol-teamrun-row),
 .nol-teamrun-organization-list .nol-teamrun-row {
-  margin-block-start: var(--nol-row-gap, calc(2 * var(--nol-tab-inset)));
+  margin-block-start: var(--nol-tree-row-gap);
+}
+
+.nol-teamrun-action + .nol-teamrun-action,
+nol-section-header + p.nol-teamrun-row,
+:is(.nol-teamrun-pins, .nol-teamrun-project-list, .nol-teamrun-chat-list) > .nol-teamrun-drag-item:first-child,
+.nol-teamrun-organization-list > .nol-teamrun-drag-item:first-child > .nol-teamrun-row:first-child {
+  margin-block-start: var(--nol-row-gap);
 }
 
 .nol-teamrun-projects > nol-section-header {
-  --nol-section-header-height: var(--nol-tree-row-height);
+  --nol-section-header-height: var(--nol-teamrun-action-height);
+}
+
+.nol-teamrun-action,
+nol-section-header + p.nol-teamrun-row {
+  min-height: var(--nol-teamrun-action-height);
 }
 
 .nol-teamrun-row:hover {

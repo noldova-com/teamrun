@@ -91,7 +91,7 @@
     {
       "name": "teamrun.openFailedSteps",
       "title": "Open failed steps",
-      "description": "Opens a reply's failed step by itself, with its input and output. Off, a failed step stays folded like any other, its Failed status still on its line, and opens when you open it.",
+      "description": "Opens a reply's failed step, and a failed background task, by itself, with its input and output. Off, a failed step or task stays folded like any other, its Failed status still on its line, and opens when you open it.",
       "type": { "kind": "Boolean" },
       "default": false,
       "locality": "Shared",
@@ -102,7 +102,7 @@
     {
       "name": "teamrun.otherChatMessages",
       "title": "Messages from other chats",
-      "description": "How a chat shows text from another chat: a message another chat's teammate sends, and the replies quoted when work this chat passed on ends. Folded shows only their header line, which opens them; Open shows their whole text. A message you open or fold yourself stays that way while its chat is open.",
+      "description": "How a chat shows a message a teammate's reply sent to another chat, and the line saying no reply came back from work sent to another chat. Folded shows only their line, which opens them; Open shows their whole text. One you open or fold yourself stays that way while its chat is open. A message or reply that comes from another chat always shows whole, under its teammate's name.",
       "type": {
         "kind": "Choice",
         "options": [
@@ -111,6 +111,34 @@
         ]
       },
       "default": "Folded",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
+      "name": "teamrun.groupMinutes",
+      "title": "Group messages within",
+      "description": "Messages a sender writes within this many minutes of their previous one share one avatar and name. At 0, every message shows its own.",
+      "type": { "kind": "Number", "minimum": 0, "maximum": 60, "step": 1 },
+      "default": 10,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Chat details"
+    },
+    {
+      "name": "teamrun.messageFooter",
+      "title": "Show a message's footer",
+      "description": "The line under a message with how long the reply took and its tools.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "Hover", "title": "On hover" },
+          { "value": "Always", "title": "Always" }
+        ]
+      },
+      "default": "Hover",
       "locality": "Shared",
       "scopes": [],
       "page": "TeamRun",

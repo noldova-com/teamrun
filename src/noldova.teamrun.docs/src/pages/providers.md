@@ -1,8 +1,8 @@
 # Providers and sign-in
 
 A provider is one AI tool, such as Claude Code or Codex, signed in to one of your accounts.
-TeamRun runs each provider's own tool, which keeps its own sign-in: TeamRun never asks for your password and stores no sign-in.
-The only provider secrets it keeps are a local ACP command's values, which you type yourself, in your system's secret store.
+Each provider's own tool manages its sign-in.
+TeamRun uses your system's secret store for both [Anthropic API keys](settings.md#api-keys) for Claude Code and the values you enter for a [local ACP command's variables](acp-agents.md#adding-your-own-local-command).
 
 What each provider can do once it runs is on [What each provider can do](provider-features.md), and agents from the ACP registry are on [ACP agents](acp-agents.md).
 
@@ -15,7 +15,8 @@ What each provider can do once it runs is on [What each provider can do](provide
 3. Keep the **Name** TeamRun fills in, such as Personal or Work, or type your own.
    It shows as, for example, "Personal · Codex".
 4. Choose **Add and sign in**.
-   TeamRun installs the tool if it needs to, with its progress and **Cancel**, then starts its sign-in.
+   If TeamRun needs to install the tool, you can follow the progress or choose **Cancel**.
+   See [Sign in](#sign-in) for what happens next.
 
 ![The Providers tab's Add provider panel with the provider cards, the Name field and Add and sign in](/screenshots/providers-add.png)
 
@@ -34,8 +35,11 @@ A card says, for example, **Needs unzip first** when your computer lacks a progr
 
 ## Sign in
 
-A new provider starts its sign-in at once.
-It finishes in one of two places:
+If you add a provider with an existing profile folder or a model server address, TeamRun checks it.
+Otherwise, TeamRun starts sign-in when the tool is installed and supports sign-in.
+To use an [Anthropic API key](#claude-code), add Claude Code first, then finish sign-in or choose **Cancel** before you open **Edit…**.
+
+Sign-in finishes in one of two places:
 
 - **In your browser,** for Codex, Grok and Antigravity: the row says "Signing in: finish in your browser".
   If the page didn't open, **Didn't open?** offers **Copy link** and **Open sign-in page**.
@@ -69,7 +73,7 @@ Once it's installed, TeamRun checks the provider again, and a signed-out one off
 The **⋯** at a row's end has only what applies:
 
 - **Sign in** and **Sign out**, or **Stop sign-out** while one runs in a terminal;
-- **Edit…**: rename the provider, or choose another profile folder;
+- **Edit…** lets you rename the provider, choose another profile folder or select an [API key for Claude Code](#claude-code).
 - **Check again**;
 - **Show profile folder**;
 - **Disable**: TeamRun stops checking it and reading its usage, and its teammates can't reply until you **Enable** it again;
@@ -149,6 +153,12 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
 
 - **Install:** TeamRun installs Claude Code from Claude Code's own releases, as its own installer does, and checks the download first.
 - **Sign in:** **Sign in** runs `claude auth login` in a terminal.
+- **API key:** save an Anthropic key in [Settings › API keys](settings.md#api-keys).
+  Once you've added Claude Code and finished or cancelled sign-in, open its **⋯** menu in **Providers** and choose **Edit…**.
+  Under **Signs in with**, select the key and choose **Save**.
+  Choose **Its own sign-in** to switch back.
+  Claude Code requests the key through a helper.
+  The key stays out of the process environment, so commands, hooks and MCP servers that Claude Code starts don't inherit it.
 - **Your own Claude Code:** a provider in your usual Claude Code folder shares its sign-in with the Claude Code you use outside TeamRun, so its **Sign out** warns that it signs your own Claude Code out too.
   A provider in a folder of its own keeps a sign-in of its own.
 - **Update:** TeamRun updates the Claude Code it installs.

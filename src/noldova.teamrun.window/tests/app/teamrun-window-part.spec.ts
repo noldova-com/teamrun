@@ -104,6 +104,24 @@ describe("TeamRun's window part", () => {
     expect(context.lines).toEqual([]);
   });
 
+  it("leaves a tree outside the Explorer at the kit's row height and gap while the window has the part active", async () => {
+    const part = createPart();
+    const probe = document.body.appendChild(document.createElement("div"));
+    const sizes = (): readonly number[] => ["--nol-tree-row-height", "--nol-tree-row-gap"].map(t => {
+      probe.style.height = `var(${t})`;
+      return probe.getBoundingClientRect().height;
+    });
+    try {
+      const before = sizes();
+      await part.activateAsync(new RecordingWindowPartContext());
+
+      expect([before, sizes()]).toEqual([[26, 4], [26, 4]]);
+    } finally {
+      await part.deactivateAsync();
+      probe.remove();
+    }
+  });
+
   it("places Explorer on the left; Background tasks, Pages, Changes, Plans and Sub-agents on the right, in an upper and a lower group; and Activity and Edited files at the bottom. Each view is shown at first and unpadded, so its list scrolls to the pane's edges, and there is no view for Teammates, Providers or MCP servers", async () => {
     const context = new RecordingWindowPartContext();
 
@@ -363,15 +381,28 @@ describe("TeamRun's window part", () => {
     context.changeSetting(Resources.otherChatMessagesSetting, "Open");
     const changed = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
       ChatDetails.otherChatsOpen()];
+    const minutes = [ChatDetails.groupMinutes()];
+    context.changeSetting(Resources.groupMinutesSetting, 3);
+    minutes.push(ChatDetails.groupMinutes());
+    context.changeSetting(Resources.groupMinutesSetting, -1);
+    minutes.push(ChatDetails.groupMinutes());
+    context.changeSetting(Resources.groupMinutesSetting, 0);
+    minutes.push(ChatDetails.groupMinutes());
+    const footer = [ChatDetails.footerAlways()];
+    context.changeSetting(Resources.messageFooterSetting, Resources.messageFooterAlways);
+    footer.push(ChatDetails.footerAlways());
+    context.changeSetting(Resources.messageFooterSetting, "On hover");
+    footer.push(ChatDetails.footerAlways());
     await part.deactivateAsync();
 
     const after = [ChatDetails.liveStep(), ChatDetails.wakeReason(), ChatDetails.tokenCounts(), ChatDetails.lastTextOnly(), ChatDetails.openFailedSteps(),
       ChatDetails.otherChatsOpen()];
 
     expect([before, active, changed, after,
-      context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting)])
+      context.watchedSettings.filter(t => t.startsWith("teamrun.show") || t === Resources.openFailedStepsSetting || t === Resources.otherChatMessagesSetting
+        || t === Resources.groupMinutesSetting), minutes, ChatDetails.groupMinutes(), footer, ChatDetails.footerAlways()])
       .toEqual([[true, false, false, false, false, false], [false, false, false, false, false, false], [false, true, true, true, true, true],
-        [true, false, false, false, false, false], []]);
+        [true, false, false, false, false, false], [], [10, 3, 10, 0], 10, [false, true, false], false]);
   });
 
   it("gives the Git view the shown chat's folders as roots while active and frees it when deactivated", async () => {
@@ -469,13 +500,22 @@ describe("TeamRun's window part", () => {
     expect(declaration.contributes.settings).toContain("teamrun.titleModel");
   });
 
-  it("declares Messages from other chats on the TeamRun page's Chat details, Folded or Open, Folded by default, for sent messages and wakes' quotes alike", () => {
+  it("declares Messages from other chats on the TeamRun page's Chat details, Folded or Open, Folded by default, for sent messages and wakes that brought no reply back", () => {
     const shown = settings.settings.find(t => t.name === "teamrun.otherChatMessages");
 
     expect([shown?.title, shown?.type, shown?.default, shown?.locality, shown?.page, shown?.group]).toEqual(["Messages from other chats",
       { kind: "Choice", options: [{ value: "Folded", title: "Folded" }, { value: "Open", title: "Open" }] }, "Folded", "Shared", "TeamRun", "Chat details"]);
-    expect(shown?.description).toContain("a message another chat's teammate sends, and the replies quoted when work this chat passed on ends");
+    expect(shown?.description).toContain("a message a teammate's reply sent to another chat, and the line saying no reply came back from work sent to another chat");
     expect(declaration.contributes.settings).toContain("teamrun.otherChatMessages");
+  });
+
+  it("declares Group messages within on the TeamRun page's Chat details, a whole number of minutes from 0 to 60, 10 by default", () => {
+    const grouping = settings.settings.find(t => t.name === "teamrun.groupMinutes");
+
+    expect([grouping?.title, grouping?.type, grouping?.default, grouping?.locality, grouping?.page, grouping?.group, grouping?.description]).toEqual(["Group messages within",
+      { kind: "Number", minimum: 0, maximum: 60, step: 1 }, 10, "Shared", "TeamRun", "Chat details",
+      "Messages a sender writes within this many minutes of their previous one share one avatar and name. At 0, every message shows its own."]);
+    expect(declaration.contributes.settings).toContain("teamrun.groupMinutes");
   });
 
   it("declares the teammate hand-off limit on the TeamRun page's Replies, a whole number from 0 to 100 or Unlimited, 4 by default, counting how deep mentions and sends to other chats go, shared by every device the runtime serves", () => {

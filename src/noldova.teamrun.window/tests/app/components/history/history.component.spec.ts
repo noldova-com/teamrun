@@ -341,7 +341,7 @@ describe("HistoryComponent", () => {
 
       await steering.updateAsync(SteeredMessage.steer(), EventName.MessageCreated);
       await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
-      expect(steering.steered()?.classList.contains("nol-message-guttered")).toBe(true);
+      expect(steering.steered()?.classList.contains("nol-message-column")).toBe(true);
       expect([SteeredMessage.isAbove(steering.partOf("First part."), steering.steered()),
         SteeredMessage.isAbove(steering.steered(), steering.replyHost()?.querySelector(".activity-line"))]).toEqual([true, true]);
       expect([steering.hiddenRow()?.getBoundingClientRect().height, steering.hiddenRow()?.querySelector("nol-teamrun-history-message")]).toEqual([0, null]);
@@ -375,7 +375,7 @@ describe("HistoryComponent", () => {
 
       await Wait.until(() => expect(steering.steered()?.textContent).toContain("Keep it short."));
       const between = steering.messageBox("s1").top - steering.messageBox("s0").bottom;
-      expect(between).toBeGreaterThan(0);
+      expect(between).toBeGreaterThanOrEqual(0);
       expect(Math.abs(steering.messageBox("s3").top - steering.messageBox("s1").bottom - between)).toBeLessThan(0.5);
     });
 
@@ -547,7 +547,7 @@ describe("HistoryComponent", () => {
       expect((feed.viewport()?.scrollHeight ?? 0) - (feed.viewport()?.scrollTop ?? 0) - (feed.viewport()?.clientHeight ?? 0)).toBeGreaterThan(200);
     });
 
-    it("shows the reply a Plans view plan asks for in the kit's flash across its row, behind its avatar and text, moving nothing, then scrolls the least that shows the plan deep in it, unlike a search hit", { timeout: 2 * HistoryView.revealLimit }, async () => {
+    it("shows the reply a Plans view plan asks for in the kit's flash across its row, behind its text, moving nothing, then scrolls the least that shows the plan deep in it, unlike a search hit", { timeout: 2 * HistoryView.revealLimit }, async () => {
       const plan = new ReplyPlan([new PlanStep("Read the code", PlanStepStatus.Completed, null), new PlanStep("Fix the bug", PlanStepStatus.Pending, null)], null);
       await leaving.reopenAsync("left-plan");
       await feed.settleAsync();
@@ -585,7 +585,7 @@ describe("HistoryComponent", () => {
       expect([getComputedStyle(message).animationName, getComputedStyle(main, "::before").content]).toEqual(["nol-message-flash", "none"]);
       expect(message.getBoundingClientRect().left).toBeGreaterThanOrEqual(view.getBoundingClientRect().left + view.clientLeft);
       expect(message.getBoundingClientRect().right).toBeLessThanOrEqual(view.getBoundingClientRect().left + view.clientLeft + view.clientWidth);
-      expect(main.getBoundingClientRect().left).toBeGreaterThan(message.getBoundingClientRect().left);
+      expect(main.getBoundingClientRect().left).toBeGreaterThanOrEqual(message.getBoundingClientRect().left);
       clock.advance(Resources.flashMilliseconds);
       fixture.detectChanges();
       await feed.settleAsync();
@@ -1754,20 +1754,22 @@ describe("HistoryComponent", () => {
       expect(feed.element().querySelector(".nol-teamrun-history-empty-text")?.textContent?.trim()).toBe(Resources.emptyHistoryText);
     });
 
-    it("puts the note that a hand-off chain stopped in its own row after the reply, outside its bounds, space-1 past its content and space-2 over the next reply, which starts a group of its own", async () => {
+    it("puts the note that a hand-off chain stopped in its own row after the reply, outside its bounds, the block gap past its footer line and a footer line's height over the next reply, which starts a group of its own", async () => {
       fixture.componentRef.setInput("chatId", "c4");
       await feed.openAsync("c4");
       await Wait.until(() => expect(rows.replyOf("Done.")).toBeDefined());
       await feed.settleAsync();
       const [first, middle, last] = ["@Bob yours", "@Carol yours", "Done."].map(t => rows.replyOf(t));
       const note = first?.querySelector(".hand-off-note")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
-      const gap = AppearanceFixture.measureLook("space-2");
+      const gap = AppearanceFixture.measureLook("message-block-gap");
+      const footer = AppearanceFixture.measureLook("space-half") - (AppearanceFixture.measureLook("icon-button-target") - AppearanceFixture.measureLook("icon-button")) / 2
+        + AppearanceFixture.measureLook("icon-button-target");
 
       expect(first?.querySelector("nol-message .hand-off-note")).toBeNull();
       expect([KitMessage.isContinuation(middle), Object.isUndefined(last)]).toEqual([false, false]);
-      expect(note.top).toBeGreaterThanOrEqual(ReplyRows.bounds(first).bottom);
-      AppearanceFixture.expectPixels(note.top - ReplyRows.textBottom(first), AppearanceFixture.measureLook("space-1"));
-      AppearanceFixture.expectPixels(ReplyRows.bounds(middle).top - note.bottom, gap);
+      AppearanceFixture.expectPixels(note.top - ReplyRows.bounds(first).bottom, gap);
+      AppearanceFixture.expectPixels(note.top - ReplyRows.textBottom(first), footer + gap);
+      AppearanceFixture.expectPixels(ReplyRows.bounds(middle).top - note.bottom, footer);
       AppearanceFixture.expectPixels(note.left, first?.querySelector(".nol-markdown-view")?.getBoundingClientRect().left ?? Number.NaN);
     });
 
@@ -1873,7 +1875,7 @@ describe("HistoryComponent", () => {
       expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, rows.sessionResetLines().length]).toEqual([4, 0]);
     });
 
-    it("draws a chat's wake as one closed row at the top of the reply it started, hiding the wake's own message, and one that started no turn as the row alone, on the reply column's edges", async () => {
+    it("draws a chat's wake that brought a reply as the reply's own message, under its teammate's avatar and name with the sending chat, the reply tag and the chevron that opens the chat, before the reply it started, with no wake row", async () => {
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask Bob.")], null, at, null, at),
         HistorySamples.chatWake("w1", 1, "r2"),
@@ -1885,23 +1887,41 @@ describe("HistoryComponent", () => {
 
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
-      await Wait.until(() => expect([rows.wakeLines().length, rows.replyOf("Thanks, Bob.")]).toEqual([2, expect.anything()]));
+      await Wait.until(() => expect(rows.replyOf("Thanks, Bob.")).toBeDefined());
       await feed.settleAsync();
-      const [inside, alone] = rows.wakeLines();
-      const reply = ReplyRows.bounds(rows.replyOf("Thanks, Bob."));
+      const shown = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")];
+      const received = shown.filter(t => t.querySelector(".nol-markdown-view")?.textContent?.trim() === "Done.");
 
-      expect(feed.element().querySelectorAll("nol-teamrun-history-message").length).toBe(2);
-      expect(rows.replyOf("Thanks, Bob.")?.contains(inside ?? null)).toBe(true);
-      expect(alone?.closest("nol-teamrun-history-message")).toBeNull();
+      expect([rows.wakeLines().length, shown.map(t => t.getAttribute("data-message-id"))]).toEqual([0, ["q0", "w1", "r2", "w3"]]);
+      expect(received.map(t => [ReplyRows.textOf(t, ".nol-message-author"), ReplyRows.textOf(t, ".sender-place"), ReplyRows.textOf(t, ".reply-tag"),
+        t.querySelectorAll(".sender-open").length, t.querySelectorAll(".wake-toggle, .nol-teamrun-rewind").length]))
+        .toEqual([[["Bob"], ["from Second"], [Resources.replyTag], 1, 0], [["Bob"], ["from Second"], [Resources.replyTag], 1, 0]]);
+      expect(rows.replyOf("Thanks, Bob.")?.querySelector("nol-teamrun-wake-line, .wake-line")).toBeNull();
       expect(feed.element().textContent).not.toMatch(/has ended|teamrun_list_messages|\(c2\)|n9/);
-      for (const line of [inside, alone])
-        expect([line?.querySelector(".wake-toggle")?.textContent?.trim(), line?.querySelector(".wake-chat")?.textContent?.trim()])
-          .toEqual(["Bob", "from Second"]);
-      const row = alone?.querySelector(".wake-line")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
-      expect(document.getElementById(alone?.closest("[role='article']")?.getAttribute("aria-labelledby") ?? "")).toBe(alone?.querySelector(".wake-line"));
-      AppearanceFixture.expectPixels(row.left, reply.left);
-      AppearanceFixture.expectPixels(row.height, AppearanceFixture.measureLook("pointer-target"));
-      expect(row.right).toBeLessThanOrEqual(reply.right + 0.5);
+    });
+
+    it("draws each reply of a mixed chat's wake under its own teammate with its own outcome, a failed or interrupted one with its state chip and line, and one reply by its own teammate rather than the wake's sender", async () => {
+      const at = SampleData.timestamp;
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at),
+        HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, { name: "Carol", status: MessageStatus.Failed, text: null },
+          { name: "Dave", status: MessageStatus.Interrupted, text: "Half of the tests ran." }]),
+        HistorySamples.chatWakeOf("w2", 2, [{ name: "Alice", status: MessageStatus.Completed, text: "Reviewed." }])];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(feed.element().querySelectorAll("nol-teamrun-history-message[data-message-id=w2]").length).toBe(1));
+      await feed.settleAsync();
+      const row = (t: HTMLElement): readonly (readonly string[])[] => [ReplyRows.textOf(t, ".nol-message-author"), ReplyRows.textOf(t, ".nol-chip:not(.sender-outside-chip)"),
+        ReplyRows.textOf(t, ".nol-markdown-view"), ReplyRows.textOf(t, ".end-notes .hand-off-note")];
+      const shown = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message[data-message-id=w1], nol-teamrun-history-message[data-message-id=w2]")].map(row);
+
+      expect([rows.wakeLines().length, shown]).toEqual([0, [
+        [["Bob"], [], ["The login fix is in."], []],
+        [["Carol"], ["Failed"], [], ["Carol's reply failed."]],
+        [["Dave"], ["Interrupted"], ["Half of the tests ran."], ["Dave's reply was interrupted."]],
+        [["Alice"], [], ["Reviewed."], []]]]);
     });
 
     it("opens a reply's Worked for and shows the folded text that holds a search hit's words when search shows the reply, with only a reply's last text shown", async () => {
@@ -1949,7 +1969,7 @@ describe("HistoryComponent", () => {
       const replies = ["Started the build.", "The build passed.", "One more task ended.", last];
       expect(replies.map(t => KitMessage.isContinuation(rows.shownOf(t, last)))).toEqual([false, true, false, true]);
       replies.forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.shownOf(text, last)),
-        AppearanceFixture.measureLook(index % 2 === 0 ? "space-4" : "space-1")));
+        index % 2 === 0 ? AppearanceFixture.measureLook("message-sender-gap") : 0));
       expect(replies.map(t => rows.workedIn(rows.shownOf(t, last))))
         .toEqual([Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkingFor("40s"), null]);
       expect(rows.replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
@@ -1965,16 +1985,16 @@ describe("HistoryComponent", () => {
       expect(rows.lastRow()?.querySelector(".activity-toggle")).toBeNull();
     });
 
-    it("groups a sender's messages under one avatar and name line, and starts a new one at another sender, on a new day or after a gap of more than 5 minutes", async () => {
+    it("groups a sender's messages under one avatar and name line, and starts a new one at another sender, on a new day or after a gap of 10 minutes or more", async () => {
       const start = Date.parse(SampleData.timestamp);
-      const day = new Date(start + 600_000);
+      const day = new Date(start + 1_200_000);
       day.setHours(24, 0, 0, 0);
       const midnight = (day.getTime() - start) / 1000;
       const [asked, blocking, late, looking, docs, before, after] = ["Is the build green?", "It blocks the release.", "Any news?", "Looking now.", "The docs build too.", "Before midnight.",
         "After midnight."] as const;
       const texts = [asked, blocking, late, looking, docs, before, after];
-      const messages = [WakeChat.asked("q0", 0, asked, 0), WakeChat.asked("q1", 1, blocking, 60), WakeChat.asked("q2", 2, late, 361), WakeChat.reply("r3", 3, "q2", looking, 370, 10, []),
-        WakeChat.reply("r4", 4, "q2", docs, 400, 10, []), WakeChat.asked("q5", 5, before, midnight - 60), WakeChat.asked("q6", 6, after, midnight + 60)];
+      const messages = [WakeChat.asked("q0", 0, asked, 0), WakeChat.asked("q1", 1, blocking, 60), WakeChat.asked("q2", 2, late, 660), WakeChat.reply("r3", 3, "q2", looking, 670, 10, []),
+        WakeChat.reply("r4", 4, "q2", docs, 700, 10, []), WakeChat.asked("q5", 5, before, midnight - 60), WakeChat.asked("q6", 6, after, midnight + 60)];
       context
         .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 7).toJson() : listed.pageOf(t));
 
@@ -1983,23 +2003,41 @@ describe("HistoryComponent", () => {
       await Wait.until(() => expect(rows.replyOf(after)).toBeDefined());
       await feed.settleAsync();
 
-      expect(texts.map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)])).toEqual([[false, 1], [true, 0], [false, 1], [false, 1], [true, 0], [false, 1], [false, 1]]);
+      expect(texts.map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)])).toEqual([[false, 0], [true, 0], [false, 0], [false, 1], [true, 0], [false, 0], [false, 0]]);
     });
 
-    it("joins a same-sender message exactly 5 minutes on, but keeps its own avatar and name line on one with a state chip, a running task, or a send from another chat or from outside",
+    it("groups by the minutes in Group messages within: at 0 every message shows its own avatar and name, and at 30 a 20-minute gap still joins", async () => {
+      const [asked, soon, later] = ["Is the build green?", "It blocks the release.", "Any news?"] as const;
+      const messages = [WakeChat.asked("q0", 0, asked, 0), WakeChat.asked("q1", 1, soon, 1), WakeChat.asked("q2", 2, later, 1201)];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 3).toJson() : listed.pageOf(t));
+      context.changeSetting(Resources.groupMinutesSetting, 0);
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await Wait.until(() => expect(rows.replyOf(later)).toBeDefined());
+      await feed.settleAsync();
+      const none = [asked, soon, later].map(t => KitMessage.isContinuation(rows.replyOf(t)));
+      context.changeSetting(Resources.groupMinutesSetting, 30);
+      await Wait.until(() => expect([asked, soon, later].map(t => KitMessage.isContinuation(rows.replyOf(t)))).toEqual([false, true, true]));
+
+      expect(none).toEqual([false, false, false]);
+    });
+
+    it("joins a same-sender message 9 minutes 59 seconds on, and one from the same other chat, but keeps its own avatar and name line on one with a state chip, a running task, a send from a different chat or from outside",
       async () => {
-        const [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain] = ["First pass done.", "Five minutes on.", "Stopped there.",
+        const [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain] = ["First pass done.", "Nearly ten minutes on.", "Stopped there.",
           "Running the checks.", "Can you look?", "Still there?", "From the other chat.", "From outside.", "Outside again."] as const;
         const texts = [first, onTime, stopped, checking, asked, again, elsewhere, outside, outsideAgain];
         const alice = WakeChat.fromChat("c1", "alice", "Alice");
         const codex = WakeChat.fromOutside("c1", "Codex on alpha");
         const messages = [WakeChat.asked("q0", 0, "Review the branch.", 0), WakeChat.reply("r1", 1, "q0", first, 10, 5, []),
-          WakeChat.reply("r2", 2, "q0", onTime, 310, 5, []), WakeChat.stopped("r3", 3, "q0", stopped, 320), WakeChat.reply("r4", 4, "q0", checking, 330, 5, []),
-          WakeChat.sent("s5", 5, asked, 340, alice), WakeChat.sent("s6", 6, again, 350, alice),
-          WakeChat.sent("s7", 7, elsewhere, 360, WakeChat.fromChat("c2", "alice", "Alice")),
-          WakeChat.sent("s8", 8, outside, 370, codex), WakeChat.sent("s9", 9, outsideAgain, 380, codex)];
+          WakeChat.reply("r2", 2, "q0", onTime, 609, 5, []), WakeChat.stopped("r3", 3, "q0", stopped, 620), WakeChat.reply("r4", 4, "q0", checking, 630, 5, []),
+          WakeChat.sent("s5", 5, asked, 640, alice), WakeChat.sent("s6", 6, again, 650, alice),
+          WakeChat.sent("s7", 7, elsewhere, 660, WakeChat.fromChat("c2", "alice", "Alice")),
+          WakeChat.sent("s8", 8, outside, 670, codex), WakeChat.sent("s9", 9, outsideAgain, 680, codex)];
         context.changeSetting(Resources.otherChatMessagesSetting, "Open");
-        const running = new BackgroundTask("b1", "c3", "r4", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(332), null, "");
+        const running = new BackgroundTask("b1", "c3", "r4", "codex", "npm test", BackgroundTaskStatus.Running, null, WakeChat.at(632), null, "");
         context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running]));
         context.answer(MethodName.MessagePage,
           t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 10).toJson() : listed.pageOf(t));
@@ -2011,7 +2049,7 @@ describe("HistoryComponent", () => {
         await feed.settleAsync();
 
         expect(texts.map(t => [KitMessage.isContinuation(rows.replyOf(t)), rows.headersOf(t)]))
-          .toEqual([[false, 1], [true, 0], [false, 1], [false, 1], [false, 1], [false, 1], [false, 1], [false, 1], [false, 1]]);
+          .toEqual([[false, 1], [true, 0], [false, 1], [false, 1], [false, 1], [true, 0], [false, 1], [false, 1], [false, 1]]);
       });
 
     it("joins a wake reply that comes while the chat is open to the message it continues, with its time, spinner and step line on that message's line, and opens its steps from there, with only a reply's last text shown", async () => {
@@ -2072,7 +2110,7 @@ describe("HistoryComponent", () => {
       const replies = ["Started the build.", "The build passed.", "One more task ended.", "The tests are running."];
       expect(replies.map(t => KitMessage.isContinuation(rows.replyOf(t)))).toEqual([false, true, false, true]);
       replies
-        .forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.replyOf(text)), AppearanceFixture.measureLook(index % 2 === 0 ? "space-4" : "space-1")));
+        .forEach((text, index) => AppearanceFixture.expectPixels(KitMessage.gapAboveBlocksOf(rows.replyOf(text)), index % 2 === 0 ? AppearanceFixture.measureLook("message-sender-gap") : 0));
       expect(rows.workedLines(texts)).toEqual([null, Resources.formatWorkedFor("1m 30s"), null, Resources.formatWorkingFor("40s")]);
       expect(rows.replyOf("The build passed.")?.querySelector("nol-teamrun-activity-block")).toBeNull();
       expect(replies.map(t => [Object.isNull(rows.replyOf(t)?.querySelector(".activity-dot") ?? null), Object.isNull(rows.replyOf(t)?.querySelector(".activity-step") ?? null)]))
@@ -2179,7 +2217,7 @@ describe("HistoryComponent", () => {
           Required.of(rows.replyOf(t)).getBoundingClientRect().height - Required.of(before[index]).height].map(u => Math.abs(u) < 0.5))).toEqual([[true, true], [true, true]]);
       });
 
-    it("draws a wake that started no turn as its row with the wake's note below it, a lost or deleted chat's wake as no reply coming back, old or new, a deleted chat's replies that came back as received, and an old wake from its sender's chat or as its own chat's task, never with an ID", async () => {
+    it("draws a wake that started no turn as its row, a lost or deleted chat's wake as no reply coming back, old or new, the replies a chat sent back, even a deleted one, as their teammate's messages with the wake's notes, and an old wake from its sender's chat or as its own chat's task, never with an ID", async () => {
       const at = SampleData.timestamp;
       const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
       const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
@@ -2199,33 +2237,51 @@ describe("HistoryComponent", () => {
       fixture.componentRef.setInput("chatId", "c3");
       await feed.openAsync("c3");
       await feed.settleAsync();
-      expect(rows.wakeLines().length).toBe(9);
-      const opened = [2, 3, 6, 7, 8].map(t => rows.wakeLines()[t]);
+      expect(rows.wakeLines().length).toBe(6);
+      const opened = [0, 1, 4, 5].map(t => rows.wakeLines()[t]);
       for (const line of opened)
         line?.querySelector<HTMLButtonElement>(".wake-toggle")?.click();
       await feed.settleAsync();
 
       expect(rows.wakeLines().map(t => [...ReplyRows.textOf(t, ".wake-toggle, .wake-label"), ...ReplyRows.textOf(t, ".wake-chat, .wake-chat-gone")])).toEqual([
-        ["Bob", "from Second"], ["Bob", "from Second"], ["No reply", "from Second"],
-        ["No reply", "from a deleted chat"], ["Bob", "from Second"], ["A sub-agent or background command of this chat ended"],
-        ["No reply", "from Second"], ["No reply", "from a deleted chat"], ["Bob", "from a deleted chat"]]);
-      expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-note"))).toEqual([[notWoken], [stopped], [], [], [], [], [], [], []]);
+        ["No reply", "from Second"], ["No reply", "from a deleted chat"], ["Bob", "from Second"], ["A sub-agent or background command of this chat ended"],
+        ["No reply", "from Second"], ["No reply", "from a deleted chat"]]);
+      expect(rows.wakeLines().map(t => ReplyRows.textOf(t, ".wake-note"))).toEqual([[], [], [], [], [], []]);
       const lostText = "TeamRun restarted before the work sent there ended.";
       const deletedText = "The chat was deleted before the work sent there ended.";
-      expect(opened.map(t => ReplyRows.textOf(t, ".wake-reply-heading, .wake-reply-text")))
-        .toEqual([[lostText], [deletedText], [lostText], [deletedText], ["Bob replied:", "Done."]]);
+      expect(opened.map(t => ReplyRows.textOf(t, ".wake-reply-heading, .wake-reply-text"))).toEqual([[lostText], [deletedText], [lostText], [deletedText]]);
       const noReply = "Why no reply came back";
-      expect(opened.map(t => t?.querySelector(".wake-replies")?.getAttribute("aria-label") ?? null))
-        .toEqual([noReply, noReply, noReply, noReply, "The message received"]);
-      expect([4, 5].flatMap(t => [rows.wakeLines()[t]?.querySelector(".wake-toggle"), rows.wakeLines()[t]?.querySelector(".wake-chevron")]))
+      expect(opened.map(t => t?.querySelector(".wake-replies")?.getAttribute("aria-label") ?? null)).toEqual([noReply, noReply, noReply, noReply]);
+      expect([2, 3].flatMap(t => [rows.wakeLines()[t]?.querySelector(".wake-toggle"), rows.wakeLines()[t]?.querySelector(".wake-chevron")]))
         .toEqual([null, null, null, null]);
-      expect(feed.element().querySelectorAll("nol-teamrun-history-message").length).toBe(1);
+      const received = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")];
+      expect(received.map(t => t.getAttribute("data-message-id"))).toEqual(["q0", "w1", "w2", "w9"]);
+      expect(received.slice(1).map(t => ReplyRows.textOf(t, ".nol-markdown-view"))).toEqual([["Done."], ["Done."], ["Done."]]);
       expect(feed.element().textContent)
         .not.toMatch(/has ended|restarted before the work you sent|that you sent work to|teamrun_list_messages|\(c2\)|n9|gone-chat|w\d-wake|agent-1/);
-      const row = rows.wakeLines()[0]?.querySelector(".wake-line")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
-      const note = rows.wakeLines()[0]?.querySelector(".wake-note")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
-      AppearanceFixture.expectPixels(note.left, row.left);
-      expect(note.top).toBeGreaterThanOrEqual(row.bottom - 0.5);
+    });
+
+    it("keeps a chat's wake's notes on the replies it brought back, and a reply from a deleted chat's own name line after a wake row from the same teammate", async () => {
+      const at = SampleData.timestamp;
+      const notWoken = "This chat wasn't woken: the teammate that asked for it is no longer in this chat.";
+      const stopped = "The chain stopped after 2 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
+      const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask Bob.")], null, at, null, at),
+        HistorySamples.sentWake("w1", 1, "The work you sent to chat \"Second\" (c2) has ended.", HistorySamples.wakeView, [notWoken]),
+        HistorySamples.sentWake("w2", 2, "The work you sent to chat \"Second\" (c2) has ended.", HistorySamples.wakeView, [stopped]),
+        HistorySamples.sentWake("w3", 3, "The chat gone-chat that you sent work to was deleted before its result came back, so this chat wasn't woken.", {}, [], "gone-chat"),
+        HistorySamples.sentWake("w4", 4, "The work you sent to chat \"Gone\" (gone-chat) has ended.", { ...HistorySamples.wakeView, wakeChatId: "gone-chat" }, [], "gone-chat")];
+      context
+        .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? new MessagePage(messages, false, false, 5).toJson() : listed.pageOf(t));
+
+      fixture.componentRef.setInput("chatId", "c3");
+      await feed.openAsync("c3");
+      await feed.settleAsync();
+      const received = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")];
+
+      expect(received.map(t => t.getAttribute("data-message-id"))).toEqual(["q0", "w1", "w2", "w4"]);
+      expect([KitMessage.isContinuation(received[3]), ReplyRows.textOf(received[3], ".nol-message-author"), ReplyRows.textOf(received[3], ".sender-place")])
+        .toEqual([false, ["Bob"], [Resources.senderChatGone]]);
+      expect([received[1]?.textContent?.includes(notWoken), received[2]?.textContent?.includes(stopped)]).toEqual([true, true]);
     });
 
     it("draws a sub-agent's or command's wake as a closed row naming it and how it ended, opening to its result or why none came, an old lost one by its text's opening, never with an ID", async () => {

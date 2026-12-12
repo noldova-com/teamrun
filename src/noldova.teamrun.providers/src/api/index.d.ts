@@ -1027,6 +1027,14 @@ export interface IClaudeQuery extends AsyncIterable<SDKMessage> {
   stopTask(taskId: string): Promise<void>;
 
   /**
+   * Asks Claude Code to move a foreground task to the background, as Ctrl+B does for one tool call: the blocking tool call returns at once,
+   * the turn carries on, and the task reports `task_updated` with `is_backgrounded` and later its `task_notification`.
+   * @param toolUseId The id of the tool use that started the task.
+   * @returns `true` once it moved; `false` when no foreground task matched; rejects when the session's background tasks are turned off.
+   */
+  backgroundTasks(toolUseId?: string): Promise<boolean>;
+
+  /**
    * Merges settings into the open query's flag layer, as each later turn's sender token is set in the environment of the processes Claude Code
    * starts from then on.
    * @param settings The settings, such as `env`.
@@ -2911,6 +2919,10 @@ export declare class Resources {
    */
   public static readonly codexEffortNames: Readonly<Record<string, string>>;
   /**
+   * The notes the model menus show under Codex effort levels that need a warning: `persistent` can run for hours.
+   */
+  public static readonly codexEffortNotes: Readonly<Record<string, string>>;
+  /**
    * The field of a Codex model that lists its service tiers, each with an id, a name and a description: `serviceTiers`.
    */
   public static readonly codexServiceTiersField: string;
@@ -3437,6 +3449,10 @@ export declare class Resources {
    */
   public static readonly codexOwnComputerToolsOff: JsonObject;
   /**
+   * The Codex features a turn that delegates nothing turns off, Codex's own sub-agents, so a TeamRun sub-agent starts no sub-agent of its own.
+   */
+  public static readonly codexDelegationOff: JsonObject;
+  /**
    * The Codex settings of a thread with no tools.
    */
   public static readonly codexNoToolsConfig: JsonObject;
@@ -3771,6 +3787,8 @@ export declare class Resources {
   public static readonly acpSignalField: string;
   public static readonly acpTerminalIdPrefix: string;
   public static readonly acpTerminalCommandSeparator: string;
+  public static readonly acpTerminalPlainArgument: RegExp;
+  public static readonly acpTerminalBareArgument: RegExp;
   public static readonly acpTerminalOutputLimit: number;
   /**
    * How long, in milliseconds, a kill of an ACP client terminal waits for its process's exit once it has ended the process, so the kill answers once the
@@ -3779,6 +3797,10 @@ export declare class Resources {
   public static readonly acpTerminalExitWait: number;
   public static readonly acpEndedToolStatuses: readonly string[];
   public static readonly acpTerminalOtherSession: string;
+  public static readonly acpTerminalRunOption: string;
+  public static readonly acpTerminalSkipOption: string;
+  public static readonly acpTerminalAllowName: string;
+  public static readonly acpTerminalRejectName: string;
   public static readonly utf8ContinuationMask: number;
   public static readonly utf8ContinuationBits: number;
   public static readonly acpModeField: string;
@@ -5126,6 +5148,11 @@ export declare class Resources {
    */
   public static readonly claudeAgentTools: readonly string[];
   /**
+   * The Claude tools a turn that delegates nothing turns off: `claudeAgentTools`, and `Workflow`, `RemoteTrigger` and `Skill`, each of which can start
+   * an agent.
+   */
+  public static readonly claudeDelegationTools: readonly string[];
+  /**
    * The field of the sub-agent tool's input naming the kind of sub-agent: `subagent_type`.
    */
   public static readonly claudeSubagentTypeField: string;
@@ -5588,6 +5615,11 @@ export declare class Resources {
    * result for the thread's next turn and starts none itself.
    */
   public static readonly codexWakePrompt: string;
+  /**
+   * Why no TeamRun sub-agent runs on an ACP agent with sub-agents of its own and no switch to turn them off for one turn: Antigravity, Cursor and a
+   * general ACP agent.
+   */
+  public static readonly acpSubAgentUnavailable: string;
   /** The line the instructions of an ACP agent whose tasks TeamRun doesn't follow add: its background sub-agents end with its turn, so it waits for them. */
   public static readonly acpBackgroundSubAgentsNote: string;
   /** Tells Copilot its background sub-agents keep its turn open until they end, since its ACP prompt answers only then, and that a stop ends them. */
@@ -5793,6 +5825,8 @@ export declare class Resources {
   public static readonly cursorPermissionsField: string;
   public static readonly cursorAllowField: string;
   public static readonly cursorDenyField: string;
+  /** The OpenCode permission rule that refuses a tool without asking: `deny`. */
+  public static readonly opencodeDenyRule: string;
   /** The server part of a Cursor `Mcp(<server>:<tool>)` rule. */
   public static readonly cursorMcpRuleServer: RegExp;
   public static readonly cursorRuleWildcard: string;
@@ -6567,6 +6601,11 @@ export declare class Resources {
   public static readonly copilotNotice: RegExp;
   /** Why Copilot takes no shared MCP server named like one of its own: TeamRun turns Copilot's own servers off by name, and while they're on, which one Copilot uses is unknown. */
   public static readonly copilotSharedServerNamedLikeOwn: string;
+  /**
+   * The launch arguments of a Copilot turn that delegates nothing: they take the Copilot tools that start or drive an agent out of its tool list,
+   * `task`, `run_dynamic_workflow`, `dynamic_workflows_manage`, `write_agent` and `skill`.
+   */
+  public static readonly copilotDelegationOffArguments: readonly string[];
   /** The launch argument that lists the tools Copilot runs without asking: `--allow-tool`. */
   public static readonly copilotAllowToolArgument: string;
   /**
@@ -6955,6 +6994,13 @@ export declare class Resources {
   public static formatTaskNotListed(providerName: string): string;
   public static formatTaskProcessUnknown(providerName: string): string;
   public static formatAcpTerminalUnknown(terminalId: string): string;
+  public static formatAcpTerminalRefused(providerName: string, command: string): string;
+  /**
+   * A terminal's approval card: its command line, its folder and the variables the agent sets, as `NAME=value`.
+   */
+  public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string;
+  public static formatAcpTerminalQuoted(argument: string): string;
+  public static formatAcpTerminalVariable(name: string, value: string): string;
   public static formatAcpTerminalOutside(providerName: string, directory: string): string;
   /**
    * The line a Windows tree's end writes to its log when a round's script fails, so the tree may still run.
@@ -8233,6 +8279,12 @@ export declare class Resources {
   public static formatToolCall(tool: string): string;
 
   /**
+   * Formats the note for a Codex `sleep` item, with the longest it waits when Codex reports it.
+   * @param milliseconds The longest wait, or `null` when not reported.
+   * @returns The text.
+   */
+  public static formatSleep(milliseconds: number | null): string;
+  /**
    * Formats a web search.
    * @param query The query.
    * @returns The text.
@@ -8639,6 +8691,13 @@ export declare class Resources {
   public static readonly piBackgroundCommandsAbility: string;
   public static readonly fxBackgroundCommandsAbility: string;
   public static readonly acpAgentBackgroundCommandsAbility: string;
+  public static readonly codexMoveCommandAbility: string;
+  public static readonly copilotMoveCommandAbility: string;
+  public static readonly grokMoveCommandAbility: string;
+  public static readonly cursorMoveCommandAbility: string;
+  public static readonly antigravityMoveCommandAbility: string;
+  public static readonly fxMoveCommandAbility: string;
+  public static readonly acpAgentMoveCommandAbility: string;
   public static readonly claudeExplorerAbility: string;
   public static readonly codexExplorerAbility: string;
   public static readonly copilotExplorerAbility: string;
@@ -9864,16 +9923,17 @@ export declare class ClaudeTasks {
   public noteResult(toolUseId: string, text: string): void;
 
   /**
-   * Handles a `task_started` message: a backgrounded shell task starts, a foreground one waits until it moves to the background.
+   * Handles a `task_started` message: a backgrounded shell task starts, a foreground one waits until it moves to the background, and offers
+   * the listener its move through the query's `backgroundTasks` with its tool use id.
    * @param message The message.
-   * @param query The session that stops the task.
+   * @param query The session that stops and moves the task.
    * @param listener Receives the task's start, output and end.
    * @returns A promise that settles once the listener took the task's start.
    */
   public handleStartedAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskStartedMessage, query: IClaudeQuery, listener: ITurnListener): Promise<void>;
 
   /**
-   * Handles a `task_updated` message: a foreground shell task that moved to the background starts.
+   * Handles a `task_updated` message: a foreground shell task that moved to the background withdraws its move and starts.
    * @param message The message.
    * @param query The session that stops the task.
    * @returns A promise that settles once the listener took the task's start.
@@ -9881,8 +9941,8 @@ export declare class ClaudeTasks {
   public handleUpdatedAsync(message: import("@anthropic-ai/claude-agent-sdk").SDKTaskUpdatedMessage, query: IClaudeQuery): Promise<void>;
 
   /**
-   * Handles a `task_notification` message: a started task sends the rest of the output file it follows when that is the file the message names, or
-   * else the end of the named file, and ends with Claude Code's status.
+   * Handles a `task_notification` message: a foreground task withdraws its move, and a started task sends the rest of the output file it follows
+   * when that is the file the message names, or else the end of the named file, and ends with Claude Code's status.
    * @param message The message.
    * @returns The wake for the ended task, once the listener took the task's end: its shown command and its own description, or neither for a task
    * that wasn't shown.
@@ -13365,9 +13425,11 @@ export declare class OpencodeEnvironment {
    * `OPENCODE_CONFIG_CONTENT`, also go into the built-in agents' rules after TeamRun's rule for every file, so they apply there too.
    * @param serversOff The MCP servers to turn off, by name, for a launch outside a chat turn, or `null` to leave them: each of them, and each server the person's own
    * `OPENCODE_CONFIG_CONTENT` names, gets `enabled: false` there, beside its other fields; given, the launch also gets `OPENCODE_PURE` set to `1`.
+   * @param delegates Whether the chat agents may start OpenCode's own sub-agents; `false` sets their `task` rule to `deny` over every other rule.
+   * `true` by default.
    */
   public static build(base: NodeJS.ProcessEnv, dataFolder: string, added: boolean, mode?: string | null, approvedTools?: readonly string[], ownTools?: boolean,
-    serversOff?: readonly string[] | null): NodeJS.ProcessEnv;
+    serversOff?: readonly string[] | null, delegates?: boolean): NodeJS.ProcessEnv;
 }
 
 /**
@@ -13402,6 +13464,8 @@ export declare class MuseAgent extends GeneralAcpAgent {
   public override readonly descriptor: ProviderKind;
   public override readonly logsOut: boolean;
   public override readonly compacts: boolean;
+  /** Absent: Muse Code has no sub-agents of its own. */
+  public override readonly subAgentUnavailable: string | undefined;
   public override readonly sharedServerTransports: readonly SharedMcpTransport[];
 
   /**
@@ -13448,15 +13512,20 @@ export declare class LocalAdapter implements IProviderAdapter {
    * @param environment The environment every provider starts its programs with: it names the models folder and the `llama-server` folder.
    * The model's commands start with all of it and the turn's own variables, as a Claude Code or Codex teammate's commands do;
    * `llama-server` starts with only the variables it needs to find its libraries, a temporary folder and its GPUs.
+   * @param starter What starts `llama-server`, the model's commands, `icacls` on the key's folder and the check for a leftover server, which
+   * owns their stops; in the app, Noldova Desktop's process starter, which ends a stopped command's whole tree and a crashed TeamRun's server.
    * @param platform The platform, as `process.platform`, which names `llama-server`'s file, the shell that runs commands, and how a
    * leftover `llama-server` is found; this computer's by default.
    * @param serverCommand The `llama-server` to start, before its arguments; `null`, the default, starts the one in the `llama-server` folder.
    * TeamRun starts it on the loopback address at a port the server picks, with a fresh key it reads from a file in a new folder only the
-   * person can read, removed once the server answers, and sends that key with each request. A leftover server is ended only when its
-   * command line names its key file.
+   * person can read, removed once the server answers, and sends that key with each request. A leftover server that an earlier TeamRun started
+   * itself and named in its process id file is ended only when its command line names its key file.
    * @param startTimeout How long, in milliseconds, TeamRun waits for `llama-server` to answer; three minutes by default.
+   * @param commandTimeout How long, in milliseconds, one of the model's commands may run before the starter stops it and the model is told so;
+   * two minutes by default.
    */
-  public constructor(environment: NodeJS.ProcessEnv, platform?: string, serverCommand?: ProcessCommand | null, startTimeout?: number);
+  public constructor(environment: NodeJS.ProcessEnv, starter: IProcessStarter, platform?: string, serverCommand?: ProcessCommand | null,
+    startTimeout?: number, commandTimeout?: number);
   public checkSignIn(provider: Provider): Promise<SignInCheck>;
   public signIn(provider: Provider, signal: AbortSignal): Promise<void>;
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
@@ -14289,10 +14358,13 @@ export declare class CopilotAgent implements IAcpAgent {
    * that doesn't match `Resources.approvedToolNamePattern` is left out, so Copilot still asks before it.
    * @param environment The environment Copilot's own is built from; `baseEnvironment` by default.
    * @param chatTurn Whether it starts a chat turn, whose own MCP servers follow the provider's switch; `false` by default.
+   * @param _titleSession Unused: Copilot's title session takes its own arguments.
+   * @param delegates Whether the turn may start Copilot's own sub-agents; `false` adds `Resources.copilotDelegationOffArguments`, so its tools that
+   * start or drive an agent aren't there. `true` by default.
    * @throws Error when Copilot CLI isn't installed, or when a file naming MCP servers exists but can't be read.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools?: readonly string[] | null,
-    environment?: NodeJS.ProcessEnv, chatTurn?: boolean): AcpLaunch;
+    environment?: NodeJS.ProcessEnv, chatTurn?: boolean, _titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * Like `launch`, for `copilot --headless --no-auto-update --stdio`, which lists the models.
@@ -14559,6 +14631,11 @@ export interface IAcpAgent {
    */
   readonly followsTasks: boolean;
   readonly backgroundSubAgentsNote: string | null;
+  /**
+   * Why no TeamRun sub-agent runs on the agent, for an agent with sub-agents of its own that no launch can turn off; absent for one whose launch
+   * turns them off when it delegates nothing, or one without them.
+   */
+  readonly subAgentUnavailable?: string | undefined;
 
   /**
    * The tool through which the agent calls every MCP tool, as Grok's `use_tool`, so TeamRun refuses such a call to anything but its own tools;
@@ -14585,10 +14662,12 @@ export interface IAcpAgent {
    * @param chatTurn Whether it starts a chat turn, rather than a title session, a listing, a sign-in or a fork; only a chat turn may keep the person's
    * own MCP servers.
    * @param titleSession Whether it starts a title session, a hidden turn that keeps the person's own setup out; `false` by default.
+   * @param delegates Whether the turn may start the agent's own sub-agents; `false` for a TeamRun sub-agent's turn, whose launch turns them off.
+   * `true` by default.
    * @throws Error when the agent isn't installed or its profile can't be used.
    */
   launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null, approvedTools: readonly string[] | null,
-    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean): AcpLaunch;
+    environment: NodeJS.ProcessEnv, chatTurn?: boolean, titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * Says whether the provider is signed in when the agent can tell from its own files, or `null` when only the server can tell. With
@@ -15055,6 +15134,61 @@ export interface IAcpUsageReader {
 }
 
 /**
+ * An ACP terminal the agent asked for, read from its `terminal/create`.
+ */
+export declare class AcpTerminalLaunch {
+  /**
+   * The command to run.
+   */
+  public readonly executable: string;
+
+  /**
+   * Its arguments.
+   */
+  public readonly args: readonly string[];
+
+  /**
+   * The folder it runs in.
+   */
+  public readonly directory: string;
+
+  /**
+   * The chat's folder, where a terminal without a `cwd` runs.
+   */
+  public readonly folder: string;
+
+  /**
+   * The variables the agent adds to the turn's environment.
+   */
+  public readonly variables: Readonly<Record<string, string>>;
+
+  /**
+   * The most output it keeps, in bytes.
+   */
+  public readonly limit: number;
+
+  public constructor(executable: string, args: readonly string[], directory: string, folder: string, variables: Readonly<Record<string, string>>,
+    limit: number);
+
+  /**
+   * The command and its arguments, joined by spaces, with an empty argument or one that holds a space or a quote in double quotes, its own double quotes
+   * escaped with a backslash.
+   */
+  public get commandLine(): string;
+
+  /**
+   * Whether no argument needs quoting, so that the command line names this argument list alone. Only such a launch can run on an approved permission's
+   * command text.
+   */
+  public get isPlain(): boolean;
+
+  /**
+   * The variables the agent sets, each as `NAME=value`. A launch with any is always asked about, even for a command a permission approved.
+   */
+  public get assignments(): readonly string[];
+}
+
+/**
  * The process an ACP agent runs in.
  */
 export declare class AcpLaunch {
@@ -15388,6 +15522,8 @@ export declare class AcpAdapter implements IProviderAdapter {
    * need no word: the adapter keeps a process past the turn only for an agent that `followsTasks`.
    */
   public readonly backgroundSubAgentsNote: string | null;
+  /** The agent's own `subAgentUnavailable`. A turn's `delegates` reaches the agent's launch and is part of a kept session's key. */
+  public readonly subAgentUnavailable: string | undefined;
 
   /**
    * Creates the adapter; its ACP clients' stops wait on the timer, by default `NodeTimer`.
@@ -15696,10 +15832,11 @@ export declare class GrokAgent implements IAcpAgent {
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
    * @param _chatTurn Unused: Grok's servers don't follow the own-servers switch.
    * @param titleSession Whether it starts a title session; `false` by default.
+   * @param delegates Whether the turn may start Grok's own sub-agents; `false`, like a read-only mode, sets `GROK_SUBAGENTS` off. `true` by default.
    * @throws Error when Grok isn't installed.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
-    environment?: NodeJS.ProcessEnv, _chatTurn?: boolean, titleSession?: boolean): AcpLaunch;
+    environment?: NodeJS.ProcessEnv, _chatTurn?: boolean, titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * Reads the servers Grok blocked through `GrokMcpBlockReader`, from the provider's Grok home.
@@ -15760,6 +15897,8 @@ export declare class GeneralAcpAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `Resources.acpSubAgentUnavailable`: whether a general ACP agent has sub-agents of its own, and a switch for them, is unknown. */
+  public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -15929,10 +16068,12 @@ export declare class OpencodeAgent implements IAcpAgent {
    * @param environment The environment the agent's own is built from; `baseEnvironment` by default.
    * @param chatTurn Whether it starts a chat turn, the only launch whose rules ask for the person's own tools while the provider's own servers are on;
    * any other launch refuses them. `false` by default.
+   * @param _titleSession Unused.
+   * @param delegates Whether the chat agents may start OpenCode's own sub-agents, passed to `OpencodeEnvironment.build`; `true` by default.
    * @throws Error when OpenCode isn't installed.
    */
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory?: string | null, approvedTools?: readonly string[] | null,
-    environment?: NodeJS.ProcessEnv, chatTurn?: boolean): AcpLaunch;
+    environment?: NodeJS.ProcessEnv, chatTurn?: boolean, _titleSession?: boolean, delegates?: boolean): AcpLaunch;
 
   /**
    * The command the agent's turns start, found again on each call, or `null` when it isn't found.
@@ -16021,6 +16162,8 @@ export declare class CursorAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
+  public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -16309,6 +16452,8 @@ export declare class AntigravityAgent implements IAcpAgent {
   public readonly sharedServerRefusal: SharedMcpRefusal | null;
   public readonly followsTasks: boolean;
   public readonly backgroundSubAgentsNote: string | null;
+  /** `Resources.acpSubAgentUnavailable`: no launch turns its own sub-agents off. */
+  public readonly subAgentUnavailable: string | undefined;
   public readonly routedMcpTool: string | null;
   public readonly awaitsTeamRunTools: boolean;
   public readonly interactiveSignIn: boolean;
@@ -18149,7 +18294,8 @@ export declare class AcpTasks {
  * and `outputByteLimit` set to null count as absent, and a command that can't start exits with a null exit code. A terminal still running when a
  * tool call that shows it completes or fails, or when the turn is released, becomes a task: its output so far and from then on is the task's output,
  * and its end, once its output has closed, ends it, Stopped when TeamRun or the agent stopped it, Completed for exit code 0 and Failed otherwise.
- * A task's Stop ends the command as a kill does.
+ * A task's Stop ends the command as a kill does. A `terminal/create` starts nothing until `begin`'s authorize returns true for it; otherwise it is
+ * refused, as one for another session or outside the chat's folder is.
  */
 export declare class AcpTerminals {
   /**
@@ -18181,13 +18327,16 @@ export declare class AcpTerminals {
    * Answers requests for the session from now on, and calls settle when a command ends so the channel can tell it is idle; before, and for another session, requests are refused.
    * A task's start, its output while the start is still being taken, and its end reach the listener one at a time in that order; when the
    * listener fails the output or end a command's own events report, fail receives the error.
+   * @param authorize Decides whether a `terminal/create`, read and checked against the chat's folder, may start, given the request's id.
    */
-  public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void): void;
+  public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void,
+    authorize: (launch: AcpTerminalLaunch, requestId: string) => Promise<boolean>): void;
 
   /**
    * Answers one terminal request.
+   * @param id The request's JSON-RPC id, which names an approval it asks for.
    */
-  public request(method: string, params: JsonReader): Promise<JsonValue>;
+  public request(id: string, method: string, params: JsonReader): Promise<JsonValue>;
 
   /**
    * Notes a notification: a completed or failed tool call that shows a running terminal makes that terminal a task.
@@ -18575,6 +18724,18 @@ export declare class AcpTurn implements IAcpClientListener {
    * Whether the turn delivers its session's updates: from begin until finish.
    */
   public get isActive(): boolean;
+
+  /**
+   * Decides whether an ACP terminal may start. It never may outside an active turn, after the turn's signal aborted, or in a read-only chat.
+   * In the provider's allow-all mode outside planning it may. A permission ask for an `execute` call that the person approved in this turn
+   * lets one terminal start whose command line and folder match the call's command and its `cwd`, or the chat's folder when it gives none,
+   * exactly; any other is asked as a Command approval with a run and a don't-run option, and may start only when run is chosen while the
+   * turn is still active and the agent hasn't cancelled the request.
+   * @param id The request's JSON-RPC id.
+   * @param launch The terminal's command, folder and the chat's folder.
+   * @returns A promise of whether it may start; it rejects when asking fails.
+   */
+  public authorizeTerminalAsync(id: string, launch: AcpTerminalLaunch): Promise<boolean>;
 
   /**
    * Starts delivery for the observed native session. A usage update's cost in US dollars is the reply's cost for a new session, and left

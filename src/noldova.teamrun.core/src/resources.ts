@@ -222,6 +222,7 @@ export class Resources {
   public static readonly outsideReplyFailed: string = "The teammate's reply ended without an answer.";
   public static readonly outsideChatsListed: number = 30;
   public static readonly outsideTeammateOrChatRequired: string = "An outside message names a teammate, a chat, or both.";
+  public static readonly outsideSendRevoked: string = "The outside session's token was reset before this message was sent, so it wasn't sent.";
   public static readonly outsideTitleField: string = "title";
   public static readonly outsideProjectField: string = "project";
   public static readonly outsideMainFolderField: string = "mainFolder";
@@ -257,6 +258,12 @@ export class Resources {
   public static readonly insertCreatedPullRequest: string = "INSERT OR IGNORE INTO createdPullRequests (chatId, url, json, createdAt) VALUES (?, ?, ?, ?)";
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
+  public static readonly listedApprovalsIndexMigrationId: string = "20261212100000_ListedApprovalsIndex";
+  public static readonly isListedApproval: string = `(status = '${ApprovalStatus.Pending}' OR json_extract(json, '$.kind') = '${ApprovalKind.Question}')`;
+  public static readonly addApprovalChat: string = "ALTER TABLE approvals ADD COLUMN chatId TEXT";
+  public static readonly fillApprovalChats: string = "UPDATE approvals SET chatId = (SELECT chatId FROM messages WHERE id = approvals.messageId)";
+  public static readonly createListedApprovalsIndex: string =
+    `CREATE INDEX IX_approvals_chatId_listed ON approvals (chatId) WHERE ${Resources.isListedApproval}`;
   public static readonly matchOrganizationChatTitles: string = "UPDATE chats SET json = json_set(json, '$.title', "
     + `'${Resources.organizationChatTitlePrefix}' || (SELECT json_extract(teammates.json, '$.name') FROM teammates `
     + "WHERE teammates.id = json_extract(chats.json, '$.organizationChat.teammateId'))) "
@@ -440,6 +447,7 @@ export class Resources {
   public static readonly iconParameterName: string = "icon";
   public static readonly scopeParameterName: string = "scope";
   public static readonly taskIdParameterName: string = "taskId";
+  public static readonly toolUseIdParameterName: string = "toolUseId";
   public static readonly keyParameterName: string = "key";
   public static readonly descriptionParameterName: string = "description";
   public static readonly lastingTaskKey: string = "task:";
@@ -933,13 +941,14 @@ export class Resources {
   public static readonly updateMessage: string = "UPDATE messages SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
   public static readonly deleteApprovalsByChat: string = "DELETE FROM approvals WHERE messageId IN (SELECT id FROM messages WHERE chatId = ?)";
-  public static readonly insertApproval: string = "INSERT INTO approvals (id, messageId, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)";
+  public static readonly insertApproval: string =
+    "INSERT INTO approvals (id, messageId, chatId, status, json, createdAt, updatedAt) VALUES (?, ?, (SELECT chatId FROM messages WHERE id = ?), ?, ?, ?, ?)";
   public static readonly selectApprovalById: string = "SELECT json FROM approvals WHERE id = ?";
   public static readonly selectApprovalsByChat: string =
     "SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? ORDER BY a.id";
   public static readonly selectListedApprovalsByChat: string =
-    `SELECT a.json FROM approvals a JOIN messages m ON m.id = a.messageId WHERE m.chatId = ? AND (a.status = '${ApprovalStatus.Pending}' `
-    + `OR json_extract(a.json, '$.kind') = '${ApprovalKind.Question}') AND a.rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY a.rowid`;
+    `SELECT json FROM approvals INDEXED BY IX_approvals_chatId_listed WHERE chatId = ? AND ${Resources.isListedApproval} `
+    + "AND rowid > COALESCE((SELECT rowid FROM approvals WHERE id = ?), 0) ORDER BY rowid";
   public static readonly selectPendingApprovalsByMessage: string = `SELECT json FROM approvals WHERE messageId = ? AND status = '${ApprovalStatus.Pending}' ORDER BY id`;
   public static readonly updateApproval: string = "UPDATE approvals SET status = ?, json = ?, updatedAt = ? WHERE id = ?";
 
@@ -996,6 +1005,7 @@ export class Resources {
   public static readonly handOffSource: string = "handOff";
   public static readonly wakeSource: string = "wake";
   public static readonly wentAheadSource: string = "wentAhead";
+  public static readonly commandMovedSource: string = "commandMoved";
   public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
@@ -1529,6 +1539,46 @@ export class Resources {
     return `The task could not be stopped: ${reason}`;
   }
 
+  public static formatCommandMoveFailed(reason: string): string {
+    return `The command could not be moved to the background: ${reason}`;
+  }
+
+  public static formatCommandNotMovable(messageId: string, sequence: number): string {
+    return `Step ${sequence} of the reply "${messageId}" is no running command that can move to the background.`;
+  }
+
+  public static formatCommandEnded(messageId: string, sequence: number): string {
+    return `The command of step ${sequence} of the reply "${messageId}" had already ended.`;
+  }
+
+  public static formatCommandMoveFailure(command: string, reason: string): string {
+    return `${command}: ${reason}`;
+  }
+
+  public static formatMovableMarkNotKept(chatId: string, failureKind: string): string {
+    return `A command step's move offer in the chat ${chatId} wasn't kept: ${failureKind}.`;
+  }
+
+  public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string {
+    return `A command in the chat ${chatId} moved to the background, but the note naming who moved it wasn't saved: ${failureKind}.`;
+  }
+
+  public static formatNoMovableCommand(messageId: string): string {
+    return `The reply "${messageId}" waits on no command that can move to the background.`;
+  }
+
+  public static formatCommandMoved(by: string | null): string {
+    return `${by ?? "You"} moved the command to the background.`;
+  }
+
+  public static formatReplyNotRunning(messageId: string): string {
+    return `The reply "${messageId}" is not running.`;
+  }
+
+  public static formatNoReportReply(name: string, chatId: string): string {
+    return `${name} runs no reply in the chat "${chatId}".`;
+  }
+
   public static formatTeammateTaskStopFailed(taskId: string, failureKind: string): string {
     return `The background task ${taskId} of a teammate who left could not be stopped: ${failureKind}.`;
   }
@@ -2040,6 +2090,10 @@ export class Resources {
 
   public static formatSubAgentUnavailable(agent: string): string {
     return `No sub-agent named "${agent}" can run here; start "${Resources.explorerAgent}" or "${Resources.helperAgent}".`;
+  }
+
+  public static formatSubAgentOnProviderUnavailable(provider: string, reason: string): string {
+    return `A sub-agent can't run on ${provider}: ${reason}`;
   }
 
   public static formatExplorerUnavailable(provider: string, reason: string | null): string {

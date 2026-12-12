@@ -164,7 +164,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly childThreads: Map<string, Map<string, JsonObject>> = new Map();
   private readonly turnStarts: Map<string, number> = new Map();
   private readonly threadLocks: Map<string, Promise<void>> = new Map();
-  private readonly turnEnds: Map<CodexTurn, (() => Promise<void>)[]> = new Map();
+  private readonly turnEnds: Map<CodexTurn, ((aborted: boolean) => Promise<void>)[]> = new Map();
   private readonly leased: AppServerClient[] = [];
   private readonly retired: Set<AppServerClient> = new Set();
   private readonly checks: WeakMap<AppServerClient, CodexVersionCheck> = new WeakMap();
@@ -778,9 +778,8 @@ export class CodexAdapter implements IProviderAdapter {
       usageNotifications[Symbol.dispose]();
       this.router.unregister(turn);
     }
-    if (!signal.aborted)
-      for (const decide of this.turnEnds.get(turn) ?? [])
-        await decide();
+    for (const decide of this.turnEnds.get(turn) ?? [])
+      await decide(signal.aborted);
     this.turnEnds.delete(turn);
     this.silencesOf(turn.threadId).forEach(t => t.start());
     const totals = usage.totals;
@@ -909,9 +908,11 @@ export class CodexAdapter implements IProviderAdapter {
     }
     const followUps = running.followUpItems;
     const ends = this.turnEnds.get(running) ?? [];
-    ends.push(async () => {
-      if (running.followUpItems === followUps)
+    ends.push(async aborted => {
+      if (!aborted && running.followUpItems === followUps)
         await this.wakeAsync(client, parent, listener, held, wake);
+      else
+        listener.onWakeDropped?.(wake.taskId);
     });
     this.turnEnds.set(running, ends);
   }
@@ -1295,7 +1296,7 @@ export class CodexAdapter implements IProviderAdapter {
     served: ServedEndpoint | null, reissue: () => ServedEndpoint | null): Promise<ThreadStartResult | null> {
     const paramsOf = (connection: ServedEndpoint | null): JsonObject => CodexAdapter.createThreadParams(request.workingDirectory, requested, servers,
       request.instructions, request.environment, CodexAdapter.teamRunServerOf(request.tools ?? null, connection), request.sharedServers, request.isolated,
-      CodexAdapter.rootsOf(request));
+      CodexAdapter.rootsOf(request), request.delegates);
     const params = paramsOf(served);
     const resumeId = request.resumeNativeSessionId;
     if (Object.isNull(resumeId))
@@ -1382,12 +1383,12 @@ export class CodexAdapter implements IProviderAdapter {
     const environment = Object.fromEntries(Object.entries(request.environment).filter(([t]) => t !== ProtocolResources.senderTokenVariable));
     const settings = new RequestedSettings(requested.kind, null, null, null, null, false, requested.contextWindow);
     return JSON.stringify(CodexAdapter.createThreadParams(request.workingDirectory, settings, servers, request.instructions, environment, null, request.sharedServers,
-      request.isolated, CodexAdapter.rootsOf(request)));
+      request.isolated, CodexAdapter.rootsOf(request), request.delegates));
   }
 
   private static createThreadParams(workingDirectory: string, requested: RequestedSettings, servers: readonly string[] | null, instructions: string | null = null,
     environment: Readonly<Record<string, string>> = {}, teamRun: JsonObject | null = null, shared: readonly SharedMcpServerDefinition[] = [], isolated: boolean = false,
-    roots: readonly string[] = []): JsonObject {
+    roots: readonly string[] = [], delegates: boolean = true): JsonObject {
     const mcpServers: Record<string, JsonValue> = {
       ...Object.fromEntries((servers ?? []).map(t => [t, { [Resources.enabledSetting]: false }])),
       ...Object.fromEntries(shared.map(t => [t.name, CodexAdapter.sharedServerOf(t)]))
@@ -1395,7 +1396,9 @@ export class CodexAdapter implements IProviderAdapter {
     if (!Object.isNull(teamRun))
       mcpServers[ProtocolResources.mcpServerName] = teamRun;
     const config: { [key: string]: JsonValue } = {
-      mcp_servers: mcpServers, features: { ...Object.isNull(servers) ? {} : { plugins: false, apps: false }, ...Resources.codexOwnComputerToolsOff },
+      mcp_servers: mcpServers,
+      features: { ...Object.isNull(servers) ? {} : { plugins: false, apps: false }, ...Resources.codexOwnComputerToolsOff,
+        ...delegates ? {} : Resources.codexDelegationOff },
       tools: { update_plan: { enabled: true } },
       ...isolated ? Resources.codexNoToolsConfig : {}
     };
@@ -1423,7 +1426,8 @@ export class CodexAdapter implements IProviderAdapter {
 
   private static withWindows(model: ProviderModel, reported: number | null): ProviderModel {
     return new ProviderModel(model.id, model.displayName, model.description, model.effortLevels, model.isDefault, model.resolvedModel, model.supportsImages,
-      model.defaultEffort, model.effortNames, model.speeds, model.defaultSpeed, CodexAdapter.windowsOf(reported));
+      model.defaultEffort, model.effortNames, model.speeds, model.defaultSpeed, CodexAdapter.windowsOf(reported), model.unavailableReason,
+      model.configuredEffort, model.effortNotes);
   }
 
   private static windowsOf(reported: number | null): ProviderContextWindows | null {

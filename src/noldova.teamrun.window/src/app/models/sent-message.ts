@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
-import { MessageSendResult, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { DetailKind, type Message, MessageAuthor, MessageSender, MessageSendResult, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { ActivityEntry } from "./activity-entry";
@@ -21,15 +21,37 @@ export class SentMessage {
   public readonly names: readonly string[];
   public readonly teammateIds: readonly string[];
   public readonly text: string;
+  public readonly isReply: boolean;
 
   public constructor(sequence: number, chatId: string | null, teammateId: string | null, names: readonly string[], teammateIds: readonly string[],
-    text: string) {
+    text: string, isReply: boolean = false) {
     this.sequence = sequence;
     this.chatId = chatId;
     this.teammateId = teammateId;
     this.names = names;
     this.teammateIds = teammateIds;
     this.text = text;
+    this.isReply = isReply;
+  }
+
+  public static returnedBy(message: Message): SentMessage | null {
+    if (message.author !== MessageAuthor.Provider || message.status !== MessageStatus.Completed)
+      return null;
+    const answer = message.details.findLast(t => t.kind === DetailKind.Text);
+    if (Object.isUndefined(answer))
+      return null;
+    const fields = SentMessage.readerOf(answer.payload);
+    if (Object.isNull(fields) || !fields.hasField(ProtocolResources.replyToField))
+      return null;
+    try {
+      const sender = MessageSender.fromJson(fields.readValue(ProtocolResources.replyToField));
+      return new SentMessage(answer.sequence, sender.chatId, sender.teammateId, [sender.name], [], answer.text, true);
+    }
+    catch (error) {
+      if (!(error instanceof JsonException || error instanceof ArgumentException))
+        throw error;
+      return null;
+    }
   }
 
   public static of(entry: ActivityEntry): SentMessage | null {

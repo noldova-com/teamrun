@@ -15,13 +15,13 @@
   box-sizing: border-box;
   max-width: 55rem;
   margin-inline: auto;
-  margin-block-end: var(--nol-space-2);
+  margin-block-end: var(--nol-message-block-gap);
   padding-inline-start: var(--nol-teamrun-gutter-inset);
   color: var(--nol-text);
 }
 
 .nol-teamrun-waiting-title {
-  margin: 0 0 var(--nol-space-1);
+  margin: 0 0 var(--nol-message-block-gap);
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
   font-weight: inherit;
@@ -31,7 +31,7 @@
 .nol-teamrun-waiting-list {
   display: flex;
   flex-direction: column;
-  gap: var(--nol-space-1);
+  gap: var(--nol-message-block-gap);
   margin: 0;
   padding: 0;
   list-style: none;

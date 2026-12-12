@@ -9,6 +9,7 @@
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
 import type { ApprovalAsk } from "../models/approval-ask.js";
+import type { MovableCommand } from "../models/movable-command.js";
 import type { QuestionAsk } from "../models/question-ask.js";
 import type { SharedMcpFailure } from "../models/shared-mcp-failure.js";
 import type { TaskEnd } from "../models/task-end.js";
@@ -34,9 +35,13 @@ export interface ITurnListener {
   onTaskStartedAsync(start: TaskStart): Promise<void>;
   onTaskOutput(taskId: string, text: string): void;
   onTaskEndedAsync(end: TaskEnd): Promise<void>;
+  onWakeOwed?(taskId: string | null): void;
+  onWakeDropped?(taskId: string | null): void;
   onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   onTitleAsync?(title: string): Promise<void>;
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  onCommandMovable?(command: MovableCommand): void;
+  onCommandSettled?(toolUseId: string): void;
   onRetrying?(retry: TurnRetry | null): void;
 }

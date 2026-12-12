@@ -152,7 +152,8 @@ export class SendPlanner {
   }
 
   public async sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
-    signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false): Promise<MessageSendResult> {
+    signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false,
+    revoked: AbortSignal | null = null): Promise<MessageSendResult> {
     const marked = commandLine && Object.isNull(params.senderToken) ? MessageSender.fromCommandLine(params.chatId) : outside;
     if (!Object.isNull(params.senderToken) && !Object.isNull(params.requested) && !Object.isNull(params.requested.mode)) {
       this.requireTurn(params.senderToken);
@@ -223,6 +224,8 @@ export class SendPlanner {
           await this.wakes.addAsync(wake, transaction);
         if (!Object.isNull(opening))
           await this.chats.giveTitleAsync(chat.id, new ChatTitle(opening).text, transaction);
+        if (revoked?.aborted === true)
+          throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
         return new StoredSend(message, pending, wake, opening, joined, joining);
       });
       sent = message;
