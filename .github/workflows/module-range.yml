@@ -22,7 +22,7 @@ concurrency:
 jobs:
   teamrun:
     name: Module range / TeamRun
-    uses: noldova-com/desktop/.github/workflows/module-range.yml@08c1ff6310b1b2e116610ae7d592d4a054664d55 # v0.0.48
+    uses: noldova-com/desktop/.github/workflows/module-range.yml@9e8d8ccd34bbfe9542e1c75e7b81af48c90ef177 # v0.0.49
     permissions:
       contents: read
       issues: write
