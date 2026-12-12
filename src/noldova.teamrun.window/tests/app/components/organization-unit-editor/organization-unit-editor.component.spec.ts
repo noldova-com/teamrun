@@ -34,6 +34,10 @@ describe("OrganizationUnitEditorComponent", () => {
     [new Department("design", "Design", "team", OrganizationParent.person, "alice", 0, "c", "u", "#00aa88"),
       new Department("ops", "Ops", SampleData.departmentType.id, OrganizationParent.person, null, 1, "c", "u")],
     [new TeammatePlacement("alice", OrganizationParent.department("design"), 0), new TeammatePlacement("bob", OrganizationParent.department("design"), 1)]);
+  const squad = new NodeType("squad", "Squad", null, "teal", SampleData.timestamp, SampleData.timestamp);
+  const other = new Organization("my-organization", "My organization", null, 0, SampleData.timestamp, SampleData.timestamp, [SampleData.departmentType, squad],
+    [new Department("design", "Design", "squad", OrganizationParent.person, null, 0, "c", "u"),
+      new Department("ops", "Ops", SampleData.departmentType.id, OrganizationParent.person, null, 1, "c", "u")], []);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<OrganizationUnitEditorComponent>;
   let asked: RecordedRequest[];
@@ -53,10 +57,11 @@ describe("OrganizationUnitEditorComponent", () => {
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     await fixture.whenStable();
   };
-  const create = async (departmentId: string, update: () => Promise<null> = () => Promise.resolve(null)): Promise<void> => {
+  const create = async (departmentId: string, update: () => Promise<null> = () => Promise.resolve(null), source: Organization = organization)
+    : Promise<void> => {
     asked = [];
     closes = 0;
-    context = SampleData.createContext().answer(MethodName.OrganizationList, () => [organization.toJson()]).answer(MethodName.DepartmentUpdate, t => {
+    context = SampleData.createContext().answer(MethodName.OrganizationList, () => [source.toJson()]).answer(MethodName.DepartmentUpdate, t => {
       asked.push(new RecordedRequest(MethodName.DepartmentUpdate, t));
       return update();
     });
@@ -66,11 +71,12 @@ describe("OrganizationUnitEditorComponent", () => {
     await Wait.until(() => expect([store.loaded(), store.teammates().length]).toEqual([true, 3]));
     fixture = TestBed.createComponent(OrganizationUnitEditorComponent);
     fixture.componentRef
-      .setInput("node", Required.of(OrganizationNode.walk(OrganizationNode.treeOf(organization, store.teammates())).find(t => t.department?.id === departmentId)));
+      .setInput("node", Required.of(OrganizationNode.walk(OrganizationNode.treeOf(source, store.teammates())).find(t => t.department?.id === departmentId)));
     fixture.componentInstance.closed.subscribe(() => closes++);
     element().style.width = "22rem";
     fixture.autoDetectChanges();
-    await Wait.until(() => expect(fixture.debugElement.injector.get(OrganizationStoreService).organization().departments).toHaveLength(2));
+    await Wait.until(() => expect(fixture.debugElement.injector.get(OrganizationStoreService).organization().departments)
+      .toHaveLength(source.departments.length));
     await settle();
   };
 
@@ -126,6 +132,13 @@ describe("OrganizationUnitEditorComponent", () => {
 
     expect([shown, asked]).toEqual([["Department's color", "true", 0],
       [new RecordedRequest(MethodName.DepartmentUpdate, { organizationId: "my-organization", departmentId: "ops", color: "red" })]]);
+  });
+
+  it("marks a colored type without an icon by the usual type icon", async () => {
+    await create("design", undefined, other);
+    const first = one(".unit-color [role=radio]");
+
+    expect([first.getAttribute("aria-label"), first.textContent?.trim()]).toEqual(["Squad's color", "category"]);
   });
 
   it("puts back the unit's name when the organization refuses the new one", async () => {

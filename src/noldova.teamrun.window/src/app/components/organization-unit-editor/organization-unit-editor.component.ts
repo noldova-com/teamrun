@@ -8,9 +8,9 @@
 
 import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal } from "@angular/core";
 
-import type { Department, NodeType } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, ColorChooserComponent, ColorChooserInherited, DialogService, IconButtonComponent, IconNames, SelectComponent,
-  SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
+import type { Department } from "@noldova/teamrun.protocol";
+import { ButtonComponent, ButtonVariant, ColorChooserComponent, type ColorChooserInherited, DialogService, IconButtonComponent, SelectComponent, SelectOption,
+  TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { OrganizationEdits } from "../../models/organization-edits";
@@ -42,7 +42,7 @@ export class OrganizationUnitEditorComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
-  protected readonly inherited: Signal<ColorChooserInherited | null> = computed(() => OrganizationUnitEditorComponent.inheritedOf(this.node().type));
+  protected readonly inherited: Signal<ColorChooserInherited | null> = computed(() => OrganizationEdits.inheritedColorOf(this.node().type));
   protected readonly leaderOptions: Signal<readonly SelectOption[]> = computed(() => OrganizationEdits.leaderOptions(this.node(), this.store.teammates()));
   protected readonly placeChoices: Signal<readonly OrganizationPlaceChoice[]> = computed(() =>
     OrganizationPlaceChoice.of(OrganizationNode.treeOf(this.organization.organization(), this.store.teammates()), this.node().key));
@@ -78,12 +78,5 @@ export class OrganizationUnitEditorComponent {
       if (confirmed)
         void this.organization.deleteDepartment(department.id);
     });
-  }
-
-  private static inheritedOf(type: NodeType | null): ColorChooserInherited | null {
-    if (Object.isNull(type))
-      return null;
-    const icon = IconNames.all.find(t => t === type.icon) ?? (Object.isNull(type.color) ? null : Resources.organizationTypeDefaultIcon);
-    return new ColorChooserInherited(Resources.formatOrganizationTypeColor(type.name), type.color, icon);
   }
 }
