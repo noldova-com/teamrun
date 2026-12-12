@@ -40,6 +40,16 @@ describe("InstructionsPageComponent", () => {
     expect(page.one(".nol-teamrun-instructions-reset-all").hasAttribute("disabled")).toBe(false);
   });
 
+  it("keeps an edited row's Reset and Edit on one line beside its default changed button at a Settings page's width", async () => {
+    await page.openAsync();
+    page.element().style.display = "block";
+    page.element().style.width = "960px";
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-actions button", page.row(InstructionKey.Scratch))).toEqual(["Reset", "Edit"]));
+    const [reset, edit] = [...page.row(InstructionKey.Scratch).querySelectorAll(".nol-teamrun-instruction-actions button")].map(t => t.getBoundingClientRect());
+
+    expect([Required.of(reset).top, Required.of(reset).right < Required.of(edit).left]).toEqual([Required.of(edit).top, true]);
+  });
+
   it("opens a row to its text, and a locked row with the reason it stays as it is", async () => {
     await page.openAsync();
 
