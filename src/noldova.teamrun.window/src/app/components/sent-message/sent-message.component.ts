@@ -71,7 +71,7 @@ export class SentMessageComponent {
 
   protected chatLabelOf(chat: Chat): string {
     const place = OrganizationPlace.of(chat, this.recipientIds(), this.organizations.organizations());
-    return !Object.isNull(place) && !this.sent().isReply ? Resources.formatOrganizationPlace(place) : Resources.formatSentChat(place ?? chat.title);
+    return Object.isNull(place) ? Resources.formatSentChat(chat.title) : Resources.formatOrganizationPlace(place);
   }
 
   protected open(chat: Chat): void {
