@@ -7,14 +7,14 @@
  */
 
 import "@noldova/context.core";
-import type { Provider } from "@noldova/teamrun.protocol";
+import type { Provider, SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
 export class WakeReach {
   public readonly readOnly: boolean;
   public readonly provider: Provider | null;
-  public readonly sharedServers: readonly string[];
+  public readonly sharedServers: readonly SharedMcpServerDefinition[];
 
-  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly string[]) {
+  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[]) {
     this.readOnly = readOnly;
     this.provider = provider;
     this.sharedServers = [...sharedServers];

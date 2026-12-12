@@ -937,7 +937,7 @@ export class CodexSubAgentsTests {
     const reply = new RecordingTurnListener();
     const docs = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
     let readOnly = false;
-    const reach = (): Promise<WakeReach> => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, null, ["docs"]));
+    const reach = (): Promise<WakeReach> => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, null, [docs]));
     const wake = new WakeTurn({}, false, undefined, null, reach);
     listener.wakeTurn = wake;
     try {
@@ -1007,14 +1007,18 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  public async stopsAWakeWithANoteAndReloadsItsThreadWhenTheWakeMovedToAnotherAccountThanTheThreadLaunchedWith(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async stopsAWakeWithANoteAndReloadsItsThreadWhenTheWakeMovedToAnotherAccountThanTheThreadLaunchedWithOrItsReachCantBeRead(unread: boolean)
+    : Promise<void> {
     using host = new CodexTestHost();
     const log = new RecordingLog();
     const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host), host.command, host.timings, undefined, log);
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
     const next = new RecordingTurnListener();
-    listener.wakeTurn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(new WakeReach(false, host.createProvider(), [])));
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, () => unread ? Promise.reject(new Error("database is locked"))
+      : Promise.resolve(new WakeReach(false, host.createProvider(), [])));
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
@@ -1026,7 +1030,8 @@ export class CodexSubAgentsTests {
 
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
       Assert.isFalse(reply.texts.some(t => t.startsWith("Woken")));
-      Assert.isTrue(reply.details.some(t => t.kind === DetailKind.Note && t.text === CoreResources.wakeExceedsLaunch));
+      const note = unread ? CoreResources.wakeReachUnread : CoreResources.wakeExceedsLaunch;
+      Assert.isTrue(reply.details.some(t => t.kind === DetailKind.Note && t.text === note));
       Assert.isTrue(log.lines.some(t => t.includes(Resources.formatCodexWakeExceedsLaunch(String(result.nativeSessionId)))));
       Assert.areEqual(JSON.stringify([result.nativeSessionId]), JSON.stringify(JsonReader.parse(echoed).toJson()["archives"]));
     }

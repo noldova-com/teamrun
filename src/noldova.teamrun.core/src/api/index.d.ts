@@ -5123,9 +5123,15 @@ export declare class Resources {
   /**
    * The note on a background wake that a provider stopped before it ran, because its live session reaches servers or an account the wake's chat no
    * longer allows: the chat turned read-only, its provider, API key, profile or server address changed, or a shared server it launched with is no
-   * longer assigned to it. The session is retired, so the next message launches anew.
+   * longer given to it as it launched, because it was taken away, signed out, lost a value it needs or was edited. The session is closed, so the next
+   * message launches anew.
    */
   public static readonly wakeExceedsLaunch: string;
+  /**
+   * The note on a background wake that a provider stopped before it ran because reading what the wake may reach failed, so the provider couldn't
+   * tell whether its live session reaches more. The session is closed, so the next message launches anew.
+   */
+  public static readonly wakeReachUnread: string;
   /**
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
@@ -8537,12 +8543,12 @@ export declare class WakeReach {
   public readonly provider: Provider | null;
 
   /**
-   * The names of the shared servers a fresh launch would give that provider and the wake's member now, assigned, signed in and with every value
-   * they need; none when the wake reads only.
+   * The definitions of the shared servers a fresh launch would give that provider and the wake's member now, assigned, signed in and with every
+   * value they need, as the launch would pass them, with no secret value; none when the wake reads only.
    */
-  public readonly sharedServers: readonly string[];
+  public readonly sharedServers: readonly SharedMcpServerDefinition[];
 
-  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly string[]);
+  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly SharedMcpServerDefinition[]);
 }
 
 /**

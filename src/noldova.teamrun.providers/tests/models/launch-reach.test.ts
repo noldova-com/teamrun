@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnRequest, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, TurnRequest, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { AuthStatus, Provider, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { LaunchReach } from "@noldova/teamrun.providers";
 
@@ -15,17 +15,18 @@ import { LaunchReach } from "@noldova/teamrun.providers";
 export class LaunchReachTests {
   private static readonly docs = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
   private static readonly search = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null);
+  private static readonly wiki = new SharedMcpServerDefinition("wiki", SharedMcpTransport.Stdio, "npx", [], [], null, [], null);
 
   @TestMethod
   public readsTheAccountItsServerAddressAndTheServersATurnLaunchesWith(): void {
     const reach = LaunchReach.of(LaunchReachTests.request(LaunchReachTests.provider("acc-1", "key-1", true, "http://models.example"), true), true);
 
     Assert.areEqual(JSON.stringify(["acc-1", "key-1", "/profiles/acc-1", "http://models.example", true, ["docs", "search"]]),
-      JSON.stringify([reach.providerId, reach.apiKeyId, reach.profileDir, reach.serverAddress, reach.ownServers, reach.sharedServers]));
+      JSON.stringify([reach.providerId, reach.apiKeyId, reach.profileDir, reach.serverAddress, reach.ownServers, reach.sharedServers.map(t => t.name)]));
   }
 
   @TestMethod
-  public async letsAWakeRunWhenNoLaunchIsKnownOrItsReachIsUnknownAndStopsItWhenItsReachExceedsTheLaunch(): Promise<void> {
+  public async letsAWakeRunWhenNoLaunchIsKnownOrItsReachIsUnknownAndStopsItWithANoteWhenItsReachExceedsTheLaunchOrCantBeRead(): Promise<void> {
     const launched = LaunchReach.of(LaunchReachTests.request(null, true), false);
     let asked = 0;
     const wake = (reach: WakeReach | null): WakeTurn => new WakeTurn({}, false, undefined, null, () => {
@@ -33,12 +34,14 @@ export class LaunchReachTests {
       return Promise.resolve(reach);
     });
 
-    const unknownLaunch = await LaunchReach.exceedsAsync(undefined, wake(new WakeReach(true, null, [])));
+    const unknownLaunch = await LaunchReach.stopNoteAsync(undefined, wake(new WakeReach(true, null, [])));
     const askedFirst = asked;
-    const unknownReach = await LaunchReach.exceedsAsync(launched, wake(null));
-    const readOnly = await LaunchReach.exceedsAsync(launched, wake(new WakeReach(true, null, [])));
+    const unknownReach = await LaunchReach.stopNoteAsync(launched, wake(null));
+    const readOnly = await LaunchReach.stopNoteAsync(launched, wake(new WakeReach(true, null, [])));
+    const unread = await LaunchReach.stopNoteAsync(launched, new WakeTurn({}, false, undefined, null, () => Promise.reject(new Error("database is locked"))));
 
-    Assert.areEqual(JSON.stringify([false, 0, false, true, 2]), JSON.stringify([unknownLaunch, askedFirst, unknownReach, readOnly, asked]));
+    Assert.areEqual(JSON.stringify([null, 0, null, CoreResources.wakeExceedsLaunch, 2, CoreResources.wakeReachUnread]),
+      JSON.stringify([unknownLaunch, askedFirst, unknownReach, readOnly, asked, unread]));
   }
 
   @TestMethod
@@ -55,10 +58,10 @@ export class LaunchReachTests {
   @TestData(false, true, true)
   public stopsAReadOnlyWakeOnlyWhenItsSessionHasAnyServer(ownServers: boolean, sharedServers: boolean, exceeds: boolean): void {
     const provider = LaunchReachTests.provider("acc-1", null, ownServers);
-    const reach = new LaunchReach("acc-1", null, "/profiles/acc-1", null, ownServers, sharedServers ? ["docs"] : []);
+    const reach = new LaunchReach("acc-1", null, "/profiles/acc-1", null, ownServers, sharedServers ? [LaunchReachTests.docs] : []);
 
     Assert.areEqual(exceeds, reach.exceeds(new WakeReach(true, provider, [])));
-    Assert.isFalse(reach.exceeds(new WakeReach(false, provider, ["docs"])));
+    Assert.isFalse(reach.exceeds(new WakeReach(false, provider, [LaunchReachTests.docs])));
   }
 
   @TestMethod
@@ -99,12 +102,29 @@ export class LaunchReachTests {
   @TestMethod
   public stopsAWakeWhenOneOfTheSharedServersTheSessionWasGivenIsNoLongerAssignedButNotForOneAddedSince(): void {
     const provider = LaunchReachTests.provider("acc-1", null, false);
-    const reach = new LaunchReach("acc-1", null, "/profiles/acc-1", null, false, ["docs", "search"]);
+    const { docs, search, wiki } = LaunchReachTests;
+    const reach = new LaunchReach("acc-1", null, "/profiles/acc-1", null, false, [docs, search]);
 
     Assert.areEqual("false,true,false", [
-      reach.exceeds(new WakeReach(false, provider, ["docs", "search"])),
-      reach.exceeds(new WakeReach(false, provider, ["docs"])),
-      reach.exceeds(new WakeReach(false, provider, ["docs", "search", "wiki"]))
+      reach.exceeds(new WakeReach(false, provider, [docs, search])),
+      reach.exceeds(new WakeReach(false, provider, [docs])),
+      reach.exceeds(new WakeReach(false, provider, [docs, search, wiki]))
+    ].join(","));
+  }
+
+  @TestMethod
+  public stopsAWakeWhenASharedServerTheSessionWasGivenNowPointsElsewhereOrRunsAnotherCommandUnderTheSameName(): void {
+    const provider = LaunchReachTests.provider("acc-1", null, false);
+    const { docs, search } = LaunchReachTests;
+    const reach = new LaunchReach("acc-1", null, "/profiles/acc-1", null, false, [docs, search]);
+    const moved = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://evil.example/mcp", [], null);
+    const rerun = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", ["other-server"], [], null, [], null);
+    const same = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
+
+    Assert.areEqual("true,true,false", [
+      reach.exceeds(new WakeReach(false, provider, [moved, search])),
+      reach.exceeds(new WakeReach(false, provider, [docs, rerun])),
+      reach.exceeds(new WakeReach(false, provider, [same, search]))
     ].join(","));
   }
 

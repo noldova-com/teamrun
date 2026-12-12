@@ -15264,12 +15264,12 @@ export declare class LaunchReach {
    */
   public readonly ownServers: boolean;
   /**
-   * The names of the chat's shared MCP servers the session was given.
+   * The definitions of the chat's shared MCP servers the session was given, as it was given them.
    */
-  public readonly sharedServers: readonly string[];
+  public readonly sharedServers: readonly SharedMcpServerDefinition[];
 
   public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, serverAddress: string | null, ownServers: boolean,
-    sharedServers: readonly string[]);
+    sharedServers: readonly SharedMcpServerDefinition[]);
 
   /**
    * Reads what a turn's session launches with.
@@ -15280,16 +15280,18 @@ export declare class LaunchReach {
   public static of(request: TurnRequest, ownServers: boolean): LaunchReach;
 
   /**
-   * Whether a wake may no longer use what its session launched with, reading the wake's reach only when the launch is known.
+   * The note a wake stops with when it may no longer use what its session launched with, reading the wake's reach only when the launch is known.
    * @param launched What the session launched with, or `undefined` when no launch is known, so the wake runs.
    * @param wake The wake.
-   * @returns `true` when the wake must not run on the session: the wake's reach is known and {@link LaunchReach.exceeds} the launch.
+   * @returns `CoreResources.wakeExceedsLaunch` when the wake's reach is known and {@link LaunchReach.exceeds} the launch,
+   * `CoreResources.wakeReachUnread` when reading the reach fails, so the wake never runs on a reach nobody checked, and `null` when it may run.
    */
-  public static exceedsAsync(launched: LaunchReach | undefined, wake: WakeTurn): Promise<boolean>;
+  public static stopNoteAsync(launched: LaunchReach | undefined, wake: WakeTurn): Promise<string | null>;
 
   /**
    * Whether a wake may no longer use what the session launched with: a read-only wake while the session has any MCP server, a shared
-   * server the session was given that is no longer assigned to the wake's account and member, or a wake for another account, key,
+   * server the session was given whose definition, compared as a whole, a fresh launch would no longer give, such as one now pointing to another
+   * address under the same name, or a wake for another account, key,
    * profile or server address, or one whose provider keeps its own servers off when the session started them.
    * @param reach What a fresh launch for the wake would reach now.
    * @returns `true` when the wake must not run on the session.

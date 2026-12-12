@@ -563,9 +563,9 @@ export class ClaudeChat {
       this.interruptQuery();
       return;
     }
-    if (await LaunchReach.exceedsAsync(this.reach, wake)) {
-      await this.endExceededWakeAsync(wake);
-      this.interruptQuery();
+    const stop = await LaunchReach.stopNoteAsync(this.reach, wake);
+    if (!Object.isNull(stop)) {
+      await this.endExceededWakeAsync(wake, stop);
       return;
     }
     if (!await this.openWakeAsync(wake, query))
@@ -594,8 +594,14 @@ export class ClaudeChat {
       this.closeWhenIdle();
       return;
     }
-    if (await LaunchReach.exceedsAsync(this.reach, wake)) {
-      await this.endExceededWakeAsync(wake);
+    const stop = await LaunchReach.stopNoteAsync(this.reach, wake);
+    if (!Object.isNull(stop)) {
+      await this.endExceededWakeAsync(wake, stop);
+      return;
+    }
+    if (this.isTaken || this.query !== query) {
+      await this.endUnsentWakeAsync(wake);
+      this.closeWhenIdle();
       return;
     }
     this.keepOpen();
@@ -938,18 +944,23 @@ export class ClaudeChat {
     this.input.push(message);
   }
 
-  private async endExceededWakeAsync(wake: WakeTurn): Promise<void> {
+  private async endExceededWakeAsync(wake: WakeTurn, note: string): Promise<void> {
     this.diagnostics.write(Resources.formatClaudeWakeExceedsLaunch(this.currentSessionId));
-    this.retire();
-    await this.endUnsentWakeAsync(wake, CoreResources.wakeExceedsLaunch);
+    this.retired = true;
+    this.close();
+    await this.endUnsentWakeAsync(wake, note);
   }
 
   private async endUnsentWakeAsync(wake: WakeTurn, note: string | null = null): Promise<void> {
     const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, undefined, undefined, undefined, undefined, null, null, undefined, undefined, null,
       null, this.diagnostics);
-    await turn.endUnsentAsync(note);
-    wake.end(turn.toResult());
+    try {
+      await turn.endUnsentAsync(note);
+    }
+    finally {
+      wake.end(turn.toResult());
+    }
   }
 
   private beginWake(wake: WakeTurn, leave: (() => Promise<void>) | null): ClaudeTurn {

@@ -703,6 +703,57 @@ export class ClaudeChatTests {
   }
 
   @TestMethod
+  public async endsUnsentTheWakeForATaskThatEndedAfterItsReplysLastRequestWhenATurnTakesTheChatWhileItsReachIsRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-528", "none", null, []),
+      SdkMessages.taskStarted("s-528", "check", undefined, true, "npm run check"),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text("Check is running")], "claude-opus-5")),
+      SdkMessages.taskNotification("s-528", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-528", "Check is running")),
+      new WaitForInputStep(),
+      gate,
+      new StampedStep(SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text("Next")], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-528", "Next")),
+      new WaitForCloseStep()
+    ]);
+    host.factory.next = query;
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const held = Promise.withResolvers<WakeTurn | null>();
+    first.heldWake = held.promise;
+    const asked = Promise.withResolvers<void>();
+    const read = Promise.withResolvers<WakeReach | null>();
+    const wake = new WakeTurn({}, false, undefined, null, () => {
+      asked.resolve();
+      return read.promise;
+    });
+    const woken = wake.follow(reply, new AbortController().signal);
+
+    try {
+      await adapter.runTurn(host.createRequest("Check"), first, new AbortController().signal);
+      await Wait.until(() => first.wakes.length === 1, "The chat did not ask for a wake.");
+      held.resolve(wake);
+      await asked.promise;
+      const next = adapter.runTurn(host.createRequest("Next", null, "s-528"), second, new AbortController().signal);
+      await Wait.until(() => query.inputs.length === 2, "The next turn did not reach the chat.");
+      read.resolve(new WakeReach(false, null, []));
+      const ended = await woken;
+      gate.open();
+      const result = await next;
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Interrupted]), JSON.stringify([result.outcome, ended.outcome]));
+      Assert.areEqual(JSON.stringify(["Next", ""]), JSON.stringify([second.texts.join("|"), reply.texts.join("|")]));
+      Assert.areEqual(2, query.inputs.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async closesAtTheIdleLimitAfterTheWakeGraceWhenALaterRequestOfTheReplyReadTheTasksEnd(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

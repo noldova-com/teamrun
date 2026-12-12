@@ -68,6 +68,7 @@ import {
   SenderEnvironment,
   Resources as ProtocolResources,
   type Provider,
+  type SharedMcpServerDefinition,
   type WrittenImageReadParams,
   WrittenImageReader,
   SubAgent,
@@ -1050,10 +1051,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.findProviderAsync(chosen);
   }
 
-  private async reachingServersAsync(provider: Provider | null, teammateId: string | null): Promise<readonly string[]> {
+  private async reachingServersAsync(provider: Provider | null, teammateId: string | null): Promise<readonly SharedMcpServerDefinition[]> {
     if (Object.isNull(provider) || Object.isNull(this.sharedServers))
       return [];
-    return (await this.sharedServers.selectAsync(provider, teammateId, null, null)).servers.map(t => t.name);
+    return (await this.sharedServers.selectAsync(provider, teammateId, null, null)).servers;
   }
 
   private async responderModeAsync(chatId: string, requested: RequestedSettings, transaction?: SqlTransaction): Promise<string | null> {

@@ -451,7 +451,7 @@ export class WakeTurnsTests {
     const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
     const shown = async (): Promise<string> => {
       const reach = await turn?.reachAsync();
-      return `${reach?.provider?.label}:${reach?.sharedServers.join("+")}`;
+      return `${reach?.provider?.label}:${reach?.sharedServers.map(t => t.name).join("+")}`;
     };
 
     const before = await shown();
@@ -481,7 +481,7 @@ export class WakeTurnsTests {
     await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null), work.id));
     await host.engine.waitForIdle();
     const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
-    const shown = async (): Promise<string | undefined> => (await turn?.reachAsync())?.sharedServers.join("+");
+    const shown = async (): Promise<string | undefined> => (await turn?.reachAsync())?.sharedServers.map(t => t.name).join("+");
 
     const launched = host.adapter.requests.at(-1)?.sharedServers.map(t => t.name).join("+");
     const before = await shown();
@@ -506,7 +506,7 @@ export class WakeTurnsTests {
     const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
     const shown = async (): Promise<string> => {
       const reach = await turn?.reachAsync();
-      return `${reach?.provider?.label ?? "none"}:${reach?.sharedServers.join("+")}`;
+      return `${reach?.provider?.label ?? "none"}:${reach?.sharedServers.map(t => t.name).join("+")}`;
     };
 
     const own = await shown();

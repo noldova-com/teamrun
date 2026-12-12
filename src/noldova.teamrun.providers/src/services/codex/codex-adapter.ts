@@ -958,12 +958,13 @@ export class CodexAdapter implements IProviderAdapter {
           signal.aborted ? null : Resources.codexWakeTaken);
         return;
       }
-      if (await LaunchReach.exceedsAsync(this.reaches.get(parent.threadId), target)) {
+      const stop = await LaunchReach.stopNoteAsync(this.reaches.get(parent.threadId), target);
+      if (!Object.isNull(stop)) {
         if (!Object.isNull(this.log))
           this.log.write(Resources.formatCodexWakeExceedsLaunch(parent.threadId));
         held.reload = true;
         await this.closeSessions([parent.threadId]);
-        await this.endUnrun(client, parent, target, held, TurnOutcome.Completed, CoreResources.wakeExceedsLaunch);
+        await this.endUnrun(client, parent, target, held, TurnOutcome.Completed, stop);
         return;
       }
       if (!Object.isNull(held.sender) && !target.adoptSender(held.sender))

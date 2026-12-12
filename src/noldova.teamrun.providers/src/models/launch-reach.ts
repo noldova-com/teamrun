@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import type { TurnRequest, WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, type TurnRequest, type WakeReach, type WakeTurn } from "@noldova/teamrun.core";
+import type { SharedMcpServerDefinition } from "@noldova/teamrun.protocol";
 
 export class LaunchReach {
   public readonly providerId: string | null;
@@ -15,10 +16,10 @@ export class LaunchReach {
   public readonly profileDir: string | null;
   public readonly serverAddress: string | null;
   public readonly ownServers: boolean;
-  public readonly sharedServers: readonly string[];
+  public readonly sharedServers: readonly SharedMcpServerDefinition[];
 
   public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, serverAddress: string | null, ownServers: boolean,
-    sharedServers: readonly string[]) {
+    sharedServers: readonly SharedMcpServerDefinition[]) {
     this.providerId = providerId;
     this.apiKeyId = apiKeyId;
     this.profileDir = profileDir;
@@ -29,27 +30,37 @@ export class LaunchReach {
 
   public static of(request: TurnRequest, ownServers: boolean): LaunchReach {
     const provider = request.provider;
-    const shared = request.sharedServers.map(t => t.name);
+    const shared = request.sharedServers;
     return Object.isNull(provider) ? new LaunchReach(null, null, null, null, ownServers, shared)
       : new LaunchReach(provider.id, provider.apiKeyId, provider.profileDir, provider.serverAddress, ownServers, shared);
   }
 
-  public static async exceedsAsync(launched: LaunchReach | undefined, wake: WakeTurn): Promise<boolean> {
+  public static async stopNoteAsync(launched: LaunchReach | undefined, wake: WakeTurn): Promise<string | null> {
     if (Object.isUndefined(launched))
-      return false;
-    const reach = await wake.reachAsync();
-    return !Object.isNull(reach) && launched.exceeds(reach);
+      return null;
+    let reach: WakeReach | null;
+    try {
+      reach = await wake.reachAsync();
+    }
+    catch {
+      return CoreResources.wakeReachUnread;
+    }
+    return !Object.isNull(reach) && launched.exceeds(reach) ? CoreResources.wakeExceedsLaunch : null;
   }
 
   public exceeds(reach: WakeReach): boolean {
     const provider = reach.provider;
     if (reach.readOnly && (this.sharedServers.length > 0 || this.ownServers))
       return true;
-    if (this.sharedServers.some(t => !reach.sharedServers.includes(t)))
+    if (this.sharedServers.some(t => !reach.sharedServers.some(r => LaunchReach.isSame(r, t))))
       return true;
     if (Object.isNull(provider))
       return !Object.isNull(this.providerId);
     return provider.id !== this.providerId || provider.apiKeyId !== this.apiKeyId || provider.profileDir !== this.profileDir
       || provider.serverAddress !== this.serverAddress || (this.ownServers && !provider.ownMcpServers);
+  }
+
+  private static isSame(first: SharedMcpServerDefinition, second: SharedMcpServerDefinition): boolean {
+    return JSON.stringify(first.toJson()) === JSON.stringify(second.toJson());
   }
 }
