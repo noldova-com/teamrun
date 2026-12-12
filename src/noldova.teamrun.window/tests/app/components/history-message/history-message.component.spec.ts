@@ -2560,7 +2560,7 @@ describe("HistoryMessageComponent", () => {
     expect(textOf(".nol-message-avatar")).toBe("B");
   });
 
-  it("names a message a teammate sent from another chat by the teammate, never as the person, with its chain's note, and opens the sending chat from its chevron", async () => {
+  it("names a message a teammate sent from another chat by the teammate, not the person, with its chain's note, and opens its chat by its place", async () => {
     const note = "The chain stopped after 4 hand-offs. You can change this limit in Settings › TeamRun. Mention a teammate to go on.";
     const header = (): string[] => new ReplyHeader(element()).texts();
     await Wait.until(() => expect(store().loaded()).toBe(true));
@@ -2568,12 +2568,12 @@ describe("HistoryMessageComponent", () => {
 
     expect(header()).toEqual(["Code Reviewer", "from First", Resources.collapsedIcon]);
     expect(textOf(".hand-off-note")).toBe(note);
-    await click(element().querySelector(".sender-open"));
+    await click(one("button.sender-place"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: "c1", title: "First" });
 
     await show(sentFrom("c-gone"));
-    expect(header()).toEqual(["Code Reviewer", Resources.senderChatGone]);
-    expect(element().querySelector(".sender-open")).toBeNull();
+    expect(header()).toEqual(["Code Reviewer", Resources.senderChatGone, Resources.collapsedIcon]);
+    expect(element().querySelector("button.sender-place")).toBeNull();
     expect(element().querySelector(".hand-off-note")).toBeNull();
   });
 
@@ -2585,33 +2585,62 @@ describe("HistoryMessageComponent", () => {
     new OrganizationPlaceCase("its teammate no longer in the organization, by its title", "org-offline", "offline", [], [], "from Organization · Offline"),
     new OrganizationPlaceCase("its teammate in an organization that isn't listed, by its title", "org-elsewhere", "bob", [], [],
       "from Organization · Bob elsewhere")
-  ])("names an Organization chat a message came from with $shown, and opens that chat from its chevron", async ({ chatId, teammateId, label }) => {
+  ])("names an Organization chat a message came from with $shown, and opens that chat from its place", async ({ chatId, teammateId, label }) => {
     OrganizationChats.answer(context);
     await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
     render(new Message("m9", "c2", 8, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "What changed?")], null, SampleData.timestamp, null,
       SampleData.timestamp, [], null, null, [], new MessageSender(chatId, teammateId, "Bob")));
 
     await Wait.until(() => expect(textOf(".sender-place")).toBe(label));
-    await click(element().querySelector(".sender-open"));
+    await click(one("button.sender-place"));
     expect(context.openedDocuments.at(-1)).toMatchObject({ name: Resources.conversationDocumentName, instance: chatId });
   });
 
-  it.each(["Folded", "Open"])("shows a message another chat's teammate sent open, with Messages from other chats set to %s, and opens its chat from its chevron with a click or Enter",
-    async setting => {
-      await Wait.until(() => expect(store().loaded()).toBe(true));
-      context.changeSetting(Resources.otherChatMessagesSetting, setting);
-      render(sentFrom("c1"));
-      await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
-      const open = one(".sender-open");
+  it("folds a message another chat's teammate sent to its sender's line, opens and folds it from its chevron with a click, Enter or Space", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c1"));
+    await fixture.whenStable();
+    const fold = one(".sender-fold");
 
-      expect([SenderFold.of(open, element(), "What changed?"), open.getAttribute("aria-label"), element().querySelector(".sender-toggle, .reply-tag")])
-        .toEqual([new SenderFold(null, Resources.collapsedIcon, true, false), Resources.formatOpenSenderChat("First"), null]);
-      await click(open);
-      open.focus();
-      await userEvent.keyboard("{Enter}");
-      fixture.detectChanges();
-      expect(context.openedDocuments.filter(t => t.instance === "c1")).toHaveLength(2);
-    });
+    expect([SenderFold.of(fold, element(), "What changed?"), fold.getAttribute("aria-label"), element().querySelector(".reply-tag")])
+      .toEqual([new SenderFold("false", Resources.collapsedIcon, false, false), Resources.formatSenderToggleLabel("First"), null]);
+    await click(fold);
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    expect(SenderFold.of(fold, element(), "What changed?")).toEqual(new SenderFold("true", Resources.expandedIcon, true, false));
+    fold.focus();
+    await userEvent.keyboard("{Enter}");
+    fixture.detectChanges();
+    expect(SenderFold.of(fold, element(), "What changed?")).toEqual(new SenderFold("false", Resources.collapsedIcon, false, false));
+    await userEvent.keyboard(" ");
+    fixture.detectChanges();
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"));
+    expect(context.openedDocuments.filter(t => t.instance === "c1")).toEqual([]);
+  });
+
+  it("shows a message another chat's teammate sent open with Messages from other chats set to Open, and folds it from its chevron", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+    render(sentFrom("c1"));
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    const fold = one(".sender-fold");
+
+    expect(SenderFold.of(fold, element(), "What changed?")).toEqual(new SenderFold("true", Resources.expandedIcon, true, false));
+    await click(fold);
+    expect(SenderFold.of(fold, element(), "What changed?")).toEqual(new SenderFold("false", Resources.collapsedIcon, false, false));
+  });
+
+  it("opens a folded message from another chat when the chat flashes it, as a search result does", async () => {
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(sentFrom("c1"));
+    await fixture.whenStable();
+    expect(element().textContent).not.toContain("What changed?");
+
+    fixture.componentRef.setInput("flashStart", new Date(clock.now()));
+    fixture.detectChanges();
+
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    expect(one(".sender-fold").getAttribute("aria-expanded")).toBe("true");
+  });
 
   it.each(["Folded", "Open"])("shows a message a teammate sent to its own chat open, with no chat line or chevron, with Messages from other chats set to %s",
     async setting => {
@@ -2621,16 +2650,21 @@ describe("HistoryMessageComponent", () => {
       render(sentFrom("c2"));
       await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
 
-      expect([new ReplyHeader(element()).texts(), element().querySelector(".sender-open"), element().querySelector(".sender-place"), element().querySelector(".reply-tag")])
+      expect([new ReplyHeader(element()).texts(), element().querySelector(".sender-fold"), element().querySelector(".sender-place"),
+        element().querySelector(".reply-tag")])
         .toEqual([["Code Reviewer"], null, null, null]);
     });
 
-  it("shows a message sent from a deleted chat open, naming the chat as deleted, with no chevron", async () => {
+  it("folds a message sent from a deleted chat too, naming the chat as deleted, with no link and a chevron named for it", async () => {
     await Wait.until(() => expect(store().loaded()).toBe(true));
     render(sentFrom("c-gone"));
-    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
+    await fixture.whenStable();
+    const fold = one(".sender-fold");
 
-    expect([textOf(".sender-place"), element().querySelector(".sender-open")]).toEqual([Resources.senderChatGone, null]);
+    expect([textOf("span.sender-place"), fold.getAttribute("aria-label"), SenderFold.of(fold, element(), "What changed?")])
+      .toEqual([Resources.senderChatGone, Resources.formatSenderToggleLabel(null), new SenderFold("false", Resources.collapsedIcon, false, false)]);
+    await click(fold);
+    await Wait.until(() => expect(element().textContent).toContain("What changed?"), MarkdownWait.coldImport);
   });
 
   it("folds only the answer delivered to the sender, opens its Markdown and links to the sender's department", async () => {
@@ -2725,7 +2759,7 @@ describe("HistoryMessageComponent", () => {
       SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], new MessageSender("c1", null, "Codex on alpha", true)));
 
     expect(header()).toEqual(["\"Codex on alpha\"", "from outside TeamRun", "Outside"]);
-    expect(element().querySelector(".sender-open")).toBeNull();
+    expect([element().querySelector(".sender-fold"), element().textContent?.includes("what changed?")]).toEqual([null, true]);
     expect(element().querySelector(".sender-outside")?.textContent?.trim()).toBe("from outside TeamRun");
   });
 
@@ -2839,6 +2873,16 @@ describe("HistoryMessageComponent", () => {
     await show(woken("c-gone", failed));
     expect([textOf(".wake-toggle"), textOf(".wake-chat-gone"), element().querySelector(".wake-chat")]).toEqual(["Carol", "from a deleted chat", null]);
     expect(shown()).not.toContain("c-gone");
+  });
+
+  it("shows a chat's wake reply that carries no sender in full, with no fold", async () => {
+    const wake = HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }]);
+    await Wait.until(() => expect(store().loaded()).toBe(true));
+    render(new Message(wake.id, wake.chatId, wake.sequence, wake.author, null, wake.status, wake.details, null, SampleData.timestamp, null,
+      SampleData.timestamp));
+    await Wait.until(() => expect(element().textContent).toContain("The login fix is in."), MarkdownWait.coldImport);
+
+    expect([element().querySelector(".sender-fold"), element().querySelector(".sent-text")]).toEqual([null, null]);
   });
 
   it("says a session that couldn't be resumed as a note about the chat, above the reply, and keeps it out of its Activity", async () => {
@@ -5522,13 +5566,13 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
-    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred on its line, in the muted colour", async () => {
+    it("puts the sending chat's place in a sent message's name line one space-1 after the teammate's name, centred, in the link colour", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const place = one(".sender-place");
       const author = one(".nol-message-author");
       const probe = element().appendChild(document.createElement("span"));
-      probe.style.color = "var(--nol-text-muted)";
+      probe.style.color = forcedColors === "active" ? "LinkText" : "var(--nol-link)";
 
       try {
         expect(place.textContent?.trim()).toBe("from First");
@@ -5542,11 +5586,103 @@ describe("HistoryMessageComponent", () => {
       }
     });
 
+    it("draws a folded message from another chat as its sender's line alone, its place and chevron in a send line's colours, size and gap", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      const answer = detail(1, DetailKind.Text, "All done.", { replyTo: new MessageSender("c1", "t1", "Code Reviewer").toJson() });
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
+      await Wait.until(() => expect(element().querySelector(".sent-chevron")).not.toBeNull(), MarkdownWait.coldImport);
+      const lookOf = (link: HTMLElement, chevron: HTMLElement): readonly (number | string)[] => {
+        const linkBox = link.getBoundingClientRect();
+        const chevronBox = chevron.getBoundingClientRect();
+        const centred = Math.abs(middleOf(chevronBox) - middleOf(linkBox)) <= 1 ? "centred" : "off";
+        return [chevronBox.width, chevronBox.height, chevronBox.left - linkBox.right, centred,
+          getComputedStyle(chevron).color, getComputedStyle(chevron).fontSize, getComputedStyle(chevron).cursor, getComputedStyle(link).color];
+      };
+      const sent = lookOf(one(".sent-chat"), one(".sent-chevron"));
+
+      await show(sentFrom("c1"));
+      await fixture.whenStable();
+      const folded = lookOf(one("button.sender-place"), one(".sender-fold"));
+
+      for (const index of [0, 1, 2])
+        AppearanceFixture.expectPixels(Number(folded[index]), Number(sent[index]));
+      expect(folded.slice(3)).toEqual(sent.slice(3));
+      expect([element().querySelector(".nol-message-empty"), element().querySelector(".nol-markdown-view"), element().textContent?.includes("What changed?")])
+        .toEqual([null, null, false]);
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+    });
+
+    it("opens a Reply to line's and a message from another chat's text in its line's muted colour and size, and underlines no place on hover", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      const answer = detail(1, DetailKind.Text, "All **done**.", { replyTo: new MessageSender("c1", "t1", "Code Reviewer").toJson() });
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
+      await Wait.until(() => expect(element().querySelector(".sent-chevron")).not.toBeNull(), MarkdownWait.coldImport);
+      const line = getComputedStyle(one(".sent-line"));
+      const probe = element().appendChild(document.createElement("span"));
+      probe.style.color = forcedColors === "active" ? "CanvasText" : "color-mix(in srgb, var(--nol-link) 70%, var(--nol-text))";
+      const hoverColor = getComputedStyle(probe).color;
+      probe.remove();
+      const looks = async (link: HTMLElement): Promise<readonly string[]> => {
+        const paragraph = await Wait.until(() => one(".sent-text p"));
+        const style = getComputedStyle(paragraph);
+        const resting = getComputedStyle(link).color;
+        await userEvent.hover(link);
+        const hovered = [getComputedStyle(link).textDecorationLine, getComputedStyle(link).color];
+        await userEvent.unhover(link);
+        return [style.color, style.fontSize, style.lineHeight, ...hovered, resting === Required.of(hovered[1]) ? "same" : "changed"];
+      };
+      const expected = [line.color, line.fontSize, line.lineHeight, "none", hoverColor, "changed"];
+      await click(one(".sent-toggle"));
+      const reply = await looks(one(".sent-chat"));
+
+      await show(sentFrom("c1"));
+      await click(one(".sender-fold"));
+      const received = await looks(one("button.sender-place"));
+
+      expect([reply, received]).toEqual([expected, expected]);
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+    });
+
+    it("starts a To line's, a Reply to line's and a message from another chat's opened text one paragraph gap below its line", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      const text = "First.\n\nSecond.";
+      render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+        detail(0, DetailKind.Text, text, { replyTo: new MessageSender("c1", null, "Codex").toJson() }),
+        SendSteps.call(1, "teamrun_send_message", { chat_id: "c1", text }),
+        SendSteps.answer(2, 1, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson()))
+      ]));
+      await Wait.until(() => expect(element().querySelectorAll(".sent-toggle")).toHaveLength(2));
+      const gaps = async (line: HTMLElement, region: number): Promise<readonly number[]> => {
+        const paragraphs = await Wait.until(() => {
+          const shown = [...element().querySelectorAll<HTMLElement>(".sent-text")].at(region)?.querySelectorAll<HTMLElement>("p") ?? [];
+          expect(shown).toHaveLength(2);
+          return [...shown].map(t => t.getBoundingClientRect());
+        }, MarkdownWait.coldImport);
+        const lineHeight = Number.parseFloat(getComputedStyle(line).lineHeight);
+        const lineBottom = middleOf(line.getBoundingClientRect()) + lineHeight / 2;
+        return [Required.of(paragraphs[0]).top - lineBottom, Required.of(paragraphs[1]).top - Required.of(paragraphs[0]).bottom];
+      };
+      const toggles = (): HTMLElement[] => [...element().querySelectorAll<HTMLElement>(".sent-toggle")];
+      await click(Required.of(toggles()[0]));
+      const sent = await gaps(Required.of(toggles()[0]), 0);
+      await click(Required.of(toggles()[1]));
+      const reply = await gaps(Required.of(toggles()[1]), 1);
+
+      await show(sentFrom("c1", [detail(0, DetailKind.Text, text)]));
+      await click(one(".sender-fold"));
+      const received = await gaps(one("button.sender-place"), 0);
+
+      for (const [lineGap, paragraphGap] of [sent, reply, received])
+        AppearanceFixture.expectPixels(Number(lineGap), Number(paragraphGap));
+      AppearanceFixture.expectPixels(Number(sent[1]), AppearanceFixture.measureLook("space-2"));
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+    });
+
     it("puts a sent message's chevron one header gap after the chat's place, centred on its line, in the muted colour, an icon button's target with the toolbar hover fill", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
       render(sentFrom("c1"));
       const place = one(".sender-place").getBoundingClientRect();
-      const chevron = one(".sender-open");
+      const chevron = one(".sender-fold");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = forcedColors === "active" ? "ButtonText" : "var(--nol-text-muted)";
       probe.style.backgroundColor = "var(--nol-toolbar-hover)";
@@ -6589,6 +6725,7 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("draws links in a reply received from another chat as chips, and opens them through the app's link path", async () => {
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       render(received(replyText));
 
       await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);
@@ -6599,6 +6736,7 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("draws the references the chat's link references find in the text of a reply received from another chat as chips", async () => {
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       render(received("Merged octocat/hello-world#42; fixed octocat/hello-world#7."));
 
       await Wait.until(() => expect(chips().map(t => t.textContent?.trim())).toEqual(chipTexts), MarkdownWait.coldImport);

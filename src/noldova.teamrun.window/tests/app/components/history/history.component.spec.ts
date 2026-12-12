@@ -1875,7 +1875,8 @@ describe("HistoryComponent", () => {
       expect([feed.element().querySelectorAll("nol-teamrun-history-message").length, rows.sessionResetLines().length]).toEqual([4, 0]);
     });
 
-    it("draws a chat's wake that brought a reply as the reply's own message, under its teammate's avatar and name with the sending chat, the reply tag and the chevron that opens the chat, before the reply it started, with no wake row", async () => {
+    it("draws a chat's wake that brought a reply as a message under its teammate's name, chat, reply tag and fold chevron, with no wake row", async () => {
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask Bob.")], null, at, null, at),
         HistorySamples.chatWake("w1", 1, "r2"),
@@ -1894,13 +1895,14 @@ describe("HistoryComponent", () => {
 
       expect([rows.wakeLines().length, shown.map(t => t.getAttribute("data-message-id"))]).toEqual([0, ["q0", "w1", "r2", "w3"]]);
       expect(received.map(t => [ReplyRows.textOf(t, ".nol-message-author"), ReplyRows.textOf(t, ".sender-place"), ReplyRows.textOf(t, ".reply-tag"),
-        t.querySelectorAll(".sender-open").length, t.querySelectorAll(".wake-toggle, .nol-teamrun-rewind").length]))
+        t.querySelectorAll(".sender-fold").length, t.querySelectorAll(".wake-toggle, .nol-teamrun-rewind").length]))
         .toEqual([[["Bob"], ["from Second"], [Resources.replyTag], 1, 0], [["Bob"], ["from Second"], [Resources.replyTag], 1, 0]]);
       expect(rows.replyOf("Thanks, Bob.")?.querySelector("nol-teamrun-wake-line, .wake-line")).toBeNull();
       expect(feed.element().textContent).not.toMatch(/has ended|teamrun_list_messages|\(c2\)|n9/);
     });
 
     it("draws each reply of a mixed chat's wake under its own teammate with its own outcome, a failed or interrupted one with its state chip and line, and one reply by its own teammate rather than the wake's sender", async () => {
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
       const at = SampleData.timestamp;
       const messages = [new Message("q0", "c3", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "Ask the team.")], null, at, null, at),
         HistorySamples.chatWakeOf("w1", 1, [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in." }, { name: "Carol", status: MessageStatus.Failed, text: null },
@@ -2256,6 +2258,8 @@ describe("HistoryComponent", () => {
         .toEqual([null, null, null, null]);
       const received = [...feed.element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")];
       expect(received.map(t => t.getAttribute("data-message-id"))).toEqual(["q0", "w1", "w2", "w9"]);
+      context.changeSetting(Resources.otherChatMessagesSetting, "Open");
+      await feed.settleAsync();
       expect(received.slice(1).map(t => ReplyRows.textOf(t, ".nol-markdown-view"))).toEqual([["Done."], ["Done."], ["Done."]]);
       expect(feed.element().textContent)
         .not.toMatch(/has ended|restarted before the work you sent|that you sent work to|teamrun_list_messages|\(c2\)|n9|gone-chat|w\d-wake|agent-1/);

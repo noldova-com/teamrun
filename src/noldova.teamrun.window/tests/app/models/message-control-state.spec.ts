@@ -29,15 +29,17 @@ describe("MessageControlState", () => {
     expect(wrapped.hasChanges).toBe(true);
   });
 
-  it("has changes once a wake line or a sent message's line is folded or opened by hand, or a compaction's summary is open", () => {
+  it("has changes once a wake line, a sent line or a message from another chat is folded or opened by hand, or a compaction's summary is open", () => {
     const woken = new MessageControlState();
     woken.wakeChoice.set(true);
     const sent = new MessageControlState();
     sent.sentChoices.set(new Map([[3, true]]));
     const summary = new MessageControlState();
     summary.summaryOpen.set(true);
+    const received = new MessageControlState();
+    received.messageChoice.set(false);
 
-    expect([woken.hasChanges, sent.hasChanges, summary.hasChanges]).toEqual([true, true, true]);
+    expect([woken.hasChanges, sent.hasChanges, summary.hasChanges, received.hasChanges]).toEqual([true, true, true, true]);
   });
 
   it("keeps one question draft for each approval, which has changes once a question has a pick or typed text", () => {

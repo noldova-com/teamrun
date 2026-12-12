@@ -32,7 +32,7 @@ import { TeammateCandidates } from "../../services/teammate-candidates";
   imports: [MarkdownViewComponent],
   providers: [ImageViewerService.provider, ReplyLinksService],
   templateUrl: "./wake-line.component.html",
-  styleUrls: ["./wake-line.component.css"],
+  styleUrls: ["../fold-line.css", "./wake-line.component.css"],
   host: { "[class.nol-teamrun-wake-line-alone]": "alone()" }
 })
 export class WakeLineComponent {

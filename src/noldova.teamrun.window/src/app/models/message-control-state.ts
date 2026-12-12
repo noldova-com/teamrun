@@ -20,6 +20,7 @@ export class MessageControlState {
   public readonly openRuns: WritableSignal<ReadonlySet<number>>;
   public readonly wakeChoice: WritableSignal<boolean | null>;
   public readonly sentChoices: WritableSignal<ReadonlyMap<number, boolean>>;
+  public readonly messageChoice: WritableSignal<boolean | null>;
   public readonly summaryOpen: WritableSignal<boolean>;
   public readonly expansion: ReplyExpansion;
 
@@ -30,6 +31,7 @@ export class MessageControlState {
     this.openRuns = signal(new Set());
     this.wakeChoice = signal(null);
     this.sentChoices = signal(new Map());
+    this.messageChoice = signal(null);
     this.summaryOpen = signal(false);
     this.expansion = new ReplyExpansion();
   }
@@ -39,6 +41,7 @@ export class MessageControlState {
       this.openRuns().size > 0 ||
       !Object.isNull(this.wakeChoice()) ||
       this.sentChoices().size > 0 ||
+      !Object.isNull(this.messageChoice()) ||
       this.summaryOpen() ||
       this.expansion.hasChanges ||
       [...this.wrapping.values()].some(t => t.size > 0) ||

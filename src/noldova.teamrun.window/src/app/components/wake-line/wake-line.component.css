@@ -70,10 +70,6 @@
   color: var(--nol-link);
 }
 
-.wake-chat:hover {
-  text-decoration: underline;
-}
-
 .wake-chevron {
   flex: none;
   font-size: var(--nol-icon);

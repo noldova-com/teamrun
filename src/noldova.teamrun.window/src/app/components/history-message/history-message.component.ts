@@ -75,6 +75,7 @@ import {
   ToolCallOutputState,
   TooltipDirective
 } from "@noldova/ui.components.angular";
+import { MarkdownViewComponent } from "@noldova/ui.components.angular/markdown";
 
 import { ChatAction } from "../../enums/chat-action";
 import { ReplyActivity } from "../../enums/reply-activity";
@@ -110,6 +111,7 @@ import { TimedSegment } from "../../models/timed-segment";
 import { TitleReveal } from "../../models/title-reveal";
 import type { WakeReceived } from "../../models/wake-received";
 import type { WakeReply } from "../../models/wake-reply";
+
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
 import { ChatDetails } from "../../services/chat-details";
@@ -150,7 +152,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   selector: "nol-teamrun-history-message",
   imports: [
     ActivityBlockComponent, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
-    InlineTerminalComponent, LinkReferenceCardComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
+    InlineTerminalComponent, LinkReferenceCardComponent, MarkdownViewComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
     ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, WakeLineComponent
@@ -158,7 +160,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ReplyLinksService],
   host: { "[attr.data-message-id]": "message().id", "[class.inline]": "replyRow() !== null", "(focusin)": "followApproval()" },
   templateUrl: "./history-message.component.html",
-  styleUrls: ["../note-line.css", "../gutter-inset.css", "./history-message.component.css"]
+  styleUrls: ["../note-line.css", "../gutter-inset.css", "../fold-line.css", "./history-message.component.css"]
 })
 export class HistoryMessageComponent implements OnInit {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -546,6 +548,15 @@ export class HistoryMessageComponent implements OnInit {
     const sender = this.otherChatSender();
     return Object.isNull(sender) || sender.outside ? null : this.store.conversation(sender.chatId);
   });
+  protected readonly isFoldable: Signal<boolean> = computed(() => this.otherChatSender()?.outside === false);
+  protected readonly isMessageOpen: Signal<boolean> = computed(() => this.state().messageChoice() ?? ChatDetails.otherChatsOpen());
+  private readonly isFolded: Signal<boolean> = computed(() => this.isFoldable() && !this.isMessageOpen());
+  protected readonly foldedTexts: Signal<readonly string[]> = computed(() =>
+    this.isChatReply() ? this.shownTexts() : this.message().details.filter(t => t.kind === DetailKind.Text).map(t => t.text));
+  protected readonly foldLabel: Signal<string> = computed(() => {
+    const chat = this.senderChat();
+    return Resources.formatSenderToggleLabel(Object.isNull(chat) ? null : chat.title);
+  });
   private readonly chatReply: Signal<WakeReceived | null> = computed(() => {
     const received = this.isPerson() ? this.wakeReceived() : null;
     return Object.isNull(received) || !received.isChatReply() ? null : received;
@@ -591,6 +602,8 @@ export class HistoryMessageComponent implements OnInit {
     return Object.isNull(link) || Object.isNull(files) ? null : files.find(String(link[2]), String(link[1]));
   });
   protected readonly blocks: Signal<readonly MessageBlock[]> = computed(() => {
+    if (this.isFoldable())
+      return [new MessageSlot(Resources.foldedMessageSlot), ...this.isMessageOpen() && !this.isChatReply() ? this.linkCardBlocks() : []];
     if (this.isChatReply())
       return this.shownTexts().map(t => new MessageText(t));
     if (this.isPerson())
@@ -630,6 +643,14 @@ export class HistoryMessageComponent implements OnInit {
       const state = this.state();
       state.hasChanges;
       untracked(() => this.store.rememberMessageControls(id, state, this.message().chatId));
+    });
+    effect(() => {
+      const flashed = !Object.isNull(this.flashStart());
+      const state = this.state();
+      untracked(() => {
+        if (flashed && this.isFolded())
+          state.messageChoice.set(true);
+      });
     });
     effect(() => {
       const step = this.revealedStep();
@@ -902,6 +923,10 @@ export class HistoryMessageComponent implements OnInit {
 
   protected openSenderChat(chat: Chat): void {
     ConversationActions.open(this.context, this.store, chat);
+  }
+
+  protected toggleMessage(): void {
+    this.state().messageChoice.set(!this.isMessageOpen());
   }
 
   protected cancel(): void {
