@@ -9,9 +9,9 @@
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { existsSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalKind, BackgroundTaskStatus, DetailKind, ErrorCode, ObservedSettings, QuestionAnswer, RequestedSettings, SenderEnvironment,
-  SubAgentStatus } from "@noldova/teamrun.protocol";
+  SharedMcpServerDefinition, SharedMcpTransport, SubAgentStatus } from "@noldova/teamrun.protocol";
 import { type AppServerClient, CodexItemReader, CodexSubAgents, CodexTurn, DeltaStream, type IOrphanSweep, Resources, UnsupportedServerRequestException }
   from "@noldova/teamrun.providers";
 
@@ -930,6 +930,36 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
+  public async stopsAWakeWhoseChatTurnedReadOnlyAfterItBeganAndBeforeItsReplyFollowedWhileItsThreadHasASharedServer(): Promise<void> {
+    using host = new CodexTestHost();
+    const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host));
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const docs = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
+    let readOnly = false;
+    const reach = (): Promise<WakeReach> => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, null, ["docs"]));
+    const wake = new WakeTurn({}, false, undefined, null, reach);
+    listener.wakeTurn = wake;
+    try {
+      const request = new TurnRequest(null, host.directory.path, "subAgentWakes", new RequestedSettings("codex", null, null), null, [], null, null, {}, false,
+        null, [docs]);
+      const result = await adapter.runTurn(request, listener, new AbortController().signal);
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      await Wait.until(() => listener.wakes.length === 1, "The listener did not see a wake.");
+      const before = await wake.reachAsync();
+      readOnly = true;
+      const ended = await wake.follow(reply, new AbortController().signal);
+
+      Assert.areEqual(false, before?.readOnly);
+      Assert.areEqual(TurnOutcome.Completed, ended.outcome);
+      Assert.isFalse(reply.texts.some(t => t.startsWith("Woken")));
+      Assert.isTrue(reply.details.some(t => t.kind === DetailKind.Note && t.text === CoreResources.wakeExceedsLaunch));
+      Assert.areEqual(result.nativeSessionId, ended.nativeSessionId);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async runsTheWakeTurnWhenATurnOnTheParentThreadFailedBeforeItsTurnStarted(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host));
@@ -984,7 +1014,7 @@ export class CodexSubAgentsTests {
     const listener = new RecordingTurnListener();
     const reply = new RecordingTurnListener();
     const next = new RecordingTurnListener();
-    listener.wakeTurn = new WakeTurn({}, false, undefined, null, false, host.createProvider());
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(new WakeReach(false, host.createProvider(), [])));
     const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
     try {
       const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);

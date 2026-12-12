@@ -560,7 +560,7 @@ export class ClaudeChat {
       this.interruptQuery();
       return;
     }
-    if (this.exceeds(wake)) {
+    if (await this.exceedsAsync(wake)) {
       await this.endExceededWakeAsync(wake);
       this.interruptQuery();
       return;
@@ -590,7 +590,7 @@ export class ClaudeChat {
       this.closeWhenIdle();
       return;
     }
-    if (this.exceeds(wake)) {
+    if (await this.exceedsAsync(wake)) {
       await this.endExceededWakeAsync(wake);
       return;
     }
@@ -910,8 +910,12 @@ export class ClaudeChat {
     this.input.push(message);
   }
 
-  private exceeds(wake: WakeTurn): boolean {
-    return !Object.isNull(this.reach) && this.reach.exceeds(wake);
+  private async exceedsAsync(wake: WakeTurn): Promise<boolean> {
+    const launched = this.reach;
+    if (Object.isNull(launched))
+      return false;
+    const reach = await wake.reachAsync();
+    return !Object.isNull(reach) && launched.exceeds(reach);
   }
 
   private async endExceededWakeAsync(wake: WakeTurn): Promise<void> {

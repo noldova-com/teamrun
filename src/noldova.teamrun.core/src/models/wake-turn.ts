@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { ObservedSettings, PlanWindow, Provider, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
+import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
 import type { ITurnListener } from "../interfaces/i-turn-listener.js";
 import { Resources } from "../resources.js";
@@ -23,13 +23,12 @@ import type { TurnRetry } from "./turn-retry.js";
 import type { TurnStart } from "./turn-start.js";
 import type { TurnTools } from "./turn-tools.js";
 import type { TurnWake } from "./turn-wake.js";
+import type { WakeReach } from "./wake-reach.js";
 
 export class WakeTurn implements ITurnListener {
   public readonly environment: Readonly<Record<string, string>>;
   public readonly planFirst: boolean;
   public readonly mode: string | null;
-  public readonly readOnly: boolean;
-  public readonly provider: Provider | null;
   private readonly result: PromiseWithResolvers<TurnResult> = Promise.withResolvers<TurnResult>();
   private readonly queued: { readonly run: (target: ITurnListener) => Promise<void>; readonly fail?: (error: unknown) => void }[] = [];
   private readonly replay: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -40,19 +39,23 @@ export class WakeTurn implements ITurnListener {
   private readonly toolsHandlers: ((tools: TurnTools) => Promise<void>)[] = [];
   private readonly followHandlers: (() => void)[] = [];
   private readonly senderAdopter: (token: string) => boolean;
+  private readonly reachReader: () => Promise<WakeReach | null>;
 
   public constructor(environment: Readonly<Record<string, string>>, planFirst: boolean = false, adoptSender: (token: string) => boolean = () => false,
-    mode: string | null = null, readOnly: boolean = false, provider: Provider | null = null) {
+    mode: string | null = null, reach: () => Promise<WakeReach | null> = WakeTurn.unknownReachAsync) {
     this.environment = environment;
     this.planFirst = planFirst;
     this.mode = mode;
-    this.readOnly = readOnly;
-    this.provider = provider;
     this.senderAdopter = adoptSender;
+    this.reachReader = reach;
   }
 
   public adoptSender(token: string): boolean {
     return this.senderAdopter(token);
+  }
+
+  public reachAsync(): Promise<WakeReach | null> {
+    return this.reachReader();
   }
 
   public onInterrupt(interrupt: () => void): void {
@@ -259,5 +262,9 @@ export class WakeTurn implements ITurnListener {
     finally {
       await this.replay.promise;
     }
+  }
+
+  private static unknownReachAsync(): Promise<WakeReach | null> {
+    return Promise.resolve(null);
   }
 }

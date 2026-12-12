@@ -7,28 +7,29 @@
  */
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnRequest, WakeTurn } from "@noldova/teamrun.core";
+import { TurnRequest, WakeReach } from "@noldova/teamrun.core";
 import { AuthStatus, Provider, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { LaunchReach } from "@noldova/teamrun.providers";
 
 @TestClass
 export class LaunchReachTests {
-  private static readonly server = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
+  private static readonly docs = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
+  private static readonly search = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null);
 
   @TestMethod
-  public readsTheAccountAndTheServersATurnLaunchesWith(): void {
-    const reach = LaunchReach.of(LaunchReachTests.request(LaunchReachTests.provider("acc-1", "key-1", true), true), true);
+  public readsTheAccountItsServerAddressAndTheServersATurnLaunchesWith(): void {
+    const reach = LaunchReach.of(LaunchReachTests.request(LaunchReachTests.provider("acc-1", "key-1", true, "http://models.example"), true), true);
 
-    Assert.areEqual(JSON.stringify(["acc-1", "key-1", "/profiles/acc-1", true, true]),
-      JSON.stringify([reach.providerId, reach.apiKeyId, reach.profileDir, reach.ownServers, reach.sharedServers]));
+    Assert.areEqual(JSON.stringify(["acc-1", "key-1", "/profiles/acc-1", "http://models.example", true, ["docs", "search"]]),
+      JSON.stringify([reach.providerId, reach.apiKeyId, reach.profileDir, reach.serverAddress, reach.ownServers, reach.sharedServers]));
   }
 
   @TestMethod
   public readsNoAccountAndNoServersForATurnOnTheProvidersOwnSignIn(): void {
     const reach = LaunchReach.of(LaunchReachTests.request(null, false), false);
 
-    Assert.areEqual(JSON.stringify([null, null, null, false, false]),
-      JSON.stringify([reach.providerId, reach.apiKeyId, reach.profileDir, reach.ownServers, reach.sharedServers]));
+    Assert.areEqual(JSON.stringify([null, null, null, null, false, []]),
+      JSON.stringify([reach.providerId, reach.apiKeyId, reach.profileDir, reach.serverAddress, reach.ownServers, reach.sharedServers]));
   }
 
   @TestMethod
@@ -37,57 +38,66 @@ export class LaunchReachTests {
   @TestData(false, true, true)
   public stopsAReadOnlyWakeOnlyWhenItsSessionHasAnyServer(ownServers: boolean, sharedServers: boolean, exceeds: boolean): void {
     const provider = LaunchReachTests.provider("acc-1", null, ownServers);
-    const reach = new LaunchReach("acc-1", null, "/profiles/acc-1", ownServers, sharedServers);
+    const reach = new LaunchReach("acc-1", null, "/profiles/acc-1", null, ownServers, sharedServers ? ["docs"] : []);
 
-    Assert.areEqual(exceeds, reach.exceeds(LaunchReachTests.wake(true, provider)));
-    Assert.isFalse(reach.exceeds(LaunchReachTests.wake(false, provider)));
+    Assert.areEqual(exceeds, reach.exceeds(new WakeReach(true, provider, [])));
+    Assert.isFalse(reach.exceeds(new WakeReach(false, provider, ["docs"])));
   }
 
   @TestMethod
-  public stopsAWakeForAnotherAccountKeyOrProfileThanTheSessionLaunchedWith(): void {
-    const reach = new LaunchReach("acc-1", "key-1", "/profiles/acc-1", false, false);
+  public stopsAWakeForAnotherAccountKeyProfileOrServerAddressThanTheSessionLaunchedWith(): void {
+    const reach = new LaunchReach("acc-1", "key-1", "/profiles/acc-1", "http://models.example", false, []);
     const moved = new Provider("acc-1", "codex", "Work", "/profiles/acc-2", AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z",
-      true, false, null, "key-1");
+      true, false, null, "key-1", "http://models.example");
 
-    Assert.areEqual("false,true,true,true,true", [
-      reach.exceeds(LaunchReachTests.wake(false, LaunchReachTests.provider("acc-1", "key-1", false))),
-      reach.exceeds(LaunchReachTests.wake(false, LaunchReachTests.provider("acc-2", "key-1", false))),
-      reach.exceeds(LaunchReachTests.wake(false, LaunchReachTests.provider("acc-1", "key-2", false))),
-      reach.exceeds(LaunchReachTests.wake(false, moved)),
-      reach.exceeds(LaunchReachTests.wake(false, null))
+    Assert.areEqual("false,true,true,true,true,true", [
+      reach.exceeds(new WakeReach(false, LaunchReachTests.provider("acc-1", "key-1", false, "http://models.example"), [])),
+      reach.exceeds(new WakeReach(false, LaunchReachTests.provider("acc-2", "key-1", false, "http://models.example"), [])),
+      reach.exceeds(new WakeReach(false, LaunchReachTests.provider("acc-1", "key-2", false, "http://models.example"), [])),
+      reach.exceeds(new WakeReach(false, moved, [])),
+      reach.exceeds(new WakeReach(false, LaunchReachTests.provider("acc-1", "key-1", false, "http://other.example"), [])),
+      reach.exceeds(new WakeReach(false, null, []))
     ].join(","));
   }
 
   @TestMethod
   public stopsAWakeOnTheProvidersOwnSignInOnlyWhenTheSessionLaunchedOnAnAccount(): void {
-    Assert.isFalse(new LaunchReach(null, null, null, false, false).exceeds(LaunchReachTests.wake(false, null)));
-    Assert.isTrue(new LaunchReach(null, null, null, false, false).exceeds(LaunchReachTests.wake(false, LaunchReachTests.provider("acc-1", null, false))));
+    Assert.isFalse(new LaunchReach(null, null, null, null, false, []).exceeds(new WakeReach(false, null, [])));
+    Assert.isTrue(new LaunchReach(null, null, null, null, false, []).exceeds(new WakeReach(false, LaunchReachTests.provider("acc-1", null, false), [])));
   }
 
   @TestMethod
   public stopsAWakeWhoseProviderKeepsItsOwnServersOffOnlyWhenTheSessionStartedThem(): void {
-    const off = LaunchReachTests.wake(false, LaunchReachTests.provider("acc-1", null, false));
-    const on = LaunchReachTests.wake(false, LaunchReachTests.provider("acc-1", null, true));
+    const off = new WakeReach(false, LaunchReachTests.provider("acc-1", null, false), []);
+    const on = new WakeReach(false, LaunchReachTests.provider("acc-1", null, true), []);
 
     Assert.areEqual("true,false,false,false", [
-      new LaunchReach("acc-1", null, "/profiles/acc-1", true, false).exceeds(off),
-      new LaunchReach("acc-1", null, "/profiles/acc-1", true, false).exceeds(on),
-      new LaunchReach("acc-1", null, "/profiles/acc-1", false, false).exceeds(off),
-      new LaunchReach("acc-1", null, "/profiles/acc-1", false, false).exceeds(on)
+      new LaunchReach("acc-1", null, "/profiles/acc-1", null, true, []).exceeds(off),
+      new LaunchReach("acc-1", null, "/profiles/acc-1", null, true, []).exceeds(on),
+      new LaunchReach("acc-1", null, "/profiles/acc-1", null, false, []).exceeds(off),
+      new LaunchReach("acc-1", null, "/profiles/acc-1", null, false, []).exceeds(on)
     ].join(","));
   }
 
-  private static provider(id: string, apiKeyId: string | null, ownMcpServers: boolean): Provider {
+  @TestMethod
+  public stopsAWakeWhenOneOfTheSharedServersTheSessionWasGivenIsNoLongerAssignedButNotForOneAddedSince(): void {
+    const provider = LaunchReachTests.provider("acc-1", null, false);
+    const reach = new LaunchReach("acc-1", null, "/profiles/acc-1", null, false, ["docs", "search"]);
+
+    Assert.areEqual("false,true,false", [
+      reach.exceeds(new WakeReach(false, provider, ["docs", "search"])),
+      reach.exceeds(new WakeReach(false, provider, ["docs"])),
+      reach.exceeds(new WakeReach(false, provider, ["docs", "search", "wiki"]))
+    ].join(","));
+  }
+
+  private static provider(id: string, apiKeyId: string | null, ownMcpServers: boolean, serverAddress: string | null = null): Provider {
     return new Provider(id, "codex", "Work", `/profiles/${id}`, AuthStatus.Unknown, null, null, null, null, "2026-09-09T00:00:00.000Z", true,
-      ownMcpServers, null, apiKeyId);
+      ownMcpServers, null, apiKeyId, serverAddress);
   }
 
   private static request(provider: Provider | null, shared: boolean): TurnRequest {
     return new TurnRequest(provider, "/work", "Hello", new RequestedSettings("codex", null, null), null, [], null, null, {}, false, null,
-      shared ? [LaunchReachTests.server] : []);
-  }
-
-  private static wake(readOnly: boolean, provider: Provider | null): WakeTurn {
-    return new WakeTurn({}, false, undefined, null, readOnly, provider);
+      shared ? [LaunchReachTests.docs, LaunchReachTests.search] : []);
   }
 }

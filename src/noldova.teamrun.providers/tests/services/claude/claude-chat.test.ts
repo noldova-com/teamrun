@@ -10,7 +10,7 @@ import type { SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, TurnOutcome, TurnRequest, TurnSteer, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, TurnOutcome, TurnRequest, TurnSteer, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, DetailKind, ErrorCode, RequestedSettings, Resources as ProtocolResources, SharedMcpServerDefinition, SharedMcpTransport, SubAgent,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { ClaudeChat, ClaudeTurn, DeltaStream, InvalidOperationException, ProviderTimings, Resources } from "@noldova/teamrun.providers";
@@ -607,7 +607,7 @@ export class ClaudeChatTests {
     host.factory.next = query;
     const first = new RecordingTurnListener();
     const follower = new RecordingTurnListener();
-    first.wakeTurn = new WakeTurn({}, false, undefined, null, false, host.createProvider());
+    first.wakeTurn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(new WakeReach(false, host.createProvider(), [])));
     const woken = first.wakeTurn.follow(follower, new AbortController().signal);
 
     try {

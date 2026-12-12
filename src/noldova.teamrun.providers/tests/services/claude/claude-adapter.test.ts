@@ -20,7 +20,7 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   Resources as CoreResources, ForkRequest, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
-  TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn
+  TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeReach, WakeTurn
 } from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan,
   type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport
@@ -1533,7 +1533,7 @@ export class ClaudeAdapterTests {
     host.factory.next = query;
     host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-moved", "none", null, []), SdkMessages.success("s-moved", "Again")]));
     const listener = new RecordingTurnListener();
-    listener.wakeTurn = new WakeTurn({}, false, undefined, null, false, host.createProvider());
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(new WakeReach(false, host.createProvider(), [])));
     const follower = new RecordingTurnListener();
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
 
@@ -1550,6 +1550,45 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([Resources.formatClaudeWakeExceedsLaunch("s-moved")]), JSON.stringify(log.lines));
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(2, host.factory.queries.length);
+  }
+
+  @TestMethod
+  public async stopsAReadOnlyWakeOnASessionLaunchedWithASharedServerSoItNeverRunsThereAndTheNextSessionStartsWithoutIt(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const docs = new SharedMcpServerDefinition("docs", SharedMcpTransport.Http, null, [], [], "https://docs.example/mcp", [], null);
+    const first = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-shared", "none", null, []),
+      SdkMessages.taskStarted("s-shared", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-shared", "Started")),
+      SdkMessages.taskNotification("s-shared", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("66666666-6666-6666-6666-666666666666", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      SdkMessages.success("s-shared", "Stopped"),
+      new WaitForCloseStep()
+    ]);
+    const second = new FakeClaudeQuery([SdkMessages.init("s-shared", "none", null, []), SdkMessages.success("s-shared", "Again")]);
+    host.factory.next = first;
+    host.factory.queued.push(second);
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, () => Promise.resolve(new WakeReach(true, null, [])));
+    const follower = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+
+    const start = new TurnRequest(null, host.directory.path, "Start", new RequestedSettings("claude", null, null), null, [], null, null, {}, false, null,
+      [docs]);
+    await adapter.runTurn(start, listener, new AbortController().signal);
+    const reply = await woken;
+    const again = new TurnRequest(null, host.directory.path, "Again", new RequestedSettings("claude", null, null), "s-shared", [], null, null);
+    const result = await adapter.runTurn(again, new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+    const reaches = [first, second].map(t => JSON.stringify(t.servers).includes("docs.example"));
+
+    Assert.areEqual(TurnOutcome.Completed, reply.outcome);
+    Assert.isFalse(follower.texts.includes("The server stopped"));
+    Assert.areEqual(CoreResources.wakeExceedsLaunch, follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual("true,false", reaches.join(","));
   }
 
   @TestMethod
@@ -3093,7 +3132,7 @@ export class ClaudeAdapterTests {
       new WaitForCloseStep()
     ]);
     const first = new RecordingTurnListener();
-    first.wakeTurn = new WakeTurn({}, false, undefined, null, false, keyed);
+    first.wakeTurn = new WakeTurn({});
     const woken = first.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
 
     try {

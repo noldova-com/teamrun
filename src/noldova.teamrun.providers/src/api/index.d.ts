@@ -54,6 +54,7 @@ import type {
   TurnSteer,
   TurnTools,
   TurnWake,
+  WakeReach,
   WakeTurn
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
@@ -9479,7 +9480,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
 
 /**
  * A wake turn whose output passes a `ClaudeHiddenListener` over it, while its sender, tools, interrupt, follow and end stay the wake turn's own.
- * It keeps the wake turn's mode, whether it reads only, and its provider.
+ * It keeps the wake turn's mode and reads the wake turn's reach.
  */
 export declare class ClaudeHiddenWake extends WakeTurn {
   /**
@@ -15226,15 +15227,20 @@ export declare class LaunchReach {
   public readonly apiKeyId: string | null;
   public readonly profileDir: string | null;
   /**
+   * The model server the launch's account talks to, or `null` for the provider's own.
+   */
+  public readonly serverAddress: string | null;
+  /**
    * Whether the session started the MCP servers the provider's own settings list.
    */
   public readonly ownServers: boolean;
   /**
-   * Whether the session was given any of the chat's shared MCP servers.
+   * The names of the chat's shared MCP servers the session was given.
    */
-  public readonly sharedServers: boolean;
+  public readonly sharedServers: readonly string[];
 
-  public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, ownServers: boolean, sharedServers: boolean);
+  public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, serverAddress: string | null, ownServers: boolean,
+    sharedServers: readonly string[]);
 
   /**
    * Reads what a turn's session launches with.
@@ -15245,12 +15251,13 @@ export declare class LaunchReach {
   public static of(request: TurnRequest, ownServers: boolean): LaunchReach;
 
   /**
-   * Whether a wake on the session may no longer use what it launched with: a read-only wake while the session has any MCP server, or a wake for
-   * another account, key or profile, or one whose provider keeps its own servers off when the session started them.
-   * @param wake The wake.
+   * Whether a wake may no longer use what the session launched with: a read-only wake while the session has any MCP server, a shared
+   * server the session was given that is no longer assigned to the wake's account and member, or a wake for another account, key,
+   * profile or server address, or one whose provider keeps its own servers off when the session started them.
+   * @param reach What a fresh launch for the wake would reach now.
    * @returns `true` when the wake must not run on the session.
    */
-  public exceeds(wake: WakeTurn): boolean;
+  public exceeds(reach: WakeReach): boolean;
 }
 
 /**

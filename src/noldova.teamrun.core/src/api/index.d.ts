@@ -5085,7 +5085,8 @@ export declare class Resources {
   public static readonly summaryAskedAtField: string;
   /**
    * The note on a background wake that a provider stopped before it ran, because its live session reaches servers or an account the wake's chat no
-   * longer allows: the chat turned read-only, or its provider, API key or profile changed. The session is retired, so the next message launches anew.
+   * longer allows: the chat turned read-only, its provider, API key, profile or server address changed, or a shared server it launched with is no
+   * longer assigned to it. The session is retired, so the next message launches anew.
    */
   public static readonly wakeExceedsLaunch: string;
   /**
@@ -8479,6 +8480,29 @@ export declare class TurnWake {
 }
 
 /**
+ * What a fresh launch for a background wake would reach now, which a provider compares with its live session before it runs the wake there.
+ */
+export declare class WakeReach {
+  /**
+   * Whether the wake reads only, because its member plans first or its mode is marked read-only: it may reach no shared server and none of
+   * the provider's own.
+   */
+  public readonly readOnly: boolean;
+
+  /**
+   * The provider a new message would use, with its own servers off when the wake reads only; `null` for the kind's usual one.
+   */
+  public readonly provider: Provider | null;
+
+  /**
+   * The names of the shared servers assigned to that provider and the wake's member now; none when the wake reads only.
+   */
+  public readonly sharedServers: readonly string[];
+
+  public constructor(readOnly: boolean, provider: Provider | null, sharedServers: readonly string[]);
+}
+
+/**
  * Where a turn the provider began on its own reports. It keeps every report, approvals included, until its reply follows it, which happens
  * once the chat has no other reply open, and then passes them on in order.
  */
@@ -8500,29 +8524,22 @@ export declare class WakeTurn implements ITurnListener {
   public readonly mode: string | null;
 
   /**
-   * Whether the turn reads only, as a fresh launch now would, because the member plans first or its mode is marked read-only: such a turn may reach
-   * no shared server and none of the provider's own, so a provider whose live session was launched with any stops the turn and retires the session
-   * rather than run it there.
-   */
-  public readonly readOnly: boolean;
-
-  /**
-   * The provider a fresh launch would now use for the turn, read again when the turn begins, with its own servers off when the turn reads only;
-   * `null` for the kind's usual one. A provider whose live session was launched with another provider, API key or profile, or with its own servers
-   * when these are off, stops the turn and retires the session.
-   */
-  public readonly provider: Provider | null;
-
-  /**
    * @param environment The variables with the turn's sender token.
    * @param planFirst Whether the reply's member plans first when the turn begins.
    * @param adoptSender Routes another sender token to the turn's reply until it ends; refuses every token by default.
    * @param mode The id of the mode the chat holds for the reply's member when the turn begins, or `null` (the default).
-   * @param readOnly Whether the turn reads only; `false` by default.
-   * @param provider The provider a fresh launch would now use, or `null` (the default) for the kind's usual one.
+   * @param reach Reads what a fresh launch for the turn would reach now; by default it reads `null`, which no provider checks.
    */
   public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
-    readOnly?: boolean, provider?: Provider | null);
+    reach?: () => Promise<WakeReach | null>);
+
+  /**
+   * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
+   * member reads only, and the shared servers assigned to that account and member. A provider reads it right before it runs the turn on a
+   * live session, after the turn's reply follows it, and stops the turn and retires the session when the session reaches more.
+   * @returns The reach, or `null` when it is unknown.
+   */
+  public reachAsync(): Promise<WakeReach | null>;
 
   /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply
