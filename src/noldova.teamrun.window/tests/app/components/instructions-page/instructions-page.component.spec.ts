@@ -178,19 +178,19 @@ describe("InstructionsPageComponent", () => {
 
   it("brings back one default or every default", async () => {
     await page.openAsync();
+    await userEvent.click(page.button("Reset", page.row(InstructionKey.Scratch)));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")[1]).toBe("Default"));
     await userEvent.click(page.button("Edit", page.row(InstructionKey.Plan)));
     await userEvent.type(page.one<HTMLTextAreaElement>(".nol-markdown-editor-field"), " Now.");
     await userEvent.click(page.one(".nol-markdown-editor-save"));
     await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")[0]).toBe("Edited"));
 
-    await userEvent.click(page.button("Reset", page.row(InstructionKey.Plan)));
-    await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")[0]).toBe("Default"));
     await userEvent.click(page.one(".nol-teamrun-instructions-reset-all"));
 
     await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")).toEqual(["Default", "Default", `${Resources.instructionLockGlyph} Locked`]));
     const resets = page.context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.InstructionReset));
     expect(resets.map(t => InstructionKeyParams.fromJson(Required.of(t.parameters)).key))
-      .toEqual([InstructionKey.Plan, null]);
+      .toEqual([InstructionKey.Scratch, null]);
     expect(page.one(".nol-teamrun-instructions-reset-all").hasAttribute("disabled")).toBe(true);
   });
 

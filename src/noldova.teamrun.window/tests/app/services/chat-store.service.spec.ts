@@ -60,6 +60,8 @@ import {
   EventName,
   FirstLaunch,
   Harness,
+  Instruction,
+  InstructionKey,
   LinkedPaths,
   ReplyRetryingPayload,
   Message,
@@ -5523,6 +5525,31 @@ describe("ChatStoreService", () => {
 
     await Wait.until(() => expect(context.count(MethodName.ApiKeyList)).toBe(3));
     expect(Required.of(store.apiKeys()).map(t => t.label)).toEqual(["Work"]);
+  });
+
+  it("keeps unread instructions unread on an edit or keep, lists them on a change only once it read them, and keeps them when that read fails", async () => {
+    const plan = (text: string | null): Instruction => new Instruction(InstructionKey.Plan, "Plan tool", "Every turn", "Keep a plan.", text,
+      Object.isNull(text) ? null : "Keep a plan.", false, []);
+    let listed: readonly Instruction[] = [plan(null)];
+    context.answer(MethodName.InstructionList, () => listed.map(t => t.toJson()))
+      .answer(MethodName.InstructionEdit, () => plan("Plan it.").toJson())
+      .answer(MethodName.InstructionKeep, () => plan("Plan it.").toJson());
+    await store.initialize();
+    const reported: string[] = [];
+
+    expect([await store.editInstruction(InstructionKey.Plan, "Plan it.", t => reported.push(t)),
+      await store.keepInstruction(InstructionKey.Plan, t => reported.push(t)), store.instructions()]).toEqual([true, true, null]);
+    context.emit(EventName.InstructionsChanged, null);
+    expect(context.count(MethodName.InstructionList)).toBe(0);
+    await store.listInstructions();
+    listed = [plan("Plan it.")];
+    context.emit(EventName.InstructionsChanged, null);
+    await Wait.until(() => expect(Required.of(store.instructions()).map(t => t.text)).toEqual(["Plan it."]));
+    context.disconnect(MethodName.InstructionList, "gone");
+    context.emit(EventName.InstructionsChanged, null);
+
+    await Wait.until(() => expect(context.count(MethodName.InstructionList)).toBe(3));
+    expect([Required.of(store.instructions()).map(t => t.text), reported]).toEqual([["Plan it."], []]);
   });
 
   it("reports a refused API key, not the runtime's failure to remove its value, and another removal failure in its place", async () => {
