@@ -347,6 +347,6 @@ export class ReplySustain {
   }
 
   private kindNameOf(provider: Provider): string {
-    return this.registry.get(provider.kind).descriptor.displayName;
+    return this.registry.has(provider.kind) ? this.registry.get(provider.kind).descriptor.displayName : provider.kind;
   }
 }

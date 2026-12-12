@@ -1548,6 +1548,7 @@ export class ReplySustainTests {
     Assert.areEqual(0, other.requests.length);
     const texts = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.map(d => d.text));
     Assert.isTrue(texts.some(t => t.includes(Resources.formatSustainEntryModeUnkept(Resources.formatStoppedAccount("Fake provider", spare.label), "Bob"))));
+    Assert.isTrue(texts.some(t => t.includes(Resources.formatStoppedAccount("fake", work.label))));
   }
 
   @TestMethod
