@@ -196,7 +196,7 @@ describe("FormatterService", () => {
   it("splits a reply into answer and activity, joining tool results to their steps", () => {
     const message = reply([
       detail(0, DetailKind.Note, "Session tools: Read"),
-      detail(1, DetailKind.Note, "Read: D:\\repo\\README.md", { tool: "Read", toolUseId: "t1" }),
+      detail(1, DetailKind.Note, "Read: D:\\repo\\README.md", { tool: "Read", title: "Read D:\\repo\\README.md", toolUseId: "t1" }),
       detail(2, DetailKind.Note, "# Demo", { toolUseId: "t1", isError: false }),
       detail(3, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t2" }),
       detail(4, DetailKind.Note, "boom", { toolUseId: "t2", isError: true }),
@@ -213,7 +213,7 @@ describe("FormatterService", () => {
     expect(activity.map(t => t.result?.sequence ?? null)).toEqual([null, 2, 4, null]);
     expect(activity.flatMap(t => Object.isNull(t.result) ? [] : [formatter().isErrorResult(t.result)])).toEqual([false, true]);
     expect(activity.map(t => formatter().toolName(t.detail))).toEqual([null, "Read", "Bash", null]);
-    expect(activity.map(t => formatter().title(t.detail, "D:\\repo"))).toEqual(["Session tools: Read", "Read: .\\README.md", "> ls", "unrelated"]);
+    expect(activity.map(t => formatter().title(t.detail, "D:\\repo"))).toEqual(["Session tools: Read", "Read .\\README.md", "Ran a command", "unrelated"]);
     expect(activity.map(t => formatter().body(t.detail))).toEqual([null, null, "file.txt", null]);
     expect(formatter().title(detail(9, DetailKind.Note, "D:\\repo\\a"), " ")).toBe("D:\\repo\\a");
   });
@@ -472,7 +472,7 @@ describe("FormatterService", () => {
   it("turns each step into the kit's tool call, with its kind, its status and its output, or no output to load when it has none", () => {
     const message = reply([
       detail(0, DetailKind.Note, "Session tools: Read"),
-      detail(1, DetailKind.Note, "Read: D:\\repo\\README.md", { tool: "Read", toolUseId: "t1" }),
+      detail(1, DetailKind.Note, "Read: D:\\repo\\README.md", { tool: "Read", title: "Read D:\\repo\\README.md", toolUseId: "t1" }),
       detail(2, DetailKind.Note, "# Demo", { toolUseId: "t1" }),
       detail(3, DetailKind.Command, "> ls\nfile.txt", { tool: "Bash", toolUseId: "t2" }),
       detail(4, DetailKind.Note, "boom", { toolUseId: "t2", isError: true }),
@@ -487,10 +487,10 @@ describe("FormatterService", () => {
 
     expect(calls.map(t => [t.id, t.title, t.kind, t.status, t.output, t.outputState])).toEqual([
       ["0", "Session tools: Read", ToolCallKind.Other, ToolCallStatus.Succeeded, null, ToolCallOutputState.None],
-      ["1", "Read: .\\README.md", ToolCallKind.Read, ToolCallStatus.Succeeded, "# Demo", ToolCallOutputState.Idle],
-      ["3", "> ls", ToolCallKind.RunCommand, ToolCallStatus.Failed, "file.txt\nboom", ToolCallOutputState.Idle],
+      ["1", "Read .\\README.md", ToolCallKind.Read, ToolCallStatus.Succeeded, "# Demo", ToolCallOutputState.Idle],
+      ["3", "Ran a command", ToolCallKind.RunCommand, ToolCallStatus.Failed, "file.txt\nboom", ToolCallOutputState.Idle],
       ["5", "Edit: a.ts", ToolCallKind.Edit, ToolCallStatus.Succeeded, null, ToolCallOutputState.None],
-      ["6", "WebFetch: x", ToolCallKind.Search, ToolCallStatus.Succeeded, null, ToolCallOutputState.None],
+      ["6", "Used WebFetch", ToolCallKind.Search, ToolCallStatus.Succeeded, null, ToolCallOutputState.None],
       ["7", "Planning.", ToolCallKind.Other, ToolCallStatus.Succeeded, "The steps.", ToolCallOutputState.Idle],
       ["8", Resources.stepLabel, ToolCallKind.Other, ToolCallStatus.Succeeded, null, ToolCallOutputState.None]
     ]);
@@ -524,6 +524,43 @@ describe("FormatterService", () => {
     expect(busy.map(t => t.outputState)).toEqual([ToolCallOutputState.Loading, ToolCallOutputState.Idle]);
     expect(formatter().callsOf(message, activity, "D:\\repo").map(t => t.outputState)).toEqual([ToolCallOutputState.Idle, ToolCallOutputState.Idle]);
     expect(context.requests.map(t => t.method)).toEqual([FakeWindowPartContext.qualify(MethodName.MessageContentRead)]);
+  });
+
+  it.each([
+    { tool: "Bash", command: "ls", title: "Check the tools folder", expected: "Check the tools folder" },
+    { tool: "execute", command: "npm test", title: "Execute `npm test`", expected: "Running a command" },
+    { tool: "terminal_run", command: "ls", title: "Run in Tools", expected: "Run in Tools" },
+    { tool: "Bash", command: "npm test", title: "Check the build", expected: "Check the build" },
+    { tool: "bash", command: "cat index.ts", title: "Read index.ts", expected: "Read index.ts" },
+    { tool: "run_command", command: "npm test", title: null, expected: "Running a command" },
+    { tool: "execute", command: "npm test", title: "npm test", expected: "Running a command" }
+  ])("keeps $tool command \"$command\" behind its label for title \"$title\" while running and after failure", ({ tool, command, title, expected }) => {
+    const step = detail(0, DetailKind.Command, `${tool}: ${command}`, { tool, shellCommand: command, title, toolUseId: "t1" });
+    const running = reply([step], MessageStatus.Running);
+    const entries = formatter().activity(running);
+    expect(formatter().latestStepOf(running, entries, null, false)?.title).toBe(expected);
+    expect(formatter().activitySummary(entries)).toBe("Ran 1 command");
+    const failed = new ActivityEntry(step, detail(1, DetailKind.Note, "No tests found", { toolUseId: "t1", isError: true }));
+    const call = formatter().callOf(failed, false, null);
+    const ended = expected === "Running a command" ? "Ran a command" : expected;
+    expect(formatter().stepOf(failed, null).body).toBe(`${command}\nNo tests found`);
+
+    expect([formatter().stepOf(failed, null).title, call.title, call.input?.code, call.output, call.status])
+      .toEqual([ended, ended, command, "No tests found", ToolCallStatus.Failed]);
+  });
+
+  it("shows only the output when an old command starts with a blank line", () => {
+    const entry = new ActivityEntry(detail(0, DetailKind.Command, "\nStill here"), null);
+    const call = formatter().callOf(entry, false, null);
+
+    expect([call.title, call.input, call.output]).toEqual(["Ran a command", null, "Still here"]);
+  });
+
+  it("keeps the command and output of a tool that finishes in its own step", () => {
+    const step = detail(0, DetailKind.Command, "bash: make", { tool: "bash", toolUseId: "t1", shellCommand: "make", output: "failed", isError: true });
+    const message = reply([step], MessageStatus.Running);
+    const call = Required.of(formatter().callsOf(message, formatter().activity(message), null)[0]);
+    expect([call.title, call.input?.code, call.output, call.status]).toEqual(["Ran a command", "make", "failed", ToolCallStatus.Failed]);
   });
 
   it("shows a command step's shell command as its input, colored by its language, and only the command's output as its output", () => {
@@ -627,7 +664,7 @@ describe("FormatterService", () => {
     const result = detail(2, DetailKind.Note, "a.ts", { toolUseId: "tu-1", isError: false });
     const step = (shown: MessageDetail, output: MessageDetail | null = null): [string, string | null] => {
       const entry = new ActivityEntry(shown, output);
-      return [formatter().title(shown, "D:\\repo"), formatter().bodyOf(entry)];
+      return [formatter().title(shown, "D:\\repo"), formatter().bodyOf(entry, true)];
     };
 
     expect(step(codex)).toEqual(["Searched for foo in .\\src", codex.text]);
@@ -782,27 +819,27 @@ describe("FormatterService", () => {
     expect(listed).toEqual([[], [], ["took a screenshot of shop.test/cart"], ["took a screenshot of shop.test/cart"], [], []]);
   });
 
-  it("keeps an ACP command's own title, its text's first line, when ACP's raw title runs over lines or past what the text holds", () => {
+  it("keeps an old ACP label with no structured command behind the chevron", () => {
     const acp = (text: string, title: string): [string, string | null] => {
       const shown = detail(0, DetailKind.Command, text, { toolCallId: "c1", tool: "execute", status: "completed", title });
-      return [formatter().title(shown), formatter().body(shown)];
+      return [formatter().title(shown), formatter().stepOf(new ActivityEntry(shown, null), null).body];
     };
     const long = "npm test ".repeat(70);
 
-    expect(acp("Run npm test\nin the app folder", "Run npm test\nin the app folder")).toEqual(["Run npm test", "in the app folder"]);
-    expect(acp(long.slice(0, 500), long)).toEqual([long.slice(0, 500), null]);
+    expect(acp("Run npm test\nin the app folder", "Run npm test\nin the app folder")).toEqual(["Ran a command", "Run npm test\nin the app folder"]);
+    expect(acp(long.slice(0, 500), long)).toEqual(["Ran a command", long.slice(0, 500)]);
   });
 
-  it("keeps a command's own first line as its title when its title is blank, matches that line, or is not text, and ignores a title on another step", () => {
+  it("hides the command when its title is blank, repeats the command or is not text, and ignores a title on a plain note", () => {
     const titled = (kind: DetailKind, title: JsonValue): [string, string | null] => {
       const shown = detail(0, kind, "$ npm test\nok", { command: "npm test", title });
-      return [formatter().title(shown), formatter().body(shown)];
+      return [formatter().title(shown), formatter().stepOf(new ActivityEntry(shown, null), null).body];
     };
 
     expect([
       titled(DetailKind.Command, "Ran the tests"), titled(DetailKind.Command, " "), titled(DetailKind.Command, "$ npm test"), titled(DetailKind.Command, 3),
       titled(DetailKind.Note, "Ran the tests")
-    ]).toEqual([["Ran the tests", "$ npm test\nok"], ["$ npm test", "ok"], ["$ npm test", "ok"], ["$ npm test", "ok"], ["$ npm test", "ok"]]);
+    ]).toEqual([["Ran the tests", "$ npm test\nok"], ["Ran a command", "$ npm test\nok"], ["Ran a command", "$ npm test\nok"], ["Ran a command", "$ npm test\nok"], ["$ npm test", "ok"]]);
   });
 
   it("gives an Activity row its tool's glyph, or for a step with no tool the glyph of its kind, and keeps a blank title blank", () => {
@@ -818,7 +855,7 @@ describe("FormatterService", () => {
       stepOf(detail(3, DetailKind.Note, "Task: plan", { tool: "Task" })),
       stepOf(detail(4, DetailKind.Note, "  "))
     ]).toEqual([["error", "Resume failed", true], ["info", "Account info unavailable", false], ["notes", "Working on it", false],
-      ["build", "Task: plan", false], ["info", "  ", false]]);
+      ["build", "Used Task", false], ["info", "  ", false]]);
     expect(formatter().callOf(new ActivityEntry(detail(4, DetailKind.Note, "  "), null), false, null).title).toBe(Resources.stepLabel);
   });
 
@@ -857,10 +894,10 @@ describe("FormatterService", () => {
 
     expect([
       titleOf(detail(0, DetailKind.Command, "> grep -n \"a*b*c\" **/*.ts")),
-      titleOf(detail(1, DetailKind.Note, "Read: **notes**.md", { tool: "Read" })),
+      titleOf(detail(1, DetailKind.Note, "Read: **notes**.md", { tool: "Read", title: "Read **notes**.md" })),
       titleOf(detail(2, DetailKind.FileChange, "Edit: __init__.py")),
       titleOf(detail(3, DetailKind.Error, "**denied**"))
-    ]).toEqual(["> grep -n \"a*b*c\" **/*.ts", "Read: **notes**.md", "Edit: __init__.py", "**denied**"]);
+    ]).toEqual(["Ran a command", "Read **notes**.md", "Edit: __init__.py", "**denied**"]);
   });
 
   it("marks a command still in progress when its reply ends, cancelled or not, as cancelled rather than succeeded", () => {
@@ -1179,11 +1216,11 @@ describe("FormatterService", () => {
     const blank = reply([detail(0, DetailKind.Reasoning, String.empty)], MessageStatus.Running);
     const stepLast = reply([...working.details, detail(3, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "t2" })], MessageStatus.Running);
 
-    expect(titles(working, true)).toEqual(["First idea.", "> ls", "Third idea."]);
-    expect(titles(working, false)).toEqual(["First idea.", "> ls", "Second idea."]);
+    expect(titles(working, true)).toEqual(["First idea.", "Running a command", "Third idea."]);
+    expect(titles(working, false)).toEqual(["First idea.", "Running a command", "Second idea."]);
     expect(titles(blank, true)).toEqual([Resources.thinkingLabel]);
     expect(titles(blank, false)).toEqual([Resources.stepLabel]);
-    expect(titles(stepLast, true)).toEqual(["First idea.", "> ls", "Second idea.", "> make"]);
+    expect(titles(stepLast, true)).toEqual(["First idea.", "Running a command", "Second idea.", "Running a command"]);
   });
 
   it("labels a reply waiting for its turn without a duration", () => {
@@ -1348,7 +1385,7 @@ describe("FormatterService", () => {
         .toEqual(["0", "Explore · Explore the parser", ToolCallKind.Other, ToolCallStatus.Running, "claude-haiku-5 · 3 tool uses · 1,200 tokens\n\nReading parser.ts", true,
           Date.parse(SampleData.timestamp), null]);
       expect(call.children.map(t => [t.id, t.title, t.status, t.output])).toEqual([
-        ["1", "Looking around", ToolCallStatus.Succeeded, null], ["2", "> ls", ToolCallStatus.Succeeded, "parser.ts"], ["6", "Grep: parse", ToolCallStatus.Running, null]]);
+        ["1", "Looking around", ToolCallStatus.Succeeded, null], ["2", "Ran a command", ToolCallStatus.Succeeded, "parser.ts"], ["6", "Used Grep", ToolCallStatus.Running, null]]);
       expect(formatter().subAgentPlanOf(shown, 0)?.steps.map(t => t.text)).toEqual(["Read the parser"]);
       expect(formatter().planOf(shown)).toBeNull();
       expect(formatter().activitySummary(formatter().activity(shown)))
@@ -1488,7 +1525,7 @@ describe("FormatterService", () => {
       ], MessageStatus.Running);
 
       expect(callOf(shown).children.map(t => [t.title, t.status, t.children.map(u => [u.title, u.status])]))
-        .toEqual([["Read the tests", ToolCallStatus.Succeeded, [["Read: a.test.ts", ToolCallStatus.Cancelled]]]]);
+        .toEqual([["Read the tests", ToolCallStatus.Succeeded, [["Used Read", ToolCallStatus.Cancelled]]]]);
     });
   });
 });

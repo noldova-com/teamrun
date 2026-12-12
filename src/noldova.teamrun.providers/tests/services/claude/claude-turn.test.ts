@@ -723,7 +723,7 @@ export class ClaudeTurnTests {
       exitCode: null, status: "failed", title: "Sent keys to a terminal" }), JSON.stringify(write.at(-1)?.payload));
     Assert.areEqual("$ y\\r\nDenied by the TeamRun user.", write.at(-1)?.text);
     Assert.areEqual(DetailKind.Note, listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.kind);
-    Assert.areEqual(JSON.stringify({ tool: "mcp__teamrun__terminal_list", input: {}, toolUseId: "tu-3", servedTool: "terminal_list", servedInput: {} }),
+    Assert.areEqual(JSON.stringify({ tool: "mcp__teamrun__terminal_list", input: {}, toolUseId: "tu-3", title: "Used mcp__teamrun__terminal_list", servedTool: "terminal_list", servedInput: {} }),
       JSON.stringify(listener.details.find(t => t.providerItemId === "33333333-3333-3333-3333-333333333333:1")?.payload));
     Assert.areEqual(1, listener.details.filter(t => JSON.stringify(t.payload).includes("\"toolUseId\":\"tu-3\"") && t.text === "[]").length);
     Assert.isFalse(listener.details.some(t => JSON.stringify(t.payload).includes("\"toolUseId\":\"tu-1\"") && t.kind === DetailKind.Note));

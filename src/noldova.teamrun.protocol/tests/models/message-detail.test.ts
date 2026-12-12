@@ -9,11 +9,23 @@
 import "@noldova/context.core";
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ContentClip, DetailKind, MessageDetail, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class MessageDetailTests {
+  @TestMethod
+  @TestData(" npm test ", "npm test", true)
+  @TestData("Execute `npm test`", "npm test", true)
+  @TestData("Run 'npm test'", "npm test", true)
+  @TestData("Bash: npm test", "npm test", true)
+  @TestData("$ npm test", "npm test", true)
+  @TestData("Check the tools folder", "ls", false)
+  @TestData("Run the test suite", "test", false)
+  public recognizesOnlyAWholeCommandInTheTitle(title: string, command: string, expected: boolean): void {
+    Assert.areEqual(expected, MessageDetail.repeatsCommand(title, command));
+  }
+
   @TestMethod
   public holdsOnePieceOfAMessage(): void {
     const detail = new MessageDetail(2, DetailKind.Command, "npm test", { exitCode: 0 }, "t");

@@ -847,6 +847,11 @@ export class HistoryMessageComponent implements OnInit {
     return this.segments().at(-1)?.key === key;
   }
 
+  protected isRunUnderHeader(key: number): boolean {
+    const first = this.blocks()[0];
+    return !this.grouped() && first instanceof MessageSlot && first.id === this.runSlotOf(key);
+  }
+
   protected runSlotOf(key: number): string {
     return Resources.formatRunSlot(key);
   }

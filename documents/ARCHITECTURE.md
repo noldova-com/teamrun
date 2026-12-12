@@ -1451,12 +1451,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A file word with a wildcard (`*`, `?` or `[`, and `*` or `?` in cmd; PowerShell's `-LiteralPath` stays literal) may name several files, so it gets no language; in POSIX an absolute path such as `/src/a.ts` is a file, where cmd takes `/` as a switch.
   The window passes the language only when the print succeeded and its output holds no ANSI escape, so an error or a colored log keeps its own plain or ANSI look.
   Any other output stays plain text in the colors its own ANSI escapes set, which the kit reads and never shows; coloring never changes the text, so Copy output copies the same characters.
-  The title is the provider's own where it gives one: Claude's `description`, and an ACP tool call's `title`, which is already the step's text.
-  Else, for Codex, it comes from the command's only parsed action, when that is a read, a listing or a search.
-  A Codex command that may write, by the check that keeps it from counting as read-only, has no title.
-  Else TeamRun's `CommandTitleReader` reads the command, in the quoting of the shell that runs it: a search, a read of whole files or of a file's start or end, a folder's listing, a change of folder, or a git status, diff or log.
-  A command those rules don't fit, such as one with a flag they don't know, one run by a relative path such as `bin/rg` or `tools\rg.exe`, or one behind a prefix such as `sudo`, or one that pipes, joins commands, redirects, expands a variable or runs over lines, keeps its own first line as its title.
-  The provider puts the title in the step's payload as `title`, and the window shows it in place of the first line.
+  A command step uses the provider's description, or an ACP title when it doesn't repeat the command.
+  Codex uses its parsed read, listing or search action, and groups reads of several files into a count.
+  Otherwise the provider's `CommandTitleReader` recognizes reads, listings, searches, changes of folder and git status, diff or log.
+  Codex skips this for commands that may write.
+  The provider keeps the title in the step's `title` field.
+  Other tool titles name the action and subject or the tool.
+  In the live line and the list of steps, a command with no usable title reads "Running a command" while running and "Ran a command" once finished.
+  Open the step to see its command and output.
+  Pi and local tools keep their output and error flag on the step itself.
 - A file-read tool's step colors its output the same way: the provider's `ReadStep` adds `readOutputLanguage`, the read file's extension in lower case, from the path in the tool's input, Claude's `Read` `file_path` and Pi's `read` `path`, or from the one location of an ACP agent's `read`-kind tool call.
   Claude's `Read` prints each line after its number, so its step also has `readOutputNumbered`, and the card keeps each line's number plain and colors the rest of the line in the language, with the kit's `isOutputNumbered`; Grok's ACP read numbers its lines too and has the same field; Pi's `read` prints the file's lines as they are, and the other ACP agents' reads are left unnumbered.
 - A call of Terminal's `terminal_run` or `terminal_write` shows as a command step that names its terminal, read by the Providers' one `TerminalToolReader` for every provider that names the tool it called.

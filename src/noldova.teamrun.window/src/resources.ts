@@ -836,6 +836,8 @@ export class Resources {
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
+  public static readonly runningCommandLabel: string = "Running a command";
+  public static readonly endedCommandLabel: string = "Ran a command";
   public static readonly stepLabel: string = "Step";
   public static readonly deniedStepLabel: string = "Denied";
   public static readonly showMoreLabel: string = "Show more";
@@ -1017,6 +1019,7 @@ export class Resources {
   public static readonly sustainHandoverHeading: string = "The handover, the new session's first prompt";
   public static readonly sustainShowHandover: string = "Show handover";
   public static readonly sustainHideHandover: string = "Hide handover";
+  public static readonly terminalStepTools: readonly string[] = ["terminal_run", "terminal_write"];
   public static readonly commandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly readTools: readonly string[] = ["Read"];
   public static readonly searchTools: readonly string[] = ["Glob", "Grep", "WebSearch", "WebFetch", "webSearch"];
@@ -3027,6 +3030,10 @@ export class Resources {
 
   public static formatCompactingFor(duration: string): string {
     return `${Resources.compactingLabel} ${duration}`;
+  }
+
+  public static formatUsedTool(tool: string): string {
+    return `Used ${tool}`;
   }
 
   public static formatCommandCount(count: number): string {

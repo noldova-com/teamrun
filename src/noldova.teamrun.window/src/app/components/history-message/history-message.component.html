@@ -183,7 +183,7 @@ LICENSE file in the root directory of this source tree.
   @for (segment of activitySegments(); track segment.key) {
     <ng-template [nolMessageSlot]="runSlotOf(segment.key)">
       @if (areSlotsShown()) {
-        <button type="button" class="run-toggle" data-nol-resizes-row [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
+        <button type="button" class="run-toggle" [class.under-header]="isRunUnderHeader(segment.key)" data-nol-resizes-row [attr.aria-expanded]="isRunOpen(segment.key)" (click)="toggleRun(segment.key)">
           <span class="run-text">{{ runSummaryOf(segment) }}</span>
           <span class="run-chevron material-symbols-rounded" aria-hidden="true">{{ isRunOpen(segment.key) ? resources.expandedIcon : resources.collapsedIcon }}</span>
         </button>
