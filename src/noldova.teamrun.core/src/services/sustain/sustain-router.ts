@@ -40,8 +40,8 @@ export class SustainRouter {
     return await this.limits.resetOfAsync(providerId) ?? this.usageOf(providerId)?.usedUpUntil ?? null;
   }
 
-  public async isOutAsync(teammate: Teammate): Promise<boolean> {
-    return await this.isAccountOutAsync(teammate.providerId) && (!teammate.sustain || (await this.leftAsync(teammate)).length === 0);
+  public async isOutAsync(teammate: Teammate, unkept: ReadonlySet<string> = new Set<string>()): Promise<boolean> {
+    return await this.isAccountOutAsync(teammate.providerId) && (!teammate.sustain || (await this.leftAsync(teammate)).every(t => unkept.has(t.providerId)));
   }
 
   public async isAccountOutAsync(providerId: string): Promise<boolean> {

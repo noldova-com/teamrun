@@ -167,6 +167,8 @@ export class SendPlanner {
         throw new ServiceException(ErrorCode.Conflict, Resources.sendChangedBeforeAllowed, [plan.chat.id]);
     }
     const { chat, folder, origin, sender, group, mentions, called, participants, defaultReply, providerId, hop, stopped } = plan;
+    const sending = Object.isNull(origin) ? undefined : this.state.replyRuns.get(origin);
+    const generation = Object.isUndefined(sending) ? null : await sending.requireSendAsync(chat.id);
     const projectLease = this.context.projectActivity.enterTurn(folder.path);
     let attachments: readonly MessageAttachment[] = [];
     let sent: Message | null = null;
@@ -184,6 +186,8 @@ export class SendPlanner {
           throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyInProgress(chat.id), [chat.id]);
         if (!Object.isNull(origin) && (Object.isNull(params.senderToken) || this.state.turns.get(params.senderToken) !== origin))
           throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
+        if (!Object.isUndefined(sending) && sending.modeGeneration !== generation)
+          throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [chat.id]);
         if (!Object.isNull(group) && joining !== group)
           throw new ServiceException(ErrorCode.Conflict, Resources.replyEndedWhileSent, [chat.id]);
         const sequence = await this.messages.nextSequenceAsync(chat.id, transaction);

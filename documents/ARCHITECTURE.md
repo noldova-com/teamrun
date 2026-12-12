@@ -2890,6 +2890,35 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - When no entry has usage left at a turn's start, the turn runs on the first entry as today, and its limit failure shows as today.
 - With Sustain off, nothing here applies: every turn runs on the teammate's own choice.
 
+### The mode on another kind
+
+- A fallback of another kind never runs with more authority than the teammate has on its own provider (#1118).
+- The ceiling is the level of the teammate's effective mode there: the chat's own mode, else the teammate's mode, else the kind's default, with work from outside capped at the default, as on its own provider.
+- Levels are the hand-off check's: read-only, asks before edits, edits unasked and unrestricted; a mode with none of those marks asks before edits, and a mode its kind doesn't list is read-only.
+- `ModeLevels.translate` picks the fallback's mode by what it allows, never by its id: one at the ceiling's level, the kind's default first, else the highest level below it.
+  `ModeLevels` also holds `of` and `highestUpTo`, the level ladder the per-reply `ModeCeiling` of sub-agents uses, so both read modes one way.
+  A plan mode is never chosen, since it starts the plan's approval, so a Codex teammate in Read Only can't move to Claude, whose only read-only mode is Plan.
+- An entry with no mode within the ceiling is passed over like an entry out of usage; with none left, the stopped line names it as having no mode within the teammate's own.
+- An entry with no mode within the ceiling counts as none left everywhere Sustain asks: `SustainRouter.isOutAsync` takes the chat's unkept entries, so a usage hand-off sees the teammate as out and hands the turn on instead of retrying the account that ran out.
+- `ModeGate.passAsync` is the one place that decides whether a mode may run; every point where a provider is about to use a mode asks it with a `ModeGateItem`: the reply, the kind and the exact mode the kind will use, or its working mode while it plans first.
+  The gate reads the teammate's ceiling then, the level of its own mode on its own kind, and whether the chat plans first for it on that kind.
+  It passes a default responder's run, the kind's plan mode and a listed mode within the ceiling; it refuses a mode the kind doesn't list, and a reply that should plan first and doesn't.
+  Its refusal says why: "none of its modes stays within" when the kind has no mode under the ceiling, "own mode changed after the reply was prepared" when one fits but not this one, and "Plan first was turned on" for the plan case.
+- The paths into it, by `ModeGatePath`: the turn start and a moved turn's start, right before `adapter.runTurn`; a wake's follow, right before `wake.follow`, with the queued `WakeTurn.mode`; a steered message, right before `ReplyRun.steer`; an allowed ask, in `PermissionAsks.decideAsync` before the decision is saved and again in `ReplyRun.awaitDecisionAsync` right before the adapter gets it; a tool's ask without a card, in `PermissionAsks.askPermissionAsync`; and a send to another chat, in `PermissionAsks.askSendAsync` and `SendPlanner` through `ReplyRun.requireSendAsync`.
+- Grant paths, the asks and the send, take a `ModeGateVerdict`: a teammate whose own mode only reads, or a run that plans first, is refused without stopping its run, since nothing that needs permission may run for it before its plan is approved, and its card is denied or cancelled.
+  The plan's approval itself is TeamRun's own (`approvePlanAsync`), not a card, and a question card is no grant: its answers always reach the provider.
+  Every other refusal stops the run.
+- `ModeGate.verdictAsync` keeps a generation per teammate and per chat, bumped by `ChatEngine.modeChanged` before and after a mode change, a teammate update or the Plan first toggle; it checks again when the generation moved while the ceiling was read.
+  Each verdict carries the generation it read, and `ReplyRun` checks it again synchronously as it resumes, so a change queued between the check and its use checks again.
+  A decision is handed to the provider only after its last write, with the gate checked after that write and the run's cancellation checked last.
+  A send keeps the generation its check passed under and is refused inside the save's transaction when it moved, so a mode lowered between the check and the save never lets the send through.
+  The Plan first toggle, the plan exit, a wake the provider starts on its own and sub-agents come with #1076 and the wake policy (#1121–#1123); the design is in the PR.
+- A refusal before the provider ends the reply cancelled with the refusal as its note, cancels a refused wake through `WakeTurn.cancel`, which reaches an interrupt handler that registers later, and leaves the chat's stopped-command notices for the next turn that reaches its provider.
+- An allowed ask the gate refuses is saved and published as denied, or as cancelled when it has no denial, and its turn stops with the refusal as its stop note; the adapter gets the denial, or a cancelled decision.
+- Push: a member mode change and a teammate update call `ChatEngine.regateAsync`, which checks each of the teammate's replies a provider runs again and stops each the gate refuses.
+- The launch also checks early, before the servers start, so a refused turn starts no writable servers.
+- Claude runs a mode id it doesn't know in Manual, not Accept edits, and no mode at all in its default, Accept edits.
+
 ### The continuation
 
 - A turn that ends on a usage limit keeps what it wrote and ends as failed, its error one line in the error colour that names the account, "Stopped: Claude · Work reached its usage limit", and then its reset, "It resets at 18:00", when the limit or a plan reading names one.

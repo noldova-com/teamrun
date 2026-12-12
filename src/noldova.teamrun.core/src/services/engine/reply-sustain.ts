@@ -58,6 +58,7 @@ export class ReplySustain {
   private readonly sustain: SustainRouter;
   private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
+  private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
   private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
@@ -81,6 +82,7 @@ export class ReplySustain {
     this.sustain = sustain;
     this.startedRequestedAsync = callbacks.startedRequestedAsync;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
+    this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
     this.answersOutsideAsync = callbacks.answersOutsideAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.prepareTeammateReplyAsync = callbacks.prepareTeammateReplyAsync;
@@ -95,7 +97,9 @@ export class ReplySustain {
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
     const member = await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id));
     const current = Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, await this.attempts.triedAsync(item.chain, teammate.id), current));
+    const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply));
+    const tried = new Set([...await this.attempts.triedAsync(item.chain, teammate.id), ...unkept]);
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, tried, current));
   }
 
   private async sustainedAsync(item: ReplyWork, choice: SustainChoice | null, carry: SessionCarry | null): Promise<SustainedSettings | null> {
@@ -112,7 +116,8 @@ export class ReplySustain {
       return null;
     if (entry === own) {
       const started = await this.startedRequestedAsync(reply);
-      return new SustainedSettings(started, await this.sustain.isOutAsync(teammate) ? null
+      return new SustainedSettings(started, await this.sustain.isOutAsync(teammate,
+        await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply))) ? null
         : Resources.formatSustainReturned(this.kindNameOf(provider), provider.label, started.model));
     }
     const mode = await this.chatModeOfAsync(teammate, provider.kind, reply.chatId, await this.answersOutsideAsync(reply));
@@ -178,6 +183,9 @@ export class ReplySustain {
       await this.attempts.recordAsync(reply.chatId, item.chain, teammate.id, provider.id, Resources.sustainAttemptLimit, transaction);
       return this.attempts.triedAsync(item.chain, teammate.id, transaction);
     }));
+    const unkept = await this.unkeptFallbacksAsync(teammate, reply.chatId, await this.answersOutsideAsync(reply));
+    for (const id of unkept)
+      tried.add(id);
     const prepared = item.provenance.requested;
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
     const context = new ParticipantContext(this.messages, this.teammates, this.chats);
@@ -185,7 +193,7 @@ export class ReplySustain {
       ? await this.compactionOfAsync(await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id))) : null;
     for (let entry = await this.sustain.nextAsync(teammate, own, tried); ; entry = await this.sustain.nextAsync(teammate, own, tried)) {
       if (Object.isNull(entry)) {
-        await this.noteAllOutAsync(run, teammate, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom));
+        await this.noteAllOutAsync(run, teammate, tried, await this.attempts.recordedForAsync(item.chain, teammate.id, Resources.sustainAttemptNoRoom), unkept);
         return null;
       }
       const window = await this.messages.findWindowTokensAsync(entry.providerId, entry.model);
@@ -209,7 +217,8 @@ export class ReplySustain {
     return next;
   }
 
-  private async noteAllOutAsync(run: ReplyRun, teammate: Teammate, tried: ReadonlySet<string>, skipped: ReadonlySet<string>): Promise<void> {
+  private async noteAllOutAsync(run: ReplyRun, teammate: Teammate, tried: ReadonlySet<string>, skipped: ReadonlySet<string>,
+    unkept: ReadonlySet<string>): Promise<void> {
     const now = new Date(this.timer.now());
     const providers = await this.providers.listAsync();
     const listed = [teammate.providerId, ...teammate.fallbacks.map(t => t.providerId)].flatMap(id => providers.filter(t => t.id === id));
@@ -222,8 +231,9 @@ export class ReplySustain {
     const firstOut = listed.findIndex((_, index) => out[index] === true && !Object.isNull(resets[index] ?? null));
     const entries = listed.map((t, index) => out[index] === true
       ? Resources.formatSustainEntryReset(this.stoppedAccountOf(t), resets[index] ?? null, now, index === firstOut)
-      : skipped.has(t.id) ? Resources.formatSustainEntryNoRoom(this.stoppedAccountOf(t))
-        : tried.has(t.id) ? Resources.formatSustainEntryTried(this.stoppedAccountOf(t)) : Resources.formatSustainEntryUnavailable(this.stoppedAccountOf(t)));
+      : unkept.has(t.id) ? Resources.formatSustainEntryModeUnkept(this.stoppedAccountOf(t), teammate.name)
+        : skipped.has(t.id) ? Resources.formatSustainEntryNoRoom(this.stoppedAccountOf(t))
+          : tried.has(t.id) ? Resources.formatSustainEntryTried(this.stoppedAccountOf(t)) : Resources.formatSustainEntryUnavailable(this.stoppedAccountOf(t)));
     await run.noteAllOutAsync(Resources.formatSustainAllOut(entries));
   }
 
@@ -328,6 +338,6 @@ export class ReplySustain {
   }
 
   private kindNameOf(provider: Provider): string {
-    return this.registry.get(provider.kind).descriptor.displayName;
+    return this.registry.has(provider.kind) ? this.registry.get(provider.kind).descriptor.displayName : provider.kind;
   }
 }

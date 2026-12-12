@@ -1495,6 +1495,31 @@ export class Resources {
     return `${account} has no room for the chat's handover`;
   }
 
+  public static formatSustainEntryModeUnkept(account: string, teammate: string): string {
+    return `${account} has no mode that stays within ${teammate}'s own`;
+  }
+
+  public static formatModeCeilingUnkept(teammate: string, kind: string): string {
+    return `This reply didn't run on ${kind}: none of its modes stays within ${teammate}'s own mode.`;
+  }
+
+  public static formatModeCeilingChanged(teammate: string, kind: string): string {
+    return `This reply didn't run on ${kind}: ${teammate}'s own mode changed after the reply was prepared, and the mode chosen for it no longer stays `
+      + "within it. Send it again to run in a mode that does.";
+  }
+
+  public static formatGrantReadOnly(teammate: string, kind: string): string {
+    return `This ask wasn't allowed on ${kind}: ${teammate}'s own mode only reads, so nothing that needs permission runs for it.`;
+  }
+
+  public static formatGrantWhilePlanning(teammate: string, kind: string): string {
+    return `This ask wasn't allowed on ${kind}: ${teammate} plans first, so nothing that needs permission runs before its plan is approved.`;
+  }
+
+  public static formatPlanFirstTurnedOn(teammate: string, kind: string): string {
+    return `This reply didn't run on ${kind}: Plan first was turned on for ${teammate} after the reply was prepared. Send it again to plan first.`;
+  }
+
   public static formatSustainEntryTried(account: string): string {
     return `${account} already stopped at a limit in this reply`;
   }
