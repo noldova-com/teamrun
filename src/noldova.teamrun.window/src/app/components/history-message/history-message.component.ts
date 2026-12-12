@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { NgTemplateOutlet } from "@angular/common";
 import {
   afterNextRender,
   Component,
@@ -153,7 +154,7 @@ import { WakeLineComponent } from "../wake-line/wake-line.component";
   imports: [
     ActivityBlockComponent, ButtonComponent, ChipComponent, ContextMenuTriggerDirective, EditedFilesComponent, IconButtonComponent, ImagePreviewComponent,
     InlineTerminalComponent, LinkReferenceCardComponent, MarkdownViewComponent, MenuComponent, MenuItemComponent, MessageActionDirective, MessageComponent,
-    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective,
+    MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyStatsComponent, SentMessageComponent,
     ShellRunOutputDirective, TeammateStatusComponent, TooltipDirective, WakeLineComponent
   ],

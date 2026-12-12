@@ -789,30 +789,30 @@ describe("HistoryMessageComponent", () => {
 
     const place = new ReplyLinePlace(element);
 
-    it("keeps its Working line and live step under its newest text and step, inside its content, as new texts and steps come, and its Worked for line in its footer once it ends", async () => {
+    it("keeps its live step and then its Working line under its newest text and step, inside its content, as new texts and steps come, and its Worked for line in its footer once it ends", async () => {
       render(running(ls, narration));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
       await frames(() => !Object.isNull(element().querySelector(".activity-step")));
 
       expect(textOf(".activity-label")).toMatch(/^Working for/u);
       expect(element().querySelector(".nol-message-footer .cancel")).not.toBeNull();
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepAboveLine(), place.isInContent()]).toEqual([true, true, true]);
 
       await show(running(ls, narration, edit));
       await Wait.until(() => expect(element().querySelectorAll(".run-toggle")).toHaveLength(2));
       await frames(() => textOf(".activity-step-title") === "Edited D:\\other\\a.ts");
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepAboveLine(), place.isInContent()]).toEqual([true, true, true]);
 
       await show(running(ls, narration, edit, detail(3, DetailKind.Text, "Checking.")));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit.", "Checking."]), MarkdownWait.coldImport);
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepAboveLine(), place.isInContent()]).toEqual([true, true, true]);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit.", "Done."]), MarkdownWait.coldImport);
       await Wait.until(() => expect(textOf(".activity-label")).toMatch(/^Worked for/u));
 
       expect(element().querySelector(".activity-step")).toBeNull();
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, false]);
+      expect([place.isUnderContent(), place.isStepAboveLine(), place.isInContent()]).toEqual([true, true, false]);
       expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
     });
 
@@ -836,7 +836,7 @@ describe("HistoryMessageComponent", () => {
     it("moves its Working line between its top and its end at once as only a reply's last text is turned on and off while it works", async () => {
       render(running(ls, narration, edit));
       await frames(() => textOf(".activity-step-title") === "Edited D:\\other\\a.ts");
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepAboveLine(), place.isInContent()]).toEqual([true, true, true]);
 
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       fixture.detectChanges();
@@ -848,7 +848,7 @@ describe("HistoryMessageComponent", () => {
       context.changeSetting(Resources.showLastTextOnlySetting, false);
       fixture.detectChanges();
       await Wait.until(() => expect(shownTexts()).toEqual(["Now the edit."]), MarkdownWait.coldImport);
-      expect([place.isUnderContent(), place.isStepUnderLine(), place.isInContent()]).toEqual([true, true, true]);
+      expect([place.isUnderContent(), place.isStepAboveLine(), place.isInContent()]).toEqual([true, true, true]);
     });
 
     it("keeps its text in view in its place as its next step starts, folds that step into a run of its own after the text, and shows its answer after that run", async () => {
@@ -944,6 +944,7 @@ describe("HistoryMessageComponent", () => {
       render(reply(status, note));
       await fixture.whenStable();
       const line = box(selector);
+      const working = element().querySelector(".activity-line")?.getBoundingClientRect() ?? null;
       const next = selector === ".activity-step" ? one(".nol-message-content") : one(".run-toggle");
       const before = next.getBoundingClientRect();
       const header = box(".nol-message-header");
@@ -956,7 +957,7 @@ describe("HistoryMessageComponent", () => {
       expect([element().querySelector(selector), selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null])
         .toEqual([null, ...others]);
       if (selector === ".activity-step") {
-        const gap = line.top - box(".activity-line").bottom;
+        const gap = Required.of(working).top - line.bottom;
         AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - gap);
       } else {
         const gap = AppearanceFixture.measureLook("message-block-gap");
@@ -1236,7 +1237,7 @@ describe("HistoryMessageComponent", () => {
       expect(icon.width).toBeCloseTo(spinner.width, 1);
       expect(icon.left + icon.width / 2).toBeCloseTo(spinner.left + spinner.width / 2, 1);
       expect(box(".activity-step-title").left).toBeCloseTo(box(".activity-label").left, 1);
-      expect((box(".activity-step").top - box(".activity-line").bottom) / rem).toBeCloseTo(0.5, 2);
+      expect((box(".activity-line").top - box(".activity-step").bottom) / rem).toBeCloseTo(0.5, 2);
       expect(Math.abs(middleOf(icon) - middleOf(box(".activity-step-title")))).toBeLessThanOrEqual(1);
       expect(icon.width / rem).toBeCloseTo(1, 2);
     });
@@ -1530,7 +1531,7 @@ describe("HistoryMessageComponent", () => {
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     expect(textOf(".activity-step-title")).toBe("Running a command");
     expect((box(".activity-step-title").left - box(".activity-label").left) / rem).toBeCloseTo(0, 2);
-    expect((box(".activity-step").top - box(".activity-line").bottom) / rem).toBeCloseTo(0.5, 2);
+    expect((box(".activity-line").top - box(".activity-step").bottom) / rem).toBeCloseTo(0.5, 2);
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [step,
       detail(1, DetailKind.Note, "3 tests passed", { toolUseId: "test", isError: false })]));
     expect(element().textContent).not.toContain(command);
@@ -5270,7 +5271,7 @@ describe("HistoryMessageComponent", () => {
       expect(getComputedStyle(line).borderTopWidth).toBe("0px");
       expect(box(".activity-step-glyph").left).toBeCloseTo(box(".activity-line .activity-dot").left, 1);
       expect(box(".activity-step-title").left).toBeCloseTo(box(".activity-label").left, 1);
-      expect((box(".activity-step").top - box(".activity-line").bottom) / rem).toBeCloseTo(gap, 2);
+      expect((box(".activity-line").top - box(".activity-step").bottom) / rem).toBeCloseTo(gap, 2);
     });
 
     it("offers Run on a reply's shell code block before Copy, on the toolbar's row and spacing, never on the person's own, and runs it in the chat's terminal", async () => {

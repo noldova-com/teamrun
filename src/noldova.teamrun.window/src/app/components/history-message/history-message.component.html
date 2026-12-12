@@ -143,6 +143,9 @@ LICENSE file in the root directory of this source tree.
   </ng-template>
   <ng-template [nolMessageSlot]="resources.activitySlot">
     @if (areSlotsShown()) {
+      @if (!fold().isLastTextOnly) {
+        <ng-container [ngTemplateOutlet]="liveStep" />
+      }
       <div class="activity-line">
         @if (isGroupActive()) {
           <nol-teamrun-teammate-status class="activity-dot" aria-hidden="true" [status]="activityStatus()" [labelled]="false" />
@@ -156,11 +159,8 @@ LICENSE file in the root directory of this source tree.
           <p class="activity-label">{{ activityLabel() }}</p>
         }
       </div>
-      @if (latestStep(); as step) {
-        <p class="activity-step">
-          <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
-          <span class="activity-step-title" [nolTooltip]="step.title" [nolTooltipTruncated]="true">{{ stepTitleOf(step) }}</span>
-        </p>
+      @if (fold().isLastTextOnly) {
+        <ng-container [ngTemplateOutlet]="liveStep" />
       }
     }
   </ng-template>
@@ -351,6 +351,14 @@ LICENSE file in the root directory of this source tree.
       <button type="button" nol-menu-item class="nol-teamrun-file-menu-open" [label]="resources.fileMenuOpenLabel" (triggered)="openMenuFile(target)"></button>
       <button type="button" nol-menu-item class="nol-teamrun-file-menu-show" [label]="folderShowLabel" (triggered)="showMenuFile(target)"></button>
     </nol-menu>
+  }
+</ng-template>
+<ng-template #liveStep>
+  @if (latestStep(); as step) {
+    <p class="activity-step">
+      <span class="activity-step-glyph material-symbols-rounded" aria-hidden="true">{{ step.glyph }}</span>
+      <span class="activity-step-title" [nolTooltip]="step.title" [nolTooltipTruncated]="true">{{ stepTitleOf(step) }}</span>
+    </p>
   }
 </ng-template>
 <ng-template #statsPanel>
