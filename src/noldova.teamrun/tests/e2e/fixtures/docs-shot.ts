@@ -34,7 +34,8 @@ export class DocsShot {
     const folder = DocsShot.folder;
     for (const look of DocsShot.LOOKS) {
       await page.emulateMedia({ colorScheme: look });
-      await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches), { message: `the window shown in ${look}` }).toBe(look === "dark");
+      await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches), { message: `the window shown in ${look}` })
+        .toBe(look === "dark");
       if (!Object.isNull(showAsync))
         await showAsync();
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
