@@ -46,6 +46,7 @@ import {
   ObservedSettings,
   ProviderEnabledParams,
   QuestionOption,
+  ReplyPlan,
   RequestedSettings,
   SenderEnvironment,
   SubAgentWaitParams,
@@ -438,6 +439,7 @@ export class WakeTurnsTests {
   @TestData("failed")
   @TestData("absent")
   @TestData("planning")
+  @TestData("approved")
   public async stopsAndResetsARunningReplyWhoseProviderDoesntConfirmItsSwitchToPlanningOnceTheChatPlansFirst(answer: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan"];
@@ -450,12 +452,15 @@ export class WakeTurnsTests {
     };
     const chat = await host.createChatAsync();
     host.adapter.afterDetails = () => host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("server", "npm start", () => Promise.resolve()));
+    if (answer === "approved")
+      host.adapter.extraDetails = [new TurnDetail(DetailKind.Plan, "Rename the parser", new ReplyPlan([], null, "Rename the parser", false, true).toJson(),
+        null)];
     const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null, null,
-      answer === "planning" ? "plan" : "ask"), (await host.providerOfAsync()).id));
+      answer === "planning" || answer === "approved" ? "plan" : "ask"), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     host.adapter.refusedPlans = answer === "refused" ? ["session-1"] : [];
     host.adapter.planFailure = answer === "failed" ? new Error("The switch timed out") : null;
-    if (answer === "absent" || answer === "planning")
+    if (answer === "absent" || answer === "planning" || answer === "approved")
       delete host.adapter.plansFirst;
 
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
