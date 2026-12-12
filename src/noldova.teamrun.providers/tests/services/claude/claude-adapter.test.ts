@@ -3160,6 +3160,62 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async hidesTheKeyInEveryOutputAKeyedTurnCanProduce(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const log = new RecordingLog();
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, log, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"), "linux");
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+    const value = FixedApiKeys.value;
+    const query = new FakeClaudeQuery([
+      SdkMessages.init("s-every", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.thinking(`thinking ${value}`), SdkMessages.text(`says ${value}`),
+        SdkMessages.toolUse("tu-bash", "Bash", { command: `echo ${value}`, description: `show ${value}` }),
+        SdkMessages.toolUse("tu-agent", "Task", { description: `agent ${value}`, prompt: `look ${value}`, subagent_type: "general-purpose" })],
+        "claude-opus-5"),
+      new ToolAskStep("Bash", { command: `echo ${value}` }, "tu-bash"),
+      SdkMessages.assistant("22222222-2222-2222-2222-222222222222", [SdkMessages.text(`nested ${value}`)], "claude-opus-5", "tu-agent"),
+      SdkMessages.user("33333333-3333-3333-3333-333333333333", [SdkMessages.toolResult("tu-bash", `failed ${value}`, true),
+        SdkMessages.toolResult("tu-agent", `agent failed ${value}`, true)]),
+      SdkMessages.taskStarted("s-every", "task-1", undefined, true, `serve ${value}`),
+      SdkMessages.refused("44444444-4444-4444-4444-444444444444", `refused ${value}`),
+      SdkMessages.failure("s-every", "error_during_execution", [`broke ${value}`])]);
+    query.stopTaskFailure = new Error(`stop refused ${value}`);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+
+    const request = new TurnRequest(keyed, host.directory.path, "Go", new RequestedSettings("claude", null, null, null, "acceptEdits", false), null, [], null, null);
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    const stopped = await Promise.all(listener.taskStarts.map(t => t.stop().then(() => String.empty, (error: unknown) => String(error))));
+    await adapter.shutdown();
+    const shown = JSON.stringify({ details: listener.details.map(t => [t.text, t.payload]), asks: listener.asks.map(t => [t.summary, t.payload]),
+      tasks: listener.taskStarts.map(t => t.command), outputs: listener.taskOutputs, retries: listener.retries.map(t => t?.reason ?? null),
+      error: result.error, stopped, log: log.lines });
+
+    Assert.isFalse(shown.includes(value), shown);
+    Assert.isTrue(listener.details.some(t => t.text.includes(`says ${Resources.hiddenProcessSecret}`)), shown);
+    Assert.isTrue(listener.asks.some(t => t.summary.includes(Resources.hiddenProcessSecret)), shown);
+    Assert.isTrue(listener.taskStarts.some(t => t.command.includes(Resources.hiddenProcessSecret)), shown);
+  }
+
+  @TestMethod
+  public async hidesTheKeyWhenAWindowsModelLookupIsTheKeysFirstUse(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, new FixedApiKeys(), data.resolve("keys", "claude"), "win32");
+    const keyed = host.createProvider("acc-1", "keyed").withApiKey("k1");
+    host.factory.startError = new Error(`Claude Code could not start with ${FixedApiKeys.value}.`);
+
+    const failed = await adapter.listModels(keyed).then(() => String.empty,
+      (error: unknown) => error instanceof ProviderRefusedException ? error.message : String(error));
+    await adapter.shutdown();
+
+    Assert.areEqual(`Claude Code could not start with ${Resources.hiddenProcessSecret}.`, failed);
+  }
+
+  @TestMethod
   public async startsNothingWhenTheTurnIsCancelledWhileTheKeyIsRead(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();

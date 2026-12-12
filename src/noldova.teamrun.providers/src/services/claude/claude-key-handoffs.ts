@@ -21,6 +21,7 @@ import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { ProcessSecret } from "../../models/process-secret.js";
 import { SecretMask } from "../../models/secret-mask.js";
 import { Resources } from "../../resources.js";
+import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeKeyCommand } from "./claude-key-command.js";
 import { ClaudeKeyServer } from "./claude-key-server.js";
 
@@ -32,15 +33,18 @@ export class ClaudeKeyHandoffs {
   private readonly server: ClaudeKeyServer;
   private readonly command: ClaudeKeyCommand;
   private readonly readPolicy: (environment: NodeJS.ProcessEnv) => Promise<string>;
+  private readonly diagnostics: ClaudeDiagnostics;
 
   public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform: string = process.platform,
     server: ClaudeKeyServer = new ClaudeKeyServer(folder), command: ClaudeKeyCommand = new ClaudeKeyCommand(platform),
-    readPolicy: (environment: NodeJS.ProcessEnv) => Promise<string> = ClaudeKeyHandoffs.readPolicyAsync) {
+    readPolicy: (environment: NodeJS.ProcessEnv) => Promise<string> = ClaudeKeyHandoffs.readPolicyAsync,
+    diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics()) {
     this.apiKeys = apiKeys;
     this.platform = platform;
     this.server = server;
     this.command = command;
     this.readPolicy = readPolicy;
+    this.diagnostics = diagnostics;
   }
 
   public static async readManagedAsync(options: ResolveSettingsOptions = { settingSources: [] }): Promise<readonly Settings[]> {
@@ -87,6 +91,7 @@ export class ClaudeKeyHandoffs {
     await this.refuseManagedRouteAsync(environment);
     const key = await this.readAsync(provider);
     const mask = new SecretMask(key);
+    this.diagnostics.keep(mask);
     if (!ClaudeKeyHandoffs.readsDescriptor(this.platform, version)) {
       const grant = await this.issueAsync(key);
       return new ClaudeKeyHandoff(grant, null, this.command.settingsOf(grant), Resources.claudeKeyRoute, {}, mask);

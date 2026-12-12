@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ClaudeDiagnostics, ClaudeKeyHandoff, ProviderRefusedException, Resources, SecretMask } from "@noldova/teamrun.providers";
+import { ClaudeDiagnostics, ProviderRefusedException, Resources, SecretMask } from "@noldova/teamrun.providers";
 
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 
@@ -19,9 +19,8 @@ export class ClaudeDiagnosticsTests {
     const diagnostics = new ClaudeDiagnostics(log);
     const other = new Error("nothing secret");
 
-    diagnostics.keep(ClaudeDiagnosticsTests.handoffOf("sk-first-key"));
-    diagnostics.keep(ClaudeDiagnosticsTests.handoffOf("sk-second-key"));
-    diagnostics.keep(ClaudeKeyHandoff.none);
+    diagnostics.keep(new SecretMask("sk-first-key"));
+    diagnostics.keep(new SecretMask("sk-second-key"));
     diagnostics.write("sk-first-key then sk-second-key");
     const described = diagnostics.describe(new Error("refused sk-second-key"));
     const hidden = diagnostics.hiddenFailure(new Error("closed sk-first-key"));
@@ -36,8 +35,8 @@ export class ClaudeDiagnosticsTests {
   public keepsOneMaskPerKeyAndGivesItselfForItsOwnLog(): void {
     const diagnostics = new ClaudeDiagnostics();
 
-    diagnostics.keep(ClaudeDiagnosticsTests.handoffOf("sk-same-key"));
-    diagnostics.keep(ClaudeDiagnosticsTests.handoffOf("sk-same-key"));
+    diagnostics.keep(new SecretMask("sk-same-key"));
+    diagnostics.keep(new SecretMask("sk-same-key"));
     diagnostics.write("sk-same-key");
 
     Assert.isTrue(new SecretMask("sk-same-key").matches(new SecretMask("sk-same-key")));
@@ -47,7 +46,14 @@ export class ClaudeDiagnosticsTests {
     Assert.areEqual(`a ${Resources.hiddenProcessSecret} b`, diagnostics.hide("a sk-same-key b"));
   }
 
-  private static handoffOf(key: string): ClaudeKeyHandoff {
-    return new ClaudeKeyHandoff(null, null, {}, {}, {}, new SecretMask(key));
+  @TestMethod
+  public hidesTheKeyInEveryStringOfAValueAndLeavesItsOtherPartsAsTheyAre(): void {
+    const diagnostics = new ClaudeDiagnostics();
+    diagnostics.keep(new SecretMask("sk-value-key"));
+
+    const hidden = diagnostics.hideValue({ "sk-value-key": ["run sk-value-key", 3, true, null, { nested: "sk-value-key" }], plain: "kept" });
+
+    Assert.areEqual(JSON.stringify({ [Resources.hiddenProcessSecret]: [`run ${Resources.hiddenProcessSecret}`, 3, true, null,
+      { nested: Resources.hiddenProcessSecret }], plain: "kept" }), JSON.stringify(hidden));
   }
 }

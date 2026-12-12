@@ -53,7 +53,10 @@ import { ModelServer } from "../local/model-server.js";
 import type { ServedModel } from "../local/served-model.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
 import { ClaudeDiagnostics } from "./claude-diagnostics.js";
+import { ClaudeHiddenListener } from "./claude-hidden-listener.js";
+import { ClaudeKeyCommand } from "./claude-key-command.js";
 import { ClaudeKeyHandoffs } from "./claude-key-handoffs.js";
+import { ClaudeKeyServer } from "./claude-key-server.js";
 import { ClaudeMcpServers } from "./claude-mcp-servers.js";
 import { ClaudeMemoryFolder } from "./claude-memory-folder.js";
 import { ClaudeSignInReader } from "./claude-sign-in.reader.js";
@@ -129,7 +132,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     platform: string = process.platform) {
     this.diagnostics = ClaudeDiagnostics.of(log);
     this.idleTimer = idleTimer;
-    this.keys = new ClaudeKeyHandoffs(apiKeys, keyFolder, platform);
+    this.keys = new ClaudeKeyHandoffs(apiKeys, keyFolder, platform, new ClaudeKeyServer(keyFolder), new ClaudeKeyCommand(platform),
+      ClaudeKeyHandoffs.readPolicyAsync, this.diagnostics);
     this.platform = platform;
     this.apiKeys = apiKeys;
     this.kind = ClaudeAdapter.kindOf(UsualFolder.of(baseEnvironment, Resources.claudeConfigDirVariable, Resources.claudeHomeFolderName, homeDirectory));
@@ -366,6 +370,18 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   public async runTurn(asked: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
+    let result: TurnResult;
+    try {
+      result = await this.runShownTurn(asked, new ClaudeHiddenListener(listener, this.diagnostics), signal);
+    }
+    catch (error) {
+      throw this.diagnostics.hiddenFailure(error);
+    }
+    return Object.isNull(result.error) ? result : new TurnResult(result.outcome, result.nativeSessionId, result.observed, this.diagnostics.hide(result.error),
+      result.nativeTurnId, result.action, result.limit);
+  }
+
+  private async runShownTurn(asked: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     const shutdowns = this.shutdowns;
     const command = this.commands.current;
     if (Object.isNull(command))
@@ -597,13 +613,10 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   private async confirmAsync(provider: Provider, command: ProcessCommand, stamp: string | null, handoff: ClaudeKeyHandoff,
     environment: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff> {
-    this.diagnostics.keep(handoff);
     if (Object.isNull(handoff.secret) || this.versionReader.readStamp(command) === stamp)
       return handoff;
     await this.keys.revokeAsync(handoff);
-    const helper = await this.keys.handOffAsync(provider, null, environment);
-    this.diagnostics.keep(helper);
-    return helper;
+    return await this.keys.handOffAsync(provider, null, environment);
   }
 
   private ownFolderOf(passed: NodeJS.ProcessEnv, profileDir: string | null): string | null {

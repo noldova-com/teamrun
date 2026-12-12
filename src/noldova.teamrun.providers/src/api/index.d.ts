@@ -35,15 +35,21 @@ import type {
   PlanReading,
   ProfileSearch,
   ProviderKindVersions,
+  QuestionAsk,
   SessionCarry,
   SessionCompaction,
+  SharedMcpFailure,
   SharedMcpRefusal,
   SignInCheck,
+  TaskEnd,
+  TaskStart,
   TurnDetail,
   TurnMemory,
   TurnOutcome,
   TurnRequest,
   TurnResult,
+  TurnRetry,
+  TurnStart,
   TurnSteer,
   TurnTools,
   TurnWake,
@@ -9204,10 +9210,10 @@ export declare class ClaudeDiagnostics implements ILog {
   public static of(log: ILog | null): ClaudeDiagnostics;
 
   /**
-   * Keeps the mask of a handoff's key, once per key.
-   * @param handoff The handoff.
+   * Keeps the mask of a key, once per key. `ClaudeKeyHandoffs` keeps each key's mask as soon as it reads the key, before anything else runs.
+   * @param mask The key's mask.
    */
-  public keep(handoff: ClaudeKeyHandoff): void;
+  public keep(mask: SecretMask): void;
 
   /**
    * Hides every kept key in a text.
@@ -9215,6 +9221,13 @@ export declare class ClaudeDiagnostics implements ILog {
    * @returns The text without a kept key.
    */
   public hide(text: string): string;
+
+  /**
+   * Hides every kept key in each string of a JSON value, its property names too, and leaves the rest of it as it is.
+   * @param value The value.
+   * @returns A copy of the value without a kept key.
+   */
+  public hideValue(value: JsonValue): JsonValue;
 
   /**
    * Describes an error without a kept key.
@@ -9238,6 +9251,51 @@ export declare class ClaudeDiagnostics implements ILog {
 }
 
 /**
+ * The one way text leaves `ClaudeAdapter` for a turn: `runTurn` wraps the turn listener it gets in one, so every detail, note, ask, question,
+ * task, wake, shared server failure, title and retry reaches TeamRun with each key `ClaudeDiagnostics` keeps hidden, and a task's stop or a steer
+ * that fails rethrows without one. A wake turn it gets comes back as a `ClaudeHiddenWake`, so a wake's turn passes the same way.
+ */
+export declare class ClaudeHiddenListener implements ITurnListener {
+  /**
+   * Initializes the listener.
+   * @param listener The listener it passes everything to.
+   * @param diagnostics The diagnostics whose keys it hides.
+   */
+  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics);
+
+  public onStartedAsync(start: TurnStart): Promise<void>;
+  public onDetailAsync(detail: TurnDetail): Promise<void>;
+  public onThinking(): void;
+  public onCompacting(compacting: boolean): void;
+  public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
+  public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null>;
+  public onQuestionsPostedAsync(ask: QuestionAsk): Promise<void>;
+  public onObservedAsync(observed: ObservedSettings): Promise<void>;
+  public onUsageAsync(usage: ReplyUsage): Promise<void>;
+  public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+  public onTaskStartedAsync(start: TaskStart): Promise<void>;
+  public onTaskOutput(taskId: string, text: string): void;
+  public onTaskEndedAsync(end: TaskEnd): Promise<void>;
+  public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
+  public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
+  public onTitleAsync(title: string): Promise<void>;
+  public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  public onRetrying(retry: TurnRetry | null): void;
+}
+
+/**
+ * A wake turn whose output passes a `ClaudeHiddenListener` over it, while its sender, tools, interrupt, follow and end stay the wake turn's own.
+ */
+export declare class ClaudeHiddenWake extends WakeTurn {
+  /**
+   * Initializes the wake turn.
+   * @param turn The wake turn TeamRun gave.
+   * @param hidden The hidden listener over it.
+   */
+  public constructor(turn: WakeTurn, hidden: ITurnListener);
+}
+
+/**
  * Hands a provider's API key to one Claude Code process: on Windows, and for a Claude Code below `Resources.claudeKeyDescriptorVersion` or whose
  * version is unread, through `ClaudeKeyServer` and `ClaudeKeyCommand`'s `apiKeyHelper` with the key it read; elsewhere as a secret on file
  * descriptor 3, read once when the process starts. It refuses the key when Claude Code's managed settings, as the process's own environment and
@@ -9251,9 +9309,10 @@ export declare class ClaudeKeyHandoffs {
    * @param server The key server; a new one over `folder` by default.
    * @param command Writes the `apiKeyHelper` command; one for `platform` by default.
    * @param readPolicy Reads the verdict on Claude Code's managed settings for a process's environment; `readPolicyAsync` by default.
+   * @param diagnostics Keeps the mask of each key the moment it is read, so every text the adapter passes on hides it; diagnostics of its own by default.
    */
   public constructor(apiKeys: IProviderApiKeys | null, folder: string, platform?: string, server?: ClaudeKeyServer, command?: ClaudeKeyCommand,
-    readPolicy?: (environment: NodeJS.ProcessEnv) => Promise<string>);
+    readPolicy?: (environment: NodeJS.ProcessEnv) => Promise<string>, diagnostics?: ClaudeDiagnostics);
 
   /**
    * Runs `ClaudePolicyReader` as `read-claude-policy.js` through TeamRun's runtime as Node, in the environment Claude Code gets, so the Agent SDK

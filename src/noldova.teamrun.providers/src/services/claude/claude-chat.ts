@@ -923,7 +923,6 @@ export class ClaudeChat {
 
   public keepKeyHandoff(handoff: ClaudeKeyHandoff): void {
     this.keyHandoff = handoff;
-    this.diagnostics.keep(handoff);
   }
 
   private describe(error: unknown): string {

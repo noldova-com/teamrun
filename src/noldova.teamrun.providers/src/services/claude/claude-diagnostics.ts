@@ -7,10 +7,10 @@
  */
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
 import type { ILog } from "@noldova/teamrun.core";
 
 import { ProviderRefusedException } from "../../exceptions/provider-refused.exception.js";
-import type { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import type { SecretMask } from "../../models/secret-mask.js";
 import { FailureDescriber } from "../failure-describer.js";
 
@@ -26,9 +26,8 @@ export class ClaudeDiagnostics implements ILog {
     return log instanceof ClaudeDiagnostics ? log : new ClaudeDiagnostics(log);
   }
 
-  public keep(handoff: ClaudeKeyHandoff): void {
-    const mask = handoff.mask;
-    if (!Object.isNull(mask) && !this.#masks.some(t => t.matches(mask)))
+  public keep(mask: SecretMask): void {
+    if (!this.#masks.some(t => t.matches(mask)))
       this.#masks.push(mask);
   }
 
@@ -37,6 +36,16 @@ export class ClaudeDiagnostics implements ILog {
     for (const mask of this.#masks)
       shown = mask.hide(shown);
     return shown;
+  }
+
+  public hideValue(value: JsonValue): JsonValue {
+    if (Object.isString(value))
+      return this.hide(value);
+    if (Array.isArray(value))
+      return value.map(t => this.hideValue(t));
+    if (Object.isObject(value))
+      return Object.fromEntries(Object.entries(value).map(([name, item]) => [this.hide(name), this.hideValue(item)]));
+    return value;
   }
 
   public describe(error: unknown): string {
