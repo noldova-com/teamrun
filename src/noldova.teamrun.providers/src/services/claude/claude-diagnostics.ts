@@ -31,8 +31,11 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
   }
 
   public keep(mask: SecretMask): void {
-    if (!this.#masks.some(t => t.matches(mask)))
+    const kept = this.#masks.find(t => t.matches(mask));
+    if (Object.isUndefined(kept))
       this.#masks.push(mask);
+    else if (mask.shortestPiece < kept.shortestPiece)
+      this.#masks.splice(this.#masks.indexOf(kept), 1, mask);
   }
 
   public hide(text: string): string {

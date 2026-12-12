@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { IProviderApiKeys } from "@noldova/teamrun.core";
+import type { IProviderApiKeys, RemovedApiKeyDigest } from "@noldova/teamrun.core";
 import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
 
 export class FixedApiKeys implements IProviderApiKeys {
@@ -17,6 +17,7 @@ export class FixedApiKeys implements IProviderApiKeys {
   public stored: string | null;
   public beforeRead: (() => Promise<void>) | null = null;
   public readonly vendorsRead: ApiKeyVendor[] = [];
+  public readonly removedDigests: RemovedApiKeyDigest[] = [];
 
   public constructor(failure: Error | null = null, stored: string | null = FixedApiKeys.value) {
     this.failure = failure;
@@ -43,5 +44,9 @@ export class FixedApiKeys implements IProviderApiKeys {
     if (!Object.isNull(this.failure))
       throw this.failure;
     return Object.isNull(this.stored) ? [] : [this.stored];
+  }
+
+  public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]> {
+    return Promise.resolve(this.removedDigests.filter(t => t.vendor === vendor));
   }
 }

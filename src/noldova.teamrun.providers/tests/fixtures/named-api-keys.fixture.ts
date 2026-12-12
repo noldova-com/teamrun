@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import type { IProviderApiKeys } from "@noldova/teamrun.core";
+import type { IProviderApiKeys, RemovedApiKeyDigest } from "@noldova/teamrun.core";
 import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
 
 export class NamedApiKeys implements IProviderApiKeys {
@@ -14,6 +14,7 @@ export class NamedApiKeys implements IProviderApiKeys {
   public reads: number = 0;
   public readonly vendorKeys: string[] = [];
   public readonly vendorsRead: ApiKeyVendor[] = [];
+  public readonly removedDigests: RemovedApiKeyDigest[] = [];
   public vendorFailure: Error | null = null;
   public failingFrom: number = 0;
 
@@ -37,5 +38,9 @@ export class NamedApiKeys implements IProviderApiKeys {
     if (Object.isNull(this.vendorFailure) || this.vendorsRead.length <= this.failingFrom)
       return Promise.resolve([...this.vendorKeys]);
     return Promise.reject(this.vendorFailure);
+  }
+
+  public readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]> {
+    return Promise.resolve(this.removedDigests.filter(t => t.vendor === vendor));
   }
 }

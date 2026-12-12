@@ -15,6 +15,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IProviderApiKeys } from "../../interfaces/i-provider-api-keys.js";
 import type { ISharedMcpSecrets } from "../../interfaces/i-shared-mcp-secrets.js";
+import { RemovedApiKeyDigest } from "../../models/removed-api-key-digest.js";
 import { StoredApiKey } from "../../models/stored-api-key.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -76,6 +77,12 @@ export class ApiKeyStore implements IProviderApiKeys {
     if (Object.isNull(provider.apiKeyId))
       return null;
     return (await this.readAllAsync()).find(t => t.id === provider.apiKeyId)?.key.label ?? null;
+  }
+
+  public async readRemovedDigestsAsync(vendor: ApiKeyVendor): Promise<readonly RemovedApiKeyDigest[]> {
+    const query = new SqlQuery(Resources.selectRemovedApiKeyDigests, [vendor]);
+    return (await this.context.database.connection.queryAsync(query)).map(t => RemovedApiKeyDigest.fromJson(t.readString(Resources.idColumn), vendor,
+      t.readString(Resources.removedAtColumn), JsonReader.parse(t.readString(Resources.jsonColumn)).toJson()));
   }
 
   private static read(record: DataRecord): StoredApiKey {

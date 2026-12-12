@@ -37,6 +37,7 @@ import type {
   ProfileSearch,
   ProviderKindVersions,
   QuestionAsk,
+  RemovedApiKeyDigest,
   SessionCarry,
   SessionCompaction,
   SharedMcpFailure,
@@ -9262,9 +9263,10 @@ export declare class ClaudeKeyHandoff {
 export declare class SecretMask {
   /**
    * Initializes the mask.
-   * @param secret The secret; only its length, rolling hash and the digests of it and its long enough starts and ends are kept.
+   * @param secret The secret, of which only its length, rolling hash and the digests of it and its long enough starts and ends are kept;
+   * or a removed key's digest, which finds only the whole key, so a cut-off piece of it isn't hidden.
    */
-  public constructor(secret: string);
+  public constructor(secret: string | RemovedApiKeyDigest);
 
   /** The fewest characters of a piece of the secret the mask finds at a text's start or end. */
   public get shortestPiece(): number;
@@ -9328,6 +9330,8 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
 
   /**
    * Keeps the mask of a key, once per key. `ClaudeKeyHandoffs` keeps each key's mask as soon as it reads the key, before anything else runs.
+   * A mask of the same key that hides shorter pieces replaces the kept one, so a key added back after its removal hides its cut-off pieces again,
+   * though the removed key's whole-only mask was kept first.
    * @param mask The key's mask.
    */
   public keep(mask: SecretMask): void;
