@@ -137,12 +137,13 @@ export class ApiKeysServiceTests {
     const anthropic = await store.readVendorKeysAsync(ApiKeyVendor.Anthropic);
     const openAi = await store.readVendorKeysAsync(ApiKeyVendor.OpenAI);
     const google = await store.readVendorKeysAsync(ApiKeyVendor.Google);
-    host.secrets.refusal = "The keyring is locked.";
+    host.secrets.refusal = "The keyring is locked near marker-backend-7f3e.";
     const failure = await Assert.throwsAsync(() => store.readVendorKeysAsync(ApiKeyVendor.Anthropic), ServiceException);
 
     Assert.areEqual(JSON.stringify([[ApiKeysServiceTests.value], ["placeholder-openai-value"], []]), JSON.stringify([anthropic, openAi, google]));
-    Assert.areEqual(JSON.stringify([ErrorCode.Unavailable, "The API key Work couldn't be read from the secret store: The keyring is locked."]),
+    Assert.areEqual(JSON.stringify([ErrorCode.Unavailable, "The API key Work couldn't be read from the secret store."]),
       JSON.stringify([failure.info.name, failure.info.message]));
+    Assert.isFalse(JSON.stringify(failure.info).includes("marker-backend-7f3e"));
   }
 
   @TestMethod

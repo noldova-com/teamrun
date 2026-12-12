@@ -3726,6 +3726,7 @@ export declare class Resources {
   public static formatApiKeysUnsupported(displayName: string): string;
   public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
+  public static formatApiKeyNotReadable(label: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
@@ -14078,7 +14079,8 @@ export interface IProviderApiKeys {
    * The values of every stored key of the vendor, only to mask them where text written under an earlier key may quote one, never to hand one over.
    * @param vendor The vendor whose keys are read; no other vendor's value is read.
    * @returns The values, oldest key first, leaving out a key with no saved value on this computer.
-   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value, which names the key, never a value.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value, which names the key and leaves out
+   * the secret store's own reason, which could quote a value.
    */
   readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
 }

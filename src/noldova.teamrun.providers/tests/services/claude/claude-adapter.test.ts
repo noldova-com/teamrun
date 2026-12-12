@@ -3264,6 +3264,26 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async readsNoCompactionSummaryOfAKeyedProviderOnAnAdapterWithNoKeyStoreButReadsAnUnkeyedOnesSummary(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const own = host.createProvider("acc-1", "own");
+    const keyed = host.createProvider("acc-2", "keyed").withApiKey("k1");
+    for (const provider of [own, keyed]) {
+      mkdirSync(join(provider.profileDir, "projects", "D--work"), { recursive: true });
+      writeFileSync(join(provider.profileDir, "projects", "D--work", "s-1.jsonl"),
+        JSON.stringify({ type: "user", isCompactSummary: true, message: { role: "user", content: "The work so far" } }));
+    }
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, null, data.resolve("keys", "claude"), "linux");
+
+    const summaries = [await adapter.readCompaction(own, "s-1"), await adapter.readCompaction(keyed, "s-1")];
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify(["The work so far", null]), JSON.stringify(summaries));
+  }
+
+  @TestMethod
   public async hidesTheKeyAndAPieceOfItInACompactionSummaryOnAFreshAdapterAndInTheModelList(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();

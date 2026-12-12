@@ -100,9 +100,12 @@ export class ClaudeKeyHandoffs {
       { [Resources.claudeKeyDescriptorVariable]: String(Resources.processSecretDescriptor) }, mask);
   }
 
-  public async keepMasksAsync(): Promise<void> {
-    if (Object.isNull(this.apiKeys))
+  public async keepMasksAsync(provider: Provider | null): Promise<void> {
+    if (Object.isNull(this.apiKeys)) {
+      if (!Object.isNull(provider) && !Object.isNull(provider.apiKeyId))
+        throw new InvalidOperationException(Resources.apiKeyUnreadable);
       return;
+    }
     for (const key of await this.apiKeys.readVendorKeysAsync(ApiKeyVendor.Anthropic))
       if (!String.isNullOrWhitespace(key))
         this.diagnostics.keep(new SecretMask(key));

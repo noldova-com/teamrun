@@ -44,7 +44,13 @@ export class ApiKeyStore implements IProviderApiKeys {
     if (Object.isNull(provider.apiKeyId))
       return null;
     const stored = await this.requireAsync(provider.apiKeyId);
-    const value = await this.readValueAsync(stored);
+    let value: string | null;
+    try {
+      value = await this.secrets.readAsync(stored.reference);
+    }
+    catch (error) {
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyUnreadable(stored.key.label, ApiKeyStore.describe(error)), [stored.id]);
+    }
     if (Object.isNull(value))
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyMissing(stored.key.label), [stored.id]);
     return value;
@@ -53,7 +59,13 @@ export class ApiKeyStore implements IProviderApiKeys {
   public async readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
     const values: string[] = [];
     for (const stored of (await this.readAllAsync()).filter(t => t.key.vendor === vendor)) {
-      const value = await this.readValueAsync(stored);
+      let value: string | null;
+      try {
+        value = await this.secrets.readAsync(stored.reference);
+      }
+      catch {
+        throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyNotReadable(stored.key.label), [stored.id]);
+      }
       if (!Object.isNull(value))
         values.push(value);
     }
@@ -68,15 +80,6 @@ export class ApiKeyStore implements IProviderApiKeys {
 
   private static read(record: DataRecord): StoredApiKey {
     return new StoredApiKey(ApiKey.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson()), record.readString(Resources.referenceColumn));
-  }
-
-  private async readValueAsync(stored: StoredApiKey): Promise<string | null> {
-    try {
-      return await this.secrets.readAsync(stored.reference);
-    }
-    catch (error) {
-      throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyUnreadable(stored.key.label, ApiKeyStore.describe(error)), [stored.id]);
-    }
   }
 
   private static describe(error: unknown): string {
