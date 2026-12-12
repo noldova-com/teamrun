@@ -485,8 +485,8 @@ export class Resources {
   public static readonly createUnitDescription: string = "Adds a unit to an organization you belong to, last among its siblings, after the person allows it: "
     + "at the top, or under under_unit_id or under_teammate_id; lead_id names the teammate who leads it, who moves into the unit "
     + "and stops leading any other unit.";
-  public static readonly updateUnitDescription: string = "Renames a unit of an organization you belong to, changes its type, or sets who leads it, "
-    + "after the person allows it; what is left out stays, and a new lead moves into the unit and stops leading any other unit.";
+  public static readonly updateUnitDescription: string = "Renames a unit of an organization you belong to, changes its type, sets who leads it, "
+    + "or sets or clears its own color, after the person allows it; what is left out stays, and a new lead moves into the unit and stops leading any other unit.";
   public static readonly moveUnitDescription: string = "Moves a unit of an organization you belong to, after the person allows it: under another unit "
     + "with under_unit_id, under a teammate with under_teammate_id, or to the top with under_unit_id null, and to a place among its siblings with order, "
     + "as dragging it in the left menu does; left out, it stays under its parent, and keeps its place there or goes last under a new one.";
@@ -516,6 +516,7 @@ export class Resources {
   public static readonly orderArgument: string = "order";
   public static readonly typeIdArgument: string = "type_id";
   public static readonly leadIdArgument: string = "lead_id";
+  public static readonly colorArgument: string = "color";
   public static readonly underUnitIdArgument: string = "under_unit_id";
   public static readonly underTeammateIdArgument: string = "under_teammate_id";
   public static readonly folderDescription: string = "The project's folder, as a full path.";
@@ -567,6 +568,8 @@ export class Resources {
   public static readonly unitNameDescription: string = "The unit's name.";
   public static readonly typeIdDescription: string = "The id of the unit type in that organization.";
   public static readonly unitTypeNameDescription: string = "The unit type's name.";
+  public static readonly unitColorDescription: string = "The unit's own color: a kit color's name, such as blue, teal, green, amber, orange, red, magenta or purple, "
+    + "or a #rrggbb color in lowercase; null to take its type's color again.";
   public static readonly unitTypeDescription: string = "The id of one of the organization's unit types; its first type when a new unit leaves it out.";
   public static readonly leadIdDescription: string = "The id of the teammate who leads the unit, or null for none.";
   public static readonly underUnitIdDescription: string = "The id of the unit to go under, or null for the top of the organization.";
@@ -598,6 +601,7 @@ export class Resources {
   public static readonly folderField: string = "folder";
   public static readonly orderField: string = "order";
   public static readonly typeIdField: string = "typeId";
+  public static readonly colorField: string = "color";
   public static readonly leaderIdField: string = "leaderId";
   public static readonly underUnitIdField: string = "underUnitId";
   public static readonly underTeammateIdField: string = "underTeammateId";
@@ -646,6 +650,8 @@ export class Resources {
   public static readonly unitsLabel: string = "Units";
   public static readonly teammatesLabel: string = "Teammates";
   public static readonly typeLabel: string = "Type";
+  public static readonly colorLabel: string = "Color";
+  public static readonly typeColorLabel: string = "The type's color";
   public static readonly unitTypeLabel: string = "Unit type";
   public static readonly leadLabel: string = "Lead";
   public static readonly underLabel: string = "Under";

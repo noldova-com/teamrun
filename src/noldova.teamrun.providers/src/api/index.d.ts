@@ -8119,6 +8119,23 @@ export declare class Resources {
   public static formatClaudePlanModeStayed(error: string): string;
 
   /**
+   * Formats the note for a wake reply stopped because Claude Code didn't switch from a mode other than plan mode to the mode the wake runs in.
+   * @param mode The mode the wake runs in.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeWakeModeRefused(mode: string, error: string): string;
+
+  /**
+   * Formats the note for a reply whose open chat TeamRun ended because Claude Code didn't switch from a mode other than plan mode to the reply's mode,
+   * so the reply starts a new Claude Code in its mode, resuming the same conversation.
+   * @param mode The reply's mode.
+   * @param error Why.
+   * @returns The text.
+   */
+  public static formatClaudeChatEndedForMode(mode: string, error: string): string;
+
+  /**
    * Formats the note for a wake reply stopped because Claude Code didn't return to its plan mode while the chat plans first.
    * @param error Why.
    * @returns The text.
@@ -9311,6 +9328,14 @@ export declare class SecretMask {
 }
 
 /**
+ * Identifies the task output of one original Claude turn and its wakes.
+ */
+export declare class ClaudeOutputScope {
+  /** A unique weak map key for this turn. */
+  public readonly key: symbol;
+}
+
+/**
  * The one place the Claude adapter's diagnostics pass through: it keeps the mask of every key handed to Claude Code and hides each of them in log
  * lines, notes, failure texts and the errors it rethrows.
  */
@@ -9369,16 +9394,18 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
    * back, which waits for the next output or the task's end.
    * @param taskId The task.
    * @param text The new output.
+   * @param scope The identity shared by one turn and its wakes.
    * @returns The masked output to show now, possibly empty.
    */
-  public outputOf(taskId: string, text: string): string;
+  public outputOf(taskId: string, text: string, scope: ClaudeOutputScope): string;
 
   /**
    * Gives the masked rest of a task's output held back by `outputOf`, once the task ends, and forgets it.
    * @param taskId The task.
+   * @param scope The same identity passed to `outputOf`.
    * @returns The rest, or an empty string.
    */
-  public endOutput(taskId: string): string;
+  public endOutput(taskId: string, scope: ClaudeOutputScope): string;
 
   /**
    * Tells whether masking leaves the text as it is.
@@ -9463,8 +9490,9 @@ export declare class ClaudeHiddenListener implements ITurnListener {
    * Initializes the listener.
    * @param listener The listener it passes everything to.
    * @param diagnostics The diagnostics whose keys it hides.
+   * @param outputScope The originating turn's output scope for a wake. A new turn gets a fresh scope by default.
    */
-  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics);
+  public constructor(listener: ITurnListener, diagnostics: ClaudeDiagnostics, outputScope?: ClaudeOutputScope);
 
   public onStartedAsync(start: TurnStart): Promise<void>;
   public onDetailAsync(detail: TurnDetail): Promise<void>;
@@ -10388,12 +10416,14 @@ export declare class ClaudeChat {
 
   /**
    * Switches the query to the mode a turn that doesn't plan first runs in, unless the chat knows it's in it already.
-   * @param mode The mode, or `null` for nothing.
-   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, so the turn may still run in plan
-   * mode.
-   * @returns When the query is in the mode, or the note was made.
+   * @param mode The mode.
+   * @param listener Where the turn notes that Claude Code refused, or didn't answer within the request timeout, while the query could only be in plan
+   * mode or `mode`, so the turn may still run in plan mode.
+   * @returns `null` when the query is in the mode or may only still be in plan mode, or why the switch failed while the query may still be in another
+   * mode, such as one an earlier switch that timed out may or may not have reached, which may allow more than `mode`, so the caller doesn't run the
+   * turn in this chat.
    */
-  public ensureMode(mode: PermissionMode | null, listener: ITurnListener): Promise<void>;
+  public ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null>;
 
   /**
    * Keeps the open query for the next turn and sets the environment of the processes Claude Code starts from then on, such as the turn's sender token;

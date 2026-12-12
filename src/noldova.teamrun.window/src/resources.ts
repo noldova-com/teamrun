@@ -1458,6 +1458,7 @@ export class Resources {
   public static readonly organizationDepartmentNameLabel: string = "Unit name";
   public static readonly organizationLeaderLabel: string = "Leader";
   public static readonly organizationUnitNameField: string = "Name";
+  public static readonly organizationUnitColorLabel: string = "Color";
   public static readonly organizationTeammateLabel: string = "Teammate";
   public static readonly organizationChooseTeammate: string = "Choose a teammate";
   public static readonly organizationAddLabel: string = "Add";
@@ -1479,12 +1480,13 @@ export class Resources {
   public static readonly organizationEditTypeTitle: string = "Edit type";
   public static readonly organizationTypeNameLabel: string = "Type name";
   public static readonly organizationTypeIconLabel: string = "Icon";
-  public static readonly organizationTypeColorLabel: string = "Icon color";
+  public static readonly organizationTypeColorLabel: string = "Color";
   public static readonly organizationTypesTitle: string = "Types";
   public static readonly organizationTypesButton: string = "Types…";
   public static readonly organizationNoTypes: string = "No types yet. Add one here, or when you add a unit.";
   public static readonly organizationEditTypeIcon: IconName = "edit";
   public static readonly organizationTypesIcon: IconName = "category";
+  public static readonly organizationTypeDefaultIcon: IconName = "category";
   public static readonly organizationDragType: string = "application/x-noldova-organization-node";
   public static readonly organizationDragEffect: "move" = "move";
   public static readonly organizationDraggable: string = "true";
@@ -2205,6 +2207,10 @@ export class Resources {
 
   public static formatOrganizationEditNamed(name: string): string {
     return `Edit ${name}`;
+  }
+
+  public static formatOrganizationTypeColor(type: string): string {
+    return `${type}'s color`;
   }
 
   public static formatOrganizationDeleteNamed(name: string): string {

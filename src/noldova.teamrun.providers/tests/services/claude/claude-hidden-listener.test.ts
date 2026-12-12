@@ -165,6 +165,51 @@ export class ClaudeHiddenListenerTests {
   }
 
   @TestMethod
+  public async keepsInterleavedOutputForTheSameTaskIdWithItsOwnTurnAndWake(): Promise<void> {
+    const diagnostics = ClaudeHiddenListenerTests.diagnostics();
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const left = new ClaudeHiddenListener(first, diagnostics);
+    const right = new ClaudeHiddenListener(second, diagnostics);
+    const wakeTurn = new WakeTurn({});
+    first.wakeTurn = wakeTurn;
+    const target = new RecordingTurnListener();
+    const result = wakeTurn.follow(target, new AbortController().signal);
+
+    left.onTaskOutput("task", "first alpha");
+    right.onTaskOutput("task", "second beta");
+    const wake = await left.onWakeAsync(new TurnWake("task", null));
+    await right.onTaskEndedAsync(new TaskEnd("task", BackgroundTaskStatus.Ended));
+    Assert.isNotNull(wake);
+    await wake?.onTaskEndedAsync(new TaskEnd("task", BackgroundTaskStatus.Ended));
+    wakeTurn.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null));
+    await result;
+
+    Assert.areEqual("second beta", second.taskOutputs.map(t => t.text).join(String.empty));
+    Assert.areEqual("first ", first.taskOutputs.map(t => t.text).join(String.empty));
+    Assert.areEqual("alpha", target.taskOutputs.map(t => t.text).join(String.empty));
+  }
+
+  @TestMethod
+  public async endingAnEmptyTaskCannotDrainAnotherTurnsOutputWithTheSameId(): Promise<void> {
+    const diagnostics = new ClaudeDiagnostics();
+    const first = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const left = new ClaudeHiddenListener(first, diagnostics);
+    const right = new ClaudeHiddenListener(second, diagnostics);
+    diagnostics.keep(new SecretMask(ClaudeHiddenListenerTests.longKey));
+    const end = new TaskEnd("task", BackgroundTaskStatus.Ended);
+
+    left.onTaskOutput("task", "pending");
+    await right.onTaskEndedAsync(end);
+    await left.onTaskEndedAsync(end);
+    await left.onTaskEndedAsync(end);
+
+    Assert.areEqual(0, second.taskOutputs.length);
+    Assert.areEqual(JSON.stringify(["pending"]), JSON.stringify(first.taskOutputs.map(t => t.text)));
+  }
+
+  @TestMethod
   public async holdsBackAKeySplitAcrossStreamedTextThinkingTaskOutputAndAWakeAndHidesAPieceACutLeaves(): Promise<void> {
     const key = ClaudeHiddenListenerTests.longKey;
     const diagnostics = ClaudeHiddenListenerTests.diagnostics(key);
