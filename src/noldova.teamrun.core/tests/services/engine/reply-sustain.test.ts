@@ -1495,7 +1495,8 @@ export class ReplySustainTests {
     Assert.areEqual(0, (await ReplySustainTests.cardsAsync(host, chat, bob)).length);
     const asked = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => Object.isNull(t.teammateId));
     Assert.isTrue(asked.length > 0 && asked.every(t => Object.isNull(t.sender)));
-    Assert.areEqual("look", other.requests.map(t => String(t.requested.mode)).join(","));
+    const texts = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.map(d => d.text));
+    Assert.areEqual("look", other.requests.map(t => String(t.requested.mode)).join(","), texts.join("|"));
   }
 
   @TestMethod
