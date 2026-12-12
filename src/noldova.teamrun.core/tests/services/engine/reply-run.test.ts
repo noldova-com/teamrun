@@ -1717,7 +1717,7 @@ export class ReplyRunTests {
       const token = SenderEnvironment.read(request.environment);
       if (!Object.isNull(token)) {
         await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Write the fix", "Fix it."));
-        await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 5_000));
+        await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
       }
     };
 

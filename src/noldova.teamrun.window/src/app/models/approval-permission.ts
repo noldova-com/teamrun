@@ -59,7 +59,7 @@ export class ApprovalPermission {
     return new PermissionRequest(approval.id, requester, Resources.approvalHeadings[approval.kind], null, {
       ...ApprovalPermission.kindOf(approval.kind, providerName),
       details: ApprovalPermission.withNativeKind(lines, approval.nativeKind),
-      ...Object.isNull(subAgent) ? {} : { description: Resources.formatSubAgentAsks(UnseenCharacters.escape(subAgent)) },
+      ...Object.isNull(subAgent) ? {} : { description: ApprovalPermission.subAgentAsksOf(approval, subAgent) },
       options,
       ...ApprovalPermission.state(answer)
     });
@@ -67,6 +67,16 @@ export class ApprovalPermission {
 
   public static subAgentOf(approval: Approval): string | null {
     return ApprovalPermission.payloadTextOf(approval, Resources.subAgentField);
+  }
+
+  private static subAgentAsksOf(approval: Approval, subAgent: string): string {
+    const teammate = ApprovalPermission.payloadTextOf(approval, Resources.subAgentTeammateField);
+    const mode = ApprovalPermission.payloadTextOf(approval, Resources.subAgentModeField);
+    if (Object.isNull(teammate) || Object.isNull(mode))
+      return Resources.formatSubAgentAsks(UnseenCharacters.escape(subAgent));
+    const cappedFrom = ApprovalPermission.payloadTextOf(approval, Resources.subAgentCappedFromField);
+    return Resources.formatTeammateSubAgentAsks(UnseenCharacters.escape(teammate), UnseenCharacters.escape(subAgent), UnseenCharacters.escape(mode),
+      Object.isNull(cappedFrom) ? null : UnseenCharacters.escape(cappedFrom));
   }
 
   private static payloadTextOf(approval: Approval, field: string): string | null {

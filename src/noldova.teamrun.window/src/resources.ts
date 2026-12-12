@@ -875,6 +875,9 @@ export class Resources {
     [ToolCallStatus.Denied]: BrowserStepPhase.Denied
   };
   public static readonly subAgentField: string = "subAgent";
+  public static readonly subAgentTeammateField: string = "subAgentTeammate";
+  public static readonly subAgentModeField: string = "subAgentMode";
+  public static readonly subAgentCappedFromField: string = "subAgentCappedFrom";
   public static readonly askReasonField: string = "askReason";
   public static readonly askReasonLabel: string = "Why you're asked";
   public static readonly approvalInputField: string = "input";
@@ -3076,6 +3079,15 @@ export class Resources {
 
   public static formatSubAgentAsks(name: string): string {
     return `${name} asks`;
+  }
+
+  public static formatTeammateSubAgentAsks(teammate: string, description: string, mode: string, cappedFrom: string | null): string {
+    const asks = `${teammate}, a sub-agent working on ${description}, asks`;
+    return Object.isNull(cappedFrom) ? `${asks} in ${mode}.` : `${asks}. Capped at ${mode}, below its own mode, ${cappedFrom}.`;
+  }
+
+  public static formatSubAgentModeNote(mode: string, cappedFrom: string | null): string {
+    return Object.isNull(cappedFrom) ? mode : `Capped at ${mode}, below its own ${cappedFrom}`;
   }
 
   public static formatOtherStepCount(count: number, alone: boolean): string {

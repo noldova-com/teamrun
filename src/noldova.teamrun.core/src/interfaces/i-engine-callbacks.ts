@@ -29,6 +29,7 @@ export interface IEngineCallbacks {
   nameOf(reply: Message): string;
   cancelAsync(params: MessageIdParams): Promise<Message>;
   startedRequestedAsync(reply: Message, transaction?: SqlTransaction): Promise<RequestedSettings>;
+  currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
   requireMessageAsync(messageId: string, transaction?: SqlTransaction): Promise<Message>;
   sendWaitingAsync(chatId: string): Promise<void>;
   findGroup(chatId: string): ReplyWork[] | null;
@@ -50,6 +51,7 @@ export interface IEngineCallbacks {
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
   prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
+  teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<RequestedSettings>;
   canReply(provider: Provider | null): boolean;
   cancelPendingAsync(item: ReplyWork): Promise<void>;
   findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
@@ -59,7 +61,7 @@ export interface IEngineCallbacks {
   holdWake(messageId: string, chatId: string, folder: string): () => void;
   interruptUnstartedAsync(reply: Message): Promise<void>;
   runGroup(key: string, item: ReplyWork, folder: WorkFolder, lease: string): void;
-  createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings, message?: Message): ReplyRun;
+  createRun(item: ReplyWork, folder: WorkFolder | null, requested: RequestedSettings, message?: Message, handed?: RequestedSettings): ReplyRun;
   releaseWake(item: ReplyWork): void;
   runningTasksAsync(chatId: string): Promise<readonly BackgroundTask[]>;
   resolveProviderAsync(requested: RequestedSettings, providerId: string | null, transaction?: SqlTransaction): Promise<Provider | null>;

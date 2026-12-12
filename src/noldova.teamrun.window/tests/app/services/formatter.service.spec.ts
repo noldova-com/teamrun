@@ -1449,6 +1449,19 @@ describe("FormatterService", () => {
       expect([call?.note, ...call?.children.map(t => t.note) ?? []]).toEqual([null, "waiting for your answer", null]);
     });
 
+    it("titles a teammate sub-agent with the teammate's name and notes its mode, saying when TeamRun capped it below its own", () => {
+      const shown = reply([
+        detail(0, DetailKind.SubAgent, "Check the tests", new SubAgent("t0", "Dana", "Check the tests", null, SubAgentStatus.Running, true, null, null, null, null, true,
+          "Dana", "Ask before edits").toJson()),
+        detail(1, DetailKind.SubAgent, "Fix the parser", new SubAgent("t1", "Eve", "Fix the parser", null, SubAgentStatus.Running, true, null, null, null, null, true,
+          "Eve", "Ask before edits", "Bypass permissions").toJson())], MessageStatus.Running);
+
+      expect(formatter().callsOf(shown, formatter().activity(shown), null, false, false, null).map(t => [t.title, t.note])).toEqual([
+        ["Dana · Check the tests", "Ask before edits"],
+        ["Eve · Fix the parser", "Capped at Ask before edits, below its own Bypass permissions"]
+      ]);
+    });
+
     it("waits in the sub-agent that asks, or the reply's open step, also once the reply has ended, but only while something still asks", () => {
       const agent = detail(0, DetailKind.SubAgent, "One", new SubAgent("t0", null, "One", null, SubAgentStatus.Running, true).toJson());
       const ended = reply([agent, nested(1, DetailKind.Command, "> npm test", { tool: "Bash", toolUseId: "b0" }, 0),

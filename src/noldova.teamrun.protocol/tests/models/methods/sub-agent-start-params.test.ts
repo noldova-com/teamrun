@@ -37,4 +37,15 @@ export class SubAgentStartParamsTests {
 
     Assert.areEqual("$.brief", exception.path);
   }
+
+  @TestMethod
+  public carriesTheTeammateOnlyWhenGivenAndRejectsABlankOne(): void {
+    const handed = SubAgentStartParams.fromJson({ ...SubAgentStartParamsTests.json, teammate: "Dana" });
+    const own = SubAgentStartParams.fromJson(SubAgentStartParamsTests.json);
+
+    Assert.areEqual(JSON.stringify(["Dana", null, false]), JSON.stringify([handed.teammate, own.teammate, Object.hasOwn(own.toJson(), "teammate")]));
+    Assert.areEqual(JSON.stringify({ ...SubAgentStartParamsTests.json, teammate: "Dana" }), JSON.stringify(handed.toJson()));
+    Assert.throws(() => new SubAgentStartParams("token-1", "helper", "Check", "Brief", " "), ArgumentException);
+    Assert.areEqual("$.teammate", Assert.throws(() => SubAgentStartParams.fromJson({ ...SubAgentStartParamsTests.json, teammate: 5 }), JsonException).path);
+  }
 }

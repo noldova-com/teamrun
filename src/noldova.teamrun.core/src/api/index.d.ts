@@ -2882,11 +2882,18 @@ export interface IChatEngine {
    * and TeamRun denies every approval it asks for, with a note under its row.
    * Its row is a running `SubAgent` detail in the turn's reply and a background task with the row's id, so the Sub-agents card's Stop
    * and the reply's Stop end it; its details go under the row, its text as notes, and its approvals ask in the reply, naming the row.
-   * @param params The turn's sender token, `explorer` or `helper`, the row's title and the brief.
+   * A Helper with a teammate is that teammate of the chat instead, the row's type its name: on its own provider, model, effort, role and
+   * memory, with its own team MCP servers, in a fresh session TeamRun doesn't keep for it, and in its own mode when that is no higher than the
+   * turn's, on the hand-off ladder, a mode TeamRun doesn't know counting as unrestricted for it and as read-only for the turn; otherwise in the
+   * highest of its provider's modes no higher than the turn's, which the row names with `mode` and its own mode with `cappedFrom`. Its
+   * approvals name the teammate, the mode and the capped mode too.
+   * @param params The turn's sender token, `explorer` or `helper`, the row's title, the brief and the teammate, if any.
    * @returns The running row, whose `toolUseId` is the sub-agent's id.
    * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped; `InvalidParams` for
-   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason; `Unavailable` on a
-   * provider with a `subAgentUnavailable`, giving it as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit` sub-agents.
+   * another agent, or `explorer` on a provider with no `explorerMode`, giving the adapter's `explorerUnavailable` as the reason, or `explorer`
+   * with a teammate, or a teammate that is the turn's own, or one whose provider has no mode low enough; `NotFound` for a teammate name no teammate
+   * of the chat has; `Unavailable` for a teammate whose provider is off, signed out or not installed, or on a provider with a `subAgentUnavailable`,
+   * the teammate's own for a teammate, giving it as the reason; `Conflict` when the reply already runs `Resources.subAgentLimit` sub-agents.
    */
   startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
 
@@ -3241,6 +3248,10 @@ export declare class Resources {
    */
   public static readonly sendFolderLabel: string;
   /**
+   * The name a hand-off's card, or a teammate sub-agent's row, gives a mode when none was chosen and its provider has no default.
+   */
+  public static readonly handOffModeUnknown: string;
+  /**
    * The name a hand-off's card gives a mode its provider doesn't list, such as a registry ACP agent's before its first session.
    * @param mode The mode's id.
    */
@@ -3353,6 +3364,14 @@ export declare class Resources {
    * How many sub-agents one reply runs at once: 4.
    */
   public static readonly subAgentLimit: number;
+  /**
+   * The refusal of a sub-agent start that names the starting turn's own teammate.
+   */
+  public static readonly subAgentTeammateIsSelf: string;
+  /**
+   * The refusal of an Explorer start that names a teammate.
+   */
+  public static readonly subAgentTeammateExplorer: string;
   /**
    * How many background commands one chat runs at once: 4.
    */
@@ -5403,6 +5422,16 @@ export declare class Resources {
   public static readonly sharedImagesByteLimit: number;
   public static readonly imageDataField: string;
   public static readonly subAgentField: string;
+  /** The payload field of a teammate sub-agent's approval naming the teammate. */
+  public static readonly subAgentTeammateField: string;
+  /** The payload field of a teammate sub-agent's approval naming the mode it runs in. */
+  public static readonly subAgentModeField: string;
+  /** The payload field of a teammate sub-agent's approval naming its own mode when TeamRun capped it to a lower one. */
+  public static readonly subAgentCappedFromField: string;
+  /** The payload field of a teammate sub-agent's approval keeping the sub-agent its provider named, under TeamRun's own names. */
+  public static readonly subAgentNativeField: string;
+  /** The payload field of a teammate sub-agent's approval keeping a payload its provider gave that isn't an object, under TeamRun's own names. */
+  public static readonly subAgentPayloadField: string;
   /** The payload field of a posted question's approval naming the provider's id its answer replies to. */
   public static readonly replyToField: string;
   /** The payload field of a user message's `Text` detail holding the prompt the provider gets instead of the shown text. */
@@ -5732,6 +5761,32 @@ export declare class Resources {
   public static formatSubAgentUnavailable(agent: string): string;
 
   /**
+   * The failure of a teammate sub-agent whose provider, mode or ceiling changed while TeamRun set it up, its account question, extra folders and memory.
+   * @param name The teammate's name.
+   */
+  public static formatSubAgentTeammateChanged(name: string): string;
+
+  /**
+   * The refusal of a sub-agent start that names a teammate the chat doesn't have.
+   * @param name The name the start gave.
+   */
+  public static formatSubAgentTeammateNotFound(name: string): string;
+
+  /**
+   * The refusal of a teammate sub-agent whose provider is off, signed out or not installed.
+   * @param name The teammate's name.
+   */
+  public static formatSubAgentTeammateUnavailable(name: string): string;
+
+  /**
+   * The refusal of a teammate sub-agent whose own mode is above the starting turn's and whose provider has no mode at or below it.
+   * @param name The teammate's name.
+   * @param own The name of the teammate's own mode.
+   * @param parent The name of the starting turn's mode.
+   */
+  public static formatSubAgentModeTooHigh(name: string, own: string, parent: string): string;
+
+  /**
    * The refusal of any sub-agent on a provider that can't turn its own sub-agents off for one turn, which names the provider and gives its reason.
    * @param provider The provider's display name.
    * @param reason The adapter's `subAgentUnavailable`.
@@ -5750,6 +5805,28 @@ export declare class Resources {
    * @param summary The approval's summary.
    */
   public static formatExplorerDenied(summary: string): string;
+
+  /**
+   * The note under a teammate sub-agent's row for an approval TeamRun denied, as it would go past the mode the sub-agent runs in.
+   * @param name The teammate's name.
+   * @param mode The name of the mode it runs in.
+   * @param summary The approval's summary.
+   */
+  public static formatTeammateSubAgentDenied(name: string, mode: string, summary: string): string;
+
+  /**
+   * The refusal of a teammate sub-agent that would have to run read-only on a provider with no read-only mode TeamRun can enforce.
+   * @param name The teammate's name.
+   * @param provider The provider's display name.
+   * @param reason The provider's own reason, as the adapter's `explorerUnavailable` gives it, or `null` for the general one.
+   */
+  public static formatSubAgentTeammateReadOnly(name: string, provider: string, reason: string | null): string;
+
+  /**
+   * The note under a sub-agent's row once Plan first, turned on for its reply, stopped it, as it didn't only read.
+   * @param description The sub-agent's description.
+   */
+  public static formatSubAgentStoppedByCeiling(description: string): string;
 
   /**
    * The refusal of a sub-agent start for a reply that already runs the most sub-agents.
@@ -5820,6 +5897,16 @@ export declare class Resources {
    * Composes the log line for a sub-agent whose end couldn't be saved.
    */
   public static formatSubAgentNotSaved(subAgentId: string, reason: string): string;
+
+  /**
+   * Composes the log line for a sub-agent that Plan first stopped but whose note saying so couldn't be saved.
+   */
+  public static formatSubAgentNoteNotSaved(subAgentId: string, reason: string): string;
+
+  /**
+   * Composes the note on a reply whose sub-agent started a background command that Plan first couldn't stop, which says how to stop it.
+   */
+  public static formatSubAgentTaskNotStopped(description: string, command: string, reason: string): string;
 
   /**
    * Composes the log line for a sub-agent whose stop failed, logged so the other stops go on.
@@ -11358,6 +11445,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * error; none by default, when the error says the turn failed as any other.
    * @param chain The id of the first reply of the chain the reply continues after a usage limit; none by default, when the reply starts its
    * own chain. A reset of the teammate's session after that first reply keeps the reply's session from being saved.
+   * @param ceiling The highest mode the reply's sub-agents may run in, from the settings its turn launched with; read-only by default.
    */
   public constructor(
     message: Message,
@@ -11378,7 +11466,18 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
     titles?: ChatTitles | null,
     steerable?: (() => Promise<void>) | null,
     account?: string | null,
-    chain?: string | null);
+    chain?: string | null,
+    ceiling?: ModeCeiling);
+
+  /**
+   * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
+   */
+  public readonly ceiling: ModeCeiling;
+
+  /**
+   * The settings the reply's turn launched with, on the provider it runs on, which after a Sustain move is not the one its message names.
+   */
+  public get requested(): RequestedSettings;
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.
@@ -11553,6 +11652,15 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @returns A promise that settles once a failed turn's error, restated for the plan use, is stored.
    */
   public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+
+  /**
+   * Keeps plan use a teammate sub-agent read on its own provider under that provider, not the reply's.
+   * @param kind The sub-agent's provider kind.
+   * @param providerId The sub-agent's provider.
+   * @param windows The windows, each under the provider's own name.
+   * @param readAt When the read began, as ISO 8601.
+   */
+  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void;
 
   /**
    * @inheritdoc
@@ -12902,6 +13010,85 @@ export declare class SharedMcpFailure {
    */
   public get key(): string;
   public constructor(providerId: string, providerLabel: string, server: string, kind: SharedMcpFailureKind, reason?: string | null);
+}
+
+/**
+ * Told when a reply's mode ceiling drops, so a running sub-agent can move down with it.
+ */
+export interface ICeilingWatcher {
+  /**
+   * Called once each time the ceiling drops.
+   */
+  onCeilingLowered(): void;
+}
+
+/**
+ * The highest mode a turn's sub-agents may run in, on the hand-off ladder: read-only 0, asks before edits 1, edits unasked 2, unrestricted 3. It is fixed
+ * from the settings the turn launched with, after any Sustain move. Turning Plan first on lowers it to planning, and only the turn's own plan approval
+ * lifts it.
+ */
+export declare class ModeCeiling {
+  /**
+   * Creates a ceiling.
+   * @param work The level of the mode the turn works in.
+   * @param workName The name of that mode.
+   * @param planName The name of the provider's plan mode, or `null` when it has none, so Plan first never lowers the ceiling.
+   * @param planning Whether the turn plans first, which holds the ceiling at read-only until its plan is approved; `false` by default.
+   */
+  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean);
+
+  /**
+   * The ceiling's level now: read-only while the turn plans, else its work mode's.
+   */
+  public get level(): number;
+
+  /**
+   * Whether the turn plans now, which holds the ceiling at read-only until its plan is approved.
+   */
+  public get isPlanning(): boolean;
+
+  /**
+   * The name of the mode at the ceiling now.
+   */
+  public get name(): string;
+
+  /**
+   * The ceiling of a turn launched with the settings. An omitted mode is the provider's default; a mode the provider doesn't list, or a kind
+   * none of the adapters is, is read-only.
+   * @param adapters The registered provider kinds.
+   * @param requested The settings the turn launched with.
+   */
+  public static of(adapters: readonly IProviderAdapter[], requested: RequestedSettings): ModeCeiling;
+
+  /**
+   * A read-only ceiling, for a turn whose settings TeamRun can't read.
+   */
+  public static readOnly(): ModeCeiling;
+
+  /**
+   * The name a mode shows in sub-agent rows and refusals.
+   * @param mode The mode, or `null` when the provider doesn't list it.
+   * @param id The mode's id, or `null` when none was chosen.
+   */
+  public static nameOf(mode: ProviderMode | null, id: string | null): string;
+
+  /**
+   * Lowers the ceiling to planning when Plan first is turned on during the turn, and tells each watcher; nothing when the provider has no plan mode or
+   * the turn already plans.
+   */
+  public planFirst(): void;
+
+  /**
+   * Tells the watcher each time the ceiling drops.
+   * @param watcher The watcher.
+   */
+  public watch(watcher: ICeilingWatcher): void;
+
+  /**
+   * Stops telling the watcher.
+   * @param watcher The watcher.
+   */
+  public unwatch(watcher: ICeilingWatcher): void;
 }
 
 /**

@@ -9,7 +9,7 @@
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MethodName } from "@noldova/teamrun.protocol";
-import { SubAgentTools } from "@noldova/teamrun.runtime";
+import { Resources, SubAgentTools } from "@noldova/teamrun.runtime";
 
 @TestClass
 export class SubAgentToolsTests {
@@ -39,6 +39,19 @@ export class SubAgentToolsTests {
     Assert.areEqual(JSON.stringify({ senderToken: "token-1", subAgentIds: ["sub-1"], seconds: 5 }), JSON.stringify(waitedFor));
     Assert.areEqual(JSON.stringify({ senderToken: "token-1", subAgentIds: [], seconds: 30 }), JSON.stringify(waitedForAll));
     Assert.areEqual(JSON.stringify({ senderToken: "token-1", subAgentId: "sub-1" }), JSON.stringify(stopped));
+  }
+
+  @TestMethod
+  public passesTheTeammateAHelperIsHandedToAndOffersItAsAnOptionalArgument(): void {
+    const handed = SubAgentTools.startParamsOf({ agent: "helper", description: "Check the tests", brief: "Run them.", teammate: "Dana" }, "token-1");
+    const schema = JsonReader.fromValue(SubAgentTools.start.inputSchema);
+
+    Assert.areEqual(JSON.stringify({ senderToken: "token-1", agent: "helper", description: "Check the tests", brief: "Run them.", teammate: "Dana" }),
+      JSON.stringify(handed));
+    Assert.areEqual(JSON.stringify([{ type: "string", minLength: 1, description: Resources.teammateDescription }, ["agent", "description", "brief"]]),
+      JSON.stringify([schema.readObject("properties").readValue("teammate"), schema.readStringArray("required")]));
+    Assert.areEqual("$.teammate", Assert.throws(() => SubAgentTools.startParamsOf({ agent: "helper", description: "Check", brief: "Run.", teammate: 5 }, "token-1"),
+      JsonException).path);
   }
 
   @TestMethod

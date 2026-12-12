@@ -35,6 +35,7 @@ import { ChatMemberParams,
   type Provenance,
   ReplyPlan,
   ReplyRetryingPayload,
+  type RequestedSettings,
   type QuestionAnswer,
   type ReplyUsage,
   Resources as ProtocolResources,
@@ -57,6 +58,7 @@ import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import type { ActiveRun } from "../../models/active-run.js";
 import type { ApprovalAsk } from "../../models/approval-ask.js";
 import { Guid } from "../../models/guid.js";
+import { ModeCeiling } from "../../models/mode-ceiling.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
 import { ReportedSharedMcpFailures } from "../../models/reported-shared-mcp-failures.js";
@@ -133,6 +135,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private toolCalls: Promise<void> = Promise.resolve();
   private followed: Promise<void> = Promise.resolve();
 
+  public readonly ceiling: ModeCeiling;
+
   public constructor(
     message: Message,
     provenance: Provenance,
@@ -152,8 +156,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     titles: ChatTitles | null = null,
     steerable: (() => Promise<void>) | null = null,
     account: string | null = null,
-    chain: string | null = null) {
+    chain: string | null = null,
+    ceiling: ModeCeiling = ModeCeiling.readOnly()) {
     this.message = message;
+    this.ceiling = ceiling;
     this.chain = chain;
     this.provenance = provenance;
     this.run = run;
@@ -182,6 +188,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async noteAllOutAsync(entries: string): Promise<void> {
     this.allOut = entries;
     await this.restateFailureAsync();
+  }
+
+  public get requested(): RequestedSettings {
+    return this.provenance.requested;
   }
 
   public get isSteerable(): boolean {
@@ -399,6 +409,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return;
     this.provenance = this.provenance.withUsage(usage);
     await this.updateAsync(this.message.withProvenance(this.provenance));
+  }
+
+  public notePlanUsage(kind: string, providerId: string, windows: readonly PlanWindow[], readAt: string): void {
+    if (!Object.isNull(this.planUsage))
+      this.planUsage.record(kind, providerId, windows, readAt);
   }
 
   public async onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void> {
@@ -1015,9 +1030,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.noteDetailAsync(reported);
   }
 
+  private ownsRunningTask(subAgentId: string): boolean {
+    const prefix = `${subAgentId}${Resources.subAgentItemSeparator}`;
+    return [...this.runningTasks.keys()].some(t => t.startsWith(prefix));
+  }
+
   private async followsSubAgentAsync(detail: TurnDetail): Promise<boolean> {
     const ids = detail.kind === DetailKind.SubAgent ? [detail.providerItemId, detail.parentItemId] : [detail.parentItemId];
-    if (!ids.some(t => !Object.isNull(t) && this.runningSubAgents.has(t)))
+    if (!ids.some(t => !Object.isNull(t) && (this.runningSubAgents.has(t) || this.ownsRunningTask(t))))
       return false;
     let read: Message;
     let stored: Message | null;
@@ -1070,7 +1090,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async notePlanApprovedAsync(detail: TurnDetail): Promise<void> {
     const chats = this.chats;
-    if (detail.kind !== DetailKind.Plan || !this.provenance.requested.planFirst || Object.isNull(chats)
+    if (detail.kind !== DetailKind.Plan || !Object.isNull(detail.parentItemId) || !this.provenance.requested.planFirst || Object.isNull(chats)
       || (await chats.findAsync(this.message.chatId))?.plansFirst(this.message.teammateId) !== true)
       return;
     let approved: boolean;

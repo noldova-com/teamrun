@@ -1234,8 +1234,11 @@ export declare enum MethodName {
   /**
    * Starts a sub-agent for the running turn whose sender token it carries: a fresh turn of that turn's provider, model and mode,
    * in the chat's folder, with the brief as its prompt and none of TeamRun's tools; it shows as a running `SubAgent` row in the
-   * turn's reply, with its steps under the row. Refused when the turn has ended, when `agent` is not `helper`, or when the reply
-   * already runs four. Parameters: `SubAgentStartParams`. Result: the row's `SubAgent`, whose `toolUseId` is its id.
+   * turn's reply, with its steps under the row. With `teammate`, the named teammate of the chat runs it instead, on its own provider, model,
+   * role and memory, in its own mode or, when that is above the turn's, the highest of its provider's modes not above it, which the row names
+   * in `cappedFrom`. Refused when the turn has ended, when `agent` is not `helper`, or when the reply already runs four; with `teammate`, also
+   * when no teammate of the chat has that name, when it names the turn's own teammate, when its provider is off or signed out, or when its
+   * provider has no mode low enough. Parameters: `SubAgentStartParams`. Result: the row's `SubAgent`, whose `toolUseId` is its id.
    */
   SubAgentStart = "SubAgentStart",
   /**
@@ -2656,6 +2659,14 @@ export declare class Resources {
    */
   public static readonly isBackgroundField: string;
   public static readonly isTeamRunField: string;
+  /**
+   * Name of a sub-agent's field naming the teammate that runs it, and of the start parameter that names it: `teammate`.
+   */
+  public static readonly teammateField: string;
+  /**
+   * Name of a sub-agent's field naming the teammate's own mode when TeamRun ran it in a lower one: `cappedFrom`.
+   */
+  public static readonly cappedFromField: string;
   /**
    * Name of a sub-agent's field counting its tool calls: `toolUses`.
    */
@@ -5741,6 +5752,18 @@ export declare class SubAgent {
    * Whether TeamRun itself runs it, as a helper an agent started through TeamRun's own tool, rather than its provider.
    */
   public readonly isTeamRun: boolean;
+  /**
+   * The name of the teammate that runs it, when an agent handed it to a teammate of its chat; `null` for any other sub-agent.
+   */
+  public readonly teammate: string | null;
+  /**
+   * The name of the mode it runs in, when TeamRun chose one for a teammate; `null` for any other sub-agent.
+   */
+  public readonly mode: string | null;
+  /**
+   * The name of the teammate's own mode when TeamRun ran it in a lower one, never above the starting agent's; `null` when it runs in its own.
+   */
+  public readonly cappedFrom: string | null;
 
   /**
    * Initializes the sub-agent.
@@ -5755,12 +5778,15 @@ export declare class SubAgent {
    * @param durationMs Its run time so far in milliseconds, a non-negative integer, or `null`, the default.
    * @param summary Its one-line summary; a blank one, or `null`, the default, is kept as `null`.
    * @param isTeamRun Whether TeamRun itself runs it; `false`, the default.
+   * @param teammate The name of the teammate that runs it; a blank one, or `null`, the default, is kept as `null`.
+   * @param mode The name of the mode it runs in; a blank one, or `null`, the default, is kept as `null`.
+   * @param cappedFrom The name of the teammate's own, higher mode; a blank one, or `null`, the default, is kept as `null`.
    * @throws ArgumentException when the description is blank; `ArgumentOutOfRangeException` when a count
    * is negative or not an integer.
    */
   public constructor(toolUseId: string | null, type: string | null, description: string, model: string | null, status: SubAgentStatus,
     isBackground: boolean, toolUses?: number | null, tokens?: number | null, durationMs?: number | null, summary?: string | null,
-    isTeamRun?: boolean);
+    isTeamRun?: boolean, teammate?: string | null, mode?: string | null, cappedFrom?: string | null);
 
   /**
    * Whether it still runs.
@@ -5770,7 +5796,8 @@ export declare class SubAgent {
   /**
    * Reads a sub-agent from untrusted JSON.
    * @param value The untrusted value, expected to carry `toolUseId`, `type`, `description`, `model`, `status`, `isBackground`, the
-   * nullable integers `toolUses`, `tokens` and `durationMs`, `summary`, and `isTeamRun`, `false` when absent.
+   * nullable integers `toolUses`, `tokens` and `durationMs`, `summary`, `isTeamRun`, `false` when absent, and the nullable `teammate`, `mode` and
+   * `cappedFrom`, each `null` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The sub-agent.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5787,7 +5814,7 @@ export declare class SubAgent {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with every field, `isTeamRun` only when it is `true`.
+   * @returns The object with every field, `isTeamRun` only when it is `true`, and `teammate`, `mode` and `cappedFrom` only when not `null`.
    */
   public toJson(): JsonObject;
 }
@@ -5805,7 +5832,8 @@ export declare class SubAgentStartParams {
   public readonly senderToken: string;
 
   /**
-   * Who runs it: `helper`, the parent's provider, model and mode.
+   * Who runs it: `helper`, the parent's provider, model and mode, or with `teammate` the named teammate; `explorer`, the parent's provider in its
+   * read-only mode.
    */
   public readonly agent: string;
 
@@ -5820,18 +5848,26 @@ export declare class SubAgentStartParams {
   public readonly brief: string;
 
   /**
+   * The name of a teammate of the chat that runs it as a helper, on its own provider, model and role, in a mode no higher than the parent's;
+   * `null` for the parent's own helper.
+   */
+  public readonly teammate: string | null;
+
+  /**
    * Initializes the parameters.
    * @param senderToken The sender token of the running turn that starts the sub-agent.
    * @param agent Who runs it.
    * @param description The row's title.
    * @param brief The whole task.
+   * @param teammate The name of the teammate that runs it; `null`, the default, for the parent's own helper.
    * @throws ArgumentException when a value is blank.
    */
-  public constructor(senderToken: string, agent: string, description: string, brief: string);
+  public constructor(senderToken: string, agent: string, description: string, brief: string, teammate?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `senderToken`, `agent`, `description` and `brief`.
+   * @param value The untrusted value, expected to carry `senderToken`, `agent`, `description` and `brief`, and the nullable `teammate`, `null`
+   * when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -5841,7 +5877,7 @@ export declare class SubAgentStartParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `senderToken`, `agent`, `description` and `brief`.
+   * @returns The object with `senderToken`, `agent`, `description` and `brief`, and `teammate` only when not `null`.
    */
   public toJson(): JsonObject;
 }

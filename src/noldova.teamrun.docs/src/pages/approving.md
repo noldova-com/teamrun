@@ -115,6 +115,36 @@ A provider's own sub-agents that run in the background:
 - **GitHub Copilot**: holds the reply open until they end, so no one can send it a message until then.
 - **OpenCode**, **Cursor** and **Antigravity**: end with the reply.
 
+### A teammate as a sub-agent
+
+A teammate can also hand part of its work to another teammate of the chat, which runs on its own provider, model and role and answers as a helper.
+It never runs in a mode above the one of the reply that started it: when its own mode is higher, TeamRun runs it in a lower one, and its row and its approvals say "Capped at" that mode.
+A plain helper is capped the same way, on the provider the reply really runs on, even after [Sustain](sustain.md) moved the reply to another one.
+Below unrestricted, its approvals offer only one-time answers.
+
+![Sol, a sub-agent working on Clean the build, asks to run a command, capped at Default below its own mode, Full Access, with Allow and Deny](/screenshots/sub-agent-capped-card.png)
+
+### When Plan first is turned on
+
+Turning [Plan first](permissions.md#plan-first) on while a reply works stops a sub-agent of that reply that could change files, teammate or helper, when one of these has a plan mode, that is, offers Plan first:
+
+- the provider the reply runs on;
+- for a teammate, its own provider.
+
+When neither does, as for a helper on a provider without a plan mode under a reply on the same provider, the sub-agent carries on.
+An explorer, which only reads, always carries on.
+
+Stopping a sub-agent also stops the background commands it started, even one its provider reports only after the sub-agent ended.
+An approval it had open is withdrawn, and an answer that arrives after that counts as a denial.
+
+Under a sub-agent that was still running, the reply notes: "Plan first was turned on for this reply, so TeamRun stopped the sub-agent working on …, which could change files."
+A sub-agent that had already ended gets no such note; only its commands that were still running are stopped.
+
+![Sol's row, cancelled, with the note that Plan first was turned on for this reply and TeamRun stopped the sub-agent](/screenshots/sub-agent-plan-first-stopped.png)
+
+When a background command won't stop, the reply warns which one still runs and may still change files.
+TeamRun keeps it as the sub-agent's until it ends: stop it in the chat's **Background tasks**, or turn Plan first off and on again to try once more.
+
 ## Background tasks
 
 A teammate can leave a command running in the background, such as a build or a server.
