@@ -45,9 +45,6 @@ Each switch changes how replies show, in every chat at once, a running reply inc
 - **Open failed steps**, off by default, opens a reply's failed step, and a failed task in **Background tasks**, by itself, with its input and output.
   Off, a failed step or task stays folded like any other, with its **Failed** status on its line, until you open it.
   A step or task you opened or folded yourself keeps that state when you change the switch.
-
-  *Screenshot by #1142: a failed task in Background tasks, folded, with Failed on its line.*
-
 - **Messages from other chats** sets how the **To**, **Reply to** and **No reply from** lines in [Messages to other chats](messages.md#messages-to-other-chats) appear, **Folded** by default or **Open**.
   It sets the same for a message or answer that comes from another chat, which folds to its sender's line.
   One you opened or folded yourself keeps that state while its chat is open.
