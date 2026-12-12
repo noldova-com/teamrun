@@ -192,6 +192,10 @@ When TeamRun doesn't hand Claude Code the key, the reply or the sign-in check sa
 - **Persistent effort:** on a model that offers it, the **Persistent** level in the effort menus shows a note under its name: "Can run for hours and uses much more of your plan."
   While such a turn waits, the reply shows a "Waiting up to …" line with the longest it may wait.
 
+![The Model and effort menu for a Codex model, with Persistent last among the efforts and its note, Can run for hours and uses much more of your plan](/screenshots/providers-codex-persistent.png)
+
+![A Codex reply with an update it posted mid-turn and a Waiting up to 1h 0m line under it](/screenshots/providers-codex-waiting.png)
+
 On Windows:
 
 - Codex before 0.163.0 can fail every command while the Codex app is open.

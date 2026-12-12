@@ -69,7 +69,8 @@ export class DocsScene {
   }
 
   private static modelOf(model: string, displayName: string, description: string, isDefault: boolean): object {
+    const efforts = [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }];
     return { model, hidden: false, displayName, description, isDefault, inputModalities: ["text", "image"],
-      supportedReasoningEfforts: [{ reasoningEffort: "low" }, { reasoningEffort: "medium" }, { reasoningEffort: "high" }] };
+      supportedReasoningEfforts: isDefault ? [...efforts, { reasoningEffort: "persistent" }] : efforts };
   }
 }
