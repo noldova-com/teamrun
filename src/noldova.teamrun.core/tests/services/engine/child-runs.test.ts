@@ -1543,7 +1543,7 @@ export class ChildRunsTests {
   @TestMethod
   public async stopsARunningHelperWhenPlanFirstTurnsOnAndItsProviderCantSwitchItToPlanning(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.adapter.plansFirst = undefined;
+    delete host.adapter.plansFirst;
 
     const helpers = await ChildRunsTests.planFirstWhileHelpersRunAsync(host);
 
@@ -1808,7 +1808,10 @@ export class ChildRunsTests {
       if (request.prompt === "Work.") {
         await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
         await host.engine.planFirstAsync(chat.id);
-        host.adapter.plansFirst = plansFirst;
+        if (Object.isUndefined(plansFirst))
+          delete host.adapter.plansFirst;
+        else
+          host.adapter.plansFirst = plansFirst;
       }
       return await runTurn(request, listener, signal);
     };
