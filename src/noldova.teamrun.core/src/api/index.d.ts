@@ -14,7 +14,7 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
-  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
@@ -2787,6 +2787,17 @@ export interface IChatEngine {
   releaseProjectAsync(project: Project): Promise<void>;
 
   /**
+   * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, then asks the
+   * checkpoints module to stop watching that folder when no conversation uses it any more; the folder's checkpoints stay. A release
+   * the module refuses or doesn't answer in time is logged with `Resources.formatFolderNotReleased`, never thrown.
+   * @param chatId The conversation the change is for.
+   * @param change The change.
+   * @returns What the change returns.
+   * @throws Whatever the change throws, before any release.
+   */
+  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+
+  /**
    * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
    * or doesn't give within `Resources.checkpointListDeadline`, is logged with why. Never rejects.
    * @param project The project.
@@ -5102,6 +5113,10 @@ export declare class Resources {
    */
   public static readonly deleteTimedOut: string;
   /**
+   * Why the checkpoints module still watches a folder no conversation uses, when its release took longer than `checkpointDeleteDeadline`.
+   */
+  public static readonly releaseTimedOut: string;
+  /**
    * Why a project's checkpoints weren't counted when the list took longer than `checkpointListDeadline`.
    */
   public static readonly listTimedOut: string;
@@ -6626,6 +6641,11 @@ export declare class Resources {
    * Composes the refusal of a folder to add that is missing, can't be read or didn't answer in time.
    */
   public static formatFolderNotAdded(path: string): string;
+
+  /**
+   * Composes the log line for a folder no conversation uses that the checkpoints module wasn't told to stop watching.
+   */
+  public static formatFolderNotReleased(folderId: string, reason: string): string;
 
   /**
    * Composes the refusal of a folder to attach whose path isn't absolute.
@@ -10618,6 +10638,7 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void>;
   listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
 
@@ -11033,6 +11054,15 @@ export declare class ReplyCheckpoints {
    * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
    */
   public deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Asks the checkpoints module to stop watching the work folder, which keeps its checkpoints.
+   * @param folder The work folder.
+   * @param signal Ends the release when it aborts.
+   * @throws {Error} When the module refuses the release, or the signal aborts it.
+   * @throws {TimeoutException} When the release takes longer than the delete deadline, with `Resources.releaseTimedOut`.
+   */
+  public releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void>;
 }
 
 /**
@@ -12024,6 +12054,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.releaseProjectAsync}.
    */
   public releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.leaveFolderAsync}.
+   */
+  public leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
 
   /**
    * See {@link IChatEngine.countProjectCheckpointsAsync}.

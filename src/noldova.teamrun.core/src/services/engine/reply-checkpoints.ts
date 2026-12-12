@@ -21,6 +21,7 @@ import {
   PreviewRequest,
   ReadRequest,
   type ReadResult,
+  ReleaseFolderRequest,
   RestoreRequest,
   type RestoreResult
 } from "@noldova/checkpoints.protocol";
@@ -94,6 +95,11 @@ export class ReplyCheckpoints {
     const request = new DeleteFolderRequest(ReplyCheckpoints.referenceOf(folder));
     const deleted = await this.withinAsync(within => this.service.deleteFolderAsync(request, within), Resources.checkpointDeleteDeadline, Resources.deleteTimedOut, signal);
     return deleted.outcome.value === Resources.checkpointsDeleted;
+  }
+
+  public async releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void> {
+    const request = new ReleaseFolderRequest(ReplyCheckpoints.referenceOf(folder));
+    await this.withinAsync(within => this.service.releaseFolderAsync(request, within), Resources.checkpointDeleteDeadline, Resources.releaseTimedOut, signal);
   }
 
   private async compareAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean, signal: AbortSignal): Promise<ReplyEvidence> {
