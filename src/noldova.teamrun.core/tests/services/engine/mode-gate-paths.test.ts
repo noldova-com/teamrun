@@ -312,7 +312,8 @@ export class ModeGatePathsTests {
     const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
     const held = Promise.withResolvers<void>();
     const steers: string[] = [];
-    host.adapter.holdTurn = () => {
+    host.adapter.holdTurn = (_request, signal) => {
+      signal.addEventListener("abort", () => held.resolve(), { once: true });
       host.adapter.lastListener?.onSteerable?.(t => {
         steers.push(t.text);
         return Promise.resolve(true);
