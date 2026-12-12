@@ -6,9 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
-import { MigrationCatalog } from "@noldova/teamrun.core";
+import { DataDirectory, MigrationException, ModuleDatabase } from "@noldova/desktop.runtime";
+import { MigrationCatalog, Resources } from "@noldova/teamrun.core";
 import { HostedMigrations, Pages } from "@noldova/teamrun.runtime";
 
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
@@ -17,6 +21,8 @@ import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 
 @TestClass
 export class HostedMigrationsTests {
+  private static readonly selectFeed: string = "SELECT sequence || ':' || entityId || ':' || operation || ':' || payload AS change FROM __changes ORDER BY sequence";
+
   @TestMethod
   public carriesTheChatEnginesAndThePagesMigrationsInOrderUnderDesktopCoreIds(): void {
     Assert.areEqual(MigrationCatalog.all.length + Pages.migrations.length, HostedMigrations.all.length);
@@ -36,6 +42,7 @@ export class HostedMigrationsTests {
       "20261211150000-planrepliesindex",
       "20261212090000-createdpullrequests",
       "20261212100000-listedapprovalsindex",
+      "20261212105000-owedreclaims",
       "20261212110000-coalescedchanges"
     ].join(","), HostedMigrations.all.map(t => t.id).join(","));
     Assert.isTrue(HostedMigrations.all.every(t => t.statements.length > 0));
@@ -73,6 +80,52 @@ export class HostedMigrationsTests {
   }
 
   @TestMethod
+  public async leavesTheFeedItsHistoryAndABackupAsTheyWereWhenTheCoalescedChangesMigrationFailsAndAppliesItOnceRetried(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const directory = new DataDirectory(folder.path);
+    const before = HostedMigrations.all.slice(0, HostedMigrations.all.findIndex(t => t.id === "20261212110000-coalescedchanges"));
+    let feed = "";
+    {
+      using database = await ModuleDatabase.openAsync(directory, "teamrun", before, new Date("2026-12-12T00:00:00.000Z"), new RecordingOutput());
+      for (const change of ["m1 Insert a", "m1 Update b", "m2 Update c", "m1 Update d", "m2 Update e"])
+        database.run("INSERT INTO __changes (entity, entityId, operation, payload, createdAt) VALUES ('Message', ?, ?, ?, 't')", ...change.split(" "));
+      database.run("CREATE TRIGGER changeUpdatesCoalesce AFTER DELETE ON __changes BEGIN SELECT 1; END");
+      feed = HostedMigrationsTests.feedOf(database);
+    }
+
+    const failure = await Assert.throwsAsync(() => ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all,
+      new Date("2026-12-12T00:00:01.000Z"), new RecordingOutput()), MigrationException);
+    let history = 0;
+    {
+      using database = await ModuleDatabase.openAsync(directory, "teamrun", before, new Date("2026-12-12T00:00:02.000Z"), new RecordingOutput());
+      Assert.areEqual(feed, HostedMigrationsTests.feedOf(database));
+      history = Number(database.read("SELECT COUNT(*) AS count FROM migration_history")?.["count"]);
+      database.run("DROP TRIGGER changeUpdatesCoalesce");
+    }
+    const backups = readdirSync(directory.backupsFolder).filter(t => t.endsWith(".sqlite"));
+    const backup = new DatabaseSync(join(directory.backupsFolder, backups[0] ?? "missing"), { readOnly: true });
+    let backedUp = "";
+    try {
+      backedUp = backup.prepare(HostedMigrationsTests.selectFeed).all().map(t => String(t["change"])).join(",");
+    }
+    finally {
+      backup.close();
+    }
+    using retried = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date("2026-12-12T00:00:03.000Z"), new RecordingOutput());
+
+    Assert.isTrue(failure.message.length > 0);
+    Assert.areEqual("1:m1:Insert:a,2:m1:Update:b,3:m2:Update:c,4:m1:Update:d,5:m2:Update:e", feed);
+    Assert.areEqual(before.length, history);
+    Assert.areEqual(1, backups.length);
+    Assert.areEqual(feed, backedUp);
+    Assert.areEqual("1:m1:Insert:a,4:m1:Update:d,5:m2:Update:e", HostedMigrationsTests.feedOf(retried));
+    Assert.areEqual("changeUpdatesCoalesce", String(retried.read("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = '__changes'")?.["name"]));
+    Assert.areEqual(1, retried.read("PRAGMA secure_delete")?.["secure_delete"]);
+    Assert.areEqual(Resources.vacuumWork, String(retried.read(Resources.selectOwedReclaims)?.[Resources.workColumn]));
+    Assert.areEqual(HostedMigrations.all.length, retried.appliedMigrations.length);
+  }
+
+  @TestMethod
   public buildsTheChatEnginesTablesInAnEmptyDatabase(): void {
     using database = new MemoryModuleDatabase(HostedMigrations.all);
 
@@ -85,6 +138,10 @@ export class HostedMigrationsTests {
     Assert.isTrue(tables.includes("chatTeammates"));
     Assert.isTrue(tables.includes("sharedMcpServers"));
     Assert.isTrue(tables.includes("waitingMessages"));
+  }
+
+  private static feedOf(database: ModuleDatabase): string {
+    return database.readAll(HostedMigrationsTests.selectFeed).map(t => String(t["change"])).join(",");
   }
 
   private static countsOf(database: ModuleDatabase, legacy: boolean): string {

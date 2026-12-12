@@ -91,7 +91,7 @@ export class ChatsServiceTests {
     Assert.areEqual(JSON.stringify({ id: chat.id }), changes.filter(t => t.entityId === chat.id).map(t => t.payload).join("|"));
     Assert.isFalse(changes.some(t => t.payload.includes(ChatsServiceTests.DELETED_MARK)));
     Assert.areEqual(0, await ChatsServiceTests.countIndexRowsAsync(host));
-    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
     Assert.isTrue(statSync(file).size + ChatsServiceTests.LARGE_TEXT.length < before, `${statSync(file).size} of ${before} bytes`);
     Assert.areEqual(0, host.log.lines.length, host.log.lines.join("\n"));
   }
@@ -119,7 +119,7 @@ export class ChatsServiceTests {
     Assert.areEqual(1, await ChatsServiceTests.countIndexSegmentsAsync(host));
     Assert.areEqual(1, (await host.chats.searchMessagesAsync(new ChatSearchParams("Kept", 10))).hits.length);
     Assert.areEqual(0, (await host.chats.searchMessagesAsync(new ChatSearchParams(ChatsServiceTests.DELETED_MARK.trim(), 10))).hits.length);
-    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
   }
 
   @TestMethod
@@ -148,7 +148,7 @@ export class ChatsServiceTests {
     const kept = (await connection.queryAsync(new SqlQuery("SELECT chatId, teammateId, text FROM handoverSummaries")))
       .map(t => `${t.readString("chatId") === chat.id ? "rewound" : "other"}:${t.readString("teammateId")}:${t.readString("text")}`).sort();
     Assert.areEqual("other:after:Other chat's summary|rewound:before:Kept summary", kept.join("|"));
-    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
     Assert.isTrue(heldBefore);
     Assert.isFalse(readFileSync(file).includes(ChatsServiceTests.DELETED_MARK));
   }
@@ -165,8 +165,11 @@ export class ChatsServiceTests {
     Assert.isTrue(existsSync(attachment.path));
     const file = join(host.directory.path, Resources.databaseFileName);
     const connection = host.context.database.connection;
-    const reclaim = mock.method(connection, "reclaimSpaceAsync", async () => {
-      throw new DataException("The disk is full.");
+    const query = connection.queryAsync.bind(connection);
+    const reclaim = mock.method(connection, "queryAsync", async (statement: SqlQuery) => {
+      if (statement.text === Resources.passiveCheckpoint)
+        throw new DataException("The disk is full.");
+      return query(statement);
     });
 
     await host.chats.deleteAsync(new ChatIdParams(chat.id));
@@ -181,7 +184,7 @@ export class ChatsServiceTests {
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
 
-    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
     Assert.areEqual(1, host.log.lines.length);
   }
 

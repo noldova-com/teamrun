@@ -264,6 +264,15 @@ export class Resources {
   public static readonly fillApprovalChats: string = "UPDATE approvals SET chatId = (SELECT chatId FROM messages WHERE id = approvals.messageId)";
   public static readonly createListedApprovalsIndex: string =
     `CREATE INDEX IX_approvals_chatId_listed ON approvals (chatId) WHERE ${Resources.isListedApproval}`;
+  public static readonly owedReclaimsMigrationId: string = "20261212105000_OwedReclaims";
+  public static readonly owedReclaimsTable: string = "owedReclaims";
+  public static readonly workColumn: string = "work";
+  public static readonly mergeWork: string = "merge";
+  public static readonly vacuumWork: string = "vacuum";
+  public static readonly selectOwedReclaims: string = "SELECT work FROM owedReclaims";
+  public static readonly oweReclaim: string = "INSERT OR IGNORE INTO owedReclaims (work) VALUES (?)";
+  public static readonly forgetReclaim: string = "DELETE FROM owedReclaims WHERE work = ?";
+  public static readonly oweVacuum: string = `INSERT OR IGNORE INTO owedReclaims (work) SELECT '${Resources.vacuumWork}' WHERE changes() > 0`;
   public static readonly coalescedChangesMigrationId: string = "20261212110000_CoalescedChanges";
   public static readonly fastSecureDelete: string = "PRAGMA secure_delete = FAST";
   public static readonly fullSecureDelete: string = "PRAGMA secure_delete = ON";
@@ -816,9 +825,19 @@ export class Resources {
   public static readonly mergeStepLimit: number = 4096;
   public static readonly reclaimOwedFileName: string = "reclaim-owed";
   public static readonly selectFreePages: string = "SELECT freelist_count AS count FROM pragma_freelist_count()";
-  public static readonly reclaimFreePages: number = 2560;
+  public static readonly selectAutoVacuum: string = "SELECT auto_vacuum AS count FROM pragma_auto_vacuum()";
+  public static readonly incrementalAutoVacuum: number = 2;
+  public static readonly passiveCheckpoint: string = "PRAGMA wal_checkpoint(PASSIVE)";
+  public static readonly checkpointLogColumn: string = "log";
+  public static readonly checkpointedColumn: string = "checkpointed";
+  public static readonly limitJournalSize: string = "PRAGMA journal_size_limit = 0";
   public static readonly vacuumStepPages: number = 1024;
-  public static readonly vacuumStep: string = `PRAGMA incremental_vacuum(${Resources.vacuumStepPages})`;
+  public static readonly firstVacuumStepPages: number = 16;
+  public static readonly selectPageCount: string = "SELECT page_count AS count FROM pragma_page_count()";
+  public static readonly selectPageSize: string = "SELECT page_size AS count FROM pragma_page_size()";
+  public static readonly vacuumSpaceMargin: number = 1.1;
+  public static readonly vacuumStatement: string = "VACUUM";
+  public static readonly vacuumStepMilliseconds: number = 50;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
   public static readonly pathColumn: string = "path";
@@ -1582,8 +1601,25 @@ export class Resources {
     return `A listener of the event "${eventName}" failed: ${reason}.`;
   }
 
+  public static formatVacuumSkipped(needed: number, available: number): string {
+    return `The disk had room for ${Resources.formatMegabytes(available)} of VACUUM's ${Resources.formatMegabytes(needed)} copy of the database and its `
+      + "write-ahead log; the reclaim gives the free pages back in steps instead.";
+  }
+
+  public static formatVacuumFailed(reason: string): string {
+    return `VACUUM failed: ${reason}; the reclaim gives the free pages back in steps instead.`;
+  }
+
+  public static formatMegabytes(bytes: number): string {
+    return `${Math.round(bytes / 1_000_000)} MB`;
+  }
+
   public static formatCountUnread(statement: string): string {
     return `SQLite gave no row for ${statement}.`;
+  }
+
+  public static formatVacuumStep(pages: number): string {
+    return `PRAGMA incremental_vacuum(${pages})`;
   }
 
   public static formatSpaceNotReclaimed(reason: string): string {

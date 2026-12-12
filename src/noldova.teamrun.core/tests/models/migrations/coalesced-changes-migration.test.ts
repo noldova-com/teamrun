@@ -23,14 +23,14 @@ export class CoalescedChangesMigrationTests {
   private static readonly selectChanges: string = "SELECT sequence, entity || ':' || entityId || ':' || operation || ':' || payload AS change FROM __changes ORDER BY sequence";
 
   @TestMethod
-  public deletesEachEntitysSupersededUpdatesAndCoalescesLaterOnesAfterTheListedApprovalsIndex(): void {
+  public deletesEachEntitysSupersededUpdatesCoalescesLaterOnesAndOwesAVacuumAfterTheOwedReclaims(): void {
     const migration = new CoalescedChangesMigration();
     const builder = new MigrationBuilder();
     migration.apply(builder);
 
     Assert.areEqual("20261212110000_CoalescedChanges", migration.id);
-    Assert.isTrue(migration.id > Resources.listedApprovalsIndexMigrationId);
-    Assert.areEqual([Resources.fastSecureDelete, Resources.deleteSupersededChangeUpdates, Resources.fullSecureDelete, Resources.createChangeUpdatesCoalesce].join("|"),
+    Assert.isTrue(migration.id > Resources.owedReclaimsMigrationId);
+    Assert.areEqual([Resources.fastSecureDelete, Resources.deleteSupersededChangeUpdates, Resources.oweVacuum, Resources.fullSecureDelete, Resources.createChangeUpdatesCoalesce].join("|"),
       builder.toOperations().map(t => t.render(new SQLiteDialect())).join("|"));
   }
 
@@ -49,6 +49,21 @@ export class CoalescedChangesMigrationTests {
 
     Assert.areEqual("1 Message:m1:Insert:a,4 Message:m1:Update:d,5 Chat:m1:Update:e,6 Message:m2:Update:f,7 Message:m3:Update:g,8 Message:m3:Delete:h",
       await CoalescedChangesMigrationTests.listAsync(current.database.connection));
+    Assert.areEqual(Resources.vacuumWork, (await current.database.connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims))).map(t => t.readString(Resources.workColumn)).join(","));
+  }
+
+  @TestMethod
+  public async owesNoVacuumWhenItDeletesNothing(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    {
+      await using legacy = await CoalescedChangesMigrationTests.openBeforeAsync(directory.path);
+      await legacy.database.connection.executeAsync(new SqlQuery(CoalescedChangesMigrationTests.insertChange, "Message m1 Update a".split(" ")));
+    }
+
+    await using current = await TestDatabase.openAsync(directory.path);
+
+    Assert.areEqual("1 Message:m1:Update:a", await CoalescedChangesMigrationTests.listAsync(current.database.connection));
+    Assert.areEqual(0, (await current.database.connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims))).length);
   }
 
   @TestMethod

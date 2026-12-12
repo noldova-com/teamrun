@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, statfsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import "@noldova/context.data.sql.sqlite";
@@ -30,13 +31,15 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly chatScratch: ChatScratchFolders;
   private readonly log: ILog | null;
   private readonly owedFile: string;
+  private readonly measureFreeBytes: (folder: string) => number;
   private readonly reclaimStop: AbortController = new AbortController();
   private reclaiming: Promise<void> = Promise.resolve();
   private isReclaimRunning: boolean = false;
   private isReclaimPending: boolean = false;
-  private isFreeCheck: boolean = false;
+  private isMergeAsked: boolean = false;
 
-  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null) {
+  private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null,
+    measureFreeBytes: (folder: string) => number) {
     super(options, MigrationCatalog.all);
 
     this.dataDirectory = dataDirectory;
@@ -44,12 +47,15 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.chatScratch = new ChatScratchFolders(dataDirectory);
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
+    this.measureFreeBytes = measureFreeBytes;
   }
 
-  public static async openAsync(dataDirectory: string, log: ILog | null = null): Promise<DatabaseContext> {
+  public static async openAsync(dataDirectory: string, log: ILog | null = null,
+    measureFreeBytes: (folder: string) => number = DatabaseContext.measureDiskFreeBytes): Promise<DatabaseContext> {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
-    const context = new DatabaseContext(new DbContextOptionsBuilder().useSQLite(join(dataDirectory, Resources.databaseFileName)), dataDirectory, log);
+    const context = new DatabaseContext(new DbContextOptionsBuilder().useSQLite(join(dataDirectory, Resources.databaseFileName)), dataDirectory, log,
+      measureFreeBytes);
     try {
       DatabaseContext.assertCompatible(await context.database.getAppliedMigrationsAsync());
       await context.database.migrateAsync();
@@ -61,10 +67,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     }
   }
 
-  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null = null): DatabaseContext {
+  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null = null,
+    measureFreeBytes: (folder: string) => number = DatabaseContext.measureDiskFreeBytes): DatabaseContext {
     ArgumentException.throwIfNullOrWhitespace(dataDirectory, Resources.dataDirectoryParameterName);
 
-    return new DatabaseContext(options, dataDirectory, log);
+    return new DatabaseContext(options, dataDirectory, log, measureFreeBytes);
   }
 
   public async recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void> {
@@ -73,11 +80,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   public reclaimSpace(): void {
-    this.requestReclaim(false);
+    this.requestReclaim(true);
   }
 
   public reclaimOwedSpace(): void {
-    this.requestReclaim(!existsSync(this.owedFile));
+    this.requestReclaim(false);
   }
 
   public async whenReclaimedAsync(): Promise<void> {
@@ -90,8 +97,8 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     await super[Symbol.asyncDispose]();
   }
 
-  private requestReclaim(isFreeCheck: boolean): void {
-    this.isFreeCheck = isFreeCheck && (!this.isReclaimPending || this.isFreeCheck);
+  private requestReclaim(isMergeAsked: boolean): void {
+    this.isMergeAsked ||= isMergeAsked;
     this.isReclaimPending = true;
     if (this.isReclaimRunning)
       return;
@@ -113,24 +120,38 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   private async reclaimAsync(): Promise<void> {
     const signal = this.reclaimStop.signal;
-    const isFreeCheck = this.isFreeCheck;
-    this.isFreeCheck = false;
+    const isMergeAsked = this.isMergeAsked || existsSync(this.owedFile);
+    this.isMergeAsked = false;
     try {
-      if (isFreeCheck && await this.readCountAsync(Resources.selectFreePages) < Resources.reclaimFreePages)
+      const owed = await this.oweAsync(isMergeAsked);
+      rmSync(this.owedFile, { force: true });
+      if (owed.length === 0)
         return;
-      writeFileSync(this.owedFile, "");
       await DatabaseContext.yieldAsync();
-      const merged = isFreeCheck || await this.mergeAsync(signal);
-      const vacuumed = await this.vacuumAsync(signal);
-      if (!signal.aborted) {
-        await this.database.connection.reclaimSpaceAsync();
-        if (merged && vacuumed)
-          rmSync(this.owedFile, { force: true });
-      }
+      if (owed.includes(Resources.mergeWork) && await this.mergeAsync(signal))
+        await this.forgetAsync(Resources.mergeWork);
+      if (owed.includes(Resources.vacuumWork) && await this.vacuumAsync(signal))
+        await this.checkpointAsync();
     }
     catch (error) {
       this.log?.write(Resources.formatSpaceNotReclaimed(Resources.formatFailureReason(error)));
     }
+  }
+
+  private async oweAsync(isMergeAsked: boolean): Promise<readonly string[]> {
+    const asked = isMergeAsked ? [Resources.mergeWork, Resources.vacuumWork] : [];
+    for (const work of asked)
+      await this.oweWorkAsync(work);
+    const recorded = await this.database.connection.queryAsync(new SqlQuery(Resources.selectOwedReclaims));
+    return [...asked, ...recorded.map(t => t.readString(Resources.workColumn))];
+  }
+
+  private async oweWorkAsync(work: string): Promise<void> {
+    await this.database.connection.executeAsync(new SqlQuery(Resources.oweReclaim, [work]));
+  }
+
+  private async forgetAsync(work: string): Promise<void> {
+    await this.database.connection.executeAsync(new SqlQuery(Resources.forgetReclaim, [work]));
   }
 
   private async mergeAsync(signal: AbortSignal): Promise<boolean> {
@@ -143,11 +164,52 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   private async vacuumAsync(signal: AbortSignal): Promise<boolean> {
-    for (let steps = Math.ceil(await this.readCountAsync(Resources.selectFreePages) / Resources.vacuumStepPages); steps > 0 && !signal.aborted; steps--) {
-      await this.database.connection.queryAsync(new SqlQuery(Resources.vacuumStep));
+    if (await this.readCountAsync(Resources.selectAutoVacuum) !== Resources.incrementalAutoVacuum)
+      return false;
+    if (await this.vacuumWholeAsync())
+      return !signal.aborted;
+    for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await this.readCountAsync(Resources.selectFreePages) > 0;) {
+      const started = performance.now();
+      await this.database.connection.queryAsync(new SqlQuery(Resources.formatVacuumStep(pages)));
+      pages = DatabaseContext.nextStepPages(pages, performance.now() - started);
       await DatabaseContext.yieldAsync();
     }
     return !signal.aborted;
+  }
+
+  private async vacuumWholeAsync(): Promise<boolean> {
+    const free = await this.readCountAsync(Resources.selectFreePages);
+    const pages = await this.readCountAsync(Resources.selectPageCount);
+    if (free * 2 <= pages)
+      return false;
+    const needed = Math.ceil((pages - free) * await this.readCountAsync(Resources.selectPageSize) * Resources.vacuumSpaceMargin);
+    const available = Math.min(this.measureFreeBytes(this.dataDirectory) / 2, this.measureFreeBytes(tmpdir()));
+    if (available < needed) {
+      this.log?.write(Resources.formatVacuumSkipped(needed, available));
+      return false;
+    }
+    try {
+      await this.database.connection.executeAsync(new SqlQuery(Resources.vacuumStatement));
+      return true;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatVacuumFailed(Resources.formatFailureReason(error)));
+      return false;
+    }
+  }
+
+  private async checkpointAsync(): Promise<void> {
+    await this.database.connection.queryAsync(new SqlQuery(Resources.limitJournalSize));
+    if (!await this.checkpointPassivelyAsync())
+      return;
+    await this.forgetAsync(Resources.vacuumWork);
+    if (!await this.checkpointPassivelyAsync())
+      await this.oweWorkAsync(Resources.vacuumWork);
+  }
+
+  private async checkpointPassivelyAsync(): Promise<boolean> {
+    const [checkpoint] = await this.database.connection.queryAsync(new SqlQuery(Resources.passiveCheckpoint));
+    return !Object.isUndefined(checkpoint) && checkpoint.readInteger(Resources.checkpointLogColumn) === checkpoint.readInteger(Resources.checkpointedColumn);
   }
 
   private async mergeStepAsync(): Promise<boolean> {
@@ -161,6 +223,15 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     if (Object.isUndefined(row))
       throw new DataException(Resources.formatCountUnread(statement));
     return row.readInteger(Resources.countColumn);
+  }
+
+  private static measureDiskFreeBytes(folder: string): number {
+    const space = statfsSync(folder);
+    return space.bavail * space.bsize;
+  }
+
+  private static nextStepPages(pages: number, milliseconds: number): number {
+    return Math.max(1, Math.min(pages * 2, Resources.vacuumStepPages, Math.floor(pages * Resources.vacuumStepMilliseconds / Math.max(milliseconds, 1))));
   }
 
   private static yieldAsync(): Promise<void> {

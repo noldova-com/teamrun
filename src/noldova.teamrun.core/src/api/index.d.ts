@@ -3621,11 +3621,30 @@ export declare class Resources {
   public static readonly fillApprovalChats: string;
   /** Indexes the approvals a chat lists, its pending ones and its questions, by chat, so `ApprovalList` reads only that chat's rows. */
   public static readonly createListedApprovalsIndex: string;
+  /** The owed reclaims migration's fixed id: `20261212105000_OwedReclaims`. */
+  public static readonly owedReclaimsMigrationId: string;
+  /** The table of the reclaim work `DatabaseContext` still owes, one row per kind of work, so a debt survives a restart and a migration's debt commits with the migration. */
+  public static readonly owedReclaimsTable: string;
+  /** The owed reclaims table's one column, the kind of work owed: `mergeWork` or `vacuumWork`. */
+  public static readonly workColumn: string;
+  /** The work of merging the `messageText` search index, owed after a delete that may have left a deleted message's entries in its segments. */
+  public static readonly mergeWork: string;
+  /** The work of giving the free pages back and checkpointing the write-ahead log, owed after any delete. */
+  public static readonly vacuumWork: string;
+  /** Reads the kinds of reclaim work owed. */
+  public static readonly selectOwedReclaims: string;
+  /** Records a kind of reclaim work as owed, once. */
+  public static readonly oweReclaim: string;
+  /** Records a kind of reclaim work as done. */
+  public static readonly forgetReclaim: string;
+  /** Records `vacuumWork` as owed from a migration, in the migration's own transaction, when the statement before it changed rows. */
+  public static readonly oweVacuum: string;
   /** The coalesced changes migration's fixed id: `20261212110000_CoalescedChanges`. */
   public static readonly coalescedChangesMigrationId: string;
   /**
    * Has a delete zero only what it can without writing more pages: deleting gigabytes of superseded change rows with `secure_delete` on wrote
-   * every freed page again, as much write-ahead log as it deleted. The reclaim that follows reuses or truncates every freed page.
+   * every freed page again, as much write-ahead log as it deleted. The pages it frees can keep deleted content, so the migration owes
+   * `vacuumWork`, and the reclaim that pays it truncates every free page from the file.
    */
   public static readonly fastSecureDelete: string;
   /** Turns `secure_delete` back on, as Noldova Desktop and context's connection open the database. */
@@ -4508,19 +4527,51 @@ export declare class Resources {
   /** The most merge steps one reclaim runs; a reclaim that reaches it stays owed. */
   public static readonly mergeStepLimit: number;
   /**
-   * The name of the empty file in the data directory that marks a reclaim as owed: a reclaim writes it as it starts and removes it once
-   * the index merge, the vacuum and the reclaim of free pages all finished, so a reclaim that failed, was stopped or reached the step limit
-   * stays owed.
+   * The name of the empty file in the data directory that marked a reclaim as owed before `owedReclaimsTable`: a reclaim that finds it owes
+   * both kinds of work, records them in the table and removes the file.
    */
   public static readonly reclaimOwedFileName: string;
   /** Reads the database's count of free pages, which a reclaim gives back to the disk in steps. */
   public static readonly selectFreePages: string;
-  /** The free pages, 10 MB at SQLite's default page size, from which `DatabaseContext.reclaimOwedSpace` starts a reclaim no earlier one owes. */
-  public static readonly reclaimFreePages: number;
+  /** Reads the database's `auto_vacuum` mode, which must be incremental for a reclaim's vacuum to give pages back. */
+  public static readonly selectAutoVacuum: string;
+  /** `auto_vacuum`'s incremental mode; a reclaim on a file in another mode keeps `vacuumWork` owed rather than step without effect. */
+  public static readonly incrementalAutoVacuum: number;
+  /**
+   * Checkpoints as much of the write-ahead log as no reader still needs, without waiting for one: a reader holding an old snapshot leaves
+   * frames uncheckpointed rather than blocking the runtime for the connection's busy timeout.
+   */
+  public static readonly passiveCheckpoint: string;
+  /** The column of a checkpoint's frames in the write-ahead log. */
+  public static readonly checkpointLogColumn: string;
+  /** The column of a checkpoint's frames it copied into the database; fewer than the log's means a reader kept some. */
+  public static readonly checkpointedColumn: string;
+  /**
+   * Truncates the write-ahead log whenever a write restarts it after a checkpoint emptied it, so no frame keeps a deleted row's bytes: a
+   * reclaim's passive checkpoint can't truncate it without waiting for readers, so the reclaim's next write does.
+   */
+  public static readonly limitJournalSize: string;
   /** The most free pages one step of a reclaim's vacuum gives back, as Noldova Desktop's own reclaim does. */
   public static readonly vacuumStepPages: number;
-  /** One bounded step of a reclaim's vacuum: SQLite's `incremental_vacuum` for `vacuumStepPages` pages. */
-  public static readonly vacuumStep: string;
+  /** The free pages a reclaim's first vacuum step gives back, few enough that it holds the runtime briefly however slow a step turns out. */
+  public static readonly firstVacuumStepPages: number;
+  /** Reads the database's count of pages, free ones included. */
+  public static readonly selectPageCount: string;
+  /** Reads the database's page size in bytes. */
+  public static readonly selectPageSize: string;
+  /** How much more room than the pages in use a `VACUUM` needs for its temporary copy and for its write-ahead log, each. */
+  public static readonly vacuumSpaceMargin: number;
+  /**
+   * Rewrites the whole file at once: a reclaim runs it in place of its steps when more than half the file is free, as after
+   * `CoalescedChangesMigration`, where it took 4.1 s, in one hold of the runtime, for the 1 GB left of a 9.2 GB file that the timed steps took 315 s to shrink.
+   */
+  public static readonly vacuumStatement: string;
+  /**
+   * The time one vacuum step may hold the runtime's thread: each next step gives back as many pages as the last step's pace fits in it, at
+   * most twice the last step's and at most `vacuumStepPages`, and at least one. A step that must move live pages down past a long free
+   * list took 3.5 s for 1,024 pages on a 9.2 GB file.
+   */
+  public static readonly vacuumStepMilliseconds: number;
   /**
    * Name of the JSON column every record table has; the other columns are named after the model's properties.
    */
@@ -6454,6 +6505,35 @@ export declare class Resources {
    * @returns The message.
    */
   public static formatCountUnread(statement: string): string;
+
+  /**
+   * Composes the log line for a `VACUUM` skipped for want of room for its temporary copy or its write-ahead log.
+   * @param needed The bytes each of them needs.
+   * @param available The bytes there are for each.
+   * @returns The line.
+   */
+  public static formatVacuumSkipped(needed: number, available: number): string;
+
+  /**
+   * Composes the log line for a `VACUUM` that failed, after which the reclaim gives the pages back in steps.
+   * @param reason Why it failed.
+   * @returns The line.
+   */
+  public static formatVacuumFailed(reason: string): string;
+
+  /**
+   * Composes a byte count in whole megabytes.
+   * @param bytes The bytes.
+   * @returns The text, such as `512 MB`.
+   */
+  public static formatMegabytes(bytes: number): string;
+
+  /**
+   * Composes one step of a reclaim's vacuum: SQLite's `incremental_vacuum` for a number of free pages.
+   * @param pages The free pages the step gives back, at most.
+   * @returns The statement.
+   */
+  public static formatVacuumStep(pages: number): string;
 
   /**
    * Composes the log line for a reclaim of the space deletes freed that failed; the delete stands, and the next delete or the runtime's next
@@ -8715,22 +8795,25 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * directory and file when absent, and applies pending migrations, each in its own transaction.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
+   * @param measureFreeBytes Reads the bytes free on a folder's disk, which a reclaim checks before a `VACUUM`; the file system's own count by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null, measureFreeBytes?: (folder: string) => number): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
    * @param options The database's provider and data source.
    * @param dataDirectory The data directory, where files beside the database live; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
+   * @param measureFreeBytes Reads the bytes free on a folder's disk, which a reclaim checks before a `VACUUM`; the file system's own count by default.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
-  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null): DatabaseContext;
+  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null,
+    measureFreeBytes?: (folder: string) => number): DatabaseContext;
 
   /**
    * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
@@ -8746,19 +8829,24 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * Gives the space deletes freed back to the disk, in the background, off the caller's path: once the event loop turned, merges the
    * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does
    * no work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back
-   * in steps of `Resources.vacuumStep`, yielding between them too, and ends with the connection's `SqlConnection.reclaimSpaceAsync`, whose
-   * vacuum then finds nothing left and whose checkpoint empties the write-ahead log. A call while a reclaim runs runs one more after it. Call it once a delete's transaction
-   * ended and its files are removed. Until a reclaim finishes, the file `Resources.reclaimOwedFileName` in the data directory marks it as
-   * owed. A reclaim that fails, as when another connection keeps the database, is logged with `Resources.formatSpaceNotReclaimed` and
-   * leaves the delete as it is; the next call finishes it, and so does `reclaimOwedSpace` at the runtime's next start.
+   * with one `Resources.vacuumStatement` when more than half the file is free and both the data directory's disk, for the write-ahead log,
+   * and the temporary folder's, for the copy, hold `Resources.vacuumSpaceMargin` times the pages in use, else, or when it fails, in steps of
+   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.vacuumStepMilliseconds`, yielding between them too and reading the free pages again after each, until none is left, and ends
+   * with `Resources.passiveCheckpoint`, which never waits for a reader, then the write that clears `Resources.vacuumWork`, which restarts and
+   * truncates the write-ahead log under `Resources.limitJournalSize` when no reader holds it, and one more passive checkpoint. A call while a reclaim runs runs one more after it. Call it once a
+   * delete's transaction ended and its files are removed. It records `Resources.mergeWork` and `Resources.vacuumWork` as owed in
+   * `Resources.owedReclaimsTable` and clears each once it finished: a merge that was stopped or reached the step limit, a vacuum that was
+   * stopped or found the file without incremental `auto_vacuum`, and a checkpoint a reader kept from finishing stay owed. A reclaim that fails, as when another
+   * connection keeps the database, is logged with `Resources.formatSpaceNotReclaimed` and leaves the delete as it is; the next call finishes
+   * it, and so does `reclaimOwedSpace` at the runtime's next start.
    */
   public reclaimSpace(): void;
 
   /**
-   * Starts a reclaim, as `reclaimSpace` does, only when one is owed: when an earlier reclaim failed, was stopped by disposing the
-   * context, or reached `Resources.mergeStepLimit`, or when the database holds at least `Resources.reclaimFreePages` free pages, as after a
-   * migration that deleted rows, such as `CoalescedChangesMigration`; a reclaim it starts for free pages alone gives them back without merging
-   * the `messageText` index, which no delete touched. The runtime calls it once a start's first window has read its catalog,
+   * Runs the reclaim work `Resources.owedReclaimsTable` holds, as `reclaimSpace` does, and nothing when none is owed: work an earlier reclaim
+   * didn't finish, or `Resources.vacuumWork` alone that a migration which deleted rows, such as `CoalescedChangesMigration`, recorded in its
+   * transaction, which gives the free pages back without merging the `messageText` index no delete touched. A file
+   * `Resources.reclaimOwedFileName` an earlier version left owes both. The runtime calls it once a start's first window has read its catalog,
    * so a start after a finished reclaim merges nothing, and an owed one doesn't hold the first window's loads. A call while a reclaim is
    * already asked for changes nothing.
    */
@@ -13678,6 +13766,19 @@ export declare class ListedApprovalsIndexMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Creates `Resources.owedReclaimsTable`, so a reclaim's debt survives a restart and a migration can record the reclaim it owes in its own transaction. */
+export declare class OwedReclaimsMigration extends SqlMigration {
+  /**
+   * Uses the fixed owed reclaims migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /**
  * Keeps one `Update` row per entity in the change feed: it deletes every earlier one, each entity's latest kept, and adds the trigger that deletes an
  * entity's earlier `Update` rows whenever another is appended. A reply's every later step used to append the whole message again.
@@ -13689,7 +13790,8 @@ export declare class CoalescedChangesMigration extends SqlMigration {
   public constructor();
 
   /**
-   * Deletes the superseded rows with `secure_delete` at `FAST`, turns it back on, and creates the trigger.
+   * Deletes the superseded rows with `secure_delete` at `FAST`, owes `Resources.vacuumWork` when it deleted any, turns `secure_delete` back
+   * on and creates the trigger, all in the migration's transaction.
    */
   public override apply(builder: MigrationBuilder): void;
 }
