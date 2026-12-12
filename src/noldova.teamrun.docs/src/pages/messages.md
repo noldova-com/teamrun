@@ -81,6 +81,10 @@ If you stop a reply that was about to hand off, it hands off to no one and says 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
 When it does, the asking chat shows each reply as a message under the teammate who wrote it, with *the other chat's title*, a **reply** tag and a **›** button that opens that chat.
 If the work never came back, the row reads **No reply from** *the chat* **›**, and says why.
+When the reply there leaves a sub-agent or background task running, the answer comes back only once that work ends, and once the reply the teammate there gives for it ends too, so it brings that reply's text, not the first one's.
+
+![A reply from Bob in Second, with the reply tag and the chevron, bringing what his search agent found once it finished](/screenshots/messages-reply-after-background.png)
+
 When a restart cuts several replies from one chat, the row names that chat once and says how many replies it cut.
 When it cuts the work a chat sent to several chats, that chat shows one row, **No reply from** *the number of* **chats ›**, which lists each chat and how many replies it lost; choose a chat to go there.
 
