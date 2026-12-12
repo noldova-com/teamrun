@@ -16,7 +16,7 @@ export class ProviderAbilityTests {
     Assert.areEqual(JSON.stringify([
       "RunTurn", "Resume", "Fork", "Compact", "AutoCompact", "Images", "Files", "ExtraFolders", "SteerTurn", "ChatTitle", "ChooseModel",
       "ChooseEffort", "ChooseSpeed", "ChooseContext", "PlanMode", "ReadOnlyMode", "UnrestrictedMode", "PermissionCards", "ApprovedTools",
-      "Questions", "PlanChecklist", "ReplyUsage", "PlanLimits", "SubAgentRows", "BackgroundSubAgents", "StopSubAgent", "BackgroundCommands",
+      "Questions", "PlanChecklist", "ReplyUsage", "PlanLimits", "SubAgentRows", "BackgroundSubAgents", "StopSubAgent", "BackgroundCommands", "MoveCommand",
       "Explorer", "GeneratedImages", "TeamRunTools", "SharedStdioServers", "SharedHttpServers", "OwnServersSwitch", "OwnServersList", "SignIn",
       "SignOut", "SeveralAccounts", "Account", "Install", "CompactCommand", "ListedCommands", "BuiltInCommands", "CustomCommands", "LogoutCommand"
     ]), JSON.stringify(Object.values(ProviderAbility)));

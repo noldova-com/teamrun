@@ -58,6 +58,10 @@ Each works while a Git view is open and Git isn't busy there: Push when there's 
 | Ctrl+\` | In a chat's inline terminal: back to the message box. Ctrl on macOS too. |
 | Ctrl+click a link | Open it in your own browser. Cmd+click on macOS. |
 
+## Inside a Browser page
+
+Middle-click or Ctrl+click a link (Cmd+click on macOS) to [open it in a background tab](browser.md#follow-a-link-yourself).
+
 ## In an image
 
 | Key | What it does |

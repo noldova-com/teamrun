@@ -63,6 +63,10 @@ LICENSE file in the root directory of this source tree.
               }
             </ng-template>
           </nol-tool-call>
+          @if (movableSteps().has(row.key)) {
+            <button type="button" nol-button class="step-move" [variant]="text" [attr.aria-disabled]="movingSteps().has(sequenceOf(row.key)) ? 'true' : null"
+              (click)="moveClicked(row.key)">{{ resources.moveToBackgroundLabel }}</button>
+          }
         } @else {
           <nol-markdown-view class="step-text" [text]="row.text" [mentions]="mentions()" [fileLinks]="true" [shellRuns]="shellRuns()"
             [shellRunOutputs]="runOutputsOf(row.key)" [shellRunStates]="runStatesOf(row.key)" (linkOpen)="linkOpen.emit($event)" (fileActivate)="fileActivate.emit($event)"

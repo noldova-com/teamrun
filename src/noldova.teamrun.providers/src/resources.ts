@@ -634,10 +634,16 @@ export class Resources {
   public static readonly acpSignalField: string = "signal";
   public static readonly acpTerminalIdPrefix: string = "teamrun-terminal-";
   public static readonly acpTerminalCommandSeparator: string = " ";
+  public static readonly acpTerminalPlainArgument: RegExp = /^[^\s"'\\]+$/u;
+  public static readonly acpTerminalBareArgument: RegExp = /^[^\s"']+$/u;
   public static readonly acpTerminalOutputLimit: number = 1024 * 1024;
   public static readonly acpTerminalExitWait: number = 5_000;
   public static readonly acpEndedToolStatuses: readonly string[] = ["completed", "failed"];
   public static readonly acpTerminalOtherSession: string = "This terminal request names a session other than the turn's.";
+  public static readonly acpTerminalRunOption: string = "teamrun-terminal-run";
+  public static readonly acpTerminalSkipOption: string = "teamrun-terminal-skip";
+  public static readonly acpTerminalAllowName: string = "Run once";
+  public static readonly acpTerminalRejectName: string = "Don't run";
   public static readonly utf8ContinuationMask: number = 0xc0;
   public static readonly utf8ContinuationBits: number = 0x80;
   public static readonly acpModeField: string = "mode";
@@ -3013,6 +3019,13 @@ export class Resources {
   public static readonly piBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly fxBackgroundCommandsAbility: string = "it offers no way to stop one";
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
+  public static readonly codexMoveCommandAbility: string = "it has no request to move a running command; its shell tool returns to it after at most 30 seconds and leaves the command running";
+  public static readonly copilotMoveCommandAbility: string = "only its own developer kit can move one, not the agent protocol TeamRun uses";
+  public static readonly grokMoveCommandAbility: string = "TeamRun doesn't send Grok's own request to move one yet";
+  public static readonly cursorMoveCommandAbility: string = "its agent protocol server offers no way to move one";
+  public static readonly antigravityMoveCommandAbility: string = "it offers no way to move one";
+  public static readonly fxMoveCommandAbility: string = "it moves every command to the background on its own after 30 seconds";
+  public static readonly acpAgentMoveCommandAbility: string = "the agent protocol has no way to let a command TeamRun runs outlive its tool call without ending it";
   public static readonly claudeExplorerAbility: string = "Plan mode";
   public static readonly codexExplorerAbility: string = "a command a rule allows runs outside its sandbox, so an explorer could change files";
   public static readonly copilotExplorerAbility: string = "TeamRun doesn't support this for it yet; Copilot has a read-only mode, but TeamRun names none for it";
@@ -3992,6 +4005,22 @@ export class Resources {
 
   public static formatAcpTerminalUnknown(terminalId: string): string {
     return `TeamRun has no terminal ${terminalId} for this session.`;
+  }
+
+  public static formatAcpTerminalRefused(providerName: string, command: string): string {
+    return `TeamRun didn't run ${providerName}'s command ${command}: no running turn of this chat approved it.`;
+  }
+
+  public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string {
+    return assignments.length === 0 ? `${command} in ${directory}` : `${command} in ${directory} with ${assignments.join(", ")}`;
+  }
+
+  public static formatAcpTerminalQuoted(argument: string): string {
+    return `"${argument.replaceAll("\"", "\\\"")}"`;
+  }
+
+  public static formatAcpTerminalVariable(name: string, value: string): string {
+    return `${name}=${value}`;
   }
 
   public static formatAcpTerminalOutside(providerName: string, directory: string): string {

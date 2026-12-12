@@ -6287,6 +6287,8 @@ describe("ChatStoreService", () => {
       new FailureCase(MethodName.MessageSend, t => t.send("hi", settings), t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.MessageCancel, t => t.cancel("m2"), t => expect(t.runningReply()?.id).toBe("m2")),
       new FailureCase(MethodName.MessageApprovePlan, async t => expect(await t.approvePlan(SampleData.reply)).toBe(false), t => expect(t.history()?.held).toHaveLength(2)),
+      new FailureCase(MethodName.MessageCommandMove, async t => expect(await t.moveCommand(SampleData.reply, 0)).toBe(false),
+        t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.ApprovalDecide, t => t.decide("ap1", "yes"), t => expect(t.pendingApprovals()).toHaveLength(1)),
       new FailureCase(MethodName.ChatRewind, t => t.rewind(SampleData.userMessage, false), t => expect(t.history()?.held).toHaveLength(2)),
       new FailureCase(MethodName.ProviderCreate, t => t.addProvider("claude", "Home", "D:\\h"), t => expect(t.providers()).toHaveLength(1)),

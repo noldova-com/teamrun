@@ -164,7 +164,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly childThreads: Map<string, Map<string, JsonObject>> = new Map();
   private readonly turnStarts: Map<string, number> = new Map();
   private readonly threadLocks: Map<string, Promise<void>> = new Map();
-  private readonly turnEnds: Map<CodexTurn, (() => Promise<void>)[]> = new Map();
+  private readonly turnEnds: Map<CodexTurn, ((aborted: boolean) => Promise<void>)[]> = new Map();
   private readonly leased: AppServerClient[] = [];
   private readonly retired: Set<AppServerClient> = new Set();
   private readonly checks: WeakMap<AppServerClient, CodexVersionCheck> = new WeakMap();
@@ -778,9 +778,8 @@ export class CodexAdapter implements IProviderAdapter {
       usageNotifications[Symbol.dispose]();
       this.router.unregister(turn);
     }
-    if (!signal.aborted)
-      for (const decide of this.turnEnds.get(turn) ?? [])
-        await decide();
+    for (const decide of this.turnEnds.get(turn) ?? [])
+      await decide(signal.aborted);
     this.turnEnds.delete(turn);
     this.silencesOf(turn.threadId).forEach(t => t.start());
     const totals = usage.totals;
@@ -909,9 +908,11 @@ export class CodexAdapter implements IProviderAdapter {
     }
     const followUps = running.followUpItems;
     const ends = this.turnEnds.get(running) ?? [];
-    ends.push(async () => {
-      if (running.followUpItems === followUps)
+    ends.push(async aborted => {
+      if (!aborted && running.followUpItems === followUps)
         await this.wakeAsync(client, parent, listener, held, wake);
+      else
+        listener.onWakeDropped?.(wake.taskId);
     });
     this.turnEnds.set(running, ends);
   }

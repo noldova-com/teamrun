@@ -20,7 +20,7 @@ export class AbilityGroup {
       ProviderAbility.PermissionCards, ProviderAbility.ApprovedTools, ProviderAbility.Questions]),
     new AbilityGroup(Resources.abilityGroupReply, [ProviderAbility.PlanChecklist, ProviderAbility.ReplyUsage, ProviderAbility.PlanLimits, ProviderAbility.GeneratedImages]),
     new AbilityGroup(Resources.abilityGroupSubAgents, [ProviderAbility.SubAgentRows, ProviderAbility.BackgroundSubAgents, ProviderAbility.StopSubAgent,
-      ProviderAbility.BackgroundCommands, ProviderAbility.Explorer]),
+      ProviderAbility.BackgroundCommands, ProviderAbility.MoveCommand, ProviderAbility.Explorer]),
     new AbilityGroup(Resources.abilityGroupMcpServers, [ProviderAbility.TeamRunTools, ProviderAbility.SharedStdioServers, ProviderAbility.SharedHttpServers,
       ProviderAbility.OwnServersSwitch, ProviderAbility.OwnServersList]),
     new AbilityGroup(Resources.abilityGroupSignIn, [ProviderAbility.SignIn, ProviderAbility.SignOut, ProviderAbility.SeveralAccounts, ProviderAbility.Account,
