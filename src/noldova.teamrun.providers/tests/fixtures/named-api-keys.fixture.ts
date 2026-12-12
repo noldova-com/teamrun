@@ -7,11 +7,13 @@
  */
 import "@noldova/context.core";
 import type { IProviderApiKeys } from "@noldova/teamrun.core";
-import type { Provider } from "@noldova/teamrun.protocol";
+import type { ApiKeyVendor, Provider } from "@noldova/teamrun.protocol";
 
 export class NamedApiKeys implements IProviderApiKeys {
   public readonly unreadable: Set<string> = new Set();
   public reads: number = 0;
+  public readonly vendorKeys: string[] = [];
+  public readonly vendorsRead: ApiKeyVendor[] = [];
 
   public static valueOf(apiKeyId: string): string {
     return `placeholder-${apiKeyId}`;
@@ -26,5 +28,10 @@ export class NamedApiKeys implements IProviderApiKeys {
 
   public readLabelAsync(provider: Provider): Promise<string | null> {
     return Promise.resolve(Object.isNull(provider.apiKeyId) ? null : `label-${provider.apiKeyId}`);
+  }
+
+  public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
+    this.vendorsRead.push(vendor);
+    return Promise.resolve([...this.vendorKeys]);
   }
 }

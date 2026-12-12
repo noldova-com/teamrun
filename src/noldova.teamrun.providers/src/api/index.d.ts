@@ -1944,10 +1944,11 @@ export declare class DeltaStream {
 
   /**
    * Reports every pending item now, after the reports already started, one at a time in order; a report the interval started runs the same way.
+   * @param final Settle unfinished items with the final mask and release their accumulated text. Defaults to false.
    * @returns When every report started so far has returned.
    * @throws The first failure of the listener since the last call, a report the interval started included; the reports after it still run.
    */
-  public flushAsync(): Promise<void>;
+  public flushAsync(final?: boolean): Promise<void>;
 
   /**
    * Drops an item's accumulated text.
@@ -9331,9 +9332,10 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
    * its last whitespace or line break, since a key has none, and never cutting through a whole key; masked. A later report of the whole text
    * settles it. The text as it is while no key is kept.
    * @param text The text so far.
+   * @param final Whether the stream has ended, so the mask applies without holding back a suffix.
    * @returns What may be shown of it.
    */
-  public holdBack(text: string): string;
+  public holdBack(text: string, final?: boolean): string;
 
   /**
    * Gives what may be shown of a task's next output: the part held back from its last output and this one, less what `holdBack` would hold
@@ -9545,11 +9547,13 @@ export declare class ClaudeKeyHandoffs {
   public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff>;
 
   /**
-   * Reads the provider's key only to keep its mask, as reading a compaction summary after a restart needs before any key was handed over.
-   * @param provider The provider; nothing is read for `null` or a provider without a key.
-   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the key can't be read.
+   * Reads every stored Anthropic key only to keep its mask, as reading a compaction summary needs: the summary may quote a key the session ran on
+   * before its provider moved to another key or to its own sign-in, and after a restart no key was handed over yet.
+   * @param provider The provider whose summary is read; a provider with a key and no key store to read it from is refused rather than read unmasked.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value.
+   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the provider has a key and there's no key store.
    */
-  public keepMaskAsync(provider: Provider | null): Promise<void>;
+  public keepMasksAsync(provider: Provider | null): Promise<void>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.
@@ -9974,9 +9978,10 @@ export interface IStreamHold {
   /**
    * Gives the part of a text so far that may be shown now; a later report of the whole text settles the rest.
    * @param text The text so far.
+   * @param final Whether the stream has ended, so the mask applies without holding back a suffix.
    * @returns What may be shown of it.
    */
-  holdBack(text: string): string;
+  holdBack(text: string, final?: boolean): string;
 }
 
 /**

@@ -1329,6 +1329,10 @@ export class Resources {
     return `The API key ${label} couldn't be read from the secret store: ${reason}`;
   }
 
+  public static formatApiKeyNotReadable(label: string): string {
+    return `The API key ${label} couldn't be read from the secret store.`;
+  }
+
   public static formatApiKeyMissing(label: string): string {
     return `The API key ${label} has no saved value on this computer. Add it again in Settings.`;
   }
@@ -1944,6 +1948,10 @@ export class Resources {
 
   public static formatProjectCheckpointsKept(projectId: string, reason: string): string {
     return `The checkpoints of the forgotten project ${projectId} were kept: ${reason}.`;
+  }
+
+  public static formatFolderNotReleased(folderId: string, reason: string): string {
+    return `The checkpoints module still watches the folder ${folderId}, which no chat uses: ${reason}.`;
   }
 
   public static formatChatFolderKept(chatId: string, reason: string): string {
