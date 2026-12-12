@@ -74,6 +74,14 @@ With it on:
 Plan first holds for each teammate on its own: once one teammate's plan is approved, its later replies run as usual, while the others in the chat still plan first.
 Turning Plan first on again makes every teammate plan first again.
 
+Turning Plan first on during a reply also reaches the helpers that reply started:
+
+- A helper that's running switches to planning when its provider confirms the switch. When the provider can't switch it or doesn't confirm, TeamRun stops the helper, and the reply notes "Plan first was turned on, and this helper's provider couldn't switch it to planning, so TeamRun stopped it."
+- A helper still waiting for its folder starts planning, without shared servers.
+- A helper that was starting just as Plan first turned on starts nothing, and the reply notes it.
+
+![A reply with a helper TeamRun stopped when Plan first turned on, and the note saying why](/screenshots/permissions-helper-stopped.png)
+
 How each provider shows its plan and asks for approval is on [Following and approving the work](approving.md#plans-and-plan-first).
 
 ## Who can change these
