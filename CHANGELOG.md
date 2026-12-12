@@ -7,6 +7,51 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.24
+
+### Added
+
+- **Move a command to the background:** on Claude Code, a command that holds up a reply shows Move to background under its step, as Ctrl+B does in Claude Code (#1103).
+  The reply carries on, the command shows in Background tasks, and the teammate is woken when it ends.
+  A manager moves its direct report's command the same way with the `teamrun_move_command_to_background` tool, and the reply names who moved it.
+- **Codex's persistent effort comes with a warning:** the effort menus show a note under Codex's Persistent level saying it can run for hours and uses much more of your plan, and while such a turn waits, the chat shows how long it may wait (#1114).
+
+### Changed
+
+- **Denser trees:** the Explorer's organizations, teammates, projects and chats are 1.5rem high and 0.125rem apart, about 15% more rows in the same height (#1063).
+  New chat, Open folder, Open browser and the Explorer's section headers keep their height and spacing.
+- **Replies to another chat** fold into a Reply to line when TeamRun sends the answer back to the teammate who asked (#1080).
+  Open the line to read the answer or select the chat name to go there.
+- **Noldova Desktop 0.0.49:** TeamRun ships Noldova Desktop 0.0.49, up from 0.0.46 (#1091, #1089, #1165).
+  It loads its fonts while the window is idle after launch, so the first big chat opened afterwards lays out faster on Windows.
+  TeamRun's database keeps only its last update backup and its last migration backup, instead of the last three of each, and removes the older ones once TeamRun has started.
+- **Git 0.0.46 and checkpoints 0.0.21:** TeamRun ships git 0.0.46, up from 0.0.44, and checkpoints 0.0.21, up from 0.0.20 (#1129).
+  A link to a GitHub Actions run, one of its jobs, or a commit shows as a chip, and its card shows the run's workflow, conclusion, duration, branch and commit, or the commit's message, author and lines changed.
+  In the Git view, a commit made right after staging waits for the newest status instead of going out on the one from before the stage.
+  The diff document shows its change count only once its first comparison has landed, instead of "0 changes" for a file that has changes.
+- **Reply steps** show what a teammate is doing in words, such as “Read index.ts” (#1140).
+  Open a step to see the command and its output.
+  Failed Pi and local model tool calls now show **Failed** and follow **Open failed steps**.
+
+### Fixed
+
+- **Failed background tasks follow Open failed steps:** with Open failed steps off, a failed task in Background tasks stays folded, with Failed on its line, until you open it, as a reply's failed step does (#1101).
+  With it on, the task opens by itself.
+- **Woken after background work:** a teammate who asked to be woken when another chat's replies end is no longer woken while a reply there still has a sub-agent or background task running (#1130).
+  It's woken once that work, and the turn the other chat's teammate takes for it, have ended, with that turn's text, and only once, even when the agents end at different times.
+- **Space above the message box:** the last row of a chat or of an Organization chat, a running reply's Stop or a finished reply's footer with Copy, now sits 1rem above the message box instead of nearly touching it (#1145).
+- **Messages from other chats** fold again to their sender's line, such as **Bob · Operations ›**, under the Messages from other chats setting, Folded by default, as they did before the chat's new look (#1150).
+  This covers a message a teammate sends from another chat and an answer that comes back from one; select the place to go to that chat.
+  An opened **To**, **Reply to** or incoming message shows its text in the line's muted color and smaller size, one paragraph gap below its line.
+  The place link on a **To**, **Reply to**, sender, **No reply from** or wake line shifts its color on hover instead of underlining.
+
+### Security
+
+- **An added ACP agent's commands wait for you:** a command an added ACP agent runs in TeamRun's terminal now asks on its own **Run a command** card, with **Run once** and **Don't run**, unless a permission card you approved named that command in that folder (#1126).
+  The card shows the command with each argument's boundaries, its folder and every environment variable the agent sets for it.
+  A command that sets its own variables, or has an argument with a space or a quote, always asks.
+- **Reset token stops the old token's waiting messages:** a message an outside session sent with the old token that TeamRun hadn't yet passed to its teammate is now refused once you choose **Reset token**, so no teammate starts and no new chat opens for it (#1127).
+
 ## 0.0.23
 
 ### Added
