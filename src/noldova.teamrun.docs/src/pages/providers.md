@@ -162,7 +162,8 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
 
 When TeamRun doesn't hand Claude Code the key, the reply or the sign-in check says why:
 
-- **Claude Code's managed settings set where API requests go or which key they use:** an administrator's settings would send the key elsewhere. Use the profile's own sign-in, or ask your administrator.
+- **Claude Code's managed settings set where API requests go or which key they use:** an administrator's settings would send the key elsewhere.
+  Use the profile's own sign-in, or ask your administrator.
 - **Claude Code's managed settings run an administrator's policy helper:** TeamRun can't check what the helper does, so it keeps the key back.
 - **TeamRun couldn't read Claude Code's managed settings:** TeamRun keeps the key back until it can read them.
 - **TeamRun couldn't read this provider's API key from the system's secret store:** check the key in **Settings › API keys**.
