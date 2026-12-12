@@ -46,6 +46,7 @@ export type { ISharedMcpServersService } from "../interfaces/i-shared-mcp-server
 export type { IAcpAgentCatalog } from "../interfaces/i-acp-agent-catalog.js";
 export type { IAcpAgentsService } from "../interfaces/i-acp-agents.service.js";
 export type { IApiKeysService } from "../interfaces/i-api-keys.service.js";
+export type { IInstructionsService } from "../interfaces/i-instructions.service.js";
 export type { IProviderApiKeys } from "../interfaces/i-provider-api-keys.js";
 export type { ISharedMcpSecrets } from "../interfaces/i-shared-mcp-secrets.js";
 export type { ISharedMcpSignIn } from "../interfaces/i-shared-mcp-sign-in.js";
@@ -83,6 +84,7 @@ export { ChatWakesMigration } from "../models/migrations/chat-wakes-migration.js
 export { BackgroundTasksMigration } from "../models/migrations/background-tasks-migration.js";
 export { AcpAgentsMigration } from "../models/migrations/acp-agents-migration.js";
 export { ApiKeysMigration } from "../models/migrations/api-keys-migration.js";
+export { InstructionEditsMigration } from "../models/migrations/instruction-edits-migration.js";
 export { ReplyPanelIndexesMigration } from "../models/migrations/reply-panel-indexes-migration.js";
 export { OrganizationChatTitlesMigration } from "../models/migrations/organization-chat-titles-migration.js";
 export { PlanRepliesIndexMigration } from "../models/migrations/plan-replies-index-migration.js";
@@ -102,6 +104,7 @@ export { DepartmentsMigration } from "../models/migrations/departments-migration
 export { AcpAgentOffer } from "../models/acp-agent-offer.js";
 export { AcpStoredAgent } from "../models/acp-stored-agent.js";
 export { StoredApiKey } from "../models/stored-api-key.js";
+export { StoredInstructionEdit } from "../models/stored-instruction-edit.js";
 export { SharedMcpFailure } from "../models/shared-mcp-failure.js";
 export { ReportedSharedMcpFailures } from "../models/reported-shared-mcp-failures.js";
 export { SharedMcpRefusal } from "../models/shared-mcp-refusal.js";
@@ -246,5 +249,7 @@ export { GitHubAccountAsks } from "../services/shared-mcp-servers/github-account
 export { AcpAgentsService } from "../services/acp-agents/acp-agents.service.js";
 export { ApiKeyStore } from "../services/api-keys/api-key-store.js";
 export { ApiKeysService } from "../services/api-keys/api-keys.service.js";
+export { InstructionEditStore } from "../services/instructions/instruction-edit-store.js";
+export { InstructionsService } from "../services/instructions/instructions.service.js";
 export { ComputerUseGrantsService } from "../services/computer-use-grants/computer-use-grants.service.js";
 export { NodeTimer } from "../services/node-timer.js";

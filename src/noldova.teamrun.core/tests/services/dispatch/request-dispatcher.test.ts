@@ -23,6 +23,8 @@ import { ChatPosition, ObservedSettings, PanelAnsweredParams, PanelName, PanelOu
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
+import { InstructionsService } from "@noldova/teamrun.core";
+import { Instruction, InstructionEditParams, InstructionKey, InstructionKeyParams } from "@noldova/teamrun.protocol";
 import {
   ApiKey,
   ApiKeyCreateParams,
@@ -2315,6 +2317,36 @@ export class RequestDispatcherTests {
     Assert.areEqual("k1", Provider.fromJson(set).apiKeyId);
     Assert.areEqual(invalidated + 2, host.listener.names().filter(t => t === EventName.StateInvalidated).length);
     Assert.areEqual("create Work,rename Home,remove k1,set k1", service.asked.join(","));
+
+    for (const [method, payload] of payloads) {
+      const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));
+
+      Assert.areEqual(ErrorCode.UnknownMethod, response.info?.name, method);
+    }
+  }
+
+  @TestMethod
+  public async handsTheInstructionMethodsToTheirServiceAndKnowsNoneWithoutIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const service = new InstructionsService(host.context, host.events);
+    const dispatcher = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages, host.approvals, host.engine,
+      host.teammates, host.events, host.drafts, null, null, null, null, null, null, null, null, null, null, null, service);
+    const text = `${Resources.instructionDefaultOf(InstructionKey.Scratch)} Now.`;
+    const payloads = new Map<MethodName, unknown>([[MethodName.InstructionList, null],
+      [MethodName.InstructionEdit, new InstructionEditParams(InstructionKey.Scratch, text).toJson()],
+      [MethodName.InstructionKeep, new InstructionKeyParams(InstructionKey.Scratch).toJson()],
+      [MethodName.InstructionReset, new InstructionKeyParams(InstructionKey.Scratch).toJson()]]);
+
+    const listed = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.InstructionList, null);
+    const known = (await service.listAsync()).map(t => t.toJson());
+    const edited = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.InstructionEdit, payloads.get(MethodName.InstructionEdit));
+    const kept = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.InstructionKeep, payloads.get(MethodName.InstructionKeep));
+    const reset = await RecordingApiKeysService.answerAsync(dispatcher, MethodName.InstructionReset, payloads.get(MethodName.InstructionReset));
+
+    Assert.areEqual(JSON.stringify(known), JSON.stringify(listed));
+    Assert.areEqual(`${text}|${text}`, [Instruction.fromJson(edited).text, Instruction.fromJson(kept).text].join("|"));
+    Assert.isNull(reset);
+    Assert.areEqual(JSON.stringify(known), JSON.stringify((await service.listAsync()).map(t => t.toJson())));
 
     for (const [method, payload] of payloads) {
       const response = await host.dispatcher.dispatch(new Request("r", method, JsonReader.toJsonValue(payload)));

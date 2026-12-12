@@ -9,8 +9,8 @@
 import { constants } from "node:fs";
 
 import "@noldova/context.core";
-import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, MessageAuthor, MessageStatus, PlanStepStatus,
-  ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
+import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, DetailKind, InstructionKey, MessageAuthor, MessageStatus,
+  PlanStepStatus, ReplyPanel, Resources as ProtocolResources, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
@@ -259,6 +259,102 @@ export class Resources {
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
   public static readonly listedApprovalsIndexMigrationId: string = "20261212100000_ListedApprovalsIndex";
+  public static readonly instructionEditsMigrationId: string = "20261213090000_InstructionEdits";
+  public static readonly instructionEditsTable: string = "instructionEdits";
+  public static readonly selectInstructionEdits: string = "SELECT key, text, baseText, editedAt FROM instructionEdits ORDER BY key";
+  public static readonly upsertInstructionEdit: string = "INSERT INTO instructionEdits (key, text, baseText, editedAt) VALUES (?, ?, ?, ?) "
+    + "ON CONFLICT(key) DO UPDATE SET text = excluded.text, baseText = excluded.baseText, editedAt = excluded.editedAt";
+  public static readonly deleteInstructionEdit: string = "DELETE FROM instructionEdits WHERE key = ?";
+  public static readonly keyColumn: string = "key";
+  public static readonly instructionKeepNeedsKey: string = "Keep mine names the one instruction whose edit it keeps.";
+  public static readonly baseTextColumn: string = "baseText";
+  public static readonly editedAtColumn: string = "editedAt";
+  public static readonly noInstructionEdits: ReadonlyMap<string, string> = new Map();
+  public static readonly instructionVariablePattern: RegExp = /\{([^{}\r\n]+)\}/g;
+  public static readonly scratchFolderVariable: string = "scratch folder";
+  public static readonly foldersVariable: string = "folders";
+  public static readonly commandVariable: string = "command";
+  public static readonly writtenVariable: string = "written";
+  public static readonly teammateVariable: string = "teammate";
+  public static readonly chatTitleVariable: string = "chat title";
+  public static readonly chatIdVariable: string = "chat id";
+  public static readonly openingVariable: string = "opening";
+  public static readonly otherChatsToolsInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.ReadTools, InstructionKey.Messages,
+    InstructionKey.SendTools, InstructionKey.Organization, InstructionKey.Background, InstructionKey.Pages,
+    InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.Titles];
+  public static readonly otherChatsCommandInstructions: readonly InstructionKey[] = [InstructionKey.HandOff, InstructionKey.CommandLine,
+    InstructionKey.CommandMessages, InstructionKey.CommandSend, InstructionKey.CommandFromOther, InstructionKey.CommandFromDefault, InstructionKey.SentTo,
+    InstructionKey.CommandTitles];
+  public static readonly lockedInstructions: ReadonlySet<InstructionKey> = new Set([InstructionKey.Messages,
+    InstructionKey.FromOther, InstructionKey.FromDefault, InstructionKey.ReadOnly, InstructionKey.SentTo, InstructionKey.CommandMessages,
+    InstructionKey.CommandFromOther, InstructionKey.CommandFromDefault,
+    InstructionKey.HandOffIn, InstructionKey.FromTeammate, InstructionKey.FromCommandLine, InstructionKey.SummaryNoTools, InstructionKey.Title]);
+  public static readonly instructionNames: Readonly<Record<InstructionKey, string>> = {
+    [InstructionKey.Plan]: "Plan tool",
+    [InstructionKey.Scratch]: "Scratch folder",
+    [InstructionKey.ExtraFolders]: "Extra folders",
+    [InstructionKey.HandOff]: "Handing work to a teammate",
+    [InstructionKey.ReadTools]: "Reading the app",
+    [InstructionKey.Messages]: "Who wrote a listed message",
+    [InstructionKey.SendTools]: "Sending to other chats",
+    [InstructionKey.Organization]: "Organizations",
+    [InstructionKey.Background]: "Background commands",
+    [InstructionKey.Pages]: "Showing a page",
+    [InstructionKey.FromOther]: "Who sent a message from another chat",
+    [InstructionKey.FromDefault]: "Who sent a message from another chat's default teammate",
+    [InstructionKey.ReadOnly]: "Answering in a read-only mode",
+    [InstructionKey.SentTo]: "A message sent to other teammates too",
+    [InstructionKey.Titles]: "Naming other chats",
+    [InstructionKey.CommandLine]: "Reading the app from the command line",
+    [InstructionKey.CommandMessages]: "Who wrote a listed message, from the command line",
+    [InstructionKey.CommandSend]: "Sending to other chats from the command line",
+    [InstructionKey.CommandFromOther]: "Who sent a message from another chat, from the command line",
+    [InstructionKey.CommandFromDefault]: "Who sent a message from another chat's default teammate, from the command line",
+    [InstructionKey.CommandTitles]: "Naming other chats, from the command line",
+    [InstructionKey.SubAgent]: "Sub-agent brief",
+    [InstructionKey.Awaited]: "A reply is awaited",
+    [InstructionKey.Omitted]: "Earlier messages left out",
+    [InstructionKey.HandOffIn]: "A hand-off to you",
+    [InstructionKey.FromTeammate]: "A message from another chat's teammate",
+    [InstructionKey.FromCommandLine]: "A message from the command line",
+    [InstructionKey.Continued]: "Going on after a usage limit",
+    [InstructionKey.Summary]: "Summary of a chat",
+    [InstructionKey.SummaryNoTools]: "Summary of a chat: no tools",
+    [InstructionKey.Title]: "Chat title"
+  };
+  public static readonly instructionTimes: Readonly<Record<InstructionKey, string>> = {
+    [InstructionKey.Plan]: "Every turn",
+    [InstructionKey.Scratch]: "Every turn, when the chat has a scratch folder",
+    [InstructionKey.ExtraFolders]: "Every turn, when the chat has folders beside the working folder",
+    [InstructionKey.HandOff]: "Every turn, with TeamRun's tools or command line",
+    [InstructionKey.ReadTools]: "Every turn, with TeamRun's tools",
+    [InstructionKey.Messages]: "Every turn, with TeamRun's tools",
+    [InstructionKey.SendTools]: "Every turn, with TeamRun's tools",
+    [InstructionKey.Organization]: "Every turn, with TeamRun's tools",
+    [InstructionKey.Background]: "Every turn, with TeamRun's tools",
+    [InstructionKey.Pages]: "Every turn, with TeamRun's tools",
+    [InstructionKey.FromOther]: "Every turn, with TeamRun's tools",
+    [InstructionKey.FromDefault]: "Every turn, with TeamRun's tools",
+    [InstructionKey.ReadOnly]: "Every turn, with TeamRun's tools",
+    [InstructionKey.SentTo]: "Every turn, with TeamRun's tools or command line",
+    [InstructionKey.Titles]: "Every turn, with TeamRun's tools",
+    [InstructionKey.CommandLine]: "Every turn, with TeamRun's command line and not its tools",
+    [InstructionKey.CommandMessages]: "Every turn, with TeamRun's command line and not its tools",
+    [InstructionKey.CommandSend]: "Every turn, with TeamRun's command line and not its tools",
+    [InstructionKey.CommandFromOther]: "Every turn, with TeamRun's command line and not its tools",
+    [InstructionKey.CommandFromDefault]: "Every turn, with TeamRun's command line and not its tools",
+    [InstructionKey.CommandTitles]: "Every turn, with TeamRun's command line and not its tools",
+    [InstructionKey.SubAgent]: "Every turn of TeamRun's explorer and helper sub-agents",
+    [InstructionKey.Awaited]: "When the sender waits for this reply",
+    [InstructionKey.Omitted]: "When the transcript is trimmed",
+    [InstructionKey.HandOffIn]: "When a reply starts with this teammate's name",
+    [InstructionKey.FromTeammate]: "Before a message a teammate sent from another chat",
+    [InstructionKey.FromCommandLine]: "Before a message sent with TeamRun's command line and no sender token",
+    [InstructionKey.Continued]: "When a turn stopped at a usage limit goes on",
+    [InstructionKey.Summary]: "TeamRun's own summary or compaction turn",
+    [InstructionKey.SummaryNoTools]: "TeamRun's own summary or compaction turn",
+    [InstructionKey.Title]: "TeamRun's title session, which no teammate sees"
+  };
   public static readonly isListedApproval: string = `(status = '${ApprovalStatus.Pending}' OR json_extract(json, '$.kind') = '${ApprovalKind.Question}')`;
   public static readonly addApprovalChat: string = "ALTER TABLE approvals ADD COLUMN chatId TEXT";
   public static readonly fillApprovalChats: string = "UPDATE approvals SET chatId = (SELECT chatId FROM messages WHERE id = approvals.messageId)";
@@ -1297,6 +1393,28 @@ export class Resources {
     return `The value of the API key ${label} couldn't be removed from the secret store: ${reason}`;
   }
 
+  public static formatInstructionLocked(name: string): string {
+    return `"${name}" is locked: it tells a teammate who really sent a message, or what it may not do, so it can't be edited.`;
+  }
+
+  public static formatInstructionVariablesMissing(variables: readonly string[]): string {
+    return `Keep ${Resources.formatVariableList(variables)} in the text: TeamRun fills ${variables.length === 1 ? "it" : "them"} in.`;
+  }
+
+  public static formatInstructionVariablesUnknown(unknown: readonly string[], variables: readonly string[]): string {
+    const known = variables.length === 0 ? "This text takes no variables" : `This text takes only ${Resources.formatVariableList(variables)}`;
+    return `${known}; TeamRun doesn't fill in ${Resources.formatVariableList(unknown)}.`;
+  }
+
+  public static formatInstructionNotEdited(name: string): string {
+    return `"${name}" has no edit to keep.`;
+  }
+
+  private static formatVariableList(variables: readonly string[]): string {
+    const tokens = variables.map(t => Resources.formatVariableToken(t));
+    return tokens.length === 1 ? tokens.join(String.empty) : `${tokens.slice(0, -1).join(", ")} and ${tokens.slice(-1).join(String.empty)}`;
+  }
+
   public static formatApiKeyNotFound(apiKeyId: string): string {
     return `There's no API key ${apiKeyId}.`;
   }
@@ -1368,10 +1486,10 @@ export class Resources {
     return `Moved to ${Resources.formatSustainTarget(kind, label, model)} because its usage reset`;
   }
 
-  public static formatSustainContinued(written: string): string {
+  public static formatSustainContinued(written: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     if (written.length === 0)
       return Resources.sustainStoppedBeforeWriting;
-    return `Your last turn stopped at a usage limit after it wrote this:${Resources.transcriptSeparator}${written}${Resources.transcriptSeparator}Go on from where it stopped.`;
+    return Resources.formatInstruction(InstructionKey.Continued, edits, new Map([[Resources.writtenVariable, written]]));
   }
 
   public static formatHandoverRange(from: number, to: number): string {
@@ -1424,9 +1542,9 @@ export class Resources {
     return `[${left} bytes of this summary are left out.]`;
   }
 
-  public static formatOwnSummaryPrompt(history: string): string {
-    return "Summarize the chat below for a teammate who carries on its work in a new session: what was asked, what was decided and done, which files changed, "
-      + `and what is still open, in at most 3,000 words. Answer with the summary alone; use no tools.${Resources.transcriptSeparator}${history}`;
+  public static formatOwnSummaryPrompt(history: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return `${Resources.formatInstruction(InstructionKey.Summary, edits)} ${Resources.formatInstruction(InstructionKey.SummaryNoTools, edits)}`
+      + `${Resources.transcriptSeparator}${history}`;
   }
 
   public static formatOwnCompactionSummary(summary: string): string {
@@ -2053,39 +2171,41 @@ export class Resources {
   }
 
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools: boolean = false, subAgentsNote: string | null = null,
-    scratch: string | null = null, extraFolders: readonly string[] = []): string {
-    const lines = [Resources.planToolInstructions];
+    scratch: string | null = null, extraFolders: readonly string[] = [], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    const lines = [Resources.formatInstruction(InstructionKey.Plan, edits)];
     if (!Object.isNull(scratch))
-      lines.push(Resources.formatScratchNote(scratch));
+      lines.push(Resources.formatScratchNote(scratch, edits));
     if (extraFolders.length > 0)
-      lines.push(Resources.formatExtraFoldersNote(extraFolders));
+      lines.push(Resources.formatExtraFoldersNote(extraFolders, edits));
     if (!Object.isNull(subAgentsNote))
       lines.push(subAgentsNote);
     if (hasTools)
-      lines.push(Resources.otherChatsToolsNote());
-    else if (!Object.isNull(command))
-      lines.push(Resources.formatOtherChatsCommandNote(command));
+      lines.push(...Resources.otherChatsToolsInstructions.map(t => Resources.formatInstruction(t, edits)));
+    else if (!Object.isNull(command)) {
+      const values = new Map([[Resources.commandVariable, command]]);
+      lines.push(...Resources.otherChatsCommandInstructions.map(t => Resources.formatInstruction(t, edits, values)));
+    }
     const note = lines.join("\n");
     return Object.isNull(role) ? note : `${role}\n\n${note}`;
   }
 
-  public static formatSubAgentInstructions(role: string | null, scratch: string | null = null, extraFolders: readonly string[] = []): string {
-    const lines = [Resources.subAgentInstructions];
+  public static formatSubAgentInstructions(role: string | null, scratch: string | null = null, extraFolders: readonly string[] = [],
+    edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    const lines = [Resources.formatInstruction(InstructionKey.SubAgent, edits)];
     if (!Object.isNull(scratch))
-      lines.push(Resources.formatScratchNote(scratch));
+      lines.push(Resources.formatScratchNote(scratch, edits));
     if (extraFolders.length > 0)
-      lines.push(Resources.formatExtraFoldersNote(extraFolders));
+      lines.push(Resources.formatExtraFoldersNote(extraFolders, edits));
     const note = lines.join("\n");
     return Object.isNull(role) ? note : `${role}\n\n${note}`;
   }
 
-  public static formatExtraFoldersNote(extraFolders: readonly string[]): string {
-    return `This chat also has these folders beside the working folder, which you can read and edit as you do the working folder: ${extraFolders.join(", ")}.`;
+  public static formatExtraFoldersNote(extraFolders: readonly string[], edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.ExtraFolders, edits, new Map([[Resources.foldersVariable, extraFolders.join(", ")]]));
   }
 
-  public static formatScratchNote(scratch: string): string {
-    return `Your scratch folder is ${scratch}: keep the scripts, notes, probes and outputs you make for yourself there, never in the working folder, `
-      + "and write there freely, since TeamRun removes it with the chat. Anything the person should keep goes in the working folder.";
+  public static formatScratchNote(scratch: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.Scratch, edits, new Map([[Resources.scratchFolderVariable, scratch]]));
   }
 
   public static formatSubAgentUnavailable(agent: string): string {
@@ -2926,71 +3046,120 @@ export class Resources {
       + `AND ${Resources.formatHasPlanDetail("n")} AND ${Resources.formatHasPlan("n")} LIMIT 1`;
   }
 
-  private static otherChatsMessagesNote(): string {
-    return "lists a chat's latest messages: `User` is the person, and a message a teammate sent from another chat "
+  public static instructionDefaultOf(key: InstructionKey): string {
+    const command = Resources.formatVariableToken(Resources.commandVariable);
+    const defaultPrefix = Resources.formatDefaultSenderPrefix("<provider>", "<title>", "<chatId>").trimEnd();
+    const messages = "lists a chat's latest messages: `User` is the person, and a message a teammate sent from another chat "
       + "names it and that chat, such as `@<name> in chat \"<title>\" (<chatId>)`, or `the default teammate (<provider>) in chat \"<title>\" (<chatId>)`.";
+    switch (key) {
+      case InstructionKey.Plan:
+        return Resources.planToolInstructions;
+      case InstructionKey.Scratch:
+        return `Your scratch folder is ${Resources.formatVariableToken(Resources.scratchFolderVariable)}: keep the scripts, notes, probes and outputs you make `
+          + "for yourself there, never in the working folder, and write there freely, since TeamRun removes it with the chat. "
+          + "Anything the person should keep goes in the working folder.";
+      case InstructionKey.ExtraFolders:
+        return "This chat also has these folders beside the working folder, which you can read and edit as you do the working folder: "
+          + `${Resources.formatVariableToken(Resources.foldersVariable)}.`;
+      case InstructionKey.HandOff:
+        return "To hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
+          + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one.";
+      case InstructionKey.ReadTools:
+        return "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
+          + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, "
+          + "and its department and manager in each organization you are placed in.";
+      case InstructionKey.Messages:
+        return `\`teamrun_list_messages\` ${messages}`;
+      case InstructionKey.SendTools:
+        return ["`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` "
+          + "list the projects, a chat's approvals and the providers with how much of their plans is used, and check a provider's sign-in.",
+        "`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
+          + "which comes back to this chat as a new message: each teammate its text names as `@<name>` answers it, "
+          + "and when it names none, that chat's chosen teammate does.",
+        "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, "
+          + "so end your turn instead of waiting for them."].join("\n");
+      case InstructionKey.Organization:
+        return "In an organization, `teamrun_organization_place` gives your manager, units, direct reports and the chats placed under you, "
+          + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time, "
+          + "ending your turn after each, since a new turn always brings the replies' last text once they end, "
+          + "and reach a deeper teammate through the report who manages it.";
+      case InstructionKey.Background:
+        return "`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes you with a new "
+          + "turn and its last lines once it ends, so end your turn instead of waiting for it.";
+      case InstructionKey.Pages:
+        return "`teamrun_show_page` shows an HTML file you wrote in this chat's folder as a page the person sees in TeamRun: when asked to show something "
+          + "as a page or a visual, or to make a page, a report, a dashboard, a chart or a mock-up, write it as an HTML file and show it with this tool, "
+          + "never by serving it on a local port or opening it in a browser, which opens a local address only for a site the person allowed.";
+      case InstructionKey.FromOther:
+        return "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
+          + "answer it the same way, with `teamrun_send_message` to `<chatId>` and a text that starts with `@<name>`, when it asks for an answer.";
+      case InstructionKey.FromDefault:
+        return `A message that begins \`${defaultPrefix}\` comes from that chat's default teammate: `
+          + "answer it with `teamrun_send_message` to `<chatId>` and a text that names no teammate, and the chat's chosen responder answers.";
+      case InstructionKey.ReadOnly:
+        return "A read-only mode refuses `teamrun_send_message`, so in one, answer such a message in your reply instead.";
+      case InstructionKey.SentTo:
+        const sentTo = Resources.formatSenderPrefix("<name>", "<title>", "<chatId>", ["<other>"]).trimEnd();
+        const sentToYou = Resources.formatSenderPrefix("<name>", "<title>", "<chatId>", ["<other>"], true).trimEnd();
+        return `A message whose start names teammates after the chat, such as \`${sentTo}\`, `
+          + `was sent to them, and to you only when it names you, as in \`${sentToYou}\`.`;
+      case InstructionKey.Titles:
+        return "When you tell the person about another chat, name it by its title, never by its id, which is only for the tools.";
+      case InstructionKey.CommandLine:
+        return ["TeamRun's command line reaches the teammates of other chats from your shell.",
+          `\`${command} list-chats\` lists each chat with its teammates and whether a reply is running, `
+            + `and \`${command} list-teammates\` lists every teammate with its provider, model, chats, usage, `
+            + "and its department and manager in each organization."].join("\n");
+      case InstructionKey.CommandMessages:
+        return `\`${command} list-messages <chatId>\` ${messages}`;
+      case InstructionKey.CommandSend:
+        return [`\`${command} send <chatId> - --teammate <name>\` sends the text it reads from standard input to a teammate in another chat, `
+          + "marked as from you and this chat, and doesn't wait for the answer, which comes back to this chat as a new message.",
+        `Pipe the text in from a quoted here-document in Bash and sh (\`${command} send <chatId> - --teammate <name> <<'EOF'\`, the text, then \`EOF\`) `
+          + `or a quoted here-string in PowerShell (\`$OutputEncoding = [Text.UTF8Encoding]::new($false); @'\`, the text, `
+          + `then \`'@ | ${command} send <chatId> - --teammate <name>\`), so that no shell reads its quotes, \`$\`, \`%\` or \`!\`, `
+          + "and PowerShell hands it over in UTF-8."].join("\n");
+      case InstructionKey.CommandFromOther:
+        return "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
+          + `answer it the same way, with \`${command} send <chatId> - --teammate <name>\`, when it asks for an answer.`;
+      case InstructionKey.CommandFromDefault:
+        return `A message that begins \`${defaultPrefix}\` comes from that chat's default teammate: `
+          + `answer it with \`${command} send <chatId> -\` and no \`--teammate\`, and the chat's chosen responder answers.`;
+      case InstructionKey.CommandTitles:
+        return "When you tell the person about another chat, name it by its title, never by its id, which is only for the command.";
+      case InstructionKey.SubAgent:
+        return Resources.subAgentInstructions;
+      case InstructionKey.Awaited:
+        return Resources.awaitedReplyNote;
+      case InstructionKey.Omitted:
+        return Resources.contextOmissionNote;
+      case InstructionKey.HandOffIn:
+        return Resources.formatHandOff(Resources.formatVariableToken(Resources.teammateVariable), String.empty).trimEnd();
+      case InstructionKey.FromTeammate:
+        return Resources.formatSenderPrefix(Resources.formatVariableToken(Resources.teammateVariable),
+          Resources.formatVariableToken(Resources.chatTitleVariable), Resources.formatVariableToken(Resources.chatIdVariable));
+      case InstructionKey.FromCommandLine:
+        return Resources.commandLineSenderPrefix;
+      case InstructionKey.Continued:
+        return `Your last turn stopped at a usage limit after it wrote this:${Resources.transcriptSeparator}`
+          + `${Resources.formatVariableToken(Resources.writtenVariable)}${Resources.transcriptSeparator}Go on from where it stopped.`;
+      case InstructionKey.Summary:
+        return "Summarize the chat below for a teammate who carries on its work in a new session: "
+          + "what was asked, what was decided and done, which files changed, and what is still open, in at most 3,000 words.";
+      case InstructionKey.SummaryNoTools:
+        return "Answer with the summary alone; use no tools.";
+      case InstructionKey.Title:
+        return Resources.formatTitlePrompt(Resources.formatVariableToken(Resources.openingVariable));
+    }
   }
 
-  private static otherChatsHandOffNote(): string {
-    return "To hand this chat's work to a teammate, start your reply or a line with `@<name>`, as in `@<name>, please check this`; "
-      + "a name inside a sentence, or that of a teammate you sent a message to, only mentions it and starts no one.";
+  public static formatInstruction(key: InstructionKey, edits: ReadonlyMap<string, string>,
+    values: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    const template = edits.get(key) ?? Resources.instructionDefaultOf(key);
+    return template.replace(Resources.instructionVariablePattern, (token, name: string) => values.get(name) ?? token);
   }
 
-  private static otherChatsSentToNote(): string {
-    return `A message whose start names teammates after the chat, such as \`${Resources.formatSenderPrefix("<name>", "<title>", "<chatId>", ["<other>"]).trimEnd()}\`, `
-      + `was sent to them, and to you only when it names you, as in \`${Resources.formatSenderPrefix("<name>", "<title>", "<chatId>", ["<other>"], true).trimEnd()}\`.`;
-  }
-
-  private static otherChatsToolsNote(): string {
-    const defaultPrefix = Resources.formatDefaultSenderPrefix("<provider>", "<title>", "<chatId>").trimEnd();
-    return [
-      Resources.otherChatsHandOffNote(),
-      "TeamRun's tools read the app: `teamrun_list_chats` lists each chat with its teammates and whether a reply is running, "
-        + "and `teamrun_list_teammates` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization you are placed in.",
-      `\`teamrun_list_messages\` ${Resources.otherChatsMessagesNote()}`,
-      "`teamrun_list_projects`, `teamrun_list_approvals`, `teamrun_list_providers` and `teamrun_check_provider` list the projects, a chat's approvals "
-        + "and the providers with how much of their plans is used, and check a provider's sign-in.",
-      "`teamrun_send_message` sends a message to another chat, marked as from you and this chat, and doesn't wait for the answer, "
-        + "which comes back to this chat as a new message: each teammate its text names as `@<name>` answers it, and when it names none, that chat's chosen teammate does.",
-      "With `wake_when_done` it wakes you with a new turn and the replies' last text once they end, so end your turn instead of waiting for them.",
-      "In an organization, `teamrun_organization_place` gives your manager, units, direct reports and the chats placed under you, "
-        + "and `teamrun_message_report` sends to one of your direct reports in its Organization chat: pass work down one report at a time, "
-        + "ending your turn after each, since a new turn always brings the replies' last text once they end, and reach a deeper teammate through the report who manages it.",
-      "`teamrun_run_in_background` runs a long shell command, such as a build or a test run, in this chat's folder and wakes you with a new "
-        + "turn and its last lines once it ends, so end your turn instead of waiting for it.",
-      "`teamrun_show_page` shows an HTML file you wrote in this chat's folder as a page the person sees in TeamRun: when asked to show something "
-        + "as a page or a visual, or to make a page, a report, a dashboard, a chart or a mock-up, write it as an HTML file and show it with this tool, "
-        + "never by serving it on a local port or opening it in a browser, which opens a local address only for a site the person allowed.",
-      "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
-        + "answer it the same way, with `teamrun_send_message` to `<chatId>` and a text that starts with `@<name>`, when it asks for an answer.",
-      `A message that begins \`${defaultPrefix}\` comes from that chat's default teammate: `
-        + "answer it with `teamrun_send_message` to `<chatId>` and a text that names no teammate, and the chat's chosen responder answers.",
-      "A read-only mode refuses `teamrun_send_message`, so in one, answer such a message in your reply instead.",
-      Resources.otherChatsSentToNote(),
-      "When you tell the person about another chat, name it by its title, never by its id, which is only for the tools."
-    ].join("\n");
-  }
-
-  private static formatOtherChatsCommandNote(command: string): string {
-    const defaultPrefix = Resources.formatDefaultSenderPrefix("<provider>", "<title>", "<chatId>").trimEnd();
-    return [
-      Resources.otherChatsHandOffNote(),
-      "TeamRun's command line reaches the teammates of other chats from your shell.",
-      `\`${command} list-chats\` lists each chat with its teammates and whether a reply is running, `
-        + `and \`${command} list-teammates\` lists every teammate with its provider, model, chats, usage, and its department and manager in each organization.`,
-      `\`${command} list-messages <chatId>\` ${Resources.otherChatsMessagesNote()}`,
-      `\`${command} send <chatId> - --teammate <name>\` sends the text it reads from standard input to a teammate in another chat, `
-        + "marked as from you and this chat, and doesn't wait for the answer, which comes back to this chat as a new message.",
-      `Pipe the text in from a quoted here-document in Bash and sh (\`${command} send <chatId> - --teammate <name> <<'EOF'\`, the text, then \`EOF\`) `
-        + `or a quoted here-string in PowerShell (\`$OutputEncoding = [Text.UTF8Encoding]::new($false); @'\`, the text, `
-        + `then \`'@ | ${command} send <chatId> - --teammate <name>\`), so that no shell reads its quotes, \`$\`, \`%\` or \`!\`, `
-        + "and PowerShell hands it over in UTF-8.",
-      "A message that begins `From @<name> in chat \"<title>\" (<chatId>):` comes from that chat's teammate, not from the person: "
-        + `answer it the same way, with \`${command} send <chatId> - --teammate <name>\`, when it asks for an answer.`,
-      `A message that begins \`${defaultPrefix}\` comes from that chat's default teammate: `
-        + `answer it with \`${command} send <chatId> -\` and no \`--teammate\`, and the chat's chosen responder answers.`,
-      Resources.otherChatsSentToNote(),
-      "When you tell the person about another chat, name it by its title, never by its id, which is only for the command."
-    ].join("\n");
+  public static formatVariableToken(name: string): string {
+    return `{${name}}`;
   }
 }

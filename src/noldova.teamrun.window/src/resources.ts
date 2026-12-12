@@ -1063,6 +1063,33 @@ export class Resources {
   public static readonly mcpServersDocumentName: string = "teamrun.mcpServers";
   public static readonly abilitiesPageName: string = "teamrun.abilities";
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
+  public static readonly instructionsPageName: string = "teamrun.instructions";
+  public static readonly instructionsTitle: string = "Instructions";
+  public static readonly instructionsExplanation: string = "The texts TeamRun adds to what each teammate receives. "
+    + "Edit a text to change it for every teammate; locked texts tell a teammate who really sent a message, so they can't change.";
+  public static readonly instructionsSearchLabel: string = "Search instructions";
+  public static readonly resetAllInstructionsLabel: string = "Reset all edits";
+  public static readonly instructionColumn: string = "Instruction";
+  public static readonly instructionWhenColumn: string = "When it's sent";
+  public static readonly instructionStatusColumn: string = "Status";
+  public static readonly instructionActionsColumn: string = "Actions";
+  public static readonly instructionDefault: string = "Default";
+  public static readonly instructionEdited: string = "Edited";
+  public static readonly instructionLocked: string = "Locked";
+  public static readonly instructionEditedGlyph: IconName = "circle";
+  public static readonly instructionLockGlyph: IconName = "lock";
+  public static readonly instructionDefaultChangedLabel: string = "default changed";
+  public static readonly instructionMatchesInText: string = "Matches in the text";
+  public static readonly instructionLockedNote: string = "TeamRun keeps this text so a teammate can tell who really sent a message.";
+  public static readonly instructionResetLabel: string = "Reset";
+  public static readonly instructionKeepMineLabel: string = "Keep mine";
+  public static readonly instructionUseDefaultLabel: string = "Use the new default";
+  public static readonly instructionMineTitle: string = "Your text";
+  public static readonly instructionNewDefaultTitle: string = "New default, changes marked";
+  public static readonly instructionsEmpty: string = "No instruction matches.";
+  public static readonly instructionDiscardTitle: string = "Discard changes";
+  public static readonly instructionDiscardQuestion: string = "Discard the changes to this text?";
+  public static readonly instructionDiscardLabel: string = "Discard";
   public static readonly apiKeyReferencePrefix: string = "teamrun.apiKey";
   public static readonly apiKeyVendorNames: Readonly<Record<ApiKeyVendor, string>> = {
     [ApiKeyVendor.Anthropic]: "Anthropic", [ApiKeyVendor.OpenAI]: "OpenAI", [ApiKeyVendor.Google]: "Google"
@@ -3319,6 +3346,14 @@ export class Resources {
 
   public static formatApiKeyDescription(vendor: string, used: string): string {
     return `${vendor} key ${Resources.maskedApiKey}. ${used}`;
+  }
+
+  public static formatInstructionDefaultChanged(name: string): string {
+    return `${name}: the default changed, compare`;
+  }
+
+  public static formatInstructionMarkdownLabel(name: string): string {
+    return `${name}, Markdown`;
   }
 
   public static formatRowAction(action: string, name: string): string {

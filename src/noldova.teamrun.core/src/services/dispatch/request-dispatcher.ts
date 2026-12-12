@@ -37,6 +37,8 @@ import {
   ApiKeyCreateParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
+  InstructionEditParams,
+  InstructionKeyParams,
   ProviderApiKeySetParams,
   SharedMcpTeammateSetParams,
   ComputerUseGrantIdParams,
@@ -143,6 +145,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IAcpAgentsService } from "../../interfaces/i-acp-agents.service.js";
 import type { IApiKeysService } from "../../interfaces/i-api-keys.service.js";
+import type { IInstructionsService } from "../../interfaces/i-instructions.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
@@ -184,6 +187,7 @@ export class RequestDispatcher {
   private readonly computerUseGrants: IComputerUseGrantsService | null;
   private readonly log: ILog | null;
   private readonly apiKeys: IApiKeysService | null;
+  private readonly instructions: IInstructionsService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -206,9 +210,11 @@ export class RequestDispatcher {
     acpAgents: IAcpAgentsService | null = null,
     organization: IOrganizationService | null = null,
     log: ILog | null = null,
-    apiKeys: IApiKeysService | null = null) {
+    apiKeys: IApiKeysService | null = null,
+    instructions: IInstructionsService | null = null) {
     this.log = log;
     this.apiKeys = apiKeys;
+    this.instructions = instructions;
     this.acpAgents = acpAgents;
     this.organization = organization;
     this.events = events;
@@ -355,6 +361,15 @@ export class RequestDispatcher {
         return null;
       case MethodName.ProviderApiKeySet:
         return (await RequestDispatcher.require(this.apiKeys, method).setProviderKeyAsync(ProviderApiKeySetParams.fromJson(payload))).toJson();
+      case MethodName.InstructionList:
+        return (await RequestDispatcher.require(this.instructions, method).listAsync()).map(t => t.toJson());
+      case MethodName.InstructionEdit:
+        return (await RequestDispatcher.require(this.instructions, method).editAsync(InstructionEditParams.fromJson(payload))).toJson();
+      case MethodName.InstructionReset:
+        await RequestDispatcher.require(this.instructions, method).resetAsync(InstructionKeyParams.fromJson(payload));
+        return null;
+      case MethodName.InstructionKeep:
+        return (await RequestDispatcher.require(this.instructions, method).keepAsync(InstructionKeyParams.fromJson(payload))).toJson();
       case MethodName.ComputerUseGrantList:
         return (await RequestDispatcher.require(this.computerUseGrants, method).listAsync(signal)).map(t => t.toJson());
       case MethodName.ComputerUseGrantRevoke:

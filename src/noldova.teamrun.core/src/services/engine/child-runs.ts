@@ -124,7 +124,7 @@ export class ChildRuns {
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       return new TurnRequest(provider, folder.path, params.brief, requested, null, [],
-        Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
+        Resources.formatSubAgentInstructions(turn.instructions, scratch, extras, await this.context.instructionEdits.readTextsAsync()),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras,
         await this.memories.ofAsync(turn.message.teammateId, requested.kind), false);
     };

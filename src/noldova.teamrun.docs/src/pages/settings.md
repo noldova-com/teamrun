@@ -151,6 +151,25 @@ See [Outside agents](outside-sessions.md).
 The [command line](command-line.md) uses the same folder.
 What TeamRun keeps there is on [Privacy and network](privacy.md).
 
+## Instructions
+
+Settings has a page **Instructions**: the texts TeamRun adds to what each teammate receives, such as its notes after a teammate's role, the line before a message it awaits a reply to, and the prompts of its own summary and title turns.
+
+![Settings › Instructions: the table of texts with when each is sent and its status, and an edited text opened beside the new default](/screenshots/settings-instructions.png)
+
+Each row shows the text's name, when TeamRun sends it, and its status: **Default**, **Edited** with a dot before its name, or **Locked**.
+Click a name, or press Enter on it, to open its text under the row, in Markdown, with a button that shows the rendered preview.
+**Edit** opens the text in an editor; **Save** (Ctrl+Enter, or Cmd+Enter on macOS) changes it for every teammate from their next turn, and **Cancel** (Escape) asks before it drops your changes.
+A text that names a variable, such as `{scratch folder}`, must keep it, since TeamRun fills it in, and can't name one TeamRun doesn't know.
+**Reset** brings back one text's default, and **Reset all edits** brings back every default.
+
+Locked texts tell a teammate who really sent a message, or what it may not do, so they always follow TeamRun's default.
+
+When a new version of TeamRun changes the default of a text you edited, its row says **default changed**.
+Click it to see your text beside the new default, with the changes marked, then **Keep mine**, **Use the new default**, or **Edit**.
+
+The search field finds a text by its name, when it's sent, or its words; a row that matches only in its text says so.
+
 ## What each provider can do
 
 Settings also has a page **What each provider can do**: pick a provider, and it shows each ability TeamRun knows, whether it works, or why it doesn't yet.
