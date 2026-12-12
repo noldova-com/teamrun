@@ -431,19 +431,20 @@ export class ModeGatePathsTests {
     const change = ask("teamrun.addChatFolder", "teamrun");
     const click = ask("browser.click", "browser");
     await host.until("the cards", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 2, host.runs());
+    const asked = await host.approvals.listAsync(new ChatIdParams(chat.id));
 
     const read = new RequestedSettings("fake", null, null, null, "read");
     await host.engine.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, read, work.id)));
     const changed = await change;
-    const cards = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    const cards = await Promise.all(asked.map(t => host.approvals.findAsync(t.id)));
     const reply = await host.messages.findAsync(sent.replies[0]?.id ?? "");
     await host.engine.cancelAsync(new MessageIdParams(reply?.id ?? ""));
     await click;
     await host.engine.waitForIdle();
 
     Assert.areEqual(PermissionAnswer.Denied, changed);
-    Assert.areEqual(`teamrun.addChatFolder ${ApprovalStatus.Denied},browser.click ${ApprovalStatus.Pending}`,
-      cards.map(t => `${t.nativeKind} ${t.status}`).join(","));
+    Assert.areEqual(`browser.click ${ApprovalStatus.Pending},teamrun.addChatFolder ${ApprovalStatus.Denied}`,
+      cards.map(t => `${t?.nativeKind ?? ""} ${t?.status ?? ""}`).sort().join(","));
     Assert.areEqual(MessageStatus.AwaitingApproval, reply?.status);
   }
 
