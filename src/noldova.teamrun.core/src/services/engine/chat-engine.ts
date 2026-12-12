@@ -1412,6 +1412,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     for (const id of wake.watchedIds)
       if (!this.watchedReplyEnded(await this.messages.findAsync(id, transaction)))
         return false;
+    if (wake.continued.some(t => this.state.runs.has(t.from) || this.owedWakes.owes(t.from)))
+      return false;
     const open = [...await this.wakes.listAsync(ChatWakeState.Waiting, transaction), ...await this.wakes.listAsync(ChatWakeState.Ready, transaction)];
     return !open.some(t => ChatEngine.continues(t, wake));
   }
