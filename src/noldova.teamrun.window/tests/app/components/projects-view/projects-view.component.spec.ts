@@ -75,6 +75,7 @@ import { OrganizationCatalog } from "../../../../src/app/services/organization-c
 import { ProjectsLayoutService } from "../../../../src/app/services/projects-layout.service";
 import { TeammateStatusStoreService } from "../../../../src/app/services/teammate-status-store.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
+import { TreeRowLook } from "../../../../src/app/services/tree-row-look";
 import { TeamRunCommands } from "../../../../src/app/teamrun-commands";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -1327,6 +1328,28 @@ describe("ProjectsViewComponent", () => {
       }
     });
 
+    it("draws chat rows 1.5rem high and 0.125rem apart under the window's tree look, and New chat, Open folder and headers 1.625rem high, 0.25rem apart",
+      async () => {
+        conversations = [SampleData.conversation, second, scratch];
+        await create();
+        AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+        TreeRowLook.paint(document.body);
+        try {
+          const box = (target: Element): DOMRect => target.getBoundingClientRect();
+          const [first, next] = [conversationRow(second.title), conversationRow(scratch.title)];
+          const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
+
+          AppearanceFixture.expectPixels(box(first).height, AppearanceFixture.toPixels(1.5));
+          AppearanceFixture.expectPixels(box(next).top - box(first).bottom, AppearanceFixture.toPixels(0.125));
+          for (const row of [newChat, openFolder, header(Resources.chatsTitle)])
+            AppearanceFixture.expectPixels(box(row).height, AppearanceFixture.toPixels(1.625));
+          AppearanceFixture.expectPixels(box(openFolder).top - box(newChat).bottom, AppearanceFixture.toPixels(0.25));
+        } finally {
+          TreeRowLook.erase(document.body);
+          AppearanceFixture.reset();
+        }
+      });
+
     it("sets each group's title in capitals, while the rows under it keep their own case", async () => {
       conversations = [SampleData.conversation, second, scratch];
       await create();
@@ -2272,14 +2295,21 @@ describe("ProjectsViewComponent", () => {
     const space = (step: number): number => AppearanceFixture.measureLook(`space-${step}`);
     const treeRow = (): number => AppearanceFixture.measureLook("space-6");
     const treeGap = (): number => AppearanceFixture.measureLook("space-half");
+    const actionRow = (): number => treeRow() + treeGap();
     const box = (target: Element): DOMRect => target.getBoundingClientRect();
     const closeInset = (): number => AppearanceFixture.measureLook("pill-padding") + (AppearanceFixture.measureLook("icon") - AppearanceFixture.measureLook("tab-action-slot")) / 2;
 
     beforeAll(() => EmulatedMediaFixture.emulateAsync("forced-colors", forcedColors));
 
-    beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
+    beforeEach(() => {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      TreeRowLook.paint(document.body);
+    });
 
-    afterEach(() => AppearanceFixture.reset());
+    afterEach(() => {
+      TreeRowLook.erase(document.body);
+      AppearanceFixture.reset();
+    });
 
     afterAll(() => EmulatedMediaFixture.resetAsync());
 
@@ -2377,7 +2407,7 @@ describe("ProjectsViewComponent", () => {
       const row = action(Resources.newConversationLabel);
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
-      AppearanceFixture.expectPixels(box(row).height, AppearanceFixture.measureLook("tree-row-height"));
+      AppearanceFixture.expectPixels(box(row).height, actionRow());
       AppearanceFixture.expectPixels(box(part(row, ".nol-teamrun-glyph")).left - box(row).left, space(2));
       AppearanceFixture.expectPixels(box(part(row, ".nol-teamrun-label")).left - box(part(row, ".nol-teamrun-glyph")).right, space(2));
     });
@@ -2498,7 +2528,7 @@ describe("ProjectsViewComponent", () => {
       await settle();
       const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
       const [organizations, projects, chats] = [header(Resources.organizationsTitle), header(Resources.projectsViewTitle), header(Resources.chatsTitle)];
-      const height = AppearanceFixture.measureLook("tree-row-height");
+      const height = actionRow();
 
       expect(element().querySelector(".nol-teamrun-project-row")).toBeNull();
       expect(height).toBeLessThan(AppearanceFixture.measureLook("section-header-height"));
@@ -2601,7 +2631,7 @@ describe("ProjectsViewComponent", () => {
         AppearanceFixture.expectPixels(box(text).left - box(row).left, space(2));
         AppearanceFixture.expectPixels(box(row).right, end);
         AppearanceFixture.expectPixels(box(row).height, treeRow());
-        AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, AppearanceFixture.measureLook("tree-row-height"));
+        AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, actionRow());
       }
     });
 
@@ -2620,7 +2650,7 @@ describe("ProjectsViewComponent", () => {
 
         for (const title of titles) {
           expect([labelOf(title).textTransform, labelOf(title).color]).toEqual(["uppercase", forcedColors === "active" ? canvasText : theme("text")]);
-          AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, AppearanceFixture.measureLook("tree-row-height"));
+          AppearanceFixture.expectPixels(box(find<HTMLElement>("nol-section-header", title)).height, actionRow());
         }
         document.documentElement.style.setProperty("--nol-text-panel", "1rem");
         try {

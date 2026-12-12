@@ -104,6 +104,23 @@ describe("TeamRun's window part", () => {
     expect(context.lines).toEqual([]);
   });
 
+  it("draws every tree row in the window 1.5rem high and 0.125rem apart while the window has it active, and the kit's own after", async () => {
+    const part = createPart();
+    const probe = document.body.appendChild(document.createElement("div"));
+    const sizes = (): readonly number[] => ["--nol-tree-row-height", "--nol-tree-row-gap"].map(t => {
+      probe.style.height = `var(${t})`;
+      return probe.getBoundingClientRect().height;
+    });
+
+    await part.activateAsync(new RecordingWindowPartContext());
+    const active = sizes();
+    await part.deactivateAsync();
+    const after = sizes();
+    probe.remove();
+
+    expect([active, after]).toEqual([[24, 2], [26, 4]]);
+  });
+
   it("places Explorer on the left; Background tasks, Pages, Changes, Plans and Sub-agents on the right, in an upper and a lower group; and Activity and Edited files at the bottom. Each view is shown at first and unpadded, so its list scrolls to the pane's edges, and there is no view for Teammates, Providers or MCP servers", async () => {
     const context = new RecordingWindowPartContext();
 

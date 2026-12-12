@@ -54,6 +54,7 @@ import { TitleModelOptions } from "./services/title-model-options";
 import { TimeFormatService } from "./services/time-format.service";
 import { TeamRunSearchSources } from "./services/teamrun-search-sources";
 import { TeammateStatusStoreService } from "./services/teammate-status-store.service";
+import { TreeRowLook } from "./services/tree-row-look";
 import { TeamRunCommands } from "./teamrun-commands";
 
 export class TeamRunWindowPart implements IWindowPart {
@@ -77,6 +78,7 @@ export class TeamRunWindowPart implements IWindowPart {
     SubAgentsBadge.register(context, store);
     AbilitySettingsRows.register(context, store);
     ComputerUseBorder.register(context);
+    TreeRowLook.paint(document.body);
     BrowserAvailability.register(context);
     TimeFormatService.register(context);
     ChatDetails.register(context);
@@ -194,6 +196,7 @@ export class TeamRunWindowPart implements IWindowPart {
       ChatPullRequests.release(this.activeContext);
       AbilitySettingsRows.release(this.activeContext);
       ComputerUseBorder.release(this.activeContext);
+      TreeRowLook.erase(document.body);
       BrowserAvailability.release(this.activeContext);
       TimeFormatService.release(this.activeContext);
       ChatDetails.release(this.activeContext);

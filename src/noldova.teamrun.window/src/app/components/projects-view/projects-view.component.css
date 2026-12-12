@@ -17,6 +17,7 @@
   --nol-teamrun-group-indent: calc(var(--nol-space-2) + var(--nol-icon));
   --nol-teamrun-nested-step: calc(var(--nol-icon) + var(--nol-space-1));
   --nol-section-header-space-above: var(--nol-row-gap);
+  --nol-teamrun-action-height: calc(var(--nol-space-6) + var(--nol-space-half));
 
   flex: auto;
   min-height: 0;
@@ -44,11 +45,6 @@
   user-select: none;
 }
 
-.nol-teamrun-drop-list {
-  --nol-tree-row-height: var(--nol-space-6);
-  --nol-tree-row-gap: var(--nol-space-half);
-}
-
 .nol-teamrun-row + .nol-teamrun-row,
 .nol-teamrun-row + .nol-teamrun-conversation-list,
 .nol-teamrun-drag-item + :is(.nol-teamrun-drag-item, .nol-teamrun-row),
@@ -64,7 +60,12 @@ nol-section-header + p.nol-teamrun-row,
 }
 
 .nol-teamrun-projects > nol-section-header {
-  --nol-section-header-height: var(--nol-tree-row-height);
+  --nol-section-header-height: var(--nol-teamrun-action-height);
+}
+
+.nol-teamrun-action,
+nol-section-header + p.nol-teamrun-row {
+  min-height: var(--nol-teamrun-action-height);
 }
 
 .nol-teamrun-row:hover {

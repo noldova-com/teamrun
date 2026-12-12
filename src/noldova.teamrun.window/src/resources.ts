@@ -887,6 +887,8 @@ export class Resources {
   public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";
   public static readonly accentProperty: string = "--nol-accent";
   public static readonly styleAttribute: string = "style";
+  public static readonly treeRowLook: ReadonlyMap<string, string> = new Map([["--nol-tree-row-height", "var(--nol-space-6)"],
+    ["--nol-tree-row-gap", "var(--nol-space-half)"]]);
   public static readonly borderColorPattern: RegExp = /^#[0-9A-Fa-f]{6}$/;
   public static readonly sentenceEnd: RegExp = /[.!?][*_~`]*(?=\s|$)/;
   public static readonly preloadedCodeLanguages: readonly string[] = ["ts", "bash", "json", "js", "python", "diff", "yaml", "html", "css"];
