@@ -53,14 +53,7 @@ LICENSE file in the root directory of this source tree.
   }
   @if (showsFooterWork()) {
     <div nolMessageFooterStart class="activity-line footer-work">
-      @if (fold().isLastTextOnly && groupHasActivity()) {
-        <button type="button" class="activity-toggle" data-nol-resizes-row [attr.aria-expanded]="isActivityOpen()" (click)="toggleActivity()">
-          <span class="activity-text">{{ activityLabel() }}</span>
-          <span class="activity-chevron material-symbols-rounded" aria-hidden="true">{{ isActivityOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
-        </button>
-      } @else {
-        <p class="activity-label">{{ activityLabel() }}</p>
-      }
+      <p class="activity-label">{{ activityLabel() }}</p>
     </div>
   }
   @if (isOwnWords()) {

@@ -482,13 +482,16 @@ describe("HistoryMessageComponent", () => {
     await userEvent.unhover(smallFrame);
   });
 
-  it("puts a finished reply's line in its footer under its answer, closed until asked, opens its steps and the text between them as one block before the answer, and lists the files it edited, with only a reply's last text shown", async () => {
+  it("puts a finished reply's line at its top, closed until asked, opens its steps and the text between them as one block right under it before the answer, keeps only the actions in its footer, and lists the files it edited, with only a reply's last text shown", async () => {
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps));
-    const toggle = element().querySelector<HTMLButtonElement>(".activity-toggle");
 
     await Wait.until(() => expect(element().querySelector(".nol-markdown-view")?.textContent?.trim()).toBe("Done."), MarkdownWait.coldImport);
     await Wait.until(() => expect(textOf(".nol-message-author")).toBe("Codex · Work"));
+    const toggle = element().querySelector<HTMLButtonElement>(".activity-toggle");
+    const answer = Required.of([...element().querySelectorAll(".nol-markdown-view")].at(-1));
+    expect(Required.of(toggle).compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect([toggle?.closest(".nol-message-footer"), element().querySelector(".nol-message-footer .activity-line")]).toEqual([null, null]);
     expect(textOf(".activity-toggle .activity-text")).toBe("Worked for 0s");
     expect(textOf(".activity-chevron")).toBe("chevron_right");
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
@@ -512,11 +515,11 @@ describe("HistoryMessageComponent", () => {
     expect([...element().querySelectorAll("nol-teamrun-activity-block .nol-tool-call-title")].map(t => t.textContent))
       .toEqual(["Listed the folder", "Edited D:\\other\\a.ts"]);
     await Wait.until(() => expect(blocks[0]?.querySelector(".step-text strong")?.textContent).toBe("the"), MarkdownWait.coldImport);
-    const answer = Required.of([...element().querySelectorAll(".nol-markdown-view")].at(-1));
-    expect(answer.textContent?.trim()).toBe("Done.");
-    expect(Required.of(blocks[0]).compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(Required.of(answer).compareDocumentPosition(Required.of(toggle)) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(toggle?.closest(".nol-message-footer")).not.toBeNull();
+    const shownAnswer = Required.of([...element().querySelectorAll(".nol-markdown-view")].at(-1));
+    expect(shownAnswer.textContent?.trim()).toBe("Done.");
+    expect(Required.of(toggle).compareDocumentPosition(Required.of(blocks[0])) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(Required.of(blocks[0]).compareDocumentPosition(shownAnswer) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(box("nol-teamrun-activity-block").top).toBeGreaterThanOrEqual(box(".activity-line").bottom - 0.5);
 
     await click(toggle);
     expect(element().querySelector("nol-teamrun-activity-block")).toBeNull();
@@ -813,7 +816,7 @@ describe("HistoryMessageComponent", () => {
       expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
     });
 
-    it("keeps its Working line and live step above its texts and steps while it runs, and its Worked for line in its footer under its answer once it ends, with only a reply's last text shown", async () => {
+    it("keeps its Working line and live step above its texts and steps while it runs, and its Worked for line in the same place above its answer once it ends, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       render(running(ls, narration, edit));
       await frames(() => textOf(".activity-step-title") === "Edited D:\\other\\a.ts");
@@ -825,8 +828,9 @@ describe("HistoryMessageComponent", () => {
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [ls, narration, edit, detail(3, DetailKind.Text, "Done.")]));
       await Wait.until(() => expect(shownTexts()).toEqual(["Done."]), MarkdownWait.coldImport);
 
-      expect(box(".activity-line").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
-      expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
+      expect(box(".activity-line").bottom).toBeLessThanOrEqual(box(".nol-markdown-view").top + 0.5);
+      expect(box(".activity-line").top - box(".nol-message-header").bottom).toBeLessThanOrEqual(AppearanceFixture.measureLook("space-4"));
+      expect(element().querySelector(".nol-message-footer .activity-line")).toBeNull();
     });
 
     it("moves its Working line between its top and its end at once as only a reply's last text is turned on and off while it works", async () => {
@@ -1637,7 +1641,7 @@ describe("HistoryMessageComponent", () => {
     }
   });
 
-  it("folds the text a reply had written before its last step when it was stopped, interrupted or failed, showing the text after it and its error below the block, with only a reply's last text shown", async () => {
+  it("folds the text a reply had written before its last step when it was stopped, interrupted or failed, showing its line above the text after it and its error, with only a reply's last text shown", async () => {
     context.changeSetting(Resources.showLastTextOnlySetting, true);
     const cut = [detail(0, DetailKind.Reasoning, "Weighing the answer."), detail(1, DetailKind.Text, "Here is half an answer"),
       detail(2, DetailKind.Command, "$ npm test\n", { command: "npm test", cwd: "D:\\repo", exitCode: null, status: "inProgress" }), detail(3, DetailKind.Text, "Then the rest")];
@@ -1653,7 +1657,7 @@ describe("HistoryMessageComponent", () => {
       const toggle = element().querySelector<HTMLButtonElement>(".activity-toggle");
 
       expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-      expect(box(".activity-toggle").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom);
+      expect(box(".activity-toggle").bottom).toBeLessThanOrEqual(box(".nol-markdown-view").top);
       expect(element().textContent).not.toContain("half an answer");
       expect(Required.of(element().textContent).includes("The provider stopped answering.")).toBe(cutCase.status === MessageStatus.Failed);
       await click(toggle);
@@ -3339,7 +3343,7 @@ describe("HistoryMessageComponent", () => {
   });
 
   it.each([MessageStatus.Cancelled, MessageStatus.Interrupted, MessageStatus.Failed])(
-    "keeps a working reply's texts in its live step line until it ends as %s, then shows the text after its last step above its Worked for line in its footer and keeps the narration before it folded, with only a reply's last text shown", async status => {
+    "keeps a working reply's texts in its live step line until it ends as %s, then shows the text after its last step under its Worked for line at its top and keeps the narration before it folded, with only a reply's last text shown", async status => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       const details = [detail(0, DetailKind.Text, "First a look."), detail(1, DetailKind.Command, "> ls", { tool: "Bash" }), detail(2, DetailKind.Text, "Then the rest.")];
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, details));
@@ -3351,8 +3355,8 @@ describe("HistoryMessageComponent", () => {
 
       await Wait.until(() => expect(ReplyTexts.outsideSteps(element())).toEqual(["Then the rest."]), MarkdownWait.coldImport);
       expect(element().textContent).not.toContain("First a look.");
-      expect(box(".activity-toggle").top).toBeGreaterThanOrEqual(box(".nol-markdown-view").bottom - 0.5);
-      expect(element().querySelector(".nol-message-footer .activity-toggle")).not.toBeNull();
+      expect(box(".activity-toggle").bottom).toBeLessThanOrEqual(box(".nol-markdown-view").top + 0.5);
+      expect(element().querySelector(".nol-message-footer .activity-line")).toBeNull();
       expect(Required.of(element().textContent).includes("The provider failed.")).toBe(status === MessageStatus.Failed);
       await click(element().querySelector<HTMLButtonElement>(".activity-toggle"));
       await Wait.until(() => expect(textOf("nol-teamrun-activity-block .step-text")).toBe("First a look."), MarkdownWait.coldImport);
@@ -5852,7 +5856,7 @@ describe("HistoryMessageComponent", () => {
       expect(element().querySelectorAll("nol-teamrun-reply-approvals")).toHaveLength(1);
     });
 
-    it("keeps a reply's line right under its name while it works, its spinner at its start, opens its steps right under it, moving nothing above them, and moves its line into its footer under its text once it ends, with only a reply's last text shown", async () => {
+    it("keeps a reply's line right under its name while it works, its spinner at its start, opens its steps right under it, moving nothing above them, and keeps its line in the same place, its steps still under it, once it ends, with only a reply's last text shown", async () => {
       context.changeSetting(Resources.showLastTextOnlySetting, true);
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Running, steps.slice(0, 2)));
       await frames(() => textOf(".activity-step-title") === "Here is the answer.");
@@ -5880,13 +5884,13 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(one("nol-teamrun-activity-block").querySelector("strong")).not.toBeNull(), MarkdownWait.coldImport);
 
       await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, steps.slice(0, 2)));
-      expect(element().querySelector(".nol-message-footer .activity-line")).not.toBeNull();
-      expect(line().top).toBeGreaterThanOrEqual(box(".nol-message-content").bottom - 0.5);
+      expect(element().querySelector(".nol-message-footer .activity-line")).toBeNull();
+      AppearanceFixture.expectPixels(line().top, start.top);
       AppearanceFixture.expectPixels(line().left, start.left);
       expect(textOf(".activity-text")).toBe("Worked for 0s");
       expect(element().querySelector(".activity-dot")).toBeNull();
       AppearanceFixture.expectPixels(box(".activity-toggle").left, start.left);
-      expect(box("nol-teamrun-activity-block").bottom).toBeLessThanOrEqual(line().top + 0.5);
+      expect(box("nol-teamrun-activity-block").top).toBeGreaterThanOrEqual(line().bottom - 0.5);
     });
 
     it("keeps a reply's line at its end, under its text, inside its content while it works and in its footer once it ends, its spinner at its start while working, and opens a run's steps right under the run's line, moving nothing above them", async () => {

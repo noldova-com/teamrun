@@ -42,12 +42,8 @@
   min-height: 0;
 }
 
-.footer-work :is(.activity-label, .activity-toggle) {
+.footer-work .activity-label {
   color: var(--nol-text-faint);
-}
-
-.footer-work .activity-toggle:hover {
-  color: var(--nol-text);
 }
 
 .activity-dot {

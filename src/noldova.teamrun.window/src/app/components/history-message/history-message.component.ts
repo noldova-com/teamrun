@@ -480,7 +480,7 @@ export class HistoryMessageComponent implements OnInit {
 
   protected readonly footerAlways: Signal<boolean> = ChatDetails.footerAlways;
 
-  protected readonly isWorkInFooter: Signal<boolean> = computed(() => !this.isGroupActive() && !this.hasStepLine());
+  protected readonly isWorkInFooter: Signal<boolean> = computed(() => !this.fold().isLastTextOnly && !this.isGroupActive() && !this.hasStepLine());
 
   protected readonly showsFooterWork: Signal<boolean> = computed(() => this.hasWorkLine() && this.isWorkInFooter());
   private readonly lineHead: Signal<Message> = computed(() => this.fold().isLastTextOnly ? this.message() : this.head() ?? this.message());

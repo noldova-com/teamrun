@@ -37,7 +37,8 @@ A step you denied shows **Denied**, not Failed.
 
 By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
 To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
-With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, only its last text shows, with the rest folded under its **Worked for** line.
+With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, the line stays there as **Worked for**, with the rest folded under it and only the last text shown below it.
+The reply's footer then keeps only its actions.
 
 A command step shows the command as its input and the result as its output.
 When a command such as `cat` or `Get-Content` prints a single file, the output uses the colours of that file's language.

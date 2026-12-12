@@ -34,7 +34,7 @@ Only providers that can name a chat are offered.
 
 Each switch changes how replies show, in every chat at once, a running reply included.
 
-- **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line.
+- **Show only a reply's last text**, off by default, folds a finished reply to its last text, with the rest under its **Worked for** line at the reply's top.
   Off, a reply's **Working for** line and live step sit at the reply's end, under its newest text or step, and once it ends its **Worked for** line moves into the reply's footer line.
   On, the line sits at the reply's top, under its name.
 - **Live step**, on by default, shows under a running reply's **Working for** line what the teammate does now, such as the command it runs.
