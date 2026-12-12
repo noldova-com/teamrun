@@ -437,6 +437,7 @@ export class WakeTurnsTests {
   @TestData("refused")
   @TestData("failed")
   @TestData("absent")
+  @TestData("planning")
   public async stopsAndResetsARunningReplyWhoseProviderDoesntConfirmItsSwitchToPlanningOnceTheChatPlansFirst(answer: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan"];
@@ -449,12 +450,12 @@ export class WakeTurnsTests {
     };
     const chat = await host.createChatAsync();
     host.adapter.afterDetails = () => host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("server", "npm start", () => Promise.resolve()));
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null, null, "ask"),
-      (await host.providerOfAsync()).id));
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null, null,
+      answer === "planning" ? "plan" : "ask"), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
     host.adapter.refusedPlans = answer === "refused" ? ["session-1"] : [];
     host.adapter.planFailure = answer === "failed" ? new Error("The switch timed out") : null;
-    if (answer === "absent")
+    if (answer === "absent" || answer === "planning")
       delete host.adapter.plansFirst;
 
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
@@ -462,7 +463,7 @@ export class WakeTurnsTests {
 
     const reply = await host.messages.findAsync(Listed.at(sent.replies, 0).id);
     const note = reply?.details.findLast(t => t.kind === DetailKind.Note)?.text;
-    const stopped = answer !== "confirmed";
+    const stopped = answer !== "confirmed" && answer !== "planning";
     Assert.areEqual(stopped ? Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName) : "undefined", String(note));
     Assert.areEqual(stopped ? "session-1" : String.empty, closed.join(","));
     Assert.areEqual(stopped, (await host.chats.findAsync(chat.id))?.sessionReset);
@@ -627,6 +628,71 @@ export class WakeTurnsTests {
     Assert.areEqual(Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName),
       String(reply?.details.findLast(d => d.kind === DetailKind.Note)?.text));
     Assert.areEqual(true, host.log.lines.includes(Resources.formatPlanFirstStopFailed(Listed.at(sent.replies, 0).id, "Error")));
+  }
+
+  @TestMethod
+  public async leavesTheSessionOfAReplyThatFinishedWhileItsSwitchWasPendingSoTheTurnQueuedBehindItKeepsWhatItResumed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    WakeTurnsTests.plans(host.adapter);
+    const asked = Promise.withResolvers<void>();
+    const switching = Promise.withResolvers<readonly string[]>();
+    host.adapter.plansFirst = () => {
+      asked.resolve();
+      return switching.promise;
+    };
+    const held = Promise.withResolvers<void>();
+    const finishing = Promise.withResolvers<void>();
+    host.adapter.holdTurn = request => {
+      if (request !== host.adapter.requests[0])
+        return Promise.resolve();
+      held.resolve();
+      return finishing.promise;
+    };
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]));
+    await held.promise;
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "@Alice go on", null, null, [], [alice.id]),
+      MessageDelivery.Queue));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+
+    const planning = host.engine.planFirstAsync(chat.id);
+    await asked.promise;
+    finishing.resolve();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    switching.resolve(["session-1"]);
+    await planning;
+    await host.engine.waitForIdle();
+
+    const first = await host.messages.findAsync(Listed.at(sent.replies, 0).id);
+    Assert.areEqual(MessageStatus.Completed, first?.status);
+    Assert.areEqual("session-1", String(Listed.at(host.adapter.requests, 1).resumeNativeSessionId));
+    Assert.areEqual("session-1", String((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.nativeSessionId));
+  }
+
+  @TestMethod
+  public async stopsARefusedReplyATaskKeepsOpenWithoutResettingTheNewerSessionItsTeammateMovedTo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    WakeTurnsTests.plans(host.adapter);
+    host.adapter.refusedPlans = ["session-1"];
+    host.adapter.unresumable = ["session-1"];
+    host.adapter.afterDetails = () => host.adapter.requests.length === 1
+      ? host.adapter.lastListener?.onTaskStartedAsync(new TaskStart("server", "npm start", () => Promise.resolve())) : Promise.resolve();
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    const first = await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go on", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+
+    await host.engine.planFirstAsync(chat.id);
+
+    const reply = await host.messages.findAsync(Listed.at(first.replies, 0).id);
+    Assert.areEqual(Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName),
+      String(reply?.details.findLast(t => t.kind === DetailKind.Note)?.text));
+    Assert.areEqual("session-2", String((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.nativeSessionId));
   }
 
   @TestMethod

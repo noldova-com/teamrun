@@ -873,25 +873,36 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const restricting: Promise<void>[] = [];
     for (const [id, run] of [...this.state.runs]) {
       const reply = await this.messages.findAsync(id);
-      const session = reply?.provenance?.nativeSessionId;
-      const kind = reply?.provenance?.requested.kind;
-      if (!run.isOpen || reply?.chatId !== chatId || Object.isNullOrUndefined(session) || Object.isUndefined(kind)
-        || !await this.plansFirstAsync(chatId, kind, reply.teammateId))
+      const provenance = reply?.provenance;
+      const session = provenance?.nativeSessionId;
+      if (!run.isOpen || reply?.chatId !== chatId || Object.isNullOrUndefined(provenance) || Object.isNullOrUndefined(session)
+        || !await this.plansFirstAsync(chatId, provenance.requested.kind, reply.teammateId))
         continue;
-      restricting.push(this.restrictSessionAsync(reply, this.registry.get(kind), session));
+      const adapter = this.registry.get(provenance.requested.kind);
+      if (!ReadOnlyLaunch.isReadOnly(provenance.requested, adapter) || ReplyPlan.ofDetails(reply.details)?.approved === true)
+        restricting.push(this.restrictSessionAsync(reply, provenance, adapter, session));
     }
     await Promise.all(restricting);
   }
 
-  private async restrictSessionAsync(reply: Message, adapter: IProviderAdapter, session: string): Promise<void> {
+  private async restrictSessionAsync(reply: Message, provenance: Provenance, adapter: IProviderAdapter, session: string): Promise<void> {
     if (await this.confirmsPlanAsync(adapter, session))
       return;
-    await this.stopStepAsync(reply, this.resetSessionAsync(new ChatSessionResetParams(reply.chatId, reply.teammateId)));
     const run = this.state.runs.get(reply.id);
-    if (run?.isOpen === true)
-      await this.stopStepAsync(reply, this.stopUnplannedAsync(reply, run, adapter));
+    if (run?.isOpen !== true)
+      return;
+    if (await this.holdsSessionAsync(reply, provenance, session))
+      await this.stopStepAsync(reply, this.resetSessionAsync(new ChatSessionResetParams(reply.chatId, reply.teammateId)));
+    await this.stopStepAsync(reply, this.stopUnplannedAsync(reply, run, adapter));
     if (!Object.isUndefined(adapter.closeSessions))
       await this.stopStepAsync(reply, adapter.closeSessions([session]));
+  }
+
+  private async holdsSessionAsync(reply: Message, provenance: Provenance, session: string): Promise<boolean> {
+    const held = Object.isNull(reply.teammateId)
+      ? await this.messages.findResumableSessionAsync(reply.chatId, provenance.requested.kind, provenance.providerId)
+      : (await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId)))?.nativeSessionId;
+    return held === session;
   }
 
   private async confirmsPlanAsync(adapter: IProviderAdapter, session: string): Promise<boolean> {
