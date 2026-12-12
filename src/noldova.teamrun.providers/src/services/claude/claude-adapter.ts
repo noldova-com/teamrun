@@ -722,11 +722,13 @@ export class ClaudeAdapter implements IProviderAdapter {
       if (!Object.isUndefined(open) && !open.isRetired && !this.unplacedMemory.has(open) && open.key === key && !(request.requested.planFirst && !open.isPlanning) && await open.prepare(ClaudeAdapter.senderOf(request), listener)
         && !open.isClosed) {
         if (open.adopts(request.tools)) {
-          if (!request.requested.planFirst)
-            await open.ensureMode(ClaudeModes.of(request.requested.mode), listener);
-          return [open, null];
+          const mode = ClaudeModes.of(request.requested.mode);
+          const refusal = request.requested.planFirst ? null : await open.ensureMode(mode, listener);
+          if (Object.isNull(refusal))
+            return [open, null];
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeChatEndedForMode(mode, refusal), null, null));
         }
-        if (open.isServed && !Object.isNull(endpoint))
+        else if (open.isServed && !Object.isNull(endpoint))
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForTools, null, null));
       }
       if (!Object.isUndefined(open)) {

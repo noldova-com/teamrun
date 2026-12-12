@@ -152,6 +152,8 @@ Each running task has a Stop, and **Clear finished tasks** clears the finished o
 A reply's header counts its tasks still running, such as `2 tasks running`.
 A Claude or Codex task can outlive its reply.
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
+That reply runs in the mode the chat holds when it starts, or in the provider's default mode when you've cleared the chat's mode, rather than the mode the task started in.
+When Claude Code won't switch out of a mode that allows more, TeamRun stops that reply and says why.
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
 

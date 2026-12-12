@@ -1517,6 +1517,85 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async switchesAWakeWithNoModeFromBypassToTheDefaultModeOrStopsItWhenClaudeKeepsBypass(refused: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const gate = new GateStep();
+    const ending = refused ? [new WaitForInterruptStep(), SdkMessages.failure("s-cleared", "error_during_execution", ["interrupted"])]
+      : [SdkMessages.success("s-cleared", "Stopped")];
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-cleared", "none", null, []),
+      SdkMessages.taskStarted("s-cleared", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-cleared", "Started")), gate,
+      SdkMessages.taskNotification("s-cleared", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      ...ending, new WaitForCloseStep()]);
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false);
+    const follower = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+
+    await adapter.runTurn(new TurnRequest(null, host.directory.path, "Start", new RequestedSettings("claude", null, null, null, Resources.bypassPermissionMode),
+      null, [], null, null), listener, new AbortController().signal);
+    if (refused)
+      query.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    gate.open();
+    const reply = await woken;
+    await adapter.shutdown();
+
+    Assert.areEqual(refused ? TurnOutcome.Interrupted : TurnOutcome.Completed, reply.outcome);
+    Assert.areEqual(refused ? String.empty : Resources.acceptEditsPermissionMode, query.permissionModes.join(","));
+    Assert.areEqual(JSON.stringify(refused ? [Resources.formatClaudeWakeModeRefused(Resources.acceptEditsPermissionMode, "Mode refused")] : []),
+      JSON.stringify(follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsAReplyInANewChatWhenClaudeRefusesToSwitchItsOpenChatFromTheBypassAWakeLeftItInOrMayHaveToTheRepliesMode(hung: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
+    const gate = new GateStep();
+    const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "Go on",
+      new RequestedSettings("claude", null, null, null, Resources.acceptEditsPermissionMode, false), resume, [], null, null);
+    const wide = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-wide", "none", null, []),
+      SdkMessages.taskStarted("s-wide", "server", undefined, true, "npm start"),
+      new StampedStep(SdkMessages.success("s-wide", "Started")), gate,
+      SdkMessages.taskNotification("s-wide", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      ...hung ? [new WaitForInterruptStep(), SdkMessages.failure("s-wide", "error_during_execution", ["interrupted"])]
+        : [SdkMessages.success("s-wide", "Stopped")],
+      new WaitForInputStep(), new StampedStep(SdkMessages.success("s-wide", "Again")), new WaitForCloseStep()]);
+    host.factory.next = wide;
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.bypassPermissionMode);
+    const woken = listener.wakeTurn.follow(new RecordingTurnListener(), new AbortController().signal);
+    await adapter.runTurn(request(null), listener, new AbortController().signal);
+    if (hung)
+      wide.permissionModeHangs.add(Resources.bypassPermissionMode);
+    gate.open();
+    const wake = await woken;
+    wide.permissionModeHangs.clear();
+    wide.permissionModeFailures.set(Resources.acceptEditsPermissionMode, new Error("Mode refused"));
+    const fresh = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-wide", "none", null, []), SdkMessages.success("s-wide", "Fresh"),
+      new WaitForCloseStep()]);
+    host.factory.next = fresh;
+    const next = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(request("s-wide"), next, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([hung ? TurnOutcome.Interrupted : TurnOutcome.Completed, TurnOutcome.Completed, 2]),
+      JSON.stringify([wake.outcome, result.outcome, host.factory.queries.length]));
+    Assert.areEqual(JSON.stringify([Resources.formatClaudeChatEndedForMode(Resources.acceptEditsPermissionMode, "Mode refused")]),
+      JSON.stringify(next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
+    Assert.areEqual(JSON.stringify([hung ? String.empty : Resources.bypassPermissionMode, Resources.acceptEditsPermissionMode, "s-wide"]),
+      JSON.stringify([wide.permissionModes.join(","), String(host.factory.lastOptions?.permissionMode), String(host.factory.lastOptions?.resume)]));
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
   public async saysTeamRunsToolsAreUnavailableInAWakeWhoseTokenIsRefusedAndResumesTheNextTurnOnANewChat(expired: boolean): Promise<void> {

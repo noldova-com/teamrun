@@ -76,6 +76,7 @@ export class ClaudeChat {
   private reserved: boolean = false;
   private refused: boolean = false;
   private mode: PermissionMode | null = null;
+  private mayBeIn: readonly PermissionMode[] = [];
   private leaveTo: PermissionMode | null = null;
   private readonly requestTimeout: number;
   private readonly token: string | null;
@@ -170,6 +171,7 @@ export class ClaudeChat {
   public attach(query: IClaudeQuery, mode: PermissionMode): void {
     this.query = query;
     this.mode = mode;
+    this.mayBeIn = [mode];
     this.rateLimit = null;
   }
 
@@ -184,17 +186,21 @@ export class ClaudeChat {
     await this.switchTo(Resources.planPermissionMode);
   }
 
-  public async ensureMode(mode: PermissionMode | null, listener: ITurnListener): Promise<void> {
-    if (Object.isNull(mode))
-      return;
+  public async ensureMode(mode: PermissionMode, listener: ITurnListener): Promise<string | null> {
+    const narrower = this.mayBeIn.every(t => t === mode || t === Resources.planPermissionMode);
     this.leaveTo = mode;
     try {
       if (this.mode !== mode)
         await this.switchTo(mode);
       this.leaveTo = null;
+      return null;
     }
     catch (error) {
-      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudePlanModeStayed(this.diagnostics.describe(error)), null, null));
+      const reason = this.diagnostics.describe(error);
+      if (!narrower)
+        return reason;
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudePlanModeStayed(reason), null, null));
+      return null;
     }
   }
 
@@ -605,8 +611,8 @@ export class ClaudeChat {
 
   private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery): Promise<void> {
     const planning = this.isPlanning;
-    const asked = Object.isNull(wake.mode) ? null : ClaudeModes.of(wake.mode);
-    const left = wake.planFirst ? asked ?? (planning ? this.leaveTo : this.mode ?? this.leaveTo) : null;
+    const asked = ClaudeModes.of(wake.mode);
+    const left = wake.planFirst ? asked : null;
     const turn = this.beginWake(wake, Object.isNull(left) ? null : () => this.setPermissionMode(left));
     const token = this.token;
     if (!Object.isNull(token))
@@ -618,7 +624,7 @@ export class ClaudeChat {
     if (wake.planFirst && !planning)
       await this.planWake(turn, wake);
     else if (!wake.planFirst)
-      await this.ensureMode(asked ?? this.leaveTo, wake);
+      await this.switchWake(turn, wake, asked);
     await this.applySender(query, wake.environment, wake);
     if (!Object.isNull(this.init))
       await turn.handle(this.init, query);
@@ -631,6 +637,7 @@ export class ClaudeChat {
     const timeout = Promise.withResolvers<never>();
     const timer = setTimeout(() => {
       this.mode = null;
+      this.mayBeIn = [...this.mayBeIn, mode];
       timeout.reject(new TimeoutException(Resources.formatClaudeModeSwitchTimedOut(mode, this.requestTimeout)));
     }, this.requestTimeout);
     try {
@@ -640,6 +647,16 @@ export class ClaudeChat {
       clearTimeout(timer);
     }
     this.mode = mode;
+    this.mayBeIn = [mode];
+  }
+
+  private async switchWake(turn: ClaudeTurn, wake: WakeTurn, mode: PermissionMode): Promise<void> {
+    const refusal = await this.ensureMode(mode, wake);
+    if (Object.isNull(refusal))
+      return;
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeWakeModeRefused(mode, refusal), null, null));
+    turn.markInterrupted();
+    this.interruptQuery();
   }
 
   private async planWake(turn: ClaudeTurn, wake: WakeTurn): Promise<void> {
