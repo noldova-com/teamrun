@@ -261,6 +261,7 @@ export class LocalAdapterTests {
       ["this-pc/Qwen3-4B-Q4_K_M", "Qwen3 4B Q4 K M", "On this PC · 0.2 GB · started by TeamRun", true, false]]),
       JSON.stringify(list.models.map(t => [t.id, t.displayName, t.description, t.supportsImages, t.isDefault])));
     Assert.areEqual("ask", list.defaultMode);
+    Assert.areEqual("ask", list.modes.filter(t => t.asksBeforeEdits).map(t => t.id).join(","));
     Assert.areEqual(JSON.stringify(list.models.map(t => t.id)), JSON.stringify((await turn.adapter.listModels(null)).models.map(t => t.id)));
   }
 

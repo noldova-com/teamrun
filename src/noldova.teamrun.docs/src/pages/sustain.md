@@ -71,6 +71,7 @@ TeamRun compares what the modes allow, never their names, and never picks a prov
 So a Codex teammate in Read Only skips Claude, whose only mode that just reads is Plan, and the next entry is tried.
 
 An entry whose provider has no such mode is passed over, even with usage left, and the next entry is tried.
+An added ACP agent doesn't say what its modes allow, so TeamRun counts each of them as allowing everything, and takes that entry only for a teammate whose own mode allows everything.
 When it's the only entry left, the teammate counts as out of usage, so a [hand-off to another teammate](#handing-off-to-another-teammate) can take the turn.
 
 TeamRun checks the mode again right before the provider starts the turn, before TeamRun follows up a finished background task, before a message is steered into it, when you allow one of its asks, such as approving its plan, again as your answer reaches the provider, when a tool asks for permission, when it sends to another chat, and as soon as you lower the teammate's mode.

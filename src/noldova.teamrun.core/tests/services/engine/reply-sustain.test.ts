@@ -1533,6 +1533,21 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async skipsAFallbackWhoseModesCarryNoMarksWhenTheTeammatesOwnModeAsksBeforeEdits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ReplySustainTests.otherKind(host, ["yolo", "plain"], new ModeMarks([], []), null);
+    ReplySustainTests.ownModes(host, ["ask", "full"], new ModeMarks([], [], ["ask"], ["full"]));
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeKindsAsync(host, "ask");
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    Assert.areEqual(0, other.requests.length);
+    const texts = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.map(d => d.text));
+    Assert.isTrue(texts.some(t => t.includes(Resources.formatSustainEntryModeUnkept(Resources.formatStoppedAccount("Fake provider", spare.label), "Bob"))));
+  }
+
+  @TestMethod
   public async holdsATeammateWhoseOwnKindIsGoneToReadOnlyWhenItsReplyWouldMoveOn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const other = ReplySustainTests.otherKind(host, ["accept"], new ModeMarks(["accept"], []), null);

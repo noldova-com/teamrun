@@ -54,6 +54,19 @@ export class ModeLevelsTests {
   }
 
   @TestMethod
+  public readsAFallbacksUnmarkedModeAsUnrestrictedSoItFitsOnlyAnUnrestrictedCeiling(): void {
+    const adapter = new FakeProviderAdapter();
+    adapter.modeIds = ["yolo", "plain"];
+
+    const translated = [ModeLevelsTests.unrestricted, ModeLevelsTests.editsUnasked, ModeLevelsTests.asks].map(t => String(ModeLevels.translate(adapter, t)));
+    const allowed = [ModeLevelsTests.unrestricted, ModeLevelsTests.editsUnasked, ModeLevelsTests.asks].map(t => ModeLevels.allows(adapter, "yolo", t));
+
+    Assert.areEqual("yolo,null,null", translated.join(","));
+    Assert.areEqual("true,false,false", allowed.join(","));
+    Assert.areEqual(ModeLevelsTests.asks, ModeLevels.levelOf(adapter, "yolo"));
+  }
+
+  @TestMethod
   public levelsAModeByItsMarksAndNoModeOrAnUnmarkedOneAtTheLevelAskedFor(): void {
     const modes = ModeLevelsTests.adapter().modes;
 

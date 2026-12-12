@@ -40,14 +40,15 @@ export class ModeLevels {
   }
 
   public static translate(adapter: IProviderAdapter, ceiling: number): string | null {
-    const fits = adapter.modes.filter(t => t.id !== adapter.planMode && ModeLevels.of(t, Resources.handOffAsksLevel) <= ceiling);
-    const top = Math.max(...fits.map(t => ModeLevels.of(t, Resources.handOffAsksLevel)));
-    const best = fits.filter(t => ModeLevels.of(t, Resources.handOffAsksLevel) === top);
+    const fits = adapter.modes.filter(t => t.id !== adapter.planMode && ModeLevels.of(t, Resources.handOffUnrestrictedLevel) <= ceiling);
+    const top = Math.max(...fits.map(t => ModeLevels.of(t, Resources.handOffUnrestrictedLevel)));
+    const best = fits.filter(t => ModeLevels.of(t, Resources.handOffUnrestrictedLevel) === top);
     return (best.find(t => t.id === adapter.defaultMode) ?? best[0])?.id ?? null;
   }
 
   public static allows(adapter: IProviderAdapter, id: string | null, ceiling: number): boolean {
     const chosen = id ?? adapter.defaultMode;
-    return !Object.isNull(chosen) && chosen !== adapter.planMode && adapter.modes.some(t => t.id === chosen) && ModeLevels.levelOf(adapter, chosen) <= ceiling;
+    const mode = adapter.modes.find(t => t.id === chosen && t.id !== adapter.planMode);
+    return !Object.isUndefined(mode) && ModeLevels.of(mode, Resources.handOffUnrestrictedLevel) <= ceiling;
   }
 }
