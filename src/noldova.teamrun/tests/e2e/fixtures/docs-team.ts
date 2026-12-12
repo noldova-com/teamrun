@@ -61,7 +61,7 @@ export class DocsTeam {
 
   public static async openAsync(page: Page, title: string): Promise<Locator> {
     await page.getByRole("treeitem", { name: new RegExp(title, "u") }).first().click({ timeout: 60_000 });
-    const panel = page.getByRole("tabpanel", { name: title, exact: true });
+    const panel = page.getByRole("tabpanel", { name: new RegExp(`^${title}(,|$)`, "u") });
     await expect(panel.getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
     return panel;
   }
