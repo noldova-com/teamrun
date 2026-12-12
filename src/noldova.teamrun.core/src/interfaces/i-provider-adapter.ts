@@ -45,7 +45,7 @@ export interface IProviderAdapter {
   runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
   readPlanUsage?(provider: Provider | null): Promise<PlanReading | null>;
   askIsolated?(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
-  plansFirst?(nativeSessionIds: readonly string[]): Promise<void>;
+  plansFirst?(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
   sharedServerUnavailable?(server: SharedMcpServerDefinition, provider: Provider, workingDirectory: string | null): SharedMcpRefusal | null;
   sharedServerNamespaceOf?(name: string): string;
   savedSecretsUnavailable?(server: SharedMcpServerDefinition): SharedMcpRefusal | null;

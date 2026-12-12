@@ -658,11 +658,12 @@ export interface IProviderAdapter {
 
   /**
    * Tells the provider that the member of these sessions plans first again, so any query it keeps open for them, such as one whose background
-   * task may still start a turn of its own, goes back to its plan mode now; absent for a provider that keeps no query open between turns. It
-   * never rejects: a query that doesn't switch is left for its next turn to handle.
+   * task may still start a turn of its own, goes back to its plan mode now; absent for a provider that can't switch a running session. The engine stops
+   * the reply of each session it returns, and of every session when it is absent or rejects, and starts that member's next turn in a new session.
    * @param nativeSessionIds The sessions.
+   * @returns The sessions that didn't confirm the switch, such as one whose switch was refused or timed out.
    */
-  plansFirst?(nativeSessionIds: readonly string[]): Promise<void>;
+  plansFirst?(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
 
   /**
    * Says why the provider can't take a shared MCP server, in a full sentence and in a few words as the panel shows them, or `null` when it can;
@@ -5698,6 +5699,14 @@ export declare class Resources {
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
     scratch?: string | null, extraFolders?: readonly string[]): string;
 
+  /**
+   * The log line when a provider's switch of a chat's running replies to planning rejects, with the provider's kind and the failure's kind.
+   */
+  public static formatPlanFirstSwitchFailed(kind: string, failureKind: string): string;
+  /**
+   * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
+   */
+  public static formatPlanFirstNotConfirmed(provider: string): string;
   /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
    */

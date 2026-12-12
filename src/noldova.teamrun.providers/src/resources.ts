@@ -3475,7 +3475,8 @@ export class Resources {
   }
 
   public static formatClaudePlanModeNotReturned(sessionId: string | null, error: string): string {
-    return `Claude's open chat on session ${sessionId} stayed out of its plan mode when the chat started planning first again, so its next turn tries again: ${error}`;
+    return `Claude's open chat on session ${sessionId} stayed out of its plan mode when the chat started planning first again, `
+      + `so TeamRun stops its reply and starts its next turn in a new session: ${error}`;
   }
 
   public static formatClaudePlanModeStayed(error: string): string {

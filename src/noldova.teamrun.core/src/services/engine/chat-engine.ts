@@ -110,6 +110,7 @@ import type { IPermissionAsker } from "../../interfaces/i-permission-asker.js";
 import type { ISenderSends } from "../../interfaces/i-sender-sends.js";
 import type { ISenderTokens } from "../../interfaces/i-sender-tokens.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
+import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
@@ -868,7 +869,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async planFirstAsync(chatId: string): Promise<void> {
-    const sessions = new Map<string, Set<string>>();
+    const sessions = new Map<string, Map<string, Message>>();
     for (const id of [...this.state.runs.keys()]) {
       const reply = await this.messages.findAsync(id);
       const session = reply?.provenance?.nativeSessionId;
@@ -876,10 +877,42 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       if (reply?.chatId !== chatId || Object.isNullOrUndefined(session) || Object.isUndefined(kind)
         || !await this.plansFirstAsync(chatId, kind, reply.teammateId))
         continue;
-      sessions.set(kind, (sessions.get(kind) ?? new Set<string>()).add(session));
+      if (!sessions.has(kind))
+        sessions.set(kind, new Map<string, Message>());
+      sessions.get(kind)?.set(session, reply);
     }
-    for (const [kind, ids] of sessions)
-      await this.registry.get(kind).plansFirst?.([...ids]);
+    for (const [kind, replies] of sessions) {
+      const adapter = this.registry.get(kind);
+      const ids = [...replies.keys()];
+      const refused = new Set(Object.isUndefined(adapter.plansFirst) ? ids : await this.unplannedAsync(adapter.plansFirst(ids), kind, ids));
+      for (const [session, reply] of replies)
+        if (refused.has(session))
+          await this.stopUnplannedAsync(reply, adapter, session);
+    }
+  }
+
+  private async unplannedAsync(switching: Promise<readonly string[]>, kind: string, ids: readonly string[]): Promise<readonly string[]> {
+    try {
+      return await switching;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatPlanFirstSwitchFailed(kind, Resources.formatFailureKind(error)));
+      return ids;
+    }
+  }
+
+  private async stopUnplannedAsync(reply: Message, adapter: IProviderAdapter, session: string): Promise<void> {
+    const stopped = await this.cancelAsync(new MessageIdParams(reply.id));
+    if (Object.isNull(reply.teammateId))
+      await this.chats.setSessionResetAsync(reply.chatId, true);
+    else
+      await this.chats.setMemberSessionAsync(new ChatMemberParams(reply.chatId, reply.teammateId), null, false, null);
+    const now = new Date().toISOString();
+    const text = Resources.formatPlanFirstNotConfirmed(adapter.descriptor.displayName);
+    const noted = stopped.withDetail(new MessageDetail(stopped.details.length, DetailKind.Note, text, null, now));
+    await this.messages.updateAsync(noted);
+    this.events.publish(new Event(EventName.MessageUpdated, noted.toJson()));
+    await adapter.closeSessions?.([session]);
   }
 
   public decideAsync(params: ApprovalDecideParams): Promise<Approval> {
