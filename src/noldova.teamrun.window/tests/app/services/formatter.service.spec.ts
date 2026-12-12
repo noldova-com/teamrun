@@ -519,7 +519,7 @@ describe("FormatterService", () => {
     { tool: "bash", command: "cat index.ts", title: "Read index.ts", expected: "Read index.ts" },
     { tool: "run_command", command: "npm test", title: null, expected: "Running a command" },
     { tool: "execute", command: "npm test", title: "npm test", expected: "Running a command" }
-  ])("keeps $tool commands behind their titles while running and after failure", ({ tool, command, title, expected }) => {
+  ])("keeps $tool command \"$command\" behind its label for title \"$title\" while running and after failure", ({ tool, command, title, expected }) => {
     const step = detail(0, DetailKind.Command, `${tool}: ${command}`, { tool, shellCommand: command, title, toolUseId: "t1" });
     const running = reply([step], MessageStatus.Running);
     const entries = formatter().activity(running);

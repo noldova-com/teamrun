@@ -933,11 +933,11 @@ describe("HistoryMessageComponent", () => {
       new ChatDetailCase("why a reply started", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, wake),
       new ChatDetailCase("why an idle compaction started a reply", Resources.showWakeReasonSetting, ".wake-note", MessageStatus.Completed, compaction),
       new ChatDetailCase("the live step", Resources.showLiveStepSetting, ".activity-step", MessageStatus.Running, wake)
-    ])("drops only $line with its switch off, at once, and moves what follows up by its height and gap, at the same text start", async ({ setting, selector, status, note }) => {
+    ])("drops only $line with its switch off and moves what follows up, preserving its text start and the summary gap", async ({ setting, selector, status, note }) => {
       render(reply(status, note));
       await fixture.whenStable();
       const line = box(selector);
-      const next = selector === ".activity-step" ? one(".nol-message-content") : Required.of(one(selector).parentElement?.nextElementSibling ?? one(selector).nextElementSibling);
+      const next = selector === ".activity-step" ? one(".nol-message-content") : one(".run-toggle");
       const before = next.getBoundingClientRect();
       const header = box(".nol-message-header");
       const others = [selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
@@ -945,11 +945,18 @@ describe("HistoryMessageComponent", () => {
       context.changeSetting(setting, false);
       fixture.detectChanges();
       const after = next.getBoundingClientRect();
-      const gap = selector === ".activity-step" ? line.top - box(".activity-line").bottom : before.top - line.bottom;
 
       expect([element().querySelector(selector), selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null])
         .toEqual([null, ...others]);
-      AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - gap);
+      if (selector === ".activity-step") {
+        const gap = line.top - box(".activity-line").bottom;
+        AppearanceFixture.expectPixels(after.bottom, before.bottom - line.height - gap);
+      } else {
+        const gap = AppearanceFixture.measureLook("message-block-gap");
+        AppearanceFixture.expectPixels(before.top, line.bottom + gap);
+        AppearanceFixture.expectPixels(after.top, header.bottom + gap);
+        AppearanceFixture.expectPixels(after.height, before.height);
+      }
       AppearanceFixture.expectPixels(after.left, before.left);
       expectSameBox(box(".nol-message-header"), header);
 

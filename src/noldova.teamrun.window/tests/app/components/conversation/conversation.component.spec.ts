@@ -42,6 +42,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { WaitingListEdges } from "../../../fixtures/waiting-list-edges.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -320,6 +321,51 @@ describe("ConversationComponent", () => {
   ])("in $look", ({ mode }) => {
     beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
     afterEach(() => AppearanceFixture.reset());
+
+    it("spaces the folded activity summary equally between the reply header and the first paragraph", async () => {
+      AppearanceFixture.apply(undefined, mode);
+      const completed = SampleData.withStatus(answer, MessageStatus.Completed, [
+        SampleData.detail(0, DetailKind.Reasoning, "Check the parser."),
+        new MessageDetail(1, DetailKind.Command, "git status", { tool: "Bash", shellCommand: "git status", toolUseId: "s" }, SampleData.timestamp),
+        new MessageDetail(2, DetailKind.Note, "Clean", { toolUseId: "s", isError: false }, SampleData.timestamp),
+        new MessageDetail(3, DetailKind.Command, "npm test", { tool: "Bash", shellCommand: "npm test", toolUseId: "t" }, SampleData.timestamp),
+        new MessageDetail(4, DetailKind.Note, "3 tests passed", { toolUseId: "t", isError: false }, SampleData.timestamp),
+        SampleData.detail(5, DetailKind.Text, "All three parser tests passed.")
+      ]);
+      context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, completed], false, false).toJson());
+      element().style.width = "1024px";
+      shown.set(true);
+      await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())?.textContent).toContain("parser tests"), MarkdownWait.coldImport);
+      await settle();
+
+      const reply = Required.of(WaitingListEdges.lastReplyOf(element()));
+      const header = Required.of(reply.querySelector(".nol-message-header")).getBoundingClientRect();
+      const summary = Required.of(reply.querySelector(".run-toggle"));
+      const paragraph = Required.of(WaitingListEdges.replyTextOf(element())).getBoundingClientRect();
+      expect(summary.getAttribute("aria-expanded")).toBe("false");
+      expect(summary.querySelector(".run-text")?.textContent?.trim()).toBe("Ran 2 commands, thought once");
+      const box = summary.getBoundingClientRect();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const above = (box.top - header.bottom) / rem;
+      const below = (paragraph.top - box.bottom) / rem;
+      expect(above).toBeCloseTo(0.5, 2);
+      expect(below).toBeCloseTo(0.5, 2);
+    });
+
+    it("keeps the original header gap when the reply starts with text and has no steps", async () => {
+      AppearanceFixture.apply(undefined, mode);
+      element().style.width = "1024px";
+      shown.set(true);
+      await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())?.textContent).toContain("npm test"), MarkdownWait.coldImport);
+      await settle();
+
+      const reply = Required.of(WaitingListEdges.lastReplyOf(element()));
+      expect(reply.querySelector(".run-toggle")).toBeNull();
+      const header = Required.of(reply.querySelector(".nol-message-header")).getBoundingClientRect();
+      const paragraph = Required.of(WaitingListEdges.replyTextOf(element())).getBoundingClientRect();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      expect((paragraph.top - header.bottom) / rem).toBeCloseTo(0.3125, 4);
+    });
 
     it("starts the history right under the teammate row, with no line between them", async () => {
       await Wait.until(() => expect(store().loaded()).toBe(true));
