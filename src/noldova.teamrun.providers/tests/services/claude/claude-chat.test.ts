@@ -1811,14 +1811,14 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async preparesNoTurnBeforeAQueryIsAttached(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
 
     Assert.isFalse(await chat.prepare({}, new RecordingTurnListener()));
   }
 
   @TestMethod
   public async refusesToRunATurnBeforeAQueryIsAttached(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const listener = new RecordingTurnListener();
 
     const error = await Assert.throwsAsync(() => chat.run(new ClaudeTurn(listener, null, new DeltaStream(listener, 1), null, chat.tasks),
@@ -1829,7 +1829,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async refusesToRunATurnWhoseMessageHasNoId(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([]);
     chat.attach(query, "acceptEdits");
     const listener = new RecordingTurnListener();
@@ -1842,7 +1842,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async listsNoCommandsBeforeAQueryIsAttachedAndAsksTheQueryOnceAfter(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([]);
     query.commands = [{ name: "review", description: "Review", argumentHint: "" }];
     const signal = new AbortController().signal;
@@ -1855,7 +1855,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async keepsTheListTheSessionGaveWhileClaudeCodesOwnListWasStillComing(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([SdkMessages.commandsChanged("s-1", [{ name: "deploy", description: "Deploy", argumentHint: "" }]),
       SdkMessages.success("s-1", "done")]);
     const pending = Promise.withResolvers<SlashCommand[]>();
@@ -1873,7 +1873,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async keepsEachCommandsAliasesWhenTheSessionsInitNamesItWithoutThem(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([{ ...SdkMessages.init("s-1", "none", null, []), slash_commands: ["usage", "/deploy"] }, SdkMessages.success("s-1", "done")]);
     query.commands = [{ name: "usage", description: "Usage", argumentHint: "", aliases: ["cost", "/stats"] }, { name: "review", description: "Review", argumentHint: "" }];
     chat.attach(query, "acceptEdits");
@@ -1889,7 +1889,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async returnsToPlanOnlyOnceAQueryIsAttachedAndKeepsItsModeWhenClaudeRefuses(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     const query = new FakeClaudeQuery([]);
     await chat.returnToPlan();
     chat.attach(query, "acceptEdits");
@@ -1905,7 +1905,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async failsATurnThatReachesAChatWhoseQueryHasEnded(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     chat.attach(new FakeClaudeQuery([SdkMessages.init("s-12", "none", null, [])]), "acceptEdits");
     const first = new RecordingTurnListener();
     const ended = new ClaudeTurn(first, null, new DeltaStream(first, 1), null, chat.tasks);
@@ -1926,7 +1926,7 @@ export class ClaudeChatTests {
     const query = new FakeClaudeQuery([new WaitForCloseStep()]);
     query.interruptFailure = new Error("Interrupt refused");
     let closed = 0;
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => { closed += 1; });
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => { closed += 1; }, ClaudeChatTests.unrefreshed);
     chat.attach(query, "acceptEdits");
 
     await chat.stop();
@@ -1942,7 +1942,7 @@ export class ClaudeChatTests {
     const query = new FakeClaudeQuery([new WaitForCloseStep()]);
     const log = new RecordingLog();
     let closed = 0;
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => { closed += 1; }, undefined, undefined, undefined, null, log);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => { closed += 1; }, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, log);
     chat.attach(query, "acceptEdits");
     const listener = new RecordingTurnListener();
     listener.onTaskEndedAsync = end => {
@@ -1964,7 +1964,7 @@ export class ClaudeChatTests {
 
   @TestMethod
   public async passesOnTheFailureToTakeTheLastTextOfATurnWhoseQueryEndsWithoutAResult(): Promise<void> {
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed);
     chat.attach(new FakeClaudeQuery([
       SdkMessages.init("s-70", "none", null, []),
       SdkMessages.textDelta("s-70", "33333333-3333-3333-3333-333333333333", 0, "Partial")
@@ -1987,7 +1987,7 @@ export class ClaudeChatTests {
   @TestMethod
   public async settlesTheTurnOfAnEndedQueryWhoseListenerFailsToTakeASubAgentsStop(): Promise<void> {
     const log = new RecordingLog();
-    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, undefined, undefined, undefined, null, log);
+    const chat = new ClaudeChat("chat", 10, 1, 50, () => undefined, ClaudeChatTests.unrefreshed, undefined, undefined, undefined, null, log);
     chat.attach(new FakeClaudeQuery([
       SdkMessages.init("s-61", "none", null, []),
       SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.toolUse("toolu_a", "Agent", { description: "Explore the parser", prompt: "Find it" })],
@@ -3398,6 +3398,10 @@ export class ClaudeChatTests {
   private static request(host: ClaudeTestHost, prompt: string, resume: string | null, token: string): TurnRequest {
     return new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("claude", null, null), resume, [], null, null,
       { [ProtocolResources.senderTokenVariable]: token });
+  }
+
+  private static async unrefreshed(): Promise<void> {
+    await Promise.resolve();
   }
 
   private static keysFailingAfterTheFirstRead(): NamedApiKeys {

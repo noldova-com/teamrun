@@ -81,7 +81,7 @@ export class ClaudeChat {
   private readonly token: string | null;
   private readonly diagnostics: ClaudeDiagnostics;
   private readonly ownServersStarted: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null;
-  private readonly refreshMasks: (() => Promise<void>) | null;
+  private readonly refreshMasks: () => Promise<void>;
   private readonly silence: Deadline;
   private readonly idle: Deadline;
   private readonly unstarted: Deadline;
@@ -95,10 +95,11 @@ export class ClaudeChat {
   private compacting: Promise<void> = Promise.resolve();
 
   public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
-    tasks: ClaudeTasks = new ClaudeTasks(), plan: ClaudePlan = new ClaudePlan(), subAgents: ClaudeSubAgents = new ClaudeSubAgents(), token: string | null = null,
+    refreshMasks: () => Promise<void>, tasks: ClaudeTasks = new ClaudeTasks(), plan: ClaudePlan = new ClaudePlan(),
+    subAgents: ClaudeSubAgents = new ClaudeSubAgents(), token: string | null = null,
     log: ILog | null = null, requestTimeout: number = Resources.claudeUsageTimeout,
     ownServersStarted: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null = null, timer: ITimer = new NodeTimer(),
-    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, refreshMasks: (() => Promise<void>) | null = null) {
+    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit) {
     this.key = key;
     this.refreshMasks = refreshMasks;
     this.requestTimeout = requestTimeout;
@@ -636,8 +637,6 @@ export class ClaudeChat {
   }
 
   private async refreshedAsync(turn: ClaudeTurn): Promise<boolean> {
-    if (Object.isNull(this.refreshMasks))
-      return true;
     try {
       await this.refreshMasks();
       return true;

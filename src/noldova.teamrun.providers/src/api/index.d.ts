@@ -10200,6 +10200,9 @@ export declare class ClaudeChat {
    * @param streamInterval How often a wake reply's streamed text is reported, in milliseconds.
    * @param wakeGrace How long an idle query stays open after a task ended, for the turn its end may start, in milliseconds.
    * @param onClosed Called once, when the query closes.
+   * @param refreshMasks Reads the stored keys again for the masks the chat's diagnostics keep, awaited as each wake begins, before any of its output is
+   * handled: a wake Claude Code starts itself, a wake for ended tasks and an idle compaction. A key stored since the chat's last turn is then hidden in
+   * the wake too. When it fails, the wake fails with its message and sends nothing, and a wake Claude Code started is interrupted.
    * @param tasks The query's shell tasks; by default they follow output files every {@link Resources.taskOutputFollowInterval} milliseconds.
    * @param plan The session's to-do list, which a query that resumes the session takes over; a new one by default.
    * @param subAgents The query's sub-agents; a new set by default.
@@ -10220,14 +10223,11 @@ export declare class ClaudeChat {
    * Claude Code's `/compact` in its live session as a wake the turn's listener may refuse, and closes when it does. A turn that comes while the
    * listener decides goes first: the chat stays open for it, and a wake given meanwhile ends interrupted without sending `/compact`. A wake the
    * listener fails to give is logged, and the chat closes at the idle limit.
-   * @param refreshMasks Reads the stored keys again for the masks the chat's diagnostics keep, awaited as each wake begins, before any of its output is
-   * handled: a wake Claude Code starts itself, a wake for ended tasks and an idle compaction. A key stored since the chat's last turn is then hidden in
-   * the wake too. When it fails, the wake fails with its message and sends nothing, and a wake Claude Code started is interrupted. None by default.
    */
-  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void, tasks?: ClaudeTasks,
-    plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null, requestTimeout?: number,
-    ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer, silenceLimit?: number, idleLimit?: number,
-    refreshMasks?: (() => Promise<void>) | null);
+  public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
+    refreshMasks: () => Promise<void>, tasks?: ClaudeTasks, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null,
+    requestTimeout?: number, ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer,
+    silenceLimit?: number, idleLimit?: number);
 
   /**
    * The settings the query was started with.
