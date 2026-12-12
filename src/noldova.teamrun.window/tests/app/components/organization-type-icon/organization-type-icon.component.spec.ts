@@ -39,13 +39,32 @@ describe("OrganizationTypeIconComponent", () => {
     expect([box.width > 0, box.height > 0]).toEqual([true, true]);
   });
 
-  it("shows nothing for no type or a type without an icon", async () => {
+  it("shows a unit's own color over its type's, and a colored type without an icon as the default icon", async () => {
+    fixture.componentRef.setInput("type", new NodeType("squad", "Squad", "apartment", "#1a2b3c", SampleData.timestamp, SampleData.timestamp));
+    fixture.componentRef.setInput("color", "#0a0b0c");
+    await fixture.whenStable();
+    const own = getComputedStyle(PartReads.one(PartReads.elementOf(fixture.nativeElement), icon)).color;
+    fixture.componentRef.setInput("type", new NodeType("plain", "Plain", null, "#1a2b3c", SampleData.timestamp, SampleData.timestamp));
+    fixture.componentRef.setInput("color", undefined);
+    await fixture.whenStable();
+    const shown = PartReads.one(PartReads.elementOf(fixture.nativeElement), icon);
+
+    expect([own, shown.textContent?.trim(), getComputedStyle(shown).color]).toEqual(["rgb(10, 11, 12)", "category", "rgb(26, 43, 60)"]);
+  });
+
+  it("shows nothing for no type, a type without an icon or color, or one whose unit clears the color", async () => {
+    fixture.componentRef.setInput("type", new NodeType("plain", "Plain", null, "#1a2b3c", SampleData.timestamp, SampleData.timestamp));
+    fixture.componentRef.setInput("color", null);
+    await fixture.whenStable();
+    const cleared = PartReads.elementOf(fixture.nativeElement).querySelector(icon);
+    fixture.componentRef.setInput("color", undefined);
+
     fixture.componentRef.setInput("type", null);
     await fixture.whenStable();
     const none = PartReads.elementOf(fixture.nativeElement).querySelector(icon);
     fixture.componentRef.setInput("type", new NodeType("plain", "Plain", null, null, SampleData.timestamp, SampleData.timestamp));
     await fixture.whenStable();
 
-    expect([none, PartReads.elementOf(fixture.nativeElement).querySelector(icon)]).toEqual([null, null]);
+    expect([cleared, none, PartReads.elementOf(fixture.nativeElement).querySelector(icon)]).toEqual([null, null, null]);
   });
 });

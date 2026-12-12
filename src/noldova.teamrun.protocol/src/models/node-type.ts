@@ -50,6 +50,10 @@ export class NodeType {
       throw new ArgumentException(Resources.invalidNodeTypeColor, Resources.colorField);
   }
 
+  public static paletteColorBeside(types: readonly NodeType[]): string {
+    return Resources.nodeTypePalette.reduce((best, t) => types.filter(u => u.color === t).length < types.filter(u => u.color === best).length ? t : best);
+  }
+
   public static readName(reader: JsonReader): string {
     const name = reader.readString(Resources.nameField);
     if (!NodeType.allowsName(name))

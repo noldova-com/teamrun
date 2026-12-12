@@ -381,6 +381,7 @@ export class ChangeSubjects {
     return Object.isNull(lead) ? null : ChangeSubjects.unitView(organization, payload, Resources.formatUpdateUnitRequest, [
       ...Object.hasOwn(payload, Resources.nameField) ? [ChangeSubjects.detail(Resources.nameLabel, String(payload[Resources.nameField]), PermissionDetailKind.AgentText)] : [],
       ...ChangeSubjects.typeOf(organization, payload),
+      ...ChangeSubjects.colorOf(payload),
       ...lead
     ]);
   }
@@ -471,6 +472,13 @@ export class ChangeSubjects {
       return [];
     const type = organization.nodeTypes.find(t => t.id === typeId);
     return [ChangeSubjects.detail(Resources.typeLabel, type?.name ?? String(typeId), PermissionDetailKind.AgentText)];
+  }
+
+  private static colorOf(payload: Readonly<Record<string, JsonValue>>): readonly IPermissionDetail[] {
+    const color = payload[Resources.colorField];
+    if (Object.isUndefined(color))
+      return [];
+    return [ChangeSubjects.detail(Resources.colorLabel, Object.isNull(color) ? Resources.typeColorLabel : String(color), PermissionDetailKind.AgentText)];
   }
 
   private static positionOf(payload: Readonly<Record<string, JsonValue>>): IPermissionDetail {

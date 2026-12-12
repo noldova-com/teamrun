@@ -53,6 +53,21 @@ export class DepartmentUpdateParamsTests {
   }
 
   @TestMethod
+  public setsOrClearsAUnitsOwnColorAndCountsItAsAChange(): void {
+    const department = new Department("d1", "Design", "department", OrganizationParent.person, null, 0, "c", "u", "red");
+    const set = new DepartmentUpdateParams("o1", "d1", undefined, undefined, undefined, "teal");
+    const cleared = DepartmentUpdateParams.fromJson({ organizationId: "o1", departmentId: "d1", color: null });
+
+    Assert.areEqual('{"organizationId":"o1","departmentId":"d1","color":"teal"}', JSON.stringify(set.toJson()));
+    Assert.areEqual('{"organizationId":"o1","departmentId":"d1","color":null}', JSON.stringify(cleared.toJson()));
+    Assert.isUndefined(DepartmentUpdateParams.fromJson({ organizationId: "o1", departmentId: "d1", name: "Design" }).color);
+    Assert.areEqual("teal|null|red", [set.applyTo(department, "later").color, cleared.applyTo(department, "later").color,
+      new DepartmentUpdateParams("o1", "d1", "Product", undefined).applyTo(department, "later").color].map(String).join("|"));
+    Assert.areEqual("$.input.color", Assert.throws(() => DepartmentUpdateParams.fromJson({ organizationId: "o1", departmentId: "d1", color: "Pink" }, "$.input"), JsonException).path);
+    Assert.areEqual("color", Assert.throws(() => new DepartmentUpdateParams("o1", "d1", undefined, undefined, undefined, "#FFF"), ArgumentException).parameterName);
+  }
+
+  @TestMethod
   public validatesConstructorArguments(): void {
     Assert.areEqual("organizationId", Assert.throws(() => new DepartmentUpdateParams(" ", "d1", "Design", undefined), ArgumentException).parameterName);
     Assert.areEqual("$.input.organizationId", Assert.throws(() => DepartmentUpdateParams.fromJson({ departmentId: "d1", name: "Design" }, "$.input"), JsonException).path);

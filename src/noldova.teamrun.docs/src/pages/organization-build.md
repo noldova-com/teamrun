@@ -11,7 +11,7 @@ Say you want an App team, led by Builder with Tester under it, and a Review team
    Choose its row to open it.
 2. In its header, choose **Edit structure**.
 3. Under **You**, choose **Add unit**.
-   A new organization has no types yet, so **New type** opens at once: type `Team` as the **Type name**, pick an **Icon** and an **Icon color** if you like, and choose **Create**.
+   A new organization has no types yet, so **New type** opens at once: type `Team` as the **Type name**, pick an **Icon** if you like, keep the **Color** TeamRun picked or choose another, and choose **Create**.
 4. Back in **New unit**, type `App` as the **Unit name**.
 5. Under **Leader**, choose Builder, or **New teammate…** to make it now.
    Choose **Create**.
@@ -87,6 +87,9 @@ Choose a unit's **Edit** button, or click its card, to open it in the unit edito
 
 - **Name** renames it.
 - **Type** changes its type.
+- **Color** gives the unit its own colour, in place of its type's.
+  The line beside it says where the colour comes from, such as **From Team** or **Own color**.
+  **Use the type's color** takes the unit's own colour away again.
 - **Leader** chooses its leader from its members, from any other teammate, or **No leader**.
   A leader from elsewhere moves into the unit.
 - **Reports to** moves it under you, a teammate or another unit.
@@ -94,7 +97,7 @@ Choose a unit's **Edit** button, or click its card, to open it in the unit edito
   Check the name in the confirmation before you delete it.
   Its members leave it and its units move up; the confirmation says where they go.
 
-![The unit editor for the App team with its name, type, leader and reporting line](/screenshots/organization-unit-editor.png)
+![The unit editor for the App team with its name, type, colour from its type, leader and reporting line](/screenshots/organization-unit-editor.png)
 
 ### Take a teammate out
 
@@ -109,17 +112,22 @@ To rename a teammate, or change its provider or model, use its dialog in [Teamma
 ## Types
 
 Each organization has its own types, such as Team, Department or Branch.
-A type's icon, in its colour, shows before its units' names in the tree, the unit editor and the Explorer, and choices name a unit with its type, such as `App (Team)`.
+A type's icon, in the unit's colour, shows before its units' names in the tree, the unit editor and the Explorer, and choices name a unit with its type, such as `App (Team)`.
+A type with a colour and no icon shows a plain shape in its place.
 
 To manage them, choose **Edit structure**, then **Types…**:
 
-- **New type…** makes one, with its **Type name**, an optional **Icon** and an optional **Icon color**, a standard one or your own.
+- **New type…** makes one, with its **Type name**, an optional **Icon** and a **Color**, a standard one or your own.
+  TeamRun picks the standard colour your types use least, so each new type looks different; you can choose another, or **None**.
 - **Edit** on a type changes it.
 - **Delete** on a type deletes it at once.
   A type that a unit still has can't be deleted: TeamRun says how many units have it, so you can give them another type first.
 
 Two types in one organization can't share a name.
 
+![The New type dialog with its name, icon and the colour TeamRun picked](/screenshots/organization-type-dialog.png)
+
 ## Organizations from earlier versions
 
 If you used TeamRun 0.0.8 or earlier, your departments became units of a type named Department, in an organization named My organization.
+Types made before units had colours, and left without one, each got a standard colour when you updated, in the order of the types and one your organization didn't use yet where it could, so your chart tells them apart.

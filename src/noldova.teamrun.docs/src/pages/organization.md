@@ -13,7 +13,8 @@ The next two say how to [build your organization](organization-build.md) and how
 - **Unit:** a group in your organization, such as a team or a department.
   TeamRun calls them all units.
 - **Type:** what kind of unit it is, which you name yourself, such as Team, Department or Branch.
-  Each type can have an icon and a colour.
+  Each type has a colour, and can have an icon.
+  A unit takes its type's colour unless you give it its own.
   The **Delete** button and confirmation name the unit itself, such as **Delete App**.
 - **Leader:** the teammate who leads a unit.
   A unit can also have no leader: it only groups people, and its members, and the leaders of units inside it, report to the nearest leader above it, or to you.
@@ -51,7 +52,7 @@ You move around the tree like a map:
 
 ![The canvas's zoom, Fit, 100% and overview map controls](/screenshots/organization-canvas-controls.png)
 
-A unit's card shows its type's icon and colour, its name, how many teammates it holds, and a summary such as `2 working · 1 idle`.
+A unit's card shows its type's icon in the unit's colour, its name, how many teammates it holds, and a summary such as `2 working · 1 idle`.
 A unit's **Hide App's members** button (named after the unit) folds it, so its cards hide behind a line such as `3 members hidden`; **Show App's members** opens it again.
 TeamRun keeps which units you folded across a restart.
 
@@ -109,7 +110,7 @@ Point at a card, or reach it with Tab, to see its details:
 
 When you send a message, you can watch it travel along the lines of the tree: a faint flow while it's being written, a pulse when it's sent, then a glow on the card that receives it.
 Teammates' messages to each other show the same way.
-A line takes the colour of the unit the message goes to, or else of the one it comes from.
+A line takes the colour of the unit the message comes from, or else of the one it goes to.
 
 If you'd rather the tree stayed still, turn off **Show messages moving in the organization** in [Settings](settings.md#organization).
 It also stays still while your system asks for reduced motion.

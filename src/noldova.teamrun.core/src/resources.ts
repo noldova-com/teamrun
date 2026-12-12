@@ -698,6 +698,32 @@ export class Resources {
       + "'createdAt', json_extract(payload, '$.createdAt'), 'updatedAt', json_extract(payload, '$.createdAt'))) ELSE json_array() END)) "
       + "WHERE entity = 'Organization' AND json_type(payload, '$.nodeTypes') IS NULL",
     "UPDATE __changes SET payload = json_set(payload, '$.typeId', 'department') WHERE entity = 'Department' AND json_type(payload, '$.typeId') IS NULL"];
+  public static readonly nodeTypeColorsMigrationId: string = "20261212110000_NodeTypeColors";
+  public static readonly addNodeTypeColors: readonly string[] = [
+    "UPDATE organizations SET json = json_set(json, '$.nodeTypes', json((SELECT json_group_array(json(item)) FROM (SELECT CASE WHEN "
+      + "json_extract(t.value, '$.color') IS NOT NULL THEN t.value ELSE json_set(t.value, '$.color', COALESCE((SELECT p.value FROM "
+      + "json_each('[\"blue\",\"teal\",\"green\",\"amber\",\"orange\",\"red\",\"magenta\",\"purple\"]') p WHERE p.value NOT IN (SELECT "
+      + "json_extract(c.value, '$.color') FROM json_each(organizations.json, '$.nodeTypes') c WHERE json_extract(c.value, '$.color') IS NOT "
+      + "NULL) AND (SELECT COUNT(*) FROM json_each('[\"blue\",\"teal\",\"green\",\"amber\",\"orange\",\"red\",\"magenta\",\"purple\"]') q WHERE q.key < "
+      + "p.key AND q.value NOT IN (SELECT json_extract(c.value, '$.color') FROM json_each(organizations.json, '$.nodeTypes') c WHERE "
+      + "json_extract(c.value, '$.color') IS NOT NULL)) = (SELECT COUNT(*) FROM json_each(organizations.json, '$.nodeTypes') b WHERE "
+      + "json_extract(b.value, '$.color') IS NULL AND b.key < t.key)), (SELECT p.value FROM "
+      + "json_each('[\"blue\",\"teal\",\"green\",\"amber\",\"orange\",\"red\",\"magenta\",\"purple\"]') p WHERE p.key = (SELECT COUNT(*) FROM "
+      + "json_each(organizations.json, '$.nodeTypes') b WHERE json_extract(b.value, '$.color') IS NULL AND b.key < t.key) % 8))) END AS "
+      + "item FROM json_each(organizations.json, '$.nodeTypes') t ORDER BY t.key)))) WHERE EXISTS (SELECT 1 FROM "
+      + "json_each(organizations.json, '$.nodeTypes') e WHERE json_extract(e.value, '$.color') IS NULL)",
+    "UPDATE __changes SET payload = json_set(payload, '$.nodeTypes', json((SELECT json_group_array(json(item)) FROM (SELECT CASE WHEN "
+      + "json_extract(t.value, '$.color') IS NOT NULL THEN t.value ELSE json_set(t.value, '$.color', COALESCE((SELECT p.value FROM "
+      + "json_each('[\"blue\",\"teal\",\"green\",\"amber\",\"orange\",\"red\",\"magenta\",\"purple\"]') p WHERE p.value NOT IN (SELECT "
+      + "json_extract(c.value, '$.color') FROM json_each(__changes.payload, '$.nodeTypes') c WHERE json_extract(c.value, '$.color') IS NOT "
+      + "NULL) AND (SELECT COUNT(*) FROM json_each('[\"blue\",\"teal\",\"green\",\"amber\",\"orange\",\"red\",\"magenta\",\"purple\"]') q WHERE q.key < "
+      + "p.key AND q.value NOT IN (SELECT json_extract(c.value, '$.color') FROM json_each(__changes.payload, '$.nodeTypes') c WHERE "
+      + "json_extract(c.value, '$.color') IS NOT NULL)) = (SELECT COUNT(*) FROM json_each(__changes.payload, '$.nodeTypes') b WHERE "
+      + "json_extract(b.value, '$.color') IS NULL AND b.key < t.key)), (SELECT p.value FROM "
+      + "json_each('[\"blue\",\"teal\",\"green\",\"amber\",\"orange\",\"red\",\"magenta\",\"purple\"]') p WHERE p.key = (SELECT COUNT(*) FROM "
+      + "json_each(__changes.payload, '$.nodeTypes') b WHERE json_extract(b.value, '$.color') IS NULL AND b.key < t.key) % 8))) END AS item "
+      + "FROM json_each(__changes.payload, '$.nodeTypes') t ORDER BY t.key)))) WHERE entity = 'Organization' AND EXISTS (SELECT 1 FROM "
+      + "json_each(__changes.payload, '$.nodeTypes') e WHERE json_extract(e.value, '$.color') IS NULL)"];
   public static readonly renameUniqueIndexes: readonly string[] = [
     "CREATE UNIQUE INDEX IF NOT EXISTS \"UX_projects_rootPath\" ON \"projects\" (\"rootPath\")", "DROP INDEX IF EXISTS IX_projects_rootPath",
     "CREATE UNIQUE INDEX IF NOT EXISTS \"UX_messages_chatId_sequence\" ON \"messages\" (\"chatId\", \"sequence\")", "DROP INDEX IF EXISTS IX_messages_chatId_sequence",

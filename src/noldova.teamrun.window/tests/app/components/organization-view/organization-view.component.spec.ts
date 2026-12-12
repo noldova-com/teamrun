@@ -1595,7 +1595,7 @@ describe("OrganizationViewComponent", () => {
       await Wait.until(() => expect(document.querySelector("nol-dialog")).toBeNull());
 
       expect([first, offered, chosen, made, asked]).toEqual(["Department", ["Department", "New type…"], "Team",
-        [{ organizationId: "my-organization", name: "Team", icon: null, color: null }],
+        [{ organizationId: "my-organization", name: "Team", icon: null, color: "blue" }],
         [new RecordedRequest(MethodName.DepartmentCreate, { organizationId: "my-organization", name: "Craft", typeId: "team", parent: { kind: "Person", id: null }, leaderId: null })]]);
     });
 

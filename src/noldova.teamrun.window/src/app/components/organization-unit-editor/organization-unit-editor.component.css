@@ -33,6 +33,26 @@
   white-space: nowrap;
 }
 
+.color-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-1);
+  min-width: 0;
+}
+
+.color-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-width: 0;
+}
+
+.color-source {
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+}
+
 .delete {
   width: 100%;
 }

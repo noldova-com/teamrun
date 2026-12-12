@@ -237,6 +237,7 @@ export { OrganizationsMigration } from "../models/migrations/organizations-migra
 export { OrganizationMessagesMigration } from "../models/migrations/organization-messages-migration.js";
 export { OrganizationMessagesDropMigration } from "../models/migrations/organization-messages-drop-migration.js";
 export { UniqueIndexNamesMigration } from "../models/migrations/unique-index-names-migration.js";
+export { NodeTypeColorsMigration } from "../models/migrations/node-type-colors-migration.js";
 export { NodeTypesMigration } from "../models/migrations/node-types-migration.js";
 export { ClearedPlansMigration } from "../models/migrations/cleared-plans-migration.js";
 export { PlacementNameOrderMigration } from "../models/migrations/placement-name-order-migration.js";

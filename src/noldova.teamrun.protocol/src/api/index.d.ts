@@ -2746,6 +2746,8 @@ export declare class Resources {
   public static readonly nodeTypeIconPattern: RegExp;
   /** Why a node type's icon is refused. */
   public static readonly invalidNodeTypeIcon: string;
+  /** The kit colors a new node type takes by default, in order: blue, teal, green, amber, orange, red, magenta and purple. */
+  public static readonly nodeTypePalette: readonly string[];
   /** What a node type's color may be: a kit color's name, or a #rrggbb color in lowercase. */
   public static readonly nodeTypeColorPattern: RegExp;
   /** Why a node type's color is refused. */
@@ -13899,6 +13901,12 @@ export declare class NodeType {
    * @throws JsonException at the field's path when it isn't null or a valid color.
    */
   public static readColor(reader: JsonReader): string | null;
+  /**
+   * Picks the palette color for a new node type beside the others: the first one no other type uses, or else the one the fewest use.
+   * @param types The organization's node types.
+   * @returns A color of `Resources.nodeTypePalette`.
+   */
+  public static paletteColorBeside(types: readonly NodeType[]): string;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): NodeType;
   /** Returns the wire representation. */
@@ -13923,9 +13931,11 @@ export declare class Department {
   public readonly createdAt: string;
   /** When it last changed, as ISO 8601 text. */
   public readonly updatedAt: string;
+  /** Its own color, a kit color's name or a #rrggbb color, or null to take its node type's. */
+  public readonly color: string | null;
   /**
    * Creates a validated immutable value.
-   * @throws ArgumentException when a field is blank, the name is invalid, the department is its own parent, or the order isn't a whole number from 0.
+   * @throws ArgumentException when a field is blank, the name or color is invalid, the department is its own parent, or the order isn't a whole number from 0.
    */
   public constructor(
     id: string,
@@ -13935,7 +13945,8 @@ export declare class Department {
     leaderId: string | null,
     order: number,
     createdAt: string,
-    updatedAt: string);
+    updatedAt: string,
+    color?: string | null);
   /**
    * Checks a department name.
    * @param name The name.
@@ -13957,6 +13968,12 @@ export declare class Department {
   public static validateOrder(order: number): void;
   /** The department it sits under, or null when it sits under the person or a teammate. */
   public get parentId(): string | null;
+  /**
+   * Its color: its own, or else its node type's.
+   * @param type Its node type, or null when it isn't known.
+   * @returns The color, or null when neither has one.
+   */
+  public colorOf(type: NodeType | null): string | null;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): Department;
   /** Returns the wire representation. */
@@ -14392,6 +14409,8 @@ export declare class DepartmentUpdateParams {
   public readonly leaderId: string | null | undefined;
   /** The id of its new node type, or undefined to keep it. */
   public readonly typeId: string | undefined;
+  /** Its own new color, null to take its node type's again, or undefined to keep it. */
+  public readonly color: string | null | undefined;
   /**
    * Creates a validated immutable value.
    * @throws ArgumentException when it changes nothing or a field is invalid.
@@ -14401,7 +14420,8 @@ export declare class DepartmentUpdateParams {
     departmentId: string,
     name: string | undefined,
     leaderId: string | null | undefined,
-    typeId?: string);
+    typeId?: string,
+    color?: string | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): DepartmentUpdateParams;
   /**
@@ -14423,8 +14443,8 @@ export declare class NodeTypeCreateParams {
   public readonly name: string;
   /** A Material Symbols name, or null for the default icon. */
   public readonly icon: string | null;
-  /** A kit color's name or a #rrggbb color, or null for the default color. */
-  public readonly color: string | null;
+  /** A kit color's name or a #rrggbb color, null for no color, or undefined for the palette color `NodeType.paletteColorBeside` picks. */
+  public readonly color: string | null | undefined;
   /**
    * Creates a validated immutable value.
    * @throws ArgumentException when the organization id is blank or the name, icon or color is invalid.
@@ -14432,7 +14452,7 @@ export declare class NodeTypeCreateParams {
   public constructor(organizationId: string, name: string, icon?: string | null, color?: string | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): NodeTypeCreateParams;
-  /** Returns the wire representation. */
+  /** Returns the wire representation, without the color when it is undefined. */
   public toJson(): JsonObject;
 }
 
