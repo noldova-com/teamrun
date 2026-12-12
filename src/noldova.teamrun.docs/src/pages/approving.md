@@ -119,6 +119,9 @@ A provider's own sub-agents that run in the background:
 
 A teammate can leave a command running in the background, such as a build or a server.
 Before each one starts, a high-risk card asks you, in every mode, unrestricted ones included, and names the command, the folder it runs in and what it's for.
+
+![A Run a command in the background card, with its high risk, its command, folder and what it's for, Allow once and Deny](/screenshots/approving-background-card.png)
+
 The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
 
