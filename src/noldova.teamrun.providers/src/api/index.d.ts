@@ -7769,6 +7769,15 @@ export declare class Resources {
   public static formatAcpDisconnected(stderr: string): string;
 
   /**
+   * Puts a JSON-RPC error code after an error's message, before the rest of its description.
+   * @param message The error's message.
+   * @param code The error code.
+   * @param rest The rest of the description after the message, such as `: ` and the reason its data gave.
+   * @returns The text.
+   */
+  public static formatCodedFailure(message: string, code: number, rest: string): string;
+
+  /**
    * Says a provider failed without saying why, with the JSON-RPC error code when there is one.
    * @param code The error code, or `null`.
    * @returns The text.
@@ -12126,6 +12135,14 @@ export declare class FailureDescriber {
    * @returns The description.
    */
   public static describe(error: unknown): string;
+
+  /**
+   * Describes a turn's failure as `describe` does, with the JSON-RPC code after the message of an `AcpRequestException` whose text doesn't
+   * hold it yet, such as `Internal error (code -32603): …`.
+   * @param error The thrown value.
+   * @returns The description.
+   */
+  public static describeTurn(error: unknown): string;
 
   /**
    * Whether a thrown value is Core's refusal of a run that is no longer open: an error whose `info.name` is `Conflict`.

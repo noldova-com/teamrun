@@ -942,13 +942,14 @@ export class HistoryMessageComponent implements OnInit {
     return !Object.isNull(segment.detail) && this.formatter.offersModelChoice(segment.detail);
   }
 
-  protected offersNewSession(segment: ReplySegment): boolean {
-    return !Object.isNull(segment.detail) && this.formatter.offersNewSession(segment.detail);
+  protected newSessionOf(segment: ReplySegment): MessageDetail | null {
+    const offered = !Object.isNull(segment.detail) && this.formatter.offersNewSession(segment.detail) && !this.store.isSessionSuperseded(this.message());
+    return offered ? segment.detail : null;
   }
 
-  protected startNewSession(): void {
+  protected startNewSession(detail: MessageDetail): void {
     const message = this.message();
-    void this.store.resetSession(message.chatId, message.teammateId);
+    void this.store.resetSession(message.chatId, message.teammateId, this.formatter.failedSessionOf(detail));
   }
 
   protected usedUpNote(segment: ReplySegment): string | null {

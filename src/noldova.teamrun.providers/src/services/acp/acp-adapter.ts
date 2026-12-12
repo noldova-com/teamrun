@@ -588,10 +588,10 @@ export class AcpAdapter implements IProviderAdapter {
           : this.reportPlanAfterFailure(client, request.provider, listener, error));
       const failure = turn.contextFull ? Resources.formatContextFull(this.descriptor.displayName)
         : !Object.isNull(client) && this.stoppedForSignOut.has(client) ? Resources.formatTurnStoppedForSignOut(this.descriptor.displayName)
-        : !this.agent.authenticates && this.isAuthRequired(error) ? this.agent.formatSignIn(request.provider) : FailureDescriber.describe(error);
+        : !this.agent.authenticates && this.isAuthRequired(error) ? this.agent.formatSignIn(request.provider) : FailureDescriber.describeTurn(error);
       return new TurnResult(signal.aborted ? TurnOutcome.Interrupted : TurnOutcome.Failed, sessionId, this.unconfirmed(observed, request.requested), signal.aborted ? null : failure,
         turn.nativeTurnId, !signal.aborted && error instanceof ModelUnavailableException ? ReplyAction.ChooseModel : null,
-        limited ? new UsageLimit(null) : null);
+        limited ? new UsageLimit(null) : null, !signal.aborted && error instanceof AcpRequestException ? error.code : null);
     }
     finally {
       listener.onSteerable?.(null);

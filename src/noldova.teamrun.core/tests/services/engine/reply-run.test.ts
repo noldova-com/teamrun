@@ -266,21 +266,30 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  public async offersANewSessionOnlyWhenATurnFailsAgainInTheSessionTheTeammatesLastReplyFailedIn(): Promise<void> {
+  public async offersANewSessionOnlyWhenATurnFailsAgainInTheSessionTheTeammatesLastReplyFailedInHoweverManyMessagesCameBetween(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const provider = (await host.providerOfAsync()).id;
     host.adapter.outcome = TurnOutcome.Failed;
     host.adapter.error = "Internal error";
+    host.adapter.code = -32603;
+    let session: string | null | undefined = null;
     const send = async (text: string): Promise<string> => {
       const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, text, ReplyRunTests.requested, provider));
       await host.engine.waitForIdle();
-      const error = (await host.messages.findAsync(Listed.at(sent.replies, 0).id))?.details.find(t => t.kind === DetailKind.Error);
+      const reply = await host.messages.findAsync(Listed.at(sent.replies, 0).id);
+      session = reply?.provenance?.nativeSessionId;
+      const error = reply?.details.find(t => t.kind === DetailKind.Error);
       return `${error?.text}|${JSON.stringify(error?.payload)}`;
     };
 
     const first = await send("one");
+    for (let i = 0; i < 25; i++)
+      await host.messages.insertAsync(new Message(`between-${i}`, chat.id, await host.messages.nextSequenceAsync(chat.id), MessageAuthor.User, null,
+        MessageStatus.Completed, [], null, "t", null, "t", []));
     const again = await send("two");
+    const failedIn = String(session);
+    host.adapter.code = null;
     host.adapter.outcome = TurnOutcome.Completed;
     host.adapter.error = null;
     await send("three");
@@ -289,7 +298,11 @@ export class ReplyRunTests {
     const afterAnAnswer = await send("four");
 
     Assert.areEqual(`${Resources.formatTurnFailed("Internal error")}|null`, first);
-    Assert.areEqual(`${Resources.formatTurnFailedAgain("Internal error")}|${JSON.stringify({ action: ReplyAction.NewSession })}`, again);
+    const offered = JSON.stringify({ action: ReplyAction.NewSession, nativeSessionId: failedIn });
+    Assert.areEqual(`${Resources.formatTurnFailedAgain("Internal error")}|${offered}`, again);
+    const coded = Resources.formatReplyFailed("fake", provider, Resources.formatTurnKindCoded(Resources.failedTurnKind, -32603));
+    Assert.areEqual(2, host.log.lines.filter(t => t === coded).length);
+    Assert.isTrue(host.log.lines.includes(Resources.formatReplyFailed("fake", provider, Resources.failedTurnKind)));
     Assert.areEqual(`${Resources.formatTurnFailed("Internal error")}|null`, afterAnAnswer);
   }
 

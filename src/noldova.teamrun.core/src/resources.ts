@@ -346,7 +346,6 @@ export class Resources {
   public static readonly noLoggedProvider: string = "no provider";
   public static readonly failedTurnKind: string = "the provider reported a failed turn";
   public static readonly usageLimitTurnKind: string = "the provider reported a usage limit";
-  public static readonly failedAgainLookBack: number = 20;
   public static readonly signInCheckErrorKind: string = "the provider reported an error";
   public static readonly profileSearchFolderNotAbsolute: string = "Every folder a profile search looks in must be an absolute path.";
   public static readonly profileSearchWithoutEntries: string = "A profile search needs at least one entry name, and none may be blank.";
@@ -909,6 +908,8 @@ export class Resources {
     + "ORDER BY chatId, sequence";
   public static readonly selectOpenReplyByChat: string =
     `SELECT json FROM messages WHERE chatId = ? AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
+  public static readonly selectLastReply: string = "SELECT json FROM messages WHERE chatId = ? AND sequence < ? "
+    + `AND json_extract(json, '$.author') = '${MessageAuthor.Provider}' AND json_extract(json, '$.teammateId') IS ? ORDER BY sequence DESC LIMIT 1`;
   public static readonly selectOpenReplyByMember: string = "SELECT json FROM messages WHERE chatId = ? AND json_extract(json, '$.teammateId') = ? "
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
@@ -970,6 +971,7 @@ export class Resources {
   public static readonly errorParameterName: string = "error";
   public static readonly actionParameterName: string = "action";
   public static readonly limitParameterName: string = "limit";
+  public static readonly codeParameterName: string = "code";
   public static readonly keptTokensParameterName: string = "keptTokens";
   public static readonly resetsAtParameterName: string = "resetsAt";
   public static readonly messageIdParameterName: string = "messageId";
@@ -993,6 +995,7 @@ export class Resources {
   public static readonly failureErrorMismatch: string = "A failed turn carries its error and no other turn does.";
   public static readonly failureActionMismatch: string = "Only a failed turn offers an action.";
   public static readonly failureLimitMismatch: string = "Only a failed turn reaches a usage limit.";
+  public static readonly failureCodeMismatch: string = "Only a failed turn has an error code.";
   public static readonly usageLimitResetUnreadable: string = "A usage limit's reset time is a date and time.";
   public static readonly replyInterruptedByStop: string = "The runtime stopped before this reply ended.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
@@ -1486,6 +1489,14 @@ export class Resources {
 
   public static formatUsageLimitStopped(account: string, after: string | null): string {
     return [`Stopped: ${account} reached its usage limit.`, ...Object.isNull(after) ? [] : [after]].join(" ");
+  }
+
+  public static formatUsageLimitStoppedSaying(stopped: string, error: string): string {
+    return `${stopped} The provider said: ${error}`;
+  }
+
+  public static formatTurnKindCoded(kind: string, code: number | null): string {
+    return Object.isNull(code) ? kind : `${kind} (code ${code})`;
   }
 
   public static formatUsageLimitResets(time: string): string {
@@ -2906,6 +2917,10 @@ export class Resources {
   public static formatSpeedNotOffered(model: string, speed: string, offered: readonly string[], own: boolean = false): string {
     const named = own ? `the teammate's own speed ${speed}` : `the speed ${speed}`;
     return offered.length === 0 ? `${model} has no speeds, so not ${own ? named : speed}.` : `${model} doesn't offer ${named}; it offers ${offered.join(", ")}.`;
+  }
+
+  public static formatSessionResetStale(chatId: string, nativeSessionId: string): string {
+    return `The session ${nativeSessionId} is no longer this teammate's current session in chat ${chatId}, so TeamRun kept the newer one.`;
   }
 
   public static formatSessionResetOutsideChat(chatId: string): string {

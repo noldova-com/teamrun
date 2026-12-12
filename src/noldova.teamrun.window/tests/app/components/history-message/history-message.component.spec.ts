@@ -2562,6 +2562,8 @@ describe("HistoryMessageComponent", () => {
   it("offers Start a new session under the error of a reply that failed again in its teammate's session, and resets that teammate's session", async () => {
     context.answer(MethodName.ChatSessionReset, () => SampleData.userMessage.toJson());
     const again = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
+      { action: ReplyAction.NewSession, nativeSessionId: "s1" });
+    const unnamed = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
       { action: ReplyAction.NewSession });
     const failed = (error: MessageDetail, teammateId: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed,
       [error], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId,
@@ -2576,10 +2578,32 @@ describe("HistoryMessageComponent", () => {
     expect(box(".start-new-session").top).toBeGreaterThanOrEqual(box(".reply-error-text").bottom);
     await click(element().querySelector(".start-new-session"));
     await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual(["c1/alice"]));
+    expect(SessionResets.sessionsOf(context)).toEqual(["s1"]);
 
-    await show(failed(again, null));
+    await show(failed(unnamed, null));
     await click(element().querySelector(".start-new-session"));
     await Wait.until(() => expect(SessionResets.sentOf(context)).toEqual(["c1/alice", "c1/default"]));
+    expect(SessionResets.sessionsOf(context)).toEqual(["s1", null]);
+  });
+
+  it("hides Start a new session on a failed reply once a later reply or a reset follows it in its teammate's session", async () => {
+    const again = detail(1, DetailKind.Error, "The provider's turn failed again in the session its last reply failed in: Internal error",
+      { action: ReplyAction.NewSession, nativeSessionId: "s1" });
+    const failed = (teammateId: string | null): Message => new Message("m6", "c1", 5, MessageAuthor.Provider, "m1", MessageStatus.Failed,
+      [again], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], teammateId,
+      Object.isNull(teammateId) ? null : "Alice");
+    render(failed("alice"));
+    expect(element().querySelector(".start-new-session")).not.toBeNull();
+
+    context.emit(EventName.MessageCreated, new Message("m9", "c1", 9, MessageAuthor.Provider, "m1", MessageStatus.Completed, [], SampleData.provenance,
+      SampleData.timestamp, SampleData.timestamp, SampleData.timestamp, [], "alice", "Alice").toJson());
+    await Wait.until(() => expect(element().querySelector(".start-new-session")).toBeNull());
+
+    await show(failed(null));
+    expect(element().querySelector(".start-new-session")).not.toBeNull();
+    context.emit(EventName.MessageCreated, new Message("m10", "c1", 10, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+      [SessionResets.note(SessionResets.payload({ teammateId: null }))], null, SampleData.timestamp, null, SampleData.timestamp).toJson());
+    await Wait.until(() => expect(element().querySelector(".start-new-session")).toBeNull());
   });
 
   it("names a teammate's reply by the teammate and TeamRun's own messages as TeamRun", async () => {

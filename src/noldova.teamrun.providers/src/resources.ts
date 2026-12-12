@@ -3291,6 +3291,10 @@ export class Resources {
     return String.isNullOrWhitespace(stderr) ? Resources.acpDisconnected : `${Resources.acpDisconnected} The agent wrote: ${stderr.trim()}`;
   }
 
+  public static formatCodedFailure(message: string, code: number, rest: string): string {
+    return `${message} (code ${code})${rest}`;
+  }
+
   public static formatUnexplainedFailure(code: number | null): string {
     return Object.isNull(code) ? Resources.unexplainedFailure : `${Resources.unexplainedFailure.slice(0, -1)} (code ${code}).`;
   }

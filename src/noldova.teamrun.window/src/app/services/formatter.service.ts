@@ -309,6 +309,11 @@ export class FormatterService {
     return FormatterService.offers(detail, ReplyAction.NewSession);
   }
 
+  public failedSessionOf(detail: MessageDetail): string | null {
+    const session = FormatterService.payloadOf(detail)?.[ProtocolResources.nativeSessionIdField];
+    return Object.isString(session) ? session : null;
+  }
+
   private static offers(detail: MessageDetail, action: ReplyAction): boolean {
     const payload = FormatterService.payloadOf(detail);
     return !Object.isNull(payload) && payload[ProtocolResources.actionField] === action;

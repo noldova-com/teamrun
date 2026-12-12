@@ -27,6 +27,14 @@ export class FailureDescriber {
       : Resources.formatUnexplainedFailure(error instanceof AcpRequestException ? error.code : null);
   }
 
+  public static describeTurn(error: unknown): string {
+    const described = FailureDescriber.describe(error);
+    if (!(error instanceof AcpRequestException) || Object.isNull(error.code) || String.isNullOrWhitespace(error.message)
+      || described.includes(String(error.code)))
+      return described;
+    return Resources.formatCodedFailure(error.message, error.code, described.slice(error.message.length));
+  }
+
   public static isClosedRun(error: unknown): boolean {
     return error instanceof Error && (error as Error & { readonly info?: { readonly name?: unknown } }).info?.name === ErrorCode.Conflict;
   }

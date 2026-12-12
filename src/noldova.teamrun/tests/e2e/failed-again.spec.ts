@@ -48,7 +48,7 @@ test("A reply that fails again in the session its teammate's last reply failed i
   const errors = page.locator(".reply-error");
   await app.sendAsync("Summarize the notes");
   await expect(errors).toHaveCount(1, { timeout: 60_000 });
-  await expect(errors.first()).toContainText("The provider's turn failed: Internal error: API error (status 500)");
+  await expect(errors.first()).toContainText("The provider's turn failed: Internal error (code -32603): API error (status 500)");
   await expect(errors.first().getByRole("button", { name: "Start a new session", exact: true })).toHaveCount(0);
 
   await app.sendAsync("Summarize the notes again");
@@ -63,9 +63,10 @@ test("A reply that fails again in the session its teammate's last reply failed i
   }
   await page.emulateMedia({ colorScheme: "light" });
   await start.click();
+  await expect(start).toHaveCount(0);
 
   await app.sendAsync("Summarize the notes once more");
   await expect(errors).toHaveCount(3, { timeout: 60_000 });
-  await expect(errors.nth(2)).toContainText("The provider's turn failed: Internal error: API error (status 500)");
+  await expect(errors.nth(2)).toContainText("The provider's turn failed: Internal error (code -32603): API error (status 500)");
   await expect(errors.nth(2).getByRole("button", { name: "Start a new session", exact: true })).toHaveCount(0);
 });

@@ -213,8 +213,8 @@ LICENSE file in the root directory of this source tree.
             @if (offersModelChoice(segment)) {
               <button type="button" nol-button class="choose-model" [variant]="secondary" (click)="chooseModel()">{{ resources.chooseModelLabel }}</button>
             }
-            @if (offersNewSession(segment)) {
-              <button type="button" nol-button class="start-new-session" [variant]="secondary" (click)="startNewSession()">
+            @if (newSessionOf(segment); as failed) {
+              <button type="button" nol-button class="start-new-session" [variant]="secondary" (click)="startNewSession(failed)">
                 {{ resources.startNewSessionLabel }}
               </button>
             }

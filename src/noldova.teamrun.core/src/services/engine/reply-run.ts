@@ -27,10 +27,8 @@ import { ChatMemberParams,
   Event,
   EventName,
   Message,
-  MessageAuthor,
   MessageDetail,
   MessageIdParams,
-  MessagePageParams,
   MessageStatus,
   type ObservedSettings,
   type PlanUsage,
@@ -911,7 +909,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (result.outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
-      const kind = Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind;
+      const kind = Resources.formatTurnKindCoded(Object.isNull(result.limit) ? Resources.failedTurnKind : Resources.usageLimitTurnKind, result.code);
       await this.failAsync(this.failureText(result), kind, this.failurePayload(result));
       return;
     }
@@ -931,8 +929,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async isFailedAgainAsync(result: TurnResult): Promise<boolean> {
     if (!Object.isNull(result.limit) || !Object.isNull(result.action) || !this.provenance.resumedNativeSession)
       return false;
-    const page = await this.messages.pageAsync(new MessagePageParams(this.message.chatId, this.message.sequence, null, Resources.failedAgainLookBack));
-    const earlier = page.messages.findLast(t => t.author === MessageAuthor.Provider && t.teammateId === this.message.teammateId);
+    const earlier = await this.messages.findLastReplyAsync(this.message.chatId, this.message.teammateId, this.message.sequence);
     return earlier?.status === MessageStatus.Failed && earlier.provenance?.nativeSessionId === this.provenance.nativeSessionId;
   }
 
@@ -948,15 +945,17 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return Resources.formatTurnFailed(String(result.error));
     const resetsAt = result.limit.resetsAt ?? this.usedUp()?.usedUpUntil ?? null;
     const reset = Object.isNull(resetsAt) ? null : Resources.formatUsageLimitResets(Resources.formatSustainResetTime(resetsAt, new Date()));
-    return Resources.formatUsageLimitStopped(account, this.allOut ?? reset);
+    return Resources.formatUsageLimitStoppedSaying(Resources.formatUsageLimitStopped(account, this.allOut ?? reset), String(result.error));
   }
 
   private failurePayload(result: TurnResult): JsonObject | null {
     const usage = this.usedUp();
     const stopped = !Object.isNull(result.limit) && !Object.isNull(this.account);
-    const action = this.offersNewSession() ? ReplyAction.NewSession : result.action;
+    const fresh = this.offersNewSession();
+    const action = fresh ? ReplyAction.NewSession : result.action;
     const payload: JsonObject = {
       ...(Object.isNull(action) ? {} : { [ProtocolResources.actionField]: action }),
+      ...(fresh ? { [ProtocolResources.nativeSessionIdField]: this.provenance.nativeSessionId } : {}),
       ...(Object.isUndefined(usage) ? {} : { [ProtocolResources.usedUpField]: true, [ProtocolResources.usedUpUntilField]: usage.usedUpUntil }),
       ...(stopped ? { [Resources.sustainStoppedField]: true } : {})
     };

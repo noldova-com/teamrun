@@ -642,7 +642,7 @@ export class GrokAdapterTests {
     Assert.areEqual([`${TurnOutcome.Completed} 1 null 1 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"reject-once"}},"sets":["mode=plan"],"cancelled":true}`
       + `|{"restarted":["${CoreResources.planApprovedPrompt}"],"sets":["mode=plan","mode=ask"]}`,
       `${TurnOutcome.Completed} 2 null 0 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"allow-once"}},"sets":["mode=plan"],"cancelled":false}`,
-      `${TurnOutcome.Failed} 1 Mode refused 1 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"reject-once"}},"sets":["mode=plan"],"cancelled":true}`].join("\n"),
+      `${TurnOutcome.Failed} 1 Mode refused (code -32603) 1 ${approved},"edit":{"outcome":{"outcome":"selected","optionId":"reject-once"}},"sets":["mode=plan"],"cancelled":true}`].join("\n"),
       seen.join("\n"));
   }
 
@@ -1563,10 +1563,11 @@ export class GrokAdapterTests {
     const refused = await host.createAdapter().runTurn(host.request("reject"), new RecordingTurnListener(), new AbortController().signal);
 
     Assert.areEqual(TurnOutcome.Failed, exhausted.outcome);
-    Assert.areEqual("Internal error: API error (status 402 Payment Required): Grok Build usage balance exhausted", exhausted.error);
+    Assert.areEqual("Internal error (code -32603): API error (status 402 Payment Required): Grok Build usage balance exhausted", exhausted.error);
+    Assert.areEqual(-32603, exhausted.code);
     Assert.areEqual("null", String(exhausted.limit?.resetsAt));
     Assert.areEqual("WeeklyCredits 37.5", listener.planUsages.map(t => t.map(w => `${w.name} ${w.usedPercent}`).join(",")).join("|"));
-    Assert.areEqual("Prompt refused", refused.error);
+    Assert.areEqual("Prompt refused (code -32603)", refused.error);
     Assert.isNull(refused.limit);
   }
 

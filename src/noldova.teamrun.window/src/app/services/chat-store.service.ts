@@ -1061,6 +1061,12 @@ export class ChatStoreService {
     return Object.isNull(thread) || Object.isNull(reset) || thread.sequence > reset.sequence ? thread : null;
   }
 
+  public isSessionSuperseded(message: Message): boolean {
+    const reset = this.sessionResetOf(message.chatId, message.teammateId);
+    return (!Object.isNull(reset) && reset.sequence > message.sequence)
+      || this.chatThreadsSignal().some(t => t.conversationId === message.chatId && t.teammateId === message.teammateId && t.sequence > message.sequence);
+  }
+
   private sessionResetOf(conversationId: string, teammateId: string | null): SessionResetNote | null {
     return this.sessionResetsSignal().find(t => t.chatId === conversationId && t.teammateId === teammateId) ?? null;
   }
@@ -1306,9 +1312,9 @@ export class ChatStoreService {
     }, this.actionFailed(ChatAction.SetPlanFirst, conversationId, conversationId));
   }
 
-  public async resetSession(conversationId: string, teammateId: string | null): Promise<boolean> {
+  public async resetSession(conversationId: string, teammateId: string | null, nativeSessionId: string | null = null): Promise<boolean> {
     return this.perform(async () => {
-      await this.request(MethodName.ChatSessionReset, new ChatSessionResetParams(conversationId, teammateId).toJson());
+      await this.request(MethodName.ChatSessionReset, new ChatSessionResetParams(conversationId, teammateId, null, nativeSessionId).toJson());
     }, this.actionFailed(ChatAction.ResetSession,
       Object.isNull(teammateId) ? conversationId : Resources.formatNoticeKey(conversationId, teammateId), conversationId));
   }

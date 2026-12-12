@@ -40,6 +40,18 @@ export class FailureDescriberTests {
   }
 
   @TestMethod
+  public putsAnAcpErrorsCodeAfterItsMessageForATurnUnlessItsTextHoldsItAlready(): void {
+    Assert.areEqual("Internal error (code -32603): API error (status 402 Payment Required): usage balance exhausted",
+      FailureDescriber.describeTurn(new AcpRequestException("Internal error", -32603,
+        { message: "API error (status 402 Payment Required): usage balance exhausted" })));
+    Assert.areEqual("Internal error (code -32603)", FailureDescriber.describeTurn(new AcpRequestException("Internal error", -32603)));
+    Assert.areEqual("Request failed with -32000", FailureDescriber.describeTurn(new AcpRequestException("Request failed with -32000", -32000)));
+    Assert.areEqual("Internal error", FailureDescriber.describeTurn(new AcpRequestException("Internal error", null)));
+    Assert.areEqual("The provider failed without saying why (code -32603).", FailureDescriber.describeTurn(new AcpRequestException("", -32603)));
+    Assert.areEqual("boom", FailureDescriber.describeTurn(new Error("boom")));
+  }
+
+  @TestMethod
   public tellsCoresRefusalOfAClosedRunFromOtherFailures(): void {
     Assert.isTrue(FailureDescriber.isClosedRun(Object.assign(new Error("The message is not open."), { info: { name: ErrorCode.Conflict } })));
     Assert.isFalse(FailureDescriber.isClosedRun(Object.assign(new Error("Not found."), { info: { name: ErrorCode.NotFound } })));
