@@ -55,6 +55,25 @@ export class DeltaStreamTests {
   }
 
   @TestMethod
+  public async settlesBehindAnActiveReportWithoutRepeatingItAndReleasesTheItem(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const stream = new DeltaStream(listener, 1000);
+    const held = Promise.withResolvers<void>();
+    listener.heldDetail = held.promise;
+    stream.append("a", DetailKind.Text, "shown");
+    const first = stream.flushAsync();
+    await Wait.until(() => listener.details.length === 1, "The first report never started.");
+    const end = stream.flushAsync(true);
+    held.resolve();
+    await Promise.all([first, end]);
+
+    stream.append("a", DetailKind.Text, "fresh");
+    await stream.flushAsync(true);
+
+    Assert.areEqual(JSON.stringify(["shown", "fresh"]), JSON.stringify(listener.finishedDetails.map(t => t.text)));
+  }
+
+  @TestMethod
   public async reportsTheNextItemOnlyOnceTheListenerReturnedFromTheLast(): Promise<void> {
     const listener = new RecordingTurnListener();
     const stream = new DeltaStream(listener, 1000);

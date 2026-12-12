@@ -14,7 +14,7 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
-  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
@@ -2832,6 +2832,19 @@ export interface IChatEngine {
    * @param project The forgotten project.
    */
   releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, and returns once the
+   * change is done. Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching
+   * that folder when no conversation uses it any more; the folder's checkpoints stay. The release has no deadline, so one queued behind
+   * the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
+   * `Resources.formatFolderNotReleased`, never thrown.
+   * @param chatId The conversation the change is for.
+   * @param change The change.
+   * @returns What the change returns.
+   * @throws Whatever the change throws, before any release.
+   */
+  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
 
   /**
    * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
@@ -6747,6 +6760,11 @@ export declare class Resources {
    * Composes the refusal of a folder to add that is missing, can't be read or didn't answer in time.
    */
   public static formatFolderNotAdded(path: string): string;
+
+  /**
+   * Composes the log line for a folder no conversation uses that the checkpoints module wasn't told to stop watching.
+   */
+  public static formatFolderNotReleased(folderId: string, reason: string): string;
 
   /**
    * Composes the refusal of a folder to attach whose path isn't absolute.
@@ -10799,6 +10817,7 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void>;
   listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
 
@@ -11214,6 +11233,14 @@ export declare class ReplyCheckpoints {
    * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
    */
   public deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Asks the checkpoints module to stop watching the work folder, which keeps its checkpoints.
+   * @param folder The work folder.
+   * @param signal Ends the release when it aborts.
+   * @throws {Error} When the module refuses the release, or the signal aborts it.
+   */
+  public releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void>;
 }
 
 /**
@@ -12252,6 +12279,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.releaseProjectAsync}.
    */
   public releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.leaveFolderAsync}.
+   */
+  public leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
 
   /**
    * See {@link IChatEngine.countProjectCheckpointsAsync}.
