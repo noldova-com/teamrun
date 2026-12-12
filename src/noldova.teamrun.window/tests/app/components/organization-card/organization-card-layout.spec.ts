@@ -115,7 +115,7 @@ describe("OrganizationCardComponent's layout", () => {
       AppearanceFixture.expectPixels(box(one(".status")).left, box(head).left);
     });
 
-    it("keeps the activity word whole beside a long elapsed time, moving the time to its own line under the word", async () => {
+    it("keeps the activity word whole beside a long elapsed time, moving the time to its own line under the word, and cuts a long activity on its one line", async () => {
       await create();
       element().style.width = "13.25rem";
       context.emit(EventName.MessageCreated, reply("r1", "c9", clock.now() - (1750 * 3600 + 20 * 60) * 1000).toJson());
@@ -132,7 +132,7 @@ describe("OrganizationCardComponent's layout", () => {
 
       text.textContent = "Replying".repeat(8);
       AppearanceFixture.expectPixels(box(text).right, box(element()).right - space(3) - 1);
-      expect(lines(text)).toBeGreaterThan(1);
+      expect([lines(text), text.scrollWidth > text.clientWidth]).toEqual([1, true]);
     });
   });
 });

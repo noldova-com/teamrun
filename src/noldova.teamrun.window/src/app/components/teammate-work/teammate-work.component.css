@@ -52,6 +52,48 @@
   color: var(--nol-text-muted);
 }
 
+.work-line,
+.work-files {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.work-files {
+  padding: 0;
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+button.work-files:hover {
+  color: var(--nol-text-strong);
+}
+
+button.work-files:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: var(--nol-border-width);
+}
+
+.work-files-list {
+  max-height: 10rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.work-files-list li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .work-pull-request {
   display: flex;
   flex-direction: column;

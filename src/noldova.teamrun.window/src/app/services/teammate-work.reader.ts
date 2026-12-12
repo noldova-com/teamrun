@@ -9,10 +9,10 @@
 import { type Signal, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import type { IWindowPartContext } from "@noldova/desktop.window";
+import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
 import { GitHubNames } from "@noldova/git.github.protocol";
 import { BranchPullRequest, BranchQuery, HostSignIn, ReferenceState, SignInState } from "@noldova/git.hosting.protocol";
-import { GitChanged, GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
+import { FailureCode, GitChanged, GitFailure, GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
 import { EventName, Message, MethodName, Page, PageEditedListRequest, PageEventName, PageMethodName, TeammateIdParams, TeammateWork } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -187,7 +187,8 @@ export class TeammateWorkReader {
         void this.readPullRequestsAsync();
     }
     catch (error) {
-      show(new TeammateGit(TeammateSourceState.Failed, folder, null, TeammateWorkReader.messageOf(error)));
+      show(new TeammateGit(TeammateWorkReader.isNotRepository(error) ? TeammateSourceState.NoRepository : TeammateSourceState.Failed, folder, null,
+        TeammateWorkReader.messageOf(error)));
     }
   }
 
@@ -261,6 +262,17 @@ export class TeammateWorkReader {
 
   private async readStatusAsync(folder: string): Promise<GitStatus> {
     return GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
+  }
+
+  private static isNotRepository(error: unknown): boolean {
+    if (!(error instanceof RuntimeRequestException))
+      return false;
+    try {
+      return GitFailure.fromJson(error.details).code === FailureCode.NotRepository;
+    }
+    catch {
+      return false;
+    }
   }
 
   private static messageOf(error: unknown): string {

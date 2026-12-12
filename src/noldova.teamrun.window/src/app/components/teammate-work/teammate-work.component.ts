@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, inject, input, type InputSignal, type Signal, untracked } from "@angular/core";
+import { Component, computed, effect, inject, input, type InputSignal, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -64,13 +64,21 @@ export class TeammateWorkComponent {
       return TeammateWorkComponent.noteOf(state, failure, Resources.teammateGitHubMissing);
     return items.length === 0 ? Resources.teammateNoPullRequests : null;
   });
+  protected readonly documentPaths: Signal<readonly string[]> = computed(() => {
+    const work = this.reader().work();
+    return Object.isNull(work) ? [] : work.documents.map(t => t.path);
+  });
+  protected readonly documentNames: Signal<readonly string[]> = computed(() => this.documentPaths().map(t => TeammateWorkComponent.nameOf(t)));
+  protected readonly documentsTitle: Signal<string> = computed(() => this.documentPaths().join(Resources.lineSeparator));
+  protected readonly documentsSummary: Signal<string> = computed(() => Resources.formatTeammateDocuments(this.documentNames()));
+  protected readonly documentsFold: Signal<boolean> = computed(() => this.documentNames().length > Resources.teammateDocumentsShown);
+  protected readonly documentsOpen: WritableSignal<boolean> = signal(false);
   protected readonly documentsText: Signal<string> = computed(() => {
     const reader = this.reader();
     const work = reader.work();
     if (Object.isNull(work))
       return reader.workFailure() ?? Resources.teammateWorkReading;
-    return work.documents.length === 0 ? Resources.teammateNoDocuments
-      : work.documents.map(t => TeammateWorkComponent.nameOf(t.path)).join(Resources.teammateDocumentSeparator);
+    return Resources.teammateNoDocuments;
   });
   protected readonly artifacts: Signal<readonly ArtifactLine[]> = computed(() => this.reader().artifacts()
     .map(t => new ArtifactLine(t.kind === PageKind.Canvas ? Resources.teammateCanvasIcon : Resources.teammatePageIcon,
@@ -104,6 +112,8 @@ export class TeammateWorkComponent {
         return missing;
       case TeammateSourceState.NoFolder:
         return Resources.teammateNoFolder;
+      case TeammateSourceState.NoRepository:
+        return Resources.teammateNoRepository;
       case TeammateSourceState.SignedOut:
         return Resources.teammateGitHubSignedOut;
       case TeammateSourceState.Failed:

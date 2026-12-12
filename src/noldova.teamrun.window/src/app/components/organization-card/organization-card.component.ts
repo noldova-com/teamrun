@@ -9,7 +9,7 @@
 import { Component, computed, effect, inject, type InputSignal, input, output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { type Chat, type Department, MessageStatus, OrganizationParent, type Project, type Teammate, type TeammateLastReply } from "@noldova/teamrun.protocol";
+import { type Chat, type Department, MessageStatus, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
 import { DialogService, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
   MeterComponent, PopoverTriggerDirective, SelectComponent, SelectOption } from "@noldova/ui.components.angular";
 
@@ -25,6 +25,7 @@ import { ChatPlacement } from "../../services/chat-placement";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { FormatterService } from "../../services/formatter.service";
 import { OrganizationLayoutService } from "../../services/organization-layout.service";
 import { OrganizationStoreService } from "../../services/organization-store.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
@@ -92,7 +93,10 @@ export class OrganizationCardComponent {
   });
 
 
-  protected readonly last: Signal<TeammateLastReply | null> = computed(() => this.statuses.lastReplyOf(this.teammate().id)());
+  protected readonly last: Signal<string | null> = computed(() => {
+    const reply = this.statuses.lastReplyOf(this.teammate().id)();
+    return Object.isNull(reply) ? null : FormatterService.plainTextOf(reply.text);
+  });
 
   protected readonly chat: Signal<Chat | null> = computed(() => this.store.organizationChatOf(this.organization.id(), this.teammate().id));
   protected readonly worksIn: Signal<string> = computed(() =>
