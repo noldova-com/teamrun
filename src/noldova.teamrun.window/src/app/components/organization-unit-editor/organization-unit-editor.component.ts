@@ -8,8 +8,9 @@
 
 import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal } from "@angular/core";
 
-import type { Department } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, DialogService, IconButtonComponent, SelectComponent, SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
+import type { Department, NodeType } from "@noldova/teamrun.protocol";
+import { ButtonComponent, ButtonVariant, ColorChooserComponent, DialogService, IconButtonComponent, SelectComponent, SelectOption, TextFieldComponent }
+  from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { OrganizationEdits } from "../../models/organization-edits";
@@ -23,7 +24,7 @@ import { OrganizationTypeIconComponent } from "../organization-type-icon/organiz
 
 @Component({
   selector: "nol-teamrun-organization-unit-editor",
-  imports: [ButtonComponent, IconButtonComponent, OrganizationTypeChoiceComponent, OrganizationTypeIconComponent, SelectComponent, TextFieldComponent],
+  imports: [ButtonComponent, ColorChooserComponent, IconButtonComponent, OrganizationTypeChoiceComponent, OrganizationTypeIconComponent, SelectComponent, TextFieldComponent],
   providers: [ChatStoreService.provider, OrganizationStoreService.provider],
   host: { class: "nol-teamrun-organization-unit-editor" },
   templateUrl: "./organization-unit-editor.component.html",
@@ -40,6 +41,7 @@ export class OrganizationUnitEditorComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
+  protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly leaderOptions: Signal<readonly SelectOption[]> = computed(() => OrganizationEdits.leaderOptions(this.node(), this.store.teammates()));
   protected readonly placeChoices: Signal<readonly OrganizationPlaceChoice[]> = computed(() =>
     OrganizationPlaceChoice.of(OrganizationNode.treeOf(this.organization.organization(), this.store.teammates()), this.node().key));
@@ -51,6 +53,14 @@ export class OrganizationUnitEditorComponent {
 
   protected rename(event: Event, department: Department): void {
     void OrganizationEdits.renameAsync(event, department.name, name => this.organization.renameDepartment(department.id, name));
+  }
+
+  protected colorSourceOf(department: Department, type: NodeType): string {
+    return Object.isNull(department.color) ? Resources.formatOrganizationUnitTypeColor(type.name) : Resources.organizationUnitOwnColor;
+  }
+
+  protected setColor(department: Department, color: string | null): void {
+    void this.organization.setDepartmentColor(department.id, color);
   }
 
   protected setLeader(value: string): void {

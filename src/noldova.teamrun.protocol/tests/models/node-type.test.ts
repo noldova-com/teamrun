@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { NodeType } from "@noldova/teamrun.protocol";
+import { NodeType, Resources } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class NodeTypeTests {
@@ -85,5 +85,18 @@ export class NodeTypeTests {
     const bare = new NodeType("n1", "Team", null, null, "c", "u");
     Assert.isNull(bare.icon);
     Assert.isNull(bare.color);
+  }
+
+  @TestMethod
+  public picksTheLeastUsedPaletteColorFirstInPaletteOrder(): void {
+    const typed = (...colors: (string | null)[]): NodeType[] => colors.map((t, i) => new NodeType(`n${i}`, `T${i}`, null, t, "c", "u"));
+
+    Assert.areEqual("blue,teal,teal,blue,green", [
+      NodeType.paletteColorBeside([]),
+      NodeType.paletteColorBeside(typed("blue", null, "#00ff7f")),
+      NodeType.paletteColorBeside(typed("blue", "blue", "green", "amber", "orange", "red", "magenta", "purple")),
+      NodeType.paletteColorBeside(typed(...Resources.nodeTypePalette)),
+      NodeType.paletteColorBeside(typed(...Resources.nodeTypePalette, "blue", "teal"))].join(","));
+    Assert.areEqual("blue,teal,green,amber,orange,red,magenta,purple", Resources.nodeTypePalette.join(","));
   }
 }

@@ -47,7 +47,8 @@ export class FlowOverlayComponent {
 
   protected colorOf(flow: OrganizationFlow): string | null {
     const colors = this.colors();
-    return colors.get(flow.toKey) ?? colors.get(flow.fromKey) ?? null;
+    const color = colors.get(flow.fromKey) ?? colors.get(flow.toKey);
+    return Object.isUndefined(color) ? null : color;
   }
 
   private redraw(): void {

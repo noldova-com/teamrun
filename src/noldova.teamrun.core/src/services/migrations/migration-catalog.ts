@@ -36,6 +36,7 @@ import { HandoverSummariesMigration } from "../../models/migrations/handover-sum
 import { HandoverSummaryKindsMigration } from "../../models/migrations/handover-summary-kinds-migration.js";
 import { CheckpointFoldersMigration } from "../../models/migrations/checkpoint-folders-migration.js";
 import { DepartmentsMigration } from "../../models/migrations/departments-migration.js";
+import { NodeTypeColorsMigration } from "../../models/migrations/node-type-colors-migration.js";
 import { NodeTypesMigration } from "../../models/migrations/node-types-migration.js";
 import { OrganizationMessagesDropMigration } from "../../models/migrations/organization-messages-drop-migration.js";
 import { OrganizationMessagesMigration } from "../../models/migrations/organization-messages-migration.js";
@@ -66,5 +67,5 @@ export class MigrationCatalog {
     new OrganizationMessagesDropMigration(), new OrganizationsMigration(), new UniqueIndexNamesMigration(), new NodeTypesMigration(),
     new ClearedPlansMigration(), new PlacementNameOrderMigration(), new ApiKeysMigration(),
     new ReplyPanelIndexesMigration(), new OrganizationChatTitlesMigration(), new PlanRepliesIndexMigration(), new CreatedPullRequestsMigration(),
-    new ListedApprovalsIndexMigration()];
+    new ListedApprovalsIndexMigration(), new NodeTypeColorsMigration()];
 }

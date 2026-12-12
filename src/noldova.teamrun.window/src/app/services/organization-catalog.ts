@@ -94,7 +94,7 @@ export class OrganizationCatalog {
     return this.arrangeAsync(organizationId, OrganizationParent.department(departmentId), (organization, parent) => {
       const orders = OrganizationCatalog.ordersOf(organization.departmentsUnder(parent).map(t => t.id), departmentId, order);
       return organization.withTree(organization.departments.map(t =>
-        new Department(t.id, t.name, t.typeId, t.parent, t.leaderId, orders.get(t.id) ?? t.order, t.createdAt, t.updatedAt)), organization.placements);
+        new Department(t.id, t.name, t.typeId, t.parent, t.leaderId, orders.get(t.id) ?? t.order, t.createdAt, t.updatedAt, t.color)), organization.placements);
     }, parent => OrganizationActions.moveDepartment(this.context, organizationId, departmentId, parent, order));
   }
 

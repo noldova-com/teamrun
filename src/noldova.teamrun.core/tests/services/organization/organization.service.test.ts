@@ -541,6 +541,48 @@ export class OrganizationServiceTests {
   }
 
   @TestMethod
+  public async givesANewTypeTheLeastUsedPaletteColorUnlessItNamesOneOrNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const studio = await host.organization.createOrganizationAsync(new OrganizationCreateParams("Studio", null));
+    const first = await host.organization.createNodeTypeAsync(new NodeTypeCreateParams(studio.id, "First"));
+    const teal = await host.organization.createNodeTypeAsync(new NodeTypeCreateParams(studio.id, "Teal", null, "teal"));
+    const plain = await host.organization.createNodeTypeAsync(new NodeTypeCreateParams(studio.id, "Plain", null, null));
+    const next = await host.organization.createNodeTypeAsync(new NodeTypeCreateParams(studio.id, "Next"));
+
+    Assert.areEqual("blue,teal,null,green", [first, teal, plain, next].map(t => String(t.color)).join(","));
+    Assert.areEqual("First:blue,Teal:teal,Plain:null,Next:green",
+      (await host.organization.findAsync(studio.id))?.nodeTypes.map(t => `${t.name}:${String(t.color)}`).join(","));
+  }
+
+  @TestMethod
+  public async setsAndClearsAUnitsOwnColorAndKeepsItThroughALeaderAMoveAReorderAndItsParentsDeletion(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ada = await OrganizationServiceTests.teammateAsync(host, "Ada");
+    const a = await OrganizationServiceTests.createAsync(host, "A");
+    const b = await OrganizationServiceTests.createAsync(host, "B", a.id);
+    const c = await OrganizationServiceTests.createAsync(host, "C", a.id);
+    const d = await OrganizationServiceTests.createAsync(host, "D");
+    const type = (await OrganizationServiceTests.mineAsync(host)).typeOf(a.id);
+
+    const colored = await host.organization.updateAsync(
+      new DepartmentUpdateParams(OrganizationServiceTests.mine, b.id, undefined, undefined, undefined, "orange"));
+    await host.organization.updateAsync(new DepartmentUpdateParams(OrganizationServiceTests.mine, c.id, undefined, undefined, undefined, "#00aa88"));
+    await host.organization.updateAsync(new DepartmentUpdateParams(OrganizationServiceTests.mine, d.id, undefined, undefined, undefined, "purple"));
+    const led = await host.organization.updateAsync(new DepartmentUpdateParams(OrganizationServiceTests.mine, b.id, undefined, ada.id));
+    await host.organization.moveAsync(new DepartmentMoveParams(OrganizationServiceTests.mine, b.id, OrganizationParent.person, 0));
+    await host.organization.deleteAsync(new DepartmentIdParams(OrganizationServiceTests.mine, a.id));
+    const kept = await OrganizationServiceTests.mineAsync(host);
+    const cleared = await host.organization.updateAsync(new DepartmentUpdateParams(OrganizationServiceTests.mine, c.id, undefined, undefined, undefined, null));
+
+    Assert.areEqual(`orange|orange|${ada.id}`, `${String(colored.color)}|${String(led.color)}|${String(led.leaderId)}`);
+    Assert.areEqual("B:orange:0,C:#00aa88:1,D:purple:2",
+      kept.departmentsUnder(OrganizationParent.person).map(t => `${t.name}:${String(t.color)}:${t.order}`).join(","));
+    Assert.isNull(cleared.color);
+    Assert.areEqual(String(type?.color), String(cleared.colorOf(type)));
+    Assert.areEqual("orange", led.colorOf(type));
+  }
+
+  @TestMethod
   public async refusesATypeNameTakenAnUnknownTypeForADepartmentAndDeletingATypeADepartmentHas(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await host.typeAsync();

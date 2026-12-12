@@ -3845,6 +3845,13 @@ export declare class Resources {
   public static readonly selectLaterPlanReply: string;
   /** Gives each organization, stored and in the change feed, its node types: the Department type when it has departments, else none; and each department that type. */
   public static readonly addDefaultNodeTypes: readonly string[];
+  /** The node type colors migration's fixed id: `20261212110000_NodeTypeColors`. */
+  public static readonly nodeTypeColorsMigrationId: string;
+  /**
+   * Gives each node type without a color, stored and in the change feed, a palette color: in type order, the first palette colors no colored type of its organization
+   * uses, then the palette over again from its first color.
+   */
+  public static readonly addNodeTypeColors: readonly string[];
   /** Inserts "My organization", with no folder, first in the list, only when the database already has departments or placements, so a database with neither gets no organization. */
   public static readonly insertDefaultOrganization: string;
   /** Copies the departments aside while the table is made again with its organization. */
@@ -14259,6 +14266,15 @@ export declare class PlacementNameOrderMigration extends SqlMigration {
   public constructor();
 
   /** Runs `Resources.numberPlacementsByName`. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Gives each node type without a color a palette color its organization's other types don't use yet, in the tables and the change feed. */
+export declare class NodeTypeColorsMigration extends SqlMigration {
+  /** Uses the fixed node type colors migration id. */
+  public constructor();
+
+  /** Runs `Resources.addNodeTypeColors`. */
   public override apply(builder: MigrationBuilder): void;
 }
 

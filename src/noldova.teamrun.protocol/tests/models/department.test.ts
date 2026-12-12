@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Department, OrganizationParent } from "@noldova/teamrun.protocol";
+import { Department, NodeType, OrganizationParent } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class DepartmentTests {
@@ -32,6 +32,21 @@ export class DepartmentTests {
     Assert.areEqual("$.input.order", Assert.throws(() => Department.fromJson({ ...json, order: "first" }, "$.input"), JsonException).path);
     Assert.areEqual("department", value.typeId);
     Assert.areEqual("$.input.typeId", Assert.throws(() => Department.fromJson({ ...json, typeId: " " }, "$.input"), JsonException).path);
+  }
+
+  @TestMethod
+  public keepsItsOwnColorWritingItOnlyWhenSetAndOtherwiseTakesItsTypes(): void {
+    const plain = new Department("d1", "Design", "team", OrganizationParent.person, null, 0, "c", "u");
+    const own = new Department("d1", "Design", "team", OrganizationParent.person, null, 0, "c", "u", "#00aa88");
+    const team = new NodeType("team", "Team", null, "teal", "c", "u");
+    const bare = new NodeType("team", "Team", null, null, "c", "u");
+
+    Assert.isFalse("color" in plain.toJson());
+    Assert.isNull(Department.fromJson(plain.toJson()).color);
+    Assert.areEqual("#00aa88", Department.fromJson(own.toJson()).color);
+    Assert.areEqual("teal|#00aa88|null|null|#00aa88", [plain.colorOf(team), own.colorOf(team), plain.colorOf(bare), plain.colorOf(null), own.colorOf(null)].map(String).join("|"));
+    Assert.areEqual("$.input.color", Assert.throws(() => Department.fromJson({ ...own.toJson(), color: "#FFF" }, "$.input"), JsonException).path);
+    Assert.areEqual("color", Assert.throws(() => new Department("d1", "Design", "team", OrganizationParent.person, null, 0, "c", "u", "Pink"), ArgumentException).parameterName);
   }
 
   @TestMethod

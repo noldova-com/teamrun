@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <header class="head">
-  <nol-teamrun-organization-type-icon [type]="node().type" />
+  <nol-teamrun-organization-type-icon [type]="node().type" [color]="node().color" />
   <h2 class="title">{{ node().name }}</h2>
   <button type="button" nol-icon-button class="close" [icon]="resources.closeIcon" [label]="resources.closeLabel" (click)="closed.emit()"></button>
 </header>
@@ -20,6 +20,20 @@ LICENSE file in the root directory of this source tree.
     <div class="nol-teamrun-field">
       <span class="nol-teamrun-field-label">{{ resources.organizationTypeLabel }}</span>
       <nol-teamrun-organization-type-choice class="type-field" [department]="department" />
+    </div>
+    <div class="nol-teamrun-field">
+      <span class="nol-teamrun-field-label">{{ resources.organizationUnitColorLabel }}</span>
+      <div class="color-field">
+        <div class="color-from">
+          @if (node().type; as type) {
+            <span class="color-source">{{ colorSourceOf(department, type) }}</span>
+          }
+          @if (department.color !== null) {
+            <button type="button" nol-button class="use-type-color" [variant]="text" (click)="setColor(department, null)">{{ resources.organizationUseTypeColor }}</button>
+          }
+        </div>
+        <nol-color-chooser class="unit-color" [label]="resources.organizationUnitColorLabel" [value]="node().color" (valueChange)="setColor(department, $event)" />
+      </div>
     </div>
     <div class="nol-teamrun-field">
       <span class="nol-teamrun-field-label">{{ resources.organizationLeaderLabel }}</span>

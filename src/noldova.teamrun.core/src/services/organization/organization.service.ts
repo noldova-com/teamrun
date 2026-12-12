@@ -168,7 +168,8 @@ export class OrganizationService implements IOrganizationService {
       const now = new Date().toISOString();
       const joined = organization.departmentsUnder(params.parent).filter(t => t.id !== department.id);
       const order = Math.min(params.order, joined.length);
-      const moved = new Department(department.id, department.name, department.typeId, params.parent, department.leaderId, order, department.createdAt, now);
+      const moved = new Department(department.id, department.name, department.typeId, params.parent, department.leaderId, order, department.createdAt, now,
+        department.color);
       joined.splice(order, 0, moved);
       if (!department.parent.equals(params.parent))
         await this.arrangeDepartmentsAsync(organization.departmentsUnder(department.parent).filter(t => t.id !== department.id), now, transaction);
@@ -195,7 +196,8 @@ export class OrganizationService implements IOrganizationService {
       const organization = await this.requireAsync(params.organizationId, transaction);
       OrganizationService.requireFreeName(organization, params.name, null);
       const now = new Date().toISOString();
-      const type = new NodeType(Guid.createVersion7().toString(), params.name, params.icon, params.color, now, now);
+      const color = Object.isUndefined(params.color) ? NodeType.paletteColorBeside(organization.nodeTypes) : params.color;
+      const type = new NodeType(Guid.createVersion7().toString(), params.name, params.icon, color, now, now);
       await this.saveTypesAsync(organization, [...organization.nodeTypes, type], now, transaction);
       return type;
     });
@@ -325,7 +327,8 @@ export class OrganizationService implements IOrganizationService {
     const now = new Date().toISOString();
     const siblings = organization.departmentsUnder(parent).filter(t => node.kind !== OrganizationNodeKind.Department || t.id !== node.id);
     const index = node.kind === OrganizationNodeKind.Department ? organization.departmentsUnder(parent).findIndex(t => t.id === node.id) : siblings.length;
-    const children = organization.departmentsUnder(node).map(t => new Department(t.id, t.name, t.typeId, parent, t.leaderId, t.order, t.createdAt, now));
+    const children = organization.departmentsUnder(node)
+      .map(t => new Department(t.id, t.name, t.typeId, parent, t.leaderId, t.order, t.createdAt, now, t.color));
     siblings.splice(index, 0, ...children);
     await this.arrangeDepartmentsAsync(siblings, now, transaction, ...children.map(t => t.id));
     const teammates = organization.placementsUnder(node).map(t => t.teammateId);
@@ -338,13 +341,14 @@ export class OrganizationService implements IOrganizationService {
     transaction: SqlTransaction): Promise<void> {
     const now = new Date().toISOString();
     for (const led of organization.departments.filter(t => t.leaderId === teammateId && !(parent?.equals(OrganizationParent.department(t.id)) ?? false)))
-      await this.saveAsync(new Department(led.id, led.name, led.typeId, led.parent, null, led.order, led.createdAt, now), transaction);
+      await this.saveAsync(new Department(led.id, led.name, led.typeId, led.parent, null, led.order, led.createdAt, now, led.color), transaction);
   }
 
   private async arrangeDepartmentsAsync(siblings: readonly Department[], now: string, transaction: SqlTransaction, ...moved: readonly string[]): Promise<void> {
     for (const [order, sibling] of siblings.entries())
       if (sibling.order !== order || moved.includes(sibling.id))
-        await this.saveAsync(new Department(sibling.id, sibling.name, sibling.typeId, sibling.parent, sibling.leaderId, order, sibling.createdAt, now), transaction);
+        await this.saveAsync(new Department(sibling.id, sibling.name, sibling.typeId, sibling.parent, sibling.leaderId, order, sibling.createdAt, now,
+          sibling.color), transaction);
   }
 
   private async arrangePlacementsAsync(organization: Organization, siblings: readonly TeammatePlacement[], transaction: SqlTransaction,

@@ -1144,6 +1144,8 @@ export declare class Resources {
   /** A tool argument's name, in snake case. */
   public static readonly leadIdArgument: string;
   /** A tool argument's name, in snake case. */
+  public static readonly colorArgument: string;
+  /** A tool argument's name, in snake case. */
   public static readonly underUnitIdArgument: string;
   /** A tool argument's name, in snake case. */
   public static readonly underTeammateIdArgument: string;
@@ -1185,6 +1187,8 @@ export declare class Resources {
   public static readonly unitIdDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly unitNameDescription: string;
+  /** A tool argument's description, which the teammate reads. */
+  public static readonly unitColorDescription: string;
   /** A tool argument's description, which the teammate reads. */
   public static readonly unitTypeDescription: string;
   /** A tool argument's description, which the teammate reads. */
@@ -1245,6 +1249,8 @@ export declare class Resources {
   public static readonly orderField: string;
   /** A method payload's field for a unit's type. */
   public static readonly typeIdField: string;
+  /** A method payload's field for a unit's own color. */
+  public static readonly colorField: string;
   /** A method payload's field for the teammate who leads a unit. */
   public static readonly leaderIdField: string;
   /** The field `under_unit_id` fills, which `ChangeSubjects.organizedAsync` turns into the parent. */
@@ -1335,6 +1341,10 @@ export declare class Resources {
   public static readonly teammatesLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly typeLabel: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly colorLabel: string;
+  /** A permission request detail's value for a unit that takes its type's color again, which the person sees. */
+  public static readonly typeColorLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly unitTypeLabel: string;
   /** A permission request detail's label, which the person sees. */

@@ -41,7 +41,7 @@ LICENSE file in the root directory of this source tree.
     <div class="department-row">
       <button type="button" nol-icon-button class="department-toggle" [icon]="isOpen() ? resources.expandedIcon : resources.collapsedIcon"
         [label]="resources.formatOrganizationCollapseLabel(node().name, isOpen())" [attr.aria-expanded]="isOpen()" (click)="toggle()"></button>
-      <nol-teamrun-organization-type-icon [type]="node().type" />
+      <nol-teamrun-organization-type-icon [type]="node().type" [color]="node().color" />
       @if (editing()) {
         <span class="department-name">{{ node().name }}</span>
       } @else {
