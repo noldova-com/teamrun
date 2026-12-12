@@ -120,7 +120,7 @@ export class ChildRunsTests {
     Assert.isDefined(sentReply);
     const text = `Your background command "Run the tests" (${first.id}) exited with code 1. Its last lines:\n…${lines.slice(-20).join("\n").slice(-2000)}`;
     Assert.areEqual("Waiting,2", before);
-    Assert.areEqual(JSON.stringify(["npm test", asked.workingDirectory, "fake", BackgroundTaskStatus.Running, sentReply.id, reply.id]),
+    Assert.areEqual(JSON.stringify(["npm test", realpathSync(asked.workingDirectory), "fake", BackgroundTaskStatus.Running, sentReply.id, reply.id]),
       JSON.stringify([command.command, command.directory, first.kind, first.status, first.messageId, sentReply.id]));
     Assert.areEqual(JSON.stringify([chat.id, null, "TeamRun", text]),
       JSON.stringify([wake.sender?.chatId, wake.sender?.teammateId, wake.sender?.name, wake.details[0]?.text]));
