@@ -6,6 +6,8 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@if (icon(); as icon) {
-  <span class="material-symbols-rounded" aria-hidden="true" [style.color]="css()">{{ icon }}</span>
+@if (type(); as type) {
+  @if (iconOf(type); as icon) {
+    <span class="material-symbols-rounded" aria-hidden="true" [style.color]="cssOf(type)">{{ icon }}</span>
+  }
 }

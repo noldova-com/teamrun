@@ -108,6 +108,16 @@ describe("OrganizationNode", () => {
     expect([root.type, ...root.departments.map(t => t.type)]).toEqual([null, SampleData.departmentType, team]);
   });
 
+  it("gives each department its own color or else its type's, and none to the person", () => {
+    const team = new NodeType("team", "Team", null, "teal", "c", "u");
+    const organization = new Organization("o2", "o2", null, 0, "c", "u", [team],
+      [new Department("design", "Design", "team", OrganizationParent.person, null, 0, "c", "u"),
+        new Department("build", "Build", "team", OrganizationParent.person, null, 1, "c", "u", "magenta")], []);
+    const root = OrganizationNode.treeOf(organization, []);
+
+    expect([root.color, ...root.departments.map(t => t.color)]).toEqual([null, "teal", "magenta"]);
+  });
+
   it("lifts the reports of a teammate it doesn't know to that teammate's place", () => {
     const organization = SampleData.organizationOf([], [new TeammatePlacement("gone", OrganizationParent.person, 0), new TeammatePlacement("ada", OrganizationParent.teammate("gone"), 0)]);
 
