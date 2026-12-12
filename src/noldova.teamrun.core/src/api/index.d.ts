@@ -8537,7 +8537,8 @@ export declare class WakeReach {
   public readonly provider: Provider | null;
 
   /**
-   * The names of the shared servers assigned to that provider and the wake's member now; none when the wake reads only.
+   * The names of the shared servers a fresh launch would give that provider and the wake's member now, assigned, signed in and with every value
+   * they need; none when the wake reads only.
    */
   public readonly sharedServers: readonly string[];
 

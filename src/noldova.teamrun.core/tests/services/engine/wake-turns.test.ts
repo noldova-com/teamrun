@@ -48,6 +48,7 @@ import {
   RequestedSettings,
   SenderEnvironment,
   SharedMcpProviderSetParams,
+  SharedMcpSecretSetParams,
   SharedMcpServerDefinition,
   SharedMcpTransport,
   SubAgentWaitParams,
@@ -437,6 +438,7 @@ export class WakeTurnsTests {
   @TestMethod
   public async readsAWakesReachWhenAskedSoAResponderMovedToAnotherAccountOrAServerTakenFromItAfterTheWakeBeganShowsThere(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.sharedServerUnavailable = () => null;
     const work = await host.createProviderAsync("fake", "Work");
     const home = await host.createProviderAsync("fake", "Home");
     const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
@@ -464,8 +466,37 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
+  public async leavesOutOfAWakesReachASharedServerWhoseSavedSecretIsGoneSinceTheLaunchAsAFreshLaunchWould(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.sharedServerUnavailable = () => null;
+    host.adapter.savedSecretsUnavailable = () => null;
+    const work = await host.createProviderAsync("fake", "Work");
+    const reference = "teamrun.mcpSecret0123456789abcdef0123456789abcdef";
+    const definition = new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], ["SEARCH_KEY"], null, [], null);
+    const server = await host.sharedServers.createAsync(definition);
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, work.id, true));
+    await host.sharedServers.setSecretAsync(new SharedMcpSecretSetParams(server.id, "SEARCH_KEY", reference));
+    host.secrets.values.set(reference, "saved-value-5b2d8e41");
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null), work.id));
+    await host.engine.waitForIdle();
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    const shown = async (): Promise<string | undefined> => (await turn?.reachAsync())?.sharedServers.join("+");
+
+    const launched = host.adapter.requests.at(-1)?.sharedServers.map(t => t.name).join("+");
+    const before = await shown();
+    host.secrets.values.delete(reference);
+    const gone = await shown();
+    turn?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("search,search,", [launched, before, gone].join(","));
+  }
+
+  @TestMethod
   public async readsATeammatesWakeReachFromTheTeammatesOwnAccountAndNoAccountOnceTheTeammateIsGone(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.sharedServerUnavailable = () => null;
     const chat = await host.createChatAsync();
     const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
     const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));

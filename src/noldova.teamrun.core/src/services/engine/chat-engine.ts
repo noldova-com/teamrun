@@ -1053,7 +1053,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private async reachingServersAsync(provider: Provider | null, teammateId: string | null): Promise<readonly string[]> {
     if (Object.isNull(provider) || Object.isNull(this.sharedServers))
       return [];
-    return (await this.sharedServers.listAsync()).filter(t => t.server.reaches(provider.id, teammateId)).map(t => t.server.definition.name);
+    return (await this.sharedServers.selectAsync(provider, teammateId, null, null)).servers.map(t => t.name);
   }
 
   private async responderModeAsync(chatId: string, requested: RequestedSettings, transaction?: SqlTransaction): Promise<string | null> {

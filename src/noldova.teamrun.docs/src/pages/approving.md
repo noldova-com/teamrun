@@ -261,7 +261,7 @@ The new reply then starts with a row that says what came back; open it to see mo
 - **Sub-agent "Search" ended as completed ›**, or the same for a background command: open it for the sub-agent's summary or the command's last lines.
 
 A teammate woken this way carries on where its reply left off, so before it does anything, TeamRun checks that it may still reach what that reply could.
-When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or took away a shared server it used, the new reply stops at once with a note that says so, and runs no tool.
+When the chat turned read-only since then, moved the teammate to another account, API key, profile or server address, or a shared server it used was taken away, signed out or lost a value it needs, the new reply stops at once with a note that says so, and runs no tool.
 The teammate's session ends with it, and your next message starts the teammate again with only what it may use now.
 
 ## When a reply fails
