@@ -63,7 +63,7 @@
   font-size: var(--nol-icon);
 }
 
-.nol-teamrun-instruction-changed {
+.nol-button.nol-button-text.nol-teamrun-instruction-changed {
   color: var(--nol-warning);
 }
 
