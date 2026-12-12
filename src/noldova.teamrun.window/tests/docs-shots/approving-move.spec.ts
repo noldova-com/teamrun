@@ -40,7 +40,8 @@ describe("the approving page's docs shot", () => {
   const asked = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
     [SampleData.detail(0, DetailKind.Text, "Start the dev server so I can check the new page.")], null, SampleData.timestamp, null, SampleData.timestamp);
   const running = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Running,
-    [new MessageDetail(0, DetailKind.Command, "> npm run dev", { tool: "Bash", toolUseId: "tool-1", movable: true }, SampleData.timestamp)],
+    [new MessageDetail(0, DetailKind.Command, "> npm run dev", { tool: "Bash", toolUseId: "tool-1", movable: true, title: "Run npm run dev" },
+      SampleData.timestamp)],
     new Provenance("a1", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, null), "s1", false),
     SampleData.timestamp, SampleData.timestamp, null);
   const clock = new FakeClock(Date.parse(SampleData.timestamp) + 12_000);
@@ -96,6 +97,7 @@ describe("the approving page's docs shot", () => {
     await Wait.until(() => expect(shownIn("nol-teamrun-activity-block .step-move")).not.toBeNull(), MarkdownWait.coldImport);
     reply()?.scrollIntoView({ block: "end" });
     await Wait.until(() => expect(shownIn(".step-move")).not.toBeNull());
+    expect(shownIn(".nol-tool-call-title")?.textContent).toBe("Run npm run dev");
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))

@@ -102,8 +102,10 @@ describe("the messages page's docs shot of a reply that came back after backgrou
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(3), MarkdownWait.coldImport);
     await Wait.until(() => expect(shownIn(".sender-place")).toBe("from Second"), MarkdownWait.coldImport);
-    await Wait.until(() => expect(shownIn(".nol-markdown-view")).toContain("Ridge loop"), MarkdownWait.coldImport);
-    expect([shownIn(".reply-tag"), shownIn(".sender-open")]).not.toContain(null);
+    await Wait.until(() => expect(reply()?.querySelector(".sender-fold")).not.toBeNull(), MarkdownWait.coldImport);
+    reply()?.querySelector<HTMLButtonElement>(".sender-fold")?.click();
+    await Wait.until(() => expect(shownIn(".sent-text") ?? "").toContain("Ridge loop"), MarkdownWait.coldImport);
+    expect(shownIn(".reply-tag")).toBe("reply");
     reply()?.scrollIntoView({ block: "end" });
     const framed = reply();
     expect(framed).toBeDefined();
