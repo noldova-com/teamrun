@@ -10,6 +10,8 @@ import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { ErrorCode, EventName, Instruction, InstructionEditParams, InstructionKey, InstructionKeyParams, MethodName } from "@noldova/teamrun.protocol";
+import { ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -25,7 +27,10 @@ describe("InstructionsPageComponent", () => {
     page = new InstructionsPage();
   });
 
-  afterEach(() => ChatStoreService.release(page.context));
+  afterEach(() => {
+    AppearanceFixture.reset();
+    ChatStoreService.release(page.context);
+  });
 
   it("lists each text by name with when it's sent and its status, Edit only where it can change and Reset only where it did", async () => {
     await page.openAsync();
@@ -41,6 +46,7 @@ describe("InstructionsPageComponent", () => {
   });
 
   it("keeps an edited row's Reset and Edit on one line beside its default changed button, in the warning colour, at a Settings page's width", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     await page.openAsync();
     page.element().style.display = "block";
     page.element().style.width = "960px";
