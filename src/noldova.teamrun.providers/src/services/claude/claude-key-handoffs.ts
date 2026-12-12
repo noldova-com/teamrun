@@ -113,6 +113,8 @@ export class ClaudeKeyHandoffs {
     for (const key of await this.apiKeys.readVendorKeysAsync(ApiKeyVendor.Anthropic))
       if (!String.isNullOrWhitespace(key))
         this.diagnostics.keep(new SecretMask(key));
+    for (const removed of await this.apiKeys.readRemovedDigestsAsync(ApiKeyVendor.Anthropic))
+      this.diagnostics.keep(new SecretMask(removed));
   }
 
   public revokeAsync(handoff: ClaudeKeyHandoff): Promise<void> {

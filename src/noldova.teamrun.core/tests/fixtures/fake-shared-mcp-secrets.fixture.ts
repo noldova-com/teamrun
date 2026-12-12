@@ -16,6 +16,7 @@ export class FakeSharedMcpSecrets implements ISharedMcpSecrets {
   public readonly reads: string[] = [];
   public readonly removed: string[] = [];
   public refusal: string | null = null;
+  public removalRefusal: string | null = null;
   public refusesWithText: boolean = false;
   public hold: Promise<void> | null = null;
 
@@ -32,16 +33,16 @@ export class FakeSharedMcpSecrets implements ISharedMcpSecrets {
       this.removed.push(name);
       ChangeSignal.notify();
       this.values.delete(name);
-    });
+    }, this.removalRefusal ?? this.refusal);
   }
 
   public isSetAsync(name: string): Promise<boolean> {
     return this.answer(() => this.values.has(name));
   }
 
-  private answer<T>(action: () => T): Promise<T> {
-    if (Object.isNull(this.refusal))
+  private answer<T>(action: () => T, refusal: string | null = this.refusal): Promise<T> {
+    if (Object.isNull(refusal))
       return Promise.resolve(action());
-    return Promise.reject(this.refusesWithText ? this.refusal : new Error(this.refusal));
+    return Promise.reject(this.refusesWithText ? refusal : new Error(refusal));
   }
 }
