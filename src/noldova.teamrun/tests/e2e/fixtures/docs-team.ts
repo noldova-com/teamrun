@@ -26,6 +26,8 @@ export class DocsTeam {
   private static readonly SET_UP: string = "Builder, Reviewer and Tester are added.";
   private static readonly ORGANIZE: string = "Organize Trail Notes: you lead the App team with Tester, and Reviewer is the Review team.";
   private static readonly ORGANIZED: string = "Trail Notes is organized.";
+  private static readonly SEARCH_FIELD: string = "nol-window-row .nol-window-row-search";
+  private static readonly SEARCH_PANE: string = ".cdk-overlay-container .nol-search-pane";
   private static readonly ID: RegExp = /"id":"([0-9a-f-]{36})"/u;
 
   public readonly chatId: string;
@@ -62,6 +64,13 @@ export class DocsTeam {
     const panel = page.getByRole("tabpanel", { name: title, exact: true });
     await expect(panel.getByRole("combobox", { name: "Message", exact: true })).toBeEditable({ timeout: 60_000 });
     return panel;
+  }
+
+  public static async runCommandAsync(page: Page, title: string): Promise<void> {
+    await page.locator(DocsTeam.SEARCH_FIELD).click();
+    await page.getByRole("combobox", { name: /^Search / }).fill(`>${title}`);
+    await expect(page.locator(DocsTeam.SEARCH_PANE).getByRole("option").first()).toContainText(title);
+    await page.keyboard.press("Enter");
   }
 
   private static async allowUntilAsync(app: TeamRunApp, page: Page, text: string, answer: string): Promise<void> {

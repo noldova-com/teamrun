@@ -11,7 +11,7 @@ import { expect } from "playwright/test";
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
 import { DocsTeam } from "../fixtures/docs-team.ts";
-import { TeamRunApp, test } from "../fixtures/teamrun-app.fixture.ts";
+import { test } from "../fixtures/teamrun-app.fixture.ts";
 
 test("the teammates page's shots: the Teammates tab with three teammates, Edit teammate for Reviewer and a chat's members bar", async ({ app }) => {
   const scene = new DocsScene();
@@ -21,7 +21,7 @@ test("the teammates page's shots: the Teammates tab with three teammates, Edit t
   await expect(members.getByRole("button", { name: DocsTeam.REVIEWER, exact: true })).toBeVisible({ timeout: 60_000 });
   await DocsShot.takeAsync(page, "teammates-members-bar", members);
 
-  await TeamRunApp.showTabAsync(page, "Teammates");
+  await DocsTeam.runCommandAsync(page, "Manage teammates");
   const teammates = page.locator("nol-teamrun-teammates-view");
   await expect(teammates.getByText(DocsTeam.TESTER, { exact: true })).toBeVisible({ timeout: 60_000 });
   await DocsShot.takeAsync(page, "teammates-tab", teammates);
