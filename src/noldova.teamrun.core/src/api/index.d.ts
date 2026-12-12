@@ -20,6 +20,10 @@ import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpT
 import type {
   ApiKey,
   ApiKeyCreateParams,
+  Instruction,
+  InstructionEditParams,
+  InstructionKey,
+  InstructionKeyParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
   Approval,
@@ -250,7 +254,9 @@ export declare enum ChangeEntity {
   /** An `Organization`'s id, name, folder and order, keyed by its id; its tree is in its departments and placements. */
   Organization = "Organization",
   /** An `ApiKey`'s name and vendor, keyed by its id; never its value. */
-  ApiKey = "ApiKey"
+  ApiKey = "ApiKey",
+  /** The person's edit of an instruction, as its `Instruction` JSON, keyed by its `InstructionKey`. */
+  InstructionEdit = "InstructionEdit"
 }
 
 /**
@@ -3686,6 +3692,54 @@ export declare class Resources {
   public static readonly listedApprovalsIndexMigrationId: string;
   /** The SQL condition that an approval row is one a chat lists, pending or a question, the condition `IX_approvals_chatId_listed` indexes. */
   public static readonly isListedApproval: string;
+  /** The instruction edits migration's fixed id: `20261213090000_InstructionEdits`. */
+  public static readonly instructionEditsMigrationId: string;
+  /** The table of the person's instruction edits: `instructionEdits`. */
+  public static readonly instructionEditsTable: string;
+  /** Reads every instruction edit, by key. */
+  public static readonly selectInstructionEdits: string;
+  /** Saves an instruction edit, replacing the key's earlier one. */
+  public static readonly upsertInstructionEdit: string;
+  /** Removes an instruction edit. */
+  public static readonly deleteInstructionEdit: string;
+  /** An instruction edit's key column: `key`. */
+  public static readonly keyColumn: string;
+  /** Refusal of Keep mine with no key. */
+  public static readonly instructionKeepNeedsKey: string;
+  /** An instruction edit's base column: `baseText`. */
+  public static readonly baseTextColumn: string;
+  /** An instruction edit's time column: `editedAt`. */
+  public static readonly editedAtColumn: string;
+  /** No instruction edits: every instruction's default. */
+  public static readonly noInstructionEdits: ReadonlyMap<string, string>;
+  /** A `{name}` token in an instruction's text: braces around a name of no braces or line breaks. */
+  public static readonly instructionVariablePattern: RegExp;
+  /** The scratch folder's variable: `scratch folder`. */
+  public static readonly scratchFolderVariable: string;
+  /** The extra folders' variable: `folders`. */
+  public static readonly foldersVariable: string;
+  /** The app's command's variable: `command`. */
+  public static readonly commandVariable: string;
+  /** The variable of what a stopped reply wrote: `written`. */
+  public static readonly writtenVariable: string;
+  /** A teammate's name's variable: `teammate`. */
+  public static readonly teammateVariable: string;
+  /** A chat's title's variable: `chat title`. */
+  public static readonly chatTitleVariable: string;
+  /** A chat's id's variable: `chat id`. */
+  public static readonly chatIdVariable: string;
+  /** A chat's opening message's variable: `opening`. */
+  public static readonly openingVariable: string;
+  /** The instructions a turn with TeamRun's tools gets, in order, after the sub-agents note. */
+  public static readonly otherChatsToolsInstructions: readonly InstructionKey[];
+  /** The instructions a turn with TeamRun's command line and not its tools gets, in order, after the sub-agents note. */
+  public static readonly otherChatsCommandInstructions: readonly InstructionKey[];
+  /** The instructions that can't be edited: those that tell a teammate who really sent a message, or what it may not do. */
+  public static readonly lockedInstructions: ReadonlySet<InstructionKey>;
+  /** Each instruction's name on Settings › Instructions. */
+  public static readonly instructionNames: Readonly<Record<InstructionKey, string>>;
+  /** When each instruction is sent. */
+  public static readonly instructionTimes: Readonly<Record<InstructionKey, string>>;
   /** Adds the chat of each approval's message to the approvals table. */
   public static readonly addApprovalChat: string;
   /** Fills each stored approval's chat from its message, leaving it null when the message is gone. */
@@ -3704,6 +3758,26 @@ export declare class Resources {
   public static readonly apiKeyReferenceTaken: string;
   public static formatApiKeySecretKept(label: string, reason: string): string;
   public static formatApiKeyNotFound(apiKeyId: string): string;
+  /** Refusal of an edit to a locked instruction, by its name. */
+  public static formatInstructionLocked(name: string): string;
+  /** Refusal of an instruction text that drops variables, which it names as `{name}`. */
+  public static formatInstructionVariablesMissing(variables: readonly string[]): string;
+  /** Refusal of an instruction text that names variables TeamRun doesn't fill in, with the ones it does. */
+  public static formatInstructionVariablesUnknown(unknown: readonly string[], variables: readonly string[]): string;
+  /** Refusal of Keep mine for an instruction with no edit, by its name. */
+  public static formatInstructionNotEdited(name: string): string;
+  /**
+   * An instruction's default text, with its variables as `{name}` tokens; a locked one TeamRun still builds in code, such as a sender line, is made by
+   * that code with its variables as tokens.
+   */
+  public static instructionDefaultOf(key: InstructionKey): string;
+  /**
+   * An instruction's text: the person's edit in `edits`, or the default, with each `{name}` token of a value in `values` replaced by it in one pass,
+   * so a value holding braces is never read as a token; a token with no value stays.
+   */
+  public static formatInstruction(key: InstructionKey, edits: ReadonlyMap<string, string>, values?: ReadonlyMap<string, string>): string;
+  /** A variable as its token in an instruction's text: `{name}`. */
+  public static formatVariableToken(name: string): string;
   public static formatApiKeysUnsupported(displayName: string): string;
   public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
@@ -5676,9 +5750,10 @@ export declare class Resources {
    * @param scratch The chat's scratch folder, which `formatScratchNote` names after the plan note, or `null`, the default, which leaves it out.
    * @param extraFolders The chat's extra folders that are present, which `formatExtraFoldersNote` names after the scratch note; none by default,
    * which leaves it out.
+   * @param edits The person's instruction edits by key, which replace the defaults of the notes they name; none by default.
    */
   public static formatTeammateInstructions(role: string | null, command: string | null, hasTools?: boolean, subAgentsNote?: string | null,
-    scratch?: string | null, extraFolders?: readonly string[]): string;
+    scratch?: string | null, extraFolders?: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
@@ -5781,13 +5856,14 @@ export declare class Resources {
    * @param scratch The chat's scratch folder, or `null`, the default, which leaves its note out.
    * @param extraFolders The chat's extra folders that are present; none by default, which leaves their note out.
    */
-  public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[]): string;
+  public static formatSubAgentInstructions(role: string | null, scratch?: string | null, extraFolders?: readonly string[],
+    edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note that names a chat's extra folders in a teammate's instructions, which it can read and edit as it does the working folder.
    * @param extraFolders The extra folders' paths.
    */
-  public static formatExtraFoldersNote(extraFolders: readonly string[]): string;
+  public static formatExtraFoldersNote(extraFolders: readonly string[], edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The note that names a chat's scratch folder in a teammate's instructions: the place for the scripts, notes, probes and outputs the
@@ -5795,7 +5871,7 @@ export declare class Resources {
    * the working folder.
    * @param scratch The scratch folder's path.
    */
-  public static formatScratchNote(scratch: string): string;
+  public static formatScratchNote(scratch: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The refusal of a sub-agent start that names an agent TeamRun can't run, which names the ones it can.
@@ -6180,7 +6256,7 @@ export declare class Resources {
    * The line a continuation's prompt ends with: what the reply that stopped at a usage limit wrote, and that it goes on from there; or, when it
    * wrote nothing, `sustainStoppedBeforeWriting`.
    */
-  public static formatSustainContinued(written: string): string;
+  public static formatSustainContinued(written: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The text of a continuation's prompt when the reply that stopped at a usage limit wrote nothing.
@@ -6285,7 +6361,7 @@ export declare class Resources {
   /**
    * The prompt of TeamRun's own summary request: what to summarize for the teammate, then the chat before the compaction.
    */
-  public static formatOwnSummaryPrompt(history: string): string;
+  public static formatOwnSummaryPrompt(history: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The failure of a summary request that ended without a completed answer.
@@ -8849,6 +8925,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The chats' scratch folders, under the data directory.
    */
   public readonly chatScratch: ChatScratchFolders;
+  /**
+   * The person's edits of the texts TeamRun adds for teammates, which a turn reads as it starts.
+   */
+  public readonly instructionEdits: InstructionEditStore;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null);
 
@@ -12349,6 +12429,7 @@ export declare class RequestDispatcher {
    * @param acpAgents The added ACP agents' methods; without them the `AcpAgent` and `AcpLocalCommand` methods are unknown.
    * @param organization The organization's methods; without them `OrganizationList` and the `Department` methods are unknown.
    * @param log Where a failed cleanup step after a chat's deletion is written; the deletion still succeeds.
+   * @param instructions The Settings › Instructions methods; without them the `Instruction` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -12371,7 +12452,8 @@ export declare class RequestDispatcher {
     acpAgents?: IAcpAgentsService | null,
     organization?: IOrganizationService | null,
     log?: ILog | null,
-    apiKeys?: IApiKeysService | null);
+    apiKeys?: IApiKeysService | null,
+    instructions?: IInstructionsService | null);
 
   /**
    * Answers one request; never throws.
@@ -13954,6 +14036,63 @@ export declare class ListedApprovalsIndexMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/**
+ * Creates the `instructionEdits` table: the person's text for each edited instruction by key, the default it was edited from, and when.
+ */
+export declare class InstructionEditsMigration extends SqlMigration {
+  /**
+   * Uses the fixed instruction edits migration id.
+   */
+  public constructor();
+
+  /**
+   * Creates the table.
+   */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** The person's text for an instruction, with the default it was edited from, so a later default can be told apart and its changes marked. */
+export declare class StoredInstructionEdit {
+  public readonly key: InstructionKey;
+  public readonly text: string;
+  public readonly baseText: string;
+  public readonly editedAt: string;
+  public constructor(key: InstructionKey, text: string, baseText: string, editedAt: string);
+}
+
+/** Reads the person's instruction edits; a turn reads them as it starts, so an edit reaches every teammate from its next turn. */
+export declare class InstructionEditStore {
+  public constructor(context: DatabaseContext);
+  /** The edits by key; a row whose key TeamRun no longer names is skipped. */
+  public readAllAsync(transaction?: SqlTransaction): Promise<readonly StoredInstructionEdit[]>;
+  /** The edited texts by key, locked ones left out, as `Resources.formatInstruction` takes them. */
+  public readTextsAsync(): Promise<ReadonlyMap<string, string>>;
+}
+
+/** Settings › Instructions: every text TeamRun adds for teammates, its default and the person's edit. */
+export interface IInstructionsService {
+  /** Every instruction, in `InstructionKey` order. */
+  listAsync(): Promise<readonly Instruction[]>;
+  /** Saves the person's text, refusing a locked instruction and a text that drops a variable or names one TeamRun doesn't fill in. */
+  editAsync(params: InstructionEditParams): Promise<Instruction>;
+  /** Brings back one instruction's default, or every one's. */
+  resetAsync(params: InstructionKeyParams): Promise<void>;
+  /** Keeps the person's text over a changed default. */
+  keepAsync(params: InstructionKeyParams): Promise<Instruction>;
+}
+
+/**
+ * Keeps the person's instruction edits in the `instructionEdits` table and publishes `InstructionsChanged` after each change. One edit applies to every
+ * teammate; a text equal to the default removes the edit, and Keep mine sets its base to the current default.
+ */
+export declare class InstructionsService implements IInstructionsService {
+  public constructor(context: DatabaseContext, events: IEventSink);
+  public listAsync(): Promise<readonly Instruction[]>;
+  public editAsync(params: InstructionEditParams): Promise<Instruction>;
+  public resetAsync(params: InstructionKeyParams): Promise<void>;
+  public keepAsync(params: InstructionKeyParams): Promise<Instruction>;
+}
+
 /** An API key as the `apiKeys` table keeps it: the key and the reference of its value in the secret store. */
 export declare class StoredApiKey {
   public readonly key: ApiKey;
@@ -14780,9 +14919,10 @@ export declare class ReadOnlyLaunch {
 export declare class ParticipantContext {
   /**
    * Uses the existing message paging boundary, the teammates for the names that mention tokens are written with, and the conversations
-   * for the title of the chat a message from another chat came from.
+   * for the title of the chat a message from another chat came from. The instruction edits, when given, replace the default texts of the
+   * omitted-context, continued and summary notes it writes.
    */
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService);
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions?: InstructionEditStore | null);
 
   /**
    * Returns the current question with intervening context, or a first-join transcript when the session is fresh. Each mention token in a

@@ -861,6 +861,14 @@ export class Resources {
   public static readonly invalidSharedMcpSecretReference: string = "A saved secret's reference is teamrun.mcpSecret followed by 32 lowercase hexadecimal digits.";
   public static readonly invalidApiKeyReference: string = "An API key's reference is teamrun.apiKey followed by 32 lowercase hexadecimal digits.";
   public static readonly invalidApiKeyVendor: string = "An API key's vendor is Anthropic, OpenAI or Google.";
+  public static readonly instructionKeyField: string = "key";
+  public static readonly whenField: string = "when";
+  public static readonly defaultTextField: string = "defaultText";
+  public static readonly baseTextField: string = "baseText";
+  public static readonly lockedField: string = "locked";
+  public static readonly invalidInstructionKey: string = "An instruction's key is one TeamRun names.";
+  public static readonly instructionBaseWithoutText: string = "An instruction keeps the default it was edited from only while it has an edited text.";
+  public static readonly lockedInstructionText: string = "A locked instruction has no edited text.";
   public static readonly duplicateSharedMcpSecret: string = "A shared MCP server keeps one saved secret per variable, each under its own reference.";
   public static readonly sharedMcpSecretOfUnnamedVariable: string = "A shared MCP server keeps a saved secret only for a variable it names.";
   public static readonly invalidSharedMcpSignInUrl: string = "A sign-in's address is an http or https address.";

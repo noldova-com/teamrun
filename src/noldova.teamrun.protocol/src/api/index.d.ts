@@ -1340,6 +1340,17 @@ export declare enum MethodName {
   ApiKeyRemove = "ApiKeyRemove",
   /** Chooses an API key for a provider, or none, with `ProviderApiKeySetParams`. */
   ProviderApiKeySet = "ProviderApiKeySet",
+  /** Lists every text TeamRun adds for teammates, each with its default and the person's edit; no parameters. Result: an array of `Instruction`. */
+  InstructionList = "InstructionList",
+  /**
+   * Saves the person's text for an instruction, with `InstructionEditParams`; every teammate gets it from its next turn. A locked instruction, a text that
+   * drops one of its variables or names one TeamRun doesn't know is `InvalidParams`; a text equal to the default removes the edit. Result: `Instruction`.
+   */
+  InstructionEdit = "InstructionEdit",
+  /** Brings back the default of one instruction, or of all of them when the key is `null`, with `InstructionKeyParams`. */
+  InstructionReset = "InstructionReset",
+  /** Keeps the person's text of an instruction whose default changed, so it is marked no more, with `InstructionKeyParams`. Result: `Instruction`. */
+  InstructionKeep = "InstructionKeep",
   /**
    * Starts the OAuth sign-in of a shared HTTP MCP server that signs in: TeamRun finds the server's authorization server from its `401`, registers
    * itself there when it has no client yet, and answers the address the person opens in the browser, with PKCE and a one-use local redirect, or no address
@@ -1500,6 +1511,8 @@ export declare enum EventName {
   ProviderKindsChanged = "ProviderKindsChanged",
   /** The API keys were added, renamed or removed. */
   ApiKeysChanged = "ApiKeysChanged",
+  /** An instruction was edited, reset or kept. */
+  InstructionsChanged = "InstructionsChanged",
   /**
    * A provider's sign-in has a page to open in the browser; the window that started the
    * sign-in opens it. Payload: `SignInLinkPayload`.
@@ -3829,6 +3842,22 @@ export declare class Resources {
   public static readonly invalidApiKeyReference: string;
   /** Why an API key's vendor was refused. */
   public static readonly invalidApiKeyVendor: string;
+  /** Name of an instruction's key field: `key`. */
+  public static readonly instructionKeyField: string;
+  /** Name of the field that says when an instruction is sent: `when`. */
+  public static readonly whenField: string;
+  /** Name of an instruction's default text field: `defaultText`. */
+  public static readonly defaultTextField: string;
+  /** Name of the field holding the default an instruction was edited from: `baseText`. */
+  public static readonly baseTextField: string;
+  /** Name of the field that says an instruction is locked: `locked`. */
+  public static readonly lockedField: string;
+  /** Why an instruction's key was refused. */
+  public static readonly invalidInstructionKey: string;
+  /** Why an instruction with a base but no edited text, or the reverse, was refused. */
+  public static readonly instructionBaseWithoutText: string;
+  /** Why a locked instruction with an edited text was refused. */
+  public static readonly lockedInstructionText: string;
   /** Name of an API key's vendor field: `vendor`. */
   public static readonly vendorField: string;
   /** Name of the field naming an API key: `apiKeyId`. */
@@ -7225,6 +7254,133 @@ export declare class ProviderApiKeySetParams {
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ProviderApiKeySetParams;
   /** Returns the wire representation, with `providerId` and `apiKeyId`. */
+  public toJson(): JsonObject;
+}
+
+/** A text TeamRun adds to what a teammate receives, as Settings › Instructions lists it. */
+export declare enum InstructionKey {
+  /** The plan tool note, every turn. */
+  Plan = "Plan",
+  /** The scratch folder note. */
+  Scratch = "Scratch",
+  /** The note naming a chat's folders beside its working folder. */
+  ExtraFolders = "ExtraFolders",
+  /** How to hand a chat's work to a teammate. */
+  HandOff = "HandOff",
+  /** The tools that read the app. */
+  ReadTools = "ReadTools",
+  /** Who wrote a listed message; locked. */
+  Messages = "Messages",
+  /** The tools that list projects and approvals and send to other chats. */
+  SendTools = "SendTools",
+  /** The organization tools. */
+  Organization = "Organization",
+  /** Background commands. */
+  Background = "Background",
+  /** Showing a page. */
+  Pages = "Pages",
+  /** Who sent a message from another chat's teammate; locked. */
+  FromOther = "FromOther",
+  /** Who sent a message from another chat's default teammate; locked. */
+  FromDefault = "FromDefault",
+  /** Answering in a read-only mode; locked. */
+  ReadOnly = "ReadOnly",
+  /** A message sent to other teammates too; locked. */
+  SentTo = "SentTo",
+  /** Naming other chats by their titles. */
+  Titles = "Titles",
+  /** The command line that reads the app, when a teammate takes no TeamRun tools. */
+  CommandLine = "CommandLine",
+  /** Who wrote a listed message, for the command line; locked. */
+  CommandMessages = "CommandMessages",
+  /** Sending to other chats from the command line. */
+  CommandSend = "CommandSend",
+  /** Who sent a message from another chat's teammate, for the command line; locked. */
+  CommandFromOther = "CommandFromOther",
+  /** Who sent a message from another chat's default teammate, for the command line; locked. */
+  CommandFromDefault = "CommandFromDefault",
+  /** Naming other chats by their titles, for the command line. */
+  CommandTitles = "CommandTitles",
+  /** The brief of TeamRun's explorer and helper sub-agents. */
+  SubAgent = "SubAgent",
+  /** The note that a sender waits for the reply. */
+  Awaited = "Awaited",
+  /** The note that earlier messages were left out. */
+  Omitted = "Omitted",
+  /** The line before a hand-off; locked. */
+  HandOffIn = "HandOffIn",
+  /** The line before a message from another chat's teammate; locked. */
+  FromTeammate = "FromTeammate",
+  /** The line before a message from the command line without a sender token; locked. */
+  FromCommandLine = "FromCommandLine",
+  /** Going on after a usage limit. */
+  Continued = "Continued",
+  /** TeamRun's own summary or compaction prompt. */
+  Summary = "Summary",
+  /** That the summary uses no tools; locked. */
+  SummaryNoTools = "SummaryNoTools",
+  /** The chat title prompt; locked. */
+  Title = "Title"
+}
+
+/**
+ * A text TeamRun adds to what a teammate receives: its default, with `{variable}` tokens for the values TeamRun fills in, and the person's edit of it
+ * with the default it was edited from, which differs from the current default once TeamRun ships a new one.
+ */
+export declare class Instruction {
+  /** Its key. */
+  public readonly key: InstructionKey;
+  /** Its name on the page. */
+  public readonly name: string;
+  /** When it is sent. */
+  public readonly when: string;
+  /** TeamRun's current default. */
+  public readonly defaultText: string;
+  /** The person's text, or `null` while the default is used. */
+  public readonly text: string | null;
+  /** The default as it was when the person saved `text`, or `null` with no edit. */
+  public readonly baseText: string | null;
+  /** Whether it can't be edited, as a line that tells a teammate who really sent a message. */
+  public readonly locked: boolean;
+  /** The variables its text must keep, without their braces. */
+  public readonly variables: readonly string[];
+  /** Whether TeamRun's default changed since the person's edit: `baseText` isn't `null` and differs from `defaultText`. */
+  public readonly defaultChanged: boolean;
+  /**
+   * Creates a validated immutable value; throws `ArgumentException` for an unknown key, a blank name, time or default, a text without a base or a base
+   * without a text, or a locked instruction with a text.
+   */
+  public constructor(key: InstructionKey, name: string, when: string, defaultText: string, text: string | null, baseText: string | null, locked: boolean,
+    variables: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): Instruction;
+  /** Returns the wire representation, with `key`, `name`, `when`, `defaultText`, `text`, `baseText`, `locked` and `variables`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `InstructionEdit`: the instruction and the person's text. */
+export declare class InstructionEditParams {
+  /** The instruction's key. */
+  public readonly key: InstructionKey;
+  /** The person's text, with `{variable}` tokens. */
+  public readonly text: string;
+  /** Creates a validated immutable value; throws `ArgumentException` for an unknown key or a blank text. */
+  public constructor(key: InstructionKey, text: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): InstructionEditParams;
+  /** Returns the wire representation, with `key` and `text`. */
+  public toJson(): JsonObject;
+}
+
+/** Parameters of `InstructionReset` and `InstructionKeep`: one instruction, or, for `InstructionReset`, `null` for all of them. */
+export declare class InstructionKeyParams {
+  /** The instruction's key, or `null`. */
+  public readonly key: InstructionKey | null;
+  /** Creates a validated immutable value; throws `ArgumentException` for an unknown key. */
+  public constructor(key: InstructionKey | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): InstructionKeyParams;
+  /** Returns the wire representation, with `key`. */
   public toJson(): JsonObject;
 }
 

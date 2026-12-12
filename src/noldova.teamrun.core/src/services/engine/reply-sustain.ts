@@ -180,7 +180,7 @@ export class ReplySustain {
     }));
     const prepared = item.provenance.requested;
     const own = new TeammateFallback(teammate.providerId, prepared.model, prepared.effort);
-    const context = new ParticipantContext(this.messages, this.teammates, this.chats);
+    const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
     const summary = await context.compactedAsync(failed, failed)
       ? await this.compactionOfAsync(await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id))) : null;
     for (let entry = await this.sustain.nextAsync(teammate, own, tried); ; entry = await this.sustain.nextAsync(teammate, own, tried)) {

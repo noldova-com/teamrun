@@ -1113,7 +1113,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async executeRepliesAsync(work: ReplyWork[], folder: WorkFolder): Promise<void> {
-    const context = new ParticipantContext(this.messages, this.teammates, this.chats);
+    const context = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits);
     const checks: Map<string, Promise<FolderState>> = new Map();
     const failures: unknown[] = [];
     const started: Set<ReplyWork> = new Set();

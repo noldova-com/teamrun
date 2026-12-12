@@ -26,6 +26,7 @@
       "teamrun.sharedMcpServerDelete", "teamrun.sharedMcpProviderSet", "teamrun.sharedMcpTeammateSet", "teamrun.sharedMcpSecretSet",
       "teamrun.sharedMcpSignInStart", "teamrun.sharedMcpSignOut",
       "teamrun.apiKeyList", "teamrun.apiKeyCreate", "teamrun.apiKeyRename", "teamrun.apiKeyRemove", "teamrun.providerApiKeySet",
+      "teamrun.instructionList", "teamrun.instructionEdit", "teamrun.instructionReset", "teamrun.instructionKeep",
       "teamrun.messageDetailsAfter", "teamrun.messageDetailsPage", "teamrun.messageContentRead", "teamrun.messageCutRead", "teamrun.computerUseGrantList", "teamrun.computerUseGrantRevoke", "teamrun.outsideConnectionRead", "teamrun.outsideTokenReset", "teamrun.teammateWorkRead",
       "teamrun.waitingMessageAdd", "teamrun.waitingMessageList", "teamrun.waitingMessageEdit", "teamrun.waitingMessageRemove",
       "teamrun.waitingMessageSendNow",
@@ -40,7 +41,7 @@
       "teamrun.backgroundTaskOutput", "teamrun.backgroundTasksCleared", "teamrun.plansCleared", "teamrun.projectsLayoutUpdated", "teamrun.projectFolderChanged", "teamrun.attachedFolderChanged", "teamrun.composerDefaultUpdated",
       "teamrun.panelRequested", "teamrun.windowReloadRequested", "teamrun.waitingMessagesChanged", "teamrun.organizationChanged", "teamrun.organizationRemoved", "teamrun.organizationLayoutUpdated",
       "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped",
-      "teamrun.apiKeysChanged"
+      "teamrun.apiKeysChanged", "teamrun.instructionsChanged"
     ],
     "commands": [
       "teamrun.showOrganization", "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",

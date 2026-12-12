@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { DetailKind, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePage,
+import { DetailKind, InstructionKey, MentionResolver, type MentionToken, type Message, MessageAuthor, type MessageDetail, MessageListParams, MessagePage,
   MessagePageParams, ReplyPlan, Resources as ProtocolResources, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
@@ -19,6 +19,7 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import { MentionLine } from "../../models/mention-line.js";
 import { SummaryPrompt } from "../../models/summary-prompt.js";
 import { Resources } from "../../resources.js";
+import type { InstructionEditStore } from "../instructions/instruction-edit-store.js";
 import type { ChatSummary } from "../sustain/chat-summary.js";
 import { Handover } from "../sustain/handover.js";
 import { HandoverPrompt } from "../sustain/handover-prompt.js";
@@ -30,11 +31,18 @@ export class ParticipantContext {
   private readonly messages: IMessagesService;
   private readonly teammates: ITeammatesService;
   private readonly chats: IChatsService;
+  private readonly instructions: InstructionEditStore | null;
 
-  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService) {
+  public constructor(messages: IMessagesService, teammates: ITeammatesService, chats: IChatsService, instructions: InstructionEditStore | null = null) {
     this.messages = messages;
     this.teammates = teammates;
     this.chats = chats;
+    this.instructions = instructions;
+  }
+
+  // The person's instruction edits as a turn starts, or none without a store, as in tests that build prompts alone.
+  private editsAsync(): Promise<ReadonlyMap<string, string>> {
+    return Object.isNull(this.instructions) ? Promise.resolve(Resources.noInstructionEdits) : this.instructions.readTextsAsync();
   }
 
   public async createAsync(reply: Message, sent: Message, nativeSessionId: string | null, forked: boolean = false, handOffs: readonly Message[] = []): Promise<string> {
@@ -136,7 +144,7 @@ export class ParticipantContext {
     if (Object.isNull(reply.teammateId) && lines.size === 0)
       return asked;
     const ordered = (): string => [...lines].sort((a, b) => a[0] - b[0]).map(t => t[1]).join(Resources.transcriptSeparator);
-    const omission = omitted ? Resources.contextOmissionNote + Resources.transcriptSeparator : String.empty;
+    const omission = omitted ? Resources.formatInstruction(InstructionKey.Omitted, await this.editsAsync()) + Resources.transcriptSeparator : String.empty;
     if (Object.isNull(reply.teammateId) && Object.isNull(nativeSessionId))
       return Resources.formatTranscriptPreamble(omission + ordered(), asked, Object.isNull(sent.sender));
     lines.set(sent.sequence, this.prefixOf(sent, titles, [], false, true) + text);
@@ -157,7 +165,8 @@ export class ParticipantContext {
     const lines = new Map<number, string>([...all.map((t): [number, string] => [t.sequence, t.text]), [sent.sequence, asked]]);
     const closes = this.closesOf(reply, sent, handOffs, lines, teammates);
     const turns = all.filter(t => lines.has(t.sequence));
-    const written = Object.isNull(continued) ? [] : [Resources.formatSustainContinued(this.handoverTextOf(continued, false, teammates))];
+    const written = Object.isNull(continued) ? []
+      : [Resources.formatSustainContinued(this.handoverTextOf(continued, false, teammates), await this.editsAsync())];
     const opening = Resources.formatParticipantContext(reply.teammateName, true, lines.has(sent.sequence) ? Resources.transcriptSeparator + asked : String.empty);
     const after = [...closes, ...written].map(t => Resources.transcriptSeparator + t);
     const budget = Handover.budgetOf(windowTokens, [instructions, opening, ...after].filter(t => Object.isString(t)), sent.attachments);
@@ -183,9 +192,10 @@ export class ParticipantContext {
     const through = ParticipantContext.throughOf(point);
     const earlier = chat.filter(t => t.sequence <= through);
     const turns = this.turnsOf(reply, sent.id, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
-    const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty)], [], Number.MAX_SAFE_INTEGER);
+    const edits = await this.editsAsync();
+    const budget = Handover.budgetOf(windowTokens, [Resources.formatOwnSummaryPrompt(String.empty, edits)], [], Number.MAX_SAFE_INTEGER);
     const history = Handover.choose(reply.chatId, turns, budget);
-    return Object.isNull(history) ? null : new SummaryPrompt(through, Resources.formatOwnSummaryPrompt(history.text));
+    return Object.isNull(history) ? null : new SummaryPrompt(through, Resources.formatOwnSummaryPrompt(history.text, edits));
   }
 
   public async createCompactionPromptAsync(reply: Message, triggerId: string | null, windowTokens: number): Promise<SummaryPrompt | null> {
@@ -193,10 +203,11 @@ export class ParticipantContext {
     const point = ParticipantContext.pointOf(chat, reply.teammateId);
     const earlier = Object.isUndefined(point) ? chat : ParticipantContext.sinceOf(chat, point);
     const turns = this.turnsOf(reply, triggerId, earlier, await this.teammatesAsync(), await this.titlesAsync(earlier));
-    const asked = Handover.bytesOf(Resources.formatOwnSummaryPrompt(String.empty));
+    const edits = await this.editsAsync();
+    const asked = Handover.bytesOf(Resources.formatOwnSummaryPrompt(String.empty, edits));
     const budget = windowTokens - Math.floor(windowTokens / Resources.ownCompactionKeptDivisor) - asked;
     const history = Handover.choose(reply.chatId, turns, budget, ParticipantContext.ownSummaryOf(point));
-    return Object.isNull(history) ? null : new SummaryPrompt(reply.sequence, Resources.formatOwnSummaryPrompt(history.text));
+    return Object.isNull(history) ? null : new SummaryPrompt(reply.sequence, Resources.formatOwnSummaryPrompt(history.text, edits));
   }
 
   public async transcriptSinceCompactionAsync(reply: Message): Promise<string> {
