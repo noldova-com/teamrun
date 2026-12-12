@@ -32,6 +32,7 @@ import type {
   ISignInListener,
   ITimer,
   ITurnListener,
+  MovableCommand,
   PlanReading,
   ProfileSearch,
   ProviderKindVersions,
@@ -9424,8 +9425,9 @@ export declare class ClaudeShownQuestions {
 
 /**
  * The one way text leaves `ClaudeAdapter` for a turn: `runTurn` wraps the turn listener it gets in one, so every detail, note, ask, question,
- * task, wake, shared server failure, title and retry reaches TeamRun with each key `ClaudeDiagnostics` keeps hidden, and a task's stop or a steer
- * that fails rethrows without one. A wake turn it gets comes back as a `ClaudeHiddenWake`, so a wake's turn passes the same way.
+ * task, wake, shared server failure, title and retry reaches TeamRun with each key `ClaudeDiagnostics` keeps hidden, a command that can move to
+ * the background and its settling pass on, and a task's stop, a steer or a move that fails rethrows without one. A wake turn it gets comes back
+ * as a `ClaudeHiddenWake`, so a wake's turn passes the same way.
  */
 export declare class ClaudeHiddenListener implements ITurnListener {
   /**
@@ -9453,6 +9455,11 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onTitleAsync(title: string): Promise<void>;
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
   public onRetrying(retry: TurnRetry | null): void;
+  /** Passes the command on with its tool use id, as one whose move gives the same answer and rethrows a refusal without a kept key. */
+  public onCommandMovable(command: MovableCommand): void;
+  public onCommandSettled(toolUseId: string): void;
+  public onWakeOwed(taskId: string | null): void;
+  public onWakeDropped(taskId: string | null): void;
 }
 
 /**

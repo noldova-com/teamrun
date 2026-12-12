@@ -8,8 +8,8 @@
 
 
 import "@noldova/context.core";
-import { ApprovalAsk, type ITurnListener, QuestionAsk, SharedMcpFailure, TaskStart, TurnDetail, TurnRetry, type TurnStart, type TurnSteer, TurnWake,
-  type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
+import { ApprovalAsk, type ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskStart, TurnDetail, TurnRetry, type TurnStart, type TurnSteer,
+  TurnWake, type TaskEnd, type WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalOption, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage } from "@noldova/teamrun.protocol";
 
 import { ClaudeShownQuestions } from "../../models/claude-shown-questions.js";
@@ -115,9 +115,34 @@ export class ClaudeHiddenListener implements ITurnListener {
     this.#listener.onRetrying?.(Object.isNull(retry) ? null : new TurnRetry(retry.attempt, retry.maximum, this.#diagnostics.hide(retry.reason)));
   }
 
+  public onCommandMovable(command: MovableCommand): void {
+    this.#listener.onCommandMovable?.(new MovableCommand(command.toolUseId, () => this.moveAsync(command)));
+  }
+
+  public onCommandSettled(toolUseId: string): void {
+    this.#listener.onCommandSettled?.(toolUseId);
+  }
+
+  public onWakeOwed(taskId: string | null): void {
+    this.#listener.onWakeOwed?.(taskId);
+  }
+
+  public onWakeDropped(taskId: string | null): void {
+    this.#listener.onWakeDropped?.(taskId);
+  }
+
   private async stopAsync(start: TaskStart): Promise<void> {
     try {
       await start.stop();
+    }
+    catch (error) {
+      throw this.#diagnostics.hiddenFailure(error);
+    }
+  }
+
+  private async moveAsync(command: MovableCommand): Promise<boolean> {
+    try {
+      return await command.move();
     }
     catch (error) {
       throw this.#diagnostics.hiddenFailure(error);

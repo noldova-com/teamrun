@@ -8,8 +8,8 @@
 
 
 import "@noldova/context.core";
-import { type ApprovalAsk, type ITurnListener, type QuestionAsk, type SharedMcpFailure, type TaskEnd, type TaskStart, type TurnDetail, type TurnResult,
-  type TurnRetry, type TurnStart, type TurnTools, type TurnWake, WakeTurn } from "@noldova/teamrun.core";
+import { type ApprovalAsk, type ITurnListener, type MovableCommand, type QuestionAsk, type SharedMcpFailure, type TaskEnd, type TaskStart, type TurnDetail,
+  type TurnResult, type TurnRetry, type TurnStart, type TurnTools, type TurnWake, WakeTurn } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
 import type { ClaudeDiagnostics } from "./claude-diagnostics.js";
@@ -72,6 +72,22 @@ export class ClaudeHiddenWake extends WakeTurn {
 
   public override onRetrying(retry: TurnRetry | null): void {
     this.#hidden.onRetrying?.(retry);
+  }
+
+  public override onCommandMovable(command: MovableCommand): void {
+    this.#hidden.onCommandMovable?.(command);
+  }
+
+  public override onCommandSettled(toolUseId: string): void {
+    this.#hidden.onCommandSettled?.(toolUseId);
+  }
+
+  public override onWakeOwed(taskId: string | null): void {
+    this.#hidden.onWakeOwed?.(taskId);
+  }
+
+  public override onWakeDropped(taskId: string | null): void {
+    this.#hidden.onWakeDropped?.(taskId);
   }
 
   public override onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {

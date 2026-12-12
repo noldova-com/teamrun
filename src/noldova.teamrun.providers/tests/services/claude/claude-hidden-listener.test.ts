@@ -8,8 +8,8 @@
 
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult, TurnRetry, TurnStart,
-  TurnSteer, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
+import { ApprovalAsk, MovableCommand, QuestionAsk, SharedMcpFailure, SharedMcpFailureKind, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnResult, TurnRetry,
+  TurnStart, TurnSteer, TurnTools, TurnWake, WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, BackgroundTaskStatus, DetailKind, ObservedSettings, QuestionAnswer,
   QuestionOption, ReplyUsage } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudeHiddenListener, ClaudeHiddenWake, DeltaStream, ProviderRefusedException, Resources, SecretMask }
@@ -233,6 +233,43 @@ export class ClaudeHiddenListenerTests {
     Assert.isNull(ambiguous);
     Assert.areEqual(JSON.stringify([1, 1]), JSON.stringify([inner.questionAsks.length, inner.postedQuestions.length]));
     Assert.areEqual(`model ${Resources.hiddenProcessSecret}`, ended.observed.model);
+  }
+
+  @TestMethod
+  public async passesMovableCommandsTheirSettlingAndOwedWakesOnInAReplyAndAWakeAndHidesTheKeyInARefusedMove(): Promise<void> {
+    const key = ClaudeHiddenListenerTests.key;
+    const diagnostics = ClaudeHiddenListenerTests.diagnostics();
+    const inner = new RecordingTurnListener();
+    const wakeTurn = new WakeTurn({});
+    inner.wakeTurn = wakeTurn;
+    const wakeTarget = new RecordingTurnListener();
+    const wakeResult = wakeTurn.follow(wakeTarget, new AbortController().signal);
+    const hidden = new ClaudeHiddenListener(inner, diagnostics);
+    const refuse = (): Promise<boolean> => Promise.reject(new Error(`refused for ${key}`));
+
+    hidden.onCommandMovable(new MovableCommand("tool-1", () => Promise.resolve(true)));
+    hidden.onCommandMovable(new MovableCommand("tool-2", refuse));
+    hidden.onCommandSettled("tool-1");
+    hidden.onWakeOwed("task-1");
+    hidden.onWakeDropped(null);
+    const wake = await hidden.onWakeAsync(new TurnWake("task-1", null));
+    wake!.onCommandMovable(new MovableCommand("tool-3", refuse));
+    wake!.onCommandSettled("tool-3");
+    wake!.onWakeOwed("task-2");
+    wake!.onWakeDropped("task-2");
+    const moved = await inner.movables[0]!.move();
+    const refused = await Assert.throwsAsync(() => inner.movables[1]!.move(), Error);
+    const wakeRefused = await Assert.throwsAsync(() => wakeTarget.movables[0]!.move(), Error);
+    wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null));
+    await wakeResult;
+
+    Assert.areEqual(JSON.stringify([["tool-1", "tool-2"], ["tool-1"], ["tool-3"], ["tool-3"], true]),
+      JSON.stringify([inner.movables.map(t => t.toolUseId), inner.settledCommands, wakeTarget.movables.map(t => t.toolUseId), wakeTarget.settledCommands,
+        moved]));
+    Assert.areEqual(JSON.stringify([["task-1"], [null], ["task-2"], ["task-2"]]),
+      JSON.stringify([inner.owedTasks, inner.droppedTasks, wakeTarget.owedTasks, wakeTarget.droppedTasks]));
+    Assert.isFalse(refused.message.includes(key), refused.message);
+    Assert.isFalse(wakeRefused.message.includes(key), wakeRefused.message);
   }
 
   private static showsPieceOf(text: string, key: string): boolean {
