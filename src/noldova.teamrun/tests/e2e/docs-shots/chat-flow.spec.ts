@@ -47,10 +47,10 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
 
     await app.sendAsync(`@${DocsTeam.REVIEWER} ${ChatFlow.REVIEW}`);
     await expect(team.panel.getByText(ChatFlow.REVIEWED, { exact: true })).toBeVisible({ timeout: 60_000 });
-    await page.keyboard.press("ControlOrMeta+Shift+KeyP");
+    await page.getByRole("button", { name: /^Search chats, messages, commands and settings/u }).click();
     const search = page.getByRole("combobox", { name: /^Search / });
     await expect(search).toBeFocused();
-    await page.keyboard.type(ChatFlow.WORD);
+    await search.fill(ChatFlow.WORD);
     const pane = page.locator(".cdk-overlay-container .nol-search-pane");
     await pane.locator(".nol-search-filter[data-source='teamrun.messages']").click();
     await expect(pane.getByRole("option")).toHaveCount(3, { timeout: 60_000 });
