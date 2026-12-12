@@ -130,16 +130,36 @@ export class FormatterService {
 
   public static plainTextOf(text: string): string {
     const lines: string[] = [];
-    let isFenced = false;
+    let fence = String.empty;
+    let depth = 0;
     for (const line of text.split(Resources.lineSeparator)) {
-      const unquoted = line.replace(Resources.markdownQuoteMarkPattern, String.empty);
+      if (fence.length > 0) {
+        const code = FormatterService.unquotedOf(line, depth);
+        const closing = Resources.markdownFenceClosePattern.exec(code);
+        const mark = Object.isNull(closing) ? String.empty : String(closing[1]);
+        if (mark.startsWith(fence))
+          fence = String.empty;
+        else
+          lines.push(code);
+        continue;
+      }
       const unmarked = line.replace(Resources.markdownBlockMarkPattern, String.empty);
-      if (Resources.markdownFenceLinePattern.test(isFenced ? unquoted : unmarked))
-        isFenced = !isFenced;
-      else
-        lines.push(isFenced ? unquoted : FormatterService.plainOf(unmarked));
+      const opening = Resources.markdownFenceOpenPattern.exec(unmarked);
+      if (Object.isNull(opening))
+        lines.push(FormatterService.plainOf(unmarked));
+      else {
+        fence = String(opening[1]);
+        depth = line.slice(0, line.length - unmarked.length).split(Resources.markdownQuoteMark).length - 1;
+      }
     }
     return lines.join(Resources.lineSeparator);
+  }
+
+  private static unquotedOf(line: string, depth: number): string {
+    let unquoted = line;
+    for (let level = 0; level < depth; level++)
+      unquoted = unquoted.replace(Resources.markdownQuoteMarkPattern, String.empty);
+    return unquoted;
   }
 
   public static usageHandOffOf(message: Message): MessageDetail | null {

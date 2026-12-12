@@ -78,6 +78,12 @@ describe("FormatterService", () => {
     expect(FormatterService.plainTextOf(text)).toBe("const a = *b*;\n- kept\nDone\nQuoted twice\nNested item\nkeeps `code` and *marks*");
   });
 
+  it("keeps a literal quote mark in unquoted code, takes off only the quotes around quoted code, and closes a fence only on one as long or longer", () => {
+    const text = "````sh\ncat a > output.txt\n> kept\n```\n``\n~~~~\n````\n> > ~~~\n> > > inner\n> > ~~\n> > ~~~\nAfter";
+
+    expect(FormatterService.plainTextOf(text)).toBe("cat a > output.txt\n> kept\n```\n``\n~~~~\n> inner\n~~\nAfter");
+  });
+
   it("reads a chat's wake from its payload, a reply's missing text as none, and leaves out a reply without a name or a status it knows", () => {
     const received = (replies: JsonValue): Message =>
       reply([detail(0, DetailKind.Note, "Received a message.", { source: "wakeReceived", wakeChatId: "c2", wakeReplies: replies })]);
