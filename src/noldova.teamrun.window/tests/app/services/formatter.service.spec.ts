@@ -66,6 +66,24 @@ describe("FormatterService", () => {
     new Message("m3", "c1", 2, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance, SampleData.timestamp, null, SampleData.timestamp, [],
       teammateId, teammateName);
 
+  it("reads Markdown as plain text: headings, quotes, list and task marks, emphasis, links and code marks go, and the words and lines stay", () => {
+    const text = "## **Development**\n- [x] Read [the plan](PLAN.md)\n> Ran `npm test`, *twice*\n2. Done\nKeeps 3 * 4 and a_b_c";
+
+    expect(FormatterService.plainTextOf(text)).toBe("Development\nRead the plan\nRan npm test, twice\nDone\nKeeps 3 * 4 and a_b_c");
+  });
+
+  it("drops a fenced block's fences and keeps its code as written, and every mark of a quoted or nested list item", () => {
+    const text = "```ts\nconst a = *b*;\n- kept\n```\n> - Done\n>   > 1. Quoted *twice*\n  - Nested **item**\n> ~~~\n> keeps `code` and *marks*\n> ~~~";
+
+    expect(FormatterService.plainTextOf(text)).toBe("const a = *b*;\n- kept\nDone\nQuoted twice\nNested item\nkeeps `code` and *marks*");
+  });
+
+  it("keeps a literal quote mark in unquoted code, takes off only the quotes around quoted code, and closes a fence only on one as long or longer", () => {
+    const text = "````sh\ncat a > output.txt\n> kept\n```\n``\n~~~~\n````\n> > ~~~\n> > > inner\n> > ~~\n> > ~~~\nAfter";
+
+    expect(FormatterService.plainTextOf(text)).toBe("cat a > output.txt\n> kept\n```\n``\n~~~~\n> inner\n~~\nAfter");
+  });
+
   it("reads a chat's wake from its payload, a reply's missing text as none, and leaves out a reply without a name or a status it knows", () => {
     const received = (replies: JsonValue): Message =>
       reply([detail(0, DetailKind.Note, "Received a message.", { source: "wakeReceived", wakeChatId: "c2", wakeReplies: replies })]);

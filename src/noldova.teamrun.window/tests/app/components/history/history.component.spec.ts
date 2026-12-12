@@ -1762,8 +1762,8 @@ describe("HistoryComponent", () => {
       const [first, middle, last] = ["@Bob yours", "@Carol yours", "Done."].map(t => rows.replyOf(t));
       const note = first?.querySelector(".hand-off-note")?.getBoundingClientRect() ?? new DOMRect(Number.NaN, Number.NaN);
       const gap = AppearanceFixture.measureLook("message-block-gap");
-      const footer = AppearanceFixture.measureLook("space-half") - (AppearanceFixture.measureLook("icon-button-target") - AppearanceFixture.measureLook("icon-button")) / 2
-        + AppearanceFixture.measureLook("icon-button-target");
+      const target = AppearanceFixture.measureLook("icon-button-target");
+      const footer = AppearanceFixture.measureLook("message-footer-gap") - (target - AppearanceFixture.measureLook("icon")) / 2 + target;
 
       expect(first?.querySelector("nol-message .hand-off-note")).toBeNull();
       expect([KitMessage.isContinuation(middle), Object.isUndefined(last)]).toEqual([false, false]);

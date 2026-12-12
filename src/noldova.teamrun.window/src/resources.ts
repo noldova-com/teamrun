@@ -409,6 +409,7 @@ export class Resources {
   public static readonly teammateWorkReading: string = "Reading…";
   public static readonly teammateNoBranch: string = "No branch checked out";
   public static readonly teammateNoFolder: string = "No working folder yet";
+  public static readonly teammateNoRepository: string = "No Git repository";
   public static readonly teammateNoChanges: string = "No changes";
   public static readonly teammateNoUpstream: string = "No upstream branch";
   public static readonly teammateGitMissing: string = "The Git module isn't installed";
@@ -460,6 +461,7 @@ export class Resources {
     [ReviewDecision.Approved]: "Approved"
   };
   public static readonly teammateDocumentSeparator: string = ", ";
+  public static readonly teammateDocumentsShown: number = 2;
   public static readonly teammateCiLabels: Readonly<Record<CheckState, CiLabel>> = {
     [CheckState.Failed]: new CiLabel("CI failed", "ci-failed"),
     [CheckState.Running]: new CiLabel("CI running", "ci-running"),
@@ -898,6 +900,11 @@ export class Resources {
   public static readonly sentenceEnd: RegExp = /[.!?][*_~`]*(?=\s|$)/;
   public static readonly preloadedCodeLanguages: readonly string[] = ["ts", "bash", "json", "js", "python", "diff", "yaml", "html", "css"];
   public static readonly markdownEscapePattern: RegExp = /\\([!-/:-@[-`{-~])/g;
+  public static readonly markdownBlockMarkPattern: RegExp = /^(?:[ \t]*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+))+/;
+  public static readonly markdownQuoteMarkPattern: RegExp = /^[ \t]*>\s?/;
+  public static readonly markdownQuoteMark: string = ">";
+  public static readonly markdownFenceOpenPattern: RegExp = /^[ \t]*(`{3,}|~{3,})/;
+  public static readonly markdownFenceClosePattern: RegExp = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
   public static readonly markdownEscapeBase: number = 0xe000;
   public static readonly markdownEscapedPattern: RegExp = /[\ue000-\ue07f]/g;
   public static readonly markdownEscapeMark: string = "\\";
@@ -1234,6 +1241,7 @@ export class Resources {
   public static readonly inlineTerminalComposerKeyCode: string = "Backquote";
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly windowsPlatformPrefix: string = "Win";
+  public static readonly claudeKind: string = "claude";
   public static readonly windowsProviderShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.PowerShell, TerminalShellKind.CommandPrompt];
   public static readonly macPlatformPrefix: string = "Mac";
   public static readonly macPlatform: string = "darwin";
@@ -2117,6 +2125,13 @@ export class Resources {
 
   public static formatPullRequestBranchKey(repository: string, branch: string): string {
     return `${repository}:${branch}`;
+  }
+
+  public static formatTeammateDocuments(names: readonly string[]): string {
+    const shown = names.slice(0, Resources.teammateDocumentsShown);
+    const rest = names.length - shown.length;
+    const listed = rest > 0 ? [...shown, `+${rest}`] : shown;
+    return `${names.length} ${names.length === 1 ? "file" : "files"} · ${listed.join(Resources.teammateDocumentSeparator)}`;
   }
 
   public static formatTeammateArtifact(kind: string, title: string): string {
@@ -3313,8 +3328,12 @@ export class Resources {
     return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
   }
 
-  public static formatProviderApiKeyInUse(label: string | null): string {
-    return Object.isNull(label) ? "Runs on an API key" : `Runs on the API key ${label}`;
+  public static formatProviderApiKeyInUse(label: string | null, throughHelper: boolean = false, updates: boolean = false): string {
+    const named = Object.isNull(label) ? "Runs on an API key" : `Runs on the API key ${label}`;
+    if (!throughHelper)
+      return named;
+    return updates ? `${named}, through TeamRun's key helper. Update Claude Code to ${ProtocolResources.claudeKeyDescriptorVersion} `
+      + "or later so it reads the key once when it starts." : `${named}, through TeamRun's key helper.`;
   }
 
   public static formatApiKeyDescription(vendor: string, used: string): string {

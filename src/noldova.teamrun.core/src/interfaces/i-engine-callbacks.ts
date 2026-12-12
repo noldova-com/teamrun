@@ -53,7 +53,7 @@ export interface IEngineCallbacks {
   canReply(provider: Provider | null): boolean;
   cancelPendingAsync(item: ReplyWork): Promise<void>;
   findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
-  findProviderAsync(id: string | null): Promise<Provider | null>;
+  findProviderAsync(id: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
   wakeRequestedAsync(source: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
   adoptSender(token: string, own: string): boolean;
   holdWake(messageId: string, chatId: string, folder: string): () => void;

@@ -136,7 +136,11 @@ export class Resources {
   public static readonly sendFolderLabel: string = "Folder";
   public static readonly sendMessageLabel: string = "Message";
   public static readonly sendStartsSeparator: string = ", ";
+  public static readonly sendRespondersLabel: string = "Runs on";
   public static readonly sendDefaultTeammate: string = "The chat's default teammate";
+  public static readonly sendDefaultMode: string = "its default mode";
+  public static readonly sendPlanFirst: string = "Plan first";
+  public static readonly sendAskRounds: number = 3;
   public static readonly sendStartsNoOne: string = "No reply: the message only joins the chat";
   public static readonly sendStopsAtLimit: string = "No reply: the chain has reached its hand-off limit";
   public static readonly sendNotAllowed: string = "The person didn't allow this send, so nothing was sent.";
@@ -2560,6 +2564,14 @@ export class Resources {
 
   public static formatSendMessageRequest(title: string): string {
     return `Send a message to the chat "${title}"`;
+  }
+
+  public static formatSendResponder(name: string, provider: string, mode: string, planFirst: boolean): string {
+    return [`${name}: ${provider}`, mode, ...planFirst ? [Resources.sendPlanFirst] : []].join(Resources.sendStartsSeparator);
+  }
+
+  public static formatSendProvider(label: string, kind: string): string {
+    return label === kind ? kind : `${label}${Resources.providerSenderSeparator}${kind}`;
   }
 
   public static formatReplyInProgress(chatId: string): string {
