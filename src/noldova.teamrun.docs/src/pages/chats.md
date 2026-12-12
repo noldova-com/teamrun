@@ -64,7 +64,7 @@ The order and the pins stay across a restart, and show in every window.
 ### Deleting a chat
 
 Deleting removes the chat and its messages; it can't be undone.
-When you delete a chat, messages, a project or an organization, or rewind a chat, TeamRun removes the discarded content from its database, change log and search index.
+When you delete a chat or an organization, choose **Forget project**, or rewind a chat, TeamRun removes the discarded content from its database, change log and search index.
 It frees the disk space in the background.
 
 - A chat without a project whose own folder holds files says how many files go with it, and offers **Move to a folder…** to keep them.

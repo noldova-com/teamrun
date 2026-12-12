@@ -52,7 +52,7 @@ If those steps fail to load, choose **Retry**.
 Open a step to load any list entries or fields left out of its preview.
 For a long tool output, the card shows up to 4,194,304 characters (4 MiB of plain ASCII text).
 A line below the output tells you how much of the total you can see.
-You can [read the rest from the command line](command-line.md#long-outputs).
+If the output has a `clips` entry in the [command line's JSON listing](command-line.md#long-outputs), you can read the stored text in parts.
 
 ### What changed
 
@@ -195,7 +195,8 @@ While only questions wait, the reply says **Waiting for your answer**.
 Other teammates in the same chat can start their queued replies while you decide.
 If they do, the waiting reply says “Later replies went ahead while this one waited for your answer.”
 The teammate that asked still waits before starting its own next reply.
-If it reports to a manager, TeamRun names the waiting chat in the manager's Organization chat unless that's where the question is already waiting.
+For a question in an Organization chat, TeamRun also tells the teammate's manager which chat is waiting.
+This notice goes to the manager's Organization chat only if it already exists and the question is in a different chat.
 
 Once answered, the card folds to each question with its answer.
 A secret answer shows as hidden and is never stored.

@@ -49,9 +49,9 @@ Nothing is sent.
 
 ### Provider processes
 
-On macOS, Grok, OpenCode, Muse Code, fx and agents from the ACP catalogue start in the chat's folder for a reply.
-For work without a chat folder, such as checking sign-in, they start in an empty folder in TeamRun's data folder.
-This avoids requests for access to Desktop, Documents and Downloads just from starting in your home folder.
+On every system, Grok, OpenCode, Muse Code, fx, agents from the ACP catalogue and local ACP commands start in the chat's folder for a reply.
+For work without a chat folder, such as checking sign-in, they start in a separate folder in TeamRun's data folder.
+On macOS this avoids prompts for access to Desktop, Documents and Downloads just from starting in your home folder.
 
 Pi's shell, its commands and your own Pi MCP servers don't inherit the token Pi uses to call TeamRun's tools.
 TeamRun also filters the environment it passes to Antigravity.

@@ -146,7 +146,9 @@ Pasting more than 262,144 characters of text attaches it as a text file, `pasted
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
 Clicking an attached document, text or data file opens it in its usual app; any other file, such as a program, is shown in its folder and never run.
 
-If TeamRun's attachments folder links to a network share or a device, or the link can't be read, TeamRun won't write there or clean up files through the link.
+TeamRun checks links on its attachments folder and on the folders and files inside it.
+It won't write or clean up through a link it can't read or one that points to a Windows network path such as `\\server\share` or a device path.
+A mapped drive letter or a network volume mounted under a local path counts as a local path for this check.
 If this blocks an attachment, the message box or draft notice explains how to fix it.
 
 ## Images in a chat

@@ -127,10 +127,10 @@ Open **Settings › API keys** to manage keys by vendor.
 Under **Add an API key**, choose the **Vendor**, give the key a **Name** you'll recognise, enter the **Key** and choose **Add key**.
 For [Claude Code](providers.md#claude-code), choose Anthropic.
 
-**Your API keys** shows each key masked and lists the providers using it.
-You can rename a key or remove it.
-If you remove a key, every provider using it loses access to it.
+Above the form, the page lists each key by name with its value hidden and shows which providers use it.
 TeamRun keeps the value in your system's secret store.
+You can rename a key or remove it.
+Removal takes effect immediately, without confirmation, and switches every provider using the key back to its own sign-in.
 
 ## Outside sessions
 
@@ -167,8 +167,10 @@ See [What each provider can do](provider-features.md).
   By default they are `h:mm a`, such as 6:00 PM, and `MMM d, yyyy, h:mm a`.
 - **Computer use (preview)**, off by default, lets teammates see your screen and use your apps, on Windows and macOS; **Show a border while an agent uses the computer**, on by default, draws a border around every display while a teammate controls it.
   See [Computer use](computer-use.md).
-- **Open a link you click**, **In the app's browser** by default, or **In your browser**: where a link you click in the app opens; Ctrl+click (Cmd+click on macOS) opens it in the other place.
+- **Open a link you click**, **In the app's browser** by default, or **In your browser**: where links in the app open.
+  Ctrl+click (Cmd+click on macOS) opens them in the other place.
   **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
+  Inside a [Browser page](browser.md#follow-a-link-yourself), those shortcuts open links in a background tab.
   A provider's sign-in page always opens in your own browser.
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).

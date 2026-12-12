@@ -38,9 +38,10 @@ With `teamrun_organization_place`, a teammate can see its own manager, direct re
 Each unit names its leader or says it has none.
 
 A lead uses `teamrun_message_report` to send work to a direct report's Organization chat.
-The lead always gets a new turn with the last text of each reply when the work ends, so this tool takes no `wake_when_done` option.
-If the report's background task or sub-agent later starts a follow-up reply, the lead hears back again when that reply ends.
+The tool automatically requests a new turn for the lead with the last text of each reply, so it takes no `wake_when_done` option.
+If the report's background task or sub-agent later starts a follow-up reply, the lead can hear back again when that reply ends.
 Each follow-up counts towards **Teammate turns**.
+If the next turn would exceed **Teammate turns** or **Teammate hand-offs**, the lead's chat shows a limit notice and no new turn starts.
 
 ### Reading long results
 

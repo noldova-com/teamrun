@@ -59,20 +59,37 @@ teamrun teamrun list-messages c41a --before 40 --limit 10
 
 ### Long outputs
 
-If `list-messages` shortens a result, use the command it prints beside the preview.
-It supplies the message ID, the path to the value and the step's `--detail` number.
+The text view of `list-messages` shows hints for shortened message text and for lists or fields cut from a step.
+The hints use internal command IDs.
+Replace the ID with the matching command below and keep the arguments that follow it.
 
-- `teamrun.readContent` reads text, such as a long command's output, starting at a character offset.
-- `teamrun.readCut` reads a list or a set of fields starting at an entry offset.
+| ID in the hint | Command to run | Starting position |
+|---|---|---|
+| `teamrun.readContent` | `teamrun teamrun read-content` | Character offset in the text |
+| `teamrun.readCut` | `teamrun teamrun read-cut` | Entry offset in the list or set of fields |
 
-For example, if message `m1` has a long text value in detail 0, read the first part with this command.
+For example, a hint that reads `teamrun.readContent m1 '$."text"' --detail 0` gives you this command.
 
 ```sh
 teamrun teamrun read-content m1 '$."text"' --detail 0
 ```
 
-Use the next offset the result gives you as `--offset` to continue from there.
-If a list entry itself contains shortened text, its result gives you the command to read that text too.
+Use the next offset the result gives you as `--offset` to continue.
+If a list entry contains shortened text, `read-cut` gives you another `teamrun.readContent` hint.
+
+The text view leaves out tool output.
+To look for a clipped output in chat `c41a`, run `teamrun teamrun list-messages c41a --json`.
+In `messages`, find the message's `id` and look through its `details`.
+If the output appears in a detail's `clips` list, use that entry's `path` as the second argument to `read-content`.
+Pass the detail's `sequence` as `--detail`.
+For example, if message `m1` has a clip at `$."payload"."shellOutput"` in detail 3, use this command.
+
+```sh
+teamrun teamrun read-content m1 '$."payload"."shellOutput"' --detail 3
+```
+
+This works only for values stored in the message.
+If the listing omits the detail, it gives you no path for it.
 
 ## Send a message
 
