@@ -8,7 +8,7 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import { ApprovalKind, type ApprovalQuestion, DetailKind, ObservedSettings, QuestionAnswer, ReplyPlan } from "@noldova/teamrun.protocol";
 import { CodexItemReader, CodexTurn, DeltaStream, InvalidOperationException, Resources, UnsupportedServerRequestException } from "@noldova/teamrun.providers";
@@ -62,6 +62,67 @@ export class CodexTurnTests {
     Assert.areEqual(1, listener.thinking);
     Assert.areEqual("true", listener.compactions.join(","));
     Assert.isFalse(turn.isComplete);
+  }
+
+  @TestMethod
+  @TestData("unauthorized")
+  @TestData({ responseStreamDisconnected: { httpStatusCode: 401 } })
+  @TestData({ other: 1, httpConnectionFailed: { httpStatusCode: 401 } })
+  public async failsAKeyedTurnAtTheFirstRefusalOfItsKeyNamingTheKeyAndStoppingCodexsRetries(info: JsonValue): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = CodexTurnTests.createTurn(listener, "t-1", "Work key");
+
+    await turn.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error: { message: "401 Unauthorized", codexErrorInfo: info },
+      willRetry: true }));
+
+    Assert.areEqual(`${TurnOutcome.Failed} OpenAI refused the API key Work key. Check the key in Settings, API keys.`, `${turn.outcome} ${turn.error}`);
+    Assert.areEqual(0, listener.details.length);
+  }
+
+  @TestMethod
+  public async showsOnlyTheKnownKindAndStatusOfAKeyedTurnsOtherErrorsAndCodexsOwnTextForATurnWithoutAKey(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const keyed = CodexTurnTests.createTurn(listener, "t-1", "Work key");
+    const signedIn = CodexTurnTests.createTurn(listener, "t-2");
+    const marker = "placeholder-marker-1019";
+    const errors: JsonValue[] = [{ message: `a ${marker}` }, { message: `b ${marker}`, codexErrorInfo: "usageLimitExceeded" },
+      { message: `c ${marker}`, codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 502 } } },
+      { message: `d ${marker}`, codexErrorInfo: { httpConnectionFailed: 401 } }, { message: `e ${marker}`, codexErrorInfo: [401] },
+      { message: `g ${marker}`, codexErrorInfo: {} }, { message: "h", codexErrorInfo: marker },
+      { message: "i", codexErrorInfo: { [marker]: { httpStatusCode: 500 } } }];
+
+    for (const error of errors)
+      await keyed.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-1", error, willRetry: true }));
+    await signedIn.handleNotificationAsync("error", JsonReader.fromValue({ threadId: "t-2", error: { message: "f", codexErrorInfo: "unauthorized" },
+      willRetry: true }));
+
+    Assert.areEqual([Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure("usageLimitExceeded", null),
+      Resources.formatCodexKeyedFailure("httpConnectionFailed", 502), Resources.formatCodexKeyedFailure("httpConnectionFailed", null),
+      Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure(null, null), Resources.formatCodexKeyedFailure(null, null),
+      Resources.formatCodexKeyedFailure(null, null), "f"].join(","),
+      listener.texts.map(t => t.replace(Resources.retryableErrorPrefix, String.empty)).join(","));
+    Assert.isFalse(listener.texts.some(t => t.includes(marker)));
+    Assert.isFalse(keyed.isComplete || signedIn.isComplete);
+  }
+
+  @TestMethod
+  public async failsAKeyedTurnWhoseCompletionAloneCarriesTheErrorWithoutCodexsText(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const marker = "placeholder-marker-1019";
+    const refused = CodexTurnTests.createTurn(listener, "t-1", "Work key");
+    const failed = CodexTurnTests.createTurn(listener, "t-2", "Work key");
+    const signedIn = CodexTurnTests.createTurn(listener, "t-3");
+
+    await refused.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-1", turn: { id: "turn-1", status: "failed",
+      error: { message: `401 ${marker}`, codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 401 } } } } }));
+    await failed.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-2", turn: { id: "turn-2", status: "failed",
+      error: { message: `broke ${marker}`, codexErrorInfo: "other" } } }));
+    await signedIn.handleNotificationAsync("turn/completed", JsonReader.fromValue({ threadId: "t-3", turn: { id: "turn-3", status: "failed",
+      error: { message: "broke" } } }));
+
+    Assert.areEqual(`${TurnOutcome.Failed} OpenAI refused the API key Work key. Check the key in Settings, API keys.`, `${refused.outcome} ${refused.error}`);
+    Assert.areEqual(`${TurnOutcome.Failed} ${Resources.formatCodexKeyedFailure("other", null)}`, `${failed.outcome} ${failed.error}`);
+    Assert.areEqual("broke", signedIn.error);
   }
 
   @TestMethod
@@ -465,8 +526,9 @@ export class CodexTurnTests {
     Assert.areEqual(FailingQuestionReader.failure, failure.message);
   }
 
-  private static createTurn(listener: RecordingTurnListener, threadId: string = "t-1"): CodexTurn {
-    return new CodexTurn(threadId, listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new CodexItemReader(), new DeltaStream(listener, 1));
+  private static createTurn(listener: RecordingTurnListener, threadId: string = "t-1", keyLabel: string | null = null): CodexTurn {
+    return new CodexTurn(threadId, listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new CodexItemReader(), new DeltaStream(listener, 1),
+      keyLabel);
   }
 }
 

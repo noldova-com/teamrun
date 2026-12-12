@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { ApiKey, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
+import { ApiKey, ErrorCode, Provider } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IProviderApiKeys } from "../../interfaces/i-provider-api-keys.js";
@@ -54,6 +54,17 @@ export class ApiKeyStore implements IProviderApiKeys {
     if (Object.isNull(value))
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyMissing(stored.key.label), [stored.id]);
     return value;
+  }
+
+  public async readCurrentAsync(provider: Provider): Promise<string | null> {
+    const [record] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectProviderById, [provider.id]));
+    if (Object.isUndefined(record))
+      return null;
+    const live = Provider.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
+    if (!live.enabled || Object.isNull(live.apiKeyId) || live.apiKeyId !== provider.apiKeyId || live.profileDir !== provider.profileDir
+      || live.serverAddress !== provider.serverAddress)
+      return null;
+    return await this.readAsync(live);
   }
 
   public async readLabelAsync(provider: Provider): Promise<string | null> {

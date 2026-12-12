@@ -58,6 +58,7 @@ export class FakeCodexAppServer {
   private busyTries: number = 0;
   private signedIn: boolean = false;
   private signedOut: boolean = false;
+  private loginApiKey: string | null = null;
   private readonly usageTurns: Map<string, number> = new Map();
 
   public run(): void {
@@ -85,8 +86,19 @@ export class FakeCodexAppServer {
       process.exitCode = account === "none" ? 1 : account === "error" ? 2 : 0;
       return;
     }
+    if (process.argv.slice(2).join(" ") === "logout") {
+      FakeCodexAppServer.mark("cli-logout", process.env["CODEX_HOME"] ?? "unset");
+      const logout = process.env["TEAMRUN_FAKE_CODEX_LOGOUT"];
+      if (logout === "hang") {
+        setInterval(() => undefined, 1000);
+        return;
+      }
+      process.stderr.write(logout === "fail" ? "Error logging out: unreadable auth.json\n" : logout === "silent" ? "" : "Successfully logged out\n");
+      process.exitCode = logout === "fail" || logout === "silent" ? 1 : 0;
+      return;
+    }
     if (!process.argv.includes("app-server")) {
-      process.stderr.write("The fake only knows --version, login status and app-server.\n");
+      process.stderr.write("The fake only knows --version, login status, logout and app-server.\n");
       process.exitCode = 2;
       return;
     }
@@ -136,6 +148,22 @@ export class FakeCodexAppServer {
     }
     if (method === "model/list")
       this.heldAnswers.splice(0).forEach(t => t());
+    const configRelease = join(String(process.env["CODEX_HOME"]), "config-release");
+    if (method === "config/read" && process.env["TEAMRUN_FAKE_CODEX_CONFIG_HOLD"] === "1" && !existsSync(configRelease)) {
+      FakeCodexAppServer.mark("config-held", String(id));
+      const poll = setInterval(() => {
+        if (!existsSync(configRelease))
+          return;
+        clearInterval(poll);
+        this.handleRequest(id, method, params);
+      }, 10);
+      return;
+    }
+    const failing = process.env["TEAMRUN_FAKE_CODEX_FAIL_METHOD"];
+    if (failing === method && (process.env["TEAMRUN_FAKE_CODEX_FAIL_CWD_ONLY"] !== "1" || params["cwd"] !== undefined)) {
+      this.fail(id, -32000, `${method} failed: ${process.env["TEAMRUN_FAKE_CODEX_FAIL_TEXT"] ?? "unknown"}`);
+      return;
+    }
     switch (method) {
       case "initialize":
         this.handleInitialize(id);
@@ -171,6 +199,9 @@ export class FakeCodexAppServer {
         break;
       case "config/read":
         this.handleConfigRead(id, params);
+        break;
+      case "configRequirements/read":
+        this.handleRequirementsRead(id);
         break;
       case "thread/start":
         if (process.env["TEAMRUN_FAKE_CODEX_THREAD_START"] === "hold" && FakeCodexAppServer.claim(join(String(process.env["CODEX_HOME"]), "thread-start-held"))) {
@@ -327,6 +358,30 @@ export class FakeCodexAppServer {
     if (pages.length > 0)
       FakeCodexAppServer.mark("login-starts", String(this.loginCounter));
     const completed = (success: boolean, error: string | null): void => this.notify("account/login/completed", { loginId: "login-1", success, error });
+    if (params["type"] !== "apiKey")
+      FakeCodexAppServer.mark("chatgpt-login", String(params["type"]));
+    if (params["type"] === "apiKey") {
+      FakeCodexAppServer.mark("api-key-login", "sent");
+      const store = { ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed() }["cli_auth_credentials_store"];
+      if (store !== "ephemeral")
+        writeFileSync(join(String(process.env["CODEX_HOME"]), "auth.json"), JSON.stringify({ OPENAI_API_KEY: params["apiKey"] }));
+      if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "refuse")
+        this.fail(id, -32600, "API key login is disabled. Use ChatGPT login instead.");
+      else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "flood")
+        process.stdout.write("x".repeat(16 * 1024 * 1024 + 1));
+      else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "echo")
+        this.fail(id, -32600, `Invalid API key ${String(params["apiKey"])}`);
+      else if (process.env["TEAMRUN_FAKE_CODEX_API_KEY_LOGIN"] === "exit") {
+        process.stderr.write(`rejected ${String(params["apiKey"])}\n`);
+        process.exit(1);
+      }
+      else {
+        this.loginApiKey = String(params["apiKey"]);
+        this.respond(id, { type: "apiKey" });
+        this.notify("account/login/completed", { loginId: null, success: true, error: null });
+      }
+      return;
+    }
     if (params["type"] !== "chatgpt") {
       this.fail(id, -32600, "only chatgpt sign-in is faked");
       return;
@@ -389,6 +444,10 @@ export class FakeCodexAppServer {
   }
 
   private handleAccountRead(id: number | string): void {
+    if (this.loginApiKey !== null) {
+      this.respond(id, { account: process.env["TEAMRUN_FAKE_CODEX_KEYED_ACCOUNT"] === "none" ? null : { type: "apiKey" }, requiresOpenaiAuth: true });
+      return;
+    }
     if (this.signedOut) {
       this.respond(id, { account: null, requiresOpenaiAuth: true });
       return;
@@ -426,6 +485,7 @@ export class FakeCodexAppServer {
     const settings = process.argv.flatMap((t, index, all) => t === "-c" ? [String(all[index + 1])] : []);
     const prefix = "model_providers.teamrun-server.";
     const entry: Json = {};
+    const pinned: Json = {};
     let provider: unknown = null;
     for (const setting of settings) {
       const name = setting.slice(0, setting.indexOf("="));
@@ -434,13 +494,31 @@ export class FakeCodexAppServer {
         provider = value;
       else if (name.startsWith(prefix))
         entry[name.slice(prefix.length)] = value;
+      else if (name === "openai_base_url" || name === "cli_auth_credentials_store")
+        pinned[name] = value;
     }
     if (provider === null)
       return {};
+    if (provider === "openai")
+      return { model_provider: "openai", ...pinned };
     const own = JSON.parse(process.env["TEAMRUN_FAKE_CODEX_OWN_PROVIDER"] ?? "{}") as Json;
     const chosen = process.env["TEAMRUN_FAKE_CODEX_CONFIG_PROVIDER"] ?? provider;
     const providers = { "teamrun-server": { ...own, ...entry } };
     return chosen === "" ? { model_providers: providers } : { model_provider: chosen, model_providers: providers };
+  }
+
+  private static managed(): Json {
+    return JSON.parse(process.env["TEAMRUN_FAKE_CODEX_MANAGED_CONFIG"] ?? "{}") as Json;
+  }
+
+  private handleRequirementsRead(id: number | string): void {
+    const requirements = process.env["TEAMRUN_FAKE_CODEX_REQUIREMENTS"];
+    if (requirements === "fail")
+      this.fail(id, -32000, "requirements unreadable");
+    else if (requirements === "absent")
+      this.respond(id, { supportsIndependentSpeedModes: true });
+    else
+      this.respond(id, { supportsIndependentSpeedModes: true, requirements: requirements === undefined ? null : JSON.parse(requirements) });
   }
 
   private static threadProvider(): string {
@@ -456,9 +534,13 @@ export class FakeCodexAppServer {
     const servers = process.env["TEAMRUN_FAKE_CODEX_MCP_SERVERS"];
     if (servers === "fail")
       this.fail(id, -32000, "config unreadable");
-    else
-      this.respond(id, { config: { ...servers === undefined ? { model: null } : { model: null, mcp_servers: JSON.parse(servers) },
-        ...FakeCodexAppServer.configured(params["cwd"] ?? null), ...FakeCodexAppServer.routed() }, origins: {} });
+    else {
+      const config: Json = { ...servers === undefined ? { model: null } : { model: null, mcp_servers: JSON.parse(servers) },
+        ...FakeCodexAppServer.configured(params["cwd"] ?? null), ...FakeCodexAppServer.routed(), ...FakeCodexAppServer.managed(),
+        ...JSON.parse(params["cwd"] === undefined ? "{}" : process.env["TEAMRUN_FAKE_CODEX_PROJECT_ROUTE"] ?? "{}") as Json };
+      const dropped = process.env["TEAMRUN_FAKE_CODEX_CONFIG_DROP"];
+      this.respond(id, { config: Object.fromEntries(Object.entries(config).filter(([name]) => name !== dropped)), origins: {} });
+    }
     const pending = this.pendingResume;
     this.pendingResume = null;
     pending?.();
@@ -879,7 +961,7 @@ export class FakeCodexAppServer {
         this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
         break;
       case "echo":
-        this.notify("item/completed", { ...turn, item: { id: "echo", type: "agentMessage", text: JSON.stringify({ thread: this.lastThreadParams, resume: this.lastResumeParams, fork: this.lastForkParams, configRead: this.lastConfigReadParams, argv: process.argv.slice(2), codexHome: process.env["CODEX_HOME"] ?? null, apiKey: process.env["OPENAI_API_KEY"] ?? null }) } });
+        this.notify("item/completed", { ...turn, item: { id: "echo", type: "agentMessage", text: JSON.stringify({ thread: this.lastThreadParams, resume: this.lastResumeParams, fork: this.lastForkParams, configRead: this.lastConfigReadParams, argv: process.argv.slice(2), codexHome: process.env["CODEX_HOME"] ?? null, apiKey: process.env["OPENAI_API_KEY"] ?? null, loginApiKey: this.loginApiKey }) } });
         this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
         break;
       case "collaboration":
@@ -983,6 +1065,11 @@ export class FakeCodexAppServer {
         this.notify("item/completed", { ...turn, item: { id: "declined", type: "commandExecution", command: "rg setup", exitCode: -1, status: "declined",
           aggregatedOutput: "Failed to create unified exec process: setup refresh had errors" } });
         this.notify("turn/completed", { threadId, turn: { id: turnId, status: "completed" } });
+        break;
+      case "keyRefused":
+        this.holding.set(threadId, turnId);
+        this.notify("error", { threadId, turnId,
+          error: { message: "unexpected status 401 Unauthorized", codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 401 } } }, willRetry: true });
         break;
       case "interrupts":
         this.notify("item/completed", { ...turn, item: { id: "interrupts", type: "agentMessage", text: String(this.interrupts) } });

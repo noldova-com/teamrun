@@ -759,6 +759,14 @@ export interface IProviderAdapter {
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
 
   /**
+   * Stops the programs the adapter keeps for one provider, including one still starting, so none outlives a credential the provider no longer
+   * uses; `ProvidersService` calls it after its key changes, it is turned off or deleted, or a keyed provider's profile or server address changes,
+   * and logs a failure by the provider's kind and id only.
+   * @param provider The provider as it was before the change.
+   */
+  releaseProviderAsync?(provider: Provider): Promise<void>;
+
+  /**
    * Stops the adapter's background processes.
    */
   shutdown(): Promise<void>;
@@ -6503,6 +6511,12 @@ export declare class Resources {
   public static formatSignInCheckFailed(kind: string, providerId: string, failureKind: string): string;
 
   /**
+   * Composes the log line for an adapter that failed to stop a provider's programs after the provider changed, with its kind, its provider and the
+   * failure's kind.
+   */
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string;
+
+  /**
    * Composes the log line for a found profile folder whose sign-in check failed, with its kind and the failure's kind only.
    */
   public static formatFoundProfileCheckFailed(kind: string, failureKind: string): string;
@@ -6600,6 +6614,16 @@ export declare class Resources {
    * Composes the message refusing a sign-in check, a sign-in or a send on a disabled provider.
    */
   public static formatProviderDisabled(label: string): string;
+
+  /**
+   * Composes the message refusing a sign-out whose provider's tool still reads it signed in, as through an API key.
+   */
+  public static formatStillSignedIn(label: string): string;
+
+  /**
+   * Composes the message of a keyed provider's sign-out whose check of the profile without the key failed or couldn't read it; the key stays in use.
+   */
+  public static formatSignOutUnverified(label: string): string;
 
   /**
    * Composes the checkpoints id of a folder attached to a chat, from a hash of its path, so every chat attached to one folder shares its
@@ -13841,6 +13865,14 @@ export interface IProviderApiKeys {
    */
   readAsync(provider: Provider): Promise<string | null>;
   /**
+   * The value, read only while the provider's stored row is still the one asked for: enabled, on the same key, profile folder and server address.
+   * An adapter reads the key it hands to a program with it, under its own lock, right before it hands it over, so a provider turned off, moved to
+   * another key or folder, or deleted since the adapter was asked gets no key.
+   * @returns The value, or `null` when the provider runs on its own sign-in or its stored row has changed or is gone.
+   * @throws ServiceException as `readAsync` does.
+   */
+  readCurrentAsync(provider: Provider): Promise<string | null>;
+  /**
    * The label of the key the provider runs on, to name it where Anthropic refused it, never its value.
    * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
    */
@@ -13861,6 +13893,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
    */
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
+  public readCurrentAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
 }
 

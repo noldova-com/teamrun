@@ -2564,12 +2564,20 @@ export class Resources {
     return `"${label}" is signing out.`;
   }
 
+  public static formatSignOutUnverified(label: string): string {
+    return `"${label}" was signed out, but TeamRun couldn't check its profile afterwards. Its API key stays in use.`;
+  }
+
   public static formatStillSignedIn(label: string): string {
     return `"${label}" is still signed in after signing out: its tool keeps another sign-in, such as an API key.`;
   }
 
   public static formatSignOutFailed(kind: string, providerId: string, failureKind: string): string {
     return `The sign-out of ${kind} for ${Resources.formatLoggedProvider(providerId)} failed: ${failureKind}.`;
+  }
+
+  public static formatProviderReleaseFailed(kind: string, providerId: string, failureKind: string): string {
+    return `Stopping the ${kind} programs of ${Resources.formatLoggedProvider(providerId)} after its change failed: ${failureKind}.`;
   }
 
   public static formatSignInTimedOut(label: string): string {

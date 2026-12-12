@@ -145,8 +145,10 @@ export class ProvidersService implements IProvidersService {
     if (!Object.isNull(chosen) && !isAbsolute(chosen))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatBinaryPathNotAbsolute(chosen), [chosen]);
 
+    const before: Provider[] = [];
     const updated = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(params.providerId, transaction);
+      before.push(current);
       const unavailable = params.ownMcpServers === true ? this.registry.get(current.kind).descriptor.ownMcpServersUnavailable : null;
       if (!Object.isNull(unavailable))
         throw new ServiceException(ErrorCode.InvalidParams, unavailable, [current.kind]);
@@ -170,6 +172,9 @@ export class ProvidersService implements IProvidersService {
       return provider;
     });
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
+    for (const previous of before)
+      if (!Object.isNull(previous.apiKeyId) && (previous.profileDir !== updated.profileDir || previous.serverAddress !== updated.serverAddress))
+        await this.releaseAsync(previous);
     return updated;
   }
 
@@ -181,16 +186,30 @@ export class ProvidersService implements IProvidersService {
   }
 
   public async setApiKeyAsync(providerId: string, apiKeyId: string | null): Promise<Provider> {
-    const updated = await this.changeAsync(providerId, t => t.withApiKey(apiKeyId));
+    const before: Provider[] = [];
+    const updated = await this.changeAsync(providerId, t => {
+      before.push(t);
+      return t.withApiKey(apiKeyId);
+    });
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
+    for (const previous of before)
+      if (previous.apiKeyId !== updated.apiKeyId)
+        await this.releaseAsync(previous);
     return updated;
   }
 
   public async setEnabledAsync(params: ProviderEnabledParams): Promise<Provider> {
-    const updated = await this.changeAsync(params.providerId, t => t.withEnabled(params.enabled));
+    const before: Provider[] = [];
+    const updated = await this.changeAsync(params.providerId, t => {
+      before.push(t);
+      return t.withEnabled(params.enabled);
+    });
     if (!updated.enabled)
       this.signIns.get(updated.id)?.abort();
     this.events.publish(new Event(EventName.ProviderUpdated, updated.toJson()));
+    for (const previous of before)
+      if (previous.enabled && !updated.enabled)
+        await this.releaseAsync(previous);
     return updated;
   }
 
@@ -208,7 +227,8 @@ export class ProvidersService implements IProvidersService {
     const now = new Date().toISOString();
     const checked = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.requireAsync(provider.id, transaction);
-      if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || this.signOutRuns.get(provider.id) !== signOutRuns)
+      if (current.profileDir !== provider.profileDir || current.serverAddress !== provider.serverAddress || current.apiKeyId !== provider.apiKeyId
+        || this.signOutRuns.get(provider.id) !== signOutRuns)
         return null;
 
       const result = current.withCheck(check.authStatus, check.identity, check.harnessVersion, now, check.error);
@@ -308,15 +328,44 @@ export class ProvidersService implements IProvidersService {
     const current = await this.recordUnknownAsync(provider);
     const settled = current.profileDir !== provider.profileDir || !current.enabled ? current
       : await this.checkAsync(params).catch((error: unknown) => { throw Object.isNull(failure) ? error : failure.error; });
-    const ownFolder = settled.profileDir === provider.profileDir;
+    const ownFolder = settled.enabled && settled.profileDir === provider.profileDir;
+    const own = ownFolder ? await ProvidersService.ownStatusAsync(adapter, settled) : settled.authStatus;
     if (Object.isNull(failure)) {
-      if (ownFolder && settled.authStatus === AuthStatus.LoggedIn)
+      if (ownFolder && own === AuthStatus.LoggedIn)
         throw new ServiceException(ErrorCode.Unavailable, Resources.formatStillSignedIn(settled.label), [settled.id]);
+      if (ownFolder && !Object.isNull(settled.apiKeyId) && (own === AuthStatus.Error || own === AuthStatus.Unknown))
+        throw new ServiceException(ErrorCode.Unavailable, Resources.formatSignOutUnverified(settled.label), [settled.id]);
       return settled;
     }
-    if (ownFolder && settled.authStatus === AuthStatus.LoggedOut)
+    if (ownFolder && own === AuthStatus.LoggedOut)
       return settled;
     throw failure.error;
+  }
+
+  private static async ownStatusAsync(adapter: IProviderAdapter, provider: Provider): Promise<AuthStatus> {
+    if (Object.isNull(provider.apiKeyId))
+      return provider.authStatus;
+    const profile = provider.withApiKey(null);
+    try {
+      return (await adapter.checkSignIn(profile)).authStatus;
+    }
+    catch {
+      return AuthStatus.Unknown;
+    }
+  }
+
+  private async releaseAsync(provider: Provider): Promise<void> {
+    if (!this.registry.has(provider.kind))
+      return;
+    const adapter = this.registry.get(provider.kind);
+    if (Object.isUndefined(adapter.releaseProviderAsync))
+      return;
+    try {
+      await adapter.releaseProviderAsync(provider);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatProviderReleaseFailed(provider.kind, provider.id, Resources.formatFailureKind(error)));
+    }
   }
 
   public async discoverAsync(params: ProviderProfileDiscoverParams): Promise<ProviderProfileDiscovery> {
@@ -341,6 +390,7 @@ export class ProvidersService implements IProvidersService {
     });
     this.signIns.get(params.providerId)?.abort();
     this.removeEmptyOwnFolder(removed);
+    await this.releaseAsync(removed);
   }
 
   public async readFirstLaunchAsync(transaction?: SqlTransaction): Promise<FirstLaunch> {

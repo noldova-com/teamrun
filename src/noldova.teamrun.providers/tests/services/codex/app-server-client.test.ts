@@ -32,6 +32,7 @@ export class AppServerClientTests {
 
     const initialization = await client.start();
     const processId = client.processId;
+    const running = client.hasExited;
     const empty = await client.request("test/empty", {}, 1000);
     const models = JSON.stringify(await client.request("model/list", {}, 1000));
     const unknown = await Assert.throwsAsync(() => client.request("nope", {}, 1000), AppServerException);
@@ -40,6 +41,7 @@ export class AppServerClientTests {
     await client.stop();
     await client.stop();
     Assert.isNull(client.processId);
+    Assert.areEqual("false true", `${running} ${client.hasExited}`);
     const afterStop = await Assert.throwsAsync(() => client.request("model/list", {}, 100), AppServerUnavailableException);
     client.notify("ignored", {});
     const exit = await client.waitForExit();
@@ -445,6 +447,7 @@ export class AppServerClientTests {
     const output = new PassThrough();
     const stops: string[] = [];
     const client = new AppServerClient(host.command, host.environment, host.clientInfo, host.programs.wrap(new GivenProcessStarter(started)), host.timings);
+    const unstarted = client.hasExited;
     const starting = Assert.throwsAsync(() => client.start(), AppServerUnavailableException);
     started.attach(7, new PassThrough(), output, new PassThrough(), () => {
       stops.push("stop");
@@ -455,8 +458,10 @@ export class AppServerClientTests {
     const failure = await starting;
     output.write(`${JSON.stringify({ id: 1, result: { userAgent: "codex/1.0.0" } })}\n`);
     await Wait.until(() => stops.length === 1, "The app-server was not stopped.");
+    const survived = client.hasExited;
     await client.stop();
 
+    Assert.areEqual("true false", `${unstarted} ${survived}`);
     Assert.areEqual(Resources.appServerMessageTooLarge, failure.message);
     Assert.areEqual(Resources.appServerMessageTooLarge, client.stopReason);
     Assert.isFalse(client.isAlive);

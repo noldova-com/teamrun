@@ -16,6 +16,7 @@ import {
   type ForkRequest,
   type ILog,
   type IProviderAdapter,
+  type IProviderApiKeys,
   type IProviderKindInstallation,
   type ISignInListener,
   type ITimer,
@@ -26,6 +27,7 @@ import {
   SessionCarry,
   SharedMcpRefusal,
   SignInCheck,
+  TimeoutException,
   TurnDetail,
   type TurnRequest,
   TurnOutcome,
@@ -37,6 +39,7 @@ import {
   type WakeTurn
 } from "@noldova/teamrun.core";
 import { RoleApplication,
+  ApiKeyVendor,
   AuthStatus,
   DetailKind,
   ForkedSession,
@@ -59,8 +62,11 @@ import { RoleApplication,
 
 import { ExecutableNotFoundException } from "../../exceptions/executable-not-found.exception.js";
 import { ModelListException } from "../../exceptions/model-list.exception.js";
+import { ProviderRefusedException } from "../../exceptions/provider-refused.exception.js";
 import { ProviderStoppedException } from "../../exceptions/provider-stopped.exception.js";
+import { AppServerException } from "../../exceptions/app-server.exception.js";
 import { SignInException } from "../../exceptions/sign-in.exception.js";
+import { SignOutException } from "../../exceptions/sign-out.exception.js";
 import type { ICodexHold } from "../../interfaces/i-codex-hold.js";
 import type { IExitHandler } from "../../interfaces/i-exit-handler.js";
 import type { IOrphanSweep } from "../../interfaces/i-orphan-sweep.js";
@@ -115,6 +121,9 @@ import { CodexModelReader } from "./codex-model.reader.js";
 import { CodexRateLimits } from "./codex-rate-limits.js";
 import { CodexUsage } from "./codex-usage.js";
 import { CodexSharedServerStatuses } from "./codex-shared-server-statuses.js";
+import { CodexKeyDelivery } from "./codex-key-delivery.js";
+import { CodexKeyStart } from "../../models/codex-key-start.js";
+import { CodexKeyTicket } from "../../models/codex-key-ticket.js";
 import { TokenTotals } from "../../models/token-totals.js";
 
 export class CodexAdapter implements IProviderAdapter {
@@ -173,10 +182,16 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly timer: ITimer;
   private readonly idleTimer: ITimer;
   private readonly idle: Map<AppServerClient, Deadline> = new Map();
+  private readonly clientProviders: WeakMap<AppServerClient, string> = new WeakMap();
+  private readonly watched: WeakSet<AppServerClient> = new WeakSet();
+  private readonly delivery: CodexKeyDelivery;
+  private readonly keyStarts: Map<Promise<AppServerClient>, CodexKeyStart> = new Map();
+  private readonly stops: Map<AppServerClient, Promise<void>> = new Map();
   private readonly silences: Map<Deadline, string> = new Map();
   private readonly kept: Map<Deadline, CodexKeptThread> = new Map();
   private readonly releases: Set<CodexThreadRelease> = new Set();
   private readonly closing: Set<string> = new Set();
+  private readonly apiKeys: IProviderApiKeys | null;
   private stopped: boolean = false;
 
   public constructor(
@@ -194,8 +209,11 @@ export class CodexAdapter implements IProviderAdapter {
     sweep: IOrphanSweep = new ProcessTree(platform, new CommandRunner(starter), process.env, Resources.processListTimeout, timer, timings.stopGrace, undefined,
       PowershellSession.shared, undefined, log),
     idleTimer: ITimer = new NodeTimer(),
-    serverProgram: CodexAppServerProgram | null = null) {
+    serverProgram: CodexAppServerProgram | null = null,
+    apiKeys: IProviderApiKeys | null = null) {
     this.log = log;
+    this.apiKeys = apiKeys;
+    this.delivery = new CodexKeyDelivery(apiKeys);
     this.serverProgram = serverProgram;
     this.idleTimer = idleTimer;
     this.platform = platform;
@@ -205,7 +223,7 @@ export class CodexAdapter implements IProviderAdapter {
     this.descriptor = new ProviderKind(Resources.codexKindId, Resources.codexDisplayName, true, true, null,
       new ProviderProfile(Resources.codexHomeVariable, null, UsualFolder.of(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName)),
       true, null, false, null, true, Resources.codexOwnMcpServersNote, ProviderAbilityTable.codex, false, false, undefined,
-      Resources.codexOwnMcpServersShortNote, false, true, true, true, null, true);
+      Resources.codexOwnMcpServersShortNote, false, true, true, true, ApiKeyVendor.OpenAI, true);
     this.profileSearch = new ProfileSearch(UsualFolder.places(baseEnvironment, Resources.codexHomeVariable, Resources.codexHomeFolderName),
       Resources.codexProfileEntries);
     this.commands = new CommandSource(command, locate);
@@ -234,7 +252,7 @@ export class CodexAdapter implements IProviderAdapter {
       });
     }
     catch (error) {
-      return new SignInCheck(AuthStatus.Error, null, null, FailureDescriber.describe(error));
+      return new SignInCheck(AuthStatus.Error, null, null, CodexAdapter.describeFor(provider, error));
     }
   }
 
@@ -276,21 +294,43 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async signIn(provider: Provider, signal: AbortSignal, listener: ISignInListener): Promise<void> {
-    const check = this.checkCurrent(provider);
-    if (!Object.isNull(check))
-      await CodexAdapter.waitUnlessAborted(check, signal);
-    CodexAdapter.throwIfAborted(signal);
-    const client = await CodexAdapter.untilAborted(this.connect(provider), signal);
-    await this.useLeased(client, () => this.signInOn(client, signal, listener));
+    const ticket = this.delivery.ticketOf(provider, signal);
+    try {
+      this.delivery.check(ticket);
+      const check = this.checkCurrent(provider, ticket);
+      if (!Object.isNull(check))
+        await CodexAdapter.waitUnlessAborted(check, signal);
+      CodexAdapter.throwIfAborted(signal);
+      const client = await CodexAdapter.untilAborted(this.connect(provider, ticket), signal);
+      await this.useLeased(client, () => this.signInOn(client, signal, listener, CodexKeyDelivery.isKeyed(provider)));
+    }
+    catch (error) {
+      throw CodexAdapter.hiddenFor(provider, error);
+    }
   }
 
   public async signOut(provider: Provider): Promise<void> {
-    await this.useClient(provider, client => client.request(Resources.logoutMethod, null, this.timings.requestTimeout));
+    if (Object.isNull(provider.apiKeyId) || !Object.isNull(provider.serverAddress)) {
+      await this.useClient(provider, client => client.request(Resources.logoutMethod, null, this.timings.requestTimeout));
+      return;
+    }
+    const command = this.commands.current;
+    if (Object.isNull(command))
+      throw new ExecutableNotFoundException(Resources.codexNotFound);
+    const environment = CodexEnvironment.build(await this.starter.readEnvironmentAsync(this.baseEnvironment), provider.profileDir);
+    const result = await new CommandRunner(this.starter).run(command.withArguments(Resources.codexLogoutArgument).withOrigin(this.originOf(provider)),
+      environment, this.timings.signInCheckTimeout);
+    if (result.timedOut)
+      throw new TimeoutException(Resources.formatCodexSignOutTimedOut(this.timings.signInCheckTimeout));
+    if (!result.succeeded)
+      throw new SignOutException(Resources.formatCodexSignOutFailed(String.isNullOrWhitespace(result.output) ? null : result.output));
   }
 
-  private async signInOn(client: AppServerClient, signal: AbortSignal, listener: ISignInListener): Promise<void> {
+  private async signInOn(client: AppServerClient, signal: AbortSignal, listener: ISignInListener, isKeyed: boolean): Promise<void> {
     if (!Object.isNull(await CodexAdapter.untilAborted(this.readAccount(client), signal)))
       return;
+    if (isKeyed)
+      throw new SignInException(Resources.codexKeyLoginRefused);
     CodexAdapter.throwIfAborted(signal);
     const login = new CodexLogin(client, this.timings.abortGrace);
     const notifications = client.subscribe(login);
@@ -337,24 +377,26 @@ export class CodexAdapter implements IProviderAdapter {
       return CodexAdapter.noteOnlyAsync(listener, refused, asked.resumeNativeSessionId);
     if (!Object.isNull(command) && !command.isReview)
       return this.runThreadCommand(asked, command, listener);
+    const ticket = this.delivery.ticketOf(asked.provider, signal);
     let request: TurnRequest;
     try {
+      this.delivery.check(ticket);
       request = await ModelServer.withModelAsync(asked, signal);
     }
     catch (error) {
-      return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(FailureDescriber.describe(error), null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(CodexAdapter.describeFor(asked.provider, error), null);
     }
     if (!Object.isNull(request.tools) && Object.isNull(request.tools.endpoint))
       return CodexAdapter.fail(Resources.formatToolsNotServed(this.descriptor.displayName), null);
     let client: AppServerClient;
     try {
-      const check = this.checkCurrent(request.provider);
+      const check = this.checkCurrent(request.provider, ticket);
       if (!Object.isNull(check) && !await CodexAdapter.waitUnlessAborted(check, signal))
         return CodexAdapter.stoppedBeforeStart(null);
-      client = await this.connect(request.provider);
+      client = await this.connect(request.provider, ticket);
     }
     catch (error) {
-      return CodexAdapter.fail(FailureDescriber.describe(error), null);
+      return signal.aborted ? CodexAdapter.stoppedBeforeStart(null) : CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
     }
 
     const lease = this.lease(client);
@@ -387,7 +429,7 @@ export class CodexAdapter implements IProviderAdapter {
       });
     }
     catch (error) {
-      return CodexAdapter.fail(FailureDescriber.describe(error), null);
+      return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
     }
     const note = command.name === Resources.codexForkCommand ? Resources.codexForked
       : command.name === Resources.codexRenameCommand ? Resources.formatCodexRenamed(command.argument) : Resources.codexArchived;
@@ -397,6 +439,8 @@ export class CodexAdapter implements IProviderAdapter {
   private async runOnThread(client: AppServerClient, request: TurnRequest, command: CodexCommand, threadId: string): Promise<string> {
     switch (command.name) {
       case Resources.codexForkCommand: {
+        if (!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider))
+          await this.checkKeyRouteAsync(client, request.workingDirectory);
         const servers = await this.readServersToTurnOff(client, request.provider, request.workingDirectory);
         const params = { ...CodexAdapter.createThreadParams(request.workingDirectory, request.requested, servers), [Resources.threadIdField]: threadId };
         return (await this.openExisting(client, Resources.threadForkMethod, params, threadId)).threadId;
@@ -445,7 +489,7 @@ export class CodexAdapter implements IProviderAdapter {
     }
     catch (error) {
       if (!Object.isNull(wanted.effort) || !Object.isNull(wanted.speed))
-        return CodexAdapter.fail(FailureDescriber.describe(error), null);
+        return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), null);
     }
     if (!Object.isNull(wanted.effort) && isListed && !Object.isNullOrUndefined(model?.effortLevels) && !model.effortLevels.includes(wanted.effort)
       && wanted.effort !== model.configuredEffort)
@@ -461,7 +505,7 @@ export class CodexAdapter implements IProviderAdapter {
         : await this.readServersToTurnOff(client, request.provider, request.workingDirectory);
     }
     catch (error) {
-      return CodexAdapter.fail(FailureDescriber.describe(error), client.version);
+      return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), client.version);
     }
     const params = CodexAdapter.threadKeyOf(request, requested, servers);
     await this.reloadIfChanged(request.resumeNativeSessionId, tools, params);
@@ -485,6 +529,13 @@ export class CodexAdapter implements IProviderAdapter {
   private async runLockedTurn(client: AppServerClient, request: TurnRequest, requested: RequestedSettings,
     listener: ITurnListener, signal: AbortSignal, statuses: CodexSharedServerStatuses, tools: readonly string[] | null, servers: readonly string[] | null,
     params: string): Promise<TurnResult> {
+    let keyLabel: string | null;
+    try {
+      keyLabel = await this.readKeyLabel(request.provider);
+    }
+    catch (error) {
+      return CodexAdapter.fail(FailureDescriber.describe(error), client.version);
+    }
     const endpoint = request.tools?.endpoint ?? null;
     const resumed = this.holdHeld(client, request.resumeNativeSessionId);
     const kept = resumed?.token ?? null;
@@ -507,7 +558,7 @@ export class CodexAdapter implements IProviderAdapter {
     catch (error) {
       grant.revoke();
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
-      return CodexAdapter.fail(FailureDescriber.describe(error), client.version);
+      return CodexAdapter.fail(CodexAdapter.describeFor(request.provider, error), client.version);
     }
 
     if (Object.isNull(started)) {
@@ -516,10 +567,12 @@ export class CodexAdapter implements IProviderAdapter {
       await listener.onDetailAsync(new TurnDetail(DetailKind.Note, CoreResources.nothingToCompact, null, null));
       return new TurnResult(TurnOutcome.Completed, null, new ObservedSettings(this.descriptor.id, null, null, client.version), null);
     }
-    if (!Object.isNull(request.provider) && !Object.isNull(request.provider.serverAddress) && started.modelProvider !== Resources.codexServerProviderId) {
+    if ((!Object.isNull(request.provider) && !Object.isNull(request.provider.serverAddress) && started.modelProvider !== Resources.codexServerProviderId)
+      || (!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider) && started.modelProvider !== Resources.codexOpenAiProviderId)) {
       grant.revoke();
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
-      return CodexAdapter.fail(Resources.formatCodexProviderOverridden(started.modelProvider), client.version);
+      return CodexAdapter.fail(!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider) ? Resources.codexKeyRouteOverridden
+        : Resources.formatCodexProviderOverridden(started.modelProvider), client.version);
     }
     if (signal.aborted) {
       grant.revoke();
@@ -539,7 +592,7 @@ export class CodexAdapter implements IProviderAdapter {
     await listener.onObservedAsync(observed);
     await client.runInOrderAsync(() => statuses.followAsync(started.threadId));
 
-    const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval));
+    const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval), keyLabel);
     const resumes = started.threadId === request.resumeNativeSessionId;
     const sender = resumes ? resumed?.sender ?? null : null;
     if (!Object.isNull(sender) && !request.adoptSender(sender))
@@ -607,7 +660,7 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   public async readPlanUsage(provider: Provider | null): Promise<PlanReading | null> {
-    if (!Object.isNull(provider) && !Object.isNull(provider.serverAddress))
+    if (!Object.isNull(provider) && (!Object.isNull(provider.serverAddress) || !Object.isNull(provider.apiKeyId)))
       return null;
     try {
       const windows = await this.useClient(provider, async client => {
@@ -639,6 +692,8 @@ export class CodexAdapter implements IProviderAdapter {
 
   public async forkSession(request: ForkRequest): Promise<ForkedSession> {
     return this.useClient(request.provider, async client => {
+      if (!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider))
+        await this.checkKeyRouteAsync(client, request.workingDirectory);
       const servers = await this.readServersToTurnOff(client, request.provider, request.workingDirectory);
       const params = {
         ...CodexAdapter.createThreadParams(request.workingDirectory, request.requested, servers),
@@ -651,8 +706,61 @@ export class CodexAdapter implements IProviderAdapter {
     });
   }
 
+  public async releaseProviderAsync(provider: Provider): Promise<void> {
+    this.delivery.release(provider);
+    const keys = new Set([CodexAdapter.keyOf(provider)]);
+    const current = this.keys.get(provider.id);
+    if (!Object.isUndefined(current))
+      keys.add(current);
+    this.keys.delete(provider.id);
+    this.leftKeys.delete(provider.id);
+    const starting: Promise<AppServerClient>[] = [];
+    for (const key of keys) {
+      const client = this.clients.get(key);
+      if (!Object.isUndefined(client))
+        starting.push(client);
+      this.clients.delete(key);
+    }
+    const settled = await Promise.allSettled(starting);
+    await this.joinStopsAsync(provider.id);
+    const released = new Set([...this.retired, ...this.leased].filter(t => this.clientProviders.get(t) === provider.id));
+    for (const result of settled)
+      if (result.status === Resources.fulfilledStatus)
+        released.add(result.value);
+    await Promise.all([...released].map(t => this.stopReleasedAsync(t)));
+  }
+
+  private async stopReleasedAsync(client: AppServerClient): Promise<void> {
+    const idle = this.idle.get(client);
+    if (!Object.isUndefined(idle))
+      idle.stop();
+    this.idle.delete(client);
+    await this.stopOwnedAsync(client);
+  }
+
+  private async stopOwnedAsync(client: AppServerClient): Promise<void> {
+    try {
+      await client.stop();
+    }
+    catch (error) {
+      if (!client.hasExited)
+        this.keepUntilExit(client);
+      throw error;
+    }
+    this.retired.delete(client);
+  }
+
+  private keepUntilExit(client: AppServerClient): void {
+    this.retired.add(client);
+    if (this.watched.has(client))
+      return;
+    this.watched.add(client);
+    client.subscribeExit(this.createRetiredHandler(client));
+  }
+
   public async shutdown(): Promise<void> {
     this.stopped = true;
+    const delivering = this.delivery.stopAsync();
     this.stopping.abort();
     this.serverProgram?.stop();
     for (const idle of [...this.idle.values(), ...this.kept.keys()])
@@ -663,6 +771,8 @@ export class CodexAdapter implements IProviderAdapter {
     const lists = [...this.taskLists];
     const tasks = Promise.all(lists.filter(t => t instanceof CodexTasks).map(t => t.stopAll()));
     await Promise.all([tasks, ...lists.filter(t => t instanceof CodexSubAgents).map(t => t.stopAll(tasks, this.timings.interruptTimeout))]);
+    await delivering;
+    await this.joinStopsAsync(null);
     const starting = [...this.clients.values(), ...[...this.retired].map(t => Promise.resolve(t))];
     this.clients.clear();
     this.retired.clear();
@@ -684,7 +794,7 @@ export class CodexAdapter implements IProviderAdapter {
       catch {
         continue;
       }
-      await settle(client.stop());
+      await settle(this.stopOwnedAsync(client));
     }
     await Promise.allSettled(this.reading);
     if (failures.length > 0)
@@ -765,7 +875,7 @@ export class CodexAdapter implements IProviderAdapter {
         this.interrupt(client, turn, tasks, subAgents);
     }
     catch (error) {
-      turn.fail(FailureDescriber.describe(error));
+      turn.fail(Object.isNull(turn.keyLabel) ? FailureDescriber.describe(error) : CodexAdapter.keyedFailureOf(error));
     }
     finally {
       await client.settledAsync();
@@ -958,7 +1068,8 @@ export class CodexAdapter implements IProviderAdapter {
         await this.refuseSenderAsync(target, parent.threadId);
       await target.onStartedAsync(new TurnStart(parent.threadId, true, null));
       await target.onObservedAsync(parent.observed);
-      const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval));
+      const turn = new CodexTurn(parent.threadId, target, parent.observed, this.itemReader, new DeltaStream(target, this.timings.streamInterval),
+        parent.keyLabel);
       target.end(await this.runTurnOnThread(client, turn, target, [CodexAdapter.textInputOf(Resources.codexWakePrompt)],
         this.totals.get(parent.threadId) ?? null, signal, () => undefined, null, null, null, held, null, null, target.planFirst ? Resources.codexPlanMode : target.mode ?? held.mode, held.model, held.effort, held.cwd, held.params, null, null, held.roots));
     }
@@ -1066,11 +1177,18 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async useClient<T>(provider: Provider | null, work: (client: AppServerClient) => Promise<T>): Promise<T> {
-    const check = this.checkCurrent(provider);
-    if (!Object.isNull(check))
-      await check;
-    const client = await this.connect(provider);
-    return this.useLeased(client, () => work(client));
+    const ticket = this.delivery.ticketOf(provider);
+    try {
+      this.delivery.check(ticket);
+      const check = this.checkCurrent(provider, ticket);
+      if (!Object.isNull(check))
+        await check;
+      const client = await this.connect(provider, ticket);
+      return await this.useLeased(client, () => work(client));
+    }
+    catch (error) {
+      throw CodexAdapter.hiddenFor(provider, error);
+    }
   }
 
   private async useLeased<T>(client: AppServerClient, work: () => Promise<T>): Promise<T> {
@@ -1083,10 +1201,12 @@ export class CodexAdapter implements IProviderAdapter {
     }
   }
 
-  private checkCurrent(provider: Provider | null): Promise<void> | null {
+  private checkCurrent(provider: Provider | null, ticket: CodexKeyTicket): Promise<void> | null {
     const key = CodexAdapter.keyOf(provider);
     const existing = this.clients.get(key);
     const command = this.commands.current;
+    if (!Object.isUndefined(existing))
+      this.joinStart(existing, ticket);
     return Object.isUndefined(existing) || Object.isNull(command) ? null : this.checkExisting(key, existing, provider, command);
   }
 
@@ -1154,7 +1274,7 @@ export class CodexAdapter implements IProviderAdapter {
           return;
         if (this.retired.delete(client)) {
           this.idle.delete(client);
-          void client.stop();
+          void this.stopQuietlyAsync(client);
         }
         else
           this.idle.get(client)?.start();
@@ -1165,7 +1285,7 @@ export class CodexAdapter implements IProviderAdapter {
   private closeIdle(key: string, starting: Promise<AppServerClient>, client: AppServerClient): void {
     this.idle.delete(client);
     this.forget(key, starting);
-    void client.stop();
+    void this.stopQuietlyAsync(client);
   }
 
   private retireMoved(provider: Provider | null, key: string): void {
@@ -1190,25 +1310,64 @@ export class CodexAdapter implements IProviderAdapter {
     if (this.leased.includes(client))
       this.retired.add(client);
     else
-      void client.stop();
+      void this.stopQuietlyAsync(client);
   }
 
-  private connect(provider: Provider | null): Promise<AppServerClient> {
+  private async stopQuietlyAsync(client: AppServerClient): Promise<void> {
+    const stop = this.stopLoggedAsync(client);
+    this.stops.set(client, stop);
+    try {
+      await stop;
+    }
+    finally {
+      if (this.stops.get(client) === stop)
+        this.stops.delete(client);
+    }
+  }
+
+  private async stopLoggedAsync(client: AppServerClient): Promise<void> {
+    try {
+      await this.stopOwnedAsync(client);
+    }
+    catch (error) {
+      this.log?.write(Resources.formatCodexStopFailed(CoreResources.formatFailureKind(error)));
+    }
+  }
+
+  private async joinStopsAsync(providerId: string | null): Promise<void> {
+    const joined: Promise<void>[] = [];
+    for (const [client, stop] of this.stops)
+      if (Object.isNull(providerId) || this.clientProviders.get(client) === providerId)
+        joined.push(stop);
+    await Promise.all(joined);
+  }
+
+  private connect(provider: Provider | null, ticket: CodexKeyTicket): Promise<AppServerClient> {
     if (this.stopped)
       return Promise.reject(new ProviderStoppedException(Resources.codexShutDown));
+    try {
+      this.delivery.check(ticket);
+    }
+    catch (error) {
+      return Promise.reject(error);
+    }
     const key = CodexAdapter.keyOf(provider);
     this.retireMoved(provider, key);
     const keepsOwnServers = CodexAdapter.keepsOwnServers(provider);
     const existing = this.clients.get(key);
-    if (!Object.isUndefined(existing))
+    if (!Object.isUndefined(existing)) {
+      this.joinStart(existing, ticket);
       return existing;
+    }
 
-    const starting = this.startClient(Object.isNull(provider) ? null : provider.profileDir, this.originOf(provider), keepsOwnServers,
-      CodexAdapter.serverArgumentsOf(provider));
+    const start = this.delivery.startOf(ticket, provider);
+    const starting = this.startClient(provider, this.originOf(provider), keepsOwnServers, CodexAdapter.serverArgumentsOf(provider), start);
     this.clients.set(key, starting);
+    this.keyStarts.set(starting, start);
     if (keepsOwnServers)
       this.keepingOwnServers.add(starting);
     void starting.then(client => {
+      this.keyStarts.delete(starting);
       client.subscribeExit(this.createForgetHandler(key, starting));
       if (this.stopped)
         return;
@@ -1216,15 +1375,141 @@ export class CodexAdapter implements IProviderAdapter {
       this.idle.set(client, idle);
       if (!this.leased.includes(client))
         idle.start();
-    }, () => this.forget(key, starting));
+    }, () => {
+      this.keyStarts.delete(starting);
+      this.forget(key, starting);
+    });
 
     return starting;
   }
 
-  private async startClient(profileDir: string | null, origin: ProcessOrigin, keepsOwnServers: boolean, server: readonly string[]): Promise<AppServerClient> {
+  private joinStart(starting: Promise<AppServerClient>, ticket: CodexKeyTicket): void {
+    const pending = this.keyStarts.get(starting);
+    if (!Object.isUndefined(pending))
+      pending.join(ticket);
+  }
+
+  private async startClient(provider: Provider | null, origin: ProcessOrigin, keepsOwnServers: boolean, route: readonly string[],
+    start: CodexKeyStart): Promise<AppServerClient> {
     const command = this.commands.current;
     if (Object.isNull(command))
       throw new ExecutableNotFoundException(Resources.codexNotFound);
+    await this.delivery.readAsync(start);
+    const server = start.isKeyed ? [...route, ...Resources.codexKeyRouteArguments] : route;
+    const client = await this.startProgram(command, Object.isNull(provider) ? null : provider.profileDir, origin, keepsOwnServers, server, start);
+    if (!Object.isNull(provider))
+      this.clientProviders.set(client, provider.id);
+    if (start.isKeyed)
+      await this.signInWithKeyAsync(client, start);
+    return client;
+  }
+
+  private async signInWithKeyAsync(client: AppServerClient, start: CodexKeyStart): Promise<void> {
+    this.starting.add(client);
+    try {
+      this.delivery.checkStart(start);
+      await this.checkKeyRouteAsync(client, null);
+      await this.delivery.handOverAsync(start, key => client.request(Resources.loginStartMethod,
+        { [Resources.typeField]: Resources.apiKeyLoginType, [Resources.apiKeyField]: key }, this.timings.requestTimeout));
+    }
+    catch (error) {
+      await this.stopKeyedStart(client);
+      throw error instanceof SignInException || error instanceof ProviderStoppedException ? error
+        : new SignInException(error instanceof AppServerException ? Resources.codexKeyLoginRefused : Resources.codexKeyLoginFailed);
+    }
+    finally {
+      this.starting.delete(client);
+    }
+  }
+
+  private async checkKeyRouteAsync(client: AppServerClient, workingDirectory: string | null): Promise<void> {
+    let requirements: JsonReader | null;
+    let config: JsonReader;
+    try {
+      const answer = await client.request(Resources.configRequirementsReadMethod, null, this.timings.requestTimeout);
+      const required = JsonReader.fromValue(answer, Resources.resultPath);
+      requirements = required.readNullableObject(Resources.requirementsField);
+      const read = await client.request(Resources.configReadMethod, Object.isNull(workingDirectory) ? {} : { [Resources.cwdField]: workingDirectory },
+        this.timings.requestTimeout);
+      config = JsonReader.fromValue(read, Resources.resultPath).readObject(Resources.configField);
+    }
+    catch {
+      throw new SignInException(Resources.codexKeyRouteUnread);
+    }
+    if (!Object.isNull(requirements) && CodexAdapter.requiresOtherRoute(requirements))
+      throw new SignInException(Resources.codexKeyRouteManaged);
+    CodexAdapter.checkPinned(config, Resources.codexModelProviderSetting, Resources.codexOpenAiProviderId);
+    CodexAdapter.checkPinned(config, Resources.codexOpenAiBaseUrlSetting, Resources.codexOpenAiBaseUrl);
+    CodexAdapter.checkPinned(config, Resources.codexCredentialsStoreSetting, Resources.codexEphemeralStore);
+  }
+
+  private static checkPinned(config: JsonReader, setting: string, wanted: string): void {
+    if (!config.hasField(setting) || config.readValue(setting) !== wanted)
+      throw new SignInException(Resources.formatCodexKeyRouteChanged(setting));
+  }
+
+  private static requiresOtherRoute(requirements: JsonReader): boolean {
+    const store = requirements.hasField(Resources.cliAuthCredentialsStoreField) ? requirements.readValue(Resources.cliAuthCredentialsStoreField) : null;
+    const provider = requirements.hasField(Resources.modelProviderField) ? requirements.readValue(Resources.modelProviderField) : null;
+    const allowed = requirements.hasField(Resources.allowedModelProvidersField) ? requirements.readValue(Resources.allowedModelProvidersField) : null;
+    return (!Object.isNull(store) && store !== Resources.codexEphemeralStore) || (!Object.isNull(provider) && provider !== Resources.codexOpenAiProviderId)
+      || (Array.isArray(allowed) && !allowed.includes(Resources.codexOpenAiProviderId));
+  }
+
+  private async stopKeyedStart(client: AppServerClient): Promise<void> {
+    try {
+      await client.stop();
+    }
+    catch (error) {
+      this.log?.write(Resources.formatCodexFailedStartStopFailed(CoreResources.formatFailureKind(error)));
+      if (!client.hasExited)
+        this.keepUntilExit(client);
+      throw new SignInException(Resources.codexKeyedStopFailed);
+    }
+  }
+
+  private createRetiredHandler(client: AppServerClient): IExitHandler {
+    return {
+      handleExitAsync: (): Promise<void> => {
+        this.retired.delete(client);
+        return Promise.resolve();
+      }
+    };
+  }
+
+  private async readKeyLabel(provider: Provider | null): Promise<string | null> {
+    if (Object.isNull(provider) || !CodexAdapter.isKeyed(provider) || Object.isNull(this.apiKeys))
+      return null;
+    const label = await this.apiKeys.readLabelAsync(provider);
+    return Object.isNull(label) ? Resources.codexUnnamedKey : label;
+  }
+
+  private static describeFor(provider: Provider | null, error: unknown): string {
+    return Object.isNull(provider) || !CodexAdapter.isKeyed(provider) ? FailureDescriber.describe(error) : CodexAdapter.keyedFailureOf(error);
+  }
+
+  private static hiddenFor(provider: Provider | null, error: unknown): unknown {
+    if (Object.isNull(provider) || !CodexAdapter.isKeyed(provider) || CodexAdapter.isSafeKeyedFailure(error))
+      return error;
+    return new ProviderRefusedException(CodexAdapter.keyedFailureOf(error));
+  }
+
+  private static keyedFailureOf(error: unknown): string {
+    if (CodexAdapter.isSafeKeyedFailure(error) && error instanceof Error)
+      return error.message;
+    return Resources.formatCodexKeyedFailure(CoreResources.formatFailureKind(error), null);
+  }
+
+  private static isSafeKeyedFailure(error: unknown): boolean {
+    return error instanceof ProviderStoppedException || (error instanceof SignInException && Resources.codexKeyedSignInMessages.includes(error.message));
+  }
+
+  private static isKeyed(provider: Provider): boolean {
+    return CodexKeyDelivery.isKeyed(provider);
+  }
+
+  private async startProgram(command: ProcessCommand, profileDir: string | null, origin: ProcessOrigin, keepsOwnServers: boolean,
+    server: readonly string[], start: CodexKeyStart): Promise<AppServerClient> {
     if (!Object.isNull(profileDir))
       mkdirSync(profileDir, { recursive: true });
 
@@ -1233,18 +1518,19 @@ export class CodexAdapter implements IProviderAdapter {
     const program = this.serverProgram;
     const choice = Object.isNull(program) ? shared : await program.choose(command, environment, this.stopping.signal);
     try {
-      return await this.startOn(choice, command, environment, origin, keepsOwnServers, server);
+      return await this.startOn(choice, command, environment, origin, keepsOwnServers, server, start);
     }
     catch (error) {
-      if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped)
+      if (Object.isNull(program) || Object.isNull(choice.download) || this.stopped || error instanceof ProviderStoppedException)
         throw error;
       program.refuse(choice.download, FailureDescriber.describe(error));
-      return this.startOn(shared, command, environment, origin, keepsOwnServers, server);
+      return this.startOn(shared, command, environment, origin, keepsOwnServers, server, start);
     }
   }
 
   private async startOn(choice: CodexServerChoice, command: ProcessCommand, environment: NodeJS.ProcessEnv, origin: ProcessOrigin, keepsOwnServers: boolean,
-    route: readonly string[]): Promise<AppServerClient> {
+    route: readonly string[], start: CodexKeyStart): Promise<AppServerClient> {
+    this.delivery.checkStart(start);
     const server = choice.command.withArguments(...route);
     const client = new AppServerClient(
       (keepsOwnServers ? server : server.withArguments(Resources.codexConfigArgument, Resources.codexAppsOffArgument)).withOrigin(origin), environment, this.clientInfo,
@@ -1308,7 +1594,8 @@ export class CodexAdapter implements IProviderAdapter {
     catch (error) {
       if (request.compacts)
         return null;
-      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(FailureDescriber.describe(error)), Resources.resumeNotePayload, null));
+      const reason = CodexAdapter.describeFor(request.provider, error);
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatResumeFailed(reason), Resources.resumeNotePayload, null));
       return this.startThread(client, paramsOf(reissue()));
     }
   }
@@ -1360,6 +1647,10 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async checkServerRouting(client: AppServerClient, request: TurnRequest): Promise<void> {
+    if (!Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider)) {
+      await this.checkKeyRouteAsync(client, request.workingDirectory);
+      return;
+    }
     if (Object.isNull(request.provider) || Object.isNull(request.provider.serverAddress))
       return;
     const response = await client.request(Resources.configReadMethod, { [Resources.cwdField]: request.workingDirectory }, this.timings.requestTimeout);
@@ -1585,7 +1876,8 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private static keyOf(provider: Provider | null): string {
-    return Object.isNull(provider) ? Resources.defaultProfileKey : JSON.stringify([provider.id, provider.profileDir, provider.serverAddress]);
+    return Object.isNull(provider) ? Resources.defaultProfileKey
+      : JSON.stringify([provider.id, provider.profileDir, provider.serverAddress, provider.apiKeyId]);
   }
 
   private static serverArgumentsOf(provider: Provider | null): readonly string[] {

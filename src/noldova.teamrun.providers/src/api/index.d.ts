@@ -4528,6 +4528,50 @@ export declare class Resources {
   public static readonly appServerArgument: string;
   public static readonly codexConfigArgument: string;
   public static readonly codexAppsOffArgument: string;
+  /**
+   * The `-c` setting that keeps the credentials of an app-server running on an API key in its own memory only, never in `auth.json` or the
+   * keychain.
+   */
+  public static readonly codexEphemeralCredentialsArgument: string;
+  /** The id of Codex's built-in OpenAI provider, the only one a provider running on an API key may use. */
+  public static readonly codexOpenAiProviderId: string;
+  /** The status of a settled promise that fulfilled. */
+  public static readonly fulfilledStatus: "fulfilled";
+  /** OpenAI's API address, the only one a provider running on an API key may send requests to. */
+  public static readonly codexOpenAiBaseUrl: string;
+  /** The setting that moves the built-in OpenAI provider to another address. */
+  public static readonly codexOpenAiBaseUrlSetting: string;
+  /** The setting that chooses where Codex keeps its sign-in. */
+  public static readonly codexCredentialsStoreSetting: string;
+  /** The store that keeps the sign-in in the app-server's memory only. */
+  public static readonly codexEphemeralStore: string;
+  /**
+   * The `-c` settings an app-server running on an API key starts with: the built-in OpenAI provider, OpenAI's API address and the ephemeral
+   * store; they rank above the person's user and project settings.
+   */
+  public static readonly codexKeyRouteArguments: readonly string[];
+  /** The request that reads Codex's managed requirements, which rank above `-c` settings. */
+  public static readonly configRequirementsReadMethod: string;
+  public static readonly requirementsField: string;
+  public static readonly cliAuthCredentialsStoreField: string;
+  public static readonly modelProviderField: string;
+  public static readonly allowedModelProvidersField: string;
+  /** Why a provider that names an API key starts no Codex when there is no key store or the key can't be read or is blank. */
+  public static readonly codexKeyUnreadable: string;
+  /** Why no key is handed over when Codex's managed requirements choose another provider or another sign-in store. */
+  public static readonly codexKeyRouteManaged: string;
+  /** Why no key is handed over when Codex's requirements or settings can't be read. */
+  public static readonly codexKeyRouteUnread: string;
+  /** The fixed error when Codex refuses the API key sign-in, whatever its own message says. */
+  public static readonly codexKeyLoginRefused: string;
+  /** The fixed error when Codex stops or doesn't answer during the API key sign-in, without its error output. */
+  public static readonly codexKeyLoginFailed: string;
+  /** The error when an app-server whose API key sign-in failed can't be confirmed stopped; it stays on the shutdown list until it exits. */
+  public static readonly codexKeyedStopFailed: string;
+  /** Names the key in `formatCodexKeyRefused` when its label can't be found. */
+  public static readonly codexUnnamedKey: string;
+  /** `codex logout`, which signs a provider running on an API key out of its own sign-in. */
+  public static readonly codexLogoutArgument: string;
   /** The id of the model provider a Codex provider with a server address runs on, set with `-c` settings on its app-server's command line. */
   public static readonly codexServerProviderId: string;
   public static readonly codexModelProviderSetting: string;
@@ -5257,6 +5301,10 @@ export declare class Resources {
   public static readonly logoutMethod: string;
   public static readonly loginCompletedMethod: string;
   public static readonly chatGptLoginType: string;
+  /** The `account/login/start` type that signs an app-server in with an API key. */
+  public static readonly apiKeyLoginType: string;
+  /** The `account/login/start` field holding the API key. */
+  public static readonly apiKeyField: string;
   public static readonly loginIdField: string;
   public static readonly authUrlField: string;
   /**
@@ -5895,6 +5943,38 @@ export declare class Resources {
    * The `codexErrorInfo` of a Codex turn that failed because its account reached its usage limit: `usageLimitExceeded`.
    */
   public static readonly codexUsageLimitExceeded: string;
+
+  /**
+   * The `codexErrorInfo` of a Codex turn error whose request the model's service refused for its credentials: `unauthorized`.
+   */
+  public static readonly codexUnauthorized: string;
+
+  /**
+   * The `codexErrorInfo` kinds Codex 0.177 names, the only kinds a turn on an API key shows; any other kind shows as a plain error.
+   */
+  public static readonly codexErrorInfoKinds: readonly string[];
+
+  /**
+   * The failure of Codex work that waited for a version check while its provider's key, profile or state changed and its app-servers were released.
+   */
+  public static readonly codexProviderReleased: string;
+
+  /** The failure of Codex work that starts or reaches its key's read or hand-over after TeamRun began closing. */
+  public static readonly codexShutDown: string;
+  /** The failure of Codex work for a provider that is turned off and runs on an API key, which never starts or reuses an app-server. */
+  public static readonly codexProviderDisabled: string;
+  /**
+   * The failure of a keyed Codex start whose callers were all cancelled before its key was read or handed over; it stops without the key.
+   */
+  public static readonly codexStartWithdrawn: string;
+
+  /** The failure of a turn on an API key whose thread Codex started on another provider than OpenAI's; it never names the provider Codex chose. */
+  public static readonly codexKeyRouteOverridden: string;
+
+  /**
+   * The field of a `codexErrorInfo` HTTP failure that holds the response's status: `httpStatusCode`.
+   */
+  public static readonly httpStatusCodeField: string;
 
   /**
    * The type of the Claude Agent SDK message that reports the account's rate limit: `rate_limit_event`.
@@ -6616,6 +6696,11 @@ export declare class Resources {
    * Why a Codex sign-in failed when its `account/login/completed` can't be read.
    */
   public static readonly codexSignInUnreadable: string;
+  /**
+   * The sign-in failures a Codex provider on an API key may show as they are, since none carries Codex's own text; any other failure of a keyed
+   * provider is shown as `formatCodexKeyedFailure` with the error's kind only.
+   */
+  public static readonly codexKeyedSignInMessages: readonly string[];
   public static readonly claudeNoResult: string;
   /**
    * Why a Claude chat refuses to run a turn before its Claude Code query is attached.
@@ -7921,6 +8006,13 @@ export declare class Resources {
   public static formatCodexFailedStartStopFailed(kind: string): string;
 
   /**
+   * Formats the log line for a Codex app-server that TeamRun retired, closed when idle or let go after its last lease, and which then did not stop.
+   * @param kind The kind of the stop's failure.
+   * @returns The text.
+   */
+  public static formatCodexStopFailed(kind: string): string;
+
+  /**
    * Formats the log line for a Codex turn whose thread its background tasks hold with a token TeamRun no longer accepts.
    * @param threadId The thread.
    * @returns The text.
@@ -8355,6 +8447,16 @@ export declare class Resources {
   public static formatClaudeSignOutTimedOut(milliseconds: number): string;
 
   /**
+   * Explains that `codex logout` failed, with what it printed, or without when it printed nothing (`null`).
+   */
+  public static formatCodexSignOutFailed(output: string | null): string;
+
+  /**
+   * Explains that `codex logout` didn't finish within the sign-in check's time, in seconds.
+   */
+  public static formatCodexSignOutTimedOut(milliseconds: number): string;
+
+  /**
    * Formats the error for Claude Code not switching its permission mode in time.
    * @param mode The mode.
    * @param timeout The wait, in milliseconds.
@@ -8368,6 +8470,22 @@ export declare class Resources {
    * @param errors The errors, possibly empty.
    * @returns The text.
    */
+  /**
+   * The turn error when OpenAI refuses the API key a Codex provider runs on, naming its label and never its value.
+   */
+  public static formatCodexKeyRefused(label: string): string;
+  /**
+   * Why no key is handed over when Codex's effective settings, which managed settings can set above `-c` settings, choose another provider,
+   * address or sign-in store.
+   * @param setting The setting's name.
+   */
+  public static formatCodexKeyRouteChanged(setting: string): string;
+  /**
+   * The text of a failure in a turn running on an API key, with only Codex's error kind and HTTP status, never its own text.
+   * @param kind The error kind, or `null` when Codex gave none.
+   * @param status The HTTP status, or `null` when Codex gave none.
+   */
+  public static formatCodexKeyedFailure(kind: string | null, status: number | null): string;
   /**
    * The turn error when Anthropic refuses the API key the provider runs on, naming its label and never its value.
    */
@@ -10070,6 +10188,11 @@ export declare class AppServerClient {
   public get isAlive(): boolean;
 
   /**
+   * Whether the process never started or has exited; a client that TeamRun stopped for a reason of its own but whose process lives has not exited.
+   */
+  public get hasExited(): boolean;
+
+  /**
    * Why TeamRun stopped the app-server, such as `Resources.appServerMessageTooLarge`, kept past its exit to fail its requests and turn with;
    * `null` when TeamRun didn't.
    */
@@ -10247,9 +10370,16 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @param serverProgram Picks the app-server each start runs, so the threads it creates stay out of the Codex app; when the picked program is a
    * download that fails to start, it is stopped and refused for the rest of the run, and `codex app-server` starts instead, unless the adapter
    * is shutting down. `null` by default, which runs `codex app-server`.
+   * @param apiKeys Reads the OpenAI API key a provider without a server address runs on; a provider that names a key starts no app-server when
+   * there is no key store or the key can't be read or is blank. Its app-server starts with `codexKeyRouteArguments`, and gets the key only in an
+   * `account/login/start` request on its input, never in its environment, on its command line or in a file, after `configRequirements/read`
+   * and `config/read` show the OpenAI provider, OpenAI's address and the ephemeral store; each keyed thread checks `config/read` again in its
+   * working folder. A failed sign-in gives a fixed message, and a sign-out of such a provider runs `codex logout`, which signs its own sign-in out;
+   * none by default.
    */
   public constructor(command: ProcessCommand | null, baseEnvironment: NodeJS.ProcessEnv, clientInfo: AppServerClientInfo, starter: IProcessStarter, timings: ProviderTimings, versionReader: ExecutableVersionReader, timer?: ITimer, locate?: () => ProcessCommand | null,
-    installation?: IProviderKindInstallation | null, log?: ILog | null, platform?: string, sweep?: IOrphanSweep, idleTimer?: ITimer, serverProgram?: CodexAppServerProgram | null);
+    installation?: IProviderKindInstallation | null, log?: ILog | null, platform?: string, sweep?: IOrphanSweep, idleTimer?: ITimer, serverProgram?: CodexAppServerProgram | null,
+    apiKeys?: IProviderApiKeys | null);
 
   /**
    * How TeamRun installs and updates Codex, when it was given one.
@@ -10448,6 +10578,12 @@ export declare class CodexAdapter implements IProviderAdapter {
    * @throws Error the first failure to stop an app-server, after it has tried to stop every one.
    */
   public shutdown(): Promise<void>;
+
+  /**
+   * Stops every app-server of the provider, idle, in use or still starting, so none keeps a key the provider no longer uses; its next use starts a new one.
+   * @param provider The provider as it was before its change.
+   */
+  public releaseProviderAsync(provider: Provider): Promise<void>;
 }
 
 /**
@@ -11059,15 +11195,22 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
   public readonly threadId: string;
 
   /**
+   * The label of the API key the turn runs on, whose first refusal fails the turn and stops Codex's retries, or `null`.
+   */
+  public readonly keyLabel: string | null;
+
+  /**
    * Initializes the turn.
    * @param threadId The thread.
    * @param listener Where progress is reported.
    * @param observed What was observed when the thread started.
    * @param itemReader Converts items into details.
    * @param stream Accumulates the agent message deltas.
+   * @param keyLabel The label of the API key the turn runs on, or `null` when it runs on the Codex sign-in or a model server.
    * @throws ArgumentException when the thread id is blank.
    */
-  public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream);
+  public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
+    keyLabel?: string | null);
 
   /**
    * The turn id once `turn/start` answered, or `null`.
@@ -16790,6 +16933,71 @@ export declare class CodexServerChoice {
   /** The downloaded program the command runs, refused when it fails to start, or `null` when it runs the installed Codex. */
   public readonly download: string | null;
   public constructor(command: ProcessCommand, download: string | null);
+}
+
+/**
+ * One caller's claim on a Codex start, taken when the caller enters `CodexAdapter`, before any await: the provider's settings generation it
+ * started from and the signal that cancels it.
+ */
+export declare class CodexKeyTicket {
+  public readonly provider: Provider | null;
+  /** The provider's release count in `CodexKeyDelivery` when the ticket was taken. */
+  public readonly generation: number;
+  public readonly signal: AbortSignal | null;
+  public constructor(provider: Provider | null, generation: number, signal?: AbortSignal | null);
+  /** Whether the caller's signal was aborted, so it no longer waits for the start. */
+  public get isWithdrawn(): boolean;
+}
+
+/**
+ * One app-server start of `CodexAdapter` and the tickets waiting for it. It never holds the provider's API key, and is wanted while one of its
+ * tickets isn't withdrawn.
+ */
+export declare class CodexKeyStart {
+  public readonly provider: Provider | null;
+  /** The generation of the ticket that began the start. */
+  public readonly generation: number;
+  /** Whether the start signs Codex in with the provider's API key. */
+  public readonly isKeyed: boolean;
+  public constructor(ticket: CodexKeyTicket, provider: Provider | null, isKeyed: boolean);
+  /** Whether a ticket still waits for the start. */
+  public get isWanted(): boolean;
+  /** Adds a caller that reuses the start. */
+  public join(ticket: CodexKeyTicket): void;
+}
+
+/**
+ * The one step through which `CodexAdapter` reads a provider's API key and hands it to Codex. Per provider it runs the read and the hand-over
+ * under one lock, and each checks right before it acts, in the same tick, that TeamRun isn't closing, a keyed provider is turned on, the
+ * provider wasn't released since the start's ticket was taken, and a caller still waits; otherwise it throws `ProviderStoppedException`.
+ */
+export declare class CodexKeyDelivery {
+  public constructor(apiKeys: IProviderApiKeys | null);
+  /** Whether the provider runs on an API key: it has one and no server address. */
+  public static isKeyed(provider: Provider | null): boolean;
+  /** A ticket at the provider's current generation. */
+  public ticketOf(provider: Provider | null, signal?: AbortSignal | null): CodexKeyTicket;
+  public startOf(ticket: CodexKeyTicket, provider: Provider | null): CodexKeyStart;
+  /** Throws `ProviderStoppedException` when TeamRun is closing, the keyed provider is turned off or it was released since the ticket. */
+  public check(ticket: CodexKeyTicket): void;
+  /** `check` for the start, which also throws `Resources.codexStartWithdrawn` when no caller waits for a keyed start. */
+  public checkStart(start: CodexKeyStart): void;
+  /**
+   * Checks, before Codex starts, that a keyed start's key can be read with `IProviderApiKeys.readCurrentAsync` under the provider's lock, checking
+   * the start before and after, and keeps nothing; a key that can't be read throws `SignInException` with `Resources.codexKeyUnreadable`, and a
+   * provider whose stored row changed throws `Resources.codexProviderReleased`. Does nothing for a start without a key.
+   */
+  public readAsync(start: CodexKeyStart): Promise<void>;
+  /**
+   * Under the provider's lock checks the start, reads the key again from the live row with `IProviderApiKeys.readCurrentAsync`, checks the start
+   * again and, in the same tick, passes the key to `send`, so a key changed, removed or turned off since the first read is never sent; refuses as
+   * `readAsync` does, and a start without a key with `Resources.codexKeyUnreadable`. The returned promise ends with the sent request.
+   */
+  public handOverAsync(start: CodexKeyStart, send: (key: string) => Promise<unknown>): Promise<void>;
+  /** Moves the provider to its next generation, so every ticket and start taken before fails its next check. */
+  public release(provider: Provider): void;
+  /** Marks TeamRun as closing and waits for every read and hand-over under way. */
+  public stopAsync(): Promise<void>;
 }
 
 /**

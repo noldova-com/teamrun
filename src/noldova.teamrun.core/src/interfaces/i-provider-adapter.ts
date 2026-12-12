@@ -57,5 +57,6 @@ export interface IProviderAdapter {
   compactSessionAsync?(compaction: SessionCompaction, signal: AbortSignal): Promise<void>;
   compactsOwnSessionAt?(windowTokens: number): boolean;
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
+  releaseProviderAsync?(provider: Provider): Promise<void>;
   shutdown(): Promise<void>;
 }
