@@ -5,6 +5,32 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.24
+
+*December 12, 2026*
+
+Moving a running command to the background, reply steps in words, denser trees, answers from other chats folded under a line, commands an added ACP agent runs waiting for you, cards for GitHub Actions runs and commits, and more.
+
+- **Move a command to the background.**
+  On Claude Code, a command that holds up a reply shows Move to background under its step, as Ctrl+B does in Claude Code.
+  The reply carries on, the command shows in Background tasks, and the teammate is woken when it ends.
+- **Reply steps in words.**
+  A reply's steps say what the teammate is doing, such as "Read index.ts"; open a step to see the command and its output.
+- **Denser trees.**
+  The Explorer's organizations, teammates, projects and chats sit closer together, so about 15% more rows fit in the same height.
+- **Messages from other chats fold under a line.**
+  A message a teammate sends from another chat, and an answer that comes back from one, fold to a line naming the sender and the place, such as **Bob · Operations ›**.
+  An answer TeamRun sends back to the teammate who asked folds into a Reply to line.
+  Open the line to read the message, or select the place to go to that chat.
+- **An added ACP agent's commands wait for you.**
+  A command an added ACP agent runs in TeamRun's terminal asks on its own Run a command card, which shows the command, its folder and its environment variables, unless a permission card you approved named that command in that folder.
+- **Cards for GitHub Actions runs and commits.**
+  A link to a run, one of its jobs, or a commit shows as a chip, and its card shows the run's workflow, conclusion, duration and branch, or the commit's message, author and lines changed.
+- **A warning on Codex's Persistent effort.**
+  The effort menus note that Codex's Persistent level can run for hours and use much more of your plan.
+- **Fixes.**
+  Reset token now refuses messages the old token sent that hadn't reached a teammate yet, a teammate waiting for another chat's replies is woken only once that chat's background work has ended, a failed background task follows Open failed steps, the last row of a chat sits 1rem above the message box, and on Windows the first big chat after launch lays out faster.
+
 ## 0.0.23
 
 *December 11, 2026*
