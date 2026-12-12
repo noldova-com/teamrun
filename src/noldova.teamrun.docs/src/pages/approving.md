@@ -179,6 +179,17 @@ Computer use's access to the screen or an app also always comes from you.
 Only you answer a request, in the window.
 No command answers one.
 
+### An added ACP agent's command
+
+An added ACP agent that runs a command in TeamRun's terminal asks on its own **Run a command** card, with **Run once** and **Don't run**.
+The card shows the command, the folder it runs in and every environment variable the agent sets for it, such as `FORK_PIDS=/tmp/fork.pid`.
+
+![A Run a command card for an added ACP agent's command, with its folder, the variable it sets, Run once and Don't run](/screenshots/approving-terminal-card.png)
+
+A permission card you approved for that same command in that same folder covers one run without asking again.
+A command that sets variables of its own always asks, even then.
+An argument that holds a space or a quote shows in quotes on the card, such as `echo "a b"`, and a command with such an argument always asks too.
+
 ### What a Browser step says
 
 A Browser step says how it was decided, such as `you allowed it`, `allowed earlier`, `low risk, allowed`, `allowed by this chat's mode` or `you typed it yourself`.

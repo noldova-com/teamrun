@@ -106,8 +106,27 @@ export class ApprovalPermission {
   }
 
   private static shownSummaryOf(approval: Approval): string {
-    const command = approval.summary.endsWith(Resources.ellipsis) ? ApprovalPermission.commandOf(approval.payload) : null;
+    if (!approval.summary.endsWith(Resources.ellipsis))
+      return approval.summary;
+    const terminal = ApprovalPermission.terminalLineOf(approval);
+    if (!Object.isNull(terminal))
+      return terminal;
+    const command = ApprovalPermission.commandOf(approval.payload);
     return Object.isNull(command) ? approval.summary : command;
+  }
+
+  private static terminalLineOf(approval: Approval): string | null {
+    const payload = approval.payload;
+    if (approval.nativeKind !== Resources.approvalTerminalNativeKind || !ApprovalPermission.isJsonObject(payload))
+      return null;
+    const command = payload[Resources.approvalCommandField];
+    const folder = payload[Resources.approvalCwdField];
+    const variables = payload[Resources.approvalEnvField];
+    if (!Object.isString(command) || !Object.isString(folder))
+      return null;
+    const assignments = ApprovalPermission.isJsonObject(variables)
+      ? Object.entries(variables).map(([name, value]) => Resources.formatApprovalTerminalVariable(name, String(value))) : [];
+    return Resources.formatApprovalTerminalLine(command, folder, assignments);
   }
 
   private static commandOf(payload: JsonValue): string | null {
