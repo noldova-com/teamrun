@@ -189,16 +189,9 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     const room = new VacuumRoom((pages - free) * await this.readCountAsync(Resources.selectPageSize));
     if (!room.isWithinLimit)
       return false;
-    let available: number;
-    try {
-      available = room.available(DatabaseContext.measureFreeBytes(this.dataDirectory), DatabaseContext.measureFreeBytes(tmpdir()));
-    }
-    catch (error) {
-      this.log?.write(Resources.formatVacuumSpaceUnread(Resources.formatFailureReason(error)));
-      return false;
-    }
-    if (available < room.needed) {
-      this.log?.write(Resources.formatVacuumSkipped(room.needed, available));
+    const refusal = DatabaseContext.refusalOf(room, this.dataDirectory);
+    if (!Object.isNull(refusal)) {
+      this.log?.write(refusal);
       return false;
     }
     const gaps = await this.readCountAsync(Resources.selectMessageRowidGaps);
@@ -259,6 +252,15 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     if (Object.isUndefined(row))
       throw new DataException(Resources.formatCountUnread(statement));
     return row.readInteger(Resources.countColumn);
+  }
+
+  private static refusalOf(room: VacuumRoom, dataDirectory: string): string | null {
+    try {
+      return room.refusalOf(DatabaseContext.measureFreeBytes(dataDirectory), DatabaseContext.measureFreeBytes(tmpdir()));
+    }
+    catch (error) {
+      return Resources.formatVacuumSpaceUnread(Resources.formatFailureReason(error));
+    }
   }
 
   private static measureFreeBytes(folder: string): number {

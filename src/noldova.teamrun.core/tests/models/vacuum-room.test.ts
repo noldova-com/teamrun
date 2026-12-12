@@ -28,6 +28,19 @@ export class VacuumRoomTests {
   }
 
   @TestMethod
+  public refusesAVacuumOnlyWhenTheRoomAvailableIsShortOfWhatItNeeds(): void {
+    const room = new VacuumRoom(1_000_000_000);
+
+    const short = room.refusalOf(2_000_000_000, 5_000_000_000);
+    const enough = room.refusalOf(3_000_000_000, 2_000_000_000);
+
+    Assert.areEqual(Resources.formatVacuumSkipped(1_100_000_000, 1_000_000_000), short);
+    Assert.areEqual("The disk had room for 1000 MB of VACUUM's 1100 MB copy of the database and its write-ahead log; "
+      + "the reclaim gives the free pages back in steps instead.", short);
+    Assert.isNull(enough);
+  }
+
+  @TestMethod
   public isWithinTheLimitUpToItsBytesInUseAndNotAbove(): void {
     const verdicts = [0, Resources.vacuumLiveBytesLimit, Resources.vacuumLiveBytesLimit + 1].map(t => new VacuumRoom(t).isWithinLimit);
 

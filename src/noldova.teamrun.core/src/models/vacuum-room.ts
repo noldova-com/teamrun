@@ -27,4 +27,9 @@ export class VacuumRoom {
   public available(dataFreeBytes: number, temporaryFreeBytes: number): number {
     return Math.min(dataFreeBytes / 2, temporaryFreeBytes);
   }
+
+  public refusalOf(dataFreeBytes: number, temporaryFreeBytes: number): string | null {
+    const available = this.available(dataFreeBytes, temporaryFreeBytes);
+    return available < this.needed ? Resources.formatVacuumSkipped(this.needed, available) : null;
+  }
 }

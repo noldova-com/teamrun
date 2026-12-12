@@ -689,6 +689,50 @@ export class DatabaseContextTests {
   }
 
   @TestMethod
+  public async givesTheFreePagesBackInStepsWithoutAVacuumWhenThePagesInUseHoldMoreThanItsLimit(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const log = new RecordingLog();
+    await using context = await DatabaseContext.openAsync(directory.path, log);
+    const connection = context.database.connection;
+    await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 2);
+    const query = connection.queryAsync.bind(connection);
+    const large = mock.method(connection, "queryAsync", async (statement: SqlQuery) =>
+      query(statement.text === Resources.selectPageSize ? new SqlQuery(`SELECT ${Resources.vacuumLiveBytesLimit} AS count`) : statement));
+    const execute = mock.method(connection, "executeAsync");
+
+    await DatabaseContextTests.oweBothAsync(context);
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    large.mock.restore();
+    const vacuums = execute.mock.calls.filter(t => t.arguments[0].text === Resources.vacuumStatement).length;
+    execute.mock.restore();
+
+    Assert.areEqual(0, vacuums);
+    Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
+    Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
+    Assert.areEqual("", log.lines.join("|"));
+  }
+
+  @TestMethod
+  public async aReclaimThatReadsNoCountFailsWithTheFailureLoggedAndStaysOwed(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const log = new RecordingLog();
+    await using context = await DatabaseContext.openAsync(directory.path, log);
+    const connection = context.database.connection;
+    const query = connection.queryAsync.bind(connection);
+    const empty = mock.method(connection, "queryAsync", async (statement: SqlQuery) =>
+      query(statement.text === Resources.selectOwedReclaims ? statement : new SqlQuery("SELECT 1 AS count WHERE 0")));
+
+    await DatabaseContextTests.oweBothAsync(context);
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    empty.mock.restore();
+
+    Assert.areEqual(Resources.formatSpaceNotReclaimed("DataException"), log.lines.join("|"));
+    Assert.areEqual(`${Resources.mergeWork},${Resources.vacuumWork}`, await DatabaseContextTests.owedAsync(connection));
+  }
+
+  @TestMethod
   public async disposalClosesTheConnection(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     const context = await DatabaseContext.openAsync(directory.path);

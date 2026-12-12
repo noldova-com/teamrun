@@ -8342,6 +8342,14 @@ export declare class VacuumRoom {
    * @returns The bytes, which the `VACUUM` needs to be at least `needed`.
    */
   public available(dataFreeBytes: number, temporaryFreeBytes: number): number;
+
+  /**
+   * Says why a `VACUUM` mustn't run for want of room, or nothing when `available` is at least `needed`.
+   * @param dataFreeBytes The bytes free on the data directory's disk.
+   * @param temporaryFreeBytes The bytes free on the temporary folder's disk.
+   * @returns The log line, `Resources.formatVacuumSkipped` with what it needs and what there is, or null when it fits.
+   */
+  public refusalOf(dataFreeBytes: number, temporaryFreeBytes: number): string | null;
 }
 
 /**
