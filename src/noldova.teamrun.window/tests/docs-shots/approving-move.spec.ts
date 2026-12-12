@@ -24,6 +24,7 @@ import {
 import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
 
 import { DocsShot } from "../fixtures/docs-shot.fixture";
+import { FakeClock } from "../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
@@ -31,6 +32,8 @@ import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
 import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { ClockService } from "../../src/app/services/clock.service";
+import { PagesClock } from "../../src/app/services/pages/pages-clock";
 import { Resources } from "../../src/resources";
 
 describe("the approving page's docs shot", () => {
@@ -40,6 +43,7 @@ describe("the approving page's docs shot", () => {
     [new MessageDetail(0, DetailKind.Command, "> npm run dev", { tool: "Bash", toolUseId: "tool-1", movable: true }, SampleData.timestamp)],
     new Provenance("a1", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, null), "s1", false),
     SampleData.timestamp, SampleData.timestamp, null);
+  const clock = new FakeClock(Date.parse(SampleData.timestamp) + 12_000);
   const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
@@ -58,7 +62,7 @@ describe("the approving page's docs shot", () => {
     TestBed.configureTestingModule({
       imports: [ConversationComponent],
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() },
-        CodeHighlightingFixture.sharedShiki]
+        CodeHighlightingFixture.sharedShiki, { provide: ClockService, useValue: clock }, { provide: PagesClock, useValue: clock }]
     });
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
@@ -90,6 +94,8 @@ describe("the approving page's docs shot", () => {
     await Wait.until(() => expect(shownIn(".activity-toggle")).not.toBeNull(), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
     await Wait.until(() => expect(shownIn("nol-teamrun-activity-block .step-move")).not.toBeNull(), MarkdownWait.coldImport);
+    reply()?.scrollIntoView({ block: "end" });
+    await Wait.until(() => expect(shownIn(".step-move")).not.toBeNull());
     const framed = reply();
     expect(framed).toBeDefined();
     if (!Object.isUndefined(framed))
