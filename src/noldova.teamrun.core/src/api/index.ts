@@ -88,6 +88,8 @@ export { OrganizationChatTitlesMigration } from "../models/migrations/organizati
 export { PlanRepliesIndexMigration } from "../models/migrations/plan-replies-index-migration.js";
 export { CreatedPullRequestsMigration } from "../models/migrations/created-pull-requests-migration.js";
 export { ListedApprovalsIndexMigration } from "../models/migrations/listed-approvals-index-migration.js";
+export { OwedReclaimsMigration } from "../models/migrations/owed-reclaims-migration.js";
+export { CoalescedChangesMigration } from "../models/migrations/coalesced-changes-migration.js";
 export { ReplyIdentityMigration } from "../models/migrations/reply-identity-migration.js";
 export { WaitingMessagesMigration } from "../models/migrations/waiting-messages-migration.js";
 export { RunOutputsMigration } from "../models/migrations/run-outputs-migration.js";
@@ -131,6 +133,7 @@ export { QueuedAnswer } from "../models/queued-answer.js";
 export { SendAsk } from "../models/send-ask.js";
 export { OrganizationChatOpening } from "../models/organization-chat-opening.js";
 export { SendAllowance } from "../models/send-allowance.js";
+export { VacuumRoom } from "../models/vacuum-room.js";
 export { OutsideReply } from "../models/outside-reply.js";
 export { OutsideReplyState } from "../enums/outside-reply-state.js";
 export { EventSubscription } from "../models/event-subscription.js";

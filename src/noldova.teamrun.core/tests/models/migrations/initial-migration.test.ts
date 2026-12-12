@@ -50,7 +50,7 @@ export class InitialMigrationTests {
     Assert.areEqual([
       "__changes", "__migrations", "accountLimits", "acpAgents", "apiKeys", "approvals", "backgroundTasks", "chatTeammates", "chatWakes", "chats",
       "clearedPlans", "createdPullRequests", "departments", "drafts", "handoverSummaries", "messageText", "messageText_config", "messageText_content", "messageText_data",
-      "messageText_docsize", "messageText_idx", "messages", "organizations", "preferences", "projects", "providers", "readingPositions", "runOutputs",
+      "messageText_docsize", "messageText_idx", "messages", "organizations", "owedReclaims", "preferences", "projects", "providers", "readingPositions", "runOutputs",
       "sharedMcpServers", "sqlite_sequence", "sustainAttempts", "teammatePlacements", "teammates", "waitingMessages"
     ].join(","), tables.join(","));
     Assert.areEqual(19, indexes.filter(t => t.startsWith("IX_")).length);

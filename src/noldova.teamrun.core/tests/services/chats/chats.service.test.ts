@@ -78,6 +78,7 @@ export class ChatsServiceTests {
     const chat = await host.createChatAsync();
     await host.engine.sendAsync(new MessageSendParams(chat.id, ChatsServiceTests.LARGE_TEXT, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
+    await host.context.database.connection.runInTransactionAsync(t => host.context.oweReclaimAsync(t));
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
     const file = join(host.directory.path, Resources.databaseFileName);
@@ -91,7 +92,7 @@ export class ChatsServiceTests {
     Assert.areEqual(JSON.stringify({ id: chat.id }), changes.filter(t => t.entityId === chat.id).map(t => t.payload).join("|"));
     Assert.isFalse(changes.some(t => t.payload.includes(ChatsServiceTests.DELETED_MARK)));
     Assert.areEqual(0, await ChatsServiceTests.countIndexRowsAsync(host));
-    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
     Assert.isTrue(statSync(file).size + ChatsServiceTests.LARGE_TEXT.length < before, `${statSync(file).size} of ${before} bytes`);
     Assert.areEqual(0, host.log.lines.length, host.log.lines.join("\n"));
   }
@@ -119,7 +120,7 @@ export class ChatsServiceTests {
     Assert.areEqual(1, await ChatsServiceTests.countIndexSegmentsAsync(host));
     Assert.areEqual(1, (await host.chats.searchMessagesAsync(new ChatSearchParams("Kept", 10))).hits.length);
     Assert.areEqual(0, (await host.chats.searchMessagesAsync(new ChatSearchParams(ChatsServiceTests.DELETED_MARK.trim(), 10))).hits.length);
-    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
   }
 
   @TestMethod
@@ -137,6 +138,7 @@ export class ChatsServiceTests {
     await new HandoverSummaryRow(chat.id, "at", 2, "Summary at the rewind").saveAsync(connection);
     await new HandoverSummaryRow(chat.id, "after", 3, ChatsServiceTests.LARGE_TEXT).saveAsync(connection);
     await new HandoverSummaryRow(other.id, "after", 3, "Other chat's summary").saveAsync(connection);
+    await host.context.database.connection.runInTransactionAsync(t => host.context.oweReclaimAsync(t));
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
     const file = join(host.directory.path, Resources.databaseFileName);
@@ -148,7 +150,7 @@ export class ChatsServiceTests {
     const kept = (await connection.queryAsync(new SqlQuery("SELECT chatId, teammateId, text FROM handoverSummaries")))
       .map(t => `${t.readString("chatId") === chat.id ? "rewound" : "other"}:${t.readString("teammateId")}:${t.readString("text")}`).sort();
     Assert.areEqual("other:after:Other chat's summary|rewound:before:Kept summary", kept.join("|"));
-    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
     Assert.isTrue(heldBefore);
     Assert.isFalse(readFileSync(file).includes(ChatsServiceTests.DELETED_MARK));
   }
@@ -165,8 +167,11 @@ export class ChatsServiceTests {
     Assert.isTrue(existsSync(attachment.path));
     const file = join(host.directory.path, Resources.databaseFileName);
     const connection = host.context.database.connection;
-    const reclaim = mock.method(connection, "reclaimSpaceAsync", async () => {
-      throw new DataException("The disk is full.");
+    const query = connection.queryAsync.bind(connection);
+    const reclaim = mock.method(connection, "queryAsync", async (statement: SqlQuery) => {
+      if (statement.text === Resources.passiveCheckpoint)
+        throw new DataException("The disk is full.");
+      return query(statement);
     });
 
     await host.chats.deleteAsync(new ChatIdParams(chat.id));
@@ -181,7 +186,7 @@ export class ChatsServiceTests {
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
 
-    Assert.areEqual(0, statSync(`${file}-wal`).size);
+    Assert.isFalse(readFileSync(`${file}-wal`).includes(ChatsServiceTests.DELETED_MARK));
     Assert.areEqual(1, host.log.lines.length);
   }
 
@@ -480,11 +485,11 @@ export class ChatsServiceTests {
     Assert.isFalse(given?.edited ?? true);
     Assert.isFalse(given?.titleChosen ?? true);
     Assert.areEqual("Made", (await host.chats.findAsync(chat.id))?.title);
-    const feed = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const feed = await ChatsServiceTests.lastChangeAsync(host);
     Assert.isNull(await host.chats.giveTitleAsync("missing", "Made"));
-    Assert.areEqual(feed, (await host.context.database.changeFeed.readAfterAsync(0)).length);
+    Assert.areEqual(feed, await ChatsServiceTests.lastChangeAsync(host));
     await host.chats.giveTitleAsync(chat.id, "Made");
-    Assert.areEqual(feed + 1, (await host.context.database.changeFeed.readAfterAsync(0)).length);
+    Assert.areEqual(feed + 1, await ChatsServiceTests.lastChangeAsync(host));
 
     const renamed = await host.chats.renameAsync(new ChatRenameParams(chat.id, "Chosen"));
     Assert.isTrue(renamed.titleChosen);
@@ -501,7 +506,7 @@ export class ChatsServiceTests {
     const chat = await host.createChatAsync();
     const params = new ChatMemberParams(chat.id, teammate.id);
     const member = await host.chats.addMemberAsync(params);
-    const feedCount = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const feedCount = await ChatsServiceTests.lastChangeAsync(host);
     Assert.areEqual(member.joinedAt, (await host.chats.addMemberAsync(params)).joinedAt);
     Assert.areEqual(feedCount, (await host.context.database.changeFeed.readAfterAsync(0)).length);
     await host.chats.setMemberSessionAsync(params, "session", true);
@@ -560,7 +565,7 @@ export class ChatsServiceTests {
     await host.chats.addMemberAsync(params);
     await host.chats.addMemberAsync(new ChatMemberParams(other.id, teammate.id));
     await host.chats.setMemberSessionAsync(params, "session", true);
-    const feedCount = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const feedCount = await ChatsServiceTests.lastChangeAsync(host);
 
     const set = await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, teammate.id, "plan"));
     const kept = await host.chats.setMemberSessionAsync(params, "next", false);
@@ -570,7 +575,7 @@ export class ChatsServiceTests {
     Assert.areEqual("plan", kept.mode);
     Assert.isNull(cleared.mode);
     Assert.isNull((await host.chats.findMemberAsync(new ChatMemberParams(other.id, teammate.id)))?.mode);
-    Assert.areEqual(feedCount + 3, (await host.context.database.changeFeed.readAfterAsync(0)).length);
+    Assert.areEqual(feedCount + 3, await ChatsServiceTests.lastChangeAsync(host));
     Assert.isTrue((await host.context.database.changeFeed.readAfterAsync(feedCount)).every(t => t.entity === ChangeEntity.ChatMember && t.operation === ChangeOperation.Update));
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, "missing", "plan")),
       ServiceException)).info.name);
@@ -587,7 +592,7 @@ export class ChatsServiceTests {
     await host.chats.addMemberAsync(new ChatMemberParams(other.id, teammate.id));
     await host.chats.setMemberSessionAsync(params, "session", true);
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, teammate.id, "plan"));
-    const feedCount = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const feedCount = await ChatsServiceTests.lastChangeAsync(host);
 
     const set = await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, teammate.id, new ChatMemberSettings("m2", "high")));
     const kept = await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, teammate.id, null));
@@ -599,7 +604,7 @@ export class ChatsServiceTests {
     Assert.isNull(cleared.settings);
     Assert.isNull((await host.chats.findMemberAsync(new ChatMemberParams(other.id, teammate.id)))?.settings);
     Assert.areEqual("m1 low", `${String((await host.teammates.findAsync(teammate.id))?.model)} ${String((await host.teammates.findAsync(teammate.id))?.effort)}`);
-    Assert.areEqual(feedCount + 3, (await host.context.database.changeFeed.readAfterAsync(0)).length);
+    Assert.areEqual(feedCount + 3, await ChatsServiceTests.lastChangeAsync(host));
     Assert.isTrue((await host.context.database.changeFeed.readAfterAsync(feedCount)).every(t => t.entity === ChangeEntity.ChatMember && t.operation === ChangeOperation.Update));
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, "missing", null)),
       ServiceException)).info.name);
@@ -609,7 +614,7 @@ export class ChatsServiceTests {
   public async turnsAChatsPlanFirstOnAndOffKeepingItsUpdateTimeAndRecordsOnlyAChange(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const feedCount = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const feedCount = await ChatsServiceTests.lastChangeAsync(host);
 
     const on = await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
     const again = await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
@@ -619,7 +624,7 @@ export class ChatsServiceTests {
     Assert.areEqual(JSON.stringify([true, true, true, false]), JSON.stringify([on.planFirst, again.planFirst, stored.planFirst, off.planFirst]));
     Assert.areEqual(chat.updatedAt, stored.updatedAt);
     Assert.isFalse((await ChatsServiceTests.chatAsync(host, chat.id)).planFirst);
-    Assert.areEqual(feedCount + 2, (await host.context.database.changeFeed.readAfterAsync(0)).length);
+    Assert.areEqual(feedCount + 2, await ChatsServiceTests.lastChangeAsync(host));
     Assert.isTrue((await host.context.database.changeFeed.readAfterAsync(feedCount)).every(t => t.entity === ChangeEntity.Chat && t.operation === ChangeOperation.Update));
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.chats.setPlanFirstAsync(new ChatPlanFirstParams("missing", true)), ServiceException)).info.name);
   }
@@ -632,7 +637,7 @@ export class ChatsServiceTests {
       const found = await ChatsServiceTests.chatAsync(host, chat.id);
       return ["t-bob", "t-carol", null].map(t => found.plansFirst(t)).join(",");
     };
-    const feedCount = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const feedCount = await ChatsServiceTests.lastChangeAsync(host);
 
     const notPlanning = await host.chats.approvePlanAsync(chat.id, "t-bob");
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
@@ -655,7 +660,7 @@ export class ChatsServiceTests {
     Assert.areEqual("true,true,false", reopened);
     Assert.areEqual("true,true,true", again);
     Assert.areEqual(chat.updatedAt, stored.updatedAt);
-    Assert.areEqual(feedCount + 6, (await host.context.database.changeFeed.readAfterAsync(0)).length);
+    Assert.areEqual(feedCount + 6, await ChatsServiceTests.lastChangeAsync(host));
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.chats.approvePlanAsync("missing", null), ServiceException)).info.name);
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => host.chats.reopenPlanAsync("missing", null), ServiceException)).info.name);
   }
@@ -1478,7 +1483,7 @@ export class ChatsServiceTests {
     await host.chats.setResponderAsync(new ChatResponderParams(named.id, new ChatResponder(null, settings("fake"), provider.id)));
     await host.chats.setResponderAsync(new ChatResponderParams(teammate.id, new ChatResponder(bob.id)));
     const updatedAt = (await ChatsServiceTests.chatAsync(host, none.id)).updatedAt;
-    const logged = (await host.context.database.changeFeed.readAfterAsync(0)).length;
+    const logged = await ChatsServiceTests.lastChangeAsync(host);
     const responder = async (id: string): Promise<string> => {
       const chosen = (await host.chats.findAsync(id))?.responder ?? null;
       return Object.isNull(chosen) ? "none" : `${chosen.teammateId} ${chosen.requested?.kind} ${chosen.requested?.model} ${chosen.providerId}`;
@@ -1491,7 +1496,7 @@ export class ChatsServiceTests {
       (await Promise.all([none.id, other.id, named.id, teammate.id, unchosen.id].map(responder))).join(","));
     Assert.areEqual(updatedAt, (await host.chats.findAsync(none.id))?.updatedAt);
     Assert.areEqual(`${ChangeEntity.Chat} ${none.id} ${ChangeOperation.Update}`,
-      (await host.context.database.changeFeed.readAfterAsync(0)).slice(logged).map(t => `${t.entity} ${t.entityId} ${t.operation}`).join(","));
+      (await host.context.database.changeFeed.readAfterAsync(logged)).map(t => `${t.entity} ${t.entityId} ${t.operation}`).join(","));
     Assert.areEqual(0, (await host.chats.moveProviderlessAsync(kind => kind === "fake" ? provider.id : null)).length);
   }
 
@@ -1763,6 +1768,10 @@ export class ChatsServiceTests {
 
     Assert.areEqual(chat.id, listed.map(t => t.id).join(","));
     Assert.areEqual(chat.id, empty.map(t => t.id).join(","));
+  }
+
+  private static async lastChangeAsync(host: CoreHost): Promise<number> {
+    return (await host.context.database.changeFeed.readAfterAsync(0)).at(-1)?.sequence ?? 0;
   }
 
   private static async chatAsync(host: CoreHost, id: string): Promise<Chat> {

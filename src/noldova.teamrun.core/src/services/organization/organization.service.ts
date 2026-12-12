@@ -115,6 +115,7 @@ export class OrganizationService implements IOrganizationService {
       }
       await transaction.executeAsync(new SqlQuery(Resources.deleteOrganization, [organization.id]));
       await this.context.recordDeletionAsync(ChangeEntity.Organization, organization.id, transaction);
+      await this.context.oweReclaimAsync(transaction);
     });
     this.context.reclaimSpace();
   }
