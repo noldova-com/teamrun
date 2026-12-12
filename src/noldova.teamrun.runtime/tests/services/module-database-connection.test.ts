@@ -14,8 +14,8 @@ import { DataException, DataSource, DbContextOptionsBuilder } from "@noldova/con
 import { SqlQuery } from "@noldova/context.data.sql";
 import { SQLiteDialect } from "@noldova/context.data.sql.sqlite";
 import { DataDirectory, ModuleDatabase } from "@noldova/desktop.runtime";
-import { ChatsService, DatabaseContext } from "@noldova/teamrun.core";
-import { ChatIdParams } from "@noldova/teamrun.protocol";
+import { ChatsService, DatabaseContext, Guid, MessagesService } from "@noldova/teamrun.core";
+import { ChatCreateParams, ChatIdParams, ChatSearchParams, Message } from "@noldova/teamrun.protocol";
 import { HostedMigrations, ModuleDatabaseConnection, ModuleDatabaseProvider, Resources } from "@noldova/teamrun.runtime";
 import { StressChatSeeder } from "@noldova/teamrun.runtime/development";
 
@@ -102,6 +102,49 @@ export class ModuleDatabaseConnectionTests {
     Assert.isFalse(readFileSync(file).includes("TURN-0"));
     Assert.isTrue(!existsSync(wal) || !readFileSync(wal).includes("TURN-0"));
     Assert.isTrue(statSync(file).size * 2 < before, `${statSync(file).size} of ${before} bytes`);
+    Assert.areEqual("", log.text);
+  }
+  @TestMethod
+  public async searchFindsTheRightMessagesAfterAVacuumOfADatabaseWhoseMessagesHaveGapsAndARewindRemovesTheirEntries(): Promise<void> {
+    using folder = new TemporaryDirectory();
+    const directory = new DataDirectory(folder.path);
+    await new StressChatSeeder(directory, new RecordingOutput()).seedAsync(200);
+    const seeded = await SeededChat.readAsync(directory);
+    const [deleted] = seeded.chats;
+    const [project] = seeded.projects;
+    Assert.isDefined(deleted);
+    Assert.isDefined(project);
+    const moduleFolder = directory.locateModuleFolder("teamrun");
+    const file = join(moduleFolder, Resources.formatDatabaseFileName("teamrun"));
+    const log = new RecordingOutput();
+    using database = await ModuleDatabase.openAsync(directory, "teamrun", HostedMigrations.all, new Date(), new RecordingOutput());
+    await using context = DatabaseContext.attach(new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource("teamrun", moduleFolder)), moduleFolder, log);
+    const chats = new ChatsService(context);
+    const messages = new MessagesService(context);
+    const chat = await context.database.connection.runInTransactionAsync(async transaction => {
+      const copy = await chats.createAsync(new ChatCreateParams(project.id, "Kept turns"), transaction);
+      for (const message of seeded.messages.filter(t => t.chatId === deleted.id && t.sequence < 40))
+        await messages.insertAsync(Message.fromJson({ ...message.toJson(), id: Guid.createVersion7().toString(), chatId: copy.id }), transaction);
+      return copy;
+    });
+    const before = statSync(file).size;
+
+    await chats.deleteAsync(new ChatIdParams(deleted.id));
+    const [gaps] = await context.database.connection.queryAsync(new SqlQuery("SELECT coalesce(max(rowid), 0) - count(*) AS count FROM messages"));
+    await context.whenReclaimedAsync();
+    const late = await chats.searchMessagesAsync(new ChatSearchParams("TURN-00017", 50));
+    const early = await chats.searchMessagesAsync(new ChatSearchParams("TURN-00005", 50));
+    await chats.removeFromAsync(chat.id, Math.min(...late.hits.map(t => t.sequence)));
+    const removed = await chats.searchMessagesAsync(new ChatSearchParams("TURN-00017", 50));
+    const kept = await chats.searchMessagesAsync(new ChatSearchParams("TURN-00005", 50));
+
+    Assert.isTrue((gaps?.readInteger("count") ?? 0) > 0, String(gaps?.readInteger("count")));
+    Assert.isTrue(statSync(file).size * 2 < before, `${statSync(file).size} of ${before} bytes`);
+    Assert.isTrue(late.hits.length > 0 && early.hits.length > 0, `${late.hits.length} and ${early.hits.length} hits`);
+    Assert.isTrue([...late.hits, ...early.hits].every(t => t.chatId === chat.id));
+    Assert.isTrue(late.hits.every(t => t.snippet.includes("TURN-00017")) && early.hits.every(t => t.snippet.includes("TURN-00005")));
+    Assert.areEqual(0, removed.hits.length);
+    Assert.areEqual(early.hits.map(t => t.messageId).join(","), kept.hits.map(t => t.messageId).join(","));
     Assert.areEqual("", log.text);
   }
 }

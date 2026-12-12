@@ -3631,13 +3631,19 @@ export declare class Resources {
   public static readonly mergeWork: string;
   /** The work of giving the free pages back and checkpointing the write-ahead log, owed after any delete. */
   public static readonly vacuumWork: string;
-  /** Reads the kinds of reclaim work owed. */
+  /** The column of the generation a kind of owed work is at: 1 when first owed, one more each time it's owed again. */
+  public static readonly generationColumn: string;
+  /** Reads the kinds of reclaim work owed, each with its generation. */
   public static readonly selectOwedReclaims: string;
-  /** Records a kind of reclaim work as owed, once. */
+  /** Records a kind of reclaim work as owed, at generation 1, or raises its generation when it's owed already. */
   public static readonly oweReclaim: string;
-  /** Records a kind of reclaim work as done. */
+  /** Records `mergeWork` and `vacuumWork` as owed in one statement, as `oweReclaim` does for each, so neither is owed without the other. */
+  public static readonly oweReclaims: string;
+  /** Records a kind of reclaim work as done, only at the generation the reclaim read, so work owed again meanwhile stays owed. */
   public static readonly forgetReclaim: string;
-  /** Records `vacuumWork` as owed from a migration, in the migration's own transaction, when the statement before it changed rows. */
+  /** Rewrites the owed `vacuumWork` row unchanged: a write that restarts the write-ahead log once a checkpoint copied it all. */
+  public static readonly restartLog: string;
+  /** Records `vacuumWork` as owed from a migration, at generation 1, in the migration's own transaction, when the statement before it changed rows. */
   public static readonly oweVacuum: string;
   /** The coalesced changes migration's fixed id: `20261212110000_CoalescedChanges`. */
   public static readonly coalescedChangesMigrationId: string;
@@ -3895,12 +3901,23 @@ export declare class Resources {
    * replaces a `limit`.
    */
   public static readonly insertSustainAttempt: string;
+  /** Fills `messageText` from the settled messages saved, each under its message's rowid; the last of `createMessageText`. */
+  public static readonly indexMessageText: string;
   /**
    * The statements that create the `messageText` FTS5 table with the trigram tokenizer, one row per message keyed by the
    * message's rowid and holding its text details joined by spaces; the triggers that keep it in step when a message is
    * inserted, its JSON is updated or it is deleted; and the statement that fills it from the messages already saved.
    */
   public static readonly createMessageText: readonly string[];
+  /** Empties `messageText` before `indexMessageText` makes it again. */
+  public static readonly clearMessageText: string;
+  /**
+   * Reads how many rowids below the largest one `messages` lacks; a `VACUUM` that renumbers rows packs them, so the count drops
+   * unless it kept them.
+   */
+  public static readonly selectMessageRowidGaps: string;
+  /** The log line for a `VACUUM` that renumbered the messages, after which the reclaim made the search index again. */
+  public static readonly messageTextRemade: string;
   /**
    * Selects the messages whose text matches an FTS5 phrase, each with its chat's JSON as `chat`, the last saved first by the index's rowid, so it stops at the limit.
    */
@@ -4542,7 +4559,9 @@ export declare class Resources {
    * frames uncheckpointed rather than blocking the runtime for the connection's busy timeout.
    */
   public static readonly passiveCheckpoint: string;
-  /** The column of a checkpoint's frames in the write-ahead log. */
+  /** The column a checkpoint sets to 1 when another connection's lock kept it from running. */
+  public static readonly checkpointBusyColumn: string;
+  /** The column of a checkpoint's frames in the write-ahead log, -1 when it didn't run. */
   public static readonly checkpointLogColumn: string;
   /** The column of a checkpoint's frames it copied into the database; fewer than the log's means a reader kept some. */
   public static readonly checkpointedColumn: string;
@@ -4561,6 +4580,8 @@ export declare class Resources {
   public static readonly selectPageSize: string;
   /** How much more room than the pages in use a `VACUUM` needs for its temporary copy and for its write-ahead log, each. */
   public static readonly vacuumSpaceMargin: number;
+  /** The most bytes in use a reclaim rewrites with one `VACUUM`, about 8 seconds on the macOS test machine; a larger file is given back in steps. */
+  public static readonly vacuumLiveBytesLimit: number;
   /**
    * Rewrites the whole file at once: a reclaim runs it in place of its steps when more than half the file is free, as after
    * `CoalescedChangesMigration`, where it took 4.1 s, in one hold of the runtime, for the 1 GB left of a 9.2 GB file that the timed steps took 315 s to shrink.
@@ -6515,6 +6536,13 @@ export declare class Resources {
   public static formatVacuumSkipped(needed: number, available: number): string;
 
   /**
+   * Composes the log line for a `VACUUM` skipped because a disk's free space couldn't be read, after which the reclaim gives the pages back in steps.
+   * @param reason Why the read failed.
+   * @returns The line.
+   */
+  public static formatVacuumSpaceUnread(reason: string): string;
+
+  /**
    * Composes the log line for a `VACUUM` that failed, after which the reclaim gives the pages back in steps.
    * @param reason Why it failed.
    * @returns The line.
@@ -8282,6 +8310,41 @@ export declare class OutsideReply {
 }
 
 /**
+ * Whether the disks hold what one `VACUUM` of the database needs, and whether the database is small enough for one.
+ */
+export declare class VacuumRoom {
+  /**
+   * The bytes of the database's pages in use, which a `VACUUM` copies.
+   */
+  public readonly liveBytes: number;
+
+  /**
+   * Creates the room check for a database.
+   * @param liveBytes The bytes of its pages in use.
+   */
+  public constructor(liveBytes: number);
+
+  /**
+   * The bytes a `VACUUM` needs for its temporary copy and for its write-ahead log, each: the bytes in use times `Resources.vacuumSpaceMargin`, rounded up.
+   */
+  public get needed(): number;
+
+  /**
+   * Whether the bytes in use are at most `Resources.vacuumLiveBytesLimit`, so one `VACUUM` holds the runtime only briefly.
+   */
+  public get isWithinLimit(): boolean;
+
+  /**
+   * The bytes there are for each of the copy and the log: half the data directory's disk, which holds the log and the rewritten file, and
+   * the temporary folder's disk, which holds the copy, whichever is less.
+   * @param dataFreeBytes The bytes free on the data directory's disk.
+   * @param temporaryFreeBytes The bytes free on the temporary folder's disk.
+   * @returns The bytes, which the `VACUUM` needs to be at least `needed`.
+   */
+  public available(dataFreeBytes: number, temporaryFreeBytes: number): number;
+}
+
+/**
  * The person's allowance of a send asked about before it was made, so the send doesn't ask again.
  */
 export declare class SendAllowance {
@@ -8795,25 +8858,22 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * directory and file when absent, and applies pending migrations, each in its own transaction.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
-   * @param measureFreeBytes Reads the bytes free on a folder's disk, which a reclaim checks before a `VACUUM`; the file system's own count by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
    * @throws ArgumentException when the directory is blank.
    * @throws ServiceException with versionMismatch when the database's applied migrations aren't a prefix of the catalog's,
    * as for a database a newer version wrote.
    */
-  public static openAsync(dataDirectory: string, log?: ILog | null, measureFreeBytes?: (folder: string) => number): Promise<DatabaseContext>;
+  public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
    * @param options The database's provider and data source.
    * @param dataDirectory The data directory, where files beside the database live; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
-   * @param measureFreeBytes Reads the bytes free on a folder's disk, which a reclaim checks before a `VACUUM`; the file system's own count by default.
    * @returns The context.
    * @throws ArgumentException when the directory is blank.
    */
-  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null,
-    measureFreeBytes?: (folder: string) => number): DatabaseContext;
+  public static attach(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log?: ILog | null): DatabaseContext;
 
   /**
    * Records an entity's deletion in the change feed: removes every change recorded for it, which hold its content, then
@@ -8826,29 +8886,43 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public recordDeletionAsync(entity: string, entityId: string, transaction: SqlTransaction): Promise<void>;
 
   /**
-   * Gives the space deletes freed back to the disk, in the background, off the caller's path: once the event loop turned, merges the
-   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does
-   * no work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back
-   * with one `Resources.vacuumStatement` when more than half the file is free and both the data directory's disk, for the write-ahead log,
-   * and the temporary folder's, for the copy, hold `Resources.vacuumSpaceMargin` times the pages in use, else, or when it fails, in steps of
-   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.vacuumStepMilliseconds`, yielding between them too and reading the free pages again after each, until none is left, and ends
-   * with `Resources.passiveCheckpoint`, which never waits for a reader, then the write that clears `Resources.vacuumWork`, which restarts and
-   * truncates the write-ahead log under `Resources.limitJournalSize` when no reader holds it, and one more passive checkpoint. A call while a reclaim runs runs one more after it. Call it once a
-   * delete's transaction ended and its files are removed. It records `Resources.mergeWork` and `Resources.vacuumWork` as owed in
-   * `Resources.owedReclaimsTable` and clears each once it finished: a merge that was stopped or reached the step limit, a vacuum that was
-   * stopped or found the file without incremental `auto_vacuum`, and a checkpoint a reader kept from finishing stay owed. A reclaim that fails, as when another
-   * connection keeps the database, is logged with `Resources.formatSpaceNotReclaimed` and leaves the delete as it is; the next call finishes
-   * it, and so does `reclaimOwedSpace` at the runtime's next start.
+   * Records `Resources.mergeWork` and `Resources.vacuumWork` as owed in a delete's own transaction, with one statement,
+   * `Resources.oweReclaims`, raising the generation of a kind already owed, so the debt commits with the delete or not at all and a
+   * reclaim running meanwhile leaves it owed. Call `reclaimSpace` once the transaction ended.
+   * @param transaction The delete's transaction.
+   * @returns A promise that resolves once the work is recorded.
+   */
+  public oweReclaimAsync(transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Runs the reclaim work `Resources.owedReclaimsTable` holds, in the background, off the caller's path, and nothing when none is owed.
+   * It reads each kind with its generation once the event loop turned; a file `Resources.reclaimOwedFileName` an earlier version left owes
+   * both, and `Resources.mergeWork` owed alone owes `Resources.vacuumWork` too, so what a resumed merge frees is given back. It merges the
+   * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does no
+   * work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back with
+   * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`,
+   * since the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, and `VacuumRoom` finds room on the disks;
+   * after it, a change in `Resources.selectMessageRowidGaps` means the `VACUUM` renumbered the messages, so it makes the index again in one
+   * transaction, `Resources.clearMessageText` then `Resources.indexMessageText`, and logs `Resources.messageTextRemade`. Else, when a
+   * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
+   * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.vacuumStepMilliseconds`, yielding between them too and
+   * reading the free pages again after each, until none is left. Disposal stops it before a merge step, a vacuum step or the `VACUUM`
+   * starts. It then checkpoints under `Resources.limitJournalSize` with `Resources.passiveCheckpoint`, which never waits for a reader,
+   * writes `Resources.restartLog`, which restarts and truncates the write-ahead log when the checkpoint copied it all and no reader holds
+   * it, checkpoints again, writes it once more and checkpoints a third time: a checkpoint counts only when `Resources.checkpointBusyColumn`
+   * is 0 and its log and copied frames are equal and not negative, and the log restarted only when the last two count the same frames.
+   * Each kind is cleared, with the generation it was read at, only once its work finished: the merge when it ran out of work, the vacuum
+   * when it gave every page back, the log restarted and no merge is still owed; so a delete during the reclaim keeps both owed.
+   * A call while a reclaim runs runs one more after it. A reclaim that fails, as when another connection keeps the database, is logged
+   * with `Resources.formatSpaceNotReclaimed` and leaves the work owed for the next call, and for `reclaimOwedSpace` at the runtime's next start.
    */
   public reclaimSpace(): void;
 
   /**
-   * Runs the reclaim work `Resources.owedReclaimsTable` holds, as `reclaimSpace` does, and nothing when none is owed: work an earlier reclaim
-   * didn't finish, or `Resources.vacuumWork` alone that a migration which deleted rows, such as `CoalescedChangesMigration`, recorded in its
-   * transaction, which gives the free pages back without merging the `messageText` index no delete touched. A file
-   * `Resources.reclaimOwedFileName` an earlier version left owes both. The runtime calls it once a start's first window has read its catalog,
-   * so a start after a finished reclaim merges nothing, and an owed one doesn't hold the first window's loads. A call while a reclaim is
-   * already asked for changes nothing.
+   * Runs the reclaim work owed, as `reclaimSpace` does: work an earlier reclaim didn't finish, what a delete owed, or `Resources.vacuumWork`
+   * alone that a migration which deleted rows, such as `CoalescedChangesMigration`, recorded in its transaction, which gives the free pages
+   * back without merging the `messageText` index no delete touched. The runtime calls it once a start's first window has read its catalog,
+   * so an owed reclaim doesn't hold the first window's loads.
    */
   public reclaimOwedSpace(): void;
 

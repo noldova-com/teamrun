@@ -78,6 +78,7 @@ export class ChatsServiceTests {
     const chat = await host.createChatAsync();
     await host.engine.sendAsync(new MessageSendParams(chat.id, ChatsServiceTests.LARGE_TEXT, new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
     await host.engine.waitForIdle();
+    await host.context.database.connection.runInTransactionAsync(t => host.context.oweReclaimAsync(t));
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
     const file = join(host.directory.path, Resources.databaseFileName);
@@ -137,6 +138,7 @@ export class ChatsServiceTests {
     await new HandoverSummaryRow(chat.id, "at", 2, "Summary at the rewind").saveAsync(connection);
     await new HandoverSummaryRow(chat.id, "after", 3, ChatsServiceTests.LARGE_TEXT).saveAsync(connection);
     await new HandoverSummaryRow(other.id, "after", 3, "Other chat's summary").saveAsync(connection);
+    await host.context.database.connection.runInTransactionAsync(t => host.context.oweReclaimAsync(t));
     host.context.reclaimSpace();
     await host.context.whenReclaimedAsync();
     const file = join(host.directory.path, Resources.databaseFileName);

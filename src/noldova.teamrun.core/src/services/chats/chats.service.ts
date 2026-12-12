@@ -406,6 +406,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteCreatedPullRequests, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteChat, [chat.id]));
     await this.context.recordDeletionAsync(ChangeEntity.Chat, chat.id, transaction);
+    await this.context.oweReclaimAsync(transaction);
   }
 
   private async requireFilesAsync(chatId: string, expectedFiles: number | null): Promise<void> {
@@ -441,6 +442,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesFromSequence, [chat.id, fromSequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteReadingPositionFromSequence, [chat.id, fromSequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummariesFromSequence, [chat.id, fromSequence]));
+    await this.context.oweReclaimAsync(transaction);
     return removed;
   }
 

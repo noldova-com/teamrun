@@ -269,10 +269,14 @@ export class Resources {
   public static readonly workColumn: string = "work";
   public static readonly mergeWork: string = "merge";
   public static readonly vacuumWork: string = "vacuum";
-  public static readonly selectOwedReclaims: string = "SELECT work FROM owedReclaims";
-  public static readonly oweReclaim: string = "INSERT OR IGNORE INTO owedReclaims (work) VALUES (?)";
-  public static readonly forgetReclaim: string = "DELETE FROM owedReclaims WHERE work = ?";
-  public static readonly oweVacuum: string = `INSERT OR IGNORE INTO owedReclaims (work) SELECT '${Resources.vacuumWork}' WHERE changes() > 0`;
+  public static readonly generationColumn: string = "generation";
+  public static readonly selectOwedReclaims: string = "SELECT work, generation FROM owedReclaims";
+  public static readonly oweReclaim: string = "INSERT INTO owedReclaims (work, generation) VALUES (?, 1) ON CONFLICT (work) DO UPDATE SET generation = generation + 1";
+  public static readonly oweReclaims: string = `INSERT INTO owedReclaims (work, generation) VALUES ('${Resources.mergeWork}', 1), ('${Resources.vacuumWork}', 1) `
+    + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1";
+  public static readonly forgetReclaim: string = "DELETE FROM owedReclaims WHERE work = ? AND generation = ?";
+  public static readonly restartLog: string = "UPDATE owedReclaims SET work = work WHERE work = ?";
+  public static readonly oweVacuum: string = `INSERT OR IGNORE INTO owedReclaims (work, generation) SELECT '${Resources.vacuumWork}', 1 WHERE changes() > 0`;
   public static readonly coalescedChangesMigrationId: string = "20261212110000_CoalescedChanges";
   public static readonly fastSecureDelete: string = "PRAGMA secure_delete = FAST";
   public static readonly fullSecureDelete: string = "PRAGMA secure_delete = ON";
@@ -754,6 +758,8 @@ export class Resources {
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly sustainStoppedBeforeWriting: string =
     "Your last turn stopped at a usage limit before it wrote anything. Answer the message above from the start.";
+  public static readonly indexMessageText: string =
+    `INSERT INTO messageText (rowid, text) SELECT m.rowid, ${Resources.formatMessageText("m")} FROM messages m WHERE ${Resources.formatSettled("m")}`;
   public static readonly createMessageText: readonly string[] = [
     "CREATE VIRTUAL TABLE messageText USING fts5(text, tokenize = 'trigram')",
     `CREATE TRIGGER messageTextInsert AFTER INSERT ON messages WHEN ${Resources.formatSettled("new")} `
@@ -763,8 +769,11 @@ export class Resources {
     `CREATE TRIGGER messageTextReopen AFTER UPDATE OF json ON messages WHEN NOT ${Resources.formatSettled("new")} AND ${Resources.formatSettled("old")} `
     + "BEGIN DELETE FROM messageText WHERE rowid = old.rowid; END",
     "CREATE TRIGGER messageTextDelete AFTER DELETE ON messages BEGIN DELETE FROM messageText WHERE rowid = old.rowid; END",
-    `INSERT INTO messageText (rowid, text) SELECT m.rowid, ${Resources.formatMessageText("m")} FROM messages m WHERE ${Resources.formatSettled("m")}`
+    Resources.indexMessageText
   ];
+  public static readonly clearMessageText: string = "DELETE FROM messageText";
+  public static readonly selectMessageRowidGaps: string = "SELECT coalesce(max(rowid), 0) - count(*) AS count FROM messages";
+  public static readonly messageTextRemade: string = "VACUUM renumbered the messages, so the reclaim made the search index again.";
   public static readonly selectMessagesMatching: string = "SELECT m.json, c.json AS chat FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? "
     + "ORDER BY rowid DESC LIMIT ?) t JOIN messages m ON m.rowid = t.rowid JOIN chats c ON c.id = m.chatId ORDER BY t.rowid DESC";
   public static readonly countMessagesMatching: string = "SELECT count(*) AS count FROM (SELECT rowid FROM messageText WHERE messageText MATCH ? LIMIT ?)";
@@ -828,6 +837,7 @@ export class Resources {
   public static readonly selectAutoVacuum: string = "SELECT auto_vacuum AS count FROM pragma_auto_vacuum()";
   public static readonly incrementalAutoVacuum: number = 2;
   public static readonly passiveCheckpoint: string = "PRAGMA wal_checkpoint(PASSIVE)";
+  public static readonly checkpointBusyColumn: string = "busy";
   public static readonly checkpointLogColumn: string = "log";
   public static readonly checkpointedColumn: string = "checkpointed";
   public static readonly limitJournalSize: string = "PRAGMA journal_size_limit = 0";
@@ -836,6 +846,7 @@ export class Resources {
   public static readonly selectPageCount: string = "SELECT page_count AS count FROM pragma_page_count()";
   public static readonly selectPageSize: string = "SELECT page_size AS count FROM pragma_page_size()";
   public static readonly vacuumSpaceMargin: number = 1.1;
+  public static readonly vacuumLiveBytesLimit: number = 2_000_000_000;
   public static readonly vacuumStatement: string = "VACUUM";
   public static readonly vacuumStepMilliseconds: number = 50;
   public static readonly jsonColumn: string = "json";
@@ -1604,6 +1615,10 @@ export class Resources {
   public static formatVacuumSkipped(needed: number, available: number): string {
     return `The disk had room for ${Resources.formatMegabytes(available)} of VACUUM's ${Resources.formatMegabytes(needed)} copy of the database and its `
       + "write-ahead log; the reclaim gives the free pages back in steps instead.";
+  }
+
+  public static formatVacuumSpaceUnread(reason: string): string {
+    return `The free space for VACUUM's copy couldn't be read: ${reason}; the reclaim gives the free pages back in steps instead.`;
   }
 
   public static formatVacuumFailed(reason: string): string {

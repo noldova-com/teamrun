@@ -64,8 +64,9 @@ The file then shrinks in the background, once the window has opened, and the spa
 **Show in folder**, in Settings › TeamRun › **Data folder**, shows the file; see [Settings](settings.md#data).
 
 **TeamRun pauses for a few seconds after the update.**
-When more than half of the file is space the update freed, TeamRun rewrites the file once, which takes a few seconds for a file of several gigabytes; chats and replies wait until it's done.
-It does so only when the disk has room for the rewritten copy and its log; otherwise, or if the rewrite fails, the log says why, and TeamRun gives the space back in small steps instead, a few minutes for several gigabytes, without pausing.
+When more than half of the file is space the update freed, and what's left is at most 2 GB, TeamRun rewrites the file once; chats, replies and the rest of Noldova Desktop wait until it's done, at most about 8 seconds.
+It does so only when the disk has room for the rewritten copy and its log.
+Otherwise, when the disk's free space can't be read, or if the rewrite fails, the log says why, and TeamRun gives the space back in small steps instead, a few minutes for several gigabytes, without pausing.
 
 **The file is still large after a restart.**
 When you quit TeamRun before the file shrank, or while a tool was reading the database, the next start carries on.

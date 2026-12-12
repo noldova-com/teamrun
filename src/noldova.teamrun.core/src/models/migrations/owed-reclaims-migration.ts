@@ -18,6 +18,7 @@ export class OwedReclaimsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void {
     builder.createTable(Resources.owedReclaimsTable, table => {
       table.addColumn(Resources.workColumn, Resources.textColumnType);
+      table.addColumn(Resources.generationColumn, Resources.integerColumnType);
     }, constraints => constraints.addPrimaryKey(Resources.workColumn));
   }
 }

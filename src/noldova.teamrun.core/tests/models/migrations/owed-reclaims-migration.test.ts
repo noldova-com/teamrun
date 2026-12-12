@@ -17,7 +17,7 @@ import { OwedReclaimsMigration, Resources } from "@noldova/teamrun.core";
 @TestClass
 export class OwedReclaimsMigrationTests {
   @TestMethod
-  public createsTheTableOfOwedReclaimWorkKeyedByItsKindAfterTheListedApprovalsIndex(): void {
+  public createsTheTableOfOwedReclaimWorkKeyedByItsKindWithAGenerationEachOweRaisesAfterTheListedApprovalsIndex(): void {
     const migration = new OwedReclaimsMigration();
     const builder = new MigrationBuilder();
     migration.apply(builder);
@@ -29,9 +29,11 @@ export class OwedReclaimsMigrationTests {
         database.exec(operation.render(new SQLiteDialect()));
       for (const work of [Resources.vacuumWork, Resources.mergeWork, Resources.vacuumWork])
         database.prepare(Resources.oweReclaim).run(work);
-      database.prepare(Resources.forgetReclaim).run(Resources.mergeWork);
+      database.exec(Resources.oweReclaims);
+      database.prepare(Resources.forgetReclaim).run(Resources.mergeWork, 2);
+      database.prepare(Resources.forgetReclaim).run(Resources.vacuumWork, 2);
       columns = database.prepare(`SELECT name FROM pragma_table_info('${Resources.owedReclaimsTable}')`).all().map(t => String(t["name"])).join(",");
-      owed = database.prepare(Resources.selectOwedReclaims).all().map(t => String(t[Resources.workColumn])).join(",");
+      owed = database.prepare(Resources.selectOwedReclaims).all().map(t => `${String(t[Resources.workColumn])} ${String(t[Resources.generationColumn])}`).join(",");
     }
     finally {
       database.close();
@@ -39,7 +41,7 @@ export class OwedReclaimsMigrationTests {
 
     Assert.areEqual("20261212105000_OwedReclaims", migration.id);
     Assert.isTrue(migration.id > Resources.listedApprovalsIndexMigrationId);
-    Assert.areEqual(Resources.workColumn, columns);
-    Assert.areEqual(Resources.vacuumWork, owed);
+    Assert.areEqual(`${Resources.workColumn},${Resources.generationColumn}`, columns);
+    Assert.areEqual(`${Resources.vacuumWork} 3`, owed);
   }
 }
