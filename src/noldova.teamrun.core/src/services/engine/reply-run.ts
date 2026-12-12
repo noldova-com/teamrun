@@ -31,6 +31,7 @@ import { ChatMemberParams,
   MessageIdParams,
   MessageStatus,
   type ObservedSettings,
+  PermissionPayload,
   type PlanUsage,
   type PlanWindow,
   type Provenance,
@@ -327,6 +328,26 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const gated = this.gated;
     return await this.grantVerdictAsync(Object.isNull(this.gate) || Object.isNull(gated) ? ModeGatePath.ApprovalDecision
       : this.gate.decisionPathOf(gated.kind, approval.nativeKind));
+  }
+
+  public async withdrawRefusedAsync(readsOnly: boolean): Promise<void> {
+    for (const approval of await this.approvals.listPendingAsync(this.message.id)) {
+      if (!Object.isNull(ReplyRun.replyToOf(approval)) || !ReplyRun.offersGrant(approval) || !this.run.hasDecision(approval.id))
+        continue;
+      const verdict = await this.decisionVerdictAsync(approval);
+      if ((Object.isNull(verdict.refusal) && !(readsOnly && ReplyRun.changesTeamRun(approval))) || !this.run.hasDecision(approval.id))
+        continue;
+      const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
+      if (Object.isUndefined(denial))
+        this.run.withdraw(approval.id);
+      else
+        this.run.decide(new ApprovalDecideParams(approval.id, denial.id));
+      const effective = Object.isUndefined(denial) ? approval.withCancellation(ReplyRun.now()) : approval.withDecision(denial.id, ReplyRun.now());
+      await this.approvals.updateAsync(effective);
+      this.events.publish(new Event(EventName.ApprovalUpdated, effective.toJson()));
+      if (!Object.isNull(verdict.refusal) && verdict.stops)
+        this.stopRefused(verdict.refusal);
+    }
   }
 
   public async onPlanLeavingAsync(): Promise<boolean> {
@@ -1150,6 +1171,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (this.run.isCancelled)
       return await this.refuseDecisionAsync(approval, Resources.formatApprovalWithdrawn(approval.id), false);
     return decided;
+  }
+
+  private static changesTeamRun(approval: Approval): boolean {
+    return approval.kind === ApprovalKind.Permission && approval.nativeKind !== Resources.gitHubAccountAction
+      && PermissionPayload.fromJson(approval.payload).module === Resources.teamRunModule;
+  }
+
+  private static offersGrant(approval: Approval): boolean {
+    return approval.kind !== ApprovalKind.Question && approval.options.some(t => t.outcome === ApprovalOutcome.Approved);
   }
 
   private static grants(approval: Approval, decided: ApprovalDecideParams): boolean {

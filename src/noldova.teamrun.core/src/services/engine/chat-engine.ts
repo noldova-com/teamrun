@@ -852,6 +852,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const kinds = this.chosenModes.get(chat.id) ?? new Map<string, ProviderMode | null>();
       this.chosenModes.set(chat.id, kinds.set(requested.kind, this.modeIn(requested)));
     }
+    await this.withdrawRefusedAsync(null, chat.id);
     return chat;
   }
 
@@ -889,9 +890,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         if (!Object.isNull(refusal))
           run.stopRefused(refusal);
       }
+    await this.withdrawRefusedAsync(teammateId, chatId);
   }
 
   public async planFirstAsync(chatId: string): Promise<void> {
+    await this.withdrawRefusedAsync(null, chatId);
     const sessions = new Map<string, Set<string>>();
     for (const id of [...this.state.runs.keys()]) {
       const reply = await this.messages.findAsync(id);
@@ -1010,6 +1013,15 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private async keepsModeAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean): Promise<boolean> {
     const source = await this.ownKindOfAsync(teammate);
     return source === kind || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside)));
+  }
+
+  private async withdrawRefusedAsync(teammateId: string | null, chatId: string | null): Promise<void> {
+    for (const [item, run] of [...this.state.replyRuns])
+      if ((Object.isNull(teammateId) || item.message.teammateId === teammateId) && (Object.isNull(chatId) || item.message.chatId === chatId)) {
+        const open = this.state.sessions.find(t => t.run === run);
+        const mode = Object.isUndefined(open) ? null : await this.toolModeOfAsync(open);
+        await run.withdrawRefusedAsync(!Object.isNull(mode) && mode.readOnly);
+      }
   }
 
   private async modeGateCeilingAsync(item: ModeGateItem): Promise<ModeGateCeiling | null> {

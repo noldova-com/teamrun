@@ -13,9 +13,10 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources, TurnOutcome, TurnResult,
   TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalScope, ApprovalStatus, type Chat,
-  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ErrorCode, EventName, Harness, type Message, MessageDelivery, MessageIdParams,
-  MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, QuestionAnswer, QuestionOption, Request, SenderEnvironment,
-  type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatPlanFirstParams, ChatResponder, ChatResponderParams, ErrorCode, EventName, Harness, type Message,
+  MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, type Provider, QuestionAnswer,
+  QuestionOption, Request, RequestedSettings, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams,
+  WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -384,6 +385,66 @@ export class ModeGatePathsTests {
     Assert.areEqual(ApprovalStatus.Denied, (await host.approvals.findAsync(card.id))?.status);
     Assert.areEqual(PermissionAnswer.Denied, answer);
     Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+  }
+
+  @TestMethod
+  @TestData("teamrun.addChatFolder", "teamrun")
+  @TestData("browser.click", "browser")
+  @TestData("terminal.write", "terminal")
+  public async withdrawsAToolsWaitingCardAsDeniedAndStopsTheReplyOnceItsChatTurnsPlanFirstOnWithNoAnswer(action: string, module: string): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.planMode = "plan";
+    await ModeGatePathsTests.holdAsync(host, chat, bob);
+    const ask = new PermissionAsk(action, "Change it", { module, subject: "s1", risk: "High", details: [] }, false);
+
+    const asked = host.engine.askPermissionAsync("session-1", module, ask, new AbortController().signal);
+    await host.until("the card", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1, host.runs());
+    const card = (await host.approvals.listAsync(new ChatIdParams(chat.id)))[0];
+    Assert.isDefined(card);
+    host.engine.modeChanged(null, chat.id);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    host.engine.modeChanged(null, chat.id);
+    await host.engine.planFirstAsync(chat.id);
+    const answer = await asked;
+    const late = await Assert.throwsAsync(() => host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId)), ServiceException);
+    await host.engine.waitForIdle();
+    const withdrawn = await host.approvals.findAsync(card.id);
+
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(`${ApprovalStatus.Denied} ${Resources.denyOptionId}`, `${withdrawn?.status ?? ""} ${withdrawn?.decision ?? ""}`);
+    Assert.areEqual(ErrorCode.Conflict, late.info.name);
+    const stopped = Resources.formatTurnStopped(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"));
+    Assert.isTrue((await ModeGatePathsTests.textsAsync(host, chat)).includes(stopped));
+  }
+
+  @TestMethod
+  public async withdrawsAChatsWaitingTeamRunChangeCardOnceItsOwnModeTurnsReadOnlyAndLeavesItsBrowserCardAsANewAskWouldShowIt(): Promise<void> {
+    await using host = await ModeGatePathsTests.toolsHostAsync();
+    const { chat, work } = await ModeGatePathsTests.arrangeAsync(host);
+    host.adapter.holdUntilAbort = true;
+    const edit = new RequestedSettings("fake", null, null, null, "edit");
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "tidy the notes", edit, work.id));
+    await host.until("the dispatched reply", () => host.adapter.requests.length === 1, host.runs());
+    const ask = (action: string, module: string): Promise<PermissionAnswer> => host.engine.askPermissionAsync("session-1", module,
+      new PermissionAsk(action, "Change it", { module, subject: "s1", risk: "High", details: [] }, false), new AbortController().signal);
+    const change = ask("teamrun.addChatFolder", "teamrun");
+    const click = ask("browser.click", "browser");
+    await host.until("the cards", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 2, host.runs());
+
+    const read = new RequestedSettings("fake", null, null, null, "read");
+    await host.engine.setResponderAsync(new ChatResponderParams(chat.id, new ChatResponder(null, read, work.id)));
+    const changed = await change;
+    const cards = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    const reply = await host.messages.findAsync(sent.replies[0]?.id ?? "");
+    await host.engine.cancelAsync(new MessageIdParams(reply?.id ?? ""));
+    await click;
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(PermissionAnswer.Denied, changed);
+    Assert.areEqual(`teamrun.addChatFolder ${ApprovalStatus.Denied},browser.click ${ApprovalStatus.Pending}`,
+      cards.map(t => `${t.nativeKind} ${t.status}`).join(","));
+    Assert.areEqual(MessageStatus.AwaitingApproval, reply?.status);
   }
 
   @TestMethod

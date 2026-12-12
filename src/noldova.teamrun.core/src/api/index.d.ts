@@ -2831,8 +2831,9 @@ export interface IChatEngine {
    * Sets or clears the chat's chosen responder, as `IChatsService.setResponderAsync` does, and keeps the last mode chosen
    * for each provider kind of the chat, which TeamRun's tools follow in a turn of the chat's own settings and its wakes: a
    * later choice of a teammate or of another kind leaves it, and the tools take the stricter of it and the turn's starting mode.
+   * Then withdraws each waiting card of the chat's running replies that the new mode refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param params The conversation id, the chosen responder, or `null` to clear the choice, and whether the person chose it.
-   * @returns The conversation with its chosen responder.
+   * @returns The conversation with its chosen responder, once its refused cards are withdrawn.
    * @throws ServiceException as `IChatsService.setResponderAsync` does.
    */
   setResponderAsync(params: ChatResponderParams): Promise<Chat>;
@@ -2854,8 +2855,9 @@ export interface IChatEngine {
   /**
    * Tells each provider whose plan mode the chat now plans first in the native sessions of the chat's replies it still runs, such as one whose
    * background task runs on, so a query the provider keeps open for them is back in its plan mode before a turn it starts on its own.
+   * First withdraws each waiting card of the chat's running replies that Plan first now refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param chatId The chat whose Plan first was turned on.
-   * @returns When every such provider has been told.
+   * @returns When every refused card is withdrawn and every such provider has been told.
    */
   planFirstAsync(chatId: string): Promise<void>;
 
@@ -2869,10 +2871,10 @@ export interface IChatEngine {
 
   /**
    * Checks each reply of the teammate that a provider is running against {@link ModeGate} again, and stops each the gate refuses with the refusal as
-   * its stop note.
+   * its stop note; then withdraws each waiting card of the teammate's replies that the new mode refuses, as {@link ReplyRun.withdrawRefusedAsync} does.
    * @param teammateId The teammate whose mode or provider changed.
    * @param chatId The chat whose member mode changed, or `null` for every chat.
-   * @returns When every such reply is checked.
+   * @returns When every such reply is checked and every refused card withdrawn.
    */
   regateAsync(teammateId: string, chatId: string | null): Promise<void>;
 
@@ -11888,6 +11890,16 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @returns The verdict, with no refusal when the run has no gate.
    */
   public decisionVerdictAsync(approval: Approval): Promise<ModeGateVerdict>;
+
+  /**
+   * Withdraws each card of the reply that still waits and offers an Allow the reply's mode now refuses, so no late answer can grant it: a card the
+   * gate refuses as {@link decisionVerdictAsync} would, or, while the reply's tools read only, a card for a change TeamRun itself makes. The card is
+   * saved as its Deny option, or cancelled when it has none, its update is published, its waiting call gets that answer, and the reply stops when
+   * the gate's refusal stops it. Questions and cards answered by a later message are left alone.
+   * @param readsOnly Whether the reply's tools now read only, by the chat's own mode or its member's.
+   * @returns When every refused card is withdrawn.
+   */
+  public withdrawRefusedAsync(readsOnly: boolean): Promise<void>;
 
   /** @inheritdoc */
   public onPlanLeavingAsync(): Promise<boolean>;

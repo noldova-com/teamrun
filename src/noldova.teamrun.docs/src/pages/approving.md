@@ -191,6 +191,11 @@ If any of that changes before the message is sent, such as the chat's folder or 
 
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
+If you lower a mode while a request waits, each waiting request the new mode refuses closes at once as denied, and the teammate gets Deny, so a late **Allow once** can't grant it.
+That happens when you turn a teammate's mode down, turn **Plan first** on, or make the chat's own mode read-only.
+In a chat whose own mode turns read-only, a request for a change TeamRun itself makes, such as adding a folder to another chat, closes; other requests, such as the Browser's, wait as a new one would.
+When the new mode stops the reply as well, its note says why.
+
 A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which always waits for you.
 Computer use's access to the screen or an app also always comes from you.
 
