@@ -18760,10 +18760,12 @@ export declare class AcpTurn implements IAcpClientListener {
   public restartAfterCancel(): void;
 
   /**
-   * Holds the end of a woken turn until a switch of its session's mode settles.
-   * @param settled Settles, never rejecting, once the switch is answered or given up.
+   * Holds the end of a woken turn, and every tool hook and permission ask it gets, until a switch of its session's mode settles; a refusal stops the turn,
+   * so each hook is denied with it and each ask is cancelled.
+   * @param settled Settles, never rejecting, once the switch is answered or given up: `null` when the session is in the wake's mode, or why the turn
+   *   was stopped.
    */
-  public switchingMode(settled: Promise<void>): void;
+  public switchingMode(settled: Promise<string | null>): void;
 
   /**
    * Runs an action once the turn's mode switch settles, at once when there is none.
