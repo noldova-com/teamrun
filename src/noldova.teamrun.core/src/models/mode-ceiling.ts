@@ -32,6 +32,10 @@ export class ModeCeiling {
     return this.planning ? Resources.handOffReadOnlyLevel : this.work;
   }
 
+  public get isPlanning(): boolean {
+    return this.planning;
+  }
+
   public get name(): string {
     return this.planning && !Object.isNull(this.planName) ? this.planName : this.workName;
   }

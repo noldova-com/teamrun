@@ -881,11 +881,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async waitForIdle(): Promise<void> {
-    do {
-      await Promise.all([...this.completions.values()]);
-      while (this.background.size > 0)
-        await Promise.all([...this.background]);
-    } while (this.completions.size > 0);
+    await Promise.all([...this.completions.values()]);
+    while (this.background.size > 0)
+      await Promise.all([...this.background]);
     await this.ownCompactions.idleAsync();
   }
 

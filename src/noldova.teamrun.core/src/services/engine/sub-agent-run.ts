@@ -50,7 +50,6 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
 
   private readonly controller: AbortController = new AbortController();
   private readonly ending: PromiseWithResolvers<SubAgent> = Promise.withResolvers();
-  private readonly releasing: PromiseWithResolvers<void> = Promise.withResolvers();
   private readonly finishing: PromiseWithResolvers<void> = Promise.withResolvers();
   private readonly tools: Set<string> = new Set();
   private readonly owned: Map<string, TaskStart> = new Map();
@@ -61,6 +60,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   private readonly type: string;
   private readOnly: boolean;
   private lowered: boolean = false;
+  private releasing: PromiseWithResolvers<void> = Promise.withResolvers();
+  private rewatching: PromiseWithResolvers<void> = Promise.withResolvers();
+  private isReleased: boolean = false;
   private level: number;
   private mode: string;
   private handed: HandedTeammate | null;
@@ -96,6 +98,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     return this.releasing.promise;
   }
 
+  public get rewatched(): Promise<void> {
+    return this.rewatching.promise;
+  }
+
   public get finished(): Promise<void> {
     return this.finishing.promise;
   }
@@ -126,6 +132,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
 
   public get kind(): string | null {
     return this.launched;
+  }
+
+  public get parentKind(): string {
+    return this.parent.requested.kind;
   }
 
   public get teammate(): HandedTeammate | null {
@@ -285,8 +295,12 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
 
   public async onTaskStartedAsync(start: TaskStart): Promise<void> {
     this.owned.set(start.taskId, start);
+    if (this.isReleased)
+      this.rewatch();
     if (this.lowered)
       this.stopOwned(start);
+    else if (!this.readOnly && this.parent.ceiling.isPlanning)
+      this.planFirst();
     await this.parent.onTaskStartedAsync(new TaskStart(this.idOf(start.taskId), start.command, start.stop, this.itemOf(start.subAgentId), start.hasOwnStop));
   }
 
@@ -358,7 +372,17 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
 
   private release(): void {
     this.parent.ceiling.unwatch(this);
+    this.isReleased = true;
     this.releasing.resolve();
+  }
+
+  private rewatch(): void {
+    const rewatching = this.rewatching;
+    this.isReleased = false;
+    this.releasing = Promise.withResolvers();
+    this.rewatching = Promise.withResolvers();
+    this.parent.ceiling.watch(this);
+    rewatching.resolve();
   }
 
   private signalOf(signal: AbortSignal | undefined): AbortSignal {

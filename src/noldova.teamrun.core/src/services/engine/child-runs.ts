@@ -178,8 +178,7 @@ export class ChildRuns {
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false);
     };
     this.subAgents.set(child.id, child);
-    this.watched.set(child, turn);
-    void child.released.then(() => this.watched.delete(child));
+    this.watchUntilReleased(child, turn);
     turn.run.signal.addEventListener(Resources.abortEvent, () => {
       if (turn.run.isCancelled)
         void this.stopSubAgentAsync(child);
@@ -432,6 +431,29 @@ export class ChildRuns {
     const planFirst = await this.plansFirstAsync(message.chatId, provider.kind, teammate.id);
     return new HandedTeammate(teammate, provider, new RequestedSettings(own.kind, own.model, own.effort, own.speed, mode, planFirst, own.contextWindow),
       Object.isNull(found) ? ownName : found.name, cappedFrom, level, ceiling, ceilingName);
+  }
+
+  private watchUntilReleased(child: SubAgentRun, turn: ReplyWork): void {
+    this.watched.set(child, turn);
+    void child.released.then(() => {
+      this.watched.delete(child);
+      void child.rewatched.then(() => this.watchAgainAsync(child, turn))
+        .catch((error: unknown) => this.writeLog(Resources.formatSubAgentNotStopped(child.id, Resources.formatFailureKind(error))));
+    });
+  }
+
+  private async watchAgainAsync(child: SubAgentRun, turn: ReplyWork): Promise<void> {
+    this.watchUntilReleased(child, turn);
+    if (await this.plansFirstAsync(turn.message.chatId, child.parentKind, turn.message.teammateId))
+      child.ceiling.planFirst();
+    const handed = child.teammate;
+    if (!child.isLowered && !Object.isNull(handed) && await this.plansFirstAsync(turn.message.chatId, handed.requested.kind, handed.teammate.id))
+      child.planFirst();
+  }
+
+  private writeLog(line: string): void {
+    if (!Object.isNull(this.log))
+      this.log.write(line);
   }
 
   private plansOnItsOwn(chat: Chat, handed: HandedTeammate | null): boolean {

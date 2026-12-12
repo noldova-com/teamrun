@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   ApprovalAsk,
   ApprovalNotDeniableException,
@@ -2349,6 +2349,117 @@ export class ChildRunsTests {
       JSON.stringify(host.log.lines.filter(t => t.includes(id))));
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Completed, BackgroundTaskStatus.Stopped]),
       JSON.stringify((await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => t.status).sort()));
+  }
+
+  @TestMethod
+  @TestData("helper", "before, its turn running")
+  @TestData("helper", "before, its turn ended")
+  @TestData("helper", "after")
+  @TestData("teammate", "before, its turn ended")
+  @TestData("teammate", "after")
+  public async stopsABackgroundCommandASubAgentReportsAfterItEndedWhenPlanFirstIsTurnedOnBeforeOrAfter(kind: string, when: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const other = ChildRunsTests.ladder(host, kind === "helper" ? "edits" : "bypass");
+    const helperAdapter = kind === "helper" ? host.adapter : other;
+    helperAdapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    if (kind === "teammate")
+      await ChildRunsTests.memberAsync(host, chat, "Dana", "auto");
+    const late = Promise.withResolvers<ITurnListener>();
+    const held = Promise.withResolvers<void>();
+    let returned = false;
+    helperAdapter.holdTurn = () => {
+      const listener = helperAdapter.lastListener;
+      Assert.isNotNull(listener);
+      late.resolve(listener);
+      return Promise.resolve();
+    };
+    const parentHold = host.adapter.holdTurn;
+    host.adapter.holdTurn = async (request, signal) => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token)) {
+        await parentHold?.(request, signal);
+        return;
+      }
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Serve", "Serve.", kind === "teammate" ? "Dana" : null));
+      for (let left = 1; left > 0;)
+        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
+      returned = true;
+      ChangeSignal.notify();
+      if (when === "before, its turn running")
+        await held.promise;
+    };
+    const stops: string[] = [];
+
+    await ChildRunsTests.sendAsync(host, chat);
+    await host.until("the ended helper", () => returned, host.runs());
+    if (when !== "before, its turn running")
+      await host.engine.waitForIdle();
+    const listener = await late.promise;
+    const start = new TaskStart("late", "npm run dev", async () => {
+      stops.push("late");
+      await listener.onTaskEndedAsync(new TaskEnd("late", BackgroundTaskStatus.Stopped));
+    });
+    const later = new TaskStart("later", "npm run lint", async () => {
+      stops.push("later");
+      await listener.onTaskEndedAsync(new TaskEnd("later", BackgroundTaskStatus.Stopped));
+    });
+    if (when === "after")
+      await listener.onTaskStartedAsync(start);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    await host.engine.planFirstAsync(chat.id);
+    if (when !== "after")
+      await listener.onTaskStartedAsync(start);
+    await host.until("the late command's stop", () => stops.length === 1, host.runs());
+    await listener.onTaskStartedAsync(later);
+    await host.until("the later command's stop", () => stops.length === 2, host.runs());
+    held.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["late", "later"]), JSON.stringify(stops));
+  }
+
+  @TestMethod
+  public async logsAHelperThatCannotReadItsChatWhenItsProviderReportsABackgroundCommandAfterItEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const late = Promise.withResolvers<ITurnListener>();
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token)) {
+        const listener = host.adapter.lastListener;
+        Assert.isNotNull(listener);
+        late.resolve(listener);
+        return;
+      }
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Serve", "Serve."));
+      for (let left = 1; left > 0;)
+        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
+    };
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+    const listener = await late.promise;
+    const failure = new RangeError("The database is locked.");
+    const find = host.chats.findAsync.bind(host.chats);
+    let failed = false;
+    host.chats.findAsync = async (chatId, transaction) => {
+      if (!failed) {
+        failed = true;
+        throw failure;
+      }
+      return await find(chatId, transaction);
+    };
+
+    await listener.onTaskStartedAsync(new TaskStart("late", "npm run dev", () => Promise.resolve()));
+    const id = (await ChildRunsTests.rowOfAsync(host, reply)).toolUseId;
+    Assert.isNotNull(id);
+    const line = Resources.formatSubAgentNotStopped(id, Resources.formatFailureKind(failure));
+    await host.until("the logged failure", () => host.log.lines.includes(line), host.runs());
+    await listener.onTaskEndedAsync(new TaskEnd("late", BackgroundTaskStatus.Completed));
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(failed);
   }
 
   @TestMethod

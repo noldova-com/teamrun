@@ -74,7 +74,7 @@ With it on:
 Plan first holds for each teammate on its own: once one teammate's plan is approved, its later replies run as usual, while the others in the chat still plan first.
 Turning Plan first on again makes every teammate plan first again.
 
-Turning Plan first on while a reply works stops that reply's sub-agents that could change files, and the background commands they started, each with a note in the reply; see [Sub-agents](approving.md#when-plan-first-is-turned-on).
+Turning Plan first on while a reply works stops that reply's sub-agents that could change files, and the background commands they started, when the reply's provider or the sub-agent's own provider has a plan mode; [When Plan first is turned on](approving.md#when-plan-first-is-turned-on) says which ones and when the reply notes it.
 
 How each provider shows its plan and asks for approval is on [Following and approving the work](approving.md#plans-and-plan-first).
 

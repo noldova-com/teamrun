@@ -1675,9 +1675,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A plain helper is checked again after it is set up, and fails with `Conflict` when its member's settings changed meanwhile; a read-only one denies every approval with a note, and below unrestricted its approvals offer only one-time answers.
   When the ceiling drops, TeamRun at once stops each sub-agent of the turn that doesn't only read, a teammate or a plain helper, running, queued or ended, and every background task it started, which cancels the approvals it has open (#1082); an explorer carries on.
   Only then does it note why under the row of one that was running, and a note it fails to save, like a stop that fails, is logged and changes nothing.
+  A background task its provider reports after the sub-agent ended and gave up its watches, as Codex can from its final terminal listing, makes the sub-agent watch the reply's ceiling and Plan first again; when the reply's ceiling is already planning, or Plan first is already on for a provider that plans, the task is stopped at once.
   A background task whose stop fails stays the sub-agent's until it ends: the reply notes which command still runs and that it can be stopped in the chat's background tasks, and turning Plan first on again tries its stop once more.
   A reply whose turn has ended keeps taking details for a sub-agent that still runs or still owns a running task, so that note shows under the row of a sub-agent that ended before its command did.
-  `waitForIdle` also waits for an ended sub-agent's settling, which ChildRuns tracks from the moment its row ends, and for any reply a wake starts meanwhile, so a sub-agent's wake reply is done once it returns.
+  `waitForIdle` also waits for an ended sub-agent's settling, which ChildRuns tracks from the moment its row ends; it doesn't wait for a reply the settling's wake starts, which callers wait for by its state.
   A sub-agent whose row or task can't be saved as it starts is ended as failed, unwatched and forgotten, so its turn ends with no helper left running and no wake waiting for it, and the start fails with that error.
   An answer that reaches a sub-agent after the drop becomes a denial, so a grant made just as the ceiling drops never passes.
   If the teammate plans first in this chat, it starts planning in its capped mode.

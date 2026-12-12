@@ -13043,6 +13043,11 @@ export declare class ModeCeiling {
   public get level(): number;
 
   /**
+   * Whether the turn plans now, which holds the ceiling at read-only until its plan is approved.
+   */
+  public get isPlanning(): boolean;
+
+  /**
    * The name of the mode at the ceiling now.
    */
   public get name(): string;
