@@ -13,6 +13,7 @@ import { ErrorCode, EventName, Instruction, InstructionEditParams, InstructionKe
 
 import { Resources } from "../../../../src/resources";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { InstructionsPage } from "../../../fixtures/instructions-page.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -32,9 +33,9 @@ describe("InstructionsPageComponent", () => {
     expect(page.texts(".nol-teamrun-instruction-name")).toEqual(["Plan tool", "Scratch folder", "Chat title"]);
     expect(page.texts(".nol-teamrun-instruction-status")).toEqual(["Default", "Edited", `${Resources.instructionLockGlyph} Locked`]);
     expect(page.texts(".nol-teamrun-instruction-marker")).toEqual([Resources.instructionEditedGlyph]);
-    expect(page.texts("button", page.row(InstructionKey.Plan))).toEqual(["Edit"]);
-    expect(page.texts("button", page.row(InstructionKey.Scratch))).toEqual(["Reset", "Edit"]);
-    expect(page.texts("button", page.row(InstructionKey.Title))).toEqual([]);
+    expect(page.texts(".nol-teamrun-instruction-actions button", page.row(InstructionKey.Plan))).toEqual(["Edit"]);
+    expect(page.texts(".nol-teamrun-instruction-actions button", page.row(InstructionKey.Scratch))).toEqual(["Reset", "Edit"]);
+    expect(page.texts(".nol-teamrun-instruction-actions button", page.row(InstructionKey.Title))).toEqual([]);
     expect(page.texts(".nol-teamrun-instruction-changed")).toEqual([`${Resources.instructionEditedGlyph} default changed`]);
     expect(page.one(".nol-teamrun-instructions-reset-all").hasAttribute("disabled")).toBe(false);
   });
@@ -145,7 +146,8 @@ describe("InstructionsPageComponent", () => {
     await userEvent.click(page.one(".nol-teamrun-instructions-reset-all"));
 
     await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-status")).toEqual(["Default", "Default", `${Resources.instructionLockGlyph} Locked`]));
-    expect(page.context.requests.filter(t => t.method === MethodName.InstructionReset).map(t => InstructionKeyParams.fromJson(Required.of(t.parameters)).key))
+    const resets = page.context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.InstructionReset));
+    expect(resets.map(t => InstructionKeyParams.fromJson(Required.of(t.parameters)).key))
       .toEqual([InstructionKey.Plan, null]);
     expect(page.one(".nol-teamrun-instructions-reset-all").hasAttribute("disabled")).toBe(true);
   });
