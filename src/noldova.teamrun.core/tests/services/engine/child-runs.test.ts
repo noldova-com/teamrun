@@ -42,6 +42,7 @@ import {
   type Chat,
   ChatIdParams,
   ChatMemberParams,
+  ChatPlanFirstParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -1530,6 +1531,105 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async tellsARunningHelperToPlanWhenPlanFirstTurnsOnButNotAHelperThatEndedOrAnExplorer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const helpers = await ChildRunsTests.planFirstWhileHelpersRunAsync(host);
+
+    Assert.areEqual(JSON.stringify([[["Done", SubAgentStatus.Completed], ["Find", SubAgentStatus.Completed], ["Work", SubAgentStatus.Completed]], [],
+      ["helper", "reply"]]), helpers);
+  }
+
+  @TestMethod
+  public async stopsARunningHelperWhenPlanFirstTurnsOnAndItsProviderCantSwitchItToPlanning(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.plansFirst = undefined;
+
+    const helpers = await ChildRunsTests.planFirstWhileHelpersRunAsync(host);
+
+    Assert.areEqual(JSON.stringify([[["Done", SubAgentStatus.Completed], ["Find", SubAgentStatus.Completed], ["Work", SubAgentStatus.Stopped]],
+      [Resources.helperStoppedForPlanFirst], []]), helpers);
+  }
+
+  @TestMethod
+  public async stopsARunningHelperWhenPlanFirstTurnsOnAndItsProviderFailsToSwitchItToPlanning(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.plansFirst = ids => ids.includes(ChildRunsTests.sessionOf(host, "Work.")) ? Promise.reject(new Error("Fixture can't plan"))
+      : Promise.resolve();
+
+    const helpers = await ChildRunsTests.planFirstWhileHelpersRunAsync(host);
+
+    Assert.areEqual(JSON.stringify([[["Done", SubAgentStatus.Completed], ["Find", SubAgentStatus.Completed], ["Work", SubAgentStatus.Stopped]],
+      [Resources.helperStoppedForPlanFirst], []]), helpers);
+  }
+
+  @TestMethod
+  public async startsNoHelperWhosePlanFirstTurnsOnAsItsServersAreChosenAndStartsTheNextOnePlanningWithNoSharedServers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.sharedServerUnavailable = () => null;
+    const provider = await host.createProviderAsync();
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
+    const chat = await host.createChatAsync();
+    let switching = false;
+    const select = host.sharedServers.selectAsync.bind(host.sharedServers);
+    host.sharedServers.selectAsync = async (chosen, teammateId, folder, consent) => {
+      if (switching) {
+        switching = false;
+        await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+        await host.engine.planFirstAsync(chat.id);
+      }
+      return await select(chosen, teammateId, folder, consent);
+    };
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      switching = true;
+      for (const description of ["Late", "Then"]) {
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", description, `${description}.`));
+        for (let left = 1; left > 0;)
+          left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
+      }
+    };
+
+    const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Check", new RequestedSettings("fake", null, null, null, "ask"),
+      provider.id))).replies;
+    await host.engine.waitForIdle();
+
+    Assert.isDefined(reply);
+    Assert.areEqual(JSON.stringify([["ask", false, true, "search"], ["ask", true, false, ""]]),
+      JSON.stringify(host.adapter.requests.filter(t => !t.isolated)
+        .map(t => [t.requested.mode, t.requested.planFirst, t.provider?.ownMcpServers, t.sharedServers.map(u => u.name).join()])));
+    Assert.areEqual(JSON.stringify([[["Late", SubAgentStatus.Stopped], ["Then", SubAgentStatus.Completed]], [Resources.helperPlanFirstBeforeLaunch],
+      ["reply"]]), await ChildRunsTests.helpersOfAsync(host, reply.id));
+  }
+
+  @TestMethod
+  public async tellsAHelperToPlanInTheSessionItStartsWhenPlanFirstTurnsOnAfterItsLastCheck(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+
+    const helpers = await ChildRunsTests.planFirstAsAHelperStartsAsync(host, host.adapter.plansFirst);
+
+    Assert.areEqual(JSON.stringify([[["Work", SubAgentStatus.Completed]], [], ["reply", "helper"]]), helpers);
+  }
+
+  @TestMethod
+  public async stopsAHelperThatStartsAfterPlanFirstTurnedOnWhenItsProviderCantOrFailsToSwitchItToPlanning(): Promise<void> {
+    const helpers: string[] = [];
+    for (const plansFirst of [undefined, (): Promise<void> => Promise.reject(new Error("Fixture can't plan"))]) {
+      await using host = await CoreHost.createAsync();
+      helpers.push(await ChildRunsTests.planFirstAsAHelperStartsAsync(host, plansFirst));
+    }
+
+    const stopped = JSON.stringify([[["Work", SubAgentStatus.Stopped]], [Resources.helperStoppedForPlanFirst], ["reply"]]);
+    Assert.areEqual(JSON.stringify([stopped, stopped]), JSON.stringify(helpers));
+  }
+
+  @TestMethod
   public async runsOneHelperAtATimeInAFolderWhileAnotherFoldersRunsAndStopsAQueuedOneBeforeItsTurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -1664,6 +1764,81 @@ export class ChildRunsTests {
     Assert.areEqual("Waiting,Delivered", whileFirstRuns);
     Assert.areEqual("Delivered,Delivered", await statesAsync());
     Assert.areEqual(5, host.adapter.requests.length);
+  }
+
+  private static async planFirstWhileHelpersRunAsync(host: CoreHost): Promise<string> {
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.explorerMode = "plan";
+    const chat = await host.createChatAsync();
+    const finding = Promise.withResolvers<void>();
+    const working = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async (request, signal) => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token)) {
+        if (request.prompt === "Done.")
+          return;
+        (request.prompt === "Find." ? finding : working).resolve();
+        await Promise.race([held.promise, ChildRunsTests.abortOf(signal)]);
+        return;
+      }
+      for (const description of ["Done", "Find", "Work"])
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, description === "Find" ? "explorer" : "helper", description, `${description}.`));
+      await Promise.all([finding.promise, working.promise]);
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      held.resolve();
+      for (let left = 1; left > 0;)
+        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
+    };
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+    return await ChildRunsTests.helpersOfAsync(host, reply.id);
+  }
+
+  private static async planFirstAsAHelperStartsAsync(host: CoreHost, plansFirst: FakeProviderAdapter["plansFirst"]): Promise<string> {
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const runTurn = host.adapter.runTurn.bind(host.adapter);
+    host.adapter.runTurn = async (request, listener, signal) => {
+      if (request.prompt === "Work.") {
+        await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+        await host.engine.planFirstAsync(chat.id);
+        host.adapter.plansFirst = plansFirst;
+      }
+      return await runTurn(request, listener, signal);
+    };
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return;
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Work", "Work."));
+      for (let left = 1; left > 0;)
+        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
+    };
+
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    await host.engine.waitForIdle();
+    return await ChildRunsTests.helpersOfAsync(host, reply.id);
+  }
+
+  private static async helpersOfAsync(host: CoreHost, replyId: string): Promise<string> {
+    const stored = await host.messages.findAsync(replyId);
+    Assert.isNotNull(stored);
+    const session = stored.provenance?.nativeSessionId;
+    const helper = ChildRunsTests.sessionOf(host, "Work.");
+    const rows = stored.details.filter(t => t.kind === DetailKind.SubAgent).map(t => SubAgent.fromJson(t.payload));
+    return JSON.stringify([rows.map(t => [t.description, t.status]),
+      stored.details.filter(t => t.kind === DetailKind.Note).map(t => t.text),
+      host.adapter.plannedSessions.map(t => t.map(u => u === session ? "reply" : u === helper ? "helper" : u).join())]);
+  }
+
+  private static sessionOf(host: CoreHost, prompt: string): string {
+    return `session-${host.adapter.requests.findIndex(t => t.prompt === prompt) + 1}`;
   }
 
   private static async sendAsync(host: CoreHost, chat: Chat, model: string | null = null): Promise<Message> {

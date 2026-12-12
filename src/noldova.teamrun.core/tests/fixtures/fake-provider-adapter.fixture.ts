@@ -175,11 +175,11 @@ export class FakeProviderAdapter implements IProviderAdapter {
     this.askIsolated = (request, listener, signal) => this.runTurn(request, listener, signal);
   }
 
-  public plansFirst(nativeSessionIds: readonly string[]): Promise<void> {
+  public plansFirst?: (nativeSessionIds: readonly string[]) => Promise<void> = nativeSessionIds => {
     this.plannedSessions.push(nativeSessionIds);
     ChangeSignal.notify();
     return Promise.resolve();
-  }
+  };
 
   public forkSession(request: ForkRequest): Promise<ForkedSession> {
     this.forkRequests.push(request);

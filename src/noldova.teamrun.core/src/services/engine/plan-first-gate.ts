@@ -39,9 +39,12 @@ export class PlanFirstGate implements ILaunchGate {
     return !this.requested.planFirst && await this.plansFirstAsync(this.reply.chatId, this.requested.kind, this.reply.teammateId);
   }
 
-  public async startedAsync(session: string): Promise<void> {
+  public async startedAsync(session: string): Promise<boolean> {
     if (this.isCurrent() || !await this.restrictsAsync())
-      return;
-    await this.registry.get(this.requested.kind).plansFirst?.([session]);
+      return true;
+    const adapter = this.registry.get(this.requested.kind);
+    if (Object.isUndefined(adapter.plansFirst))
+      return false;
+    return adapter.plansFirst([session]).then(() => true, () => false);
   }
 }

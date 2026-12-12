@@ -1227,9 +1227,10 @@ export interface ILaunchGate {
   /**
    * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
    * @param session The session's id.
-   * @returns When the gate is done with the session.
+   * @returns `false` when a restriction reached the session but its provider has no Plan first switch or refused it, so the caller stops the
+   * run; `true` otherwise.
    */
-  startedAsync(session: string): Promise<void>;
+  startedAsync(session: string): Promise<boolean>;
 }
 
 /**
@@ -3431,6 +3432,14 @@ export declare class Resources {
    * The note on a reply that started nothing because its member began to plan first after its last check.
    */
   public static readonly planFirstBeforeLaunch: string;
+  /**
+   * The note on a helper that started nothing because its reply's member began to plan first after its last check.
+   */
+  public static readonly helperPlanFirstBeforeLaunch: string;
+  /**
+   * The note on a running helper stopped because its reply's member began to plan first and its provider couldn't switch its session to planning.
+   */
+  public static readonly helperStoppedForPlanFirst: string;
   /**
    * The refusal of a send whose Starts changed before the person allowed it.
    */

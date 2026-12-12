@@ -33,6 +33,7 @@ import { ChatWakes } from "./chat-wakes.js";
 import { CommandRun } from "./command-run.js";
 import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
+import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import { SubAgentRun } from "./sub-agent-run.js";
@@ -63,6 +64,8 @@ export class ChildRuns {
   private readonly sendWakesAsync: IEngineCallbacks["sendWakesAsync"];
   private readonly changeWork: IEngineCallbacks["changeWork"];
   private readonly requireTurn: IEngineCallbacks["requireTurn"];
+  private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
+  private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, tasks: IBackgroundTasksService | null,
     commandStarter: ICommandStarter | null, keptSessions: KeptSessions, wakes: ChatWakes, stoppedCommands: StoppedCommands) {
@@ -85,10 +88,26 @@ export class ChildRuns {
     this.sendWakesAsync = callbacks.sendWakesAsync;
     this.changeWork = callbacks.changeWork;
     this.requireTurn = callbacks.requireTurn;
+    this.restrictionEpochOf = callbacks.restrictionEpochOf;
+    this.plansFirstAsync = callbacks.plansFirstAsync;
   }
 
   public get subAgentRuns(): readonly SubAgentRun[] {
     return [...this.subAgents.values()];
+  }
+
+  public async planFirstAsync(chatId: string): Promise<void> {
+    const helpers = [...this.subAgents.values()].filter(t => !t.explores && t.current.isRunning && t.owner.chatId === chatId);
+    await Promise.all(helpers.map(async helper => {
+      const session = helper.nativeSessionId;
+      if (Object.isNull(session) || !await this.plansFirstAsync(chatId, helper.kind, helper.owner.teammateId))
+        return;
+      const adapter = this.registry.get(helper.kind);
+      if (!Object.isUndefined(adapter.plansFirst) && await adapter.plansFirst([session]).then(() => true, () => false))
+        return;
+      await helper.refusePlanningAsync();
+      await this.stopSubAgentAsync(helper);
+    }));
   }
 
   public async stopAllAsync(): Promise<void> {
@@ -110,7 +129,6 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.Unavailable,
         Resources.formatSubAgentOnProviderUnavailable(adapter.descriptor.displayName, adapter.subAgentUnavailable), [started.kind]);
     const requested = isExplorer ? ChildRuns.explorerRequested(started, adapter) : started;
-    const readOnly = isExplorer || ReadOnlyLaunch.isReadOnly(started, adapter);
     const chat = await this.requireChatAsync(turn.message.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
     if (this.state.replyRuns.get(turn) !== parent || turn.run.signal.aborted)
@@ -118,18 +136,25 @@ export class ChildRuns {
     if (this.subAgentsOf(turn, []).filter(t => t.current.isRunning).length >= Resources.subAgentLimit)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSubAgentLimitReached(Resources.subAgentLimit), [turn.message.id]);
     const root = ProjectActivity.rootOf(folder.path);
+    const owner = turn.message;
     const request = async (): Promise<TurnRequest> => {
+      const epoch = this.restrictionEpochOf(owner.chatId);
+      const launched = isExplorer || requested.planFirst || !await this.plansFirstAsync(owner.chatId, requested.kind, owner.teammateId) ? requested
+        : requested.withPlanFirst(true);
+      const readOnly = isExplorer || ReadOnlyLaunch.isReadOnly(launched, adapter);
       const { provider, shared } = await ReadOnlyLaunch.serversAsync(readOnly, turn.provider,
         launched => this.sharedOfAsync(launched, turn.message.teammateId, folder.path, turn.message.chatId, parent, turn.run.signal));
       const scratch = this.context.chatScratch.prepare(turn.message.chatId);
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
-      return new TurnRequest(provider, folder.path, params.brief, requested, null, [],
+      const memories = await this.memories.ofAsync(owner.teammateId, requested.kind);
+      if (!isExplorer)
+        child.guardLaunch(new PlanFirstGate(owner, launched, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
+      return new TurnRequest(provider, folder.path, params.brief, launched, null, [],
         Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
-        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras,
-        await this.memories.ofAsync(turn.message.teammateId, requested.kind), false);
+        params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memories, false);
     };
     const child = new SubAgentRun(Guid.createVersion7().toString(), isExplorer ? Resources.explorerType : Resources.helperType, params.description,
-      requested.model, turn.message.id, parent, isExplorer);
+      requested.model, owner, requested.kind, parent, isExplorer);
     this.subAgents.set(child.id, child);
     turn.run.signal.addEventListener(Resources.abortEvent, () => {
       if (turn.run.isCancelled)

@@ -15,6 +15,7 @@ import {
   type ObservedSettings,
   type PlanWindow,
   type QuestionAnswer,
+  type Message,
   type ReplyUsage,
   SubAgent,
   SubAgentStatus
@@ -23,6 +24,7 @@ import {
 import { DenyingTurn } from "../../enums/denying-turn.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
 import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deniable.exception.js";
+import type { ILaunchGate } from "../../interfaces/i-launch-gate.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
@@ -32,6 +34,7 @@ import { TaskEnd } from "../../models/task-end.js";
 import { TaskStart } from "../../models/task-start.js";
 import { TurnDetail } from "../../models/turn-detail.js";
 import type { TurnRequest } from "../../models/turn-request.js";
+import type { TurnStart } from "../../models/turn-start.js";
 import type { WakeTurn } from "../../models/wake-turn.js";
 import { Resources } from "../../resources.js";
 import type { ReplyRun } from "./reply-run.js";
@@ -51,16 +54,27 @@ export class SubAgentRun implements ITurnListener {
   private text: string | null = null;
   private session: string | null = null;
   private tokens: number | null = null;
+  private launchGate: ILaunchGate | null = null;
+  private startGate: ILaunchGate | null = null;
 
   public readonly id: string;
   public readonly messageId: string;
+  public readonly owner: Message;
+  public readonly kind: string;
 
-  public constructor(id: string, type: string, description: string, model: string | null, messageId: string, parent: ReplyRun, readOnly: boolean) {
+  public constructor(id: string, type: string, description: string, model: string | null, owner: Message, kind: string, parent: ReplyRun,
+    readOnly: boolean) {
     this.row = new SubAgent(id, type, description, model, SubAgentStatus.Running, true, null, null, null, null, true);
     this.id = id;
-    this.messageId = messageId;
+    this.messageId = owner.id;
+    this.owner = owner;
+    this.kind = kind;
     this.parent = parent;
     this.readOnly = readOnly;
+  }
+
+  public get explores(): boolean {
+    return this.readOnly;
   }
 
   public get current(): SubAgent {
@@ -88,14 +102,19 @@ export class SubAgentRun implements ITurnListener {
     if (!this.row.isRunning)
       return;
     this.started = true;
-    let status: SubAgentStatus;
-    let summary: string | null;
+    let status: SubAgentStatus = SubAgentStatus.Stopped;
+    let summary: string | null = null;
     try {
-      const result = await adapter.runTurn(await request(), this, this.controller.signal);
-      this.session = result.nativeSessionId;
-      status = result.outcome === TurnOutcome.Failed ? SubAgentStatus.Failed
-        : result.outcome === TurnOutcome.Completed && !this.controller.signal.aborted ? SubAgentStatus.Completed : SubAgentStatus.Stopped;
-      summary = result.outcome === TurnOutcome.Failed ? result.error : this.result();
+      const built = await request();
+      if (await this.restrictedAsync())
+        await this.noteAsync(Resources.helperPlanFirstBeforeLaunch);
+      else {
+        const result = await adapter.runTurn(built, this, this.controller.signal);
+        this.session = result.nativeSessionId;
+        status = result.outcome === TurnOutcome.Failed ? SubAgentStatus.Failed
+          : result.outcome === TurnOutcome.Completed && !this.controller.signal.aborted ? SubAgentStatus.Completed : SubAgentStatus.Stopped;
+        summary = result.outcome === TurnOutcome.Failed ? result.error : this.result();
+      }
     }
     catch (error) {
       status = this.controller.signal.aborted ? SubAgentStatus.Stopped : SubAgentStatus.Failed;
@@ -112,8 +131,26 @@ export class SubAgentRun implements ITurnListener {
     await this.ending.promise;
   }
 
-  public onStartedAsync(): Promise<void> {
-    return Promise.resolve();
+  public guardLaunch(gate: ILaunchGate): void {
+    this.launchGate = gate;
+    this.startGate = gate;
+  }
+
+  public async refusePlanningAsync(): Promise<void> {
+    await this.noteAsync(Resources.helperStoppedForPlanFirst);
+  }
+
+  public async onStartedAsync(start: TurnStart): Promise<void> {
+    const session = start.nativeSessionId;
+    const gate = this.startGate;
+    if (Object.isNull(session) || Object.isNull(gate))
+      return;
+    this.session = session;
+    this.startGate = null;
+    if (await gate.startedAsync(session))
+      return;
+    await this.refusePlanningAsync();
+    this.controller.abort();
   }
 
   public async onDetailAsync(detail: TurnDetail): Promise<void> {
@@ -176,6 +213,18 @@ export class SubAgentRun implements ITurnListener {
 
   public async onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void> {
     await this.parent.onSharedServerFailedAsync(failure);
+  }
+
+  private async restrictedAsync(): Promise<boolean> {
+    const gate = this.launchGate;
+    let restricted = false;
+    while (!restricted && !Object.isNull(gate) && !gate.isCurrent())
+      restricted = await gate.restrictsAsync();
+    return restricted;
+  }
+
+  private noteAsync(text: string): Promise<void> {
+    return this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, text, null, null, this.id));
   }
 
   private async reportBeginAsync(): Promise<void> {
