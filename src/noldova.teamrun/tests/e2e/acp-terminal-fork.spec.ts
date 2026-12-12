@@ -20,7 +20,7 @@ const NAME: string = "Fork double";
 
 const hasEnded = (started: StartedProcess | null | undefined): boolean => Object.isNullOrUndefined(started) || !TeamRunApp.isAlive(started);
 
-test("Stop ends a child that an added ACP agent's command left holding its output after the command's first process exited", async ({ app }) => {
+test("Stop ends a child that an added ACP agent's command, run once from its card, left holding its output after the command's first process exited", async ({ app }) => {
   test.skip(process.platform !== "linux", "Linux, where the fixture reads processes from /proc and the leftovers are found by the command's process group");
   const pids = path.join(app.work, "fork.pid");
   const page = await app.startAsync();
@@ -53,6 +53,8 @@ test("Stop ends a child that an added ACP agent's command left holding its outpu
   await expect(teammate).toBeHidden();
 
   await app.sendAsync("Start the server");
+  const ask = page.locator("nol-permission-card").filter({ hasText: "FORK_PIDS=" });
+  await ask.getByRole("button", { name: "Run once", exact: true }).click({ timeout: 60_000 });
   await expect.poll(() => TeamRunApp.readPid(pids), TeamRunApp.pollOf(60_000)).not.toBeNull();
   const [child, root] = readFileSync(pids, "utf8").trim().split(" ").map(t => TeamRunApp.processOf(Number(t)));
   await expect.poll(() => hasEnded(root), TeamRunApp.pollOf(30_000)).toBe(true);
