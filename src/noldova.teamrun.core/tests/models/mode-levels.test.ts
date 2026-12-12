@@ -38,7 +38,7 @@ export class ModeLevelsTests {
     adapter.modeIds = ["edit", "plan"];
     const noReadOnly = ModeLevels.translate(adapter, ModeLevelsTests.readOnly);
 
-    Assert.areEqual("all,edit,ask,read", translated.join(","));
+    Assert.areEqual("plain,edit,ask,read", translated.join(","));
     Assert.isNull(noReadOnly);
   }
 
