@@ -174,7 +174,8 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
 
 When TeamRun doesn't start Codex on the key, or stops a turn, it says why, and never shows Codex's own text, which could hold the key:
 
-- **TeamRun couldn't read this provider's API key from the system's secret store:** TeamRun starts nothing rather than fall back to the ChatGPT sign-in. Check the key in **Settings › API keys**.
+- **TeamRun couldn't read this provider's API key from the system's secret store:** TeamRun starts nothing rather than fall back to the ChatGPT sign-in.
+  Check the key in **Settings › API keys**.
 - **Codex's managed requirements set where its requests go or where it keeps its sign-in:** an administrator's requirements would send the key elsewhere or keep it on disk, so TeamRun keeps it back.
 - **TeamRun couldn't read Codex's settings:** TeamRun keeps the key back until it can read them.
 - **Codex refused the API key sign-in:** check the key in **Settings › API keys**.
