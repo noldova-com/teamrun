@@ -73,6 +73,10 @@
   gap: var(--nol-space-2);
 }
 
+.nol-teamrun-instruction-actions > * {
+  flex: none;
+}
+
 .nol-teamrun-instruction-open > td,
 .nol-teamrun-instruction-detail > td {
   background-color: var(--nol-selected);
