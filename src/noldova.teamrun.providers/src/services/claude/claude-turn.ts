@@ -34,7 +34,6 @@ import { ApprovalQuestion, ProviderContextWindows, type QuestionAnswer, Question
 import { ShellDialect } from "../../enums/shell-dialect.js";
 import { EditPatch } from "../../models/edit-patch.js";
 import { ReadStep } from "../../models/read-step.js";
-import type { SecretMask } from "../../models/secret-mask.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolCall } from "../../models/terminal-tool-call.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
@@ -44,12 +43,12 @@ import type { RoleApplication } from "@noldova/teamrun.protocol";
 import { CommandOutputDecoder } from "../command-output-decoder.js";
 import { CommandTitleReader } from "../command-title.reader.js";
 import type { IClaudeSubAgent } from "../../interfaces/i-claude-sub-agent.js";
+import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudePlan } from "./claude-plan.js";
 import { ClaudeSubAgents } from "./claude-sub-agents.js";
 import { ClaudeTasks } from "./claude-tasks.js";
 import { ClaudeUsageReader } from "./claude-usage.reader.js";
 import type { DeltaStream } from "../delta-stream.js";
-import { FailureDescriber } from "../failure-describer.js";
 import { SummaryText } from "../summary-text.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
@@ -92,7 +91,7 @@ export class ClaudeTurn {
   private readonly modelName: string;
   private readonly keyLabel: string | null;
   private readonly server: string | null;
-  private readonly keyMask: SecretMask | null;
+  private readonly diagnostics: ClaudeDiagnostics;
   private reportedWindow: number | null = null;
   private compactable: boolean = false;
   private compacting: boolean = false;
@@ -102,7 +101,7 @@ export class ClaudeTurn {
     tasks: ClaudeTasks = new ClaudeTasks(), requestTimeout: number = Resources.claudeUsageTimeout, plan: ClaudePlan = new ClaudePlan(),
     subAgents: ClaudeSubAgents = new ClaudeSubAgents(), leavePlan: (() => Promise<void>) | null = null, chosenWindow: number | null = null,
     modelName: string = Resources.claudeDisplayName, terminalSecrets: TerminalSecrets = new TerminalSecrets(),
-    keyLabel: string | null = null, server: string | null = null, keyMask: SecretMask | null = null) {
+    keyLabel: string | null = null, server: string | null = null, diagnostics: ClaudeDiagnostics = new ClaudeDiagnostics()) {
     this.listener = listener;
     this.resumeNativeSessionId = resumeNativeSessionId;
     this.stream = stream;
@@ -117,7 +116,7 @@ export class ClaudeTurn {
     this.terminalSecrets = terminalSecrets;
     this.keyLabel = keyLabel;
     this.server = server;
-    this.keyMask = keyMask;
+    this.diagnostics = diagnostics;
   }
 
   public get turnListener(): ITurnListener {
@@ -172,7 +171,7 @@ export class ClaudeTurn {
       }
       catch { }
     for (let note = this.notes.shift(); !Object.isUndefined(note); note = this.notes.shift())
-      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, this.diagnostics.hide(note), null, null));
   }
 
   public markInterrupted(): void {
@@ -188,12 +187,12 @@ export class ClaudeTurn {
     if (Object.isNull(note))
       this.interrupted = true;
     else
-      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+      await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, this.diagnostics.hide(note), null, null));
     this.settle(this.interrupted ? TurnOutcome.Interrupted : TurnOutcome.Completed, null);
   }
 
   public async endWithAsync(note: string): Promise<void> {
-    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null));
+    await this.listener.onDetailAsync(new TurnDetail(DetailKind.Note, this.diagnostics.hide(note), null, null));
     this.settle(this.interrupted ? TurnOutcome.Interrupted : TurnOutcome.Completed, null);
   }
 
@@ -508,7 +507,7 @@ export class ClaudeTurn {
       timer = setTimeout(() => reject(new TimeoutException(Resources.formatClaudePlanModeTimedOut(this.requestTimeout))), this.requestTimeout);
     });
     this.leaving = Promise.race([this.leavePlan(), timeout]).then(() => undefined, (error: unknown) => {
-      this.notes.push(Resources.formatClaudePlanModeKept(FailureDescriber.describe(error)));
+      this.notes.push(Resources.formatClaudePlanModeKept(this.diagnostics.describe(error)));
     }).finally(() => clearTimeout(timer));
   }
 
@@ -606,7 +605,7 @@ export class ClaudeTurn {
     }
 
     this.currentOutcome = outcome;
-    this.currentError = Object.isNull(error) || Object.isNull(this.keyMask) ? error : this.keyMask.hide(error);
+    this.currentError = Object.isNull(error) ? error : this.diagnostics.hide(error);
   }
 
   private async ask(requestId: string, input: Record<string, unknown>, payload: JsonValue, signal: AbortSignal, subAgent: string | null): Promise<PermissionResult> {

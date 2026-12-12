@@ -8892,7 +8892,8 @@ export declare class ClaudeAdapter implements IProviderAdapter {
    * @param locate Looks for Claude Code again while it isn't found, so one installed since is used; finds nothing by default.
    * @param installation How TeamRun installs and updates Claude Code, kept as `installation`; none by default.
    * @param homeDirectory The person's home folder, where the default profile's `.claude` and `.claude.json` are; this process's by default.
-   * @param log Where the adapter notes an MCP server Claude couldn't set; nowhere by default.
+   * @param log Where the adapter notes an MCP server Claude couldn't set; nowhere by default. Every line, note, failure text and rethrown error of
+   * the adapter, its chats and their turns passes through one `ClaudeDiagnostics` over it, which hides every key the adapter handed to Claude Code.
    * @param idleTimer Tells the time a chat held open only by its background work has been silent, for `timings.silenceLimit`; a `NodeTimer` by default.
    * @param apiKeys Reads the API key a provider runs on, which Claude Code gets only as `ClaudeKeyHandoffs` hands it over, never in its
    * environment or command line; none by default.
@@ -9175,6 +9176,65 @@ export declare class SecretMask {
    * @returns The text with each copy shown as `[secret]`.
    */
   public hide(text: string): string;
+
+  /**
+   * Tells whether another mask hides the same secret.
+   * @param other The other mask.
+   * @returns Whether both secrets have the same length and digest.
+   */
+  public matches(other: SecretMask): boolean;
+}
+
+/**
+ * The one place the Claude adapter's diagnostics pass through: it keeps the mask of every key handed to Claude Code and hides each of them in log
+ * lines, notes, failure texts and the errors it rethrows.
+ */
+export declare class ClaudeDiagnostics implements ILog {
+  /**
+   * Initializes the diagnostics.
+   * @param log The log its lines go to; none by default.
+   */
+  public constructor(log?: ILog | null);
+
+  /**
+   * Gets diagnostics for a log: the log itself when it is diagnostics, else diagnostics over it.
+   * @param log The log.
+   * @returns The diagnostics.
+   */
+  public static of(log: ILog | null): ClaudeDiagnostics;
+
+  /**
+   * Keeps the mask of a handoff's key, once per key.
+   * @param handoff The handoff.
+   */
+  public keep(handoff: ClaudeKeyHandoff): void;
+
+  /**
+   * Hides every kept key in a text.
+   * @param text The text.
+   * @returns The text without a kept key.
+   */
+  public hide(text: string): string;
+
+  /**
+   * Describes an error without a kept key.
+   * @param error The error.
+   * @returns The description.
+   */
+  public describe(error: unknown): string;
+
+  /**
+   * Gets an error to rethrow: the error itself when its description holds no kept key, else a `ProviderRefusedException` with the hidden one.
+   * @param error The error.
+   * @returns The error to rethrow.
+   */
+  public hiddenFailure(error: unknown): unknown;
+
+  /**
+   * Writes a line to the log without a kept key.
+   * @param message The line.
+   */
+  public write(message: string): void;
 }
 
 /**
@@ -9864,7 +9924,8 @@ export declare class ClaudeChat {
    * @param subAgents The query's sub-agents; a new set by default.
    * @param token The chat's kept token for TeamRun's endpoint, which each of its turns and wakes adopts; none by default.
    * @param log Where a wake whose tools refuse the token, a compaction wake that fails to start, and a step of the chat's closing that fails are
-   * logged; nowhere by default.
+   * logged; nowhere by default. The chat writes it, and describes every failure it notes, through `ClaudeDiagnostics.of(log)`, so no line or note
+   * carries a kept key.
    * @param requestTimeout How long the chat waits for Claude Code to take its plan mode again, in milliseconds;
    * {@link Resources.claudeUsageTimeout} by default.
    * @param ownServersStarted Whether the MCP servers Claude Code starts itself have all started, read before each sender token is set, since a server it
@@ -9976,13 +10037,11 @@ export declare class ClaudeChat {
   public attach(query: IClaudeQuery, mode: PermissionMode): void;
 
   /**
-   * Keeps the key handoff of the chat's process, so its error output shows the key as `[secret]`.
+   * Keeps the key handoff of the chat's process, and its mask in the chat's `ClaudeDiagnostics`, so the chat's notes, logs, wake failures and error
+   * output show the key as `[secret]`.
    * @param handoff The handoff.
    */
   public keepKeyHandoff(handoff: ClaudeKeyHandoff): void;
-
-  /** The mask of the kept key handoff, which hides the key in the chat's turns' errors; `null` for a chat without a key. */
-  public get keyMask(): SecretMask | null;
 
   /**
    * Gives the session's `/` command names, aliases among them: the Agent SDK's initialize list until the session's `system/init` names its
@@ -10133,13 +10192,13 @@ export declare class ClaudeTurn {
    * error fails the turn with its text.
    * @param server The address of the model server the turn runs on, or `null`, the default, for Anthropic's own service. A refusal on a model
    * server fails the turn at once naming the server instead of a key or a sign-in, which a model server's turn never sends.
-   * @param keyMask Hides the API key the turn's process was handed in the turn's error, a structured failure's and a failed result's text among
-   * them, so the key shows as `[secret]`; `null`, the default, for none.
+   * @param diagnostics Hides every key handed to Claude Code in the turn's error, a structured failure's and a failed result's text among them,
+   * and in its notes, so a key shows as `[secret]`; diagnostics without a key by default.
    */
   public constructor(listener: ITurnListener, resumeNativeSessionId: string | null, stream: DeltaStream, roleApplied?: import("@noldova/teamrun.protocol").RoleApplication | null,
     tasks?: ClaudeTasks, requestTimeout?: number, plan?: ClaudePlan, subAgents?: ClaudeSubAgents, leavePlan?: (() => Promise<void>) | null,
     chosenWindow?: number | null, modelName?: string, terminalSecrets?: TerminalSecrets, keyLabel?: string | null, server?: string | null,
-    keyMask?: SecretMask | null);
+    diagnostics?: ClaudeDiagnostics);
 
   /**
    * Where the turn reports.

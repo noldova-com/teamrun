@@ -30,6 +30,10 @@ export class SecretMask {
     this.highest = highest;
   }
 
+  public matches(other: SecretMask): boolean {
+    return this.length === other.length && this.digest === other.digest;
+  }
+
   public hide(text: string): string {
     if (text.length < this.length)
       return text;
