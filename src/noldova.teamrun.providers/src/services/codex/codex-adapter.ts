@@ -187,6 +187,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly delivery: CodexKeyDelivery;
   private readonly keyStarts: Map<Promise<AppServerClient>, CodexKeyStart> = new Map();
   private readonly stops: Map<AppServerClient, Promise<void>> = new Map();
+  private readonly releasing: Set<Promise<void>> = new Set();
   private readonly silences: Map<Deadline, string> = new Map();
   private readonly kept: Map<Deadline, CodexKeptThread> = new Map();
   private readonly releases: Set<CodexThreadRelease> = new Set();
@@ -721,9 +722,20 @@ export class CodexAdapter implements IProviderAdapter {
         starting.push(client);
       this.clients.delete(key);
     }
+    const release = this.stopReleasedProviderAsync(provider.id, starting);
+    this.releasing.add(release);
+    try {
+      await release;
+    }
+    finally {
+      this.releasing.delete(release);
+    }
+  }
+
+  private async stopReleasedProviderAsync(providerId: string, starting: readonly Promise<AppServerClient>[]): Promise<void> {
     const settled = await Promise.allSettled(starting);
-    await this.joinStopsAsync(provider.id);
-    const released = new Set([...this.retired, ...this.leased].filter(t => this.clientProviders.get(t) === provider.id));
+    await this.joinStopsAsync(providerId);
+    const released = new Set([...this.retired, ...this.leased].filter(t => this.clientProviders.get(t) === providerId));
     for (const result of settled)
       if (result.status === Resources.fulfilledStatus)
         released.add(result.value);
@@ -773,6 +785,7 @@ export class CodexAdapter implements IProviderAdapter {
     await Promise.all([tasks, ...lists.filter(t => t instanceof CodexSubAgents).map(t => t.stopAll(tasks, this.timings.interruptTimeout))]);
     await delivering;
     await this.joinStopsAsync(null);
+    await Promise.allSettled(this.releasing);
     const starting = [...this.clients.values(), ...[...this.retired].map(t => Promise.resolve(t))];
     this.clients.clear();
     this.retired.clear();
