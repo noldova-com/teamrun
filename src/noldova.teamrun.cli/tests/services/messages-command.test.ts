@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { UsageException } from "@noldova/desktop.cli";
 import { ContentClip, type Chat, ChatListParams, DetailKind, Message, MessageAuthor, MessageDetail, MessagePage, MessagePageParams, MessageSender, MessageStatus }
   from "@noldova/teamrun.protocol";
 
 import { RecordingCliContext } from "../fixtures/recording-cli-context.fixture.js";
 import { SampleData } from "../fixtures/sample-data.fixture.js";
+import { ShellWords } from "../fixtures/shell-words.fixture.js";
 
 @TestClass
 export class MessagesCommandTests {
@@ -69,8 +70,11 @@ export class MessagesCommandTests {
   }
 
   @TestMethod
-  public async namesEachClippedToolOutputAndTheCommandThatReadsItWhole(): Promise<void> {
-    const context = await RecordingCliContext.activateAsync();
+  @TestData("linux", "'$.\"payload\".\"it'\\''s\"'")
+  @TestData("darwin", "'$.\"payload\".\"it'\\''s\"'")
+  @TestData("win32", "'$.\"payload\".\"it''s\"'")
+  public async namesEachClippedToolOutputAndTheCommandThatReadsItWholeQuotedForThePlatformsShell(platform: NodeJS.Platform, argument: string): Promise<void> {
+    const context = await RecordingCliContext.activateAsync({}, String.empty, platform);
     const output = ContentClip.pathOf(["payload", "shellOutput"]);
     const quoted = ContentClip.pathOf(["payload", "it's"]);
     const clipped = new MessageDetail(3, DetailKind.Command, "> npm test", { shellOutput: "PASS" }, SampleData.time, null,
@@ -85,10 +89,13 @@ export class MessagesCommandTests {
       + "[detail 3 shows the start of the 400,000 characters at $.\"payload\".\"shellOutput\"; "
       + "read them with teamrun teamrun read-content m1 '$.\"payload\".\"shellOutput\"' --detail 3] "
       + "[detail 3 shows the start of the 70,000 characters at $.\"payload\".\"it's\"; "
-      + "read them with teamrun teamrun read-content m1 '$.\"payload\".\"it'\\''s\"' --detail 3] "
+      + `read them with teamrun teamrun read-content m1 ${argument} --detail 3] `
       + "[detail 3 shows the first entries of the 200,000 at $.\"payload\".\"cells\"; "
       + "read them with teamrun teamrun read-cut m1 '$.\"payload\".\"cells\"' --detail 3]",
     result.text);
+    const command = `teamrun teamrun read-content m1 ${argument} --detail 3`;
+    const words = platform === "win32" ? ShellWords.powerShell(command) : ShellWords.posix(command);
+    Assert.areEqual(["teamrun", "teamrun", "read-content", "m1", quoted, "--detail", "3"].join("|"), words.join("|"));
   }
 
   @TestMethod

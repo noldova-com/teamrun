@@ -81,9 +81,8 @@ teamrun teamrun read-content m1 '$."payload"."shellOutput"' --detail 3
 
 Use the next offset the result gives you as `--offset` to continue.
 If a list entry contains shortened text, `read-cut` gives you another `read-content` command.
-The path is in single quotes for a POSIX shell, such as Bash or zsh, and in PowerShell.
-A single quote inside a path appears as `'\''`, which PowerShell reads differently.
-For such a path in PowerShell, write each single quote inside the quotes twice.
+The path is in single quotes, which both a POSIX shell, such as Bash or zsh, and PowerShell read as written.
+Only a single quote inside a path differs: on macOS and Linux it appears as `'\''` for a POSIX shell, and on Windows twice, as `''`, for PowerShell.
 
 ## Send a message
 
