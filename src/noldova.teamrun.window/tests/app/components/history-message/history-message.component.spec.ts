@@ -5691,9 +5691,12 @@ describe("HistoryMessageComponent", () => {
       const last = new DeferredResponse();
       const reads: number[] = [];
       const full = "First".padEnd(4_096) + " **continued**";
-      const clipped = (sequence: number, text: string): MessageDetail => new MessageDetail(sequence, DetailKind.Text, text, null, SampleData.timestamp,
-        null, [new ContentClip(ContentClip.pathOf(["text"]), 300_000)]);
-      const message = sentFrom("c1", [clipped(0, full.slice(0, 4_096)), detail(1, DetailKind.Text, "Middle"), clipped(2, "Last")]);
+      const clip = new ContentClip(ContentClip.pathOf(["text"]), 300_000);
+      const message = sentFrom("c1", [
+        new MessageDetail(0, DetailKind.Text, full.slice(0, 4_096), null, SampleData.timestamp, null, [clip]),
+        detail(1, DetailKind.Text, "Middle"),
+        new MessageDetail(2, DetailKind.Text, "Last", null, SampleData.timestamp, null, [clip])
+      ]);
       context.answer(MethodName.MessageContentRead, t => {
         const sequence = MessageContentReadParams.fromJson(t).sequence;
         reads.push(sequence);
@@ -5706,9 +5709,8 @@ describe("HistoryMessageComponent", () => {
       expect(element().querySelector(".clipped-note")).toBeNull();
       await click(one(".sender-fold"));
       await Wait.until(() => expect(textOf(".sent-markdown")).toBe("First"), MarkdownWait.coldImport);
-      const parts = (): string[] => [...element().querySelectorAll(".sent-text .sent-markdown, .sent-text .clipped-note")]
-        .map(t => t.textContent?.trim() ?? String.empty);
-      expect(parts()).toEqual(["First", Resources.loadingRestLabel, "Middle", "Last", Resources.loadingRestLabel]);
+      const parts = element().querySelectorAll(".sent-text .sent-markdown, .sent-text .clipped-note");
+      expect([...parts].map(t => t.textContent?.trim())).toEqual(["First", Resources.loadingRestLabel, "Middle", "Last", Resources.loadingRestLabel]);
 
       first.reject(new RefusedError("Gone.", ErrorCode.NotFound, message.id));
       const content = TestBed.inject(ClippedContentService);
@@ -5728,7 +5730,8 @@ describe("HistoryMessageComponent", () => {
       await Wait.until(() => expect(content.withLoaded(message).details[2]?.text).toBe("Last line"));
       await show(content.withLoaded(message));
       await Wait.until(() => expect(textOf(".sent-text strong")).toBe("continued"));
-      expect(parts().slice(1)).toEqual(["Middle", "Last line"]);
+      const loaded = element().querySelectorAll(".sent-text .sent-markdown");
+      expect([...loaded].slice(1).map(t => t.textContent?.trim())).toEqual(["Middle", "Last line"]);
       expect(element().querySelector(".clipped-note")).toBeNull();
       await click(one(".sender-fold"));
       expect(element().querySelector(".sent-text")).toBeNull();
