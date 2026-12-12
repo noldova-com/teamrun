@@ -545,7 +545,10 @@ export class ReplySustainTests {
   public async saysTheAccountTheSessionLeftIsTurnedOffSignedOutOrOfAKindNoLongerThereWhenThatIsWhyItMoves(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
-    host.registry.register(new FakeProviderAdapter("other"));
+    const other = new FakeProviderAdapter("other");
+    ReplySustainTests.mark(other, ["edit"], new ModeMarks(["edit"], []));
+    ReplySustainTests.mark(host.adapter, ["edit"], new ModeMarks(["edit"], []));
+    host.registry.register(other);
     const extra = await host.createProviderAsync("fake", "Extra");
     const far = await host.createProviderAsync("other", "Far");
     const last = await host.createProviderAsync("fake", "Last");
