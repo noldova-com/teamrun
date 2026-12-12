@@ -6289,6 +6289,14 @@ export declare class Resources {
   public static formatModeCeilingUnkept(teammate: string, kind: string): string;
 
   /**
+   * The answer of a reply refused because the mode prepared for it on another kind no longer stays within the teammate's own mode, which changed since.
+   * @param teammate The teammate's name.
+   * @param kind The kind's display name.
+   * @returns The note.
+   */
+  public static formatModeCeilingChanged(teammate: string, kind: string): string;
+
+  /**
    * An entry in `formatSustainAllOut` that the reply's chain already tried and whose limit has ended since.
    */
   public static formatSustainEntryTried(account: string): string;
@@ -10293,10 +10301,12 @@ export declare class SustainRouter {
 
   /**
    * Tells whether a teammate can't go on: its own account is out and Sustain is off or has no usable fallback with usage left.
+   * A fallback that can't keep the teammate's mode in the chat counts as none.
    * @param teammate The teammate.
+   * @param unkept The providers of the fallbacks that can't keep the teammate's mode in the chat.
    * @returns Whether it is out.
    */
-  public isOutAsync(teammate: Teammate): Promise<boolean>;
+  public isOutAsync(teammate: Teammate, unkept?: ReadonlySet<string>): Promise<boolean>;
 
 }
 
@@ -11446,6 +11456,14 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param wake The turn.
    */
   public followAsync(wake: WakeTurn): Promise<void>;
+
+  /**
+   * Sets the check that refuses the run when its mode no longer stays within its teammate's own mode.
+   * The run asks it right before its turn or wake reaches the provider, and after each decision on an ask; a refusal before the provider ends the
+   * reply with the refusal as its note, and a refusal after a decision denies the ask and stops the turn.
+   * @param check Gives the refusal, or `null` when the run may go on.
+   */
+  public guardCeiling(check: () => Promise<string | null>): void;
 
   /**
    * Keeps why a module stopped the turn, for the note the reply ends with once its turn is cancelled.
@@ -14455,12 +14473,28 @@ export declare class LaunchServers {
 }
 
 /**
- * How far a mode lets a run go, by the levels the hand-off check uses, and the translation of a teammate's mode to another kind's mode for
- * a Sustain fallback: by what the mode allows, never by its id.
+ * How far a mode lets a run go, by the levels the hand-off check uses: read-only, asks before edits, edits unasked and unrestricted.
+ * It also translates a teammate's mode to another kind's mode for a Sustain fallback, by what the mode allows and never by its id.
  */
-export declare class ModeCeiling {
+export declare class ModeLevels {
   /**
-   * The level of a mode: read-only, asks before edits, edits unasked or unrestricted; a mode with none of those marks asks before edits.
+   * The level of a mode by its marks.
+   * @param mode The mode, or `null` when there is none.
+   * @param unknown The level for no mode, or for a mode with none of the marks.
+   * @returns The level.
+   */
+  public static of(mode: ProviderMode | null, unknown: number): number;
+
+  /**
+   * The mode with the highest level at or under a level, counting a mode with none of the marks as unrestricted.
+   * @param modes The modes to choose from.
+   * @param level The highest level allowed.
+   * @returns The first such mode, or `null` when none is at or under the level.
+   */
+  public static highestUpTo(modes: readonly ProviderMode[], level: number): ProviderMode | null;
+
+  /**
+   * The level of an adapter's mode; a mode with none of the marks asks before edits.
    * @param adapter The adapter whose modes the id names.
    * @param id The mode, or `null` for the adapter's default.
    * @returns The level, or read-only when the adapter doesn't list the mode.
@@ -14468,7 +14502,7 @@ export declare class ModeCeiling {
   public static levelOf(adapter: IProviderAdapter, id: string | null): number;
 
   /**
-   * The mode of another kind that stays within a ceiling: one at the ceiling's level, the adapter's default first, else the highest below it.
+   * The mode of another kind that stays within a ceiling: one at the highest level at or under it, the adapter's default first.
    * The adapter's plan mode is never chosen.
    * @param adapter The adapter of the kind to run on.
    * @param ceiling The highest level the run may have.
@@ -14477,11 +14511,11 @@ export declare class ModeCeiling {
   public static translate(adapter: IProviderAdapter, ceiling: number): string | null;
 
   /**
-   * Tells whether a run's mode is one the adapter lists, other than its plan mode, within a ceiling.
-   * @param adapter The adapter the run launches on.
-   * @param id The run's mode, or `null` for the adapter's default.
+   * Whether a mode is one the adapter lists, isn't its plan mode, and stays within a ceiling.
+   * @param adapter The adapter whose modes the id names.
+   * @param id The mode, or `null` for the adapter's default.
    * @param ceiling The highest level the run may have.
-   * @returns `true` when the run may launch in that mode.
+   * @returns Whether the mode may run.
    */
   public static allows(adapter: IProviderAdapter, id: string | null, ceiling: number): boolean;
 }

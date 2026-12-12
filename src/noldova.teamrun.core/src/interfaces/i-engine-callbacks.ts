@@ -46,7 +46,7 @@ export interface IEngineCallbacks {
   changeWork(): void;
   requireTurn(token: string): ReplyWork;
   chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
-  keepsModeAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean): Promise<boolean>;
+  unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<ReadonlySet<string>>;
   modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings): Promise<string | null>;
   answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean>;
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;

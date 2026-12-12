@@ -1502,6 +1502,11 @@ export class Resources {
     return `This reply didn't run on ${kind}: none of its modes stays within ${teammate}'s own mode.`;
   }
 
+  public static formatModeCeilingChanged(teammate: string, kind: string): string {
+    return `This reply didn't run on ${kind}: ${teammate}'s own mode changed after the reply was prepared, and the mode chosen for it no longer stays `
+      + "within it. Send it again to run in a mode that does.";
+  }
+
   public static formatSustainEntryTried(account: string): string {
     return `${account} already stopped at a limit in this reply`;
   }

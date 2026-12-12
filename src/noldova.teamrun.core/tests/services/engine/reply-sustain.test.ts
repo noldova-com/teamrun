@@ -11,7 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ChatEngine, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatRewindParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
+import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, Message, MessageDelivery, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, PlanWindow,
   type MessageDetail, PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderKind, type Provider, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams }
   from "@noldova/teamrun.protocol";
 
@@ -1587,7 +1587,57 @@ export class ReplySustainTests {
 
     Assert.areEqual(0, other.requests.length);
     const texts = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.map(d => d.text));
+    Assert.isTrue(texts.includes(Resources.formatModeCeilingChanged("Bob", "Fake provider")));
+  }
+
+  @TestMethod
+  public async refusesAMovedTurnWhenItsKindHasNoModeLeftWithinTheTeammatesOwnOnceItLaunches(): Promise<void> {
+    const lowered: { run: (() => Promise<void>) | null } = { run: null };
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, async () => {
+      await lowered.run?.();
+      return null;
+    });
+    const other = ReplySustainTests.otherKind(host, ["write"], new ModeMarks(["write"], []), null);
+    ReplySustainTests.ownModes(host, ["edit", "read"], new ModeMarks(["edit"], ["read"]));
+    const { chat, work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "edit");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    lowered.run = async () => {
+      if (host.adapter.requests.length === 1)
+        await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+    };
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    Assert.areEqual(0, other.requests.length);
+    const texts = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.map(d => d.text));
     Assert.isTrue(texts.includes(Resources.formatModeCeilingUnkept("Bob", "Fake provider")));
+  }
+
+  @TestMethod
+  public async refusesAMovedTurnThatPlansFirstWhenItsWorkingModeNoLongerStaysWithinTheTeammatesOwnOnceItLaunches(): Promise<void> {
+    const lowered: { run: (() => Promise<void>) | null } = { run: null };
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, async () => {
+      await lowered.run?.();
+      return null;
+    });
+    const other = ReplySustainTests.otherKind(host, ["write", "look", "plan"], new ModeMarks(["write"], ["look", "plan"]), "plan");
+    ReplySustainTests.ownModes(host, ["edit", "read", "think"], new ModeMarks(["edit"], ["read", "think"]));
+    host.adapter.planMode = "think";
+    const { chat, work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "edit");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    lowered.run = async () => {
+      if (host.adapter.requests.length === 1)
+        await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+    };
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    Assert.areEqual(0, other.requests.length);
+    const texts = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.map(d => d.text));
+    Assert.isTrue(texts.includes(Resources.formatModeCeilingChanged("Bob", "Fake provider")));
   }
 
   private static otherKind(host: CoreHost, ids: readonly string[], marks: ModeMarks, planMode: string | null): FakeProviderAdapter {

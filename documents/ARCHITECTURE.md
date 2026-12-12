@@ -2884,10 +2884,18 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - A fallback of another kind never runs with more authority than the teammate has on its own provider (#1118).
 - The ceiling is the level of the teammate's effective mode there: the chat's own mode, else the teammate's mode, else the kind's default, with work from outside capped at the default, as on its own provider.
 - Levels are the hand-off check's: read-only, asks before edits, edits unasked and unrestricted; a mode with none of those marks asks before edits, and a mode its kind doesn't list is read-only.
-- `ModeCeiling.translate` picks the fallback's mode by what it allows, never by its id: one at the ceiling's level, the kind's default first, else the highest level below it.
+- `ModeLevels.translate` picks the fallback's mode by what it allows, never by its id: one at the ceiling's level, the kind's default first, else the highest level below it.
+  `ModeLevels` also holds `of` and `highestUpTo`, the level ladder the per-reply `ModeCeiling` of sub-agents uses, so both read modes one way.
   A plan mode is never chosen, since it starts the plan's approval, so a Codex teammate in Read Only can't move to Claude, whose only read-only mode is Plan.
 - An entry with no mode within the ceiling is passed over like an entry out of usage; with none left, the stopped line names it as having no mode within the teammate's own.
-- Just before a moved turn launches, the engine checks the mode it launches in again, against the ceiling read then, and refuses the turn with a note when the kind doesn't list the mode, it is the plan mode, or it is above the ceiling.
+- An entry with no mode within the ceiling counts as none left everywhere Sustain asks: `SustainRouter.isOutAsync` takes the chat's unkept entries, so a usage hand-off sees the teammate as out and hands the turn on instead of retrying the account that ran out.
+- Every run of a reply holds a ceiling check, set by the engine as it creates the run with `ReplyRun.guardCeiling`.
+  The check reads the ceiling then and passes a run on the teammate's own kind, a default responder's run, and a moved run whose mode the kind lists, isn't its plan mode and stays within the ceiling.
+  It checks the run's working mode also when the reply plans first, since leaving the plan restores that mode.
+- The run asks the check at three points: once launch work is done, right before the provider starts the turn, so a consent question or a checkpoint can't outlast a lowered mode; right before a wake resumes the session, where a mode no kind fits can't pass as no mode; and after each decision on an ask that can be denied, such as approving a plan.
+  A refusal before the provider ends the reply completed with the refusal as its note; one after a decision denies the ask and stops the turn with the refusal as its stop note.
+- The refusal says why: "none of its modes stays within" when the kind has no mode under the ceiling, and "own mode changed after the reply was prepared" when one fits but not the prepared mode.
+- The launch also checks early, before the servers start, so a refused turn starts no writable servers.
 - Claude runs a mode id it doesn't know in Manual, not Accept edits, and no mode at all in its default, Accept edits.
 
 ### The continuation

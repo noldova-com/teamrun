@@ -175,7 +175,7 @@ import { McpToolCalls } from "./mcp-tool-calls.js";
 import { OutsideMessages } from "./outside-messages.js";
 import { PermissionAsks } from "./permission-asks.js";
 import { ChatTitles } from "./chat-titles.js";
-import { ModeCeiling } from "./mode-ceiling.js";
+import { ModeLevels } from "../../models/mode-levels.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyRun } from "./reply-run.js";
 import { TurnMemories } from "./turn-memories.js";
@@ -323,7 +323,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       changeWork: () => this.changeWork(),
       requireTurn: token => this.requireTurn(token),
       chatModeOfAsync: (teammate, kind, chatId, outside, transaction) => this.chatModeOfAsync(teammate, kind, chatId, outside, transaction),
-      keepsModeAsync: (teammate, kind, chatId, outside) => this.keepsModeAsync(teammate, kind, chatId, outside),
+      unkeptFallbacksAsync: (teammate, chatId, outside) => this.unkeptFallbacksAsync(teammate, chatId, outside),
       modeCeilingRefusalAsync: (reply, requested) => this.modeCeilingRefusalAsync(reply, requested),
       answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
       plansFirstAsync: (chatId, kind, teammateId, transaction) => this.plansFirstAsync(chatId, kind, teammateId, transaction),
@@ -935,24 +935,36 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const source = await this.ownKindOfAsync(teammate, transaction);
     if (source === kind)
       return this.ownModeOfAsync(teammate, kind, chatId, outside, transaction);
-    return ModeCeiling.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside, transaction));
+    return ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside, transaction));
+  }
+
+  private async unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean): Promise<ReadonlySet<string>> {
+    const unkept = new Set<string>();
+    for (const fallback of teammate.fallbacks) {
+      const provider = await this.providers.findAsync(fallback.providerId);
+      if (!Object.isNull(provider) && this.registry.has(provider.kind) && !await this.keepsModeAsync(teammate, provider.kind, chatId, outside))
+        unkept.add(provider.id);
+    }
+    return unkept;
   }
 
   private async keepsModeAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean): Promise<boolean> {
     const source = await this.ownKindOfAsync(teammate);
-    return source === kind || !Object.isNull(ModeCeiling.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside)));
+    return source === kind || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside)));
   }
 
   private async modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings): Promise<string | null> {
     const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId);
-    if (Object.isNull(teammate) || requested.planFirst)
+    if (Object.isNull(teammate))
       return null;
     const source = await this.ownKindOfAsync(teammate);
     if (source === requested.kind)
       return null;
     const adapter = this.registry.get(requested.kind);
     const ceiling = await this.modeCeilingOfAsync(teammate, source, reply.chatId, await this.answersOutsideAsync(reply));
-    return ModeCeiling.allows(adapter, requested.mode, ceiling) ? null : Resources.formatModeCeilingUnkept(teammate.name, adapter.descriptor.displayName);
+    if (Object.isNull(ModeLevels.translate(adapter, ceiling)))
+      return Resources.formatModeCeilingUnkept(teammate.name, adapter.descriptor.displayName);
+    return ModeLevels.allows(adapter, requested.mode, ceiling) ? null : Resources.formatModeCeilingChanged(teammate.name, adapter.descriptor.displayName);
   }
 
   private async ownKindOfAsync(teammate: Teammate, transaction?: SqlTransaction): Promise<string | null> {
@@ -962,7 +974,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async modeCeilingOfAsync(teammate: Teammate, source: string | null, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<number> {
     return Object.isNull(source) ? Resources.handOffReadOnlyLevel
-      : ModeCeiling.levelOf(this.registry.get(source), await this.ownModeOfAsync(teammate, source, chatId, outside, transaction));
+      : ModeLevels.levelOf(this.registry.get(source), await this.ownModeOfAsync(teammate, source, chatId, outside, transaction));
   }
 
   private async ownModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null> {
@@ -1269,10 +1281,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const started = requested === provenance.requested && providerId === provenance.providerId ? provenance
       : new Provenance(providerId, requested, provenance.observed, provenance.nativeSessionId, provenance.resumedNativeSession, provenance.nativeTurnId,
         provenance.roleApplied, provenance.usage);
-    return new ReplyRun(message.withProvenance(started), started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory, this.chats,
-      this.log, this.tasks, this.planUsage, (source, wake, ahead) => this.wakeTurns.startWakeAsync(source, wake, ahead), this.checkpoints, folder,
+    const run = new ReplyRun(message.withProvenance(started), started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory,
+      this.chats, this.log, this.tasks, this.planUsage, (source, wake, ahead) => this.wakeTurns.startWakeAsync(source, wake, ahead), this.checkpoints, folder,
       this.sharedFailures, this.titles, () => this.waitingSends.sendWaitingAsync(item.message.chatId),
       Object.isNull(item.provider) ? null : this.replySustain.stoppedAccountOf(item.provider), item.chain);
+    run.guardCeiling(() => this.modeCeilingRefusalAsync(item.message, requested));
+    return run;
   }
 
   private runGroup(key: string, item: ReplyWork, folder: WorkFolder, lease: string): void {

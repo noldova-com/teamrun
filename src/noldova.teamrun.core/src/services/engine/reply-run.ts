@@ -14,7 +14,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatMemberParams,
   Approval,
-  type ApprovalDecideParams,
+  ApprovalDecideParams,
   ApprovalKind,
   ApprovalOption,
   ApprovalOutcome,
@@ -132,6 +132,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private allOut: string | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
   private followed: Promise<void> = Promise.resolve();
+  private ceiling: (() => Promise<string | null>) | null = null;
 
   public constructor(
     message: Message,
@@ -200,6 +201,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
         await this.appendDetailAsync(DetailKind.Note, note, { source: Resources.sharedMcpServersSource });
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
+      const refusal = await this.ceilingRefusalAsync();
+      if (!Object.isNull(refusal)) {
+        await this.refuseAsync(refusal);
+        return;
+      }
       const result = await adapter.runTurn(request, this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -233,6 +239,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.writes = this.startWrites();
       const checkpoint = await this.captureAsync();
       await this.noteUncapturedAsync();
+      const refusal = await this.ceilingRefusalAsync();
+      if (!Object.isNull(refusal)) {
+        await this.refuseAsync(refusal);
+        return;
+      }
       const result = await wake.follow(this, this.run.signal);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
@@ -260,6 +271,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     finally {
       await this.endAsync();
     }
+  }
+
+  public guardCeiling(check: () => Promise<string | null>): void {
+    this.ceiling = check;
   }
 
   public noteStop(reason: string): void {
@@ -944,9 +959,27 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       signal?.removeEventListener(Resources.abortEvent, withdraw);
       await Promise.all(withdrawals);
     }
+    const refusal = await this.ceilingRefusalAsync();
+    const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
+    if (!Object.isNull(refusal) && !Object.isUndefined(denial)) {
+      this.noteStop(refusal);
+      this.run.cancel();
+      return new ApprovalDecideParams(approval.id, denial.id);
+    }
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
       await this.updateAsync(this.message.withStatus(MessageStatus.Running, null));
     return decided;
+  }
+
+  private async ceilingRefusalAsync(): Promise<string | null> {
+    return Object.isNull(this.ceiling) ? null : await this.ceiling();
+  }
+
+  private async refuseAsync(refusal: string): Promise<void> {
+    await this.appendDetailAsync(DetailKind.Note, refusal, null);
+    await this.updateAsync(this.message.withStatus(MessageStatus.Completed, ReplyRun.now()));
+    this.finished = true;
+    this.run.close();
   }
 
   private async withdrawAsync(approval: Approval): Promise<void> {
