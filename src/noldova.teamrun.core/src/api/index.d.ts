@@ -22,6 +22,7 @@ import type {
   ApiKeyCreateParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
+  ApiKeyVendor,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -14073,6 +14074,13 @@ export interface IProviderApiKeys {
    * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
    */
   readLabelAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The values of every stored key of the vendor, only to mask them where text written under an earlier key may quote one, never to hand one over.
+   * @param vendor The vendor whose keys are read; no other vendor's value is read.
+   * @returns The values, oldest key first, leaving out a key with no saved value on this computer.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value, which names the key, never a value.
+   */
+  readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
 }
 
 /**
@@ -14090,6 +14098,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
+  public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
 }
 
 /**

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { ApiKey, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
+import { ApiKey, type ApiKeyVendor, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IProviderApiKeys } from "../../interfaces/i-provider-api-keys.js";
@@ -44,16 +44,20 @@ export class ApiKeyStore implements IProviderApiKeys {
     if (Object.isNull(provider.apiKeyId))
       return null;
     const stored = await this.requireAsync(provider.apiKeyId);
-    let value: string | null;
-    try {
-      value = await this.secrets.readAsync(stored.reference);
-    }
-    catch (error) {
-      throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyUnreadable(stored.key.label, ApiKeyStore.describe(error)), [stored.id]);
-    }
+    const value = await this.readValueAsync(stored);
     if (Object.isNull(value))
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyMissing(stored.key.label), [stored.id]);
     return value;
+  }
+
+  public async readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
+    const values: string[] = [];
+    for (const stored of (await this.readAllAsync()).filter(t => t.key.vendor === vendor)) {
+      const value = await this.readValueAsync(stored);
+      if (!Object.isNull(value))
+        values.push(value);
+    }
+    return values;
   }
 
   public async readLabelAsync(provider: Provider): Promise<string | null> {
@@ -64,6 +68,15 @@ export class ApiKeyStore implements IProviderApiKeys {
 
   private static read(record: DataRecord): StoredApiKey {
     return new StoredApiKey(ApiKey.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson()), record.readString(Resources.referenceColumn));
+  }
+
+  private async readValueAsync(stored: StoredApiKey): Promise<string | null> {
+    try {
+      return await this.secrets.readAsync(stored.reference);
+    }
+    catch (error) {
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyUnreadable(stored.key.label, ApiKeyStore.describe(error)), [stored.id]);
+    }
   }
 
   private static describe(error: unknown): string {

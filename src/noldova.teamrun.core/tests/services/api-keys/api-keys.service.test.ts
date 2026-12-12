@@ -125,6 +125,27 @@ export class ApiKeysServiceTests {
   }
 
   @TestMethod
+  public async readsEveryStoredKeyOfOneVendorLeavingOutOneWithNoSavedValueAndFailsWhenTheSecretStoreCantGiveOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const keys = ApiKeysServiceTests.keyed(host);
+    await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", ApiKeysServiceTests.work));
+    host.secrets.values.set(ApiKeysServiceTests.home, "placeholder-openai-value");
+    await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.OpenAI, "Home", ApiKeysServiceTests.home));
+    await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Spare", ApiKeysServiceTests.spare));
+    const store = ApiKeysServiceTests.store(host);
+
+    const anthropic = await store.readVendorKeysAsync(ApiKeyVendor.Anthropic);
+    const openAi = await store.readVendorKeysAsync(ApiKeyVendor.OpenAI);
+    const google = await store.readVendorKeysAsync(ApiKeyVendor.Google);
+    host.secrets.refusal = "The keyring is locked.";
+    const failure = await Assert.throwsAsync(() => store.readVendorKeysAsync(ApiKeyVendor.Anthropic), ServiceException);
+
+    Assert.areEqual(JSON.stringify([[ApiKeysServiceTests.value], ["placeholder-openai-value"], []]), JSON.stringify([anthropic, openAi, google]));
+    Assert.areEqual(JSON.stringify([ErrorCode.Unavailable, "The API key Work couldn't be read from the secret store: The keyring is locked."]),
+      JSON.stringify([failure.info.name, failure.info.message]));
+  }
+
+  @TestMethod
   public async failsToReadAKeyThatIsGoneUnsavedOrUnreadableWithoutItsValue(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const keys = ApiKeysServiceTests.keyed(host);
