@@ -5899,6 +5899,11 @@ export declare class Resources {
   public static formatSubAgentNotSaved(subAgentId: string, reason: string): string;
 
   /**
+   * Composes the log line for a sub-agent that Plan first stopped but whose note saying so couldn't be saved.
+   */
+  public static formatSubAgentNoteNotSaved(subAgentId: string, reason: string): string;
+
+  /**
    * Composes the log line for a sub-agent whose stop failed, logged so the other stops go on.
    */
   public static formatSubAgentNotStopped(subAgentId: string, reason: string): string;

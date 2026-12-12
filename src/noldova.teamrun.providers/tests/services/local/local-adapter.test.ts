@@ -97,7 +97,7 @@ export class LocalAdapterTests {
 
   @TestMethod
   public namesWhatEachModeLetsTheModelDoSoAskRanksAsAskingBeforeEdits(): void {
-    const modes = new LocalAdapter({}).modes;
+    const modes = new LocalAdapter({}, new TrackedProcessStarter()).modes;
 
     Assert.areEqual(JSON.stringify([["ask", false, false, false, true], ["read-only", false, true, false, false], ["allow-all", true, false, false, false]]),
       JSON.stringify(modes.map(t => [t.id, t.unrestricted, t.readOnly, t.editsUnasked, t.asksBeforeEdits])));

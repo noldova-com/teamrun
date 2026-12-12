@@ -2140,6 +2140,10 @@ export class Resources {
     return `The sub-agent ${subAgentId} couldn't save its end, so a restart shows it as it was at its last save: ${reason}`;
   }
 
+  public static formatSubAgentNoteNotSaved(subAgentId: string, reason: string): string {
+    return `The sub-agent ${subAgentId} was stopped as Plan first was turned on, but the note saying so couldn't be saved: ${reason}`;
+  }
+
   public static formatSubAgentNotStopped(subAgentId: string, reason: string): string {
     return `The sub-agent ${subAgentId} couldn't be stopped cleanly, so a restart shows it as it was at its last save: ${reason}`;
   }

@@ -26,6 +26,7 @@ import { DenyingTurn } from "../../enums/denying-turn.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
 import { ApprovalNotDeniableException } from "../../exceptions/approval-not-deniable.exception.js";
 import type { ICeilingWatcher } from "../../interfaces/i-ceiling-watcher.js";
+import type { ILog } from "../../interfaces/i-log.js";
 import type { ITurnListener } from "../../interfaces/i-turn-listener.js";
 import { ApprovalAsk } from "../../models/approval-ask.js";
 import type { HandedTeammate } from "../../models/handed-teammate.js";
@@ -49,10 +50,18 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
 
   private readonly controller: AbortController = new AbortController();
   private readonly ending: PromiseWithResolvers<SubAgent> = Promise.withResolvers();
+  private readonly releasing: PromiseWithResolvers<void> = Promise.withResolvers();
   private readonly tools: Set<string> = new Set();
+  private readonly owned: Map<string, () => Promise<void>> = new Map();
   private readonly startedAt: number = Date.now();
   private readonly parent: ReplyRun;
+  private readonly explorer: boolean;
+  private readonly log: ILog | null;
+  private readonly type: string;
   private readOnly: boolean;
+  private lowered: boolean = false;
+  private level: number;
+  private mode: string;
   private handed: HandedTeammate | null;
   private launched: string | null = null;
   private row: SubAgent;
@@ -65,17 +74,25 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   public readonly id: string;
   public readonly messageId: string;
 
-  public constructor(id: string, type: string, description: string, model: string | null, messageId: string, parent: ReplyRun, readOnly: boolean,
-    handed: HandedTeammate | null = null) {
+  public constructor(id: string, type: string, description: string, model: string | null, messageId: string, parent: ReplyRun, explorer: boolean,
+    level: number, mode: string, handed: HandedTeammate | null = null, log: ILog | null = null) {
     this.row = Object.isNull(handed) ? new SubAgent(id, type, description, model, SubAgentStatus.Running, true, null, null, null, null, true)
       : new SubAgent(id, type, description, model, SubAgentStatus.Running, true, null, null, null, null, true, handed.teammate.name, handed.mode, handed.cappedFrom);
     this.id = id;
     this.messageId = messageId;
     this.parent = parent;
-    this.readOnly = readOnly || SubAgentRun.readsOnly(handed);
+    this.explorer = explorer;
+    this.log = log;
+    this.type = type;
+    this.level = Object.isNull(handed) ? level : handed.level;
+    this.mode = Object.isNull(handed) ? mode : handed.mode;
+    this.readOnly = explorer || this.level === Resources.handOffReadOnlyLevel;
     this.handed = handed;
-    if (!this.readOnly)
-      parent.ceiling.watch(this);
+    parent.ceiling.watch(this);
+  }
+
+  public get released(): Promise<void> {
+    return this.releasing.promise;
   }
 
   public get current(): SubAgent {
@@ -149,7 +166,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   public async adoptAsync(handed: HandedTeammate): Promise<void> {
     const changed = Object.isNull(this.handed) || this.handed.mode !== handed.mode || this.handed.cappedFrom !== handed.cappedFrom;
     this.handed = handed;
-    this.readOnly = SubAgentRun.readsOnly(handed);
+    this.level = handed.level;
+    this.mode = handed.mode;
+    this.readOnly = this.lowered || handed.level === Resources.handOffReadOnlyLevel;
     if (!changed)
       return;
     const row = this.row;
@@ -164,7 +183,19 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   public onCeilingLowered(): void {
-    void this.lowerAsync().catch(SubAgentRun.ignore);
+    if (this.readOnly)
+      return;
+    const running = this.row.isRunning;
+    this.readOnly = true;
+    this.lowered = true;
+    this.controller.abort();
+    for (const stop of this.owned.values())
+      void stop().catch((error: unknown) => this.write(Resources.formatSubAgentNotStopped(this.id, Resources.formatFailureKind(error))));
+    this.release();
+    void this.stopAsync().catch((error: unknown) => this.write(Resources.formatSubAgentNotStopped(this.id, Resources.formatFailureKind(error))));
+    if (running)
+      void this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatSubAgentStoppedByCeiling(this.row.description), null, null, this.id))
+        .catch((error: unknown) => this.write(Resources.formatSubAgentNoteNotSaved(this.id, Resources.formatFailureKind(error))));
   }
 
   public async onDetailAsync(detail: TurnDetail): Promise<void> {
@@ -184,8 +215,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     const options = this.readOnly ? [] : this.allowedOf(ask);
     if (this.readOnly || (!options.some(t => t.outcome === ApprovalOutcome.Approved) && ask.options.some(t => t.outcome === ApprovalOutcome.Approved)))
       return await this.denyAsync(ask);
-    return await this.parent.onApprovalRequested(
+    const answer = await this.parent.onApprovalRequested(
       new ApprovalAsk(ask.providerRequestId, ask.kind, ask.nativeKind, ask.summary, this.named(ask.payload), options), this.signalOf(signal));
+    return this.readOnly || this.controller.signal.aborted ? SubAgentRun.deniedOf(ask) : answer;
   }
 
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
@@ -214,6 +246,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   public async onTaskStartedAsync(start: TaskStart): Promise<void> {
+    this.owned.set(start.taskId, start.stop);
+    if (this.lowered)
+      void start.stop().catch((error: unknown) => this.write(Resources.formatSubAgentNotStopped(this.id, Resources.formatFailureKind(error))));
     await this.parent.onTaskStartedAsync(new TaskStart(this.idOf(start.taskId), start.command, start.stop, this.itemOf(start.subAgentId), start.hasOwnStop));
   }
 
@@ -222,6 +257,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   public async onTaskEndedAsync(end: TaskEnd): Promise<void> {
+    this.owned.delete(end.taskId);
+    if (this.owned.size === 0 && !this.row.isRunning)
+      this.release();
     await this.parent.onTaskEndedAsync(new TaskEnd(this.idOf(end.taskId), end.status, end.exitCode));
   }
 
@@ -239,8 +277,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   private async endAsync(status: SubAgentStatus, summary: string | null): Promise<void> {
-    this.parent.ceiling.unwatch(this);
     this.row = this.row.with({ status, summary, toolUses: this.tools.size, tokens: this.tokens, durationMs: Date.now() - this.startedAt });
+    if (this.owned.size === 0)
+      this.release();
     try {
       try {
         await this.parent.onDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
@@ -255,13 +294,20 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   private async denyAsync(ask: ApprovalAsk): Promise<string> {
-    const option = ask.options.find(t => t.outcome === ApprovalOutcome.Denied);
-    if (Object.isUndefined(option))
-      throw new ApprovalNotDeniableException(DenyingTurn.Explorer, ask.summary);
-    const note = Object.isNull(this.handed) ? Resources.formatExplorerDenied(ask.summary)
-      : Resources.formatTeammateSubAgentDenied(this.handed.teammate.name, this.handed.mode, ask.summary);
+    const option = SubAgentRun.deniedOf(ask);
+    const note = this.explorer ? Resources.formatExplorerDenied(ask.summary) : Resources.formatTeammateSubAgentDenied(this.type, this.mode, ask.summary);
     await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null, this.id));
-    return option.id;
+    return option;
+  }
+
+  private write(line: string): void {
+    if (!Object.isNull(this.log))
+      this.log.write(line);
+  }
+
+  private release(): void {
+    this.parent.ceiling.unwatch(this);
+    this.releasing.resolve();
   }
 
   private signalOf(signal: AbortSignal | undefined): AbortSignal {
@@ -269,17 +315,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   private allowedOf(ask: ApprovalAsk): readonly ApprovalOption[] {
-    if (Object.isNull(this.handed) || this.handed.level >= Resources.handOffUnrestrictedLevel)
+    if (this.level >= Resources.handOffUnrestrictedLevel)
       return ask.options;
     return ask.options.filter(t => t.outcome === ApprovalOutcome.Denied || t.scope === ApprovalScope.Once);
-  }
-
-  private async lowerAsync(): Promise<void> {
-    if (this.readOnly || !this.row.isRunning)
-      return;
-    this.readOnly = true;
-    await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatSubAgentStoppedByCeiling(this.row.description), null, null, this.id));
-    await this.stopAsync();
   }
 
   private result(): string | null {
@@ -312,10 +350,11 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     return `${this.id}${Resources.subAgentItemSeparator}${id}`;
   }
 
-  private static ignore(): void { }
-
-  private static readsOnly(handed: HandedTeammate | null): boolean {
-    return !Object.isNull(handed) && handed.level === Resources.handOffReadOnlyLevel;
+  private static deniedOf(ask: ApprovalAsk): string {
+    const option = ask.options.find(t => t.outcome === ApprovalOutcome.Denied);
+    if (Object.isUndefined(option))
+      throw new ApprovalNotDeniableException(DenyingTurn.Explorer, ask.summary);
+    return option.id;
   }
 
   private static taskStatusOf(status: SubAgentStatus): BackgroundTaskStatus {

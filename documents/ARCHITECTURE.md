@@ -1662,14 +1662,19 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Its mode is never above the starting turn's on the hand-off ladder: read-only, asks before edits, edits unasked, unrestricted, a mode TeamRun doesn't know counting as unrestricted for the teammate and as read-only for the turn.
   The turn's side is its `ReplyRun`'s `ModeCeiling`, built once from the settings the turn launched with after any Sustain move, so a fallback to another kind caps by the mode the turn really runs in and a teammate's mode raised during the turn lifts nothing; an omitted mode is the provider's default, a mode it doesn't list is read-only.
   Turning Plan first on during the turn lowers the ceiling to planning for the rest of the turn, and nothing lifts it before the turn ends, not even the turn's own plan approval; a sub-agent's plan approval never approves the turn's plan.
-  It reaches the turns still running in the chat and the turns whose teammate sub-agents outlive them.
+  It reaches the turns still running in the chat and every sub-agent that outlives its turn, for as long as the sub-agent runs or a background task it started still runs.
   The teammate is checked once at the start, again just before it launches and once more after its account question, extras and memory are set up, through the same check, so a queued one whose mode was tightened runs lower, and one whose provider was turned off or who left the chat fails with its refusal.
   When the last check gives another provider, mode or ceiling than the one it was set up for, it fails with `Conflict` saying the teammate changed while it was being set up.
   A provider TeamRun hasn't checked yet is checked then, and one that isn't installed or signed in is refused with `Unavailable`.
   A turn that resumes from a wake builds its ceiling from the settings it hands its provider, so a queued wake caps by the mode it really runs in.
   A teammate the ceiling holds at read-only runs only in its provider's explorer mode, the one read-only mode TeamRun can enforce, and denies every approval as an explorer does; a provider with none is refused with `InvalidParams` and its reason.
   Below unrestricted, its approvals offer only one-time answers, so no session-wide grant skips a later ask.
-  When the ceiling drops, TeamRun stops each sub-agent of the turn that doesn't only read, a teammate or a plain helper, running or queued, which cancels the approvals it has open, and notes why under its row (#1082); an explorer carries on.
+  A plain helper goes through the same cap: it runs on the starting turn's member's current settings, in the highest of its provider's modes not above the ceiling when its own is above, and `InvalidParams` when there is none.
+  For a plain helper, a mode TeamRun doesn't know counts as the turn's own when it is the mode the turn launched with, and as unrestricted otherwise.
+  A plain helper is checked again after it is set up, and fails with `Conflict` when its member's settings changed meanwhile; a read-only one denies every approval with a note, and below unrestricted its approvals offer only one-time answers.
+  When the ceiling drops, TeamRun at once stops each sub-agent of the turn that doesn't only read, a teammate or a plain helper, running, queued or ended, and every background task it started, which cancels the approvals it has open (#1082); an explorer carries on.
+  Only then does it note why under the row of one that was running, and a note it fails to save, like a stop that fails, is logged and changes nothing.
+  An answer that reaches a sub-agent after the drop becomes a denial, so a grant made just as the ceiling drops never passes.
   If the teammate plans first in this chat, it starts planning in its capped mode.
   Its plan use is kept under its own provider and account, its session is closed with the chat, and stopping it withdraws an account question it waits on.
   When its own mode is above, it runs in the highest of its provider's modes not above the turn's, and the row's `mode` and `cappedFrom` name both, so its row notes "Capped at" the mode, "below its own" mode, as its Sub-agents card does; when its provider has none low enough, the start is `InvalidParams` naming both modes.
