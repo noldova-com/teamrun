@@ -42,8 +42,8 @@ That pull request also adds the release's notes for people who use the app to th
 - **Space above the message box:** the last row of a chat or of an Organization chat, a running reply's Stop or a finished reply's footer with Copy, now sits 1rem above the message box instead of nearly touching it (#1145).
 - **Messages from other chats** fold again to their sender's line, such as **Bob · Operations ›**, under the Messages from other chats setting, Folded by default, as they did before the chat's new look (#1150).
   This covers a message a teammate sends from another chat and an answer that comes back from one; select the place to go to that chat.
-- An opened **To**, **Reply to** or incoming message shows its text in the line's muted color and smaller size, one paragraph gap below its line (#1150).
-- The place link on a **To**, **Reply to**, sender, **No reply from** or wake line shifts its color on hover instead of underlining (#1150).
+  An opened **To**, **Reply to** or incoming message shows its text in the line's muted color and smaller size, one paragraph gap below its line.
+  The place link on a **To**, **Reply to**, sender, **No reply from** or wake line shifts its color on hover instead of underlining.
 
 ### Security
 
