@@ -120,11 +120,13 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   private async reclaimAsync(): Promise<void> {
     const signal = this.reclaimStop.signal;
-    const isMergeAsked = this.isMergeAsked || existsSync(this.owedFile);
+    const isMarked = existsSync(this.owedFile);
+    const isMergeAsked = this.isMergeAsked || isMarked;
     this.isMergeAsked = false;
     try {
       const owed = await this.oweAsync(isMergeAsked);
-      rmSync(this.owedFile, { force: true });
+      if (isMarked)
+        rmSync(this.owedFile, { force: true });
       if (owed.length === 0)
         return;
       await DatabaseContext.yieldAsync();

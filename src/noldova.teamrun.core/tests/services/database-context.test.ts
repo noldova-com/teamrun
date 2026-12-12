@@ -406,6 +406,41 @@ export class DatabaseContextTests {
   }
 
   @TestMethod
+  public async aReclaimStaysOwedWhenAWriteAfterItClearedItsDebtKeepsTheLogFromCheckpointingAgain(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    await using context = await DatabaseContext.openAsync(directory.path);
+    const connection = context.database.connection;
+    await DatabaseContextTests.freePagesAsync(connection, 8);
+    const file = join(directory.path, Resources.databaseFileName);
+    const reader = new DatabaseSync(file);
+    const writer = new DatabaseSync(file);
+    const query = connection.queryAsync.bind(connection);
+    let checkpoints = 0;
+    const holding = mock.method(connection, "queryAsync", async (statement: SqlQuery) => {
+      if (statement.text === Resources.passiveCheckpoint && ++checkpoints === 2) {
+        reader.exec("BEGIN");
+        reader.prepare("SELECT COUNT(*) AS count FROM __changes").get();
+        writer.exec("PRAGMA user_version = 7");
+      }
+      return query(statement);
+    });
+    try {
+      context.reclaimSpace();
+      await context.whenReclaimedAsync();
+      reader.exec("COMMIT");
+    }
+    finally {
+      holding.mock.restore();
+      reader.close();
+      writer.close();
+    }
+
+    Assert.areEqual(2, checkpoints);
+    Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
+    Assert.areEqual(Resources.vacuumWork, await DatabaseContextTests.owedAsync(connection));
+  }
+
+  @TestMethod
   public async letsAReclaimAskedForWhileOneIsPendingOrRunningWinOverAnOwedOnlyOneAndRunsNothingWhenNoneIsOwed(): Promise<void> {
     using directory = new TemporaryDataDirectory();
     await using context = await DatabaseContext.openAsync(directory.path);
