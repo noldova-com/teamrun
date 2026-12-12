@@ -6,7 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash } from "node:crypto";
+
 import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApiKeyStore, ApiKeysService } from "@noldova/teamrun.core";
 import { ApiKeyCreateParams, ApiKeyIdParams, ApiKeyRenameParams, ApiKeyVendor, ErrorCode, EventName, ProviderApiKeySetParams, ProviderCreateParams }
@@ -122,6 +125,39 @@ export class ApiKeysServiceTests {
     Assert.isTrue(host.log.lines.includes("The value of the API key Home couldn't be removed from the secret store: The keyring is locked."));
     Assert.isTrue(host.log.lines.includes("The value of the API key Spare couldn't be removed from the secret store: The keyring is locked."));
     Assert.areEqual(ErrorCode.NotFound, (await Assert.throwsAsync(() => keys.removeAsync(new ApiKeyIdParams(work.id)), ServiceException)).info.name);
+  }
+
+  @TestMethod
+  public async keepsOnlyTheWholeDigestOfARemovedKeyByItsVendorAndLogsAKeyWhoseValueItCantRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const keys = ApiKeysServiceTests.keyed(host);
+    const work = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Work", ApiKeysServiceTests.work));
+    host.secrets.values.set(ApiKeysServiceTests.home, "placeholder-openai-value");
+    const home = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.OpenAI, "Home", ApiKeysServiceTests.home));
+    host.secrets.values.set(ApiKeysServiceTests.spare, ApiKeysServiceTests.value);
+    const spare = await keys.createAsync(new ApiKeyCreateParams(ApiKeyVendor.Anthropic, "Spare", ApiKeysServiceTests.spare));
+    const store = ApiKeysServiceTests.store(host);
+
+    await keys.removeAsync(new ApiKeyIdParams(work.id));
+    await keys.removeAsync(new ApiKeyIdParams(home.id));
+    host.secrets.refusal = "The keyring is locked.";
+    await keys.removeAsync(new ApiKeyIdParams(spare.id));
+    await Promise.resolve();
+
+    const anthropic = await store.readRemovedDigestsAsync(ApiKeyVendor.Anthropic);
+    const openAi = await store.readRemovedDigestsAsync(ApiKeyVendor.OpenAI);
+    const rows = await host.context.database.connection.queryAsync(new SqlQuery("SELECT id, vendor, json, removedAt FROM removedApiKeyDigests"));
+    const stored = rows.map(t => [t.readString("id"), t.readString("vendor"), t.readString("json"), t.readString("removedAt")].join(" ")).join(" ");
+    Assert.areEqual(JSON.stringify([
+      [ApiKeyVendor.Anthropic, ApiKeysServiceTests.value.length, createHash("sha256").update(ApiKeysServiceTests.value).digest("hex")],
+      [ApiKeyVendor.OpenAI, "placeholder-openai-value".length, createHash("sha256").update("placeholder-openai-value").digest("hex")]
+    ]), JSON.stringify([...anthropic, ...openAi].map(t => [t.vendor, t.length, t.digest])));
+    Assert.areEqual(2, rows.length);
+    for (const value of [ApiKeysServiceTests.value, "placeholder-openai-value"])
+      for (let at = 0; at + 6 <= value.length; at++)
+        Assert.isFalse(stored.includes(value.slice(at, at + 6)));
+    Assert.isTrue(host.log.lines.includes(
+      "The API key Spare was removed, but its value couldn't be read to keep hiding it in what Claude Code wrote while it was in use."));
   }
 
   @TestMethod

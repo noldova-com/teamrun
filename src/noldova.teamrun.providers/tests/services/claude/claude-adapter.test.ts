@@ -20,7 +20,7 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
-  TitleTurn, TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn
+  TitleTurn, TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn, RemovedApiKeyDigest
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility,
   ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport
@@ -3261,6 +3261,28 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([`The .env holds ${secret} and ${secret}`, `The .env holds ${secret} and ${secret}`]), JSON.stringify(summaries));
     Assert.areEqual(JSON.stringify([ApiKeyVendor.Anthropic, ApiKeyVendor.Anthropic]), JSON.stringify(keys.vendorsRead));
     Assert.areEqual(0, keys.reads);
+  }
+
+  @TestMethod
+  public async hidesARemovedAnthropicKeyWholeInACompactionSummaryOnAFreshAdapterButNotAPieceOfItOrAnotherVendorsKey(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const removed = NamedApiKeys.valueOf("removed-work-key-0123456789abcdef");
+    const other = NamedApiKeys.valueOf("removed-openai-key-0123456789abcdef");
+    const piece = removed.slice(0, 30);
+    const own = host.createProvider("acc-1", "own");
+    mkdirSync(join(own.profileDir, "projects", "D--work"), { recursive: true });
+    writeFileSync(join(own.profileDir, "projects", "D--work", "s-1.jsonl"), JSON.stringify({ type: "user", isCompactSummary: true,
+      message: { role: "user", content: `The .env held ${removed}, then ${other}, and it starts ${piece}` } }));
+    const keys = new NamedApiKeys();
+    keys.removedDigests.push(RemovedApiKeyDigest.of(ApiKeyVendor.Anthropic, removed, "2026-12-12T00:00:00.000Z"),
+      RemovedApiKeyDigest.of(ApiKeyVendor.OpenAI, other, "2026-12-12T00:00:01.000Z"));
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, keys);
+
+    const summary = await adapter.readCompaction(own, "s-1");
+    await adapter.shutdown();
+
+    Assert.areEqual(`The .env held ${Resources.hiddenProcessSecret}, then ${other}, and it starts ${piece}`, summary);
   }
 
   @TestMethod

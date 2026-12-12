@@ -247,6 +247,7 @@ export class Resources {
   public static readonly updateAcpAgent: string = "UPDATE acpAgents SET json = ?, updatedAt = ? WHERE kind = ?";
   public static readonly deleteAcpAgent: string = "DELETE FROM acpAgents WHERE kind = ?";
   public static readonly apiKeysMigrationId: string = "20261210090000_ApiKeys";
+  public static readonly removedApiKeyDigestsMigrationId: string = "20261212190000_RemovedApiKeyDigests";
   public static readonly replyPanelIndexesMigrationId: string = "20261210210000_ReplyPanelIndexes";
   public static readonly createSubAgentRepliesIndex: string =
     `CREATE INDEX IX_messages_chatId_sequence_subAgents ON messages (chatId, sequence) WHERE ${Resources.formatHasSubAgent(null)}`;
@@ -284,6 +285,17 @@ export class Resources {
   public static readonly insertApiKey: string = "INSERT INTO apiKeys (id, json, reference, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly updateApiKey: string = "UPDATE apiKeys SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly deleteApiKey: string = "DELETE FROM apiKeys WHERE id = ?";
+  public static readonly removedApiKeyDigestsTable: string = "removedApiKeyDigests";
+  public static readonly insertRemovedApiKeyDigest: string = "INSERT INTO removedApiKeyDigests (id, vendor, json, removedAt) VALUES (?, ?, ?, ?)";
+  public static readonly selectRemovedApiKeyDigests: string = "SELECT id, json, removedAt FROM removedApiKeyDigests WHERE vendor = ? "
+    + "ORDER BY removedAt, id";
+  public static readonly removedAtColumn: string = "removedAt";
+  public static readonly keyDigestBase: number = 257;
+  public static readonly keyDigestModulus: number = 1_000_000_007;
+  public static readonly keyDigestAlgorithm: string = "sha256";
+  public static readonly keyLengthField: string = "length";
+  public static readonly keyRollingField: string = "rolling";
+  public static readonly keyDigestField: string = "digest";
   public static readonly referenceColumn: string = "reference";
   public static readonly apiKeyReferenceTaken: string = "That saved value already belongs to another API key.";
   public static readonly sharedMcpServersTable: string = "sharedMcpServers";
@@ -1319,6 +1331,10 @@ export class Resources {
 
   public static formatApiKeyNotReadable(label: string): string {
     return `The API key ${label} couldn't be read from the secret store.`;
+  }
+
+  public static formatApiKeyDigestNotKept(label: string): string {
+    return `The API key ${label} was removed, but its value couldn't be read to keep hiding it in what Claude Code wrote while it was in use.`;
   }
 
   public static formatApiKeyMissing(label: string): string {
