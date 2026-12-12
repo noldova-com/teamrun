@@ -19,12 +19,13 @@ export class DocsShotCheck implements ICheck {
   public static readonly PAGES: string = "src/noldova.teamrun.docs/src/pages/";
   public static readonly SCREENSHOTS: string = "src/noldova.teamrun.docs/public/screenshots/";
   public static readonly SPECS: string = "src/noldova.teamrun/tests/e2e/docs-shots/";
+  public static readonly WINDOW_SPECS: string = "src/noldova.teamrun.window/tests/docs-shots/";
   private static readonly MARKDOWN_EXTENSION: string = ".md";
   private static readonly SPEC_EXTENSION: string = ".spec.ts";
   private static readonly SHOT_EXTENSION: string = ".png";
   private static readonly DARK_SUFFIX: string = "-dark";
   private static readonly LINK: RegExp = /\(\/screenshots\/([^)\s]+?)\.png\)/gu;
-  private static readonly TAKEN: RegExp = /DocsShot\.takeAsync\([^,]+,\s*"([^"]+)"/gu;
+  private static readonly TAKEN: RegExp = /DocsShot\.takeAsync\((?:[^,"()]+,\s*)?"([^"]+)"/gu;
   private static readonly LINE_SEPARATOR: string = "\n";
 
   private readonly root: string;
@@ -41,7 +42,8 @@ export class DocsShotCheck implements ICheck {
     const files = await this.files.listAsync();
     const findings: string[] = [];
     const taken = new Map<string, string>();
-    for (const file of files.filter(t => t.startsWith(DocsShotCheck.SPECS) && t.endsWith(DocsShotCheck.SPEC_EXTENSION)))
+    const specs = files.filter(t => [DocsShotCheck.SPECS, DocsShotCheck.WINDOW_SPECS].some(s => t.startsWith(s)) && t.endsWith(DocsShotCheck.SPEC_EXTENSION));
+    for (const file of specs)
       for (const [name, line] of DocsShotCheck.find(await this.readAsync(file), DocsShotCheck.TAKEN))
         if (taken.has(name))
           findings.push(`${file}:${line}: takes the docs shot "${name}" again, which ${taken.get(name)} already takes; give each shot one spec.`);
@@ -54,12 +56,13 @@ export class DocsShotCheck implements ICheck {
         const name = link.endsWith(DocsShotCheck.DARK_SUFFIX) ? link.slice(0, -DocsShotCheck.DARK_SUFFIX.length) : link;
         linked.add(name);
         if (!taken.has(name))
-          findings.push(`${file}:${line}: shows the screenshot "${link}${DocsShotCheck.SHOT_EXTENSION}", which no spec in ${DocsShotCheck.SPECS} takes; `
-            + `take it there with DocsShot.takeAsync(page, "${name}") and run npm run docs:shots.`);
+          findings.push(`${file}:${line}: shows the screenshot "${link}${DocsShotCheck.SHOT_EXTENSION}", `
+            + `which no spec in ${DocsShotCheck.SPECS} or ${DocsShotCheck.WINDOW_SPECS} takes; `
+            + `take it with DocsShot.takeAsync(page, "${name}") or DocsShot.takeAsync("${name}", element) and run npm run docs:shots or docs:shots:window.`);
         for (const shot of [name, `${name}${DocsShotCheck.DARK_SUFFIX}`].map(t => `${t}${DocsShotCheck.SHOT_EXTENSION}`))
           if (taken.has(name) && !shots.has(shot))
             findings.push(`${file}:${line}: shows "${name}", but ${DocsShotCheck.SCREENSHOTS}${shot} is missing; `
-              + "run npm run docs:shots and commit what it makes.");
+              + "run npm run docs:shots or docs:shots:window and commit what it makes.");
       }
     for (const shot of [...shots].sort())
       if (!linked.has(DocsShotCheck.nameOf(shot)))

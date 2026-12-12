@@ -1,0 +1,84 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { signal } from "@angular/core";
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { WindowPartTokens } from "@noldova/desktop.window";
+import {
+  DetailKind,
+  Message,
+  MessageAuthor,
+  MessageDetail,
+  MessageStatus,
+  MethodName,
+  ObservedSettings,
+  Provenance,
+  ProviderKind,
+  RequestedSettings
+} from "@noldova/teamrun.protocol";
+import { AppearanceFixture, CodeHighlightingFixture } from "@noldova/ui.components.angular/testing";
+
+import { DocsShot } from "../fixtures/docs-shot.fixture";
+import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
+import { SampleData } from "../fixtures/sample-data.fixture";
+import { Wait } from "../fixtures/wait.fixture";
+import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
+import { ChatStoreService } from "../../src/app/services/chat-store.service";
+import { Resources } from "../../src/resources";
+
+describe("the approving page's docs shot", () => {
+  const asked = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
+    [SampleData.detail(0, DetailKind.Text, "Start the dev server so I can check the new page.")], null, SampleData.timestamp, null, SampleData.timestamp);
+  const running = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Running,
+    [new MessageDetail(0, DetailKind.Command, "> npm run dev", { tool: "Bash", toolUseId: "tool-1", movable: true }, SampleData.timestamp)],
+    new Provenance("a1", new RequestedSettings("claude", null, null), new ObservedSettings("claude", null, null, null), "s1", false),
+    SampleData.timestamp, SampleData.timestamp, null);
+  const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
+  let context: FakeWindowPartContext;
+  let fixture: ComponentFixture<ConversationComponent>;
+
+  const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  beforeEach(() => {
+    context = SampleData.createContext()
+      .answer(MethodName.ProviderKindList, () => [claude.toJson()])
+      .answer(MethodName.ApprovalList, () => [])
+      .answer(MethodName.MessagePage, () => SampleData.page([asked, running], false, false).toJson());
+    context.changeSetting(Resources.showLastTextOnlySetting, true);
+    TestBed.configureTestingModule({
+      imports: [ConversationComponent],
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() },
+        CodeHighlightingFixture.sharedShiki]
+    });
+    fixture = TestBed.createComponent(ConversationComponent);
+    fixture.componentRef.setInput("instance", "c1");
+    fixture.componentRef.setInput("title", "Trail notes");
+    element().style.width = "600px";
+    element().style.height = "380px";
+    element().style.zoom = "2";
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    ChatStoreService.release(context);
+    AppearanceFixture.reset();
+  });
+
+  it("shows a running npm run dev step with Move to background under it, in a conversation, in light and dark", async () => {
+    const reply = (): HTMLElement | undefined => [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message")].at(-1);
+    await Wait.until(() => expect(reply()?.querySelector(".activity-toggle")).not.toBeNull());
+    reply()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await Wait.until(() => expect(reply()?.querySelector("nol-teamrun-activity-block .step-move")).not.toBeNull());
+    const framed = reply();
+    expect(framed).toBeDefined();
+    if (!Object.isUndefined(framed))
+      await DocsShot.takeAsync("approving-move", framed);
+  });
+});

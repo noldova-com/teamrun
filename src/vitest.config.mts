@@ -50,7 +50,9 @@ export default defineConfig({
       commands: {
         __vitest_screenshot: new ShortScreenshotNames().screenshot,
         noldovaTestStarted: runningTests.started,
-        noldovaTestEnded: runningTests.ended
+        noldovaTestEnded: runningTests.ended,
+        teamrunDocsShots: () => process.env["TEAMRUN_WINDOW_DOCS_SHOTS"] === "1"
+          ? fileURLToPath(new URL("./noldova.teamrun.docs/public/screenshots", import.meta.url)) : null
       }
     },
     coverage: {

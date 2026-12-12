@@ -44,12 +44,21 @@ describe("DocsShotCheck", () => {
     assert.equal(passed, true);
   });
 
+  it("passes a page's screenshot that a window component spec takes by its name first", async () => {
+    const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: DocsShotRepository.LINKED,
+      [`${DocsShotCheck.WINDOW_SPECS}git.spec.ts`]: "await DocsShot.takeAsync(\"git-chip\", framed);\n",
+      [DocsShotRepository.LIGHT]: "png\n", [DocsShotRepository.DARK]: "png\n" });
+
+    assert.deepEqual(lines, ["Checked 1 docs shots against 1 screenshots the docs pages show."]);
+    assert.equal(passed, true);
+  });
+
   it("refuses a page's screenshot that no spec takes, at its line, and counts a dark link as its light shot", async () => {
     const { passed, lines } = await DocsShotRepository.runAsync({ [DocsShotRepository.PAGE]: "# Git\n\nText.\n![The chip](/screenshots/git-chip-dark.png)\n",
       [DocsShotRepository.LIGHT]: "png\n", [DocsShotRepository.DARK]: "png\n" });
 
     assert.deepEqual(lines, [
-      `${DocsShotRepository.PAGE}:4: shows the screenshot "git-chip-dark.png", which no spec in ${DocsShotCheck.SPECS} takes`,
+      `${DocsShotRepository.PAGE}:4: shows the screenshot "git-chip-dark.png", which no spec in ${DocsShotCheck.SPECS} or ${DocsShotCheck.WINDOW_SPECS} takes`,
       "Checked 0 docs shots against 1 screenshots the docs pages show."
     ]);
     assert.equal(passed, false);
