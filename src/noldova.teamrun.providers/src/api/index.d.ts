@@ -10227,7 +10227,7 @@ export declare class ClaudeChat {
   public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void, tasks?: ClaudeTasks,
     plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null, requestTimeout?: number,
     ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer, silenceLimit?: number, idleLimit?: number,
-    reach?: LaunchReach | null);
+    reach?: LaunchReach);
 
   /**
    * The settings the query was started with.
@@ -15254,6 +15254,14 @@ export declare class LaunchReach {
    * @returns The reach.
    */
   public static of(request: TurnRequest, ownServers: boolean): LaunchReach;
+
+  /**
+   * Whether a wake may no longer use what its session launched with, reading the wake's reach only when the launch is known.
+   * @param launched What the session launched with, or `undefined` when no launch is known, so the wake runs.
+   * @param wake The wake.
+   * @returns `true` when the wake must not run on the session: the wake's reach is known and {@link LaunchReach.exceeds} the launch.
+   */
+  public static exceedsAsync(launched: LaunchReach | undefined, wake: WakeTurn): Promise<boolean>;
 
   /**
    * Whether a wake may no longer use what the session launched with: a read-only wake while the session has any MCP server, a shared

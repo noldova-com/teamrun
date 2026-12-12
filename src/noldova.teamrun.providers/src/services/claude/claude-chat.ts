@@ -19,7 +19,7 @@ import { DetailKind, Resources as ProtocolResources } from "@noldova/teamrun.pro
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { EndedClaudeTask } from "../../models/ended-claude-task.js";
-import type { LaunchReach } from "../../models/launch-reach.js";
+import { LaunchReach } from "../../models/launch-reach.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
 import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { Resources } from "../../resources.js";
@@ -82,7 +82,7 @@ export class ClaudeChat {
   private readonly token: string | null;
   private readonly diagnostics: ClaudeDiagnostics;
   private readonly ownServersStarted: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null;
-  private readonly reach: LaunchReach | null;
+  private readonly reach: LaunchReach | undefined;
   private readonly silence: Deadline;
   private readonly idle: Deadline;
   private readonly unstarted: Deadline;
@@ -99,7 +99,7 @@ export class ClaudeChat {
     tasks: ClaudeTasks = new ClaudeTasks(), plan: ClaudePlan = new ClaudePlan(), subAgents: ClaudeSubAgents = new ClaudeSubAgents(), token: string | null = null,
     log: ILog | null = null, requestTimeout: number = Resources.claudeUsageTimeout,
     ownServersStarted: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null = null, timer: ITimer = new NodeTimer(),
-    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, reach: LaunchReach | null = null) {
+    silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit, reach?: LaunchReach) {
     this.key = key;
     this.reach = reach;
     this.requestTimeout = requestTimeout;
@@ -560,7 +560,7 @@ export class ClaudeChat {
       this.interruptQuery();
       return;
     }
-    if (await this.exceedsAsync(wake)) {
+    if (await LaunchReach.exceedsAsync(this.reach, wake)) {
       await this.endExceededWakeAsync(wake);
       this.interruptQuery();
       return;
@@ -590,7 +590,7 @@ export class ClaudeChat {
       this.closeWhenIdle();
       return;
     }
-    if (await this.exceedsAsync(wake)) {
+    if (await LaunchReach.exceedsAsync(this.reach, wake)) {
       await this.endExceededWakeAsync(wake);
       return;
     }
@@ -908,14 +908,6 @@ export class ClaudeChat {
   private send(message: SDKUserMessage): void {
     this.idleReported = false;
     this.input.push(message);
-  }
-
-  private async exceedsAsync(wake: WakeTurn): Promise<boolean> {
-    const launched = this.reach;
-    if (Object.isNull(launched))
-      return false;
-    const reach = await wake.reachAsync();
-    return !Object.isNull(reach) && launched.exceeds(reach);
   }
 
   private async endExceededWakeAsync(wake: WakeTurn): Promise<void> {

@@ -52,7 +52,8 @@ import {
   SharedMcpTransport,
   SubAgentWaitParams,
   type Teammate,
-  TeammateCreateParams
+  TeammateCreateParams,
+  TeammateIdParams
 } from "@noldova/teamrun.protocol";
 
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
@@ -460,6 +461,47 @@ export class WakeTurnsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("Work:search,Work:,Home:", [before, revoked, moved].join(","));
+  }
+
+  @TestMethod
+  public async readsATeammatesWakeReachFromTheTeammatesOwnAccountAndNoAccountOnceTheTeammateIsGone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await WakeTurnsTests.teammateAsync(host, "Alice");
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, alice.providerId, true));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start the server", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    const shown = async (): Promise<string> => {
+      const reach = await turn?.reachAsync();
+      return `${reach?.provider?.label ?? "none"}:${reach?.sharedServers.join("+")}`;
+    };
+
+    const own = await shown();
+    turn?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    await host.teammates.deleteAsync(new TeammateIdParams(alice.id));
+    const gone = await shown();
+
+    Assert.areEqual("Alice:search,none:", [own, gone].join(","));
+  }
+
+  @TestMethod
+  public async readsAWakesReachFromTheAccountItsReplyUsedOnceItsChatIsGone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const chat = await host.createChatAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null), work.id));
+    await host.engine.waitForIdle();
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    turn?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    await host.chats.deleteAsync(new ChatIdParams(chat.id));
+
+    const reach = await turn?.reachAsync();
+
+    Assert.areEqual("Work", reach?.provider?.label);
   }
 
   @TestMethod

@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnRequest, WakeReach } from "@noldova/teamrun.core";
+import { TurnRequest, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { AuthStatus, Provider, RequestedSettings, SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import { LaunchReach } from "@noldova/teamrun.providers";
 
@@ -22,6 +22,23 @@ export class LaunchReachTests {
 
     Assert.areEqual(JSON.stringify(["acc-1", "key-1", "/profiles/acc-1", "http://models.example", true, ["docs", "search"]]),
       JSON.stringify([reach.providerId, reach.apiKeyId, reach.profileDir, reach.serverAddress, reach.ownServers, reach.sharedServers]));
+  }
+
+  @TestMethod
+  public async letsAWakeRunWhenNoLaunchIsKnownOrItsReachIsUnknownAndStopsItWhenItsReachExceedsTheLaunch(): Promise<void> {
+    const launched = LaunchReach.of(LaunchReachTests.request(null, true), false);
+    let asked = 0;
+    const wake = (reach: WakeReach | null): WakeTurn => new WakeTurn({}, false, undefined, null, () => {
+      asked += 1;
+      return Promise.resolve(reach);
+    });
+
+    const unknownLaunch = await LaunchReach.exceedsAsync(undefined, wake(new WakeReach(true, null, [])));
+    const askedFirst = asked;
+    const unknownReach = await LaunchReach.exceedsAsync(launched, wake(null));
+    const readOnly = await LaunchReach.exceedsAsync(launched, wake(new WakeReach(true, null, [])));
+
+    Assert.areEqual(JSON.stringify([false, 0, false, true, 2]), JSON.stringify([unknownLaunch, askedFirst, unknownReach, readOnly, asked]));
   }
 
   @TestMethod

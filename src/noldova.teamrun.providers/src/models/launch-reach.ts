@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { TurnRequest, WakeReach } from "@noldova/teamrun.core";
+import type { TurnRequest, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 
 export class LaunchReach {
   public readonly providerId: string | null;
@@ -32,6 +32,13 @@ export class LaunchReach {
     const shared = request.sharedServers.map(t => t.name);
     return Object.isNull(provider) ? new LaunchReach(null, null, null, null, ownServers, shared)
       : new LaunchReach(provider.id, provider.apiKeyId, provider.profileDir, provider.serverAddress, ownServers, shared);
+  }
+
+  public static async exceedsAsync(launched: LaunchReach | undefined, wake: WakeTurn): Promise<boolean> {
+    if (Object.isUndefined(launched))
+      return false;
+    const reach = await wake.reachAsync();
+    return !Object.isNull(reach) && launched.exceeds(reach);
   }
 
   public exceeds(reach: WakeReach): boolean {

@@ -1043,7 +1043,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const teammate = await this.teammates.findAsync(source.teammateId);
       return Object.isNull(teammate) ? null : this.sendPlanner.startingProviderOfAsync(teammate, source.chatId);
     }
-    const responder = (await this.chats.findAsync(source.chatId))?.responder ?? null;
+    const chat = await this.chats.findAsync(source.chatId);
+    const responder = Object.isNull(chat) ? null : chat.responder;
     const chosen = Object.isNull(responder) || !Object.isNull(responder.teammateId) || Object.isNull(responder.requested)
       || responder.requested.kind !== provenance.requested.kind ? provenance.providerId : responder.providerId;
     return this.findProviderAsync(chosen);
