@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, parse, relative } from "node:path";
+import { mock } from "node:test";
 
 import { CaptureOutcome } from "@noldova/checkpoints.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -174,6 +175,35 @@ export class ReplyRunTests {
     Assert.isTrue(active.isCancelled);
     Assert.isTrue(texts.some(t => t.includes(Resources.formatPlanFirstTurnedOn("Bob", "Fake provider"))));
     await Assert.throwsAsync(() => run.requireSendAsync("other"), ServiceException);
+  }
+
+  @TestMethod
+  public async deniesAnAllowedAskWhoseTurnIsStoppedBeforeTheDecisionReachesTheProvider(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const held = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    const update = host.messages.updateAsync.bind(host.messages);
+    let awaiting = false;
+    const updating = mock.method(host.messages, "updateAsync", async (...args: Parameters<typeof update>) => {
+      awaiting ||= args[0].status === MessageStatus.AwaitingApproval;
+      if (awaiting && args[0].status === MessageStatus.Running) {
+        reached.resolve();
+        await held.promise;
+      }
+      await update(...args);
+    });
+    const { active, executed, approval } = await ReplyRunTests.decidedAsync(host, ReplyRunTests.ask("Stop"),
+      new ModeGateCeiling("Bob", ReplyRunTests.unrestricted, false, "fake", null));
+
+    await reached.promise;
+    active.cancel();
+    held.resolve();
+    await executed.catch(() => undefined);
+    updating.mock.restore();
+    const saved = await host.approvals.findAsync(approval.id);
+
+    Assert.areEqual(`${ApprovalStatus.Denied} no`, `${saved?.status ?? ""} ${saved?.decision ?? ""}`);
+    Assert.isFalse((await host.messages.findAsync(approval.messageId))?.details.some(t => t.text === "decided yes") ?? true);
   }
 
   @TestMethod
