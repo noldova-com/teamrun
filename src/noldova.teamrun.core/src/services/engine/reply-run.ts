@@ -1275,7 +1275,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async saveNoteAsync(before: Promise<unknown>, text: string, payload: JsonObject): Promise<void> {
     await before;
     const detail = new MessageDetail(this.message.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
-    await this.messages.updateFoundAsync(this.message.withDetail(detail));
+    if (!await this.messages.updateFoundAsync(this.message.withDetail(detail)))
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     this.message = this.message.withDetail(detail);
     this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));
   }
