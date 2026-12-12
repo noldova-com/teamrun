@@ -94,6 +94,11 @@ export class OrganizationStoreService {
     return this.act(MethodName.DepartmentUpdate, new DepartmentUpdateParams(this.id(), departmentId, name, undefined).toJson());
   }
 
+  public async setDepartmentColor(departmentId: string, color: string | null): Promise<boolean> {
+    return this.act(MethodName.DepartmentUpdate, new DepartmentUpdateParams(this.id(), departmentId, undefined, undefined, undefined,
+      Object.isNull(color) ? null : color.toLowerCase()).toJson());
+  }
+
   public async setLeader(departmentId: string, leaderId: string | null): Promise<boolean> {
     return this.act(MethodName.DepartmentUpdate, new DepartmentUpdateParams(this.id(), departmentId, undefined, leaderId).toJson());
   }
