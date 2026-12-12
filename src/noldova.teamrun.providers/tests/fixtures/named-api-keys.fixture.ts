@@ -14,6 +14,8 @@ export class NamedApiKeys implements IProviderApiKeys {
   public reads: number = 0;
   public readonly vendorKeys: string[] = [];
   public readonly vendorsRead: ApiKeyVendor[] = [];
+  public vendorFailure: Error | null = null;
+  public failingFrom: number = 0;
 
   public static valueOf(apiKeyId: string): string {
     return `placeholder-${apiKeyId}`;
@@ -32,6 +34,8 @@ export class NamedApiKeys implements IProviderApiKeys {
 
   public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
     this.vendorsRead.push(vendor);
-    return Promise.resolve([...this.vendorKeys]);
+    if (Object.isNull(this.vendorFailure) || this.vendorsRead.length <= this.failingFrom)
+      return Promise.resolve([...this.vendorKeys]);
+    return Promise.reject(this.vendorFailure);
   }
 }

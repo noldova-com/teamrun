@@ -13,7 +13,8 @@ import { resolveSettings, type ResolveSettingsOptions, type Settings } from "@an
 
 import "@noldova/context.core";
 import type { IProviderApiKeys } from "@noldova/teamrun.core";
-import { ApiKeyVendor, ClaudeKeyGate, type Provider } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, ClaudeKeyGate, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { ClaudeKeyGrant } from "../../models/claude-key-grant.js";
@@ -86,12 +87,15 @@ export class ClaudeKeyHandoffs {
   }
 
   public async handOffAsync(provider: Provider | null, version: string | null, environment: NodeJS.ProcessEnv = process.env): Promise<ClaudeKeyHandoff> {
-    if (Object.isNull(provider) || Object.isNull(provider.apiKeyId))
+    if (Object.isNull(provider) || Object.isNull(provider.apiKeyId)) {
+      await this.keepStoredMasksAsync();
       return ClaudeKeyHandoff.none;
+    }
     await this.refuseManagedRouteAsync(environment);
     const key = await this.readAsync(provider);
     const mask = new SecretMask(key);
     this.diagnostics.keep(mask);
+    await this.keepStoredMasksAsync();
     if (!ClaudeKeyHandoffs.readsDescriptor(this.platform, version)) {
       const grant = await this.issueAsync(key);
       return new ClaudeKeyHandoff(grant, null, this.command.settingsOf(grant), Resources.claudeKeyRoute, {}, mask);
@@ -115,6 +119,17 @@ export class ClaudeKeyHandoffs {
     if (!Object.isNull(handoff.secret))
       handoff.secret.revoke();
     return this.server.revokeAsync(handoff.grant);
+  }
+
+  public async keepStoredMasksAsync(): Promise<void> {
+    try {
+      await this.keepMasksAsync(null);
+    }
+    catch (error) {
+      if (error instanceof ServiceException && error.info.name === ErrorCode.Unavailable)
+        throw new InvalidOperationException(Resources.formatClaudeStoredKeyUnreadable(error.info.message));
+      throw error;
+    }
   }
 
   private async refuseManagedRouteAsync(environment: NodeJS.ProcessEnv): Promise<void> {
