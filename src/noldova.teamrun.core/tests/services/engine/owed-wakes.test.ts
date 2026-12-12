@@ -88,14 +88,16 @@ export class OwedWakesTests {
   }
 
   @TestMethod
-  public dropsAMarkWithNoTaskForAnyTasksTurnThatWontStart(): void {
+  @TestData("t1", "true,")
+  @TestData(null, "false,c1")
+  public keepsAMarkWithNoTaskWhenANamedTasksTurnWontStartAndDropsItWhenEveryTurnTheSessionOwedWont(dropped: string | null, expected: string): void {
     const settles: string[] = [];
     const wakes = new OwedWakes(t => settles.push(t));
     wakes.owe(OwedWakesTests.reply("r1", "c1"), null);
 
-    wakes.drop("c1", "t1");
+    wakes.drop("c1", dropped);
 
-    Assert.areEqual("false,c1", [wakes.owes("r1"), settles.join()].join());
+    Assert.areEqual(expected, [wakes.owes("r1"), settles.join()].join());
   }
 
   @TestMethod

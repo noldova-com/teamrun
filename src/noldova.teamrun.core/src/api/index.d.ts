@@ -11586,8 +11586,9 @@ export declare class OwedWakes {
   public ownersOf(chatId: string, taskId: string | null): readonly string[];
 
   /**
-   * Clears a chat's marks for a sub-agent or task once its provider started its turn for it, and settles the chat's wakes. A null task, a mark with
-   * no task, or a task no mark names takes every mark in the chat, since the turn may answer any of them.
+   * Clears a chat's marks for a sub-agent or task once its provider started its turn for it, and settles the chat's wakes. A null task takes every
+   * mark in the chat. A named task takes its own mark and every mark with no task, or every mark in the chat when there are neither, since the turn
+   * may answer any of them.
    * @param chatId The chat.
    * @param taskId The sub-agent or task.
    */
@@ -11595,8 +11596,8 @@ export declare class OwedWakes {
 
   /**
    * Clears a chat's marks for a sub-agent or task once its provider said it won't start its turn for it, and settles the chat's wakes when it
-   * cleared any. Only a null task, which drops every turn the session owed, a mark with no task, or the task's own mark is cleared, so a dropped
-   * turn for a task with no mark leaves another task's owed turn holding its sender.
+   * cleared any. A named task clears only its own mark, never another task's mark or a mark with no task, so a dropped turn for a task with no mark
+   * leaves every other owed turn holding its sender. A null task, which drops every turn the session owed, clears every mark in the chat.
    * @param chatId The chat.
    * @param taskId The sub-agent or task, or null for every turn the session owed.
    */
