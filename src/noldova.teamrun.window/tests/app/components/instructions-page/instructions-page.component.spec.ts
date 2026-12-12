@@ -191,6 +191,19 @@ describe("InstructionsPageComponent", () => {
     expect(page.texts(".nol-teamrun-instruction-changed").length).toBe(1);
   });
 
+  it("keeps the person's text with TeamRun's reason when it refuses a reset, until it's dismissed", async () => {
+    await page.openAsync();
+    page.context.refuse(MethodName.InstructionReset, ErrorCode.InvalidParams, "The text is being edited elsewhere.");
+
+    await userEvent.click(page.button("Reset", page.row(InstructionKey.Scratch)));
+    await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual(["The text is being edited elsewhere."]));
+    const status = page.texts(".nol-teamrun-instruction-status")[1];
+    await userEvent.click(page.one(".nol-teamrun-error .nol-teamrun-dismiss"));
+
+    await Wait.until(() => expect(page.texts(".nol-teamrun-error-text")).toEqual([]));
+    expect(status).toBe("Edited");
+  });
+
   it("brings back one default or every default", async () => {
     await page.openAsync();
     await userEvent.click(page.button("Reset", page.row(InstructionKey.Scratch)));
