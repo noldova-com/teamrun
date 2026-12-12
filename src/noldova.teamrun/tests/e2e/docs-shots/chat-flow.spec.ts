@@ -82,6 +82,6 @@ test("the chats, approving, terminals and projects pages' shots: a message searc
     await run.click({ timeout: 60_000 });
     const terminal = team.panel.locator("nol-teamrun-inline-terminal");
     await expect(terminal).toContainText("12.4 km in all", { timeout: 60_000 });
-    await DocsShot.takeAsync(page, "terminals-run", team.panel.locator("nol-teamrun-history-message").filter({ has: terminal }));
+    await DocsShot.takeAsync(page, "terminals-run", team.panel.locator("nol-teamrun-history-message").filter({ hasText: "Count them with" }).last());
     expect(app.unexpectedFailures).toEqual([]);
   });
