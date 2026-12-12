@@ -9267,8 +9267,9 @@ export declare class ClaudeDiagnostics implements ILog, IStreamHold {
 
   /**
    * Gives the part of a streamed text that may be shown now: the text without its last characters that could still be the start of a kept key,
-   * the longest start of one it ends with or the key's shortest piece less one character, whichever is longer, and never cutting through a whole
-   * key; masked. A later report of the whole text settles it. The text as it is while no key is kept.
+   * the longest start of one it ends with or the key's shortest piece less one character, whichever is longer, but never more than the run after
+   * its last whitespace or line break, since a key has none, and never cutting through a whole key; masked. A later report of the whole text
+   * settles it. The text as it is while no key is kept.
    * @param text The text so far.
    * @returns What may be shown of it.
    */

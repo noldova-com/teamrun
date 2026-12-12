@@ -14,6 +14,7 @@ import { ObservedSettings } from "@noldova/teamrun.protocol";
 import { ProviderRefusedException } from "../../exceptions/provider-refused.exception.js";
 import type { IStreamHold } from "../../interfaces/i-stream-hold.js";
 import type { SecretMask } from "../../models/secret-mask.js";
+import { Resources } from "../../resources.js";
 import { FailureDescriber } from "../failure-describer.js";
 
 export class ClaudeDiagnostics implements ILog, IStreamHold {
@@ -109,14 +110,21 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
   }
 
   private shownLength(text: string): number {
+    const run = ClaudeDiagnostics.trailingRunOf(text);
     let shown = text.length;
     for (const mask of this.#masks)
-      shown = Math.min(shown, text.length - Math.max(mask.headAtEnd(text), mask.shortestPiece - 1));
-    shown = Math.max(0, shown);
+      shown = Math.min(shown, text.length - Math.min(run, Math.max(mask.headAtEnd(text), mask.shortestPiece - 1)));
     for (const mask of this.#masks)
       for (const start of mask.startsOf(text))
         if (start < shown && shown < start + mask.secretLength)
           shown = start + mask.secretLength;
     return shown;
+  }
+
+  private static trailingRunOf(text: string): number {
+    let start = text.length;
+    while (start > 0 && !Resources.secretMaskRunBreak.test(text.charAt(start - 1)))
+      start--;
+    return text.length - start;
   }
 }

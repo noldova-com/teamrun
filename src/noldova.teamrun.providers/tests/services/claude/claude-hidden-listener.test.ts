@@ -185,8 +185,8 @@ export class ClaudeHiddenListenerTests {
     const secret = Resources.hiddenProcessSecret;
 
     Assert.isFalse(ClaudeHiddenListenerTests.showsPieceOf(shown, key), shown);
-    Assert.areEqual(JSON.stringify(["says ", "thinks "]), JSON.stringify(shownSoFar));
-    Assert.areEqual(JSON.stringify([`says ${secret}`, `thinks ${secret}`]),
+    Assert.areEqual(JSON.stringify(["says ", "thinks ", "stops "]), JSON.stringify(shownSoFar));
+    Assert.areEqual(JSON.stringify([`says ${secret} and `, `thinks ${secret}`]),
       JSON.stringify(inner.details.filter(t => t.providerItemId === "text" || t.providerItemId === "thinking").map(t => t.text).slice(-2)));
     Assert.areEqual(`out ${secret} done`, outputs.filter(t => t.taskId === "task-1").map(t => t.text).join(String.empty));
     Assert.areEqual(`cut ${secret}`, outputs.filter(t => t.taskId === "task-2").map(t => t.text).join(String.empty));

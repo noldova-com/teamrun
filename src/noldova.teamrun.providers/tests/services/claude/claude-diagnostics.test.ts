@@ -76,9 +76,11 @@ export class ClaudeDiagnosticsTests {
     const result = diagnostics.hideResult(new TurnResult(TurnOutcome.Failed, null, new ObservedSettings("claude", null, null, key), `broke ${key}`));
 
     Assert.areEqual(JSON.stringify([false, "all of it", "all of it", String.empty]), JSON.stringify(unkept));
-    Assert.areEqual(JSON.stringify([true, "says ", String.empty, `a ${secret} th`]), JSON.stringify(held));
+    Assert.areEqual(JSON.stringify([true, "says ", "short ", `a ${secret} then words that follow `]), JSON.stringify(held));
     Assert.areEqual(`out ${secret} and the rest of the line`, outputs.join(String.empty));
-    Assert.areEqual(String.empty, outputs[0]);
+    Assert.areEqual("out ", outputs[0]);
+    Assert.areEqual(JSON.stringify(["Local: http://localhost:5173/\n", "ready\n"]),
+      JSON.stringify([diagnostics.outputOf("server", "Local: http://localhost:5173/\n"), diagnostics.outputOf("server", "ready\n")]));
     Assert.areEqual(JSON.stringify([null, `model ${secret}`]), JSON.stringify([observed.kind, observed.model]));
     Assert.areEqual(JSON.stringify([secret, `broke ${secret}`]), JSON.stringify([result.observed.harnessVersion, result.error]));
     Assert.isTrue(diagnostics.isClean("nothing secret"));

@@ -1414,6 +1414,7 @@ export class Resources {
   public static readonly secretMaskBase: number = 257;
   public static readonly secretMaskModulus: number = 1_000_000_007;
   public static readonly secretMaskShortestPiece: number = 24;
+  public static readonly secretMaskRunBreak: RegExp = /\s/u;
   public static readonly claudeShownQuestionPrefix: string = "question-";
   public static readonly processSecretSpent: string = "The program's secret was already handed to a process, so it can't be handed over again.";
   public static readonly processStopGrace: number = 5000;
