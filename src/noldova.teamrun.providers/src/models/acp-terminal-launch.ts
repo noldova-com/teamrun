@@ -29,4 +29,8 @@ export class AcpTerminalLaunch {
   public get commandLine(): string {
     return [this.executable, ...this.args].join(Resources.acpTerminalCommandSeparator);
   }
+
+  public get assignments(): readonly string[] {
+    return Object.entries(this.variables).map(([name, value]) => Resources.formatAcpTerminalVariable(name, value));
+  }
 }

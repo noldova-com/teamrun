@@ -6886,7 +6886,11 @@ export declare class Resources {
   public static formatTaskProcessUnknown(providerName: string): string;
   public static formatAcpTerminalUnknown(terminalId: string): string;
   public static formatAcpTerminalRefused(providerName: string, command: string): string;
-  public static formatAcpTerminalAsk(command: string, directory: string): string;
+  /**
+   * A terminal's approval card: its command line, its folder and the variables the agent sets, as `NAME=value`.
+   */
+  public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string;
+  public static formatAcpTerminalVariable(name: string, value: string): string;
   public static formatAcpTerminalOutside(providerName: string, directory: string): string;
   /**
    * The line a Windows tree's end writes to its log when a round's script fails, so the tree may still run.
@@ -14621,6 +14625,11 @@ export declare class AcpTerminalLaunch {
    * The command and its arguments, joined by spaces.
    */
   public get commandLine(): string;
+
+  /**
+   * The variables the agent sets, each as `NAME=value`. A launch with any is always asked about, even for a command a permission approved.
+   */
+  public get assignments(): readonly string[];
 }
 
 /**

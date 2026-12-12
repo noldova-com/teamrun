@@ -3991,8 +3991,12 @@ export class Resources {
     return `TeamRun didn't run ${providerName}'s command ${command}: no running turn of this chat approved it.`;
   }
 
-  public static formatAcpTerminalAsk(command: string, directory: string): string {
-    return `${command} in ${directory}`;
+  public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string {
+    return assignments.length === 0 ? `${command} in ${directory}` : `${command} in ${directory} with ${assignments.join(", ")}`;
+  }
+
+  public static formatAcpTerminalVariable(name: string, value: string): string {
+    return `${name}=${value}`;
   }
 
   public static formatAcpTerminalOutside(providerName: string, directory: string): string {

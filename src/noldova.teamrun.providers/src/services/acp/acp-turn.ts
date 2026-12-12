@@ -189,7 +189,7 @@ export class AcpTurn implements IAcpClientListener {
       return false;
     if (this.allowsAll && !this.planning)
       return true;
-    const granted = this.grants.findIndex(t => t.command === launch.commandLine
+    const granted = launch.assignments.length > 0 ? -1 : this.grants.findIndex(t => t.command === launch.commandLine
       && (Object.isNull(t.directory) ? launch.folder : t.directory) === launch.directory);
     if (granted >= 0) {
       this.grants.splice(granted, 1);
@@ -201,8 +201,9 @@ export class AcpTurn implements IAcpClientListener {
     this.asking.set(id, cancel);
     const allow = new ApprovalOption(Resources.acpTerminalRunOption, Resources.acpTerminalAllowName, ApprovalOutcome.Approved, ApprovalScope.Once);
     const options = [allow, new ApprovalOption(Resources.acpTerminalSkipOption, Resources.acpTerminalRejectName, ApprovalOutcome.Denied, ApprovalScope.Once)];
-    const summary = AcpTurn.cleaned(Resources.formatAcpTerminalAsk(launch.commandLine, launch.directory));
-    const input = { [Resources.commandField]: launch.commandLine, [Resources.cwdField]: launch.directory };
+    const summary = AcpTurn.cleaned(Resources.formatAcpTerminalAsk(launch.commandLine, launch.directory, launch.assignments));
+    const input = { [Resources.commandField]: launch.commandLine, [Resources.cwdField]: launch.directory,
+      ...(launch.assignments.length === 0 ? {} : { [Resources.acpEnvField]: { ...launch.variables } }) };
     const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`, ApprovalKind.Command, Resources.acpExecuteKind, summary,
       input, options), cancel.signal).finally(() => this.asking.delete(id));
     return !cancel.signal.aborted && this.active && choice === allow.id;

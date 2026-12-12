@@ -628,6 +628,26 @@ export class AcpTurnTests {
   }
 
   @TestMethod
+  public async asksAboutAnApprovedCommandThatSetsVariablesAndShowsThemOnTheCard(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const turn = AcpTurnTests.terminalTurn(listener, new AbortController().signal, false, false, false);
+    await turn.beginAsync("s", false, new ObservedSettings("agent", null, null, null));
+    listener.decisions.push("yes", Resources.acpTerminalSkipOption);
+    await turn.onRequest("p1", "session/request_permission", JsonReader.fromValue({
+      sessionId: "s", toolCall: { toolCallId: "p1", kind: "execute", title: "Run", rawInput: { command: "npm test" } },
+      options: [AcpTurnTests.readOnlyAllow, AcpTurnTests.readOnlyReject] }));
+
+    const refused = await turn.authorizeTerminalAsync("1", AcpTurnTests.launchOf("npm test", "/w", { NODE_OPTIONS: "--require=./x.js", PATH: "/tmp" }));
+    const granted = await turn.authorizeTerminalAsync("2", AcpTurnTests.launchOf("npm test", "/w"));
+
+    Assert.areEqual(JSON.stringify([false, true]), JSON.stringify([refused, granted]));
+    Assert.areEqual("s:p1,s:1", listener.asks.map(t => t.providerRequestId).join(","));
+    Assert.areEqual("npm test in /w with NODE_OPTIONS=--require=./x.js, PATH=/tmp", listener.asks[1]?.summary);
+    Assert.areEqual(JSON.stringify({ command: "npm test", cwd: "/w", env: { NODE_OPTIONS: "--require=./x.js", PATH: "/tmp" } }),
+      JSON.stringify(listener.asks[1]?.payload));
+  }
+
+  @TestMethod
   public async refusesATerminalWhoseRequestTheAgentCancelledOrWhoseTurnEndedWhileItWasAsked(): Promise<void> {
     const listener = new RecordingTurnListener();
     const turn = AcpTurnTests.terminalTurn(listener, new AbortController().signal, false, false, false);
@@ -659,9 +679,9 @@ export class AcpTurnTests {
       undefined, [], undefined, undefined, allowsAll, planning, null, readOnlyChat);
   }
 
-  private static launchOf(command: string, directory: string): AcpTerminalLaunch {
+  private static launchOf(command: string, directory: string, variables: Readonly<Record<string, string>> = {}): AcpTerminalLaunch {
     const [executable, ...args] = command.split(" ");
-    return new AcpTerminalLaunch(String(executable), args, directory, "/w", {}, 1024);
+    return new AcpTerminalLaunch(String(executable), args, directory, "/w", variables, 1024);
   }
 
   private static async gateAnswersAsync(readOnlyChat: boolean, planning: boolean): Promise<string> {
