@@ -275,7 +275,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.registry = registry;
     this.events = events;
     this.wakes = new ChatWakes(context, log, () => this.changeWork());
-    this.owedWakes = new OwedWakes(timer, t => this.track(t, this.settleWakesAsync(t, [])));
+    this.owedWakes = new OwedWakes(t => this.track(t, this.settleWakesAsync(t, [])));
     this.attachments = attachments ?? new AttachmentStore(context.dataDirectory);
     this.sharedImages = sharedImages ?? new SharedImages(join(context.dataDirectory, Resources.sharedImagesDirectoryName), undefined, undefined, undefined, log);
     this.readHopLimit = readHopLimit;
@@ -1410,38 +1410,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async watchedEndedAsync(wake: ChatWake, transaction: SqlTransaction): Promise<boolean> {
     for (const id of wake.watchedIds)
-      if (!await this.watchedReplyEndedAsync(await this.messages.findAsync(id, transaction), transaction))
+      if (!this.watchedReplyEnded(await this.messages.findAsync(id, transaction)))
         return false;
     const open = [...await this.wakes.listAsync(ChatWakeState.Waiting, transaction), ...await this.wakes.listAsync(ChatWakeState.Ready, transaction)];
     return !open.some(t => ChatEngine.continues(t, wake));
   }
 
-  private async watchedReplyEndedAsync(reply: Message | null, transaction: SqlTransaction): Promise<boolean> {
+  private watchedReplyEnded(reply: Message | null): boolean {
     if (Object.isNull(reply) || reply.status !== MessageStatus.Completed)
       return ChatEngine.hasEnded(reply);
-    return [reply, ...await this.followUpsOfAsync(reply, transaction)]
-      .every(t => ChatEngine.hasEnded(t) && !this.state.runs.has(t.id) && !this.owedWakes.owes(t.id));
-  }
-
-  private async followUpsOfAsync(reply: Message, transaction?: SqlTransaction): Promise<readonly Message[]> {
-    const chain = new Map([[reply.id, reply.endedAt]]);
-    const followUps: Message[] = [];
-    for (const outline of await this.messages.listOutlinesAsync(reply.chatId, reply.sequence, transaction)) {
-      const ended = chain.get(outline.inReplyTo ?? String.empty);
-      if (Object.isNullOrUndefined(ended) || outline.createdAt <= ended)
-        continue;
-      const message = await this.messages.findAsync(outline.id, transaction);
-      if (ChatEngine.isOwnWake(message)) {
-        chain.set(message.id, message.endedAt);
-        followUps.push(message);
-      }
-    }
-    return followUps;
-  }
-
-  private static isOwnWake(message: Message | null): message is Message {
-    const payload = message?.details.at(0)?.payload;
-    return JsonObjects.is(payload) && payload[ProtocolResources.sourceField] === Resources.wakeSource;
+    return ChatEngine.hasEnded(reply) && !this.state.runs.has(reply.id) && !this.owedWakes.owes(reply.id);
   }
 
   private async followWakeAsync(wake: ChatWake, item: ReplyWork | null, turns: number, transaction: SqlTransaction): Promise<readonly ChatWake[]> {
@@ -1634,18 +1612,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   private async wakeTextOfAsync(wake: ChatWake, work: readonly ReplyWork[], transaction?: SqlTransaction): Promise<string> {
     const replies: string[] = [];
-    const followed = new Set<string>();
     for (const id of wake.watchedIds) {
-      const found = await this.messages.findAsync(id, transaction);
-      if (Object.isNull(found))
-        continue;
-      const followUps = found.status === MessageStatus.Completed ? await this.followUpsOfAsync(found, transaction) : [];
-      for (const followUp of followUps)
-        followed.add(followUp.id);
-      const reply = followUps.at(-1) ?? found;
-      replies.push(Resources.formatWakeReply(this.nameOf(reply), reply.id, reply.status, ChatEngine.quoteOf(reply)));
+      const reply = await this.messages.findAsync(id, transaction);
+      if (!Object.isNull(reply))
+        replies.push(Resources.formatWakeReply(this.nameOf(reply), reply.id, reply.status, ChatEngine.quoteOf(reply)));
     }
-    const handOffs = work.filter(t => !wake.watchedIds.includes(t.message.id) && !followed.has(t.message.id) && t.trigger.author === MessageAuthor.Provider)
+    const handOffs = work.filter(t => !wake.watchedIds.includes(t.message.id) && t.trigger.author === MessageAuthor.Provider)
       .map(t => Resources.formatWakeHandOff(this.nameOf(t.message), t.message.id));
     return [Resources.formatWakeHeader((await this.requireChatAsync(wake.watchedChatId, transaction)).title, wake.watchedChatId), ...replies,
       ...handOffs.length === 0 ? [] : [Resources.formatWakeHandOffs(handOffs.join(Resources.listSeparator))], Resources.wakeReadWhole]

@@ -912,6 +912,8 @@ export class CodexAdapter implements IProviderAdapter {
     ends.push(async () => {
       if (running.followUpItems === followUps)
         await this.wakeAsync(client, parent, listener, held, wake);
+      else
+        listener.onWakeDropped?.();
     });
     this.turnEnds.set(running, ends);
   }

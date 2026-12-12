@@ -899,7 +899,7 @@ export class AcpTasksTests {
     await wakingAdapter.shutdown();
 
     Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped]), JSON.stringify(running.taskEnds.map(t => t.status)));
-    Assert.areEqual(0, expecting.wakes.length);
+    Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([expecting.wakes.length, expecting.droppedWakes]));
     Assert.areEqual(1, expectingHost.programs.ended.length);
     Assert.areEqual(TurnOutcome.Interrupted, (await woken).outcome);
   }

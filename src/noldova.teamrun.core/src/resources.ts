@@ -143,7 +143,6 @@ export class Resources {
   public static readonly sendChangedBeforeAllowed: string = "Who this send starts changed before the person allowed it, so nothing was sent. Send it again.";
   public static readonly chatMovedWhileSent: string = "The chat moved to another project while this message was sent, so nothing was sent. Send it again.";
   public static readonly replyEndedWhileSent: string = "The reply this message was joining ended while it was sent, so nothing was sent. Send it again.";
-  public static readonly owedWakeGrace: number = 120000;
   public static readonly wakeSentByItself: string = "The reply sent its own message to this chat, so it wakes no one.";
   public static readonly unrestrictedModeRefused: string = "A teammate's message can't start a turn in an unrestricted mode; only the person can choose one.";
   public static readonly unchosenModeRefused: string = "A message from outside TeamRun's window can only ask for the mode the person chose for the chat or for the default teammate.";

@@ -1067,6 +1067,13 @@ export interface ITurnListener {
   onWakeOwed?(): void;
 
   /**
+   * Reports that the turn the provider said it would start once it read a background sub-agent's or task's end won't start: the session
+   * stopped or closed, or the provider dropped the end unread, so a sender waiting for that turn is woken now. Absent on a listener whose provider
+   * starts no such turn.
+   */
+  onWakeDropped?(): void;
+
+  /**
    * Reports that the provider started a turn on its own in this reply's session, such as when one of its background tasks ended, so that
    * turn shows as a new reply from the same teammate, after this one.
    * @param wake What started the turn.
@@ -3331,11 +3338,6 @@ export declare class Resources {
    * The text a lead's wake keeps when the report's later reply it followed sent its own message to the lead's chat, so the wake starts no turn.
    */
   public static readonly wakeSentByItself: string;
-  /**
-   * How long, in milliseconds, a wake waits for the turn a provider said it would start once a background sub-agent or task ended, before it
-   * gives up on it.
-   */
-  public static readonly owedWakeGrace: number;
   /**
    * The refusal of a teammate's send that asks for one of its kind's unrestricted modes, which only the person chooses.
    */
@@ -8444,6 +8446,8 @@ export declare class WakeTurn implements ITurnListener {
   public onTaskEndedAsync(end: TaskEnd): Promise<void>;
   /** @inheritdoc */
   public onWakeOwed(): void;
+  /** @inheritdoc */
+  public onWakeDropped(): void;
   /**
    * Passes the wake to the reply's listener, or returns `null` before the reply follows the turn.
    * @param wake What started the next turn.
@@ -11286,16 +11290,14 @@ export declare class TitleModel {
 
 /**
  * Holds the replies whose provider said it will start a turn on its own once it reads a background sub-agent's or task's end, so a sender
- * waiting for such a reply is woken after that turn, not before it. A mark ends when the provider starts its turn or declines to, or after a grace.
+ * waiting for such a reply is woken after that turn, not before it. A mark ends when the provider starts its turn, or says it won't start it.
  */
 export declare class OwedWakes {
   /**
    * Initializes the marks.
-   * @param timer Times each mark's grace.
-   * @param settle Settles the wakes watching a chat once a mark there is taken or its grace ends.
-   * @param grace How long a mark waits for its turn, in milliseconds; `Resources.owedWakeGrace` by default.
+   * @param settle Settles the wakes watching a chat once a mark there is taken.
    */
-  public constructor(timer: ITimer, settle: (chatId: string) => void, grace?: number);
+  public constructor(settle: (chatId: string) => void);
 
   /**
    * Marks a reply whose provider will start a turn on its own once it reads a background sub-agent's or task's end.
@@ -11311,7 +11313,7 @@ export declare class OwedWakes {
   public owes(messageId: string): boolean;
 
   /**
-   * Clears the marks of a chat once its provider started its own turn there, or declined to, and settles the chat's wakes.
+   * Clears the marks of a chat once its provider started its own turn there, or said it won't, and settles the chat's wakes.
    * @param chatId The chat.
    */
   public take(chatId: string): void;
@@ -11635,6 +11637,13 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Marks the reply only once its turn has ended, since an end the provider reads during the turn is answered in that turn.
    */
   public onWakeOwed(): void;
+
+  /**
+   * @inheritdoc
+   * @remarks
+   * Takes the chat's marks and settles its wakes.
+   */
+  public onWakeDropped(): void;
 
   /**
    * @inheritdoc

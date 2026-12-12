@@ -443,6 +443,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.owedWakes?.owe(this.message);
   }
 
+  public onWakeDropped(): void {
+    this.owedWakes?.take(this.message.chatId);
+  }
+
   public async onWakeAsync(wake: TurnWake): Promise<WakeTurn | null> {
     try {
       return Object.isNull(this.wakes) ? null : await this.wakes(this.message, wake, !this.finished);

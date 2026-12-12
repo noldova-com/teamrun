@@ -46,6 +46,7 @@ export class WakeTurnTests {
       onTaskOutput: (id, text) => { calls.push(`output ${id} ${text}`); },
       onTaskEndedAsync: t => { calls.push(`ended ${t.taskId} ${t.status}`); return Promise.resolve(); },
       onWakeOwed: () => { calls.push("owed"); },
+      onWakeDropped: () => { calls.push("dropped"); },
       onWakeAsync: t => { calls.push(`wake ${t.taskId}`); return Promise.resolve(next); },
       onSharedServerFailedAsync: t => { calls.push(`failed ${t.server} ${t.kind}`); return Promise.resolve(); }
     };
@@ -82,13 +83,14 @@ export class WakeTurnTests {
 
     await wake.onDetailAsync(new TurnDetail(DetailKind.Text, "Done", null, null));
     wake.onWakeOwed();
+    wake.onWakeDropped();
     Assert.areEqual("allow", await wake.onApprovalRequested(WakeTurnTests.ask));
     Assert.areEqual(WakeTurnTests.answers, await wake.onQuestionsAsked(WakeTurnTests.questions));
     Assert.isTrue(await wake.onWakeAsync(new TurnWake("t2", null)) === next);
     wake.end(WakeTurnTests.result);
 
     Assert.isTrue(await followed === WakeTurnTests.result);
-    Assert.areEqual(["detail Done", "owed", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(16).join("|"));
+    Assert.areEqual(["detail Done", "owed", "dropped", "ask Run npm test", "questions Which platform?", "wake t2"].join("|"), calls.slice(16).join("|"));
   }
 
   @TestMethod

@@ -1101,7 +1101,7 @@ export class CodexSubAgentsTests {
       Assert.areEqual(TurnOutcome.Completed, after.outcome);
       Assert.isTrue(next.texts.includes("Done."));
       Assert.areEqual(BackgroundTaskStatus.Completed, listener.taskEnds[0]?.status);
-      Assert.areEqual(0, listener.wakes.length);
+      Assert.areEqual(JSON.stringify([0, 1]), JSON.stringify([listener.wakes.length, listener.droppedWakes]));
     }
     finally { await adapter.shutdown(); }
   }

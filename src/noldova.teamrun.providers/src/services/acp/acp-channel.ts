@@ -93,6 +93,8 @@ export class AcpChannel implements IAcpClientListener {
     this.terminals?.endAll();
     for (const expected of this.expected.values())
       expected.waited.abort();
+    if (this.expected.size > 0)
+      this.listener?.onWakeDropped?.();
     this.expected.clear();
     const waking = this.waking;
     this.waking = null;
@@ -161,6 +163,7 @@ export class AcpChannel implements IAcpClientListener {
     this.expected.set(promptId, { wake, waited });
     void this.timer.delayAsync(this.wakeGrace, waited.signal).then(() => {
       this.expected.delete(promptId);
+      this.listener?.onWakeDropped?.();
       this.settle();
     }, () => undefined);
   }
