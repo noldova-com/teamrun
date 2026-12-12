@@ -877,8 +877,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.stoppedCommands.forgetTeammate(teammateId, chatId);
   }
 
-  public cancelCommandLaunches(): void {
-    this.childRuns.cancelLaunches();
+  public cancelCommandLaunches(chatId: string | null): void {
+    this.childRuns.cancelLaunches(chatId);
   }
 
   public async planFirstAsync(chatId: string): Promise<void> {

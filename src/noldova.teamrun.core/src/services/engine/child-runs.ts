@@ -270,8 +270,8 @@ export class ChildRuns {
     await this.requireWritableAsync(turn, open);
   }
 
-  public cancelLaunches(): void {
-    for (const run of [...this.startingCommands, ...this.commands.values()])
+  public cancelLaunches(chatId: string | null): void {
+    for (const run of [...this.startingCommands, ...this.commands.values()].filter(t => Object.isNull(chatId) || t.chatId === chatId))
       run.cancelLaunch();
   }
 

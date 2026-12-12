@@ -46,6 +46,7 @@ import {
   ChatResponderParams,
   ChatMemberModeParams,
   ChatMemberParams,
+  ChatPlanFirstParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -1923,11 +1924,12 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  public async cancelsTheSpawnOfAStartedCommandWhenTheChatsModeChangesOrItsTaskIsStoppedButNotOnOtherRequests(): Promise<void> {
+  public async cancelsTheSpawnOfAStartedCommandWhenTheChatsModeChangesOrItsTaskIsStoppedButNotOnOtherRequestsOrAnotherChatsChanges(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan"];
     host.adapter.readOnlyModes = ["plan"];
     const chat = await host.createChatAsync();
+    const other = await host.createChatAsync();
     const seen: string[] = [];
     host.adapter.holdTurn = async request => {
       const token = ChildRunsTests.tokenOf(request);
@@ -1936,7 +1938,11 @@ export class ChildRunsTests {
         tasks.push(await host.engine.startCommandAsync(new CommandStartParams(token, command, command)));
       seen.push(ChildRunsTests.launchesOf(host));
       await host.dispatcher.dispatch(new Request("members", MethodName.ChatListMembers, new ChatIdParams(chat.id).toJson()));
-      seen.push(ChildRunsTests.launchesOf(host));
+      const planning = new ChatResponder(null, new RequestedSettings("fake", null, null, null, "plan"), (await host.providerOfAsync()).id);
+      await ChildRunsTests.succeedAsync(host, MethodName.ChatResponderSet, new ChatResponderParams(other.id, planning).toJson());
+      const failed = await host.dispatcher.dispatch(new Request("failed", MethodName.ChatSetMemberMode,
+        new ChatMemberModeParams(chat.id, "missing-teammate", "plan").toJson()));
+      seen.push(`${failed.hasErrors} ${ChildRunsTests.launchesOf(host)}`);
       const [, tested] = tasks;
       Assert.isDefined(tested);
       await host.tasks.stop(new BackgroundTaskIdParams(tested.id));
@@ -1950,7 +1956,30 @@ export class ChildRunsTests {
     await ChildRunsTests.sendToAsync(host, chat.id);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(JSON.stringify(["open,open,open", "open,open,open", "open,cancelled,open", "cancelled,cancelled,cancelled"]), JSON.stringify(seen));
+    Assert.areEqual(JSON.stringify(["open,open,open", "true open,open,open", "open,cancelled,open", "cancelled,cancelled,cancelled"]), JSON.stringify(seen));
+  }
+
+  @TestMethod
+  public async cancelsTheSpawnOfAStartedCommandAsPlanFirstTurnsOnBeforeTheProviderIsToldToPlan(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const seen: string[] = [];
+    host.adapter.plansFirst = ids => {
+      seen.push(`${ids.length} ${ChildRunsTests.launchesOf(host)}`);
+      return Promise.resolve();
+    };
+    host.adapter.holdTurn = async request => {
+      await host.engine.startCommandAsync(new CommandStartParams(ChildRunsTests.tokenOf(request), "npm test", "Test"));
+      seen.push(ChildRunsTests.launchesOf(host));
+      await ChildRunsTests.succeedAsync(host, MethodName.ChatSetPlanFirst, new ChatPlanFirstParams(chat.id, true).toJson());
+    };
+
+    await ChildRunsTests.sendToAsync(host, chat.id);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["open", "1 cancelled"]), JSON.stringify(seen));
   }
 
   @TestMethod
