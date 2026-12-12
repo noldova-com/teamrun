@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { DataDirectory, OwnershipLock, ProcessSupervisor, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
@@ -39,6 +41,7 @@ export class RuntimeCommandStarterTests {
       ["/bin/zsh", ["-c", "npm test"], false, "/work"],
       ["/bin/sh", ["-c", "npm test"], false, "/work"]
     ]), JSON.stringify(starter.calls.map(t => [t.command.executable, t.command.arguments, t.command.isVerbatim, t.directory])));
+    Assert.areEqual(JSON.stringify(["/work", "/work", "/work", "/work"]), JSON.stringify(starter.calls.map(t => t.expectedFolder)));
     Assert.isTrue(starter.owns[3] === cases[3]?.[0]);
   }
 
@@ -68,7 +71,7 @@ export class RuntimeCommandStarterTests {
     try {
       const prepared = await new RuntimeCommandStarter(new RuntimeProcessStarter(context, directory.path, process.platform)).prepareAsync(
         `"${process.execPath}" -e "console.log(JSON.stringify(process.argv.slice(1)))" "a b" "x&y" plain`);
-      const running = prepared.start(directory.path, text => output.push(text), new AbortController().signal);
+      const running = prepared.start(realpathSync.native(directory.path), text => output.push(text), new AbortController().signal);
       const exit = await running.exited;
 
       Assert.areEqual(JSON.stringify({ code: 0, signal: null, error: null }), JSON.stringify(exit));
@@ -95,12 +98,43 @@ export class RuntimeCommandStarterTests {
       const commands = new RuntimeCommandStarter(new RuntimeProcessStarter(context, directory.path, process.platform));
       const refusal = commands.refusalOf("echo one\necho two");
       const prepared = await commands.prepareAsync("echo one\necho two");
-      const exit = await prepared.start(directory.path, text => output.push(text), new AbortController().signal).exited;
+      const exit = await prepared.start(realpathSync.native(directory.path), text => output.push(text), new AbortController().signal).exited;
 
       const isWindows = process.platform === "win32";
       Assert.areEqual(isWindows ? "On Windows, cmd.exe runs only a command's first line; join its commands with && on one line." : null, refusal);
       Assert.areEqual(JSON.stringify({ code: 0, signal: null, error: null }), JSON.stringify(exit));
       Assert.areEqual(JSON.stringify(isWindows ? ["one"] : ["one", "two"]), JSON.stringify(output.join("").trim().split(/\r?\n/)));
+    }
+    finally {
+      await supervisor.stopAllAsync();
+    }
+  }
+
+  @TestMethod
+  public async startsNoCommandThroughDesktopCoreInAFolderThatNoLongerResolvesToItself(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using shellFolder = new TemporaryDirectory();
+    using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
+    using shell = await ShellDatabase.openAsync(lock, ShellMigrations.all, new Date(), new RecordingOutput());
+    using database = new MemoryModuleDatabase();
+    const supervisor = ProcessSupervisor.create(shell, process.platform, process.env, new RecordingOutput());
+    const context = new RecordingPartContext(directory.path, database, directory.path);
+    context.startProcess = request => supervisor.startAsync("teamrun", request);
+    const root = realpathSync.native(directory.path);
+    const approved = join(root, "approved");
+    const link = join(root, "link");
+    mkdirSync(approved);
+    symlinkSync(approved, link, "junction");
+    const output: string[] = [];
+    try {
+      const prepared = await new RuntimeCommandStarter(new RuntimeProcessStarter(context, root, process.platform)).prepareAsync("echo ran");
+      const exit = await prepared.start(link, text => output.push(text), new AbortController().signal).exited;
+
+      Assert.areEqual(JSON.stringify([link, link]), JSON.stringify([context.requests[0]?.workingFolder, context.requests[0]?.expectedFolder]));
+      Assert.areEqual(JSON.stringify([null, null]), JSON.stringify([exit.code, exit.signal]));
+      Assert.isTrue(exit.error?.includes(realpathSync.native(approved)) === true, String(exit.error));
+      Assert.areEqual(String.empty, output.join(String.empty));
+      Assert.areEqual(0, supervisor.programs.length);
     }
     finally {
       await supervisor.stopAllAsync();
@@ -215,7 +249,7 @@ export class RuntimeCommandStarterTests {
 }
 
 class RecordingStarter implements IProcessStarter {
-  public readonly calls: { command: ProcessCommand; environment: NodeJS.ProcessEnv; directory: string | null }[] = [];
+  public readonly calls: { command: ProcessCommand; environment: NodeJS.ProcessEnv; directory: string | null; expectedFolder: string | null }[] = [];
   public readonly signals: (AbortSignal | null)[] = [];
   public readonly started: StartedProcess[] = [];
   public readonly owns: NodeJS.ProcessEnv[] = [];
@@ -228,9 +262,10 @@ class RecordingStarter implements IProcessStarter {
     this.refusal = refusal;
   }
 
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal: AbortSignal | null = null): StartedProcess {
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal: AbortSignal | null = null,
+    expectedFolder: string | null = null): StartedProcess {
     const started = new StartedProcess();
-    this.calls.push({ command, environment, directory });
+    this.calls.push({ command, environment, directory, expectedFolder });
     this.signals.push(signal);
     this.started.push(started);
     const refusal = this.startRefusal;

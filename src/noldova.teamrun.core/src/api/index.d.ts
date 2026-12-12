@@ -13836,7 +13836,8 @@ export interface ICommandStarter {
 export interface IPreparedCommand {
   /**
    * Starts the command.
-   * @param directory The folder it runs in.
+   * @param directory The real folder it runs in, as the engine checked it; the start fails, through the running command's exit, when the folder
+   * no longer resolves to itself right before the spawn, such as when a folder on its path was swapped for a link.
    * @param output Receives its output and errors as they come.
    * @param signal Cancels the start until the process has spawned, such as when the reply ends, the task is stopped or the chat's mode
    * changes while the starter is still finding the shell; it is not followed after the spawn.

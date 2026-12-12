@@ -26,7 +26,7 @@ export class PreparedShellCommand implements IPreparedCommand {
 
   public start(directory: string, output: (text: string) => void, signal: AbortSignal): IRunningCommand {
     const cancel = new SpawnCancel(signal);
-    const started = this.starter.start(this.shell, this.environment, directory, cancel.signal);
+    const started = this.starter.start(this.shell, this.environment, directory, cancel.signal, directory);
     started.once(Resources.spawnEvent, () => cancel.release());
     started.once(Resources.errorEvent, () => cancel.release());
     return { exited: PreparedShellCommand.follow(started, output), stopAsync: () => started.stopAsync() };

@@ -4148,9 +4148,12 @@ export declare class RuntimeProcessStarter implements IProcessStarter {
    * @param directory The program's working folder, or `null` for the work folder.
    * @param signal Passed to Noldova Desktop, which stops the program when it is aborted; `null` for none. A spent secret fails the start without asking
    * Desktop.
+   * @param expectedFolder Passed to Noldova Desktop as the request's expected folder, which refuses the start, through the process's failure,
+   * when `directory` no longer resolves to it right before the spawn; `null` for no check.
    * @returns The process.
    */
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null): StartedProcess;
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal | null, expectedFolder?: string | null)
+    : StartedProcess;
 
   /**
    * Reads the person's current environment from Noldova Desktop, as `IRuntimePartContext.readEnvironmentAsync` gives it, in place of the one
