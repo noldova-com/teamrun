@@ -626,8 +626,8 @@ describe("OrganizationViewComponent", () => {
     await create();
     await flow(asked, answer("r0", asked, "nobody", MessageStatus.Pending), answer("r1", asked, "bob", MessageStatus.Pending));
     await Wait.until(() => expect(routes()).toEqual(["route writing"]));
-    const faint = getComputedStyle(one(".nol-teamrun-flow-overlay path"));
-    expect([Number.parseFloat(faint.opacity) < 1, faint.strokeLinecap, faint.animationIterationCount]).toEqual([true, "round", "infinite"]);
+    const dotted = getComputedStyle(one(".nol-teamrun-flow-overlay path"));
+    expect([Number.parseFloat(dotted.opacity), dotted.strokeLinecap, dotted.animationIterationCount]).toEqual([1, "round", "infinite"]);
     await flow(answer("r1", asked, "bob", MessageStatus.Running));
     await Wait.until(() => expect([routes(), all(".nol-teamrun-flow-overlay .pulse").length]).toEqual([["route sent", "route writing"], 1]));
     await end(".pulse");
