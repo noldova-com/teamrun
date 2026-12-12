@@ -21,7 +21,7 @@
     "build:app": "node scripts/app.ts build",
     "build:docs": "npm run docs:build --workspace src/noldova.teamrun.docs",
     "docs:shots": "node node_modules/typescript/bin/tsc -p src/noldova.teamrun/tests/e2e && node node_modules/playwright/cli.js test --config src/noldova.teamrun/tests/e2e/docs-shots.config.ts",
-    "docs:shots:window": "node --env-file=src/noldova.teamrun.window/tests/docs-shots.env scripts/test.ts --filter src/noldova.teamrun.window/tests/docs-shots/",
+    "docs:shots:window": "node --env-file=src/noldova.teamrun.window/tests/docs-shots.env scripts/test.ts --filter noldova.teamrun.window/tests/docs-shots/",
     "format:documents": "node scripts/format-documents.ts",
     "install:app": "node scripts/app.ts install",
     "install:root": "node scripts/installs/root-install.ts --with-scripts",
