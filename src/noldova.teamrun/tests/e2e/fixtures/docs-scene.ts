@@ -10,6 +10,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { CodexDouble } from "./codex-double.ts";
+import type { DocsTool } from "./docs-tool.ts";
 
 export class DocsScene {
   public static readonly SCALE_SWITCHES: readonly string[] = ["--force-device-scale-factor=2"];
@@ -53,6 +54,11 @@ export class DocsScene {
 
   public command(asked: string, command: string, answer: string): this {
     this.turns.push({ asked, answer, command });
+    return this;
+  }
+
+  public tools(asked: string, tools: readonly DocsTool[], answer: string): this {
+    this.turns.push({ asked, answer, tools });
     return this;
   }
 

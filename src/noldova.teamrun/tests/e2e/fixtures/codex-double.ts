@@ -107,13 +107,13 @@ export class CodexDouble {
   public static readonly SOURCE_STARTED: string = "started with app-server --session-source app-server";
   private static readonly STARTING: string = "terminal.starting";
   private static readonly RUN_ATTEMPTS: number = 4;
+  private static readonly REFERENCE: RegExp = /\{\{(\w+)\.(\w+)\}\}/gu;
   private static readonly VERSION: string = "0.140.0";
   private static readonly HELP: string = "Usage: codex app-server [OPTIONS]\n\nOptions:\n      --session-source <SOURCE>  Session source recorded for threads this server creates\n";
   private readonly threads: Map<string, JsonReader> = new Map();
   private readonly listed: Map<string, readonly string[]> = new Map();
   private threadCounter: number = 0;
   private turnCounter: number = 0;
-  private readonly scene: JsonReader | null = CodexDouble.readScene();
 
   public static log(text: string): void {
     const file = process.env[CodexDouble.LOG_VARIABLE];
@@ -474,12 +474,14 @@ export class CodexDouble {
   }
 
   private sceneOf(method: string): Json | null {
-    const answers = this.scene?.hasField("answers") === true ? this.scene.readObject("answers") : null;
+    const scene = CodexDouble.readScene();
+    const answers = scene?.hasField("answers") === true ? scene.readObject("answers") : null;
     return answers?.hasField(method) === true ? answers.readObject(method).toJson() : null;
   }
 
   private scriptedTurnOf(prompt: string): JsonReader | null {
-    const turns = this.scene?.hasField("turns") === true ? this.scene.readObjectArray("turns") : [];
+    const scene = CodexDouble.readScene();
+    const turns = scene?.hasField("turns") === true ? scene.readObjectArray("turns") : [];
     return turns.find(t => prompt.trim().endsWith(t.readString("asked").trim())) ?? null;
   }
 
@@ -496,8 +498,15 @@ export class CodexDouble {
       const client = this.connect(turn.threadId);
       try {
         await client.startAsync();
-        for (const [index, tool] of tools.entries())
-          await this.callOrFailAsync(client, turn, `scene-${index}`, tool.readString("name"), tool.readObject("arguments").toJson());
+        const kept = new Map<string, JsonReader>();
+        for (const [index, tool] of tools.entries()) {
+          const args = CodexDouble.resolved(tool.readObject("arguments").toJson(), kept);
+          if (tool.hasField("keep"))
+            kept.set(tool.readString("keep"),
+              JsonReader.parse(CodexDouble.textOf(await this.callAsync(client, turn, `scene-${index}`, tool.readString("name"), args))));
+          else
+            await this.callOrFailAsync(client, turn, `scene-${index}`, tool.readString("name"), args);
+        }
         if (command !== null) {
           const opened = await this.callAsync(client, turn, "scene-open", "terminal_open", { explanation: "Run the tests in a terminal of this chat." });
           const terminalId = String(opened.readObject("structuredContent").readValue("terminal_id"));
@@ -514,6 +523,15 @@ export class CodexDouble {
   private static askedOf(text: string): string {
     const asked = text.lastIndexOf(CodexDouble.PERSON_LINE);
     return CodexDouble.TEAMMATE_OPENINGS.some(t => text.startsWith(t)) && asked !== -1 ? text.slice(asked + CodexDouble.PERSON_LINE.length) : text;
+  }
+
+  private static resolved(args: Json, kept: ReadonlyMap<string, JsonReader>): Json {
+    return JSON.parse(JSON.stringify(args).replace(CodexDouble.REFERENCE, (_, key: string, field: string) => {
+      const found = kept.get(key);
+      if (found === undefined)
+        throw new Error(`The scene keeps no result named ${key}.`);
+      return String(found.readValue(field));
+    }));
   }
 
   private static textOf(result: JsonReader): string {
