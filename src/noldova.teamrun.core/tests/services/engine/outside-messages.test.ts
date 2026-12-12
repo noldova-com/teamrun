@@ -100,6 +100,23 @@ export class OutsideMessagesTests {
   }
 
   @TestMethod
+  public async sendsNothingAndKeepsNoHandleOnceTheTokenItCameWithWasReset(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
+    const reset = new AbortController();
+    reset.abort();
+
+    const refused = await Assert.throwsAsync(() => host.engine.sendOutsideAsync(alice.id, "Hello", "Codex", null, reset.signal), ServiceException);
+    await host.engine.waitForIdle();
+
+    const chatId = String((await OutsideMessagesTests.chatsAsync(host))[alice.id]);
+    const sent = await host.messages.listAsync(new MessageListParams(chatId, null));
+    const handles = Object.keys(await OutsideMessagesTests.preferenceAsync(host, Resources.outsideMessagesPreference));
+    Assert.areEqual(JSON.stringify([ErrorCode.Unauthorized, Resources.outsideSendRevoked, 0, 0]),
+      JSON.stringify([refused.info.name, refused.message, sent.length, handles.length]));
+  }
+
+  @TestMethod
   public async makesTheTeammatesChatAgainWhenItsChatIsGoneAndRefusesATeammateNoOneKnows(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");

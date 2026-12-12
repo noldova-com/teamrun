@@ -37,5 +37,6 @@ Nothing is sent to it unasked: it reads replies when it asks for them.
 ## Reset the token
 
 Choose **Reset token**: the old token stops working at once, and you give the agent the new one.
+A message the old token sent that TeamRun hadn't yet passed to its teammate isn't sent, so no teammate starts on the old token's behalf after the reset.
 
 On a Linux desktop without a keyring, outside sessions stay off, and the page says so.

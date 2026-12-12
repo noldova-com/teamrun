@@ -530,8 +530,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.events.publish(new Event(EventName.MessageSendAbandoned, new MessageSendAbandonedPayload(sendId).toJson()));
   }
 
-  public sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId: string | null = null): Promise<string> {
-    return this.outside.sendOutsideAsync(teammateId, text, label, chatId);
+  public sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId: string | null = null,
+    revoked: AbortSignal = new AbortController().signal): Promise<string> {
+    return this.outside.sendOutsideAsync(teammateId, text, label, chatId, revoked);
   }
 
   public createChatAsync(params: ChatCreateParams): Promise<Chat> {

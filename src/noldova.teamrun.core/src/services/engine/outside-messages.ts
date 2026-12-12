@@ -53,12 +53,12 @@ export class OutsideMessages implements IOutsideMessages {
     return this.outside.isOutsideAsync(chatId, transaction);
   }
 
-  public async sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId: string | null = null): Promise<string> {
+  public async sendOutsideAsync(teammateId: string | null, text: string, label: string, chatId: string | null, revoked: AbortSignal): Promise<string> {
     const teammate = !Object.isNull(chatId) ? await this.outsideTeammateInAsync(await this.requireChatAsync(chatId), teammateId)
       : !Object.isNull(teammateId) ? await this.requireTeammateAsync(teammateId) : null;
     if (Object.isNull(teammate))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.outsideTeammateOrChatRequired, []);
-    const result = await this.startAsync(teammate, text, label, chatId);
+    const result = await this.startAsync(teammate, text, label, chatId, revoked);
     return this.outside.rememberAsync(result.sent.id);
   }
 
@@ -106,10 +106,12 @@ export class OutsideMessages implements IOutsideMessages {
     return this.outside.forgetAsync();
   }
 
-  private async startAsync(teammate: Teammate, text: string, label: string, chatId: string | null): Promise<MessageSendResult> {
+  private async startAsync(teammate: Teammate, text: string, label: string, chatId: string | null, revoked: AbortSignal): Promise<MessageSendResult> {
     const target = chatId ?? await this.outside.prepareAsync(teammate);
     if (await this.capEndsTasksAsync(teammate, target))
       throw new ServiceException(ErrorCode.Conflict, Resources.formatOutsideCapEndsTasks(target), [target]);
+    if (revoked.aborted)
+      throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
     return this.sendMessageAsync(new MessageSendParams(target, text, null, null, [], [], teammate.id), null, null, undefined,
       new MessageSender(target, null, label, true));
   }
