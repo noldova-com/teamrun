@@ -5122,6 +5122,69 @@ describe("HistoryMessageComponent", () => {
       expect(chips()).toEqual([Resources.awaitingApprovalLabel]);
     });
 
+    it("counts a finished reply's running background agents in its header chip with its tasks, and says how long the background work went on after it once it ends", async () => {
+      const ended = "2026-09-10T08:01:00.000Z";
+      const task = (id: string, status: BackgroundTaskStatus, end: string | null): BackgroundTask =>
+        new BackgroundTask(id, "c1", "m2", "claude", `run ${id}`, status, null, SampleData.timestamp, end, "");
+      const tasks = [task("t1", BackgroundTaskStatus.Running, null), task("t2", BackgroundTaskStatus.Running, null), task("t3", BackgroundTaskStatus.Completed, "2026-09-10T08:00:30.000Z")];
+      context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks(tasks));
+      const store = BackgroundTaskStoreService.of(context);
+      store.watch("c1");
+      await Wait.until(() => expect(store.tasksOf("c1")).toHaveLength(3));
+      const agent = (sequence: number, status: SubAgentStatus): MessageDetail =>
+        detail(sequence, DetailKind.SubAgent, `Agent ${sequence}`, new SubAgent(`a${sequence}`, "Explore", `Agent ${sequence}`, null, status, true).toJson());
+      const step = (sequence: number, parent: number, at: string): MessageDetail => new MessageDetail(sequence, DetailKind.Command, "> ls", { tool: "Bash" }, at, parent);
+      const reply = (first: SubAgentStatus, second: SubAgentStatus): Message => new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
+        [detail(0, DetailKind.Text, "Two agents are on it."), agent(1, first), agent(2, second), step(3, 1, "2026-09-10T08:04:00.000Z"),
+          step(4, 2, "2026-09-10T08:09:58.000Z"), step(5, 0, "2026-09-10T08:20:00.000Z")], SampleData.provenance, SampleData.timestamp, SampleData.timestamp, ended);
+      const chips = (): string[] => [...element().querySelectorAll(".nol-message-header .nol-chip")].map(t => Required.of(t.textContent).trim());
+      const notes = (): string[] => [...element().querySelectorAll(".background-ended-note")].map(t => Required.of(t.textContent).trim());
+      const shown: string[][][] = [];
+      const show = async (first: SubAgentStatus, second: SubAgentStatus): Promise<void> => {
+        render(reply(first, second));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        shown.push([chips(), notes()]);
+      };
+      const end = async (index: number, at: string): Promise<void> => {
+        context.emit(EventName.BackgroundTaskUpdated, Required.of(tasks[index]).withEnd(BackgroundTaskStatus.Completed, 0, at).toJson());
+        await fixture.whenStable();
+      };
+
+      await show(SubAgentStatus.Running, SubAgentStatus.Running);
+      await end(0, "2026-09-10T08:03:00.000Z");
+      await show(SubAgentStatus.Completed, SubAgentStatus.Running);
+      await end(1, "2026-09-10T08:02:00.000Z");
+      await show(SubAgentStatus.Completed, SubAgentStatus.Running);
+      await show(SubAgentStatus.Completed, SubAgentStatus.Completed);
+
+      expect(shown).toEqual([[["2 tasks, 2 agents running"], []], [["1 task, 1 agent running"], []], [["1 agent running"], []],
+        [[], ["The background work went on for 8m 58s after this reply."]]]);
+      const text = Required.of([...element().querySelectorAll("p")].find(t => t.textContent?.trim() === "Two agents are on it."));
+      AppearanceFixture.expectPixels(Required.of(element().querySelector(".background-ended-note")).getBoundingClientRect().left, text.getBoundingClientRect().left);
+    });
+
+    it("takes a background agent's own end from its row's start and duration when it ends after its last step, or has no step at all", async () => {
+      const ended = "2026-09-10T08:01:00.000Z";
+      const agent = (sequence: number, at: string, durationMs: number | null): MessageDetail => new MessageDetail(sequence, DetailKind.SubAgent, `Agent ${sequence}`,
+        new SubAgent(`a${sequence}`, "Explore", `Agent ${sequence}`, null, SubAgentStatus.Completed, true, null, null, durationMs).toJson(), at);
+      const notes = (): string[] => [...element().querySelectorAll(".background-ended-note")].map(t => Required.of(t.textContent).trim());
+      const shown: string[][] = [];
+      const show = async (...rows: MessageDetail[]): Promise<void> => {
+        render(new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [detail(0, DetailKind.Text, "On it."), ...rows],
+          SampleData.provenance, SampleData.timestamp, SampleData.timestamp, ended));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        shown.push(notes());
+      };
+
+      await show(agent(1, "2026-09-10T08:00:10.000Z", 600000), new MessageDetail(2, DetailKind.Command, "> ls", { tool: "Bash" }, "2026-09-10T08:05:00.000Z", 1));
+      await show(agent(1, "2026-09-10T08:00:10.000Z", 180000));
+      await show(agent(1, "2026-09-10T08:00:10.000Z", null));
+
+      expect(shown).toEqual([["The background work went on for 9m 10s after this reply."], ["The background work went on for 2m 10s after this reply."], []]);
+    });
+
     it("frames a reply's plan at its text's width like its code block, with the code block's border, corners, colours and header, its glyph, title, progress and chevron 0.5rem apart, folded to its header alone", async () => {
       const title = `${"Move the cache to the new store ".repeat(8)}now`;
       const text = detail(4, DetailKind.Plan, title, new ReplyPlan([], null, title).toJson());

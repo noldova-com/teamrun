@@ -21,7 +21,8 @@
 
 .hand-off-note,
 .wake-note,
-.resume-note {
+.resume-note,
+.background-ended-note {
   padding-inline-start: var(--nol-space-3);
   border-inline-start: calc(var(--nol-border-width) * 2) solid var(--nol-text-muted);
   color: var(--nol-text-muted);
@@ -72,7 +73,8 @@
 }
 
 .wake-note,
-.resume-note {
+.resume-note,
+.background-ended-note {
   margin: 0;
 }
 

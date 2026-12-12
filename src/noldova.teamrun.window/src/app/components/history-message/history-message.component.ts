@@ -432,10 +432,22 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
   protected readonly runningTasksLabel: Signal<string | null> = computed(() => {
     const message = this.message();
-    const count = this.isPerson() || this.continued() ? 0
-      : [message, ...this.followers()].reduce((sum, t) => sum + this.tasks.runningCountOf(t.chatId, t.id), 0);
+    const members = this.isPerson() || this.continued() ? [] : [message, ...this.followers()];
+    const tasks = members.reduce((sum, t) => sum + this.tasks.runningCountOf(t.chatId, t.id), 0);
+    const agents = members.reduce((sum, t) => sum + this.formatter.backgroundAgentsOf(t).filter(u => u.isRunning).length, 0);
 
-    return count > 0 ? Resources.formatRunningTasks(count) : null;
+    return tasks + agents > 0 ? Resources.formatRunningWork(tasks, agents) : null;
+  });
+  protected readonly backgroundEnded: Signal<string | null> = computed(() => {
+    const message = this.message();
+    if (Object.isNull(message.endedAt) || this.isPerson())
+      return null;
+    const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
+    const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
+    if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
+      return null;
+    const after = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0) - Date.parse(message.endedAt);
+    return after >= Resources.backgroundEndedMinimum ? Resources.formatBackgroundEnded(Resources.formatDuration(after)) : null;
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
@@ -984,7 +996,8 @@ export class HistoryMessageComponent implements OnInit {
       ...Object.isNull(this.wakeNote()) ? [] : [new MessageSlot(Resources.wakeNoteSlot)]];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
-    return [...wake, ...resume, ...sustain, ...blocks];
+    const ended = Object.isNull(this.backgroundEnded()) ? [] : [new MessageSlot(Resources.backgroundEndedSlot)];
+    return [...wake, ...resume, ...sustain, ...blocks, ...ended];
   }
 
   private linkedText(key: number, text: string): string {
