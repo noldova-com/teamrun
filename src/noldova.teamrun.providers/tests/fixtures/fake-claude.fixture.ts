@@ -7,7 +7,7 @@
  */
 
 import { execSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -91,10 +91,18 @@ export class FakeClaude {
       return;
     }
 
+    if (output === "key-at-summary-end") {
+      process.stdout.write(`${"x".repeat(495)}${FakeClaude.keyOf()}\n`);
+      return;
+    }
+
     process.stdout.write(`${output ?? "{\"loggedIn\":false}"}\n`);
   }
 
   private static keyOf(): string {
+    const descriptor = process.env["CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"];
+    if (descriptor !== undefined)
+      return readFileSync(Number(descriptor), "utf8").trim();
     const at = process.argv.indexOf("--settings");
     if (at < 0)
       return process.env["ANTHROPIC_API_KEY"] ?? "no-key";

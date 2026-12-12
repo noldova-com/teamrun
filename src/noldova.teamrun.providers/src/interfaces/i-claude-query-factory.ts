@@ -9,8 +9,9 @@
 import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import type { ProcessOrigin } from "../models/process-origin.js";
+import type { ProcessSecret } from "../models/process-secret.js";
 import type { IClaudeQuery } from "./i-claude-query.js";
 
 export interface IClaudeQueryFactory {
-  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin): IClaudeQuery;
+  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
 }

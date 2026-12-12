@@ -131,6 +131,11 @@ Above the form, the page lists each key by name with its value hidden and shows 
 TeamRun keeps the value in your system's secret store.
 You can rename a key or remove it.
 Removal takes effect immediately, without confirmation, and switches every provider using the key back to its own sign-in.
+If your system's secret store is locked, removal is refused; unlock it and remove the key again.
+
+TeamRun keeps hiding a removed Anthropic key where Claude Code quoted it, such as in a session's summary.
+For that, its database keeps the key's length and two one-way fingerprints of the whole key, never the key or any part of it, on this computer only and for good; they aren't shared with your other devices.
+A piece of a removed key cut off at the edge of a text isn't hidden, and a key shorter than 20 characters keeps no fingerprint, so it isn't hidden once removed.
 
 ## Outside sessions
 

@@ -8,6 +8,7 @@
 import "@noldova/context.core";
 import {
   AuthStatus,
+  ClaudeKeyGate,
   type DiscoveredProfile,
   NameOrder,
   type PlanUsage,
@@ -28,10 +29,12 @@ import type { UsageFormatterService } from "./usage-formatter.service";
 export class ProviderRows {
   private readonly store: ChatStoreService;
   private readonly usage: UsageFormatterService;
+  private readonly platform: string;
 
-  public constructor(store: ChatStoreService, usage: UsageFormatterService) {
+  public constructor(store: ChatStoreService, usage: UsageFormatterService, platform: string = navigator.platform) {
     this.store = store;
     this.usage = usage;
+    this.platform = platform;
   }
 
   public groupOf(kind: string, providers: readonly Provider[]): ProviderGroup {
@@ -148,9 +151,16 @@ export class ProviderRows {
     const limits = Object.isNull(plan) ? [] : this.usage.limitsOf(plan);
     const limitsNote = Object.isNull(plan) || limits.length > 0 ? null : Resources.formatNoLimits(this.kindNameOf(provider.kind));
     const apiKey = Object.isNull(provider.apiKeyId) ? null
-      : Resources.formatProviderApiKeyInUse(this.store.apiKeys()?.find(t => t.id === provider.apiKeyId)?.label ?? null);
+      : Resources.formatProviderApiKeyInUse(this.store.apiKeys()?.find(t => t.id === provider.apiKeyId)?.label ?? null, this.usesKeyHelper(provider),
+        this.usesKeyHelper(provider) && !this.platform.startsWith(Resources.windowsPlatformPrefix));
     return new ProviderRow(provider, status, dot, account, detail, isNote, isFailed, isError, announcement, sameAccountAs, tag, limits, limitsNote, warning,
       command, apiKey);
+  }
+
+  private usesKeyHelper(provider: Provider): boolean {
+    if (provider.kind !== Resources.claudeKind || !Object.isNull(provider.serverAddress))
+      return false;
+    return this.platform.startsWith(Resources.windowsPlatformPrefix) || !ClaudeKeyGate.readsDescriptor(provider.harnessVersion);
   }
 
   private static planOf(identity: ProviderIdentity | null, usage: PlanUsage | null): string | null {

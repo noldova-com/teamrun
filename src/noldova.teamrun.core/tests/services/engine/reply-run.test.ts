@@ -1465,6 +1465,39 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async leavesNoMoveNoteOrEventWhenTheRunningReplyIsRemovedBeforeTheNoteSaves(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const update = host.messages.updateFoundAsync.bind(host.messages);
+    host.messages.updateFoundAsync = async (message, transaction) => {
+      if (Object.isUndefined(transaction) && message.details.at(-1)?.kind === DetailKind.Note)
+        await host.chats.removeFromAsync(message.chatId, message.sequence);
+      return await update(message, transaction);
+    };
+
+    for (const mover of ["manager", "person"]) {
+      const chat = await host.createChatAsync();
+      const reply = new Message(mover, chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null, null, []);
+      await host.messages.insertAsync(reply);
+      const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path,
+        null, host.log);
+      await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
+      run.onCommandMovable(new MovableCommand("tu1", () => Promise.resolve(true)));
+      const seen = host.listener.events.length;
+
+      if (mover === "manager") {
+        const result = await run.moveCommandsAsync("Lead", ReplyRunTests.allowedAsync);
+        Assert.areEqual(JSON.stringify([["npm test"], ["npm test"]]), JSON.stringify([result.moved, result.unrecorded]));
+      } else {
+        const moved = await run.moveCommandAsync(0, null);
+        Assert.areEqual(JSON.stringify([DetailKind.Command]), JSON.stringify(moved.details.map(t => t.kind)));
+      }
+      Assert.isNull(await host.messages.findAsync(reply.id));
+      Assert.isFalse(host.listener.events.slice(seen).some(t => t.name === EventName.DetailAppended));
+      Assert.isTrue(host.log.lines.includes(Resources.formatCommandMoveNotRecorded(chat.id, "ServiceException")));
+    }
+  }
+
+  @TestMethod
   public async keepsAMoveTheProviderTookWhenItsNoteCantBeSavedDuringOrAfterTheReplyAndLogsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

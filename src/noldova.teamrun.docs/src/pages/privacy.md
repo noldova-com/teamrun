@@ -16,6 +16,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   For OpenCode, Antigravity, Pi, fx and Muse Code it keeps only whether the provider is signed in.
 - **Each reply** keeps which provider, model, effort and speed answered it, but not your email, plan, organization or sign-in method, so signing out or removing a provider leaves none of them in a chat.
 - **Secrets you give TeamRun:** [API keys](settings.md#api-keys), a local ACP command's values, an MCP server's saved secrets and its sign-in tokens are kept in your system's secret store, never in TeamRun's database.
+  When you remove an API key, TeamRun's database keeps its length and two one-way fingerprints of the whole key, on this computer only and for good, so the key stays hidden where Claude Code quoted it; [API keys](settings.md#api-keys) says what that covers.
 - **Your own MCP servers:** TeamRun reads your providers' MCP settings to list them, and keeps only the servers' names.
 - **Earlier copies:** deleted data can stay in the database file's free space, and in its last backups, until it's written over.
 

@@ -55,6 +55,25 @@ export class DeltaStreamTests {
   }
 
   @TestMethod
+  public async settlesBehindAnActiveReportWithoutRepeatingItAndReleasesTheItem(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const stream = new DeltaStream(listener, 1000);
+    const held = Promise.withResolvers<void>();
+    listener.heldDetail = held.promise;
+    stream.append("a", DetailKind.Text, "shown");
+    const first = stream.flushAsync();
+    await Wait.until(() => listener.details.length === 1, "The first report never started.");
+    const end = stream.flushAsync(true);
+    held.resolve();
+    await Promise.all([first, end]);
+
+    stream.append("a", DetailKind.Text, "fresh");
+    await stream.flushAsync(true);
+
+    Assert.areEqual(JSON.stringify(["shown", "fresh"]), JSON.stringify(listener.finishedDetails.map(t => t.text)));
+  }
+
+  @TestMethod
   public async reportsTheNextItemOnlyOnceTheListenerReturnedFromTheLast(): Promise<void> {
     const listener = new RecordingTurnListener();
     const stream = new DeltaStream(listener, 1000);
@@ -93,5 +112,19 @@ export class DeltaStreamTests {
 
     Assert.areEqual("The listener failed.", failure.message);
     Assert.areEqual(JSON.stringify(["lost", "kept"]), JSON.stringify(listener.details.map(t => t.text)));
+  }
+
+  @TestMethod
+  public async reportsOnlyWhatTheHoldGivesAndSkipsAReportItLeavesBlank(): Promise<void> {
+    const listener = new RecordingTurnListener();
+    const stream = new DeltaStream(listener, 1000, { holdBack: t => t.slice(0, Math.max(0, t.length - 3)) });
+
+    stream.append("a", DetailKind.Text, "abc");
+    await stream.flushAsync();
+    stream.append("a", DetailKind.Text, "def");
+    stream.append("b", DetailKind.Reasoning, "ghijk");
+    await stream.flushAsync();
+
+    Assert.areEqual(JSON.stringify([["a", "abc"], ["b", "gh"]]), JSON.stringify(listener.details.map(t => [t.providerItemId, t.text])));
   }
 }

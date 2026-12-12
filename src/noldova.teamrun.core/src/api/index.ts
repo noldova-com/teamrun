@@ -84,6 +84,7 @@ export { ChatWakesMigration } from "../models/migrations/chat-wakes-migration.js
 export { BackgroundTasksMigration } from "../models/migrations/background-tasks-migration.js";
 export { AcpAgentsMigration } from "../models/migrations/acp-agents-migration.js";
 export { ApiKeysMigration } from "../models/migrations/api-keys-migration.js";
+export { RemovedApiKeyDigestsMigration } from "../models/migrations/removed-api-key-digests-migration.js";
 export { InstructionEditsMigration } from "../models/migrations/instruction-edits-migration.js";
 export { ReplyPanelIndexesMigration } from "../models/migrations/reply-panel-indexes-migration.js";
 export { OrganizationChatTitlesMigration } from "../models/migrations/organization-chat-titles-migration.js";
@@ -103,6 +104,7 @@ export { CheckpointFoldersMigration } from "../models/migrations/checkpoint-fold
 export { DepartmentsMigration } from "../models/migrations/departments-migration.js";
 export { AcpAgentOffer } from "../models/acp-agent-offer.js";
 export { AcpStoredAgent } from "../models/acp-stored-agent.js";
+export { RemovedApiKeyDigest } from "../models/removed-api-key-digest.js";
 export { StoredApiKey } from "../models/stored-api-key.js";
 export { StoredInstructionEdit } from "../models/stored-instruction-edit.js";
 export { SharedMcpFailure } from "../models/shared-mcp-failure.js";

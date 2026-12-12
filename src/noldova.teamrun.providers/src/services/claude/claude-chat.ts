@@ -20,11 +20,13 @@ import { InvalidOperationException } from "../../exceptions/invalid-operation.ex
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
 import { EndedClaudeTask } from "../../models/ended-claude-task.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
+import { ClaudeKeyHandoff } from "../../models/claude-key-handoff.js";
 import { Resources } from "../../resources.js";
 import { Deadline } from "../deadline.js";
 import { DeltaStream } from "../delta-stream.js";
 import { FailureDescriber } from "../failure-describer.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
+import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeInput } from "./claude-input.js";
 import { ClaudeModes } from "./claude-modes.js";
 import { ClaudePendingRun } from "./claude-pending-run.js";
@@ -39,6 +41,7 @@ export class ClaudeChat {
   public readonly input: ClaudeInput = new ClaudeInput();
   public readonly abort: AbortController = new AbortController();
   public readonly stderr: TailBuffer = new TailBuffer(Resources.maximumStderrChunks);
+  private keyHandoff: ClaudeKeyHandoff = ClaudeKeyHandoff.none;
   public readonly terminalSecrets: TerminalSecrets = new TerminalSecrets();
   public readonly tasks: ClaudeTasks;
   public readonly plan: ClaudePlan;
@@ -76,8 +79,9 @@ export class ClaudeChat {
   private leaveTo: PermissionMode | null = null;
   private readonly requestTimeout: number;
   private readonly token: string | null;
-  private readonly log: ILog | null;
+  private readonly diagnostics: ClaudeDiagnostics;
   private readonly ownServersStarted: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null;
+  private readonly refreshMasks: () => Promise<void>;
   private readonly silence: Deadline;
   private readonly idle: Deadline;
   private readonly unstarted: Deadline;
@@ -91,14 +95,16 @@ export class ClaudeChat {
   private compacting: Promise<void> = Promise.resolve();
 
   public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void,
-    tasks: ClaudeTasks = new ClaudeTasks(), plan: ClaudePlan = new ClaudePlan(), subAgents: ClaudeSubAgents = new ClaudeSubAgents(), token: string | null = null,
+    refreshMasks: () => Promise<void>, tasks: ClaudeTasks = new ClaudeTasks(), plan: ClaudePlan = new ClaudePlan(),
+    subAgents: ClaudeSubAgents = new ClaudeSubAgents(), token: string | null = null,
     log: ILog | null = null, requestTimeout: number = Resources.claudeUsageTimeout,
     ownServersStarted: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null = null, timer: ITimer = new NodeTimer(),
     silenceLimit: number = Resources.silenceLimit, idleLimit: number = Resources.idleLimit) {
     this.key = key;
+    this.refreshMasks = refreshMasks;
     this.requestTimeout = requestTimeout;
     this.token = token;
-    this.log = log;
+    this.diagnostics = ClaudeDiagnostics.of(log);
     this.ownServersStarted = ownServersStarted;
     this.wait = wait;
     this.streamInterval = streamInterval;
@@ -191,7 +197,7 @@ export class ClaudeChat {
       this.leaveTo = null;
     }
     catch (error) {
-      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudePlanModeStayed(FailureDescriber.describe(error)), null, null));
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudePlanModeStayed(this.diagnostics.describe(error)), null, null));
     }
   }
 
@@ -319,7 +325,7 @@ export class ClaudeChat {
   }
 
   private async end(): Promise<void> {
-    await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.log));
+    await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.diagnostics));
     let timer: NodeJS.Timeout | undefined;
     try {
       await Promise.race([this.query?.interrupt(), new Promise<void>(resolve => timer = setTimeout(resolve, this.wait))]);
@@ -370,7 +376,7 @@ export class ClaudeChat {
     await this.stoppedAgents;
     await this.closeStepAsync(this.settleAsync(failure));
     await this.closeStepAsync(this.endWakeAsync(failure));
-    await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.log));
+    await this.closeStepAsync(this.tasks.endAllAsync(this.wait, this.diagnostics));
   }
 
   private async closeStepAsync(step: Promise<void>): Promise<void> {
@@ -378,7 +384,7 @@ export class ClaudeChat {
       await step;
     }
     catch (error) {
-      this.log?.write(Resources.formatClaudeChatCloseFailed(this.currentSessionId, FailureDescriber.describe(error)));
+      this.diagnostics.write(Resources.formatClaudeChatCloseFailed(this.currentSessionId, this.diagnostics.describe(error)));
     }
   }
 
@@ -554,7 +560,8 @@ export class ClaudeChat {
       this.interruptQuery();
       return;
     }
-    await this.openWakeAsync(wake, query);
+    if (!await this.openWakeAsync(wake, query))
+      this.endUnstartedWake(null);
   }
 
   private dropEnded(): void {
@@ -563,7 +570,7 @@ export class ClaudeChat {
   }
 
   private async wakeForEndedAsync(ended: readonly EndedClaudeTask[]): Promise<void> {
-    this.log?.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.map(t => t.notification.task_id).join(Resources.listSeparator)));
+    this.diagnostics.write(Resources.formatClaudeUnreadTaskWake(this.currentSessionId, ended.map(t => t.notification.task_id).join(Resources.listSeparator)));
     const only = ended.length === 1 ? ended.at(0)?.wake : undefined;
     let wake: WakeTurn | null;
     try {
@@ -582,10 +589,15 @@ export class ClaudeChat {
     this.keepOpen();
     this.waking = true;
     try {
-      await this.openWakeAsync(wake, query);
+      if (!await this.openWakeAsync(wake, query)) {
+        await this.closeStepAsync(this.endWakeAsync(null));
+        this.waking = false;
+        this.closeWhenIdle();
+        return;
+      }
     }
     catch (error) {
-      await this.closeStepAsync(this.endWakeAsync(FailureDescriber.describe(error)));
+      await this.closeStepAsync(this.endWakeAsync(this.diagnostics.describe(error)));
       this.waking = false;
       this.failEndedWake(error);
       return;
@@ -596,15 +608,17 @@ export class ClaudeChat {
   }
 
   private failEndedWake(error: unknown): void {
-    this.log?.write(Resources.formatClaudeUnreadTaskWakeFailed(this.currentSessionId, FailureDescriber.describe(error)));
+    this.diagnostics.write(Resources.formatClaudeUnreadTaskWakeFailed(this.currentSessionId, this.diagnostics.describe(error)));
     this.closeWhenIdle();
   }
 
-  private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery): Promise<void> {
+  private async openWakeAsync(wake: WakeTurn, query: IClaudeQuery): Promise<boolean> {
     const planning = this.isPlanning;
     const asked = Object.isNull(wake.mode) ? null : ClaudeModes.of(wake.mode);
     const left = wake.planFirst ? asked ?? (planning ? this.leaveTo : this.mode ?? this.leaveTo) : null;
     const turn = this.beginWake(wake, Object.isNull(left) ? null : () => this.setPermissionMode(left));
+    if (!await this.refreshedAsync(turn))
+      return false;
     const token = this.token;
     if (!Object.isNull(token))
       await wake.onToolsAsync(async t => {
@@ -619,6 +633,18 @@ export class ClaudeChat {
     await this.applySender(query, wake.environment, wake);
     if (!Object.isNull(this.init))
       await turn.handle(this.init, query);
+    return true;
+  }
+
+  private async refreshedAsync(turn: ClaudeTurn): Promise<boolean> {
+    try {
+      await this.refreshMasks();
+      return true;
+    }
+    catch (error) {
+      turn.fail(this.diagnostics.describe(error));
+      return false;
+    }
   }
 
   private async switchTo(mode: PermissionMode): Promise<void> {
@@ -644,7 +670,7 @@ export class ClaudeChat {
       await this.returnToPlan();
     }
     catch (error) {
-      await wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeWakePlanModeRefused(FailureDescriber.describe(error)), null, null));
+      await wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeWakePlanModeRefused(this.diagnostics.describe(error)), null, null));
       turn.markInterrupted();
       this.interruptQuery();
     }
@@ -652,7 +678,7 @@ export class ClaudeChat {
 
   private async refuseAsync(wake: WakeTurn): Promise<void> {
     this.refused = true;
-    this.log?.write(Resources.formatClaudeWakeTokenRefused(this.currentSessionId));
+    this.diagnostics.write(Resources.formatClaudeWakeTokenRefused(this.currentSessionId));
     await wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeWakeToolsRefused, null, null));
   }
 
@@ -690,7 +716,7 @@ export class ClaudeChat {
       await query.applyFlagSettings({ env: await this.checkedSenderOf(query, environment, listener) });
     }
     catch (error) {
-      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeSenderRefused(FailureDescriber.describe(error)), null, null));
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeSenderRefused(this.diagnostics.describe(error)), null, null));
     }
   }
 
@@ -715,7 +741,7 @@ export class ClaudeChat {
       await waker.turn.finishAsync();
     }
     catch (error) {
-      waker.turn.fail(FailureDescriber.describe(error));
+      waker.turn.fail(this.diagnostics.describe(error));
       throw error;
     }
     finally {
@@ -836,7 +862,7 @@ export class ClaudeChat {
       wake = await listener.onWakeAsync(new TurnWake(null, null, true));
     }
     catch (error) {
-      this.log?.write(Resources.formatClaudeCompactionWakeFailed(this.currentSessionId, FailureDescriber.describe(error)));
+      this.diagnostics.write(Resources.formatClaudeCompactionWakeFailed(this.currentSessionId, this.diagnostics.describe(error)));
       this.closeWhenIdle();
       return;
     }
@@ -852,7 +878,12 @@ export class ClaudeChat {
     }
     this.keepOpen();
     this.waking = true;
-    this.beginWake(wake, null);
+    if (!await this.refreshedAsync(this.beginWake(wake, null))) {
+      await this.closeStepAsync(this.endWakeAsync(null));
+      this.waking = false;
+      this.closeWhenIdle();
+      return;
+    }
     this.send(ClaudePrompt.of(CoreResources.compactCommand, [], randomUUID()));
     this.unstarted.start();
   }
@@ -882,7 +913,7 @@ export class ClaudeChat {
       await waker.turn.endUnsentAsync(note);
     }
     catch (error) {
-      this.log?.write(Resources.formatClaudeWakeNoteFailed(this.currentSessionId, FailureDescriber.describe(error)));
+      this.diagnostics.write(Resources.formatClaudeWakeNoteFailed(this.currentSessionId, this.diagnostics.describe(error)));
     }
     finally {
       waker.wake.end(waker.turn.toResult());
@@ -896,14 +927,17 @@ export class ClaudeChat {
   }
 
   private async endUnsentWakeAsync(wake: WakeTurn): Promise<void> {
-    const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval));
+    const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
+    const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, undefined, undefined, undefined, undefined, null, null, undefined, undefined, null,
+      null, this.diagnostics);
     await turn.endUnsentAsync(null);
     wake.end(turn.toResult());
   }
 
   private beginWake(wake: WakeTurn, leave: (() => Promise<void>) | null): ClaudeTurn {
-    const turn = new ClaudeTurn(wake, this.currentSessionId, new DeltaStream(wake, this.streamInterval), null, this.tasks, this.requestTimeout, this.plan,
-      this.subAgents, leave, null, Resources.claudeDisplayName, this.terminalSecrets);
+    const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
+    const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
+      Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);
     this.waker = { turn, wake };
     this.listener = wake;
     this.applied = turn;
@@ -927,9 +961,14 @@ export class ClaudeChat {
     this.graceTimer = null;
   }
 
+  public keepKeyHandoff(handoff: ClaudeKeyHandoff): void {
+    this.keyHandoff = handoff;
+  }
+
   private describe(error: unknown): string {
     const description = FailureDescriber.describe(error);
     const stderr = this.stderr;
-    return stderr.isEmpty ? description : `${description}${Resources.lineSeparator}${Resources.stderrHeading}${Resources.lineSeparator}${stderr.toString()}`;
+    return this.diagnostics.hide(stderr.isEmpty || this.keyHandoff.isKeyed ? description
+      : `${description}${Resources.lineSeparator}${Resources.stderrHeading}${Resources.lineSeparator}${stderr.toString()}`);
   }
 }

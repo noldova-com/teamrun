@@ -163,6 +163,20 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
   A provider in a folder of its own keeps a sign-in of its own.
 - **Update:** TeamRun updates the Claude Code it installs.
   One installed by npm, Homebrew or winget updates by its own means.
+- **API key:** a provider whose **Signs in with** names an Anthropic key from **Settings › API keys** runs on that key, and its row says "Runs on the API key" and the key's name.
+  On Linux and macOS, with Claude Code 2.1.300 or later, TeamRun hands the key to each Claude Code it starts once, as it starts, so a command or hook Claude Code runs later can't read it.
+  On Windows, and with an older Claude Code, Claude Code asks TeamRun's key helper for the key instead, and the row says so; outside Windows it also says to update Claude Code.
+  Where a note, a log line or an error would show the key, TeamRun shows `[secret]` in its place.
+
+![Two Claude Code rows that run on API keys: one hands Claude Code its key as it starts, the other goes through TeamRun's key helper and says to update Claude Code](/screenshots/providers-claude-key.png)
+
+When TeamRun doesn't hand Claude Code the key, the reply or the sign-in check says why:
+
+- **Claude Code's managed settings set where API requests go or which key they use:** an administrator's settings would send the key elsewhere.
+  Use the profile's own sign-in, or ask your administrator.
+- **Claude Code's managed settings run an administrator's policy helper:** TeamRun can't check what the helper does, so it keeps the key back.
+- **TeamRun couldn't read Claude Code's managed settings:** TeamRun keeps the key back until it can read them.
+- **TeamRun couldn't read this provider's API key from the system's secret store:** check the key in **Settings › API keys**.
 
 ## Codex
 
