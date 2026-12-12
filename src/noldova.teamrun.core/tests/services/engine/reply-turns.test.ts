@@ -344,6 +344,93 @@ export class ReplyTurnsTests {
   }
 
   @TestMethod
+  public async startsAReplyPlanningFirstWithNoSharedServersWhenPlanFirstTurnsOnWhileItsSharedServersAreChosen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const providerId = await ReplyTurnsTests.sharingProviderAsync(host);
+    const chat = await host.createChatAsync();
+    const select = host.sharedServers.selectAsync.bind(host.sharedServers);
+    host.sharedServers.selectAsync = async (chosen, teammateId, folder, consent) => {
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      return await select(chosen, teammateId, folder, consent);
+    };
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "first", new RequestedSettings("fake", null, null, null, "ask"), providerId));
+    await host.engine.waitForIdle();
+
+    const reply = await ReplyTurnsTests.messageAsync(host, Listed.at(sent.replies, 0).id);
+    Assert.areEqual(true, reply.provenance?.requested.planFirst);
+    Assert.areEqual(JSON.stringify([["ask", true, false, ""]]), JSON.stringify(ReplyTurnsTests.launchesOf(host)));
+    Assert.areEqual(0, host.adapter.plannedSessions.length);
+  }
+
+  @TestMethod
+  public async startsAReplyWithTheSettingsItReadWhenAChangeRestrictsNoneOfThemBeforeOrAfterItsLastCheck(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const providerId = await ReplyTurnsTests.sharingProviderAsync(host);
+    const chat = await host.createChatAsync();
+    const select = host.sharedServers.selectAsync.bind(host.sharedServers);
+    host.sharedServers.selectAsync = (chosen, teammateId, folder, consent) => {
+      host.engine.restrict(null);
+      return select(chosen, teammateId, folder, consent);
+    };
+    const runTurn = host.adapter.runTurn.bind(host.adapter);
+    host.adapter.runTurn = (request, listener, signal) => {
+      host.engine.restrict(chat.id);
+      return runTurn(request, listener, signal);
+    };
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "first", new RequestedSettings("fake", null, null, null, "ask"), providerId));
+    await host.engine.waitForIdle();
+
+    const reply = await ReplyTurnsTests.messageAsync(host, Listed.at(sent.replies, 0).id);
+    Assert.areEqual(false, reply.provenance?.requested.planFirst);
+    Assert.areEqual(JSON.stringify([["ask", false, true, "search"]]), JSON.stringify(ReplyTurnsTests.launchesOf(host)));
+    Assert.areEqual(0, host.adapter.plannedSessions.length);
+  }
+
+  @TestMethod
+  public async startsAReplyThatPlansFirstAsItReadWhenItsEpochMovesWithoutReadingPlanFirstAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const providerId = await ReplyTurnsTests.sharingProviderAsync(host);
+    const chat = await host.createChatAsync();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const find = host.chats.findAsync.bind(host.chats);
+    host.chats.findAsync = (id, transaction) => {
+      host.engine.restrict(chat.id);
+      return find(id, transaction);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "first", new RequestedSettings("fake", null, null, null, "ask"), providerId));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["ask", true, false, ""]]), JSON.stringify(ReplyTurnsTests.launchesOf(host)));
+    Assert.areEqual(0, host.adapter.plannedSessions.length);
+  }
+
+  @TestMethod
+  public async tellsTheProviderToPlanInTheSessionOfAReplyWhosePlanFirstTurnedOnAfterItsLastCheckButBeforeItsSessionWasKept(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const providerId = await ReplyTurnsTests.sharingProviderAsync(host);
+    const chat = await host.createChatAsync();
+    const runTurn = host.adapter.runTurn.bind(host.adapter);
+    host.adapter.runTurn = async (request, listener, signal) => {
+      if (!request.isolated) {
+        await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+        await host.engine.planFirstAsync(chat.id);
+      }
+      return await runTurn(request, listener, signal);
+    };
+
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "first", new RequestedSettings("fake", null, null, null, "ask"), providerId));
+    await host.engine.waitForIdle();
+
+    const reply = await ReplyTurnsTests.messageAsync(host, Listed.at(sent.replies, 0).id);
+    Assert.areEqual(JSON.stringify([["ask", false, true, "search"]]), JSON.stringify(ReplyTurnsTests.launchesOf(host)));
+    Assert.areEqual(JSON.stringify([[reply.provenance?.nativeSessionId]]), JSON.stringify(host.adapter.plannedSessions));
+  }
+
+  @TestMethod
   public async startsPlanFirstAndReadOnlyRepliesOnProvidersThatCantTurnTheirOwnServersOffTrustingTheirPlanOrReadOnlyMode(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const stuck = new FakeProviderAdapter("stuck", false, false, null, "it always runs them");
@@ -496,6 +583,22 @@ export class ReplyTurnsTests {
     const result = await Listed.at(sent, 0);
     await host.engine.waitForIdle();
     return result;
+  }
+
+  private static async sharingProviderAsync(host: CoreHost): Promise<string> {
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.sharedServerUnavailable = () => null;
+    const provider = await host.createProviderAsync();
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
+    return provider.id;
+  }
+
+  private static launchesOf(host: CoreHost): readonly (readonly unknown[])[] {
+    return host.adapter.requests.filter(t => !t.isolated)
+      .map(t => [t.requested.mode, t.requested.planFirst, t.provider?.ownMcpServers, t.sharedServers.map(u => u.name).join()]);
   }
 
   private static async messageAsync(host: CoreHost, id: string): Promise<Message> {

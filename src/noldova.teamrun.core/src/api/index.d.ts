@@ -11743,6 +11743,13 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onStartedAsync(start: TurnStart): Promise<void>;
 
   /**
+   * Has the first start that names a native session call the watch with it once the session is stored, so the launch can check what changed between
+   * its last check and the moment the session could be found.
+   * @param watch Called once, with the session's id.
+   */
+  public watchStart(watch: (session: string) => Promise<void>): void;
+
+  /**
    * @inheritdoc
    * @remarks
    * Once the reply has ended, the details of its running sub-agents are stored one at a time, in the order they come, each over the reply as stored.

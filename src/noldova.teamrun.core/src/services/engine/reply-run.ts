@@ -105,6 +105,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly movableCommands: Map<string, MovableCommand> = new Map();
   private readonly movingCommands: Set<string> = new Set();
   private readonly settledCommands: Set<string> = new Set();
+  private startWatch: ((session: string) => Promise<void>) | null = null;
   private readonly movedCommands: Set<string> = new Set();
   private message: Message;
   private provenance: Provenance;
@@ -300,6 +301,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.provenance = this.provenance.withNativeSession(start.nativeSessionId, start.resumedNativeSession).withRoleApplied(start.roleApplied);
     await this.saveMemberSessionAsync();
     await this.updateAsync(t => t.withProvenance(this.provenance));
+    const watch = this.startWatch;
+    if (Object.isNull(watch) || Object.isNull(start.nativeSessionId))
+      return;
+    this.startWatch = null;
+    await watch(start.nativeSessionId);
+  }
+
+  public watchStart(watch: (session: string) => Promise<void>): void {
+    this.startWatch = watch;
   }
 
   public async onDetailAsync(reported: TurnDetail): Promise<void> {

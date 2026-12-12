@@ -367,6 +367,28 @@ export class ReplyRunTests {
   }
 
   @TestMethod
+  public async watchesOnlyItsFirstStartThatNamesASession(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = new Message("watched-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
+      null, [], "alice", "Alice");
+    await host.messages.insertAsync(reply);
+    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
+    const watched: string[] = [];
+
+    await run.onStartedAsync(new TurnStart("unwatched", false));
+    run.watchStart(session => {
+      watched.push(session);
+      return Promise.resolve();
+    });
+    await run.onStartedAsync(new TurnStart(null, false));
+    await run.onStartedAsync(new TurnStart("first", false));
+    await run.onStartedAsync(new TurnStart("second", true));
+
+    Assert.areEqual(JSON.stringify(["first"]), JSON.stringify(watched));
+  }
+
+  @TestMethod
   public async ignoresCallbacksAfterCompletion(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
