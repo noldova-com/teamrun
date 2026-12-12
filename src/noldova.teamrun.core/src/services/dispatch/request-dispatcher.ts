@@ -664,7 +664,7 @@ export class RequestDispatcher {
       case MethodName.SubAgentStop:
         return (await this.engine.stopSubAgent(SubAgentStopParams.fromJson(payload))).toJson();
       case MethodName.CommandStart:
-        return (await this.engine.startCommandAsync(CommandStartParams.fromJson(payload))).toJson();
+        return (await this.engine.startCommandAsync(CommandStartParams.fromJson(payload), signal)).toJson();
       case MethodName.WindowFocused:
         RequestDispatcher.require(this.windows, method).focus(WindowFocusedParams.fromJson(payload));
         return null;

@@ -892,8 +892,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.childRuns.stopSubAgent(params);
   }
 
-  public startCommandAsync(params: CommandStartParams): Promise<BackgroundTask> {
-    return this.childRuns.startCommandAsync(params);
+  public startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask> {
+    return this.childRuns.startCommandAsync(params, signal);
   }
 
   public async shutdown(): Promise<void> {

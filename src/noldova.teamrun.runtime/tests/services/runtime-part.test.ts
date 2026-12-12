@@ -2275,7 +2275,7 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async runsABackgroundCommandWhereTheModeAllowsItLeavingTheAskToTheProviderAndRefusesItInAReadOnlyMode(): Promise<void> {
+  public async asksAHighCardBeforeEachBackgroundCommandWhereTheModeAllowsItAndRefusesItInAReadOnlyMode(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
@@ -2286,11 +2286,7 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     await part.activateAsync(context);
-    const asked: string[] = [];
-    context.onPublished = name => {
-      if (name === "teamrun.approvalCreated")
-        asked.push(name);
-    };
+    const asked = RuntimePartTests.allowsCards(context);
     const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
     const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
 
@@ -2313,7 +2309,7 @@ export class RuntimePartTests {
     }
     const written = process.platform === "win32" ? "\"npm run build\"" : "npm run build";
     Assert.areEqual(2, context.requests.filter(t => t.arguments.at(-1) === written).length);
-    Assert.areEqual(0, asked.length);
+    Assert.areEqual(JSON.stringify(["teamrun.runInBackground", "teamrun.runInBackground"]), JSON.stringify(asked));
     Assert.isFalse(approved.includes("teamrun_run_in_background"));
   }
 
@@ -2336,6 +2332,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
+      RuntimePartTests.allowsCards(context);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
       const trees: { chatId: string; taskId: string; pids: number[] }[] = [];
@@ -2399,6 +2396,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(context);
+      RuntimePartTests.allowsCards(context);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(context, CommandModeAdapter.id, directory.path);
       const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: project.id, title: "lasting" }));
@@ -2451,6 +2449,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
+      RuntimePartTests.allowsCards(before);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, CommandModeAdapter.id, directory.path);
       const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.chatCreate", { projectId: project.id, title: "restart" }));
@@ -2520,7 +2519,7 @@ export class RuntimePartTests {
   @TestData("antigravity", 2)
   @TestData("antigravity", 3)
   @TestData("antigravity", 4)
-  public async runsABackgroundCommandTheProviderCallsAtTheEndpointInEachModeWakingTheChatWithItsExitCodeOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
+  public async runsABackgroundCommandOnceItsCardIsAllowedInEachModeWakingTheChatOrRefusesItInAReadOnlyOne(kind: string, index: number): Promise<void> {
     using directory = new TemporaryDirectory();
     using shellFolder = new TemporaryDirectory();
     using lock = OwnershipLock.acquire(new DataDirectory(shellFolder.path));
@@ -2539,9 +2538,13 @@ export class RuntimePartTests {
     registry.register(adapter);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     const asked: string[] = [];
-    context.onPublished = name => {
-      if (name === "teamrun.approvalCreated")
-        asked.push(name);
+    context.onPublished = (name, payload) => {
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
     };
     await part.activateAsync(context);
     const project = Project.fromJson(await RuntimePartTests.callAsync(context, "teamrun.projectOpen", { rootPath: directory.path }));
@@ -2572,7 +2575,7 @@ export class RuntimePartTests {
     Assert.areEqual(expected, seen, `${JSON.stringify(database.readAll("SELECT state, json FROM chatWakes"))}\n${context.lines.join("\n")}`);
     Assert.areEqual(RuntimePartTests.modeCounts[kind], adapter.modes.length);
     Assert.isTrue(adapter.modes.some(t => !t.readOnly), adapter.modes.map(t => t.id).join());
-    Assert.areEqual(0, asked.length);
+    Assert.areEqual(mode.readOnly ? "" : "teamrun.runInBackground", asked.join());
   }
 
   @TestMethod
@@ -2602,6 +2605,7 @@ export class RuntimePartTests {
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     try {
       await part.activateAsync(before);
+      RuntimePartTests.allowsCards(before);
       const project = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(before, "teamrun.projectOpen", { rootPath: directory.path }));
       const providerId = await RuntimePartTests.providerIdAsync(before, kind, directory.path);
       const mode = adapter.modes.find(t => !t.readOnly)?.id ?? null;
@@ -3099,6 +3103,21 @@ export class RuntimePartTests {
 
   private static isTaskOf(command: string, description: string): boolean {
     return description.endsWith(`'s background task ${command} is running.`);
+  }
+
+  private static allowsCards(context: RecordingPartContext): string[] {
+    const asked: string[] = [];
+    const published = context.onPublished;
+    context.onPublished = (name, payload) => {
+      published?.(name, payload);
+      if (name !== "teamrun.approvalCreated")
+        return;
+      const approval = JsonReader.fromValue(payload);
+      asked.push(approval.readString("nativeKind"));
+      void RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: "allowOnce" },
+        ShellClients.mainProcess);
+    };
+    return asked;
   }
 
   private static callAsync(context: RecordingPartContext, method: string, payload: JsonValue, client: string = "tests"): Promise<unknown> {

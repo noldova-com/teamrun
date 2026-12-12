@@ -118,6 +118,7 @@ A provider's own sub-agents that run in the background:
 ## Background tasks
 
 A teammate can leave a command running in the background, such as a build or a server.
+Before each one starts, a high-risk card asks you, in every mode, unrestricted ones included, and names the command, the folder it runs in and what it's for.
 The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
 

@@ -2908,19 +2908,24 @@ export interface IChatEngine {
   stopSubAgent(params: SubAgentStopParams): Promise<SubAgent>;
 
   /**
-   * Starts a shell command in the background for a running turn, in the chat's folder, through the engine's command starter.
+   * Starts a shell command in the background for a running turn, in the chat's folder, through the engine's command starter, once the
+   * person allows it on a High card in the turn's reply, in every mode, unrestricted ones included. The card names the command, the
+   * folder's real path and what the command is for, offers Allow once and Deny, and answers only this start. After Allow once the engine
+   * checks again that the turn runs, its mode isn't read-only and the folder is the same before it starts the command.
    * It shows as a running background task of the turn's reply, with its output, so the Background tasks' Stop and the reply's Stop end it.
    * When the turn ends, a command still running waits in a `Command` chat wake, and one that ended during the turn wakes at once: the
    * teammate that started it gets a new turn, one hop past the turn's, quoting its exit code or signal and its last
    * `Resources.commandWakeLines` lines, cut to `Resources.wakeQuoteLength` characters from the end. A command that was stopped, or whose
    * turn was stopped, wakes no one; one that TeamRun's restart ended gets the lost note.
    * @param params The turn's sender token, the command line and what it does.
+   * @param signal Ends the wait for the person's answer, as a refusal; none by default, so only the turn's end does.
    * @returns The running task, whose `id` the wake names.
-   * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped; `Unavailable` when
+   * @throws ServiceException `Unauthorized` for a token of no running turn, or of a turn whose reply was stopped, a read-only mode, or a
+   * start the person didn't allow; `Conflict` when the chat's folder changed before the start was allowed; `Unavailable` when
    * the engine has no command starter or no background tasks; `Conflict` when the chat already runs `Resources.commandLimit` commands;
    * `NotFound`, starting nothing, when the background tasks have already forgotten the chat, as a delete leaves them.
    */
-  startCommandAsync(params: CommandStartParams): Promise<BackgroundTask>;
+  startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
 }
 
 /**
@@ -3375,6 +3380,22 @@ export declare class Resources {
    * The refusal of a background command when the engine has no command starter or no background tasks.
    */
   public static readonly commandsUnavailable: string;
+  /** The module of a background command's start card: `teamrun`. */
+  public static readonly commandStartModule: string;
+  /** The action of a background command's start card: `teamrun.runInBackground`. */
+  public static readonly commandStartAction: string;
+  /** The title of a background command's start card. */
+  public static readonly commandStartTitle: string;
+  /** The label of the command on a background command's start card. */
+  public static readonly commandStartCommandLabel: string;
+  /** The label of what the command is for on a background command's start card. */
+  public static readonly commandStartDescriptionLabel: string;
+  /** The refusal of a background command the person didn't allow. */
+  public static readonly commandStartDenied: string;
+  /** The refusal of a background command in a read-only mode. */
+  public static readonly commandReadOnly: string;
+  /** The refusal of a background command whose chat's folder changed before the person allowed it. */
+  public static readonly commandFolderChanged: string;
   public static readonly millisecondsPerSecond: number;
   /**
    * How many characters of a sub-agent's last message its result keeps: 20,000.
@@ -11995,7 +12016,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * See {@link IConversationEngine.startCommandAsync}.
    */
-  public startCommandAsync(params: CommandStartParams): Promise<BackgroundTask>;
+  public startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
 
   /**
    * Resolves once every running turn has ended and the answers, waiting messages and steers those turns left to send have been sent or kept back.

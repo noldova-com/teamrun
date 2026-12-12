@@ -101,5 +101,5 @@ export interface IChatEngine {
   startSubAgentAsync(params: SubAgentStartParams): Promise<SubAgent>;
   waitSubAgents(params: SubAgentWaitParams): Promise<SubAgentWaitResult>;
   stopSubAgent(params: SubAgentStopParams): Promise<SubAgent>;
-  startCommandAsync(params: CommandStartParams): Promise<BackgroundTask>;
+  startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
 }

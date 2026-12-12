@@ -155,6 +155,14 @@ export class Resources {
   public static readonly commandTailLength: number = 8_192;
   public static readonly commandWakeLines: number = 20;
   public static readonly commandLinePattern: RegExp = /\r?\n/;
+  public static readonly commandStartModule: string = "teamrun";
+  public static readonly commandStartAction: string = "teamrun.runInBackground";
+  public static readonly commandStartTitle: string = "Run a command in the background";
+  public static readonly commandStartCommandLabel: string = "Command";
+  public static readonly commandStartDescriptionLabel: string = "What it's for";
+  public static readonly commandStartDenied: string = "The command wasn't allowed to run in the background, so it didn't start.";
+  public static readonly commandReadOnly: string = "This reply's mode is read-only, so it can't run a command in the background.";
+  public static readonly commandFolderChanged: string = "The chat's folder changed before the command was allowed, so it didn't start.";
   public static readonly commandsUnavailable: string = "Background commands can't run here, since TeamRun has no way to start a program.";
   public static readonly millisecondsPerSecond: number = 1_000;
   public static readonly subAgentResultLimit: number = 20_000;
