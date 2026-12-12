@@ -11,7 +11,9 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AcpClient, AgentSdkQueryFactory, ProcessCommand, ProcessOrigin, ProviderTimings } from "@noldova/teamrun.providers";
+import { SecretInput } from "@noldova/desktop.runtime";
+import { AcpClient, AgentSdkQueryFactory, ProcessCommand, ProcessOrigin, ProcessSecret, ProviderTimings, Resources as ProvidersResources }
+  from "@noldova/teamrun.providers";
 import { ProcessNotStartedException, RuntimeProcessStarter } from "@noldova/teamrun.runtime";
 
 import { FakeOwnedProcess } from "../fixtures/fake-owned-process.fixture.js";
@@ -51,7 +53,44 @@ export class RuntimeProcessStarterTests {
     Assert.areEqual("/work", context.requests[0]?.workingFolder);
     Assert.areEqual("{\"KEPT\":\"1\"}", JSON.stringify(context.requests[0]?.environment));
     Assert.areEqual(false, context.requests[0]?.isVerbatim);
-    Assert.isUndefined(context.requests[0]?.signal);
+    Assert.isNull(context.requests[0]?.secretInput);
+  }
+
+  @TestMethod
+  public async handsTheCommandsSecretToDesktopCoreAsASecretInputThatNoRequestTextShows(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database, "/work");
+    context.startProcess = () => Promise.resolve(new FakeOwnedProcess(7, "claude", new PassThrough()));
+    const starter = new RuntimeProcessStarter(context, "/work", "linux");
+
+    const secret = new ProcessSecret("sk-for-desktop");
+    const launch = new AbortController();
+
+    const child = starter.start(new ProcessCommand("claude", ["-p"]).withSecret(secret), { KEPT: "1" }, null, launch.signal);
+    await once(child, "spawn");
+    await child.stopAsync();
+
+    Assert.isInstanceOf(context.requests[0]?.secretInput, SecretInput);
+    Assert.isTrue(secret.isSpent);
+    Assert.areEqual(launch.signal, context.requests[0]?.signal);
+    Assert.isFalse(JSON.stringify(context.requests).includes("sk-for-desktop"));
+    Assert.areEqual("-p", context.requests[0]?.arguments.join(" "));
+  }
+
+  @TestMethod
+  public async refusesASpentSecretWithoutAskingDesktopCore(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database, "/work");
+    const starter = new RuntimeProcessStarter(context, "/work", "linux");
+    const secret = new ProcessSecret("sk-spent");
+    secret.take();
+
+    const child = starter.start(new ProcessCommand("claude", []).withSecret(secret), {}, null);
+    const [error] = await once(child, "error");
+
+    Assert.isInstanceOf(error, Error);
+    Assert.areEqual(ProvidersResources.processSecretSpent, error.message);
+    Assert.areEqual(0, context.requests.length);
   }
 
   @TestMethod
@@ -112,8 +151,7 @@ export class RuntimeProcessStarterTests {
     const context = new RecordingPartContext("/module", database, "/work");
     const starter = new RuntimeProcessStarter(context, "/work", "linux");
 
-    const cancel = new AbortController();
-    const refused = starter.start(new ProcessCommand("tool", []), {}, "/project", cancel.signal);
+    const refused = starter.start(new ProcessCommand("tool", []), {}, "/project");
     const [error]: unknown[] = await once(refused, "error");
     Assert.isInstanceOf(error, Error);
     context.startProcess = () => Promise.reject("not an error");
@@ -122,7 +160,6 @@ export class RuntimeProcessStarterTests {
 
     Assert.areEqual("The fixture starts no programs.", error.message);
     Assert.areEqual("/project", context.requests[0]?.workingFolder);
-    Assert.areEqual(cancel.signal, context.requests[0]?.signal);
     Assert.isInstanceOf(oddError, ProcessNotStartedException);
     Assert.areEqual("Noldova Desktop refused to start the program tool with a value that isn't an error.", oddError.message);
     Assert.areEqual("not an error", oddError.cause);
@@ -192,7 +229,7 @@ export class RuntimeProcessStarterTests {
       settingSources: [],
       strictMcpConfig: true,
       mcpServers: {}
-    }, new ProcessOrigin("claude", "0192f3a4-5b6c-7d8e-9f01-23456789abcd"));
+    }, new ProcessOrigin("claude", "0192f3a4-5b6c-7d8e-9f01-23456789abcd"), null);
 
     try {
       await Assert.throwsAsync(async () => {

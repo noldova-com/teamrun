@@ -246,6 +246,7 @@ export class Resources {
   public static readonly toolField: string = "tool";
   public static readonly servedToolField: string = "servedTool";
   public static readonly servedInputField: string = "servedInput";
+  public static readonly commandTitleWrapper: RegExp = /^(?:(?:[\w.-]+:?\s+)?(["'`])([\s\S]*)\1|(?:[$>]|[\w.-]+:|run|execute)\s+([\s\S]+))$/iu;
   public static readonly shellCommandField: string = "shellCommand";
   public static readonly shellLanguageField: string = "shellLanguage";
   public static readonly shellOutputField: string = "shellOutput";
@@ -311,6 +312,9 @@ export class Resources {
   public static readonly currentSegmentsPattern: RegExp = /\/(?:\.\/)+/g;
   public static readonly trailingSeparatorsPattern: RegExp = /[\\/]+$/;
   public static readonly protocolVersion: string = "__PROTOCOL_VERSION__";
+  public static readonly claudeKeyDescriptorVersion: string = "2.1.300";
+  public static readonly claudeKeyDescriptorParts: readonly number[] = [2, 1, 300];
+  public static readonly claudeVersionPattern: RegExp = /(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?/u;
 
   public static readonly versionSeparator: string = ".";
   public static readonly versionTextPattern: RegExp = /^[0-9]+\.[0-9]+$/;

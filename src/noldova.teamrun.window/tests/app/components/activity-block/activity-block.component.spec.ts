@@ -41,7 +41,7 @@ describe("ActivityBlockComponent", () => {
   const output = Array.from({ length: 12 }, (_, index) => `line ${index}`).join("\n");
   const message: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
     new MessageDetail(0, DetailKind.Command, `> ls\n${output}`, { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp),
-    new MessageDetail(1, DetailKind.Note, "Read: D:\\repo\\a.ts", { tool: "Read", toolUseId: "t2" }, SampleData.timestamp)
+    new MessageDetail(1, DetailKind.Note, "Read: D:\\repo\\a.ts", { tool: "Read", title: "Read D:\\repo\\a.ts", toolUseId: "t2" }, SampleData.timestamp)
   ]);
   const steps: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
     new MessageDetail(0, DetailKind.Reasoning, "Weighing a temporary project.\nThen the build.", null, SampleData.timestamp),
@@ -110,7 +110,7 @@ describe("ActivityBlockComponent", () => {
     const element = render(new ReplyExpansion()).nativeElement as HTMLElement;
 
     expect(element.querySelector(".summary")?.textContent).toBe("Ran 1 command, read 1 file");
-    expect([...element.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["> ls", "Read: .\\a.ts"]);
+    expect([...element.querySelectorAll(".nol-tool-call-title")].map(t => t.textContent)).toEqual(["Ran a command", "Read .\\a.ts"]);
     expect([...element.querySelectorAll(".nol-tool-call-toggle")].map(t => t.getAttribute("aria-expanded"))).toEqual(["false", null]);
   });
 
@@ -149,7 +149,7 @@ describe("ActivityBlockComponent", () => {
 
     expect(element.querySelector(".summary")?.textContent).toBe("Ran 1 command, read 1 file");
     expect(rows().map(t => t.querySelector(".nol-tool-call-title")?.textContent ?? ShownText.of(t.querySelector(".step-text") ?? t)))
-      .toEqual(["> ls", "See the docs and the code.", "Read: .\\a.ts"]);
+      .toEqual(["Ran a command", "See the docs and the code.", "Read .\\a.ts"]);
     expect(anchors().map(t => t.querySelector("nol-file-badge") !== null)).toEqual([false, true]);
     AppearanceFixture.expectPixels(shown.getBoundingClientRect().left, first!.left);
     AppearanceFixture.expectPixels(parseFloat(style.borderInlineStartWidth), AppearanceFixture.measureLook("border-width") * 2);
@@ -176,7 +176,7 @@ describe("ActivityBlockComponent", () => {
     const toggles = (): HTMLElement[] => cards().map(t => t.querySelector<HTMLElement>(".nol-tool-call-toggle") as HTMLElement);
 
     expect(cards().map(t => t.querySelector(".nol-tool-call-title")?.textContent))
-      .toEqual(["Weighing a temporary project.", "ToolSearch (query, max_results)", "> ls"]);
+      .toEqual(["Weighing a temporary project.", "Used ToolSearch", "Ran a command"]);
     expect(cards().map(t => t.classList.contains("nol-tool-call-static"))).toEqual([true, true, false]);
     expect(cards().map(t => getComputedStyle(t.querySelector(".nol-tool-call-twistie") as Element).visibility)).toEqual(["hidden", "hidden", "visible"]);
     expect(toggles().map(t => [t.localName, t.getAttribute("aria-expanded")])).toEqual([["span", null], ["span", null], ["button", "false"]]);
@@ -191,9 +191,9 @@ describe("ActivityBlockComponent", () => {
   });
 
   it("opens a step whose cut title is all it has to its whole title, wrapped, with nothing below it", async () => {
-    const command = `> ${"npm run build -- --configuration production ".repeat(4).trim()}`;
+    const description = "Build the application for production ".repeat(4).trim();
     const long = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      new MessageDetail(0, DetailKind.Command, command, { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp)
+      new MessageDetail(0, DetailKind.Note, "Build", { tool: "Build", title: description, toolUseId: "t1" }, SampleData.timestamp)
     ]);
     const fixture = render(new ReplyExpansion(), long);
     const element = fixture.nativeElement as HTMLElement;
@@ -206,7 +206,7 @@ describe("ActivityBlockComponent", () => {
     await click(fixture, element.querySelector<HTMLButtonElement>(".nol-tool-call-toggle"));
 
     expect(element.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("true");
-    expect(title.textContent).toBe(command);
+    expect(title.textContent).toBe(description);
     expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
     expect(title.getBoundingClientRect().height).toBeGreaterThan(line * 1.5);
     expect(element.querySelector(".nol-tool-call-output")).toBeNull();
@@ -214,7 +214,7 @@ describe("ActivityBlockComponent", () => {
 
   it("shows no tooltip for a step's cut title, which would cover the steps below it", async () => {
     const long = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      new MessageDetail(0, DetailKind.Command, `> ${"npm run build -- --configuration production ".repeat(4)}`, { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp),
+      new MessageDetail(0, DetailKind.Note, "Build", { tool: "Build", title: "Build the application for production ".repeat(4), toolUseId: "t1" }, SampleData.timestamp),
       ...message.details.map(t => new MessageDetail(t.sequence + 1, t.kind, t.text, t.payload, t.createdAt))
     ]);
     const fixture = render(new ReplyExpansion(), long);
@@ -362,7 +362,7 @@ describe("ActivityBlockComponent", () => {
     const row = element.querySelector<HTMLElement>(".calls > li > nol-tool-call")!;
 
     expect([...element.querySelectorAll(".calls > li > nol-tool-call > .nol-tool-call-header .nol-tool-call-title")].map(t => t.textContent))
-      .toEqual(["Explore · Explore the parser", "> make"]);
+      .toEqual(["Explore · Explore the parser", "Running a command"]);
     expect(row.querySelector(".nol-tool-call-title")?.textContent).toBe("Explore · Explore the parser");
     expect(row.querySelector(".nol-tool-call-toggle")?.getAttribute("aria-expanded")).toBe("false");
     expect(row.querySelector(".nol-tool-call-nested")).not.toBeNull();
@@ -468,7 +468,7 @@ describe("ActivityBlockComponent", () => {
     await click(again, failedToggle(again));
     ChatDetails.release(context);
 
-    expect(failedToggle(fixture)?.textContent).toContain("make");
+    expect(failedToggle(fixture)?.textContent).toContain("Ran a command");
     expect([untouched, closed, isKept, drawnAgain, failedToggle(again)?.getAttribute("aria-expanded")]).toEqual(["true", "false", true, "false", "true"]);
     expect([[...expansion.activity()], [...expansion.activityClosed()]]).toEqual([[3], []]);
   });
@@ -583,7 +583,7 @@ describe("ActivityBlockComponent", () => {
     expect(element.querySelector("nol-tool-call")).toBeNull();
     expect(element.querySelector(".summary")?.textContent).toBe("Ran 2 commands, read 1 file, thought once");
     expect(rows().map(t => t.querySelector(".step-glyph")?.textContent)).toEqual(["psychology", "terminal", "description", "terminal"]);
-    expect(rows().map(t => t.querySelector(".step-title")?.textContent)).toEqual(["Weighing a temporary project.", "> ls", "Read: .\\a.ts", "> make"]);
+    expect(rows().map(t => t.querySelector(".step-title")?.textContent)).toEqual(["Weighing a temporary project.", "Ran a command", "Read .\\a.ts", "Ran a command"]);
     expect(rows().map(t => t.getAttribute("aria-expanded"))).toEqual(["false", "false", "false", "false"]);
     expect(rows().every(t => t.hasAttribute("data-nol-resizes-row"))).toBe(true);
 
@@ -593,13 +593,13 @@ describe("ActivityBlockComponent", () => {
     expect(element.querySelector(".step-body")?.textContent?.split("\n")).toHaveLength(6);
     expect(element.querySelector(".step-more")?.hasAttribute("data-nol-resizes-row")).toBe(true);
     await click(fixture, element.querySelector<HTMLButtonElement>(".step-more"));
-    expect(element.querySelector(".step-body")?.textContent).toBe(output);
+    expect(element.querySelector(".step-body")?.textContent).toBe(`> ls\n${output}`);
     expect(element.querySelector(".step-more")?.textContent?.trim()).toBe("Show less");
     expect([...expansion.activity()]).toEqual([0, 1]);
     expect([...expansion.activityBodies()]).toEqual([1]);
 
     await click(fixture, rows()[3]);
-    expect(element.querySelectorAll(".step-body")[1]?.textContent).toBe("make: no rule\nexit 2");
+    expect(element.querySelectorAll(".step-body")[1]?.textContent).toBe("> make\nmake: no rule\nexit 2");
     expect(element.querySelectorAll(".step-body")[1]?.classList.contains("failed")).toBe(true);
     expect(element.querySelector(".step-body")?.classList.contains("failed")).toBe(false);
     await click(fixture, rows()[0]);
@@ -616,12 +616,12 @@ describe("ActivityBlockComponent", () => {
     await click(fixture, rows[0]);
     await click(fixture, rows[1]);
     const bodies = [...element.querySelectorAll(".step-body")];
-    expect(bodies.map(t => [t.textContent, t.classList.contains("failed")])).toEqual([["The person denied it.", false], ["exit 2", true]]);
+    expect(bodies.map(t => [t.textContent, t.classList.contains("failed")])).toEqual([["> rm -rf build\nThe person denied it.", false], ["> make\nexit 2", true]]);
   });
 
   it("opens every row, wrapping a long one-line step's whole title, and shows a body only below a step that has one", async () => {
     const lines = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
-      new MessageDetail(0, DetailKind.Command, "> npm run build -- --configuration production --output-path dist/window --source-map", { tool: "Bash", toolUseId: "t1" },
+      new MessageDetail(0, DetailKind.Note, "Build", { tool: "Build", title: "Build the production window with source maps in the distribution folder", toolUseId: "t1" },
         SampleData.timestamp),
       new MessageDetail(1, DetailKind.Note, "Resume failed: the session ended.", null, SampleData.timestamp),
       new MessageDetail(2, DetailKind.Note, "Task: plan the build", { tool: "Task", toolUseId: "t2" }, SampleData.timestamp),
@@ -637,8 +637,8 @@ describe("ActivityBlockComponent", () => {
     const line = AppearanceFixture.measureLook("line-panel");
 
     expect(rows.map(t => [t.querySelector(".step-glyph")?.textContent, t.querySelector(".step-title")?.textContent])).toEqual([
-      ["terminal", "> npm run build -- --configuration production --output-path dist/window --source-map"], ["info", "Resume failed: the session ended."],
-      ["build", "Task: plan the build"], ["info", " "]
+      ["build", "Build the production window with source maps in the distribution folder"], ["info", "Resume failed: the session ended."],
+      ["build", "Used Task"], ["info", " "]
     ]);
     expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
     AppearanceFixture.expectPixels(title.getBoundingClientRect().height, line);
@@ -658,7 +658,7 @@ describe("ActivityBlockComponent", () => {
     const grown = `${first}\n\nChecking the build first. Then the tests.`;
     const working = (...details: readonly MessageDetail[]): Message => SampleData.withStatus(SampleData.reply, MessageStatus.Running, details);
     const thought = (text: string): MessageDetail => new MessageDetail(0, DetailKind.Reasoning, text, null, SampleData.timestamp);
-    const make = new MessageDetail(1, DetailKind.Command, "> make", { tool: "Bash", toolUseId: "t9" }, SampleData.timestamp);
+    const make = new MessageDetail(1, DetailKind.Command, "> make", { tool: "Bash", title: "Build the app", toolUseId: "t9" }, SampleData.timestamp);
     const show = (fixture: ComponentFixture<ActivityBlockComponent>, shown: Message): void => {
       fixture.componentRef.setInput("message", shown);
       fixture.componentRef.setInput("entries", TestBed.inject(FormatterService).activity(shown));
@@ -717,37 +717,37 @@ describe("ActivityBlockComponent", () => {
 
       show(fixture, working(thought(grown), make));
       expect(titles(fixture)[0]).toBe("Weighing a temporary project.");
-      expect(follow(fixture, "> make", 1).at(-1)).toBe("> make");
+      expect(follow(fixture, "Build the app", 1).at(-1)).toBe("Build the app");
 
       show(fixture, working(make));
-      expect(titles(fixture)).toEqual(["> make"]);
+      expect(titles(fixture)).toEqual(["Build the app"]);
     });
 
     it("streams a new step's title in from its first letter a little each frame, the way the reply's text comes, and shows the steps the block is first drawn with whole", () => {
       stepFrames();
-      const ls = new MessageDetail(2, DetailKind.Command, "> ls -la", { tool: "Bash", toolUseId: "t8" }, SampleData.timestamp);
+      const ls = new MessageDetail(2, DetailKind.Command, "> ls -la", { tool: "Bash", title: "List all files", toolUseId: "t8" }, SampleData.timestamp);
       const fixture = live(working(make));
-      expect(titles(fixture)).toEqual(["> make"]);
+      expect(titles(fixture)).toEqual(["Build the app"]);
 
       show(fixture, working(make, ls));
-      const seen = follow(fixture, "> ls -la", 1);
-      expect(seen[0]).toBe(">");
+      const seen = follow(fixture, "List all files", 1);
+      expect(seen[0]).toBe("L");
       expect(seen.length).toBeGreaterThan(2);
-      expect(isGrowing(seen, "> ls -la")).toBe(true);
-      expect(titles(fixture)).toEqual(["> make", "> ls -la"]);
+      expect(isGrowing(seen, "List all files")).toBe(true);
+      expect(titles(fixture)).toEqual(["Build the app", "List all files"]);
     });
 
     it("cuts only a streaming title's shown text, so a step ending mid-reveal announces its whole title and a sub-agent's group keeps its whole name", () => {
-      const ls = new MessageDetail(2, DetailKind.Command, "> ls -la", { tool: "Bash", toolUseId: "t8" }, SampleData.timestamp);
+      const ls = new MessageDetail(2, DetailKind.Command, "> ls -la", { tool: "Bash", title: "List all files", toolUseId: "t8" }, SampleData.timestamp);
       const done = new MessageDetail(3, DetailKind.Note, "", { toolUseId: "t8", isError: false }, SampleData.timestamp);
       const fixture = live(working(make));
       const announce = vi.spyOn(TestBed.inject(Announcer), "announce");
       show(fixture, working(make, ls));
       show(fixture, working(make, ls, done));
-      expect(titles(fixture)).toEqual(["> make", ">"]);
+      expect(titles(fixture)).toEqual(["Build the app", "L"]);
       const announced = announce.mock.calls.map(t => t[0]);
-      expect(announced).toContainEqual(expect.stringMatching(/^> ls -la: /));
-      expect(announced).not.toContainEqual(expect.stringMatching(/^>: /));
+      expect(announced).toContainEqual(expect.stringMatching(/^List all files: /));
+      expect(announced).not.toContainEqual(expect.stringMatching(/^L: /));
       TestBed.resetTestingModule();
 
       const agent = new MessageDetail(2, DetailKind.SubAgent, "Explore the parser",
@@ -757,18 +757,18 @@ describe("ActivityBlockComponent", () => {
       expansion.activity.set(new Set([2]));
       const streaming = live(working(make), true, true, expansion);
       show(streaming, working(make, agent, step));
-      expect(titles(streaming).slice(0, 2)).toEqual(["> make", "E"]);
+      expect(titles(streaming).slice(0, 2)).toEqual(["Build the app", "E"]);
       const element: HTMLElement = streaming.nativeElement;
       expect(element.querySelector(".nol-tool-call-children")?.getAttribute("aria-label")).toBe("Calls in Explore · Explore the parser");
     });
 
     it("shows a new step's title whole under reduced motion, and once the reply has ended", async () => {
-      const ls = new MessageDetail(2, DetailKind.Command, "> ls -la", { tool: "Bash", toolUseId: "t8" }, SampleData.timestamp);
+      const ls = new MessageDetail(2, DetailKind.Command, "> ls -la", { tool: "Bash", title: "List all files", toolUseId: "t8" }, SampleData.timestamp);
       await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", "reduce");
       try {
         const fixture = live(working(make));
         show(fixture, working(make, ls));
-        expect(titles(fixture)).toEqual(["> make", "> ls -la"]);
+        expect(titles(fixture)).toEqual(["Build the app", "List all files"]);
       }
       finally {
         await EmulatedMediaFixture.resetAsync();
@@ -778,7 +778,7 @@ describe("ActivityBlockComponent", () => {
       const fixture = live(working(make));
       fixture.componentRef.setInput("streaming", false);
       show(fixture, SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [make, ls]));
-      expect(titles(fixture)).toEqual(["> make", "> ls -la"]);
+      expect(titles(fixture)).toEqual(["Build the app", "List all files"]);
     });
 
     it("titles the newest thought by its step title once the person opens it, or when it is not the reply's newest step", () => {

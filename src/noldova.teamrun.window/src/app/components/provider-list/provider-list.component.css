@@ -187,6 +187,12 @@
   overflow-wrap: anywhere;
 }
 
+.nol-teamrun-api-key-in-use {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 nol-chip.nol-teamrun-same-account {
   flex-shrink: 0;
   border-color: var(--nol-avatar-amber-text);

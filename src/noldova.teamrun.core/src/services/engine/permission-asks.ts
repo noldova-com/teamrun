@@ -133,16 +133,17 @@ export class PermissionAsks {
       throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
     const open = this.state.sessions.find(t => t.run === run) ?? new ReplyMode(origin.message, this.modeIn(await this.startedRequestedAsync(origin.message)));
     if ((await this.toolModeOfAsync(open))?.unrestricted === true)
-      return ask.starts;
+      return ask.binding;
     const payload = new PermissionPayload(Resources.sendMessageModule, ask.chatId, PermissionRisk.Medium, [
       new PermissionDetail(Resources.sendChatLabel, PermissionDetailKind.Text, ask.chatTitle),
       new PermissionDetail(Resources.sendStartsLabel, PermissionDetailKind.Text, ask.starts),
+      ...String.isNullOrEmpty(ask.responders) ? [] : [new PermissionDetail(Resources.sendRespondersLabel, PermissionDetailKind.Text, ask.responders)],
       new PermissionDetail(Resources.sendFolderLabel, PermissionDetailKind.Code, ask.folder),
       new PermissionDetail(Resources.sendMessageLabel, PermissionDetailKind.AgentText, text)
     ]);
     if (await run.onPermissionRequested(new PermissionAsk(Resources.sendMessageAction, ask.title, payload.toJson(), false), ended) !== PermissionAnswer.AllowedOnce)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
-    return ask.starts;
+    return ask.binding;
   }
 
   public answerOf(approval: Approval, reply: Message): QueuedAnswer | null {

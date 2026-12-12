@@ -48,7 +48,7 @@ LICENSE file in the root directory of this source tree.
       <span class="now-icon material-symbols-rounded" aria-hidden="true">{{ shown.icon }}</span>
     }
     <span class="now-body">
-      <span class="now-text">{{ shown.text }}</span>
+      <span class="now-text" [title]="shown.text">{{ shown.text }}</span>
       @if (shown.lasted; as lasted) {
         <span class="now-for">{{ lasted }}</span>
       }
@@ -61,8 +61,8 @@ LICENSE file in the root directory of this source tree.
   }
 }
 @if (fields().has(fieldNames.Last)) {
-  @if (last(); as reply) {
-    <p class="last">{{ reply.text }}</p>
+  @if (last(); as text) {
+    <p class="last">{{ text }}</p>
   }
 }
 @if (fields().has(fieldNames.Model)) {

@@ -216,7 +216,7 @@ export class RuntimeCommandStarterTests {
 
 class RecordingStarter implements IProcessStarter {
   public readonly calls: { command: ProcessCommand; environment: NodeJS.ProcessEnv; directory: string | null }[] = [];
-  public readonly signals: (AbortSignal | undefined)[] = [];
+  public readonly signals: (AbortSignal | null)[] = [];
   public readonly started: StartedProcess[] = [];
   public readonly owns: NodeJS.ProcessEnv[] = [];
   public startRefusal: Error | null = null;
@@ -228,7 +228,7 @@ class RecordingStarter implements IProcessStarter {
     this.refusal = refusal;
   }
 
-  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal?: AbortSignal): StartedProcess {
+  public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null, signal: AbortSignal | null = null): StartedProcess {
     const started = new StartedProcess();
     this.calls.push({ command, environment, directory });
     this.signals.push(signal);
