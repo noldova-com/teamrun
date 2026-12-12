@@ -7,12 +7,13 @@
  */
 
 import "@noldova/context.core";
-import { Chat, ChatListParams, DetailKind, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, MethodName, Resources as ProtocolResources }
-  from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, DetailKind, LinkedFile, Message, MessageAuthor, MessageDetail, MessageSender, MessageStatus, MethodName,
+  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
+import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { WakeChat } from "../../../../src/app/models/wake-chat";
@@ -22,6 +23,8 @@ import { WakeTask } from "../../../../src/app/models/wake-task";
 import { Resources } from "../../../../src/resources";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { Required } from "../../../fixtures/required.fixture";
+import { RightClick } from "../../../fixtures/right-click.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TaskWakeCase } from "../../../fixtures/task-wake-case.fixture";
 import { WakeLinePart } from "../../../fixtures/wake-line-part.fixture";
@@ -283,6 +286,58 @@ describe("WakeLineComponent", () => {
     PartReads.one(part.root, ".wake-replies a.nol-markdown-file-link").click();
 
     await Wait.until(() => expect([part.context.openedFiles, part.context.links]).toEqual([["D:\\repo\\src/notes.md"], []]));
+  });
+
+  it("opens a file link in a finished sub-agent's result from its own chat's folder", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null,
+      "Found [the notes](src/notes.md).")));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-markdown-file-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+    PartReads.one(part.root, ".wake-replies a.nol-markdown-file-link").click();
+
+    await Wait.until(() => expect([part.context.openedFiles, part.context.links]).toEqual([["D:\\repo\\src/notes.md"], []]));
+  });
+
+  it("opens a menu of Open and the system's folder item on a right-click on a file's chip in a teammate's reply", async () => {
+    part = await WakeLinePart.createPreparedAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed,
+      "Read [the architecture](documents/ARCHITECTURE.md) first.")], null, null),
+      t => t.answer(MethodName.LinkedFileRead, () => new LinkedFile("ARCHITECTURE.md", "repo/documents", "# Architecture", SampleData.timestamp).toJson()));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
+
+    RightClick.on(PartReads.one(part.root, ".wake-replies a.nol-link-reference-chip"));
+    await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+    Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-show")).click();
+    await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
+    RightClick.on(PartReads.one(part.root, ".wake-replies a.nol-link-reference-chip"));
+    await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+    Required.of(document.querySelector<HTMLElement>(".nol-teamrun-file-menu-open")).click();
+
+    await Wait.until(() => expect([part.context.shownInFolder, part.context.openedFiles]).toEqual([["D:\\repo\\documents/ARCHITECTURE.md"],
+      ["D:\\repo\\documents/ARCHITECTURE.md"]]));
+  });
+
+  it("previews, opens and shows a reply's file in the folder of the chat it came from, not the receiving chat's", async () => {
+    const elsewhere = new Chat("c9", SampleData.otherProject.id, "Elsewhere", SampleData.timestamp, SampleData.timestamp);
+    part = await WakeLinePart.createPreparedAsync(new WakeReceived("c9", [new WakeReply("Alice", MessageStatus.Completed, "Read [the readme](README.md).")], null, null),
+      t => t.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project), SampleData.listed(SampleData.otherProject)])
+        .answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === SampleData.otherProject.id ? [elsewhere.toJson()] : [SampleData.conversation.toJson()])
+        .answer(MethodName.LinkedFileRead, () => new LinkedFile("README.md", String.empty, "# Other", SampleData.timestamp).toJson()));
+    await Wait.until(() => expect(part.text(".wake-chat")).toBe("from Elsewhere"));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-link-reference-chip")).not.toBeNull(), MarkdownWait.coldImport);
+    const asked = part.context.parametersOf(MethodName.LinkedFileRead);
+
+    for (const item of [".nol-teamrun-file-menu-show", ".nol-teamrun-file-menu-open"]) {
+      RightClick.on(PartReads.one(part.root, ".wake-replies a.nol-link-reference-chip"));
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([Resources.fileMenuOpenLabel, FolderShowLabel.of(navigator.platform)]));
+      Required.of(document.querySelector<HTMLElement>(item)).click();
+      await Wait.until(() => expect(RightClick.menuRows()).toEqual([]));
+    }
+
+    await Wait.until(() => expect([asked, part.context.shownInFolder, part.context.openedFiles]).toEqual([{ chatId: "c9", path: "D:\\other\\README.md" },
+      ["D:\\other\\README.md"], ["D:\\other\\README.md"]]));
   });
 
   it("marks the teammates a reply names as mentions, an unavailable one as unavailable", async () => {
