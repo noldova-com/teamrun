@@ -10,7 +10,7 @@ import { PermissionDecision, ToolCall, ToolFailureException } from "@noldova/des
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject } from "@noldova/context.json";
-import { type ISenderSends, type ISenderTokens, SendAsk } from "@noldova/teamrun.core";
+import { type ISenderSends, type ISenderTokens, Resources as CoreResources, SendAsk } from "@noldova/teamrun.core";
 import { ErrorCode, Message, MessageAuthor, type MessageSendParams, MessageSendResult, MessageStatus } from "@noldova/teamrun.protocol";
 import { SendTool, TeamRunChanges } from "@noldova/teamrun.runtime";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -48,12 +48,12 @@ export class SendToolTests {
 
   @TestMethod
   public async namesEachResponderWithItsProviderAndModeOnTheCardBelowStarts(): Promise<void> {
-    const sends = new ScriptedSends(SendToolTests.askOf("Bo", "bound to Bo", "Bo: Claude, bypassPermissions"));
+    const sends = new ScriptedSends(SendToolTests.askOf("Bo", "bound to Bo", "Bo: Personal · Claude Code, Bypass permissions"));
     const permissions = SendToolTests.allowing();
 
     await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
 
-    Assert.areEqual(JSON.stringify([["Chat", "Bugs"], ["Starts", "Bo"], ["Runs on", "Bo: Claude, bypassPermissions"], ["Folder", "/work/bugs"], ["Message", "Check this"]]),
+    Assert.areEqual(JSON.stringify([["Chat", "Bugs"], ["Starts", "Bo"], ["Runs on", "Bo: Personal · Claude Code, Bypass permissions"], ["Folder", "/work/bugs"], ["Message", "Check this"]]),
       JSON.stringify(permissions.requests.flatMap(t => t.details.map(u => [u.label, u.value]))));
   }
 
@@ -124,18 +124,65 @@ export class SendToolTests {
   }
 
   @TestMethod
-  public async refusesAsStaleASendWhoseBindingChangedOrThatCoreWouldRefuseOnceThePersonAllowedIt(): Promise<void> {
-    const cases: readonly ScriptedSends[] = [new ScriptedSends(SendToolTests.askOf("Bo"), SendToolTests.askOf("Ada")),
-      new ScriptedSends(SendToolTests.askOf("Bo"), SendToolTests.askOf("Bo", "bound to Bo on another account")),
-      new ScriptedSends(SendToolTests.askOf("Bo"), null)];
+  public async asksAgainForASendWhoseBindingChangedOnceThePersonAllowedItAndSendsWhatTheLastAllowShowed(): Promise<void> {
+    const sends = new ScriptedSends(SendToolTests.askOf("Bo"), SendToolTests.askOf("Ada"));
+    const permissions = SendToolTests.allowing();
+    const call = SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions);
+
+    await SendToolTests.toolOf(sends).handleAsync(call);
+
+    Assert.areEqual(JSON.stringify(["Bo", "Ada"]), JSON.stringify(permissions.requests.map(t => t.details[1]?.value)));
+    Assert.areEqual(JSON.stringify(["bound to Ada"]), JSON.stringify(sends.sent.map(t => t.binding)));
+    Assert.isTrue(call.hasMarkedSending);
+  }
+
+  @TestMethod
+  public async refusesAsStaleASendWhoseBindingKeepsChangingOnceThePersonAllowsItSendingNothing(): Promise<void> {
+    const cases: readonly ScriptedSends[] = [
+      new ScriptedSends(...["Bo", "Ada", "Ada", "Cy", "Cy", "Di"].map(t => SendToolTests.askOf(t))),
+      new ScriptedSends(...["Bo", "Bo", "Bo", "Bo", "Bo", "Bo"].map((t, i) => SendToolTests.askOf(t, `bound to ${t} on account ${Math.ceil(i / 2)}`)))];
 
     for (const sends of cases) {
-      const call = SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, SendToolTests.allowing());
+      const permissions = SendToolTests.allowing();
+      const call = SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions);
       const failure = await Assert.throwsAsync(() => SendToolTests.toolOf(sends).handleAsync(call), ToolFailureException);
       Assert.areEqual("Stale What the person allowed changed before TeamRun acted, so nothing changed.", `${failure.failure.code} ${failure.failure.message}`);
       Assert.isFalse(call.hasMarkedSending);
-      Assert.areEqual(0, sends.sent.length);
+      Assert.areEqual(`${CoreResources.sendAskRounds} 0`, `${permissions.requests.length} ${sends.sent.length}`);
     }
+  }
+
+  @TestMethod
+  public async asksAgainWhenCoreFindsTheBindingChangedAsItSendsAndRefusesAsStaleOnceTheAsksRunOutMarkingNothingSent(): Promise<void> {
+    const changed = (): ServiceException => new ServiceException(ErrorCode.Conflict, CoreResources.sendChangedBeforeAllowed, ["c2"]);
+    const sends = new ScriptedSends(SendToolTests.askOf("Bo"));
+    sends.failures.push(changed());
+    const permissions = SendToolTests.allowing();
+    const call = SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions);
+    const runOut = new ScriptedSends(SendToolTests.askOf("Bo"));
+    runOut.failures.push(changed(), changed(), changed());
+    const outPermissions = SendToolTests.allowing();
+    const outCall = SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, outPermissions);
+
+    await SendToolTests.toolOf(sends).handleAsync(call);
+    const failure = await Assert.throwsAsync(() => SendToolTests.toolOf(runOut).handleAsync(outCall), ToolFailureException);
+
+    Assert.areEqual("2 2 true false", `${permissions.requests.length} ${sends.sent.length} ${call.hasMarkedSending} ${call.hasMarkedNothingSent}`);
+    Assert.areEqual("Stale What the person allowed changed before TeamRun acted, so nothing changed.", `${failure.failure.code} ${failure.failure.message}`);
+    Assert.areEqual(`${CoreResources.sendAskRounds} ${CoreResources.sendAskRounds} true`, `${outPermissions.requests.length} ${runOut.sent.length} ${outCall.hasMarkedNothingSent}`);
+  }
+
+  @TestMethod
+  public async passesOnAnotherConflictAsItSendsAsAnUncertainOutcomeAskingOnce(): Promise<void> {
+    const sends = new ScriptedSends(SendToolTests.askOf("Bo"));
+    sends.failure = new ServiceException(ErrorCode.Conflict, "The chat already has a reply in progress.", ["c2"]);
+    const permissions = SendToolTests.allowing();
+    const call = SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions);
+
+    const failure = await Assert.throwsAsync(() => SendToolTests.toolOf(sends).handleAsync(call), ToolFailureException);
+
+    Assert.areEqual("OutcomeUncertain teamrun.conflict", `${failure.failure.code} ${failure.failure.moduleCode}`);
+    Assert.areEqual("1 1 false", `${permissions.requests.length} ${sends.sent.length} ${call.hasMarkedNothingSent}`);
   }
 
   @TestMethod
@@ -227,6 +274,7 @@ class ScriptedSends implements ISenderSends {
   public readonly announced: MessageSendParams[] = [];
   public readonly abandoned: string[] = [];
   public failure: unknown = null;
+  public readonly failures: unknown[] = [];
   public isAnnouncing: boolean = true;
   private readonly asks: readonly (SendAsk | null)[];
 
@@ -242,8 +290,9 @@ class ScriptedSends implements ISenderSends {
 
   public sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult> {
     this.sent.push(new SentParams(params, binding));
+    const failure = this.failures.shift() ?? this.failure;
 
-    return Object.isNull(this.failure) ? Promise.resolve(this.result) : Promise.reject(this.failure);
+    return Object.isNull(failure) ? Promise.resolve(this.result) : Promise.reject(failure);
   }
 
   public announceSend(params: MessageSendParams): string | null {
