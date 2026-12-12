@@ -80,9 +80,14 @@ export class ApprovalPermission {
       return Resources.formatPermissionDetail(detail.label, null);
     const value = UnseenCharacters.escape(detail.value);
     if (!ApprovalPermission.isShownBare(detail))
-      return Resources.formatPermissionDetail(detail.label, value);
+      return value.includes(Resources.lineBreak) ? [Resources.formatPermissionDetailHeading(detail.label), ApprovalPermission.marked(value)].join(Resources.lineBreak)
+        : Resources.formatPermissionDetail(detail.label, value);
     if (detail.kind !== PermissionDetailKind.AgentText)
       return value;
+    return ApprovalPermission.marked(value);
+  }
+
+  private static marked(value: string): string {
     return value.split(Resources.lineBreak).map(t => `${Resources.agentTextLinePrefix}${t}`).join(Resources.lineBreak);
   }
 

@@ -44,6 +44,7 @@ import {
   ChatIdParams,
   ChatResponder,
   ChatResponderParams,
+  ChatMemberModeParams,
   ChatMemberParams,
   DetailKind,
   ErrorCode,
@@ -1769,6 +1770,89 @@ export class ChildRunsTests {
       `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`
     ]), JSON.stringify(refusals));
     Assert.areEqual(0, (await host.tasks.listAsync(new ChatIdParams(chat.id))).length);
+  }
+
+  @TestMethod
+  public async startsNothingWhoseCallerStopsOrWhoseModeOrRealFolderChangesWhileItsTaskIsSavedOrWhoseEnvironmentCantBeRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const first = join(host.directory.path, "first");
+    const second = join(host.directory.path, "second");
+    const link = join(host.directory.path, "linked");
+    mkdirSync(first);
+    mkdirSync(second);
+    symlinkSync(first, link, "junction");
+    const chat = await host.createChatAsync(await host.projects.openAsync(new ProjectOpenParams(link)));
+    const caller = new AbortController();
+    const changes: (() => Promise<void>)[] = [];
+    const startAsync = host.tasks.startAsync.bind(host.tasks);
+    host.tasks.startAsync = async (chatId, messageId, kind, start, teammateId) => {
+      const started = await startAsync(chatId, messageId, kind, start, teammateId);
+      await changes.shift()?.();
+      return started;
+    };
+    const refusals: string[] = [];
+    const tryAsync = async (token: string, change: (() => Promise<void>) | null, signal?: AbortSignal): Promise<void> => {
+      if (!Object.isNull(change))
+        changes.push(change);
+      const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Test"), signal),
+        ServiceException);
+      refusals.push(`${refused.info.name} ${refused.info.message}`);
+    };
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      await tryAsync(token, () => Promise.resolve(caller.abort()), caller.signal);
+      await tryAsync(token, () => ChildRunsTests.respondInAsync(host, chat.id, "plan"));
+      await ChildRunsTests.respondInAsync(host, chat.id, "ask");
+      await tryAsync(token, () => {
+        renameSync(link, join(host.directory.path, "unlinked"));
+        symlinkSync(second, link, "junction");
+        return Promise.resolve();
+      });
+      for (const unprepared of [new Error("The environment could not be read."), "not an error"]) {
+        host.commands.unprepared = unprepared;
+        await tryAsync(token, null);
+      }
+    };
+
+    await ChildRunsTests.sendToAsync(host, chat.id);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, host.commands.started.length);
+    Assert.areEqual(JSON.stringify([
+      `${ErrorCode.Unauthorized} ${Resources.senderTurnEnded}`,
+      `${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`,
+      `${ErrorCode.Conflict} ${Resources.commandFolderChanged}`,
+      `${ErrorCode.Unavailable} ${Resources.formatCommandNotPrepared("The environment could not be read.")}`,
+      `${ErrorCode.Unavailable} ${Resources.formatCommandNotPrepared("not an error")}`
+    ]), JSON.stringify(refusals));
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped, BackgroundTaskStatus.Stopped, BackgroundTaskStatus.Stopped]),
+      JSON.stringify((await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => t.status)));
+  }
+
+  @TestMethod
+  public async refusesACommandFromATeammatesTurnThatStartedReadOnlyAfterItsChatModeIsLoosenedAskingNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "plan"));
+    const refusals: string[] = [];
+    host.adapter.holdTurn = async request => {
+      await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "ask"));
+      const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(new CommandStartParams(ChildRunsTests.tokenOf(request), "npm test", "Test")),
+        ServiceException);
+      refusals.push(`${refused.info.name} ${refused.info.message}`);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada tidy", null, null, [], [ada.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([`${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`]), JSON.stringify(refusals));
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([host.commandCards.length, host.commands.started.length]));
   }
 
   private static async cancelAtCardAsync(host: CoreHost, chatId: string, answered: number, stops: Promise<unknown>[]): Promise<void> {

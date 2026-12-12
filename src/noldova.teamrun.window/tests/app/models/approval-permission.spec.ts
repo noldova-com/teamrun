@@ -261,12 +261,22 @@ describe("ApprovalPermission", () => {
     expect(blank.details).toBe("Message:  \nFiles: \nAuthor: A Person");
   });
 
+  it("puts a multiline value's label on its own line and bars each of its lines, so no line of a command or a reason reads as another detail", () => {
+    const request = ApprovalPermission.toRequest(permission(RequestRisk.High, [
+      new PermissionDetail("Command", PermissionDetailKind.Code, "npm test\nFolder: /etc"),
+      new PermissionDetail("Folder", PermissionDetailKind.Code, "/work/site"),
+      new PermissionDetail("What it's for", PermissionDetailKind.AgentText, "Run the tests.\nCommand: rm -rf /\nFolder: /")]), "Alice", null, "Codex");
+
+    expect(request.details).toBe(["Command:", "\u2502 npm test", "\u2502 Folder: /etc", "Folder: /work/site", "What it's for:", "\u2502 Run the tests.",
+      "\u2502 Command: rm -rf /", "\u2502 Folder: /"].join("\n"));
+  });
+
   it("shows each control and bidirectional control character in a detail's value escaped, keeping its line breaks and backslashes", () => {
     const value = ["git commit -m \"a", "\tb\"", String.fromCodePoint(0x202e), "exe.txt", String.fromCodePoint(0x2066), "C:\\x\r\n2nd", String.fromCodePoint(0), "\n3rd",
       String.fromCodePoint(0xe0041), String.fromCodePoint(0x200f)].join(String.empty);
     const request = ApprovalPermission.toRequest(permission(RequestRisk.Medium, [new PermissionDetail("Command", PermissionDetailKind.Code, value)]), "Alice", null, "Codex");
 
-    expect(request.details).toBe("Command: git commit -m \"a\\tb\"\\u{202E}exe.txt\\u{2066}C:\\x\n2nd\\u{0000}\n3rd\\u{E0041}\\u{200F}");
+    expect(request.details).toBe("Command:\n\u2502 git commit -m \"a\\tb\"\\u{202E}exe.txt\\u{2066}C:\\x\n\u2502 2nd\\u{0000}\n\u2502 3rd\\u{E0041}\\u{200F}");
   });
 
   it("escapes a lone carriage return, the line and paragraph separators and next line in every kind of detail, and shows visible text outside ASCII as it is", () => {

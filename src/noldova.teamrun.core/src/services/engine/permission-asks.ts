@@ -237,6 +237,8 @@ export class PermissionAsks {
   }
 
   private static unrestrictedReasonOf(ask: PermissionAsk, payload: PermissionPayload): string | null {
+    if (ask.action === Resources.commandStartAction)
+      return Resources.unrestrictedAskBackgroundCommand;
     if (ask.remembersInChat)
       return Resources.unrestrictedAskForChat;
     if (!ask.offersAllowOnce)

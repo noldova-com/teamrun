@@ -1,0 +1,41 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { CommandExit, type IPreparedCommand, type IRunningCommand } from "@noldova/teamrun.core";
+import type { IProcessStarter, ProcessCommand, StartedProcess } from "@noldova/teamrun.providers";
+
+import { Resources } from "../resources.js";
+
+export class PreparedShellCommand implements IPreparedCommand {
+  private readonly starter: IProcessStarter;
+  private readonly shell: ProcessCommand;
+  private readonly environment: NodeJS.ProcessEnv;
+
+  public constructor(starter: IProcessStarter, shell: ProcessCommand, environment: NodeJS.ProcessEnv) {
+    this.starter = starter;
+    this.shell = shell;
+    this.environment = environment;
+  }
+
+  public start(directory: string, output: (text: string) => void): IRunningCommand {
+    const started = this.starter.start(this.shell, this.environment, directory);
+    return { exited: PreparedShellCommand.follow(started, output), stopAsync: () => started.stopAsync() };
+  }
+
+  private static follow(started: StartedProcess, output: (text: string) => void): Promise<CommandExit> {
+    for (const stream of [started.stdout, started.stderr]) {
+      stream.setEncoding(Resources.utf8Encoding);
+      stream.on(Resources.dataEvent, (text: string) => output(text));
+    }
+    return new Promise<CommandExit>(resolve => {
+      started.once(Resources.closeEvent, (code: number | null, signal: string | null) => resolve(new CommandExit(code, signal)));
+      started.once(Resources.errorEvent, (error: Error) => resolve(new CommandExit(null, null, error.message)));
+    });
+  }
+}

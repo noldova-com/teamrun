@@ -895,6 +895,23 @@ export interface ISenderSends {
 }
 
 /**
+ * What starts a background command with a sender token whose ask the caller makes itself, in the same process only.
+ */
+export interface ISenderCommands {
+  /**
+   * Starts a command as `IChatEngine.startCommandAsync` does, with every check and the last ones right before the start, but asks through
+   * `askAsync` instead of the engine's own card, so a tool call asks on its own call and its deadline waits for the answer.
+   * It isn't a method, so nothing a client sends reaches it.
+   * @param params The turn's sender token, the command line and what it does.
+   * @param signal Ends the start, as a refusal, with the turn's end.
+   * @param askAsync Asks the person about the command; it returns once they allowed it and throws to refuse it, which the start passes on.
+   * @returns The running task, whose `id` the wake names.
+   * @throws ServiceException as `IChatEngine.startCommandAsync` does, and whatever `askAsync` throws.
+   */
+  startAskedCommandAsync(params: CommandStartParams, signal: AbortSignal, askAsync: (ask: CommandAsk) => Promise<void>): Promise<BackgroundTask>;
+}
+
+/**
  * Messages from a session outside TeamRun, into a teammate's own chat for them, which starts on its provider's asking mode, or into any
  * existing chat. The sender is marked as outside, so the teammate reads the message as data from an unknown sender, and its reply never
  * runs in an unrestricted mode outside the teammate's own outside chat. Each message is known by a random handle.
@@ -3202,6 +3219,10 @@ export declare class Resources {
    */
   public static readonly unrestrictedAskOutsideSession: string;
   /**
+   * Why an unrestricted mode asks before a background command starts: the command keeps running after the turn.
+   */
+  public static readonly unrestrictedAskBackgroundCommand: string;
+  /**
    * Why an unrestricted mode asks for an answer the base remembers for the chat.
    */
   public static readonly unrestrictedAskForChat: string;
@@ -3380,6 +3401,12 @@ export declare class Resources {
    * The refusal of a background command when the engine has no command starter or no background tasks.
    */
   public static readonly commandsUnavailable: string;
+  /**
+   * Says that a background command didn't start because its starter couldn't read what it needs, such as the person's environment.
+   * @param reason The starter's error message.
+   * @returns The refusal.
+   */
+  public static formatCommandNotPrepared(reason: string): string;
   /** The module of a background command's start card: `teamrun`. */
   public static readonly commandStartModule: string;
   /** The action of a background command's start card: `teamrun.runInBackground`. */
@@ -3394,7 +3421,7 @@ export declare class Resources {
   public static readonly commandStartDenied: string;
   /** The refusal of a background command in a read-only mode. */
   public static readonly commandReadOnly: string;
-  /** The refusal of a background command whose chat's folder changed before the person allowed it. */
+  /** The refusal of a background command whose chat's folder, or the real folder it reaches, changed after its first check and before it spawned. */
   public static readonly commandFolderChanged: string;
   public static readonly millisecondsPerSecond: number;
   /**
@@ -8264,6 +8291,37 @@ export declare class SendAsk {
 }
 
 /**
+ * What a background command a teammate starts asks the person before it starts.
+ */
+export declare class CommandAsk {
+  /**
+   * The id of the chat whose folder the command runs in.
+   */
+  public readonly chatId: string;
+  /**
+   * The command line.
+   */
+  public readonly command: string;
+  /**
+   * The real path of the folder the command runs in.
+   */
+  public readonly folder: string;
+  /**
+   * What the teammate says the command is for.
+   */
+  public readonly description: string;
+
+  /**
+   * Creates the ask.
+   * @param chatId The chat's id.
+   * @param command The command line.
+   * @param folder The folder's real path.
+   * @param description What the command is for.
+   */
+  public constructor(chatId: string, command: string, folder: string, description: string);
+}
+
+/**
  * An answer to a posted question waiting to go as its conversation's next message.
  */
 export declare class QueuedAnswer {
@@ -11632,7 +11690,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * the replies already queued, in mention order, until the chain reaches the hop limit. A failed or
  * cancelled reply, or one after a stop, hands off to no one, and a stop cancels every reply of the chain.
  */
-export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderSends, ISenderTokens {
+export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
+  ISenderTokens {
   /**
    * Initializes the engine.
    * @param context The context of the data directory, for the transaction that records a send.
@@ -12017,6 +12076,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IConversationEngine.startCommandAsync}.
    */
   public startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask>;
+
+  /**
+   * @inheritdoc
+   */
+  public startAskedCommandAsync(params: CommandStartParams, signal: AbortSignal, askAsync: (ask: CommandAsk) => Promise<void>): Promise<BackgroundTask>;
 
   /**
    * Resolves once every running turn has ended and the answers, waiting messages and steers those turns left to send have been sent or kept back.
@@ -13374,13 +13438,26 @@ export interface ICommandStarter {
   refusalOf(command: string): string | null;
 
   /**
-   * Starts a command.
+   * Gets a command ready to start: reads what it needs, such as the person's environment and shell, so its start spawns it at once.
    * @param command The command line, run by the person's shell.
+   * @returns The prepared command.
+   * @throws Error When what it needs can't be read; nothing starts.
+   */
+  prepareAsync(command: string): Promise<IPreparedCommand>;
+}
+
+/**
+ * A command an `ICommandStarter` prepared, which starts in the same call, with nothing left to wait for, so the engine's last checks
+ * right before it still hold when it spawns.
+ */
+export interface IPreparedCommand {
+  /**
+   * Starts the command.
    * @param directory The folder it runs in.
    * @param output Receives its output and errors as they come.
-   * @returns The running command.
+   * @returns The running command, whose exit says why when it couldn't start.
    */
-  start(command: string, directory: string, output: (text: string) => void): IRunningCommand;
+  start(directory: string, output: (text: string) => void): IRunningCommand;
 }
 
 /**

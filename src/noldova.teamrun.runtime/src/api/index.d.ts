@@ -62,11 +62,12 @@ import type {
   IOrganizationService,
   IOutsideMessages,
   IPermissionAsker,
+  IPreparedCommand,
   IProjectsService,
   IProviderApiKeys,
   IProvidersService,
-  IRunningCommand,
   IRememberedAppGrants,
+  ISenderCommands,
   ISenderSends,
   ISenderTokens,
   ISharedMcpAccountConsent,
@@ -2416,6 +2417,32 @@ export declare class MethodTool implements IToolHandler {
 }
 
 /**
+ * Handles `teamrun_run_in_background`: starts the command through Core's in-process start, which runs every check, and asks the person
+ * through the call's own permission request where Core would show its card, so the call's deadline waits for the answer.
+ */
+export declare class CommandStartTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param senders What gives a running turn's sender token.
+   * @param commands What starts a command whose ask the caller makes.
+   */
+  public constructor(moduleId: string, senders: ISenderTokens, commands: ISenderCommands);
+
+  /**
+   * Starts the command under the turn's sender token once the person allows it: a High request with Allow once and Deny, naming the command,
+   * the folder's real path and what the command is for, which TeamRun asks in every mode, unrestricted ones included. Core then checks again
+   * that the turn runs, its mode isn't read-only and the folder is the same, right before it starts the command. A start Core would refuse
+   * raises no request. The call marks sending once the person allowed it.
+   * @param call The call.
+   * @returns The running task as JSON, marked with the tool's origin.
+   * @throws ToolFailureException `Refused` when the session's turn has ended, the person's answer as `MethodFailures.ofDecision` gives it when
+   * they didn't allow it, and Core's failure as `MethodFailures.of` gives it.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
  * Handles `teamrun_send_message`: asks the person first through the call's own permission request, so the call's deadline waits for the
  * answer, then sends as the teammate whose running turn opened the call's session, through Core's in-process send that skips Core's own ask.
  */
@@ -2594,10 +2621,9 @@ export declare class SubAgentTool implements IToolHandler {
    * @param handler The method's handler.
    * @param senders What gives a running turn's sender token.
    * @param paramsOf Turns the call's arguments and the turn's sender token into the method's parameters.
-   * @param noRunningTurn The refusal when the session's turn has ended; `Resources.subAgentNoRunningTurn` by default.
    */
   public constructor(moduleId: string, descriptor: IToolDescriptor, handler: IMethodHandler, senders: ISenderTokens,
-    paramsOf: (input: JsonObject, token: string) => JsonObject, noRunningTurn?: string);
+    paramsOf: (input: JsonObject, token: string) => JsonObject);
 
   /**
    * Calls the method under the turn's sender token.
@@ -4055,14 +4081,13 @@ export declare class RuntimeCommandStarter implements ICommandStarter {
   public refusalOf(command: string): string | null;
 
   /**
-   * Starts the command.
+   * Reads the person's current environment and picks its shell, so the prepared command's `start` spawns it in the same call.
    * @param command The command line.
-   * @param directory The folder it runs in.
-   * @param output Receives its output and errors as text as they come.
-   * @returns The running command, whose `exited` gives its exit code and signal once its output is read, or the error of the
-   * environment's read or of the start; a stop before the environment is read starts nothing.
+   * @returns The prepared command, whose `start` takes the folder and an output that receives its output and errors as text as they
+   * come, and gives the running command, whose `exited` gives its exit code and signal once its output is read, or the error of the start.
+   * @throws Error The environment's read error; nothing starts.
    */
-  public start(command: string, directory: string, output: (text: string) => void): IRunningCommand;
+  public prepareAsync(command: string): Promise<IPreparedCommand>;
 }
 
 /**

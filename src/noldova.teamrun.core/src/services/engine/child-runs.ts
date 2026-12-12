@@ -22,6 +22,7 @@ import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import { ChatWake } from "../../models/chat-wake.js";
+import { CommandAsk } from "../../models/command-ask.js";
 import type { CommandExit } from "../../models/command-exit.js";
 import { Guid } from "../../models/guid.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
@@ -182,7 +183,8 @@ export class ChildRuns {
     return child.current;
   }
 
-  public async startCommandAsync(params: CommandStartParams, signal?: AbortSignal): Promise<BackgroundTask> {
+  public async startCommandAsync(params: CommandStartParams, signal?: AbortSignal,
+    askAsync: ((ask: CommandAsk) => Promise<void>) | null = null): Promise<BackgroundTask> {
     const turn = this.state.turns.get(params.senderToken);
     const reply = Object.isUndefined(turn) ? undefined : this.state.replyRuns.get(turn);
     if (Object.isUndefined(turn) || Object.isUndefined(reply) || turn.run.signal.aborted)
@@ -195,13 +197,17 @@ export class ChildRuns {
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, []);
     const chatId = turn.message.chatId;
+    const ended = Object.isUndefined(signal) ? turn.run.signal : AbortSignal.any([signal, turn.run.signal]);
+    const open = this.state.sessions.find(t => t.run === reply) ?? new ReplyMode(turn.message, this.modeIn(turn.provenance.requested));
     const folder = await this.requireCommandFolderAsync(turn);
-    await this.requireWritableAsync(turn);
+    await this.requireWritableAsync(turn, open);
     this.requireCommandRoom(chatId);
-    await this.allowCommandAsync(turn, reply, params, folder, Object.isUndefined(signal) ? turn.run.signal : AbortSignal.any([signal, turn.run.signal]));
-    await this.requireWritableAsync(turn);
-    if (await this.requireCommandFolderAsync(turn) !== folder)
-      throw new ServiceException(ErrorCode.Conflict, Resources.commandFolderChanged, [chatId]);
+    const ask = new CommandAsk(chatId, params.command, folder, params.description);
+    await (Object.isNull(askAsync) ? this.allowCommandAsync(turn, reply, ask, ended) : askAsync(ask));
+    await this.requireLaunchAsync(turn, open, folder);
+    const prepared = await starter.prepareAsync(params.command).catch((error: unknown) => {
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatCommandNotPrepared(error instanceof Error ? error.message : String(error)), [chatId]);
+    });
     this.requireCommandRoom(chatId);
     const run = new CommandRun(Guid.createVersion7().toString(), turn, params.description);
     this.startingCommands.add(run);
@@ -215,11 +221,16 @@ export class ChildRuns {
     }
     if (Object.isNull(task))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
-    if (!this.state.replyRuns.has(turn) || turn.run.signal.aborted) {
-      await tasks.endAsync(turn.message.id, new TaskEnd(run.key, BackgroundTaskStatus.Stopped, null));
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
+    try {
+      await this.requireLaunchAsync(turn, open, folder);
+      if (ended.aborted || !this.state.replyRuns.has(turn) || turn.run.signal.aborted)
+        throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
     }
-    run.begin(task.id, starter.start(params.command, folder, text => {
+    catch (error) {
+      await tasks.endAsync(turn.message.id, new TaskEnd(run.key, BackgroundTaskStatus.Stopped, null));
+      throw error;
+    }
+    run.begin(task.id, prepared.start(folder, text => {
       run.write(text);
       tasks.write(turn.message.id, run.key, text);
     }));
@@ -247,10 +258,15 @@ export class ChildRuns {
     return canonical;
   }
 
-  private async requireWritableAsync(turn: ReplyWork): Promise<void> {
-    const mode = await this.toolModeOfAsync(new ReplyMode(turn.message, this.modeIn(await this.startedRequestedAsync(turn.message))));
-    if (mode?.readOnly === true)
+  private async requireWritableAsync(turn: ReplyWork, open: ReplyMode): Promise<void> {
+    if ((await this.toolModeOfAsync(open))?.readOnly === true)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.commandReadOnly, [turn.message.chatId]);
+  }
+
+  private async requireLaunchAsync(turn: ReplyWork, open: ReplyMode, folder: string): Promise<void> {
+    await this.requireWritableAsync(turn, open);
+    if (await this.requireCommandFolderAsync(turn) !== folder)
+      throw new ServiceException(ErrorCode.Conflict, Resources.commandFolderChanged, [turn.message.chatId]);
   }
 
   private requireCommandRoom(chatId: string): void {
@@ -258,11 +274,11 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandLimitReached(Resources.commandLimit), [chatId]);
   }
 
-  private async allowCommandAsync(turn: ReplyWork, reply: ReplyRun, params: CommandStartParams, folder: string, signal: AbortSignal): Promise<void> {
-    const payload = new PermissionPayload(Resources.commandStartModule, turn.message.chatId, PermissionRisk.High, [
-      new PermissionDetail(Resources.commandStartCommandLabel, PermissionDetailKind.Code, params.command),
-      new PermissionDetail(Resources.sendFolderLabel, PermissionDetailKind.Code, folder),
-      new PermissionDetail(Resources.commandStartDescriptionLabel, PermissionDetailKind.AgentText, params.description)
+  private async allowCommandAsync(turn: ReplyWork, reply: ReplyRun, command: CommandAsk, signal: AbortSignal): Promise<void> {
+    const payload = new PermissionPayload(Resources.commandStartModule, command.chatId, PermissionRisk.High, [
+      new PermissionDetail(Resources.commandStartCommandLabel, PermissionDetailKind.Code, command.command),
+      new PermissionDetail(Resources.sendFolderLabel, PermissionDetailKind.Code, command.folder),
+      new PermissionDetail(Resources.commandStartDescriptionLabel, PermissionDetailKind.AgentText, command.description)
     ]);
     const ask = new PermissionAsk(Resources.commandStartAction, Resources.commandStartTitle, payload.toJson(), false);
     if (await reply.onPermissionRequested(ask, signal) !== PermissionAnswer.AllowedOnce)
