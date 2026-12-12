@@ -45,10 +45,10 @@ export class DocsTeam {
     const setupId = DocsTeam.idOf(app.run(["teamrun", "new-chat", projectId, "--title", DocsTeam.SETUP_CHAT, "--json"]));
     const providerId = DocsTeam.idOf(app.run(["teamrun", "list-providers", "--json"]));
     scene.tools(DocsTeam.SETUP, DocsTeam.toolsOf(providerId, chatId), DocsTeam.SET_UP).variablesIn(app.work);
-    const setup = await DocsTeam.openAsync(page, DocsTeam.SETUP_CHAT);
+    await DocsTeam.openAsync(page, DocsTeam.SETUP_CHAT);
     await app.sendAsync(DocsTeam.SETUP);
-    const allow = setup.locator("nol-permission-card").getByRole("button", { name: "Allow once", exact: true });
-    const done = setup.getByText(DocsTeam.SET_UP, { exact: true });
+    const allow = page.locator("nol-permission-card").getByRole("button", { name: "Allow once", exact: true });
+    const done = page.getByText(DocsTeam.SET_UP, { exact: true });
     await expect.poll(async () => {
       if (await allow.first().isVisible())
         await allow.first().click();
