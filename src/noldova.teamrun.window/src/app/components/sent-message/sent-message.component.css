@@ -23,7 +23,6 @@
 }
 
 .sent-toggle,
-.sent-chat,
 .sent-chevron {
   display: inline-flex;
   align-items: center;
@@ -36,8 +35,7 @@
   cursor: pointer;
 }
 
-.sent-toggle,
-.sent-chat {
+.sent-toggle {
   min-width: 0;
   font: inherit;
   overflow-wrap: anywhere;
@@ -48,33 +46,12 @@
   color: var(--nol-text);
 }
 
-.sent-chat {
-  color: var(--nol-link);
-}
-
-.sent-chat:hover {
-  text-decoration: underline;
-}
-
 .sent-chevron {
   flex: none;
   font-size: var(--nol-icon);
 }
 
-.sent-text {
-  padding-block-end: var(--nol-space-2);
-  color: var(--nol-text);
-  font-size: var(--nol-text-message);
-  line-height: var(--nol-line-message);
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
 @media (forced-colors: active) {
-  .sent-chat {
-    color: LinkText;
-  }
-
   .sent-toggle {
     color: CanvasText;
   }

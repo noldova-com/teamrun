@@ -15,15 +15,19 @@ LICENSE file in the root directory of this source tree.
   <ng-template nolShellRunOutput let-block>
     <nol-teamrun-inline-terminal [owner]="terminalOwner()" [messageId]="message().id" [site]="resources.runBodySite" [block]="block" />
   </ng-template>
-  @if (senderLine(); as line) {
+  @if (senderChat(); as chat) {
+    <button type="button" nolMessageHeader class="sender-place sent-chat" [nolTooltip]="resources.formatOpenSenderChat(chat.title)" [nolTooltipSide]="below"
+      (click)="openSenderChat(chat)">{{ senderLine() }}</button>
+  } @else if (senderLine(); as line) {
     <span nolMessageHeader class="sender-place" [class.sender-outside]="isOutside()">{{ line }}</span>
   }
   @if (isChatReply()) {
     <span nolMessageHeader class="reply-tag">{{ resources.replyTag }}</span>
   }
-  @if (senderChat(); as chat) {
-    <button type="button" nolMessageHeader class="sender-open material-symbols-rounded" [attr.aria-label]="resources.formatOpenSenderChat(chat.title)" [nolTooltip]="resources.formatOpenSenderChat(chat.title)" [nolTooltipSide]="endSide"
-      (click)="openSenderChat(chat)">{{ resources.collapsedIcon }}</button>
+  @if (isFoldable()) {
+    <button type="button" nolMessageHeader class="sender-fold material-symbols-rounded" data-nol-resizes-row [attr.aria-expanded]="isMessageOpen()"
+      [attr.aria-label]="foldLabel()"
+      (click)="toggleMessage()">{{ isMessageOpen() ? resources.expandedIcon : resources.collapsedIcon }}</button>
   }
   @if (isOutside()) {
     <nol-chip nolMessageHeader class="sender-outside-chip" [kind]="taskKind">{{ resources.outsideSenderChip }}</nol-chip>
@@ -78,6 +82,17 @@ LICENSE file in the root directory of this source tree.
       <nol-teamrun-sent-message [message]="message()" [sent]="sent" [state]="state()" />
     </ng-template>
   }
+  <ng-template [nolMessageSlot]="resources.foldedMessageSlot">
+    @if (isMessageOpen()) {
+      <div class="sent-text" role="region" [attr.aria-label]="foldLabel()">
+        @for (text of foldedTexts(); track $index) {
+          <nol-markdown-view class="sent-markdown" [text]="text" [mentions]="mentions()" [fileLinks]="!isPerson()" [math]="!isPerson()"
+            [linkSchemes]="chatLinkSchemes" [references]="bodyReferences()" [folderLinks]="folderLinks()" (linkOpen)="openLink($event)"
+            (linkMenu)="openFileMenu($event)" (fileActivate)="openFile($event)" (filePathsChange)="markFolders($event)" />
+        }
+      </div>
+    }
+  </ng-template>
   <ng-template [nolMessageSlot]="resources.wakeReceivedSlot">
     @if (wakeReceived(); as received) {
       <nol-teamrun-wake-line [message]="message()" [received]="received" [state]="state()" />

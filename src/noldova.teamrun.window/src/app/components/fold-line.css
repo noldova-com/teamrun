@@ -1,0 +1,46 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.sent-chat {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--nol-pointer-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nol-link);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.sent-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-2);
+  padding-block-end: var(--nol-space-2);
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.sent-markdown {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+@media (forced-colors: active) {
+  .sent-chat {
+    color: LinkText;
+  }
+}
