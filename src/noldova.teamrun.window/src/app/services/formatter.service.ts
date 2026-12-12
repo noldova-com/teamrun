@@ -549,8 +549,13 @@ export class FormatterService {
   }
 
   public backgroundEndOf(message: Message): number | null {
-    const agents = new Set(message.details.filter(t => this.subAgentOf(t)?.isBackground === true).map(t => t.sequence));
-    const times = message.details.filter(t => !Object.isNull(t.parentSequence) && agents.has(t.parentSequence)).map(t => Date.parse(t.createdAt));
+    const rows = message.details.filter(t => this.subAgentOf(t)?.isBackground === true);
+    const agents = new Set(rows.map(t => t.sequence));
+    const times = [...message.details.filter(t => !Object.isNull(t.parentSequence) && agents.has(t.parentSequence)).map(t => Date.parse(t.createdAt)),
+      ...rows.flatMap(t => {
+        const duration = this.subAgentOf(t)?.durationMs ?? null;
+        return Object.isNull(duration) ? [] : [Date.parse(t.createdAt) + duration];
+      })];
     return times.length === 0 ? null : Math.max(...times);
   }
 

@@ -5162,6 +5162,27 @@ describe("HistoryMessageComponent", () => {
         [[], ["The background work went on for 8m 58s after this reply."]]]);
     });
 
+    it("takes a background agent's own end from its row's start and duration when it ends after its last step, or has no step at all", async () => {
+      const ended = "2026-09-10T08:01:00.000Z";
+      const agent = (sequence: number, at: string, durationMs: number | null): MessageDetail => new MessageDetail(sequence, DetailKind.SubAgent, `Agent ${sequence}`,
+        new SubAgent(`a${sequence}`, "Explore", `Agent ${sequence}`, null, SubAgentStatus.Completed, true, null, null, durationMs).toJson(), at);
+      const notes = (): string[] => [...element().querySelectorAll(".end-notes .hand-off-note")].map(t => Required.of(t.textContent).trim());
+      const shown: string[][] = [];
+      const show = async (...rows: MessageDetail[]): Promise<void> => {
+        render(new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [detail(0, DetailKind.Text, "On it."), ...rows],
+          SampleData.provenance, SampleData.timestamp, SampleData.timestamp, ended));
+        await fixture.whenStable();
+        fixture.detectChanges();
+        shown.push(notes());
+      };
+
+      await show(agent(1, "2026-09-10T08:00:10.000Z", 600000), new MessageDetail(2, DetailKind.Command, "> ls", { tool: "Bash" }, "2026-09-10T08:05:00.000Z", 1));
+      await show(agent(1, "2026-09-10T08:00:10.000Z", 180000));
+      await show(agent(1, "2026-09-10T08:00:10.000Z", null));
+
+      expect(shown).toEqual([["The background work went on for 9m 10s after this reply."], ["The background work went on for 2m 10s after this reply."], []]);
+    });
+
     it("frames a reply's plan at its text's width like its code block, with the code block's border, corners, colours and header, its glyph, title, progress and chevron 0.5rem apart, folded to its header alone", async () => {
       const title = `${"Move the cache to the new store ".repeat(8)}now`;
       const text = detail(4, DetailKind.Plan, title, new ReplyPlan([], null, title).toJson());
