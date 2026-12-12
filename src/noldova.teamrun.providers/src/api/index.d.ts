@@ -8111,7 +8111,7 @@ export declare class Resources {
 
   /**
    * Formats the note for a reply whose open chat TeamRun ended because Claude Code didn't switch from a mode other than plan mode to the reply's mode,
-   * so the reply starts in a new chat.
+   * so the reply starts a new Claude Code in its mode, resuming the same conversation.
    * @param mode The reply's mode.
    * @param error Why.
    * @returns The text.

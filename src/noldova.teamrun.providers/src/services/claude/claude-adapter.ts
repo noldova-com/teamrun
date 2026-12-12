@@ -723,7 +723,7 @@ export class ClaudeAdapter implements IProviderAdapter {
           const refusal = request.requested.planFirst ? null : await open.ensureMode(mode, listener);
           if (Object.isNull(refusal))
             return [open, null];
-          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeChatEndedForMode(mode, refusal), null, null));
+          await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeChatEndedForMode(ClaudeModes.nameOf(mode), refusal), null, null));
         }
         else if (open.isServed && !Object.isNull(endpoint))
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.claudeChatEndedForTools, null, null));

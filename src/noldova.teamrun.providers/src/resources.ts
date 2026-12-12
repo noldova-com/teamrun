@@ -3491,7 +3491,7 @@ export class Resources {
   }
 
   public static formatClaudeChatEndedForMode(mode: string, error: string): string {
-    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun ended its session and starts this reply in a new one: ${error}`;
+    return `Claude Code couldn't switch to its ${mode} mode, so TeamRun restarted it in that mode and resumed the conversation for this reply: ${error}`;
   }
 
   public static formatClaudeWakePlanModeRefused(error: string): string {
