@@ -256,6 +256,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
 
   private waitForCloseOrAbort(): Promise<void> {
     const signal = this.options?.abortController?.signal;
+    if (signal?.aborted === true)
+      return Promise.resolve();
     const aborted = new Promise<void>(resolve => signal?.addEventListener("abort", () => resolve(), { once: true }));
     return Promise.race([this.closed.promise, aborted]);
   }
@@ -264,6 +266,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
     const signal = this.options?.abortController?.signal;
     if (Object.isUndefined(signal))
       return this.interrupted.promise;
+    if (signal.aborted)
+      return Promise.reject(new Error("aborted by the controller"));
 
     const aborted = new Promise<void>((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted by the controller")), { once: true }));
     return Promise.race([this.interrupted.promise, aborted]);

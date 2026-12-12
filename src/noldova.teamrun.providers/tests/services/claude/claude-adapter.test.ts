@@ -1558,9 +1558,11 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async startsAReplyInANewChatWhenClaudeRefusesToSwitchItsOpenChatFromTheBypassAWakeLeftItInOrMayHaveToTheRepliesMode(hung: boolean): Promise<void> {
+  @TestData(false, false)
+  @TestData(true, false)
+  @TestData(false, true)
+  public async startsAReplyInANewChatWhenClaudeRefusesToSwitchItsOpenChatFromTheBypassAWakeLeftItInOrMayHaveToTheRepliesModeSayingItsTasksEnded(hung: boolean,
+    watching: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
     const gate = new GateStep();
@@ -1568,6 +1570,7 @@ export class ClaudeAdapterTests {
       new RequestedSettings("claude", null, null, null, Resources.acceptEditsPermissionMode, false), resume, [], null, null);
     const wide = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-wide", "none", null, []),
       SdkMessages.taskStarted("s-wide", "server", undefined, true, "npm start"),
+      ...watching ? [SdkMessages.taskStarted("s-wide", "watch", undefined, true, "npm run watch")] : [],
       new StampedStep(SdkMessages.success("s-wide", "Started")), gate,
       SdkMessages.taskNotification("s-wide", "server", "completed", host.directory.resolve("missing.output")),
       SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
@@ -1595,8 +1598,10 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(JSON.stringify([hung ? TurnOutcome.Interrupted : TurnOutcome.Completed, TurnOutcome.Completed, 2]),
       JSON.stringify([wake.outcome, result.outcome, host.factory.queries.length]));
-    Assert.areEqual(JSON.stringify([Resources.formatClaudeChatEndedForMode(Resources.claudeAcceptEditsModeName, "Mode refused")]),
-      JSON.stringify(next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text)));
+    const ended = watching ? Resources.formatClaudeChatAndTasksEndedForMode(Resources.claudeAcceptEditsModeName, "Mode refused")
+      : Resources.formatClaudeChatEndedForMode(Resources.claudeAcceptEditsModeName, "Mode refused");
+    Assert.areEqual(JSON.stringify([hung ? [] : [ended], watching ? ["watch"] : []]),
+      JSON.stringify([next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text), wide.stoppedTasks]));
     Assert.areEqual(JSON.stringify([hung ? String.empty : Resources.bypassPermissionMode, Resources.acceptEditsPermissionMode, "s-wide"]),
       JSON.stringify([wide.permissionModes.join(","), String(host.factory.lastOptions?.permissionMode), String(host.factory.lastOptions?.resume)]));
   }
