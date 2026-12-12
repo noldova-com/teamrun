@@ -133,6 +133,10 @@ A provider's own sub-agents that run in the background:
 - **GitHub Copilot**: holds the reply open until they end, so no one can send it a message until then.
 - **OpenCode**, **Cursor** and **Antigravity**: end with the reply.
 
+A reply such a wake starts runs in the chat's mode at that moment, and plans first when Plan first is on.
+If **Grok** was started to approve its own tools and the chat's mode or Plan first now asks for less, or Grok can't switch to the chat's mode, TeamRun stops that reply before it runs a tool and says so on it.
+Your next message starts Grok again in the chat's current mode.
+
 ## Background tasks
 
 A teammate can leave a command running in the background, such as a build or a server.

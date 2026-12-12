@@ -101,7 +101,7 @@ export class AcpTurn implements IAcpClientListener {
   private notice: RegExp | null = null;
   private refusalOf: (text: string) => Error | null = () => null;
   private refused: Error | null = null;
-  private modeSwitch: Promise<void> = Promise.resolve();
+  private modeSwitch: Promise<string | null> = Promise.resolve(null);
 
   public constructor(kindId: string, providerName: string, toolTitle: string, listener: ITurnListener, signal: AbortSignal, streamInterval: number,
     savedImageOf: (tool: JsonReader, sessionId: string) => SavedImage | null = () => null, routedMcpTool: string | null = null,
@@ -152,12 +152,12 @@ export class AcpTurn implements IAcpClientListener {
     this.restarting = true;
   }
 
-  public switchingMode(settled: Promise<void>): void {
+  public switchingMode(settled: Promise<string | null>): void {
     this.modeSwitch = settled;
   }
 
   public afterModeSwitch(then: () => void): void {
-    void this.modeSwitch.then(then);
+    void this.modeSwitch.then(() => then());
   }
 
   public async finishAsync(): Promise<void> {
@@ -428,7 +428,7 @@ export class AcpTurn implements IAcpClientListener {
       return this.gateAsync(params, this.toolGate);
     if (method !== Resources.acpRequestPermission)
       throw new AcpConnectionException(Resources.acpUnsupportedRequest);
-    if (!this.canAsk || params.readNonBlankString(Resources.sessionIdField) !== this.sessionId)
+    if (!this.canAsk || params.readNonBlankString(Resources.sessionIdField) !== this.sessionId || !Object.isNull(await this.modeSwitch))
       return { outcome: { outcome: Resources.acpCancelled } };
     const tool = params.readObject(Resources.acpToolCallField);
     const requesting = AcpSubAgents.requestingSessionOf(tool.toJson());
@@ -880,6 +880,9 @@ export class AcpTurn implements IAcpClientListener {
   }
 
   private async gateAsync(params: JsonReader, gate: IAcpToolGate): Promise<JsonValue> {
+    const stopped = await this.modeSwitch;
+    if (!Object.isNull(stopped))
+      return gate.answer(stopped);
     if (!this.readOnlyChat || this.planning)
       return gate.answer(null);
     try {

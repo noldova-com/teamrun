@@ -341,27 +341,27 @@ export class AcpAdapter implements IProviderAdapter {
     let keeping: AcpKeptSession | null = null;
     let unreported = false;
     const approvedTools = request.tools?.approvedTools ?? [];
-    const readOnlyMode = this.agent.modes.find(t => t.id === asked.requested.mode && t.readOnly && t.id !== this.planMode);
-    const readOnlyChat = !Object.isUndefined(readOnlyMode);
-    const restartsPlan = readOnlyChat && asked !== request && this.agent.plans?.leavesPlan === true;
+    const readOnlyMode = this.readOnlyModeOf(asked);
     const restarts = new Set<string>();
     const held: AcpHeldSteer[] = [];
-    const leave = (t: string): Promise<void> => {
-      if (!restartsPlan)
-        return this.leavePlan(client, t, asked, request);
+    const leaveFor = (policy: TurnRequest, planned: TurnRequest): ((t: string) => Promise<void>) => (t: string): Promise<void> => {
+      if (Object.isUndefined(this.readOnlyModeOf(policy)) || policy === planned || this.agent.plans?.leavesPlan !== true)
+        return this.leavePlan(client, t, policy, planned);
       this.sessionModes.set(client, this.agent.defaultMode);
       restarts.add(t);
       turn.restartAfterCancel();
       client?.notify(Resources.acpSessionCancel, { sessionId: t });
       return Promise.resolve();
     };
-    const createTurn = (target: ITurnListener, turnSignal: AbortSignal): AcpTurn => new AcpTurn(kindId, this.descriptor.displayName, this.agent.toolTitle,
+    const createTurn = (target: ITurnListener, turnSignal: AbortSignal, policy: TurnRequest = asked, planned: TurnRequest = request): AcpTurn =>
+      new AcpTurn(kindId, this.descriptor.displayName, this.agent.toolTitle,
       target, turnSignal, this.timings.streamInterval, (tool, session) => this.savedImages?.read(tool, session, request.provider, request.workingDirectory) ?? null,
       this.agent.routedMcpTool, async t => (await request.tools?.host.listToolsAsync(t) ?? []).map(u => String(u[Resources.nameField])),
       (tool, session) => this.agent.toDos?.read(tool, session, request.provider) ?? null, tool => this.savedImages?.failureOf(tool) ?? null, this.agent.questions,
-      this.agent.plans ?? null, leave, approvedTools, tool => this.agent.mcpToolOf?.(tool) ?? null,
+      this.agent.plans ?? null, leaveFor(policy, planned), approvedTools, tool => this.agent.mcpToolOf?.(tool) ?? null,
       async t => Object.isNull(request.tools) ? [] : ReadOnlyMcpTools.listAsync(request.tools, t),
-      !Object.isUndefined(this.agent.allowAllMode) && asked.requested.mode === this.agent.allowAllMode, asked !== request, this.agent.toDoList ?? null, readOnlyChat,
+      !Object.isUndefined(this.agent.allowAllMode) && policy.requested.mode === this.agent.allowAllMode, policy !== planned, this.agent.toDoList ?? null,
+      !Object.isUndefined(this.readOnlyModeOf(policy)),
       this.agent.toolGate ?? null, request.scratchDirectory);
     const turn = createTurn(listener, signal);
     const sender = SenderEnvironment.read(request.environment);
@@ -375,9 +375,13 @@ export class AcpAdapter implements IProviderAdapter {
       });
       if (!Object.isNull(sender))
         t.adoptSender(sender);
-      await this.noteWakeModeAsync(client, request.requested.mode, t);
-      const woken = createTurn(t, u);
-      woken.switchingMode(this.switchWakeMode(client, sessionId, t));
+      const policy = AcpAdapter.wakePolicyOf(asked, t);
+      const planned = this.plannedOf(policy);
+      await this.noteWakeModeAsync(client, planned, t);
+      const woken = createTurn(t, u, policy, planned);
+      woken.switchingMode(this.keepsLaunchMode(request, planned)
+        ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForLaunchMode(this.descriptor.displayName))
+        : this.switchWakeMode(client, sessionId, t, planned));
       return woken;
     },
       t => client?.notify(Resources.acpSessionCancel, { sessionId: t }), (reason, session, seen) => this.wakeResult(reason, session, seen), this.descriptor.displayName,
@@ -978,24 +982,45 @@ export class AcpAdapter implements IProviderAdapter {
       this.sessionModes.set(client, mode);
   }
 
-  private async noteWakeModeAsync(client: AcpClient | null, launched: string | null, wake: WakeTurn): Promise<void> {
-    const mode = wake.mode ?? this.agent.defaultMode;
-    if (!Object.isNull(launched) && launched === this.agent.launchMode && mode !== launched)
-      await wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWakeStillApproves(this.descriptor.displayName), null, null));
-    if (this.sessionModeOf(wake.mode) !== this.sessionModes.get(client))
+  private async noteWakeModeAsync(client: AcpClient | null, planned: TurnRequest, wake: WakeTurn): Promise<void> {
+    if (this.sessionModeOf(planned.requested.mode) !== this.sessionModes.get(client))
       await wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWakeBeganInEarlierMode(this.descriptor.displayName), null, null));
   }
 
-  private switchWakeMode(client: AcpClient | null, sessionId: string | null, wake: WakeTurn): Promise<void> {
-    const modeId = this.sessionModeOf(wake.mode);
-    let switched = Promise.resolve();
-    if (!Object.isNull(client) && !Object.isNull(sessionId) && !Object.isNull(modeId))
-      switched = client.request(Resources.acpSessionSetMode, { sessionId, modeId }).then(() => {
-        this.sessionModes.set(client, modeId);
-      }, (error: unknown) =>
-        wake.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatWakeModeKept(this.descriptor.displayName, FailureDescriber.describe(error)), null, null)))
-        .catch((error: unknown) => this.sessionLog?.write(Resources.formatWakeModeNoteLost(this.descriptor.id, FailureDescriber.describe(error))));
-    return switched;
+  private keepsLaunchMode(launched: TurnRequest, planned: TurnRequest): boolean {
+    const launchMode = this.agent.launchMode;
+    return !Object.isNull(launchMode) && launched.requested.mode === launchMode && planned.requested.mode !== launchMode;
+  }
+
+  private switchWakeMode(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, planned: TurnRequest): Promise<string | null> {
+    const modeId = this.sessionModeOf(planned.requested.mode);
+    if (Object.isNull(client) || Object.isNull(sessionId) || Object.isNull(modeId))
+      return Promise.resolve(null);
+    return client.request(Resources.acpSessionSetMode, { sessionId, modeId }).then(() => {
+      this.sessionModes.set(client, modeId);
+      return null;
+    }, (error: unknown) => this.stopWakeAsync(client, sessionId, wake, Resources.formatWakeStoppedForMode(this.descriptor.displayName,
+      FailureDescriber.describe(error))));
+  }
+
+  private async stopWakeAsync(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, note: string): Promise<string> {
+    if (!Object.isNull(sessionId)) {
+      this.closingSessions.add(sessionId);
+      client?.notify(Resources.acpSessionCancel, { sessionId });
+    }
+    await wake.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null))
+      .catch((error: unknown) => this.sessionLog?.write(Resources.formatWakeModeNoteLost(this.descriptor.id, FailureDescriber.describe(error))));
+    return note;
+  }
+
+  private readOnlyModeOf(asked: TurnRequest): ProviderMode | undefined {
+    return this.agent.modes.find(t => t.id === asked.requested.mode && t.readOnly && t.id !== this.planMode);
+  }
+
+  private static wakePolicyOf(asked: TurnRequest, wake: WakeTurn): TurnRequest {
+    const requested = asked.requested;
+    return asked.withRequested(new RequestedSettings(requested.kind, requested.model, requested.effort, requested.speed, wake.mode, wake.planFirst,
+      requested.contextWindow));
   }
 
   private sessionModeOf(mode: string | null): string | null {

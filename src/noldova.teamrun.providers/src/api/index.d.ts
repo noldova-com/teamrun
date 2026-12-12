@@ -7574,19 +7574,22 @@ export declare class Resources {
    */
   public static formatPlanUnread(provider: string, error: string): string;
   /**
-   * Notes on a woken reply that the provider, started to approve its own tools, keeps doing so in this reply.
+   * Notes on a woken reply that TeamRun stopped it before any tool, since the provider was started to approve its own tools and the chat's mode or Plan
+   * first now asks for less; the session is closed, so the next message starts the provider again.
    * @param kind The provider's display name.
-   * @returns Such as "Grok was started to approve its own tools, so it still doesn't ask before using them in this reply; the chat's mode applies in full from
-   * Grok's next reply.".
+   * @returns Such as "Grok was started to approve its own tools, and the chat's mode or Plan first now asks for less, so TeamRun stopped this reply before
+   * it ran any tool. Your next message starts Grok again in the chat's current mode.".
    */
-  public static formatWakeStillApproves(kind: string): string;
+  public static formatWakeStoppedForLaunchMode(kind: string): string;
   /**
-   * Notes on a woken reply that the provider refused the switch to the chat's current mode.
+   * Notes on a woken reply that the provider refused the switch to the chat's current mode, so TeamRun stopped it and refused its tools; the session is
+   * closed, so the next message starts the provider again.
    * @param kind The provider's display name.
    * @param reason Why it refused.
-   * @returns Such as "Grok couldn't switch this reply to the chat's current mode, so it runs in the mode it had: Mode refused".
+   * @returns Such as "Grok couldn't switch this reply to the chat's current mode, so TeamRun stopped it and refused its tools. Your next message starts Grok
+   * again in the chat's current mode. Mode refused".
    */
-  public static formatWakeModeKept(kind: string, reason: string): string;
+  public static formatWakeStoppedForMode(kind: string, reason: string): string;
   /**
    * Notes on a woken reply whose chat's mode differs from its session's that the steps before the switch may have run in the earlier mode.
    * @param kind The provider's display name.

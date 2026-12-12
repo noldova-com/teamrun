@@ -4618,12 +4618,14 @@ export class Resources {
     return `${kind} doesn't offer the mode ${mode} in this session. Choose another mode for the teammate.`;
   }
 
-  public static formatWakeStillApproves(kind: string): string {
-    return `${kind} was started to approve its own tools, so it still doesn't ask before using them in this reply; the chat's mode applies in full from ${kind}'s next reply.`;
+  public static formatWakeStoppedForLaunchMode(kind: string): string {
+    return `${kind} was started to approve its own tools, and the chat's mode or Plan first now asks for less, so TeamRun stopped this reply before it ran `
+      + `any tool. Your next message starts ${kind} again in the chat's current mode.`;
   }
 
-  public static formatWakeModeKept(kind: string, reason: string): string {
-    return `${kind} couldn't switch this reply to the chat's current mode, so it runs in the mode it had: ${reason}`;
+  public static formatWakeStoppedForMode(kind: string, reason: string): string {
+    return `${kind} couldn't switch this reply to the chat's current mode, so TeamRun stopped it and refused its tools. Your next message starts ${kind} `
+      + `again in the chat's current mode. ${reason}`;
   }
 
   public static formatWakeBeganInEarlierMode(kind: string): string {
