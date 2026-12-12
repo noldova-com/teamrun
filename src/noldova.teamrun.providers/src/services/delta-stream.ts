@@ -11,24 +11,25 @@ import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { type ITurnListener, TurnDetail } from "@noldova/teamrun.core";
 import type { DetailKind } from "@noldova/teamrun.protocol";
 
+import type { IStreamHold } from "../interfaces/i-stream-hold.js";
 import { Resources } from "../resources.js";
 
 export class DeltaStream {
   private readonly listener: ITurnListener;
   private readonly interval: number;
-  private readonly shown: ((text: string) => string) | null;
+  private readonly hold: IStreamHold | null;
   private readonly texts: Map<string, string> = new Map();
   private readonly pending: Map<string, TurnDetail> = new Map();
   private timer: NodeJS.Timeout | null = null;
   private work: Promise<void> = Promise.resolve();
   private failure: { readonly error: unknown } | null = null;
 
-  public constructor(listener: ITurnListener, interval: number, shown: ((text: string) => string) | null = null) {
+  public constructor(listener: ITurnListener, interval: number, hold: IStreamHold | null = null) {
     ArgumentOutOfRangeException.throwIfNotPositiveInteger(interval, Resources.streamIntervalParameterName);
 
     this.listener = listener;
     this.interval = interval;
-    this.shown = shown;
+    this.hold = hold;
   }
 
   public get isPending(): boolean {
@@ -66,7 +67,7 @@ export class DeltaStream {
 
   private async reportAsync(details: readonly TurnDetail[]): Promise<void> {
     for (const detail of details) {
-      const text = Object.isNull(this.shown) ? detail.text : this.shown(detail.text);
+      const text = Object.isNull(this.hold) ? detail.text : this.hold.holdBack(detail.text);
       if (!String.isNullOrWhitespace(text))
         await this.listener.onDetailAsync(text === detail.text ? detail : new TurnDetail(detail.kind, text, detail.payload, detail.providerItemId,
           detail.parentItemId));

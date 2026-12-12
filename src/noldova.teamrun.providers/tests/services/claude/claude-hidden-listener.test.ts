@@ -158,7 +158,7 @@ export class ClaudeHiddenListenerTests {
     const wakeTarget = new RecordingTurnListener();
     const wakeResult = wakeTurn.follow(wakeTarget, new AbortController().signal);
     const hidden = new ClaudeHiddenListener(inner, diagnostics);
-    const stream = new DeltaStream(hidden, 1000, t => diagnostics.holdBack(t));
+    const stream = new DeltaStream(hidden, 1000, diagnostics);
     const shownSoFar: string[] = [];
 
     stream.append("text", DetailKind.Text, `says ${key.slice(0, 30)}`);

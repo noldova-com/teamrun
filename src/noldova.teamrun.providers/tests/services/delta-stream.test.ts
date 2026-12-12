@@ -96,9 +96,9 @@ export class DeltaStreamTests {
   }
 
   @TestMethod
-  public async reportsOnlyWhatTheShownFunctionGivesAndSkipsAReportItLeavesBlank(): Promise<void> {
+  public async reportsOnlyWhatTheHoldGivesAndSkipsAReportItLeavesBlank(): Promise<void> {
     const listener = new RecordingTurnListener();
-    const stream = new DeltaStream(listener, 1000, t => t.slice(0, Math.max(0, t.length - 3)));
+    const stream = new DeltaStream(listener, 1000, { holdBack: t => t.slice(0, Math.max(0, t.length - 3)) });
 
     stream.append("a", DetailKind.Text, "abc");
     await stream.flushAsync();

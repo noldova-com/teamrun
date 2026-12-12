@@ -12,10 +12,11 @@ import { type ILog, TurnResult } from "@noldova/teamrun.core";
 import { ObservedSettings } from "@noldova/teamrun.protocol";
 
 import { ProviderRefusedException } from "../../exceptions/provider-refused.exception.js";
+import type { IStreamHold } from "../../interfaces/i-stream-hold.js";
 import type { SecretMask } from "../../models/secret-mask.js";
 import { FailureDescriber } from "../failure-describer.js";
 
-export class ClaudeDiagnostics implements ILog {
+export class ClaudeDiagnostics implements ILog, IStreamHold {
   readonly #log: ILog | null;
   readonly #masks: SecretMask[] = [];
   readonly #outputs: Map<string, string> = new Map();

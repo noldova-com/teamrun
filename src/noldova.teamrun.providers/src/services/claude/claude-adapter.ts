@@ -633,7 +633,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     let started = false;
     try {
       const keyLabel = Object.isNull(request.provider) || Object.isNull(this.apiKeys) ? null : await this.apiKeys.readLabelAsync(request.provider);
-      const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval, t => this.diagnostics.holdBack(t)),
+      const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval, this.diagnostics),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
         request.requested.planFirst ? () => chat.setPermissionMode(ClaudeModes.of(request.requested.mode)) : null, request.requested.contextWindow,
         this.listed.get(request.provider?.id ?? null)?.find(t => t.matches(request.requested.model))?.displayName ?? request.requested.model
@@ -818,8 +818,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     catch {
       return null;
     }
-    const summary = await ClaudeCompactionReader.read(this.folderOf(provider), nativeSessionId);
-    return Object.isNull(summary) ? null : this.diagnostics.hide(summary);
+    return this.diagnostics.hideOrNull(await ClaudeCompactionReader.read(this.folderOf(provider), nativeSessionId));
   }
 
   public async carrySession(from: Provider | null, to: Provider, nativeSessionId: string): Promise<SessionCarry> {

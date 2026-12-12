@@ -1914,11 +1914,11 @@ export declare class DeltaStream {
    * Initializes the stream.
    * @param listener Receives the accumulated details.
    * @param interval The longest wait between reports, in milliseconds.
-   * @param shown Gives the part of a streamed text a report may show, as Claude's adapter holds back what could be the start of an API key;
+   * @param hold Gives the part of a streamed text a report may show, as Claude's adapter holds back what could be the start of an API key;
    * `null` shows it all. A report left blank is skipped.
    * @throws ArgumentOutOfRangeException when the interval is not a positive integer.
    */
-  public constructor(listener: ITurnListener, interval: number, shown?: ((text: string) => string) | null);
+  public constructor(listener: ITurnListener, interval: number, hold?: IStreamHold | null);
 
   /**
    * Whether accumulated text is waiting to be reported.
@@ -9228,7 +9228,7 @@ export declare class SecretMask {
  * The one place the Claude adapter's diagnostics pass through: it keeps the mask of every key handed to Claude Code and hides each of them in log
  * lines, notes, failure texts and the errors it rethrows.
  */
-export declare class ClaudeDiagnostics implements ILog {
+export declare class ClaudeDiagnostics implements ILog, IStreamHold {
   /**
    * Initializes the diagnostics.
    * @param log The log its lines go to; none by default.
@@ -9897,6 +9897,18 @@ export declare class ClaudeTasks {
    * @returns A promise that settles once every task ended; it never rejects for a task's end.
    */
   public endAllAsync(wait: number, log?: ILog | null): Promise<void>;
+}
+
+/**
+ * Gives the part of a streamed text a report may show.
+ */
+export interface IStreamHold {
+  /**
+   * Gives the part of a text so far that may be shown now; a later report of the whole text settles the rest.
+   * @param text The text so far.
+   * @returns What may be shown of it.
+   */
+  holdBack(text: string): string;
 }
 
 /**

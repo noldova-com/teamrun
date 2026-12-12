@@ -889,7 +889,7 @@ export class ClaudeChat {
   }
 
   private async endUnsentWakeAsync(wake: WakeTurn): Promise<void> {
-    const stream = new DeltaStream(wake, this.streamInterval, t => this.diagnostics.holdBack(t));
+    const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, undefined, undefined, undefined, undefined, null, null, undefined, undefined, null,
       null, this.diagnostics);
     await turn.endUnsentAsync(null);
@@ -897,7 +897,7 @@ export class ClaudeChat {
   }
 
   private beginWake(wake: WakeTurn, leave: (() => Promise<void>) | null): ClaudeTurn {
-    const stream = new DeltaStream(wake, this.streamInterval, t => this.diagnostics.holdBack(t));
+    const stream = new DeltaStream(wake, this.streamInterval, this.diagnostics);
     const turn = new ClaudeTurn(wake, this.currentSessionId, stream, null, this.tasks, this.requestTimeout, this.plan, this.subAgents, leave, null,
       Resources.claudeDisplayName, this.terminalSecrets, null, null, this.diagnostics);
     this.waker = { turn, wake };
