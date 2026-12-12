@@ -2555,7 +2555,7 @@ describe("HistoryMessageComponent", () => {
     render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "Checking."), answer]));
     await Wait.until(() => expect(element().textContent).toContain("Checking."), MarkdownWait.coldImport);
     expect([textOf(".sent-toggle"), textOf(".sent-chat"), textOf(".sent-chevron"), element().textContent?.includes("done")])
-      .toEqual(["Reply to Bob", "· Operations", Resources.collapsedIcon, false]);
+      .toEqual(["Reply to Bob", "in Operations", Resources.collapsedIcon, false]);
     await click(one(".sent-toggle"));
     await Wait.until(() => expect(textOf(".sent-text strong")).toBe("done"));
     expect(one(".sent-toggle").getAttribute("aria-expanded")).toBe("true");
@@ -5484,12 +5484,14 @@ describe("HistoryMessageComponent", () => {
     });
 
     it("aligns the returned answer with the send line and keeps the same height and control gaps", async () => {
-      await Wait.until(() => expect(store().loaded()).toBe(true));
+      OrganizationChats.answer(context);
+      await Wait.until(() => expect([store().loaded(), OrganizationCatalog.of(context).listed()]).toEqual([true, true]));
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         SendSteps.call(0, "teamrun_send_message", { chat_id: "c1", text: "Check this" }),
-        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Bob"], []).toJson())),
-        detail(2, DetailKind.Text, "Checked.", { replyTo: new MessageSender("c1", "alice", "Alice").toJson() })
+        SendSteps.answer(1, 0, JSON.stringify(SendSteps.result("c1", ["Alice"], []).toJson())),
+        detail(2, DetailKind.Text, "Checked.", { replyTo: new MessageSender("org-bob", "bob", "Bob").toJson() })
       ]));
+      expect([...element().querySelectorAll(".sent-chat")].map(t => t.textContent?.trim())).toEqual(["in First", "in Operations"]);
       const measures = [...element().querySelectorAll(".sent-line")].map(line => {
         const name = one(".sent-toggle", line);
         const link = one(".sent-chat", line);
