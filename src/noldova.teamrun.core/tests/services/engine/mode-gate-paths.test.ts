@@ -195,9 +195,12 @@ export class ModeGatePathsTests {
 
     const plan = await ModeGatePathsTests.pendingAsync(host, chat, bob);
     await host.engine.decideAsync(new ApprovalDecideParams(plan.id, "yes"));
+    const ask = await ModeGatePathsTests.nextPendingAsync(host, chat, plan);
+    const allowed = await host.engine.decideAsync(new ApprovalDecideParams(ask.id, "yes"));
     await host.engine.waitForIdle();
     const texts = await ModeGatePathsTests.textsAsync(host, chat);
 
+    Assert.areEqual(`${ApprovalStatus.Denied} no`, `${allowed.status} ${allowed.decision ?? ""}`);
     Assert.areEqual("decided yes|left plan true|Run tests: no", texts.filter(t => t.startsWith("decided") || t.startsWith("left") || t.startsWith("Run"))
       .join("|"));
     Assert.areEqual(MessageStatus.Completed, (await ModeGatePathsTests.repliesAsync(host, chat))[0]?.status);
