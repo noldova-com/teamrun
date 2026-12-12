@@ -1229,7 +1229,7 @@ export class AcpAdapter implements IProviderAdapter {
       return models;
     const current = speeds.speedOf(option.currentValue);
     return models.map(t => new ProviderModel(t.id, t.displayName, t.description, t.effortLevels, t.isDefault, t.resolvedModel, t.supportsImages, t.defaultEffort,
-      t.effortNames, speeds.speeds, current, t.contextWindows, t.unavailableReason, t.configuredEffort));
+      t.effortNames, speeds.speeds, current, t.contextWindows, t.unavailableReason, t.configuredEffort, t.effortNotes));
   }
 
   private async withListedLevels(provider: Provider | null, environment: NodeJS.ProcessEnv, models: readonly ProviderModel[]): Promise<readonly ProviderModel[]> {

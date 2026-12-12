@@ -2864,6 +2864,10 @@ export declare class Resources {
    */
   public static readonly codexEffortNames: Readonly<Record<string, string>>;
   /**
+   * The notes the model menus show under Codex effort levels that need a warning: `persistent` can run for hours.
+   */
+  public static readonly codexEffortNotes: Readonly<Record<string, string>>;
+  /**
    * The field of a Codex model that lists its service tiers, each with an id, a name and a description: `serviceTiers`.
    */
   public static readonly codexServiceTiersField: string;
@@ -3688,6 +3692,8 @@ export declare class Resources {
   public static readonly acpSignalField: string;
   public static readonly acpTerminalIdPrefix: string;
   public static readonly acpTerminalCommandSeparator: string;
+  public static readonly acpTerminalPlainArgument: RegExp;
+  public static readonly acpTerminalBareArgument: RegExp;
   public static readonly acpTerminalOutputLimit: number;
   /**
    * How long, in milliseconds, a kill of an ACP client terminal waits for its process's exit once it has ended the process, so the kill answers once the
@@ -3696,6 +3702,10 @@ export declare class Resources {
   public static readonly acpTerminalExitWait: number;
   public static readonly acpEndedToolStatuses: readonly string[];
   public static readonly acpTerminalOtherSession: string;
+  public static readonly acpTerminalRunOption: string;
+  public static readonly acpTerminalSkipOption: string;
+  public static readonly acpTerminalAllowName: string;
+  public static readonly acpTerminalRejectName: string;
   public static readonly utf8ContinuationMask: number;
   public static readonly utf8ContinuationBits: number;
   public static readonly acpModeField: string;
@@ -6889,6 +6899,13 @@ export declare class Resources {
   public static formatTaskNotListed(providerName: string): string;
   public static formatTaskProcessUnknown(providerName: string): string;
   public static formatAcpTerminalUnknown(terminalId: string): string;
+  public static formatAcpTerminalRefused(providerName: string, command: string): string;
+  /**
+   * A terminal's approval card: its command line, its folder and the variables the agent sets, as `NAME=value`.
+   */
+  public static formatAcpTerminalAsk(command: string, directory: string, assignments: readonly string[]): string;
+  public static formatAcpTerminalQuoted(argument: string): string;
+  public static formatAcpTerminalVariable(name: string, value: string): string;
   public static formatAcpTerminalOutside(providerName: string, directory: string): string;
   /**
    * The line a Windows tree's end writes to its log when a round's script fails, so the tree may still run.
@@ -8166,6 +8183,12 @@ export declare class Resources {
    */
   public static formatToolCall(tool: string): string;
 
+  /**
+   * Formats the note for a Codex `sleep` item, with the longest it waits when Codex reports it.
+   * @param milliseconds The longest wait, or `null` when not reported.
+   * @returns The text.
+   */
+  public static formatSleep(milliseconds: number | null): string;
   /**
    * Formats a web search.
    * @param query The query.
@@ -14591,6 +14614,61 @@ export interface IAcpUsageReader {
 }
 
 /**
+ * An ACP terminal the agent asked for, read from its `terminal/create`.
+ */
+export declare class AcpTerminalLaunch {
+  /**
+   * The command to run.
+   */
+  public readonly executable: string;
+
+  /**
+   * Its arguments.
+   */
+  public readonly args: readonly string[];
+
+  /**
+   * The folder it runs in.
+   */
+  public readonly directory: string;
+
+  /**
+   * The chat's folder, where a terminal without a `cwd` runs.
+   */
+  public readonly folder: string;
+
+  /**
+   * The variables the agent adds to the turn's environment.
+   */
+  public readonly variables: Readonly<Record<string, string>>;
+
+  /**
+   * The most output it keeps, in bytes.
+   */
+  public readonly limit: number;
+
+  public constructor(executable: string, args: readonly string[], directory: string, folder: string, variables: Readonly<Record<string, string>>,
+    limit: number);
+
+  /**
+   * The command and its arguments, joined by spaces, with an empty argument or one that holds a space or a quote in double quotes, its own double quotes
+   * escaped with a backslash.
+   */
+  public get commandLine(): string;
+
+  /**
+   * Whether no argument needs quoting, so that the command line names this argument list alone. Only such a launch can run on an approved permission's
+   * command text.
+   */
+  public get isPlain(): boolean;
+
+  /**
+   * The variables the agent sets, each as `NAME=value`. A launch with any is always asked about, even for a command a permission approved.
+   */
+  public get assignments(): readonly string[];
+}
+
+/**
  * The process an ACP agent runs in.
  */
 export declare class AcpLaunch {
@@ -17696,7 +17774,8 @@ export declare class AcpTasks {
  * and `outputByteLimit` set to null count as absent, and a command that can't start exits with a null exit code. A terminal still running when a
  * tool call that shows it completes or fails, or when the turn is released, becomes a task: its output so far and from then on is the task's output,
  * and its end, once its output has closed, ends it, Stopped when TeamRun or the agent stopped it, Completed for exit code 0 and Failed otherwise.
- * A task's Stop ends the command as a kill does.
+ * A task's Stop ends the command as a kill does. A `terminal/create` starts nothing until `begin`'s authorize returns true for it; otherwise it is
+ * refused, as one for another session or outside the chat's folder is.
  */
 export declare class AcpTerminals {
   /**
@@ -17728,13 +17807,16 @@ export declare class AcpTerminals {
    * Answers requests for the session from now on, and calls settle when a command ends so the channel can tell it is idle; before, and for another session, requests are refused.
    * A task's start, its output while the start is still being taken, and its end reach the listener one at a time in that order; when the
    * listener fails the output or end a command's own events report, fail receives the error.
+   * @param authorize Decides whether a `terminal/create`, read and checked against the chat's folder, may start, given the request's id.
    */
-  public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void): void;
+  public begin(sessionId: string, settle: () => void, fail: (error: unknown) => void,
+    authorize: (launch: AcpTerminalLaunch, requestId: string) => Promise<boolean>): void;
 
   /**
    * Answers one terminal request.
+   * @param id The request's JSON-RPC id, which names an approval it asks for.
    */
-  public request(method: string, params: JsonReader): Promise<JsonValue>;
+  public request(id: string, method: string, params: JsonReader): Promise<JsonValue>;
 
   /**
    * Notes a notification: a completed or failed tool call that shows a running terminal makes that terminal a task.
@@ -18122,6 +18204,18 @@ export declare class AcpTurn implements IAcpClientListener {
    * Whether the turn delivers its session's updates: from begin until finish.
    */
   public get isActive(): boolean;
+
+  /**
+   * Decides whether an ACP terminal may start. It never may outside an active turn, after the turn's signal aborted, or in a read-only chat.
+   * In the provider's allow-all mode outside planning it may. A permission ask for an `execute` call that the person approved in this turn
+   * lets one terminal start whose command line and folder match the call's command and its `cwd`, or the chat's folder when it gives none,
+   * exactly; any other is asked as a Command approval with a run and a don't-run option, and may start only when run is chosen while the
+   * turn is still active and the agent hasn't cancelled the request.
+   * @param id The request's JSON-RPC id.
+   * @param launch The terminal's command, folder and the chat's folder.
+   * @returns A promise of whether it may start; it rejects when asking fails.
+   */
+  public authorizeTerminalAsync(id: string, launch: AcpTerminalLaunch): Promise<boolean>;
 
   /**
    * Starts delivery for the observed native session. A usage update's cost in US dollars is the reply's cost for a new session, and left

@@ -48,6 +48,13 @@ Deleting a chat with an attached folder leaves that folder and its files as they
 
 A move, attach or detach is refused while a reply or a teammate's background work still runs in the chat; the refusal names that work.
 
+## Scratch folders
+
+Each chat has a scratch folder in TeamRun's data folder, separate from the folder you work in.
+Teammates use it for their own scripts, notes and temporary output.
+Ask the teammate to save anything you want to keep in the working folder.
+TeamRun removes the scratch folder when you delete the chat.
+
 ## Extra folders
 
 A chat can work in more than one folder: beside its main folder, it can have extra folders, such as a clone next to it.
@@ -113,6 +120,8 @@ When TeamRun can't be sure a reply listed every file it changed, the whole folde
 That also undoes your own edits since that reply, so the rewind dialog says so under the box, and why, before you choose **Rewind**.
 
 When TeamRun can't restore the files, the rewind says why, such as another program having changed them, or the chat having moved to another folder since.
+If the folder stops responding for 60 seconds, the checkpoint or rewind fails.
+Check that the drive is available before trying again.
 
 The chat's default teammate keeps its provider session through a rewind when the provider can fork it: Claude Code, Codex, Grok and Pi.
 The others can't, and the rewind dialog says so.

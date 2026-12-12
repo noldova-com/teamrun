@@ -28,6 +28,7 @@ export type TurnScenarios = Readonly<Record<ProviderAbility.Questions | Provider
 export class TurnAbilityProbes {
   public static readonly plain: string = "hello";
   public static readonly approvedTool: string = "teamrun_list_chats";
+  private static readonly terminalPrefix: string = "terminal-";
   private static readonly generatedImage: string = "\"itemType\":\"imageGeneration\"";
   private readonly adapter: IProviderAdapter;
   private readonly adapterFor: (prompt: string) => IProviderAdapter;
@@ -93,6 +94,8 @@ export class TurnAbilityProbes {
     if (!Object.isUndefined(known))
       return known;
     const listener = new RecordingTurnListener();
+    if (prompt.startsWith(TurnAbilityProbes.terminalPrefix))
+      listener.defaultDecision = Resources.acpTerminalRunOption;
     const running = this.adapterFor(prompt).runTurn(this.request(prompt, resume, attachments), listener, new AbortController().signal)
       .then(turn => ({ turn, listener }));
     this.turns.set(key, running);
