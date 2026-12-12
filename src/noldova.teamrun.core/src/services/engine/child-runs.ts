@@ -105,11 +105,12 @@ export class ChildRuns {
       const adapter = this.registry.get(helper.kind);
       if (!Object.isUndefined(adapter.plansFirst) && await adapter.plansFirst([session]).then(() => true, () => false))
         return;
+      const stopping = this.stopSubAgentAsync(helper);
       try {
         await helper.refusePlanningAsync();
       }
       finally {
-        await this.stopSubAgentAsync(helper);
+        await stopping;
       }
     }));
   }

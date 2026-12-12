@@ -1566,13 +1566,7 @@ export class ChildRunsTests {
   @TestMethod
   public async startsNoHelperWhosePlanFirstTurnsOnAsItsServersAreChosenAndStartsTheNextOnePlanningWithNoSharedServers(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.adapter.modeIds = ["ask", "plan"];
-    host.adapter.readOnlyModes = ["plan"];
-    host.adapter.planMode = "plan";
-    host.adapter.sharedServerUnavailable = () => null;
-    const provider = await host.createProviderAsync();
-    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
-    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
+    const provider = await ChildRunsTests.sharingProviderAsync(host);
     const chat = await host.createChatAsync();
     let switching = false;
     const select = host.sharedServers.selectAsync.bind(host.sharedServers);
@@ -1597,7 +1591,7 @@ export class ChildRunsTests {
     };
 
     const [reply] = (await host.engine.sendAsync(new MessageSendParams(chat.id, "Check", new RequestedSettings("fake", null, null, null, "ask"),
-      provider.id))).replies;
+      provider))).replies;
     await host.engine.waitForIdle();
 
     Assert.isDefined(reply);
@@ -1606,6 +1600,68 @@ export class ChildRunsTests {
         .map(t => [t.requested.mode, t.requested.planFirst, t.provider?.ownMcpServers, t.sharedServers.map(u => u.name).join()])));
     Assert.areEqual(JSON.stringify([[["Late", SubAgentStatus.Stopped], ["Then", SubAgentStatus.Completed]], [Resources.helperPlanFirstBeforeLaunch],
       ["reply"]]), await ChildRunsTests.helpersOfAsync(host, reply.id));
+  }
+
+  @TestMethod
+  public async startsAHelperQueuedBehindAWriterBeforePlanFirstTurnedOnPlanningWithNoSharedServers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await ChildRunsTests.sharingProviderAsync(host);
+    const chat = await host.createChatAsync();
+    const held = Promise.withResolvers<void>();
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return request.prompt === "First." ? held.promise : undefined;
+      for (const description of ["First", "Queued"])
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", description, `${description}.`));
+      await host.until("the first helper", () => host.adapter.requests.some(t => t.prompt === "First."));
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+      await host.engine.planFirstAsync(chat.id);
+      held.resolve();
+      for (let left = 1; left > 0;)
+        left = (await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50))).running.length;
+      return undefined;
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Check", new RequestedSettings("fake", null, null, null, "ask"), provider));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([["Check", false, "search"], ["First.", false, "search"], ["Queued.", true, ""]]),
+      JSON.stringify(host.adapter.requests.filter(t => !t.isolated)
+        .map(t => [t.prompt.endsWith(".") ? t.prompt : "Check", t.requested.planFirst, t.sharedServers.map(u => u.name).join()])));
+  }
+
+  @TestMethod
+  public async stopsAHelperThatCantPlanBeforeItsNoteIsWrittenEvenWhenTheWriteFails(): Promise<void> {
+    const seen: string[] = [];
+    for (const starting of [false, true]) {
+      await using host = await CoreHost.createAsync();
+      delete host.adapter.plansFirst;
+      const signals: AbortSignal[] = [];
+      const runTurn = host.adapter.runTurn.bind(host.adapter);
+      host.adapter.runTurn = (request, listener, signal) => {
+        if (request.prompt === "Work.")
+          signals.push(signal);
+        return runTurn(request, listener, signal);
+      };
+      const update = host.messages.updateAsync.bind(host.messages);
+      let failures = 1;
+      let aborted = "";
+      host.messages.updateAsync = async (message, transaction) => {
+        if (failures > 0 && message.details.some(t => t.text === Resources.helperStoppedForPlanFirst)) {
+          failures -= 1;
+          aborted = signals.map(t => t.aborted).join();
+          throw new Error("The disk is full.");
+        }
+        await update(message, transaction);
+      };
+
+      const helpers = starting ? await ChildRunsTests.planFirstAsAHelperStartsAsync(host, undefined) : await ChildRunsTests.planFirstWhileHelpersRunAsync(host);
+
+      seen.push(`${aborted} ${helpers.includes(JSON.stringify(["Work", SubAgentStatus.Stopped]))}`);
+    }
+
+    Assert.areEqual(JSON.stringify(["true true", "true true"]), JSON.stringify(seen));
   }
 
   @TestMethod
@@ -1827,6 +1883,17 @@ export class ChildRunsTests {
     const reply = await ChildRunsTests.sendAsync(host, chat);
     await host.engine.waitForIdle();
     return await ChildRunsTests.helpersOfAsync(host, reply.id);
+  }
+
+  private static async sharingProviderAsync(host: CoreHost): Promise<string> {
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    host.adapter.sharedServerUnavailable = () => null;
+    const provider = await host.createProviderAsync();
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
+    return provider.id;
   }
 
   private static async helpersOfAsync(host: CoreHost, replyId: string): Promise<string> {

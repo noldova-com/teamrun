@@ -149,8 +149,8 @@ export class SubAgentRun implements ITurnListener {
     this.startGate = null;
     if (await gate.startedAsync(session))
       return;
-    await this.refusePlanningAsync();
     this.controller.abort();
+    await this.refusePlanningAsync();
   }
 
   public async onDetailAsync(detail: TurnDetail): Promise<void> {
