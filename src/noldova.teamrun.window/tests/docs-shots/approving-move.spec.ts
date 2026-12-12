@@ -68,7 +68,7 @@ describe("the approving page's docs shot", () => {
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "Trail notes");
     element().style.width = "600px";
-    element().style.height = "380px";
+    element().style.height = "640px";
     element().style.zoom = "2";
     fixture.detectChanges();
   });
