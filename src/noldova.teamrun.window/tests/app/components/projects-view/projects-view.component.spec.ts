@@ -75,7 +75,6 @@ import { OrganizationCatalog } from "../../../../src/app/services/organization-c
 import { ProjectsLayoutService } from "../../../../src/app/services/projects-layout.service";
 import { TeammateStatusStoreService } from "../../../../src/app/services/teammate-status-store.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
-import { TreeRowLook } from "../../../../src/app/services/tree-row-look";
 import { TeamRunCommands } from "../../../../src/app/teamrun-commands";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
@@ -1328,13 +1327,12 @@ describe("ProjectsViewComponent", () => {
       }
     });
 
-    it("draws chat rows 1.5rem high and 0.125rem apart under the window's tree look, and New chat, Open folder and headers 1.625rem high, 0.25rem apart",
+    it("draws chat rows 1.5rem high and 0.125rem apart under the Explorer's tree look, and New chat, Open folder and headers 1.625rem high, 0.25rem apart",
       async () => {
         const notes = scratchOf("c6", "Notes", "2026-09-12T08:00:00.000Z");
         conversations = [SampleData.conversation, scratch, notes];
         await create();
         AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
-        TreeRowLook.paint(document.body);
         try {
           const box = (target: Element): DOMRect => target.getBoundingClientRect();
           const [first, next] = [conversationRow(scratch.title), conversationRow(notes.title)];
@@ -1346,7 +1344,6 @@ describe("ProjectsViewComponent", () => {
             AppearanceFixture.expectPixels(box(row).height, AppearanceFixture.toPixels(1.625));
           AppearanceFixture.expectPixels(box(openFolder).top - box(newChat).bottom, AppearanceFixture.toPixels(0.25));
         } finally {
-          TreeRowLook.erase(document.body);
           AppearanceFixture.reset();
         }
       });
@@ -2304,11 +2301,9 @@ describe("ProjectsViewComponent", () => {
 
     beforeEach(() => {
       AppearanceFixture.apply(FixtureTheme.theme, mode);
-      TreeRowLook.paint(document.body);
     });
 
     afterEach(() => {
-      TreeRowLook.erase(document.body);
       AppearanceFixture.reset();
     });
 

@@ -18,6 +18,8 @@
   --nol-teamrun-nested-step: calc(var(--nol-icon) + var(--nol-space-1));
   --nol-section-header-space-above: var(--nol-row-gap);
   --nol-teamrun-action-height: calc(var(--nol-space-6) + var(--nol-space-half));
+  --nol-tree-row-height: var(--nol-space-6);
+  --nol-tree-row-gap: var(--nol-space-half);
 
   flex: auto;
   min-height: 0;
