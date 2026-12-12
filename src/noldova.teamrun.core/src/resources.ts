@@ -1317,6 +1317,10 @@ export class Resources {
     return `The API key ${label} couldn't be read from the secret store: ${reason}`;
   }
 
+  public static formatApiKeyNotReadable(label: string): string {
+    return `The API key ${label} couldn't be read from the secret store.`;
+  }
+
   public static formatApiKeyMissing(label: string): string {
     return `The API key ${label} has no saved value on this computer. Add it again in Settings.`;
   }

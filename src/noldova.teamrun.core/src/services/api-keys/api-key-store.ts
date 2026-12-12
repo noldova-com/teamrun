@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { ApiKey, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
+import { ApiKey, type ApiKeyVendor, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IProviderApiKeys } from "../../interfaces/i-provider-api-keys.js";
@@ -54,6 +54,22 @@ export class ApiKeyStore implements IProviderApiKeys {
     if (Object.isNull(value))
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyMissing(stored.key.label), [stored.id]);
     return value;
+  }
+
+  public async readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]> {
+    const values: string[] = [];
+    for (const stored of (await this.readAllAsync()).filter(t => t.key.vendor === vendor)) {
+      let value: string | null;
+      try {
+        value = await this.secrets.readAsync(stored.reference);
+      }
+      catch {
+        throw new ServiceException(ErrorCode.Unavailable, Resources.formatApiKeyNotReadable(stored.key.label), [stored.id]);
+      }
+      if (!Object.isNull(value))
+        values.push(value);
+    }
+    return values;
   }
 
   public async readLabelAsync(provider: Provider): Promise<string | null> {

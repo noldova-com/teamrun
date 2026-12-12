@@ -9547,11 +9547,13 @@ export declare class ClaudeKeyHandoffs {
   public handOffAsync(provider: Provider | null, version: string | null, environment?: NodeJS.ProcessEnv): Promise<ClaudeKeyHandoff>;
 
   /**
-   * Reads the provider's key only to keep its mask, as reading a compaction summary after a restart needs before any key was handed over.
-   * @param provider The provider; nothing is read for `null` or a provider without a key.
-   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the key can't be read.
+   * Reads every stored Anthropic key only to keep its mask, as reading a compaction summary needs: the summary may quote a key the session ran on
+   * before its provider moved to another key or to its own sign-in, and after a restart no key was handed over yet.
+   * @param provider The provider whose summary is read; a provider with a key and no key store to read it from is refused rather than read unmasked.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value.
+   * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the provider has a key and there's no key store.
    */
-  public keepMaskAsync(provider: Provider | null): Promise<void>;
+  public keepMasksAsync(provider: Provider | null): Promise<void>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.
