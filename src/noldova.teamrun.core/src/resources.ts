@@ -3046,8 +3046,6 @@ export class Resources {
       + `AND ${Resources.formatHasPlanDetail("n")} AND ${Resources.formatHasPlan("n")} LIMIT 1`;
   }
 
-  // The default text of each instruction, with its variables as {name} tokens that formatInstruction fills in. The locked ones TeamRun still builds
-  // in code are made here by that same code, with their variables as tokens, so the page shows what a teammate gets.
   public static instructionDefaultOf(key: InstructionKey): string {
     const command = Resources.formatVariableToken(Resources.commandVariable);
     const defaultPrefix = Resources.formatDefaultSenderPrefix("<provider>", "<title>", "<chatId>").trimEnd();
@@ -3155,8 +3153,6 @@ export class Resources {
     }
   }
 
-  // An instruction's text: the person's edit, or the default, with each {name} token of a value given replaced by that value in one pass, so a value
-  // that holds braces is never read as a token.
   public static formatInstruction(key: InstructionKey, edits: ReadonlyMap<string, string>,
     values: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
     const template = edits.get(key) ?? Resources.instructionDefaultOf(key);

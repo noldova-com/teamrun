@@ -32,8 +32,6 @@ import { ChatStoreService } from "../../services/chat-store.service";
 import { OrganizationStoreService } from "../../services/organization-store.service";
 import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
 
-// Settings › Instructions: every text TeamRun adds for teammates in one searchable table; a row opens in place to its text, its editor, or, when
-// TeamRun's default changed under the person's edit, the two side by side.
 @Component({
   selector: "nol-teamrun-instructions-page",
   imports: [ButtonComponent, ConfigurationTableActionDirective, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective,
@@ -144,7 +142,6 @@ export class InstructionsPageComponent {
     this.mode.set(mode);
   }
 
-  // Runs next at once, or, while the open editor holds changes, after the person agrees to discard them.
   private leave(next: () => void): void {
     const open = (this.store.instructions() ?? []).find(t => t.key === this.open());
     if (this.mode() !== InstructionMode.Edit || Object.isUndefined(open) || this.draft() === InstructionsPageComponent.shownText(open)) {

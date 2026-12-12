@@ -40,7 +40,6 @@ export class ParticipantContext {
     this.instructions = instructions;
   }
 
-  // The person's instruction edits as a turn starts, or none without a store, as in tests that build prompts alone.
   private editsAsync(): Promise<ReadonlyMap<string, string>> {
     return Object.isNull(this.instructions) ? Promise.resolve(Resources.noInstructionEdits) : this.instructions.readTextsAsync();
   }

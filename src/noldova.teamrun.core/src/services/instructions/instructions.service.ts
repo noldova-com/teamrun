@@ -18,7 +18,6 @@ import { StoredInstructionEdit } from "../../models/stored-instruction-edit.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 
-// Settings › Instructions: every text TeamRun adds for teammates, its default and the person's edit. One edit applies to every teammate.
 export class InstructionsService implements IInstructionsService {
   private readonly context: DatabaseContext;
   private readonly events: IEventSink;
@@ -33,8 +32,6 @@ export class InstructionsService implements IInstructionsService {
     return Object.values(InstructionKey).map(t => InstructionsService.instructionOf(t, edits.get(t) ?? null));
   }
 
-  // Saves the person's text: a locked instruction, or a text that drops one of its variables or names one TeamRun doesn't fill in, is refused, and a
-  // text equal to the default removes the edit.
   public async editAsync(params: InstructionEditParams): Promise<Instruction> {
     const defaultText = Resources.instructionDefaultOf(params.key);
     if (Resources.lockedInstructions.has(params.key))
@@ -57,12 +54,10 @@ export class InstructionsService implements IInstructionsService {
     return InstructionsService.instructionOf(params.key, edit);
   }
 
-  // Brings back the default of one instruction, or of every one when no key is given.
   public async resetAsync(params: InstructionKeyParams): Promise<void> {
     await this.removeAsync(Object.isNull(params.key) ? (await this.context.instructionEdits.readAllAsync()).map(t => t.key) : [params.key]);
   }
 
-  // Keeps the person's text over a changed default: its base becomes the current default, so it is marked no more.
   public async keepAsync(params: InstructionKeyParams): Promise<Instruction> {
     const key = params.key;
     if (Object.isNull(key))

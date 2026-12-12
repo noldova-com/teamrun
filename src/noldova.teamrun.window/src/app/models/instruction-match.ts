@@ -8,7 +8,6 @@
 
 import "@noldova/context.core";
 
-// A text cut around the first place a search matches it, so the page can mark the match; no match leaves the whole text before it.
 export class InstructionMatch {
   public readonly before: string;
   public readonly match: string;

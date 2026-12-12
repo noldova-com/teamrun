@@ -7,7 +7,6 @@
  */
 import type { InstructionKey } from "@noldova/teamrun.protocol";
 
-// The person's text for an instruction, with the default it was edited from, so a later default can be told apart and its changes marked.
 export class StoredInstructionEdit {
   public readonly key: InstructionKey;
   public readonly text: string;

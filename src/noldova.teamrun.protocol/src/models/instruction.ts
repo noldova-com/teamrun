@@ -12,8 +12,6 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { InstructionKey } from "../enums/instruction-key.js";
 import { Resources } from "../resources.js";
 
-// A text TeamRun adds to what a teammate receives: its default, with {variable} tokens for the values TeamRun fills in, and the person's edit
-// of it with the default it was edited from, which differs from the current default once TeamRun ships a new one.
 export class Instruction {
   public readonly key: InstructionKey;
   public readonly name: string;

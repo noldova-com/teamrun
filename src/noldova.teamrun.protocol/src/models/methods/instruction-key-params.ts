@@ -12,7 +12,6 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { InstructionKey } from "../../enums/instruction-key.js";
 import { Resources } from "../../resources.js";
 
-// Names one instruction, or, where a method allows it, none for all of them, as Reset all edits does.
 export class InstructionKeyParams {
   public readonly key: InstructionKey | null;
 
