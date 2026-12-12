@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { CommandExit, type ICommandStarter, type IRunningCommand } from "@noldova/teamrun.core";
-import { type IProcessStarter, ProcessCommand, type StartedProcess } from "@noldova/teamrun.providers";
+import type { ICommandStarter, IPreparedCommand } from "@noldova/teamrun.core";
+import { type IProcessStarter, ProcessCommand } from "@noldova/teamrun.providers";
 
 import { Resources } from "../resources.js";
+import { PreparedShellCommand } from "./prepared-shell-command.js";
 
 export class RuntimeCommandStarter implements ICommandStarter {
   private readonly starter: IProcessStarter;
@@ -27,39 +28,9 @@ export class RuntimeCommandStarter implements ICommandStarter {
     return this.platform === Resources.windowsPlatform && Resources.windowsLineBreaks.test(command) ? Resources.windowsCommandLineBreak : null;
   }
 
-  public start(command: string, directory: string, output: (text: string) => void): IRunningCommand {
-    const stoppedFirst = Promise.withResolvers<CommandExit>();
-    let isStopped = false;
-    let started: StartedProcess | null = null;
-    const following = this.starter.readEnvironmentAsync(this.environment).then(environment => {
-      if (isStopped)
-        return stoppedFirst.promise;
-      started = this.starter.start(this.shellOf(command, environment), environment, directory);
-      return RuntimeCommandStarter.follow(started, output);
-    });
-    const exited = Promise.race([stoppedFirst.promise,
-      following.catch((error: unknown) => new CommandExit(null, null, error instanceof Error ? error.message : String(error)))]);
-    return {
-      exited,
-      stopAsync: async () => {
-        isStopped = true;
-        if (Object.isNull(started))
-          stoppedFirst.resolve(new CommandExit(null, null));
-        else
-          await started.stopAsync();
-      }
-    };
-  }
-
-  private static follow(started: StartedProcess, output: (text: string) => void): Promise<CommandExit> {
-    for (const stream of [started.stdout, started.stderr]) {
-      stream.setEncoding(Resources.utf8Encoding);
-      stream.on(Resources.dataEvent, (text: string) => output(text));
-    }
-    return new Promise<CommandExit>(resolve => {
-      started.once(Resources.closeEvent, (code: number | null, signal: string | null) => resolve(new CommandExit(code, signal)));
-      started.once(Resources.errorEvent, (error: Error) => resolve(new CommandExit(null, null, error.message)));
-    });
+  public async prepareAsync(command: string): Promise<IPreparedCommand> {
+    const environment = await this.starter.readEnvironmentAsync(this.environment);
+    return new PreparedShellCommand(this.starter, this.shellOf(command, environment), environment);
   }
 
   private shellOf(command: string, environment: NodeJS.ProcessEnv): ProcessCommand {

@@ -2343,6 +2343,10 @@ export class Resources {
     return `\\u{${codePoint.toString(16).toUpperCase().padStart(4, "0")}}`;
   }
 
+  public static formatPermissionDetailHeading(label: string): string {
+    return `${label}:`;
+  }
+
   public static formatPermissionDetail(label: string, value: string | null): string {
     return `${label}: ${value ?? Resources.secretDetailValue}`;
   }

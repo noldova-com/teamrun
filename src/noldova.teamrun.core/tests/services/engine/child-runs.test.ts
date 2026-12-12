@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, realpathSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -35,12 +35,16 @@ import {
   ApprovalOutcome,
   ApprovalQuestion,
   ApprovalScope,
+  type Approval,
   BackgroundTask,
   BackgroundTaskIdParams,
   BackgroundTaskStatus,
   CommandStartParams,
   type Chat,
   ChatIdParams,
+  ChatResponder,
+  ChatResponderParams,
+  ChatMemberModeParams,
   ChatMemberParams,
   DetailKind,
   ErrorCode,
@@ -56,6 +60,9 @@ import {
   MethodName,
   OwnMcpServer,
   OwnMcpServerState,
+  PermissionPayload,
+  PermissionRisk,
+  ProjectOpenParams,
   QuestionAnswer,
   QuestionOption,
   ReplyUsage,
@@ -114,7 +121,7 @@ export class ChildRunsTests {
     Assert.isDefined(sentReply);
     const text = `Your background command "Run the tests" (${first.id}) exited with code 1. Its last lines:\n…${lines.slice(-20).join("\n").slice(-2000)}`;
     Assert.areEqual("Waiting,2", before);
-    Assert.areEqual(JSON.stringify(["npm test", asked.workingDirectory, "fake", BackgroundTaskStatus.Running, sentReply.id, reply.id]),
+    Assert.areEqual(JSON.stringify(["npm test", realpathSync(asked.workingDirectory), "fake", BackgroundTaskStatus.Running, sentReply.id, reply.id]),
       JSON.stringify([command.command, command.directory, first.kind, first.status, first.messageId, sentReply.id]));
     Assert.areEqual(JSON.stringify([chat.id, null, "TeamRun", text]),
       JSON.stringify([wake.sender?.chatId, wake.sender?.teammateId, wake.sender?.name, wake.details[0]?.text]));
@@ -1681,6 +1688,189 @@ export class ChildRunsTests {
 
   private static abortOf(signal: AbortSignal): Promise<void> {
     return signal.aborted ? Promise.resolve() : new Promise(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+  }
+
+  @TestMethod
+  public async asksAHighCardBeforeEachStartInAModeThatAsksForNothingAndAnswersOnlyThatStart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync("cards");
+    const chat = await host.createChatAsync(project);
+    const started: BackgroundTask[] = [];
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      started.push(await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Test")));
+      const params = new CommandStartParams(token, "npm run dev", "Serve");
+      const dispatched = await host.dispatcher.dispatch(new Request("r1", MethodName.CommandStart, params.toJson()), new AbortController().signal);
+      started.push(BackgroundTask.fromJson(dispatched.payload));
+    };
+
+    const provider = await host.providerOfAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", new RequestedSettings("fake", null, null, null, "bypass"), provider.id));
+    await host.engine.waitForIdle();
+    const payloads = host.commandCards.map(t => PermissionPayload.fromJson(t.payload));
+
+    Assert.areEqual(2, started.length);
+    Assert.areEqual(2, host.commands.started.length);
+    const card = [Resources.commandStartTitle, `${Resources.allowOnceOptionId},${Resources.denyOptionId}`];
+    Assert.areEqual(JSON.stringify([card, card]), JSON.stringify(host.commandCards.map(t => [t.summary, t.options.map(u => u.id).join()])));
+    Assert.areEqual(JSON.stringify([
+      [PermissionRisk.High, "npm test", realpathSync(project.rootPath), "Test"],
+      [PermissionRisk.High, "npm run dev", realpathSync(project.rootPath), "Serve"]
+    ]), JSON.stringify(payloads.map(t => [t.risk, ...t.details.map(u => u.value)])));
+  }
+
+  @TestMethod
+  public async startsNothingItWasntAllowedOrWhoseFolderModeOrTurnChangedWhileItsCardWaited(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.allowsCommands = false;
+    const first = join(host.directory.path, "first");
+    const second = join(host.directory.path, "second");
+    const link = join(host.directory.path, "linked");
+    mkdirSync(first);
+    mkdirSync(second);
+    symlinkSync(first, link, "junction");
+    const chat = await host.createChatAsync(await host.projects.openAsync(new ProjectOpenParams(link)));
+    const refusals: string[] = [];
+    const stops: Promise<unknown>[] = [];
+    const answerAsync = async (option: string, change: () => Promise<void>): Promise<void> => {
+      await host.until("the command's card", () => host.commandCards.length > refusals.length);
+      await change();
+      await host.engine.decideAsync(new ApprovalDecideParams(ChildRunsTests.lastOf(host.commandCards).id, option));
+    };
+    const tryAsync = async (token: string, answering: Promise<void>): Promise<void> => {
+      const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Test")), ServiceException);
+      await answering;
+      refusals.push(`${refused.info.name} ${refused.info.message}`);
+    };
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      await tryAsync(token, answerAsync(Resources.denyOptionId, () => Promise.resolve()));
+      await tryAsync(token, answerAsync(Resources.allowOnceOptionId, async () => {
+        renameSync(link, join(host.directory.path, "unlinked"));
+        symlinkSync(second, link, "junction");
+      }));
+      await tryAsync(token, answerAsync(Resources.allowOnceOptionId, () => ChildRunsTests.respondInAsync(host, chat.id, "plan")));
+      await ChildRunsTests.respondInAsync(host, chat.id, "ask");
+      await tryAsync(token, ChildRunsTests.cancelAtCardAsync(host, chat.id, refusals.length, stops));
+    };
+
+    await ChildRunsTests.sendToAsync(host, chat.id);
+    await host.engine.waitForIdle();
+    await Promise.all(stops);
+
+    Assert.areEqual(0, host.commands.started.length);
+    Assert.areEqual(JSON.stringify([
+      `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`,
+      `${ErrorCode.Conflict} ${Resources.commandFolderChanged}`,
+      `${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`,
+      `${ErrorCode.Unauthorized} ${Resources.commandStartDenied}`
+    ]), JSON.stringify(refusals));
+    Assert.areEqual(0, (await host.tasks.listAsync(new ChatIdParams(chat.id))).length);
+  }
+
+  @TestMethod
+  public async startsNothingWhoseCallerStopsOrWhoseModeOrRealFolderChangesWhileItsTaskIsSavedOrWhoseEnvironmentCantBeRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const first = join(host.directory.path, "first");
+    const second = join(host.directory.path, "second");
+    const link = join(host.directory.path, "linked");
+    mkdirSync(first);
+    mkdirSync(second);
+    symlinkSync(first, link, "junction");
+    const chat = await host.createChatAsync(await host.projects.openAsync(new ProjectOpenParams(link)));
+    const caller = new AbortController();
+    const changes: (() => Promise<void>)[] = [];
+    const startAsync = host.tasks.startAsync.bind(host.tasks);
+    host.tasks.startAsync = async (chatId, messageId, kind, start, teammateId) => {
+      const started = await startAsync(chatId, messageId, kind, start, teammateId);
+      await changes.shift()?.();
+      return started;
+    };
+    const refusals: string[] = [];
+    const tryAsync = async (token: string, change: (() => Promise<void>) | null, signal?: AbortSignal): Promise<void> => {
+      if (!Object.isNull(change))
+        changes.push(change);
+      const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Test"), signal),
+        ServiceException);
+      refusals.push(`${refused.info.name} ${refused.info.message}`);
+    };
+    host.adapter.holdTurn = async request => {
+      const token = ChildRunsTests.tokenOf(request);
+      await tryAsync(token, () => Promise.resolve(caller.abort()), caller.signal);
+      await tryAsync(token, () => ChildRunsTests.respondInAsync(host, chat.id, "plan"));
+      await ChildRunsTests.respondInAsync(host, chat.id, "ask");
+      await tryAsync(token, () => {
+        renameSync(link, join(host.directory.path, "unlinked"));
+        symlinkSync(second, link, "junction");
+        return Promise.resolve();
+      });
+      for (const unprepared of [new Error("The environment could not be read."), "not an error"]) {
+        host.commands.unprepared = unprepared;
+        await tryAsync(token, null);
+      }
+    };
+
+    await ChildRunsTests.sendToAsync(host, chat.id);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, host.commands.started.length);
+    Assert.areEqual(JSON.stringify([
+      `${ErrorCode.Unauthorized} ${Resources.senderTurnEnded}`,
+      `${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`,
+      `${ErrorCode.Conflict} ${Resources.commandFolderChanged}`,
+      `${ErrorCode.Unavailable} ${Resources.formatCommandNotPrepared("The environment could not be read.")}`,
+      `${ErrorCode.Unavailable} ${Resources.formatCommandNotPrepared("not an error")}`
+    ]), JSON.stringify(refusals));
+    Assert.areEqual(JSON.stringify([BackgroundTaskStatus.Stopped, BackgroundTaskStatus.Stopped, BackgroundTaskStatus.Stopped]),
+      JSON.stringify((await host.tasks.listAsync(new ChatIdParams(chat.id))).map(t => t.status)));
+  }
+
+  @TestMethod
+  public async refusesACommandFromATeammatesTurnThatStartedReadOnlyAfterItsChatModeIsLoosenedAskingNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    const chat = await host.createChatAsync();
+    const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, (await host.providerOfAsync()).id, Harness.Provider, null, null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "plan"));
+    const refusals: string[] = [];
+    host.adapter.holdTurn = async request => {
+      await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, ada.id, "ask"));
+      const refused = await Assert.throwsAsync(() => host.engine.startCommandAsync(new CommandStartParams(ChildRunsTests.tokenOf(request), "npm test", "Test")),
+        ServiceException);
+      refusals.push(`${refused.info.name} ${refused.info.message}`);
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada tidy", null, null, [], [ada.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([`${ErrorCode.Unauthorized} ${Resources.commandReadOnly}`]), JSON.stringify(refusals));
+    Assert.areEqual(JSON.stringify([0, 0]), JSON.stringify([host.commandCards.length, host.commands.started.length]));
+  }
+
+  private static async cancelAtCardAsync(host: CoreHost, chatId: string, answered: number, stops: Promise<unknown>[]): Promise<void> {
+    await host.until("the command's card", () => host.commandCards.length > answered);
+    const reply = (await host.messages.listAsync(new MessageListParams(chatId, null))).find(t => t.author === MessageAuthor.Provider);
+    Assert.isDefined(reply, "The start has no reply to cancel.");
+    stops.push(host.engine.cancelAsync(new MessageIdParams(reply.id)));
+  }
+
+  private static async respondInAsync(host: CoreHost, chatId: string, mode: string): Promise<void> {
+    await host.engine.setResponderAsync(new ChatResponderParams(chatId, new ChatResponder(null, new RequestedSettings("fake", null, null, null, mode),
+      (await host.providerOfAsync()).id)));
+  }
+
+  private static lastOf(cards: readonly Approval[]): Approval {
+    const card = cards.at(-1);
+    Assert.isDefined(card);
+    return card;
   }
 
   private static startOnce(host: CoreHost, command: string, description: string): readonly BackgroundTask[] {

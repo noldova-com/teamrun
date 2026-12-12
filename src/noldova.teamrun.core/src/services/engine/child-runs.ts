@@ -6,21 +6,27 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { realpath } from "node:fs/promises";
 import "@noldova/context.core";
 import { ServiceException } from "@noldova/teamrun.services";
-import { type BackgroundTask, BackgroundTaskStatus, type CommandStartParams, ErrorCode, RequestedSettings, Resources as ProtocolResources,
-  type SubAgent, type SubAgentStartParams, type SubAgentStopParams, type SubAgentWaitParams, SubAgentWaitResult } from "@noldova/teamrun.protocol";
+import { type BackgroundTask, BackgroundTaskStatus, type CommandStartParams, ErrorCode, PermissionDetail, PermissionDetailKind, PermissionPayload,
+  PermissionRisk, RequestedSettings, Resources as ProtocolResources, type SubAgent, type SubAgentStartParams, type SubAgentStopParams, type SubAgentWaitParams,
+  SubAgentWaitResult } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
+import { PermissionAnswer } from "../../enums/permission-answer.js";
 import type { IBackgroundTasksService } from "../../interfaces/i-background-tasks.service.js";
 import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import { ChatWake } from "../../models/chat-wake.js";
+import { CommandAsk } from "../../models/command-ask.js";
 import type { CommandExit } from "../../models/command-exit.js";
 import { Guid } from "../../models/guid.js";
+import { PermissionAsk } from "../../models/permission-ask.js";
+import { ReplyMode } from "../../models/reply-mode.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { TaskEnd } from "../../models/task-end.js";
 import { TaskStart } from "../../models/task-start.js";
@@ -34,6 +40,7 @@ import { CommandRun } from "./command-run.js";
 import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
+import type { ReplyRun } from "./reply-run.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import { SubAgentRun } from "./sub-agent-run.js";
 import type { TurnMemories } from "./turn-memories.js";
@@ -63,6 +70,8 @@ export class ChildRuns {
   private readonly sendWakesAsync: IEngineCallbacks["sendWakesAsync"];
   private readonly changeWork: IEngineCallbacks["changeWork"];
   private readonly requireTurn: IEngineCallbacks["requireTurn"];
+  private readonly toolModeOfAsync: IEngineCallbacks["toolModeOfAsync"];
+  private readonly modeIn: IEngineCallbacks["modeIn"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, tasks: IBackgroundTasksService | null,
     commandStarter: ICommandStarter | null, keptSessions: KeptSessions, wakes: ChatWakes, stoppedCommands: StoppedCommands) {
@@ -85,6 +94,8 @@ export class ChildRuns {
     this.sendWakesAsync = callbacks.sendWakesAsync;
     this.changeWork = callbacks.changeWork;
     this.requireTurn = callbacks.requireTurn;
+    this.toolModeOfAsync = callbacks.toolModeOfAsync;
+    this.modeIn = callbacks.modeIn;
   }
 
   public get subAgentRuns(): readonly SubAgentRun[] {
@@ -172,9 +183,11 @@ export class ChildRuns {
     return child.current;
   }
 
-  public async startCommandAsync(params: CommandStartParams): Promise<BackgroundTask> {
+  public async startCommandAsync(params: CommandStartParams, signal?: AbortSignal,
+    askAsync: ((ask: CommandAsk) => Promise<void>) | null = null): Promise<BackgroundTask> {
     const turn = this.state.turns.get(params.senderToken);
-    if (Object.isUndefined(turn) || !this.state.replyRuns.has(turn) || turn.run.signal.aborted)
+    const reply = Object.isUndefined(turn) ? undefined : this.state.replyRuns.get(turn);
+    if (Object.isUndefined(turn) || Object.isUndefined(reply) || turn.run.signal.aborted)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
     const starter = this.commandStarter;
     const tasks = this.tasks;
@@ -184,11 +197,18 @@ export class ChildRuns {
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.InvalidParams, refusal, []);
     const chatId = turn.message.chatId;
-    const folder = await this.requireWorkFolderAsync(await this.requireChatAsync(chatId), true);
-    if (!this.state.replyRuns.has(turn) || turn.run.signal.aborted)
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-    if ([...this.commands.values(), ...this.startingCommands].filter(t => t.chatId === chatId && t.isRunning).length >= Resources.commandLimit)
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandLimitReached(Resources.commandLimit), [chatId]);
+    const ended = Object.isUndefined(signal) ? turn.run.signal : AbortSignal.any([signal, turn.run.signal]);
+    const open = this.state.sessions.find(t => t.run === reply) ?? new ReplyMode(turn.message, this.modeIn(turn.provenance.requested));
+    const folder = await this.requireCommandFolderAsync(turn);
+    await this.requireWritableAsync(turn, open);
+    this.requireCommandRoom(chatId);
+    const ask = new CommandAsk(chatId, params.command, folder, params.description);
+    await (Object.isNull(askAsync) ? this.allowCommandAsync(turn, reply, ask, ended) : askAsync(ask));
+    await this.requireLaunchAsync(turn, open, folder);
+    const prepared = await starter.prepareAsync(params.command).catch((error: unknown) => {
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatCommandNotPrepared(error instanceof Error ? error.message : String(error)), [chatId]);
+    });
+    this.requireCommandRoom(chatId);
     const run = new CommandRun(Guid.createVersion7().toString(), turn, params.description);
     this.startingCommands.add(run);
     let task: BackgroundTask | null;
@@ -201,11 +221,16 @@ export class ChildRuns {
     }
     if (Object.isNull(task))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatChatNotFound(chatId), [chatId]);
-    if (!this.state.replyRuns.has(turn) || turn.run.signal.aborted) {
-      await tasks.endAsync(turn.message.id, new TaskEnd(run.key, BackgroundTaskStatus.Stopped, null));
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
+    try {
+      await this.requireLaunchAsync(turn, open, folder);
+      if (ended.aborted || !this.state.replyRuns.has(turn) || turn.run.signal.aborted)
+        throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
     }
-    run.begin(task.id, starter.start(params.command, folder.path, text => {
+    catch (error) {
+      await tasks.endAsync(turn.message.id, new TaskEnd(run.key, BackgroundTaskStatus.Stopped, null));
+      throw error;
+    }
+    run.begin(task.id, prepared.start(folder, text => {
       run.write(text);
       tasks.write(turn.message.id, run.key, text);
     }));
@@ -223,6 +248,41 @@ export class ChildRuns {
       return this.endCommandAsync(tasks, run, exit, ended);
     }).catch((error: unknown) => this.log?.write(Resources.formatBackgroundTaskNotSaved(run.id, Resources.formatFailureKind(error))));
     return task;
+  }
+
+  private async requireCommandFolderAsync(turn: ReplyWork): Promise<string> {
+    const folder = await this.requireWorkFolderAsync(await this.requireChatAsync(turn.message.chatId), true);
+    const canonical = await realpath(folder.path);
+    if (!this.state.replyRuns.has(turn) || turn.run.signal.aborted)
+      throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
+    return canonical;
+  }
+
+  private async requireWritableAsync(turn: ReplyWork, open: ReplyMode): Promise<void> {
+    if ((await this.toolModeOfAsync(open))?.readOnly === true)
+      throw new ServiceException(ErrorCode.Unauthorized, Resources.commandReadOnly, [turn.message.chatId]);
+  }
+
+  private async requireLaunchAsync(turn: ReplyWork, open: ReplyMode, folder: string): Promise<void> {
+    await this.requireWritableAsync(turn, open);
+    if (await this.requireCommandFolderAsync(turn) !== folder)
+      throw new ServiceException(ErrorCode.Conflict, Resources.commandFolderChanged, [turn.message.chatId]);
+  }
+
+  private requireCommandRoom(chatId: string): void {
+    if ([...this.commands.values(), ...this.startingCommands].filter(t => t.chatId === chatId && t.isRunning).length >= Resources.commandLimit)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatCommandLimitReached(Resources.commandLimit), [chatId]);
+  }
+
+  private async allowCommandAsync(turn: ReplyWork, reply: ReplyRun, command: CommandAsk, signal: AbortSignal): Promise<void> {
+    const payload = new PermissionPayload(Resources.commandStartModule, command.chatId, PermissionRisk.High, [
+      new PermissionDetail(Resources.commandStartCommandLabel, PermissionDetailKind.Code, command.command),
+      new PermissionDetail(Resources.sendFolderLabel, PermissionDetailKind.Code, command.folder),
+      new PermissionDetail(Resources.commandStartDescriptionLabel, PermissionDetailKind.AgentText, command.description)
+    ]);
+    const ask = new PermissionAsk(Resources.commandStartAction, Resources.commandStartTitle, payload.toJson(), false);
+    if (await reply.onPermissionRequested(ask, signal) !== PermissionAnswer.AllowedOnce)
+      throw new ServiceException(ErrorCode.Unauthorized, Resources.commandStartDenied, [turn.message.chatId]);
   }
 
   private async endCommandAsync(tasks: IBackgroundTasksService, run: CommandRun, exit: CommandExit, wakes: boolean): Promise<void> {
