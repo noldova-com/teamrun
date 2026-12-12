@@ -658,11 +658,12 @@ export interface IProviderAdapter {
 
   /**
    * Tells the provider that the member of these sessions plans first again, so any query it keeps open for them, such as one whose background
-   * task may still start a turn of its own, goes back to its plan mode now; absent for a provider that keeps no query open between turns. It
-   * never rejects: a query that doesn't switch is left for its next turn to handle.
+   * task may still start a turn of its own, goes back to its plan mode now; absent for a provider that can't switch a running session. The engine stops
+   * the reply of each session it returns, and of every session when it is absent or rejects, and starts that member's next turn in a new session.
    * @param nativeSessionIds The sessions.
+   * @returns The sessions that didn't confirm the switch, such as one whose switch was refused or timed out.
    */
-  plansFirst?(nativeSessionIds: readonly string[]): Promise<void>;
+  plansFirst?(nativeSessionIds: readonly string[]): Promise<readonly string[]>;
 
   /**
    * Says why the provider can't take a shared MCP server, in a full sentence and in a few words as the panel shows them, or `null` when it can;
@@ -5750,6 +5751,19 @@ export declare class Resources {
     scratch?: string | null, extraFolders?: readonly string[]): string;
 
   /**
+   * The log line when a provider's switch of a chat's running replies to planning rejects, with the provider's kind and the failure's kind.
+   */
+  public static formatPlanFirstSwitchFailed(kind: string, failureKind: string): string;
+  /**
+   * The log line when a step stopping a reply whose provider didn't confirm its switch to planning fails, with the reply's id and the failure's kind; the
+   * other steps still run.
+   */
+  public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string;
+  /**
+   * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
+   */
+  public static formatPlanFirstNotConfirmed(provider: string): string;
+  /**
    * The note on a reply whose turn a module stopped, from the person's own action, with the module's reason.
    */
   public static formatTurnStopped(reason: string): string;
@@ -7295,6 +7309,17 @@ export declare class ActiveRun {
    * True while `awaitDecision` is pending.
    */
   public get isAwaitingDecision(): boolean;
+
+  /**
+   * The note the reply ends with once its turn is cancelled, as {@link noteStop} kept it, or null.
+   */
+  public get stopNote(): string | null;
+
+  /**
+   * Keeps the note the reply ends with once its turn is cancelled, written by the reply's own run so no later write of the reply drops it.
+   * @param note The note.
+   */
+  public noteStop(note: string): void;
 
   /**
    * True until the run's decisions close: at {@link close}, unless {@link keepOpen} came first, and then at

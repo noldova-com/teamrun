@@ -46,8 +46,8 @@ export class ClaudeDiagnostics implements ILog, IStreamHold {
     return this.#masks.length > 0;
   }
 
-  public holdBack(text: string): string {
-    return this.hide(text.slice(0, this.shownLength(text)));
+  public holdBack(text: string, final: boolean = false): string {
+    return this.hide(final ? text : text.slice(0, this.shownLength(text)));
   }
 
   public outputOf(taskId: string, text: string): string {

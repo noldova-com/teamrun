@@ -1541,9 +1541,9 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  public async stopsARunningHelperWhenPlanFirstTurnsOnAndItsProviderCantSwitchItToPlanning(): Promise<void> {
+  public async stopsARunningHelperWhenPlanFirstTurnsOnAndItsProviderAnswersWithoutConfirmingItsSession(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    delete host.adapter.plansFirst;
+    host.adapter.plansFirst = ids => Promise.resolve(ids.filter(t => t === ChildRunsTests.sessionOf(host, "Work.")));
 
     const helpers = await ChildRunsTests.planFirstWhileHelpersRunAsync(host);
 
@@ -1555,7 +1555,7 @@ export class ChildRunsTests {
   public async stopsARunningHelperWhenPlanFirstTurnsOnAndItsProviderFailsToSwitchItToPlanning(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.plansFirst = ids => ids.includes(ChildRunsTests.sessionOf(host, "Work.")) ? Promise.reject(new Error("Fixture can't plan"))
-      : Promise.resolve();
+      : Promise.resolve([]);
 
     const helpers = await ChildRunsTests.planFirstWhileHelpersRunAsync(host);
 
@@ -1636,7 +1636,7 @@ export class ChildRunsTests {
     const seen: string[] = [];
     for (const starting of [false, true]) {
       await using host = await CoreHost.createAsync();
-      delete host.adapter.plansFirst;
+      host.adapter.plansFirst = ids => Promise.resolve(ids.filter(t => t === ChildRunsTests.sessionOf(host, "Work.")));
       const signals: AbortSignal[] = [];
       const runTurn = host.adapter.runTurn.bind(host.adapter);
       host.adapter.runTurn = (request, listener, signal) => {
@@ -1674,15 +1674,16 @@ export class ChildRunsTests {
   }
 
   @TestMethod
-  public async stopsAHelperThatStartsAfterPlanFirstTurnedOnWhenItsProviderCantOrFailsToSwitchItToPlanning(): Promise<void> {
+  public async stopsAHelperThatStartsAfterPlanFirstTurnedOnUnlessItsProviderConfirmsItsSessionPlans(): Promise<void> {
     const helpers: string[] = [];
-    for (const plansFirst of [undefined, (): Promise<void> => Promise.reject(new Error("Fixture can't plan"))]) {
+    const variants: FakeProviderAdapter["plansFirst"][] = [undefined, ids => Promise.resolve(ids), () => Promise.reject(new Error("Fixture can't plan"))];
+    for (const plansFirst of variants) {
       await using host = await CoreHost.createAsync();
       helpers.push(await ChildRunsTests.planFirstAsAHelperStartsAsync(host, plansFirst));
     }
 
     const stopped = JSON.stringify([[["Work", SubAgentStatus.Stopped]], [Resources.helperStoppedForPlanFirst], ["reply"]]);
-    Assert.areEqual(JSON.stringify([stopped, stopped]), JSON.stringify(helpers));
+    Assert.areEqual(JSON.stringify([stopped, stopped, stopped]), JSON.stringify(helpers));
   }
 
   @TestMethod

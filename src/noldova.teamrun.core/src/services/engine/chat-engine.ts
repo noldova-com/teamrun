@@ -50,7 +50,7 @@ import {
   MessageSender,
   MessageStatus,
   type ChatPlaceParams,
-  type ChatSessionResetParams,
+  ChatSessionResetParams,
   type CommandMoveParams,
   ChatMemberSettings,
   ChatMemberSettingsParams,
@@ -110,10 +110,12 @@ import type { IPermissionAsker } from "../../interfaces/i-permission-asker.js";
 import type { ISenderSends } from "../../interfaces/i-sender-sends.js";
 import type { ISenderTokens } from "../../interfaces/i-sender-tokens.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
+import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ISharedMcpServersService } from "../../interfaces/i-shared-mcp-servers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
+import type { ActiveRun } from "../../models/active-run.js";
 import { Guid } from "../../models/guid.js";
 import { MemberSettingsChange } from "../../models/member-settings-change.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
@@ -178,6 +180,7 @@ import { KeptSessions } from "./kept-sessions.js";
 import { McpToolCalls } from "./mcp-tool-calls.js";
 import { OutsideMessages } from "./outside-messages.js";
 import { PermissionAsks } from "./permission-asks.js";
+import { PlanFirstGate } from "./plan-first-gate.js";
 import { ChatTitles } from "./chat-titles.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReplyRun } from "./reply-run.js";
@@ -887,20 +890,60 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public async planFirstAsync(chatId: string): Promise<void> {
     this.restrict(chatId);
-    const helpers = this.childRuns.planFirstAsync(chatId);
-    const sessions = new Map<string, Set<string>>();
-    for (const id of [...this.state.runs.keys()]) {
+    const restricting: Promise<void>[] = [this.childRuns.planFirstAsync(chatId)];
+    for (const [id, run] of [...this.state.runs]) {
       const reply = await this.messages.findAsync(id);
-      const session = reply?.provenance?.nativeSessionId;
-      const kind = reply?.provenance?.requested.kind;
-      if (reply?.chatId !== chatId || Object.isNullOrUndefined(session) || Object.isUndefined(kind)
-        || !await this.plansFirstAsync(chatId, kind, reply.teammateId))
+      const provenance = reply?.provenance;
+      const session = provenance?.nativeSessionId;
+      if (!run.isOpen || reply?.chatId !== chatId || Object.isNullOrUndefined(provenance) || Object.isNullOrUndefined(session)
+        || !await this.plansFirstAsync(chatId, provenance.requested.kind, reply.teammateId))
         continue;
-      sessions.set(kind, (sessions.get(kind) ?? new Set<string>()).add(session));
+      const adapter = this.registry.get(provenance.requested.kind);
+      if (!ReadOnlyLaunch.isReadOnly(provenance.requested, adapter) || ReplyPlan.ofDetails(reply.details)?.approved === true)
+        restricting.push(this.restrictSessionAsync(reply, provenance, adapter, session));
     }
-    for (const [kind, ids] of sessions)
-      await this.registry.get(kind).plansFirst?.([...ids]);
-    await helpers;
+    await Promise.all(restricting);
+  }
+
+  private async restrictSessionAsync(reply: Message, provenance: Provenance, adapter: IProviderAdapter, session: string): Promise<void> {
+    if (await PlanFirstGate.confirmsAsync(adapter, session, this.log))
+      return;
+    const run = this.state.runs.get(reply.id);
+    if (run?.isOpen !== true)
+      return;
+    if (await this.holdsSessionAsync(reply, provenance, session))
+      await this.stopStepAsync(reply, this.resetSessionAsync(new ChatSessionResetParams(reply.chatId, reply.teammateId)));
+    await this.stopStepAsync(reply, this.stopUnplannedAsync(reply, run, adapter));
+    if (!Object.isUndefined(adapter.closeSessions))
+      await this.stopStepAsync(reply, adapter.closeSessions([session]));
+  }
+
+  private async holdsSessionAsync(reply: Message, provenance: Provenance, session: string): Promise<boolean> {
+    const held = Object.isNull(reply.teammateId)
+      ? await this.messages.findResumableSessionAsync(reply.chatId, provenance.requested.kind, provenance.providerId)
+      : (await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, reply.teammateId)))?.nativeSessionId;
+    return held === session;
+  }
+
+  private async stopStepAsync(reply: Message, step: Promise<unknown>): Promise<void> {
+    try {
+      await step;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatPlanFirstStopFailed(reply.id, Resources.formatFailureKind(error)));
+    }
+  }
+
+  private async stopUnplannedAsync(reply: Message, run: ActiveRun, adapter: IProviderAdapter): Promise<void> {
+    const text = Resources.formatPlanFirstNotConfirmed(adapter.descriptor.displayName);
+    run.noteStop(text);
+    const stopped = await this.cancelAsync(new MessageIdParams(reply.id));
+    if (stopped.details.some(t => t.kind === DetailKind.Note && t.text === text))
+      return;
+    const now = new Date().toISOString();
+    const noted = stopped.withDetail(new MessageDetail(stopped.details.length, DetailKind.Note, text, null, now));
+    await this.messages.updateAsync(noted);
+    this.events.publish(new Event(EventName.MessageUpdated, noted.toJson()));
   }
 
   public decideAsync(params: ApprovalDecideParams): Promise<Approval> {

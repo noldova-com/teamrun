@@ -888,7 +888,7 @@ export class HistoryMessageComponent implements OnInit {
   }
 
   protected openMenuFile(target: FileMenuTarget): void {
-    this.openFile(target.url);
+    this.openFile(target.path);
   }
 
   protected showMenuFile(target: FileMenuTarget): void {

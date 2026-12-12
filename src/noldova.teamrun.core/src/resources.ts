@@ -2419,6 +2419,20 @@ export class Resources {
       + `${opening}${Resources.lineSeparator}---`;
   }
 
+  public static formatPlanFirstSwitchFailed(kind: string, failureKind: string): string {
+    return `${kind} failed to switch its running replies to planning when the chat planned first again, so TeamRun stops them: ${failureKind}.`;
+  }
+
+  public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string {
+    return `A step stopping reply ${messageId}, whose provider didn't confirm it switched to planning when the chat planned first again, `
+      + `failed: ${failureKind}.`;
+  }
+
+  public static formatPlanFirstNotConfirmed(provider: string): string {
+    return `Plan first is on, and ${provider} didn't confirm it switched this reply to planning, so TeamRun stopped it. `
+      + "Its next reply starts in a new session.";
+  }
+
   public static formatTurnStopped(reason: string): string {
     return `The turn was stopped: ${reason}`;
   }

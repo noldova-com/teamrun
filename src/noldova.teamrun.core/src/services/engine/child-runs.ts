@@ -102,8 +102,7 @@ export class ChildRuns {
       const session = helper.nativeSessionId;
       if (Object.isNull(session) || !await this.plansFirstAsync(chatId, helper.kind, helper.owner.teammateId))
         return;
-      const adapter = this.registry.get(helper.kind);
-      if (!Object.isUndefined(adapter.plansFirst) && await adapter.plansFirst([session]).then(() => true, () => false))
+      if (await PlanFirstGate.confirmsAsync(this.registry.get(helper.kind), session, this.log))
         return;
       const stopping = this.stopSubAgentAsync(helper);
       try {
@@ -153,7 +152,7 @@ export class ChildRuns {
       const extras = await this.extraFoldersOfAsync(chat, folder.path);
       const memories = await this.memories.ofAsync(owner.teammateId, requested.kind);
       if (!isExplorer)
-        child.guardLaunch(new PlanFirstGate(owner, launched, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync));
+        child.guardLaunch(new PlanFirstGate(owner, launched, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync, this.log));
       return new TurnRequest(provider, folder.path, params.brief, launched, null, [],
         Resources.formatSubAgentInstructions(turn.instructions, scratch, extras),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memories, false);
