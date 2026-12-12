@@ -64,6 +64,8 @@ The order and the pins stay across a restart, and show in every window.
 ### Deleting a chat
 
 Deleting removes the chat and its messages; it can't be undone.
+When you delete a chat or an organization, choose **Forget project**, or rewind a chat, TeamRun removes the discarded content from its database, change log and search index.
+It frees the disk space in the background.
 
 - A chat without a project whose own folder holds files says how many files go with it, and offers **Move to a folder…** to keep them.
 - A chat with an attached folder leaves that folder and its files as they are.
@@ -72,6 +74,7 @@ Deleting removes the chat and its messages; it can't be undone.
 ## Chat titles
 
 A new chat is named after its first message at once, and a model then gives it a better title in the background.
+The model writes the title in the first message's language, without a label such as “Chat title”.
 A title you choose yourself is never replaced.
 
 **Title model**, in [Settings](settings.md#chats), chooses which model writes titles; **Same as the chat** uses the model that answered.

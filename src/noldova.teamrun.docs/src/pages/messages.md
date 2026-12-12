@@ -53,6 +53,9 @@ In a teammate's dialog, **Context window** chooses when a long chat is summarise
 - **Codex:** 128K, 256K or 500K, or any size from 64K up to the model's window.
 - **Default** uses the model's own window.
 
+For Claude Code, a window you choose here takes precedence over `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in your Claude Code settings.
+If the reply still gets a smaller window, a note at the end of the reply tells you what limited it.
+
 ## Write to several teammates
 
 Mention them all in one message, such as:
@@ -85,7 +88,18 @@ A message a teammate sends from another chat shows the same way, under the teamm
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
 A send that was denied, failed or hasn't finished shows only its step, since nothing was sent.
-**Settings › TeamRun › Messages from other chats** decides whether those sent messages and the **No reply from** rows show folded to their line, the default, or open with their whole text; open or fold one with its **›**, by click or Enter, and it stays that way while the chat is open.
+
+Once the answer reaches the asking chat, TeamRun folds the final text into a **Reply to** line at the end of the reply in the other chat.
+For an organization chat, you might see **Reply to Bob · Operations ›**.
+For another chat, you might see **Reply to Alice in First ›**.
+Choose **›** to read the answer here, or select **Operations** or **First** to go to the chat that asked.
+If the answer never reaches that chat, the text stays in full where it was written.
+
+![To Bob · Operations and Reply to Bob · Operations folded beneath the step that sent the message](/screenshots/messages-reply-to.png)
+
+**Settings › TeamRun › Messages from other chats** decides whether **To**, **Reply to** and **No reply from** lines start folded or open.
+Click **›** or press Enter on it to open or fold a line.
+It stays that way while the chat is open.
 
 Messages to other chats count toward **Teammate hand-offs** too.
 
@@ -121,6 +135,9 @@ Each one's menu has:
 - **Send now:** stop the replies and send it at once.
 - **Remove:** take it back.
 
+If TeamRun shows only a preview of a long waiting message, you can send the whole message or remove it.
+**Edit** is unavailable so the preview can't replace the full text.
+
 Waiting messages stay through a restart.
 
 ![Two waiting messages above the message box, both Queue, with one's menu open: Edit, Send now and Remove](/screenshots/messages-waiting.png)
@@ -140,9 +157,16 @@ Pasting more than 262,144 characters of text attaches it as a text file, `pasted
 If no one in the chat takes images, or a teammate's model doesn't, the box says so before you send.
 Clicking an attached document, text or data file opens it in its usual app; any other file, such as a program, is shown in its folder and never run.
 
+TeamRun checks links on its attachments folder and on the folders and files inside it.
+It won't write or clean up through a link it can't read or one that points to a Windows network path such as `\\server\share` or a device path.
+A mapped drive letter or a network volume mounted under a local path counts as a local path for this check.
+If this blocks an attachment, the message box or draft notice explains how to fix it.
+
 ## Images in a chat
 
 An image you attach, or one a teammate's reply writes or links, shows in the message.
+A command that lists older screenshots in a folder doesn't add them to the reply.
+If TeamRun can't compare the folder after a reply, it shows only the images the reply names that changed after the turn began and adds a note about the others.
 Click it to open it: in a popup by default, or in a tab, as the **Open images** setting chooses; see [Settings](settings.md#images).
 Right-click it for **Open modal** or **Open in a new tab**, whichever a click doesn't do, **Copy Image** and **Download Image**.
 

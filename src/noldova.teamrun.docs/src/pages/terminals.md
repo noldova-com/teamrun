@@ -12,6 +12,13 @@ A chat's terminals show only while that chat is on screen.
 Switch to another chat and they hide, while their shells keep running; come back and they're there.
 Deleting the chat closes them, and quitting TeamRun stops them.
 
+Move a chat terminal to another dock and it stays there when you switch away and back.
+A collapsed dock stays collapsed, and a terminal tab you close stays closed.
+
+On macOS and Linux, the shell menu offers the installed shells TeamRun integrates with, including Bash, Zsh, fish and PowerShell (`pwsh`).
+On Windows, Ctrl+V pastes in every shell, including Git Bash and Command Prompt.
+Press Esc in the terminal to restore a maximized dock when no full-screen program is running.
+
 **New terminals**, in [Settings](settings.md#terminals), chooses what the terminal panel's **+** opens: a **General** terminal, the default, or one for **This chat**.
 
 ## Watch a teammate's commands
@@ -36,6 +43,7 @@ When the chat's terminal is still running a command, the block asks first: **Sto
 
 The block runs in an installed shell of its kind: `bash` in Bash, `sh` and `shell` in Bash or Zsh, `zsh` in Zsh, `powershell` and `pwsh` in PowerShell, and `cmd` in Command Prompt (which opens a new terminal on each Run).
 With no such shell installed, the run is refused, naming the kinds.
+To run a `fish` block, choose fish in the shell menu and paste the commands into that terminal.
 
 An earlier block keeps its run's output after the next run, also after a restart, up to 8,000,000 characters a chat.
 That output is yours only: no teammate reads it.

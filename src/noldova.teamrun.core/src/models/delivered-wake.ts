@@ -15,10 +15,12 @@ export class DeliveredWake {
   public readonly stored: Message;
   public readonly item: ReplyWork | null;
   public readonly settled: readonly ChatWake[];
+  public readonly returned: readonly Message[];
 
-  public constructor(stored: Message, item: ReplyWork | null, settled: readonly ChatWake[] = []) {
+  public constructor(stored: Message, item: ReplyWork | null, settled: readonly ChatWake[] = [], returned: readonly Message[] = []) {
     this.stored = stored;
     this.item = item;
     this.settled = settled;
+    this.returned = returned;
   }
 }

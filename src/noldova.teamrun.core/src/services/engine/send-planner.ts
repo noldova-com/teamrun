@@ -162,7 +162,8 @@ export class SendPlanner {
   }
 
   public async sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
-    signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false): Promise<MessageSendResult> {
+    signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false,
+    revoked: AbortSignal | null = null): Promise<MessageSendResult> {
     const marked = commandLine && Object.isNull(params.senderToken) ? MessageSender.fromCommandLine(params.chatId) : outside;
     if (!Object.isNull(params.senderToken) && !Object.isNull(params.requested) && !Object.isNull(params.requested.mode)) {
       this.requireTurn(params.senderToken);
@@ -176,7 +177,7 @@ export class SendPlanner {
         plan = await this.planSendAsync(params, true, plan.origin);
       }
       try {
-        return await this.storeAsync(plan, shown, params, prompt, marked, outside);
+        return await this.storeAsync(plan, shown, params, prompt, marked, outside, revoked);
       }
       catch (error) {
         if (!Object.isNull(allowed) || round >= Resources.sendAskRounds || !SendPlanner.isChanged(error))
@@ -191,7 +192,7 @@ export class SendPlanner {
   }
 
   private async storeAsync(plan: SendPlan, shown: string | null, params: MessageSendParams, prompt: string | null, marked: MessageSender | null,
-    outside: MessageSender | null): Promise<MessageSendResult> {
+    outside: MessageSender | null, revoked: AbortSignal | null): Promise<MessageSendResult> {
     const { chat, folder, origin, sender, group } = plan;
     let used = plan;
     const projectLease = this.context.projectActivity.enterTurn(folder.path);
@@ -255,6 +256,8 @@ export class SendPlanner {
           await this.wakes.addAsync(wake, transaction);
         if (!Object.isNull(opening))
           await this.chats.giveTitleAsync(chat.id, new ChatTitle(opening).text, transaction);
+        if (revoked?.aborted === true)
+          throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
         return new StoredSend(message, pending, wake, opening, joined, joining);
       });
       sent = message;

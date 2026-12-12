@@ -1425,7 +1425,8 @@ export class CodexAdapter implements IProviderAdapter {
 
   private static withWindows(model: ProviderModel, reported: number | null): ProviderModel {
     return new ProviderModel(model.id, model.displayName, model.description, model.effortLevels, model.isDefault, model.resolvedModel, model.supportsImages,
-      model.defaultEffort, model.effortNames, model.speeds, model.defaultSpeed, CodexAdapter.windowsOf(reported));
+      model.defaultEffort, model.effortNames, model.speeds, model.defaultSpeed, CodexAdapter.windowsOf(reported), model.unavailableReason,
+      model.configuredEffort, model.effortNotes);
   }
 
   private static windowsOf(reported: number | null): ProviderContextWindows | null {
