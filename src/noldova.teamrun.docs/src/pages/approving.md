@@ -8,6 +8,9 @@ This page covers what a reply shows and how you answer it.
 
 ## What a reply shows
 
+The header names the teammate who answered.
+Hover over its name or avatar to see the provider, model and effort.
+
 ### Its activity line
 
 One line says where the reply is, with a timer.
@@ -35,6 +38,21 @@ A step you denied shows **Denied**, not Failed.
 By default, text a teammate writes stays in its place, in the order it wrote it, while it works and after.
 To see only a reply's last text, turn on **Show only a reply's last text** under Settings › TeamRun › Chat details.
 With it on, the activity line sits at the reply's top, and while the reply works everything folds under it; once it ends, only its last text shows, with the rest folded under its **Worked for** line.
+
+A command step shows the command as its input and the result as its output.
+When a command such as `cat` or `Get-Content` prints a single file, the output uses the colours of that file's language.
+A provider's file read uses the same colours.
+
+### Long replies and outputs
+
+TeamRun loads a very large reply in parts, starting with the latest steps so you can read the answer straight away.
+**Reading this reply's earlier steps…** appears above the answer while the rest loads.
+If those steps fail to load, choose **Retry**.
+
+Open a step to load any list entries or fields left out of its preview.
+For a long tool output, the card shows up to 4,194,304 characters (4 MiB of plain ASCII text).
+A line below the output tells you how much of the total you can see.
+You can [read the rest from the command line](command-line.md#long-outputs).
 
 ### What changed
 
@@ -142,6 +160,8 @@ It shows:
 - for a module's request, when it expires: five minutes after it was asked.
 
 A card shows up to 12 lines of details, and **Show all N lines** for a longer one.
+For a very long value, such as the contents of a file to write, the card receives only the first 4,096 characters (4 KiB of plain ASCII text).
+**Show all N lines** expands that preview.
 A tab, a character that turns text around such as U+202E, or any other hidden character in a detail shows escaped, as `\t` or `\u{202E}`, so a command or a commit message reads as it will run.
 
 Most cards offer **Allow once** and **Deny**, and some offer more:
@@ -171,6 +191,11 @@ A teammate can stop to ask you questions.
 The reply shows a card, "*name* asks you", with each question, its options, **Pick any** when it takes several choices, and an **Other…** field when you may type your own answer.
 **Answer** waits until every question has an answer; **Skip** answers none.
 While only questions wait, the reply says **Waiting for your answer**.
+
+Other teammates in the same chat can start their queued replies while you decide.
+If they do, the waiting reply says “Later replies went ahead while this one waited for your answer.”
+The teammate that asked still waits before starting its own next reply.
+If it reports to a manager, TeamRun names the waiting chat in the manager's Organization chat unless that's where the question is already waiting.
 
 Once answered, the card folds to each question with its answer.
 A secret answer shows as hidden and is never stored.

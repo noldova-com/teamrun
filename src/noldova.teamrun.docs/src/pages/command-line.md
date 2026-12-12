@@ -47,7 +47,8 @@ Run the AppImage with `--command-line`; no window opens:
 | `move-chat` | Moves a chat to another project. |
 | `delete-chat` | Deletes a chat and its messages. |
 | `list-messages` | Shows a chat's latest messages, 20 by default; `--limit` and `--before` page back. Your own show as `User`. |
-| `read-cut` | Reads, as JSON, the rest of a long list or many fields that a message's step had cut to fit, from `--offset` on. `list-messages` names each cut with the message, its `--detail` and its path. |
+| `read-content` | Reads a section of a long text value from a message. |
+| `read-cut` | Reads entries from a long list or fields from an object as JSON. |
 
 ```sh
 teamrun teamrun search release notes --limit 5
@@ -55,6 +56,23 @@ teamrun teamrun new-chat --title Notes
 teamrun teamrun rename-chat c41a Release notes
 teamrun teamrun list-messages c41a --before 40 --limit 10
 ```
+
+### Long outputs
+
+If `list-messages` shortens a result, use the command it prints beside the preview.
+It supplies the message ID, the path to the value and the step's `--detail` number.
+
+- `teamrun.readContent` reads text, such as a long command's output, starting at a character offset.
+- `teamrun.readCut` reads a list or a set of fields starting at an entry offset.
+
+For example, if message `m1` has a long text value in detail 0, read the first part with this command.
+
+```sh
+teamrun teamrun read-content m1 '$."text"' --detail 0
+```
+
+Use the next offset the result gives you as `--offset` to continue from there.
+If a list entry itself contains shortened text, its result gives you the command to read that text too.
 
 ## Send a message
 

@@ -11,6 +11,12 @@ Open it with the Browser button in the top bar, or **Open the chat's Browser pag
 
 ![A chat with its Browser page open beside it, and the reply's Browser step](/screenshots/browser-chat-page.png)
 
+### Follow a link yourself
+
+When you click a link in the Browser, the site opens and joins the workspace's allowed sites if it isn't there already.
+Middle-click or Ctrl+click (Cmd+click on macOS) to open it in a background tab and keep your place.
+A teammate's clicks stay within the sites the workspace allows.
+
 ### What teammates may do
 
 - **Read a page, take a screenshot, and open a page on a site the project allows:** no card.

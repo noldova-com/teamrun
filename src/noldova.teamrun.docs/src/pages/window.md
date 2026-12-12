@@ -19,6 +19,9 @@ A layout you changed stays as you left it.
 
 ## The Explorer
 
+At the top, **New chat**, **Open folder** and **Open browser** sit above the first section heading.
+The gap before that heading matches the spacing between chat rows.
+
 ### Chats and projects
 
 - **Pinned:** chats you pinned, first.

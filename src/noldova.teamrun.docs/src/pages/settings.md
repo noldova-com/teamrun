@@ -121,6 +121,17 @@ Nothing is moved or deleted, so the old memory stays where it was.
 With Follow the teammate, teammates that work in the same folder no longer share its memory: each starts with a copy of what they shared, then keeps its own.
 For a project whose path is longer than 200 characters, Claude Code ends the folder's name with a hash TeamRun doesn't match, so The usual folder may not be the one your own Claude Code uses for it, and memory saved under Claude Code's name isn't copied in.
 
+## API keys
+
+Open **Settings › API keys** to manage keys by vendor.
+Under **Add an API key**, choose the **Vendor**, give the key a **Name** you'll recognise, enter the **Key** and choose **Add key**.
+For [Claude Code](providers.md#claude-code), choose Anthropic.
+
+**Your API keys** shows each key masked and lists the providers using it.
+You can rename a key or remove it.
+If you remove a key, every provider using it loses access to it.
+TeamRun keeps the value in your system's secret store.
+
 ## Outside sessions
 
 **Outside sessions**, off by default, lets a coding agent running outside TeamRun on this computer list your recent chats, post into them or into a teammate's own chat for outside messages, and read the replies to its own messages.

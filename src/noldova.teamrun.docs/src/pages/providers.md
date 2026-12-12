@@ -34,7 +34,8 @@ A card says, for example, **Needs unzip first** when your computer lacks a progr
 
 ## Sign in
 
-A new provider starts its sign-in at once.
+If you use an [Anthropic API key](#claude-code), select it under **Signs in with**.
+Otherwise, adding a provider starts its own sign-in.
 It finishes in one of two places:
 
 - **In your browser,** for Codex, Grok and Antigravity: the row says "Signing in: finish in your browser".
@@ -149,6 +150,11 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
 
 - **Install:** TeamRun installs Claude Code from Claude Code's own releases, as its own installer does, and checks the download first.
 - **Sign in:** **Sign in** runs `claude auth login` in a terminal.
+- **API key:** save an Anthropic key in [Settings › API keys](settings.md#api-keys).
+  In **Providers**, open the Claude Code row's **⋯** menu, choose **Edit…**, select the key under **Signs in with** and choose **Save**.
+  Choose **Its own sign-in** to switch back.
+  Claude Code requests the key through a helper.
+  The key stays out of the process environment, so commands, hooks and MCP servers that Claude Code starts don't inherit it.
 - **Your own Claude Code:** a provider in your usual Claude Code folder shares its sign-in with the Claude Code you use outside TeamRun, so its **Sign out** warns that it signs your own Claude Code out too.
   A provider in a folder of its own keeps a sign-in of its own.
 - **Update:** TeamRun updates the Claude Code it installs.
