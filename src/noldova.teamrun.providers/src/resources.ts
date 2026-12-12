@@ -600,6 +600,10 @@ export class Resources {
   public static readonly acpTitleSpaces: RegExp = /\s+/gu;
   public static readonly acpTitleCutEnd: RegExp = /(?:\u2026|\.\.\.)$/u;
   public static readonly compactionPayload: JsonObject = { [CoreResources.compactionField]: true };
+  public static formatClaudeStoredKeyUnreadable(reason: string): string {
+    return `${reason} TeamRun can't hide that key in what Claude Code shows without it, so Claude Code didn't start. Check the key in Settings, API keys.`;
+  }
+
   public static formatClaudeCompactSummaryNotText(file: string): string {
     return `The compact summary in ${file} isn't text.`;
   }
@@ -1431,8 +1435,6 @@ export class Resources {
   public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";
   public static readonly apiKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store. "
     + "Check the key in Settings, API keys.";
-  public static readonly claudeStoredKeysUnreadable: string = "TeamRun couldn't read its stored Anthropic API keys from the system's secret store, "
-    + "so it can't hide them in what Claude Code shows. Check the keys in Settings, API keys.";
   public static readonly claudeKeyTokenBytes: number = 32;
   public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
   public static readonly claudeKeyTokenFile: string = "token";

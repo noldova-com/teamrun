@@ -13,7 +13,8 @@ import { resolveSettings, type ResolveSettingsOptions, type Settings } from "@an
 
 import "@noldova/context.core";
 import type { IProviderApiKeys } from "@noldova/teamrun.core";
-import { ApiKeyVendor, ClaudeKeyGate, type Provider } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, ClaudeKeyGate, ErrorCode, type Provider } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { ClaudeKeyGrant } from "../../models/claude-key-grant.js";
@@ -120,12 +121,14 @@ export class ClaudeKeyHandoffs {
     return this.server.revokeAsync(handoff.grant);
   }
 
-  private async keepStoredMasksAsync(): Promise<void> {
+  public async keepStoredMasksAsync(): Promise<void> {
     try {
       await this.keepMasksAsync(null);
     }
-    catch {
-      throw new InvalidOperationException(Resources.claudeStoredKeysUnreadable);
+    catch (error) {
+      if (error instanceof ServiceException && error.info.name === ErrorCode.Unavailable)
+        throw new InvalidOperationException(Resources.formatClaudeStoredKeyUnreadable(error.info.message));
+      throw error;
     }
   }
 

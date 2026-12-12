@@ -10,7 +10,9 @@ import { existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { ErrorCode } from "@noldova/teamrun.protocol";
 import { ClaudeDiagnostics, ClaudeKeyHandoff, ClaudeKeyHandoffs, ClaudeKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
@@ -44,7 +46,7 @@ export class ClaudeKeyHandoffsTests {
   }
 
   @TestMethod
-  public async keepsAMaskForEveryStoredKeyOnEveryHandoffAndRefusesOneWhenTheStoredKeysCantBeRead(): Promise<void> {
+  public async keepsAMaskForEveryStoredKeyOnEveryHandoffAndRefusesOneNamingTheKeyTheStoreCantGiveButThrowsAnyOtherFailureAsItIs(): Promise<void> {
     using host = new ClaudeTestHost();
     using folder = new TemporaryDirectory();
     const keys = new NamedApiKeys();
@@ -59,14 +61,25 @@ export class ClaudeKeyHandoffsTests {
     const ownHandoff = await handoffs.handOffAsync(own, null);
     const keyedHandoff = await handoffs.handOffAsync(keyed, Resources.claudeKeyDescriptorVersion);
     await handoffs.revokeAsync(keyedHandoff);
-    keys.vendorFailure = new Error("The keyring is locked.");
+    keys.vendorFailure = new ServiceException(ErrorCode.Unavailable, "The API key Work couldn't be read from the secret store.", ["k1"]);
     const refusals = [await Assert.throwsAsync(() => handoffs.handOffAsync(own, null), InvalidOperationException),
-      await Assert.throwsAsync(() => handoffs.handOffAsync(keyed, Resources.claudeKeyDescriptorVersion), InvalidOperationException)];
+      await Assert.throwsAsync(() => handoffs.handOffAsync(keyed, Resources.claudeKeyDescriptorVersion), InvalidOperationException),
+      await Assert.throwsAsync(() => handoffs.keepStoredMasksAsync(), InvalidOperationException)];
+    const missing = new ServiceException(ErrorCode.NotFound, "There's no API key k1.", ["k1"]);
+    keys.vendorFailure = missing;
+    const notFound = await Assert.throwsAsync(() => handoffs.keepStoredMasksAsync(), ServiceException);
+    const broken = new Error("The database is closed.");
+    keys.vendorFailure = broken;
+    const other = await Assert.throwsAsync(() => handoffs.handOffAsync(own, null), Error);
 
     Assert.isTrue(ownHandoff === ClaudeKeyHandoff.none);
     Assert.areEqual("[secret] and [secret]", diagnostics.hide(`${stored} and ${current}`));
-    Assert.areEqual(JSON.stringify([Resources.claudeStoredKeysUnreadable, Resources.claudeStoredKeysUnreadable]), JSON.stringify(refusals.map(t => t.message)));
-    Assert.areEqual(4, keys.vendorsRead.length);
+    const refusal = Resources.formatClaudeStoredKeyUnreadable("The API key Work couldn't be read from the secret store.");
+    Assert.areEqual(JSON.stringify([refusal, refusal, refusal]), JSON.stringify(refusals.map(t => t.message)));
+    Assert.isTrue(refusals[0]?.message.startsWith("The API key Work couldn't be read from the secret store. TeamRun can't hide that key") ?? false);
+    Assert.isTrue(notFound === missing);
+    Assert.isTrue(other === broken);
+    Assert.areEqual(7, keys.vendorsRead.length);
   }
 
   @TestMethod

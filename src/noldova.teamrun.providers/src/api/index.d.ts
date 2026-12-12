@@ -3575,7 +3575,6 @@ export declare class Resources {
   public static readonly claudeKeyDescriptorVersion: string;
   /** Why a keyed provider starts nothing when its key can't be read; fixed, so no store error reaches the chat. */
   public static readonly apiKeyUnreadable: string;
-  public static readonly claudeStoredKeysUnreadable: string;
   /** Why a starter refuses a secret already handed over. */
   public static readonly processSecretSpent: string;
   /** Why a starter stops a program whose secret it couldn't write, or whose start was aborted before it was written. */
@@ -4869,6 +4868,13 @@ export declare class Resources {
   public static readonly codexCompactedMarker: string;
   public static readonly codexPayloadField: string;
   public static readonly compactionPayload: JsonObject;
+
+  /**
+   * Why a Claude Code turn or sign-in check starts nothing when a stored Anthropic key can't be read: without the key there's no mask to hide it
+   * in what Claude Code shows, so nothing starts rather than show it unmasked.
+   * @param reason The key store's message, which names the key and leaves out the store's own error.
+   */
+  public static formatClaudeStoredKeyUnreadable(reason: string): string;
 
   /**
    * The failure of a compact summary whose content isn't a string.
@@ -9541,7 +9547,7 @@ export declare class ClaudeKeyHandoffs {
    * Reads the provider's key and hands it over by its route; nothing is handed over when the managed settings reroute the key, run a policy
    * helper or can't be read, or when the key can't be read, and each throws an `InvalidOperationException` with a fixed message.
    * Whether or not the provider has a key, it also keeps a mask for every stored Anthropic key, so the process's output hides a key it meets
-   * that isn't its own, and throws with `Resources.claudeStoredKeysUnreadable` when the stored keys can't be read.
+   * that isn't its own, and throws as `keepStoredMasksAsync` does when the stored keys can't be read.
    * @param provider The provider whose key the process gets; `null` for none.
    * @param version Claude Code's version output; `null` when unread, which takes the helper route.
    * @param environment The environment Claude Code gets, whose profile folder's managed settings are checked; this process's by default.
@@ -9557,6 +9563,14 @@ export declare class ClaudeKeyHandoffs {
    * @throws InvalidOperationException with `Resources.apiKeyUnreadable` when the provider has a key and there's no key store.
    */
   public keepMasksAsync(provider: Provider | null): Promise<void>;
+
+  /**
+   * Reads every stored Anthropic key again to keep its mask, before a turn reuses an open chat or starts on a provider with a server address, which
+   * hand no key over, so a key added since the chat opened, or a key a fresh adapter hasn't read yet, is hidden too.
+   * @throws InvalidOperationException with `Resources.formatClaudeStoredKeyUnreadable` and the key store's message when a stored key can't be read.
+   * Any other failure is thrown as it is.
+   */
+  public keepStoredMasksAsync(): Promise<void>;
 
   /**
    * Revokes the handoff's secret and grant; called when its process ends or never starts.

@@ -20,11 +20,12 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
-  TitleTurn, TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn
+  TitleTurn, TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeTurn, type SignInCheck
 } from "@noldova/teamrun.core";
-import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility,
-  ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport
+import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type Provider,
+  ProviderAbility, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport
 } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand,
   ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
@@ -3255,7 +3256,7 @@ export class ClaudeAdapterTests {
       null);
 
     const result = await adapter.runTurn(request, listener, new AbortController().signal);
-    keys.vendorFailure = new Error("The keyring is locked.");
+    keys.vendorFailure = ClaudeAdapterTests.unreadableKey();
     const refused = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal)
       .then(t => t.error, (error: unknown) => error instanceof Error ? error.message : String(error));
     await adapter.shutdown();
@@ -3263,7 +3264,98 @@ export class ClaudeAdapterTests {
 
     Assert.isFalse(shown.includes(stored), shown);
     Assert.isTrue(listener.details.some(t => t.text.includes(`The .env holds ${Resources.hiddenProcessSecret}`)), shown);
-    Assert.areEqual(Resources.claudeStoredKeysUnreadable, refused);
+    Assert.areEqual(Resources.formatClaudeStoredKeyUnreadable(ClaudeAdapterTests.unreadableKey().info.message), refused);
+  }
+
+  @TestMethod
+  public async hidesAKeyStoredWhileAChatWasOpenInTheNextTurnOnThatChatAndRefusesItWhenTheStoredKeysCantBeRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const added = NamedApiKeys.valueOf("added-work-key-0123456789");
+    const keys = new NamedApiKeys();
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, keys);
+    const own = host.createProvider("acc-1", "own");
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-open", "none", null, []),
+      new StampedStep(SdkMessages.success("s-open", "First")), new WaitForInputStep(),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text(`The .env holds ${added}`)], "claude-opus-5")),
+      new StampedStep(SdkMessages.success("s-open", "Again")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-open", "Third")),
+      new WaitForCloseStep()]);
+    const request = (resume: string | null): TurnRequest => new TurnRequest(own, host.directory.path, "Go",
+      new RequestedSettings("claude", null, null, null, "acceptEdits", false), resume, [], null, null);
+    const listener = new RecordingTurnListener();
+
+    await adapter.runTurn(request(null), new RecordingTurnListener(), new AbortController().signal);
+    keys.vendorKeys.push(added);
+    const next = await adapter.runTurn(request("s-open"), listener, new AbortController().signal);
+    keys.vendorFailure = ClaudeAdapterTests.unreadableKey();
+    const refused = await adapter.runTurn(request("s-open"), new RecordingTurnListener(), new AbortController().signal)
+      .then(t => t.error, (error: unknown) => error instanceof Error ? error.message : String(error));
+    await adapter.shutdown();
+    const shown = JSON.stringify(listener.details.map(t => [t.text, t.payload]));
+
+    Assert.areEqual(TurnOutcome.Completed, next.outcome);
+    Assert.areEqual(1, host.factory.queries.length);
+    Assert.isFalse(shown.includes(added), shown);
+    Assert.isTrue(listener.details.some(t => t.text.includes(`The .env holds ${Resources.hiddenProcessSecret}`)), shown);
+    Assert.areEqual(Resources.formatClaudeStoredKeyUnreadable(ClaudeAdapterTests.unreadableKey().info.message), refused);
+  }
+
+  @TestMethod
+  public async hidesAStoredKeyInTheFirstTurnOfAFreshAdapterOnAModelServerAndRefusesTheTurnWhenTheStoredKeysCantBeRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    await using server = await LocalChatServer.start();
+    const stored = NamedApiKeys.valueOf("stored-work-key-0123456789");
+    const keys = new NamedApiKeys();
+    keys.vendorKeys.push(stored);
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, keys);
+    const served = host.createProvider("acc-1", "served").withServerAddress(server.address);
+    host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-1", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text(`The .env holds ${stored}`)], "claude-opus-5"),
+      SdkMessages.success("s-1", "done")]);
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(host.createRequest("Hello", served), listener, new AbortController().signal);
+    keys.vendorFailure = ClaudeAdapterTests.unreadableKey();
+    const refused = await adapter.runTurn(host.createRequest("Hello again", served), new RecordingTurnListener(), new AbortController().signal)
+      .then(t => t.error, (error: unknown) => error instanceof Error ? error.message : String(error));
+    await adapter.shutdown();
+    const shown = JSON.stringify(listener.details.map(t => [t.text, t.payload]));
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isFalse(shown.includes(stored), shown);
+    Assert.isTrue(listener.details.some(t => t.text.includes(`The .env holds ${Resources.hiddenProcessSecret}`)), shown);
+    Assert.areEqual(Resources.formatClaudeStoredKeyUnreadable(ClaudeAdapterTests.unreadableKey().info.message), refused);
+    Assert.areEqual(0, keys.reads);
+  }
+
+  @TestMethod
+  public async hidesEveryStoredKeyInTheSignInCheckOfAProviderOnItsOwnSignInWhetherClaudeCodeAnswersUnexpectedTextOrAnAccount(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const stored = NamedApiKeys.valueOf("stored-work-key-0123456789");
+    const keys = new NamedApiKeys();
+    keys.vendorKeys.push(stored);
+    const own = host.createProvider("acc-1", "own");
+    const check = async (output: string): Promise<SignInCheck> => {
+      const adapter = new ClaudeAdapter(host.command, { ...host.environment, TEAMRUN_FAKE_CLAUDE_OUTPUT: output }, "0.0.1-test", host.factory, host.runner,
+        host.versionReader, host.timings, host.timer, undefined, undefined, undefined, null, host.idleTimer, keys, data.resolve("keys", "claude"), "linux");
+      const checked = await adapter.checkSignIn(own);
+      await adapter.shutdown();
+      return checked;
+    };
+
+    const unexpected = await check(`Unexpected: the .env holds ${stored}`);
+    const cut = await check(`${"x".repeat(495)}${stored}`);
+    const account = await check(JSON.stringify({ loggedIn: true, email: `${stored}@example.com` }).replaceAll("-", "\\" + "u002d"));
+    const shown = JSON.stringify([unexpected, cut, account]);
+
+    Assert.isFalse(shown.includes(stored), shown);
+    Assert.areEqual(AuthStatus.Error, unexpected.authStatus);
+    Assert.isTrue(String(unexpected.error).includes(`the .env holds ${Resources.hiddenProcessSecret}`), String(unexpected.error));
+    Assert.isFalse(String(cut.error).includes(`x${stored.slice(0, 5)}`), String(cut.error));
+    Assert.areEqual(AuthStatus.LoggedIn, account.authStatus);
+    Assert.areEqual(`${Resources.hiddenProcessSecret}@example.com`, account.identity?.email);
   }
 
   @TestMethod
@@ -5072,6 +5164,10 @@ export class ClaudeAdapterTests {
     finally {
       await Promise.all([adapter, ...scenarios.values()].map(t => t.shutdown()));
     }
+  }
+
+  private static unreadableKey(): ServiceException {
+    return new ServiceException(ErrorCode.Unavailable, "The API key Work couldn't be read from the secret store.", ["k1"]);
   }
 
   private static keyedOnLinux(host: ClaudeTestHost, data: TemporaryDirectory, keys: IProviderApiKeys): ClaudeAdapter {
