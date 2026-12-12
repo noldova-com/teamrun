@@ -1954,6 +1954,34 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async keepsTheSpawnOfAStartedCommandOpenWhenItsTurnEndsOrItsCallsSignalAbortsAfterwardButCancelsItOnTheReplysStop(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const finished = await host.createChatAsync();
+    const stopped = await host.createChatAsync();
+    const call = new AbortController();
+    host.adapter.holdTurn = async (request, signal) => {
+      const token = ChildRunsTests.tokenOf(request);
+      if (host.commands.signals.length === 0) {
+        await host.engine.startCommandAsync(new CommandStartParams(token, "npm run dev", "Dev"), call.signal);
+        call.abort();
+        return;
+      }
+      await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Test"));
+      await ChildRunsTests.abortOf(signal);
+    };
+
+    await ChildRunsTests.sendToAsync(host, finished.id);
+    await host.engine.waitForIdle();
+    const afterEnd = ChildRunsTests.launchesOf(host);
+    const reply = await ChildRunsTests.sendAsync(host, stopped);
+    await host.until("the second command's start", () => host.commands.signals.length > 1);
+    await host.engine.cancelAsync(new MessageIdParams(reply.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["open", "open,cancelled"]), JSON.stringify([afterEnd, ChildRunsTests.launchesOf(host)]));
+  }
+
+  @TestMethod
   public async refusesACommandFromATeammatesTurnThatStartedReadOnlyAfterItsChatModeIsLoosenedAskingNothing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan"];

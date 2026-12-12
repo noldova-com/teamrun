@@ -13839,8 +13839,8 @@ export interface IPreparedCommand {
    * @param directory The real folder it runs in, as the engine checked it; the start fails, through the running command's exit, when the folder
    * no longer resolves to itself right before the spawn, such as when a folder on its path was swapped for a link.
    * @param output Receives its output and errors as they come.
-   * @param signal Cancels the start until the process has spawned, such as when the reply ends, the task is stopped or the chat's mode
-   * changes while the starter is still finding the shell; it is not followed after the spawn.
+   * @param signal Cancels the start until the process has spawned, such as when the reply is stopped, the task is stopped or the chat's
+   * mode changes while the starter is still finding the shell, but not when the turn ends normally; it is not followed after the spawn.
    * @returns The running command, whose exit says why when it couldn't start.
    */
   start(directory: string, output: (text: string) => void, signal: AbortSignal): IRunningCommand;

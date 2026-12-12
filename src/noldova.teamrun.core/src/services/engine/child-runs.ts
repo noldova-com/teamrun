@@ -232,7 +232,7 @@ export class ChildRuns {
       run.begin(task.id, prepared.start(folder, text => {
         run.write(text);
         tasks.write(turn.message.id, run.key, text);
-      }, AbortSignal.any([ended, run.launchSignal])));
+      }, run.launchSignal));
       this.commands.set(run.key, run);
     }
     finally {
