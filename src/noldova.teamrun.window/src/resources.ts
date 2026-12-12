@@ -1119,6 +1119,7 @@ export class Resources {
   public static readonly composerReachIdPrefix: string = "nol-teamrun-composer-reach-";
   public static readonly backgroundTasksHeadingLevel: number = 3;
   public static readonly runningTasksTitle: string = "Running";
+  public static readonly backgroundEndedMinimum: number = 1000;
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
@@ -3090,6 +3091,17 @@ export class Resources {
 
   public static formatRunningTasks(count: number): string {
     return count === 1 ? "1 task running" : `${count} tasks running`;
+  }
+
+  public static formatRunningWork(tasks: number, agents: number): string {
+    const agentCount = agents === 1 ? "1 agent" : `${agents} agents`;
+    if (agents === 0)
+      return Resources.formatRunningTasks(tasks);
+    return tasks === 0 ? `${agentCount} running` : `${tasks === 1 ? "1 task" : `${tasks} tasks`}, ${agentCount} running`;
+  }
+
+  public static formatBackgroundEnded(duration: string): string {
+    return `The background work went on for ${duration} after this reply.`;
   }
 
   public static formatSteps(count: number): string {

@@ -541,6 +541,19 @@ export class FormatterService {
     return this.checklistOf(this.planAsShown(ReplyPlan.ofDetails(message.details, sequence), isRunning));
   }
 
+  public backgroundAgentsOf(message: Message): readonly SubAgent[] {
+    return message.details.flatMap(t => {
+      const agent = this.subAgentOf(t);
+      return agent?.isBackground === true ? [agent] : [];
+    });
+  }
+
+  public backgroundEndOf(message: Message): number | null {
+    const agents = new Set(message.details.filter(t => this.subAgentOf(t)?.isBackground === true).map(t => t.sequence));
+    const times = message.details.filter(t => !Object.isNull(t.parentSequence) && agents.has(t.parentSequence)).map(t => Date.parse(t.createdAt));
+    return times.length === 0 ? null : Math.max(...times);
+  }
+
   public subAgentOf(detail: MessageDetail): SubAgent | null {
     if (detail.kind !== DetailKind.SubAgent)
       return null;

@@ -432,10 +432,22 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly isOutside: Signal<boolean> = computed(() => this.message().sender?.outside === true);
   protected readonly runningTasksLabel: Signal<string | null> = computed(() => {
     const message = this.message();
-    const count = this.isPerson() || this.continued() ? 0
-      : [message, ...this.followers()].reduce((sum, t) => sum + this.tasks.runningCountOf(t.chatId, t.id), 0);
+    const members = this.isPerson() || this.continued() ? [] : [message, ...this.followers()];
+    const tasks = members.reduce((sum, t) => sum + this.tasks.runningCountOf(t.chatId, t.id), 0);
+    const agents = members.reduce((sum, t) => sum + this.formatter.backgroundAgentsOf(t).filter(u => u.isRunning).length, 0);
 
-    return count > 0 ? Resources.formatRunningTasks(count) : null;
+    return tasks + agents > 0 ? Resources.formatRunningWork(tasks, agents) : null;
+  });
+  private readonly backgroundEnded: Signal<readonly string[]> = computed(() => {
+    const message = this.message();
+    if (Object.isNull(message.endedAt) || this.isPerson())
+      return [];
+    const tasks = this.tasks.commandsOf(message.chatId).filter(t => t.messageId === message.id);
+    const ends = tasks.flatMap(t => Object.isNull(t.endedAt) ? [] : [Date.parse(t.endedAt)]);
+    if (ends.length < tasks.length || this.formatter.backgroundAgentsOf(message).some(t => t.isRunning))
+      return [];
+    const after = Math.max(0, ...ends, this.formatter.backgroundEndOf(message) ?? 0) - Date.parse(message.endedAt);
+    return after >= Resources.backgroundEndedMinimum ? [Resources.formatBackgroundEnded(Resources.formatDuration(after))] : [];
   });
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() => {
     const candidates = new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) }));
@@ -509,7 +521,7 @@ export class HistoryMessageComponent implements OnInit {
   protected readonly endNotes: Signal<readonly string[]> = computed(() => {
     const details = this.message().details;
     if (!this.isChatReply())
-      return details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text);
+      return [...details.filter(t => this.formatter.isHandOffNote(t)).slice(0, 1).map(t => t.text), ...this.backgroundEnded()];
     const reply = this.shownReply();
     const outcome = Object.isNull(reply) || !HistoryMessageComponent.hasOutcome(reply) ? [] : [Resources.formatWakeReplyHeading(reply.name, reply.status, reply.text)];
     return [...outcome, ...this.isLastReply() ? details.filter(t => t.kind === DetailKind.Note || this.formatter.isHandOffNote(t)).map(t => t.text) : []];

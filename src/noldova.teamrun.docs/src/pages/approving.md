@@ -121,8 +121,9 @@ A teammate can leave a command running in the background, such as a build or a s
 The **Background tasks** panel lists the chat's tasks under **Running** and **Finished**, each with its command, status, time and output.
 Each running task has a Stop, and **Clear finished tasks** clears the finished ones.
 
-A reply's header counts its tasks still running, such as `2 tasks running`.
-A Claude or Codex task can outlive its reply.
+A reply's header counts its tasks still running, such as `2 tasks running`, and its background agents, such as `1 task, 2 agents running`.
+A Claude or Codex task can outlive its reply: Claude Code ends its reply as soon as it sends an agent to the background, so the reply shows Completed while the agent's steps keep arriving under its card.
+Once that work ends, a line under the reply says how long it went on, such as "The background work went on for 8m 58s after this reply."
 When a task ends, the provider may start a new reply on its own, which shows as a new reply from the same teammate.
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
