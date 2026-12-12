@@ -935,11 +935,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const source = await this.ownKindOfAsync(teammate, transaction);
     if (source === kind)
       return this.ownModeOfAsync(teammate, kind, chatId, outside, transaction);
-    const adapter = this.registry.get(kind);
-    const translated = ModeCeiling.translate(adapter, await this.modeCeilingOfAsync(teammate, source, chatId, outside, transaction));
-    if (Object.isNull(translated))
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.formatModeCeilingUnkept(teammate.name, adapter.descriptor.displayName), [teammate.id, kind]);
-    return translated;
+    return ModeCeiling.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, outside, transaction));
   }
 
   private async keepsModeAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean): Promise<boolean> {
