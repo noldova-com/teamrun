@@ -20,6 +20,7 @@ import { ChildStage } from "./checks/child-stage.ts";
 import { CommentCheck } from "./checks/comment-check.ts";
 import { CopyListCheck } from "./checks/copy-list-check.ts";
 import { DependencyPinCheck } from "./checks/dependency-pin-check.ts";
+import { DocsShotCheck } from "./checks/docs-shot-check.ts";
 import { DocumentCheck } from "./checks/document-check.ts";
 import { FailureScreenshotCheck } from "./checks/failure-screenshot-check.ts";
 import { FieldOrderCheck } from "./checks/field-order-check.ts";
@@ -281,6 +282,7 @@ export class Test {
       new LicenseHeaderCheck(this.root, files),
       new CommentCheck(this.root, files),
       new TestWaitCheck(this.root, files),
+      new DocsShotCheck(this.root, files),
       new GlobalMockCheck(this.root, files),
       new FieldOrderCheck(this.root, files),
       new ReadingFilterCheck(async () => await this.createChecksAsync(null, TestOptions.parse([])), async () => await this.createSelectableChecksAsync(null, TestOptions.parse([]))),
