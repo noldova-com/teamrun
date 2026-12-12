@@ -35,6 +35,7 @@ import { ChatMemberParams,
   type Provenance,
   ReplyPlan,
   ReplyRetryingPayload,
+  type RequestedSettings,
   type QuestionAnswer,
   type ReplyUsage,
   Resources as ProtocolResources,
@@ -187,6 +188,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async noteAllOutAsync(entries: string): Promise<void> {
     this.allOut = entries;
     await this.restateFailureAsync();
+  }
+
+  public get requested(): RequestedSettings {
+    return this.provenance.requested;
   }
 
   public get isSteerable(): boolean {
@@ -1025,9 +1030,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.noteDetailAsync(reported);
   }
 
+  private ownsRunningTask(subAgentId: string): boolean {
+    const prefix = `${subAgentId}${Resources.subAgentItemSeparator}`;
+    return [...this.runningTasks.keys()].some(t => t.startsWith(prefix));
+  }
+
   private async followsSubAgentAsync(detail: TurnDetail): Promise<boolean> {
     const ids = detail.kind === DetailKind.SubAgent ? [detail.providerItemId, detail.parentItemId] : [detail.parentItemId];
-    if (!ids.some(t => !Object.isNull(t) && this.runningSubAgents.has(t)))
+    if (!ids.some(t => !Object.isNull(t) && (this.runningSubAgents.has(t) || this.ownsRunningTask(t))))
       return false;
     let read: Message;
     let stored: Message | null;

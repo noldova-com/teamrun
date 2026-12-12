@@ -2144,6 +2144,11 @@ export class Resources {
     return `The sub-agent ${subAgentId} was stopped as Plan first was turned on, but the note saying so couldn't be saved: ${reason}`;
   }
 
+  public static formatSubAgentTaskNotStopped(description: string, command: string, reason: string): string {
+    return `Plan first is on, but TeamRun couldn't stop "${command}", which the sub-agent working on ${description} started, `
+      + `so it may still change files: ${reason}. Stop it in the chat's background tasks; turning Plan first off and on again tries once more.`;
+  }
+
   public static formatSubAgentNotStopped(subAgentId: string, reason: string): string {
     return `The sub-agent ${subAgentId} couldn't be stopped cleanly, so a restart shows it as it was at its last save: ${reason}`;
   }

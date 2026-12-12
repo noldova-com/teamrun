@@ -306,6 +306,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       nameOf: reply => this.nameOf(reply),
       cancelAsync: params => this.cancelAsync(params),
       startedRequestedAsync: (reply, transaction) => this.startedRequestedAsync(reply, transaction),
+      currentRequestedAsync: (reply, requested, transaction) => this.currentRequestedAsync(reply, requested, transaction),
       requireMessageAsync: (messageId, transaction) => this.requireMessageAsync(messageId, transaction),
       sendWaitingAsync: chatId => this.waitingSends.sendWaitingAsync(chatId),
       findGroup: chatId => this.findGroup(chatId),
@@ -836,10 +837,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   public async planFirstAsync(chatId: string): Promise<void> {
     const chat = await this.chats.findAsync(chatId);
     if (!Object.isNull(chat)) {
+      this.childRuns.planFirst(chat);
       for (const [work, run] of this.state.replyRuns)
         if (work.message.chatId === chatId && chat.plansFirst(work.message.teammateId))
           run.ceiling.planFirst();
-      this.childRuns.planFirst(chat);
     }
     const sessions = new Map<string, Set<string>>();
     for (const id of [...this.state.runs.keys()]) {
@@ -880,9 +881,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   public async waitForIdle(): Promise<void> {
-    await Promise.all([...this.completions.values()]);
-    while (this.background.size > 0)
-      await Promise.all([...this.background]);
+    do {
+      await Promise.all([...this.completions.values()]);
+      while (this.background.size > 0)
+        await Promise.all([...this.background]);
+    } while (this.completions.size > 0);
     await this.ownCompactions.idleAsync();
   }
 
@@ -972,7 +975,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async startedRequestedAsync(reply: Message, transaction?: SqlTransaction): Promise<RequestedSettings> {
-    const requested = ReplyProvenance.of(reply).requested;
+    return await this.currentRequestedAsync(reply, ReplyProvenance.of(reply).requested, transaction);
+  }
+
+  private async currentRequestedAsync(reply: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings> {
     const teammate = Object.isNull(reply.teammateId) ? null : await this.teammates.findAsync(reply.teammateId, transaction);
     const planFirst = await this.plansFirstAsync(reply.chatId, requested.kind, reply.teammateId, transaction);
     if (Object.isNull(teammate))

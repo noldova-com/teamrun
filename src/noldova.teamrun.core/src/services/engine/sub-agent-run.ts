@@ -51,8 +51,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   private readonly controller: AbortController = new AbortController();
   private readonly ending: PromiseWithResolvers<SubAgent> = Promise.withResolvers();
   private readonly releasing: PromiseWithResolvers<void> = Promise.withResolvers();
+  private readonly finishing: PromiseWithResolvers<void> = Promise.withResolvers();
   private readonly tools: Set<string> = new Set();
-  private readonly owned: Map<string, () => Promise<void>> = new Map();
+  private readonly owned: Map<string, TaskStart> = new Map();
   private readonly startedAt: number = Date.now();
   private readonly parent: ReplyRun;
   private readonly explorer: boolean;
@@ -95,6 +96,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     return this.releasing.promise;
   }
 
+  public get finished(): Promise<void> {
+    return this.finishing.promise;
+  }
+
   public get current(): SubAgent {
     return this.row;
   }
@@ -123,9 +128,37 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     return this.launched;
   }
 
+  public get teammate(): HandedTeammate | null {
+    return this.handed;
+  }
+
+  public get isLowered(): boolean {
+    return this.lowered;
+  }
+
   public async beginAsync(): Promise<void> {
     this.begun = this.reportBeginAsync();
     await this.begun;
+  }
+
+  public async abandonAsync(error: unknown): Promise<void> {
+    this.controller.abort();
+    this.row = this.row.with({ status: SubAgentStatus.Failed, summary: SubAgentRun.messageOf(error), durationMs: Date.now() - this.startedAt });
+    this.release();
+    try {
+      try {
+        await this.parent.onDetailAsync(new TurnDetail(DetailKind.SubAgent, this.row.description, this.row.toJson(), this.id));
+      }
+      finally {
+        await this.parent.onTaskEndedAsync(new TaskEnd(this.id, BackgroundTaskStatus.Failed));
+      }
+    }
+    catch (failure) {
+      this.write(Resources.formatSubAgentNotSaved(this.id, Resources.formatFailureKind(failure)));
+    }
+    finally {
+      this.ending.resolve(this.row);
+    }
   }
 
   public async executeAsync(registry: ProviderKindRegistry, request: () => Promise<TurnRequest>): Promise<void> {
@@ -150,7 +183,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     }
     catch (error) {
       status = this.controller.signal.aborted ? SubAgentStatus.Stopped : SubAgentStatus.Failed;
-      summary = error instanceof Error ? error.message : String(error);
+      summary = SubAgentRun.messageOf(error);
     }
     await this.endAsync(status, summary);
   }
@@ -183,15 +216,20 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   public onCeilingLowered(): void {
-    if (this.readOnly)
-      return;
-    const running = this.row.isRunning;
+    if (!this.readOnly)
+      this.planFirst();
+  }
+
+  public planFirst(): void {
+    const first = !this.lowered;
+    const running = first && this.row.isRunning;
     this.readOnly = true;
     this.lowered = true;
     this.controller.abort();
-    for (const stop of this.owned.values())
-      void stop().catch((error: unknown) => this.write(Resources.formatSubAgentNotStopped(this.id, Resources.formatFailureKind(error))));
-    this.release();
+    for (const task of this.owned.values())
+      this.stopOwned(task);
+    if (!first)
+      return;
     void this.stopAsync().catch((error: unknown) => this.write(Resources.formatSubAgentNotStopped(this.id, Resources.formatFailureKind(error))));
     if (running)
       void this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatSubAgentStoppedByCeiling(this.row.description), null, null, this.id))
@@ -246,9 +284,9 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
   }
 
   public async onTaskStartedAsync(start: TaskStart): Promise<void> {
-    this.owned.set(start.taskId, start.stop);
+    this.owned.set(start.taskId, start);
     if (this.lowered)
-      void start.stop().catch((error: unknown) => this.write(Resources.formatSubAgentNotStopped(this.id, Resources.formatFailureKind(error))));
+      this.stopOwned(start);
     await this.parent.onTaskStartedAsync(new TaskStart(this.idOf(start.taskId), start.command, start.stop, this.itemOf(start.subAgentId), start.hasOwnStop));
   }
 
@@ -278,6 +316,7 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
 
   private async endAsync(status: SubAgentStatus, summary: string | null): Promise<void> {
     this.row = this.row.with({ status, summary, toolUses: this.tools.size, tokens: this.tokens, durationMs: Date.now() - this.startedAt });
+    this.finishing.resolve();
     if (this.owned.size === 0)
       this.release();
     try {
@@ -298,6 +337,18 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     const note = this.explorer ? Resources.formatExplorerDenied(ask.summary) : Resources.formatTeammateSubAgentDenied(this.type, this.mode, ask.summary);
     await this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null, this.id));
     return option;
+  }
+
+  private stopOwned(task: TaskStart): void {
+    void task.stop().catch((error: unknown) => this.noteNotStopped(task, error));
+  }
+
+  private noteNotStopped(task: TaskStart, error: unknown): void {
+    const reason = Resources.formatFailureKind(error);
+    this.write(Resources.formatSubAgentNotStopped(this.id, reason));
+    const note = Resources.formatSubAgentTaskNotStopped(this.row.description, task.command, reason);
+    void this.parent.onDetailAsync(new TurnDetail(DetailKind.Note, note, null, null, this.id))
+      .catch((failure: unknown) => this.write(Resources.formatSubAgentNoteNotSaved(this.id, Resources.formatFailureKind(failure))));
   }
 
   private write(line: string): void {
@@ -355,6 +406,10 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher {
     if (Object.isUndefined(option))
       throw new ApprovalNotDeniableException(DenyingTurn.Explorer, ask.summary);
     return option.id;
+  }
+
+  private static messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 
   private static taskStatusOf(status: SubAgentStatus): BackgroundTaskStatus {

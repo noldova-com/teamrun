@@ -5904,6 +5904,11 @@ export declare class Resources {
   public static formatSubAgentNoteNotSaved(subAgentId: string, reason: string): string;
 
   /**
+   * Composes the note on a reply whose sub-agent started a background command that Plan first couldn't stop, which says how to stop it.
+   */
+  public static formatSubAgentTaskNotStopped(description: string, command: string, reason: string): string;
+
+  /**
    * Composes the log line for a sub-agent whose stop failed, logged so the other stops go on.
    */
   public static formatSubAgentNotStopped(subAgentId: string, reason: string): string;
@@ -11468,6 +11473,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * The highest mode the reply's sub-agents may run in. Turning Plan first on lowers it to planning, and only the reply's own plan approval lifts it.
    */
   public readonly ceiling: ModeCeiling;
+
+  /**
+   * The settings the reply's turn launched with, on the provider it runs on, which after a Sustain move is not the one its message names.
+   */
+  public get requested(): RequestedSettings;
 
   /**
    * Ends the stopped line of a turn that stopped at a usage limit with the Sustain entries that are out, in place of its reset.

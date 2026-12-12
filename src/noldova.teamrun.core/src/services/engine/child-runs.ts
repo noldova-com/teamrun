@@ -38,6 +38,7 @@ import { CommandRun } from "./command-run.js";
 import type { EngineServices } from "./engine-services.js";
 import type { KeptSessions } from "./kept-sessions.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
+import type { ReplyRun } from "./reply-run.js";
 import type { StoppedCommands } from "./stopped-commands.js";
 import { SubAgentRun } from "./sub-agent-run.js";
 import type { TurnMemories } from "./turn-memories.js";
@@ -60,7 +61,7 @@ export class ChildRuns {
   private readonly commands: Map<string, CommandRun> = new Map();
   private readonly startingCommands: Set<CommandRun> = new Set();
   private readonly writers: Map<string, Promise<void>> = new Map();
-  private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
+  private readonly currentRequestedAsync: IEngineCallbacks["currentRequestedAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly requireWorkFolderAsync: IEngineCallbacks["requireWorkFolderAsync"];
   private readonly settleSafelyAsync: IEngineCallbacks["settleSafelyAsync"];
@@ -68,6 +69,7 @@ export class ChildRuns {
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
   private readonly sendWakesAsync: IEngineCallbacks["sendWakesAsync"];
   private readonly changeWork: IEngineCallbacks["changeWork"];
+  private readonly track: IEngineCallbacks["track"];
   private readonly requireTurn: IEngineCallbacks["requireTurn"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly canReply: IEngineCallbacks["canReply"];
@@ -88,7 +90,7 @@ export class ChildRuns {
     this.keptSessions = keptSessions;
     this.wakes = wakes;
     this.stoppedCommands = stoppedCommands;
-    this.startedRequestedAsync = callbacks.startedRequestedAsync;
+    this.currentRequestedAsync = callbacks.currentRequestedAsync;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.requireWorkFolderAsync = callbacks.requireWorkFolderAsync;
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
@@ -96,6 +98,7 @@ export class ChildRuns {
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
     this.sendWakesAsync = callbacks.sendWakesAsync;
     this.changeWork = callbacks.changeWork;
+    this.track = callbacks.track;
     this.requireTurn = callbacks.requireTurn;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.canReply = callbacks.canReply;
@@ -109,9 +112,14 @@ export class ChildRuns {
   }
 
   public planFirst(chat: Chat): void {
-    for (const [child, turn] of [...this.watched])
-      if (turn.message.chatId === chat.id && chat.plansFirst(turn.message.teammateId))
+    const watched = [...this.watched].filter(t => t[1].message.chatId === chat.id);
+    const again = new Set(watched.filter(t => t[0].isLowered).map(t => t[0]));
+    for (const [child, turn] of watched) {
+      if (chat.plansFirst(turn.message.teammateId))
         child.ceiling.planFirst();
+      if (again.has(child) || (!child.isLowered && this.plansOnItsOwn(chat, child.teammate)))
+        child.planFirst();
+    }
   }
 
   public async stopAllAsync(): Promise<void> {
@@ -129,14 +137,14 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatSubAgentUnavailable(params.agent), [params.agent]);
     if (isExplorer && !Object.isNull(params.teammate))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.subAgentTeammateExplorer, [params.teammate]);
-    const started = await this.startedRequestedAsync(turn.message);
+    const started = await this.currentRequestedAsync(turn.message, parent.requested);
     const handed = Object.isNull(params.teammate) ? null
       : await this.handedAsync(turn.message, await this.teammateNamedAsync(turn.message.chatId, params.teammate), parent.ceiling.level, parent.ceiling.name);
     const adapter = this.registry.get(Object.isNull(handed) ? started.kind : handed.requested.kind);
     if (Object.isNull(handed))
       ChildRuns.requireDelegationOff(adapter);
     const requested = !Object.isNull(handed) ? handed.requested : isExplorer ? ChildRuns.explorerRequested(started, adapter)
-      : ChildRuns.cappedOf(started, adapter, parent.ceiling, turn.provenance.requested);
+      : ChildRuns.cappedOf(started, adapter, parent.ceiling, parent.requested);
     const readOnly = isExplorer || (Object.isNull(handed) && ReadOnlyLaunch.isReadOnly(requested, adapter));
     const chat = await this.requireChatAsync(turn.message.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
@@ -165,7 +173,7 @@ export class ChildRuns {
       if (!Object.isNull(now))
         ChildRuns.requireUnchanged(now, await this.relaunchedAsync(turn.message, now, parent.ceiling));
       else if (!isExplorer)
-        await this.requireHelperUnchangedAsync(turn, type, requested, parent.ceiling);
+        await this.requireHelperUnchangedAsync(turn, parent, type, requested);
       return new TurnRequest(provider, folder.path, params.brief, runs, null, [], Resources.formatSubAgentInstructions(instructions, scratch, extras),
         params.brief, {}, false, null, shared.servers, null, undefined, shared.values, null, false, null, false, scratch, extras, memory, false);
     };
@@ -176,13 +184,20 @@ export class ChildRuns {
       if (turn.run.isCancelled)
         void this.stopSubAgentAsync(child);
     }, { once: true });
-    await child.beginAsync();
+    try {
+      await child.beginAsync();
+    }
+    catch (error) {
+      this.subAgents.delete(child.id);
+      await child.abandonAsync(error);
+      throw error;
+    }
     const ahead = isExplorer ? Promise.resolve() : this.writers.get(root) ?? Promise.resolve();
     const run = (): Promise<void> => child.executeAsync(this.registry, request);
     const done = ahead.then(run, run);
     if (!isExplorer)
       this.writers.set(root, done);
-    const settle = (): void => {
+    const settle = async (): Promise<void> => {
       const kind = child.kind;
       if (!Object.isNull(kind))
         this.keptSessions.noteSession(turn.message.chatId, kind, child.nativeSessionId);
@@ -190,10 +205,12 @@ export class ChildRuns {
         this.writers.delete(root);
       if (!this.state.replyRuns.has(turn)) {
         this.subAgents.delete(child.id);
-        void this.wakeForSubAgentAsync(turn, child);
+        await this.wakeForSubAgentAsync(turn, child);
       }
     };
-    void done.catch((error: unknown) => this.log?.write(Resources.formatSubAgentNotSaved(child.id, Resources.formatFailureKind(error)))).then(settle);
+    const settled = done.catch((error: unknown) => this.log?.write(Resources.formatSubAgentNotSaved(child.id, Resources.formatFailureKind(error))))
+      .then(settle);
+    void child.finished.then(() => this.track(turn.message.chatId, settled));
     return child.current;
   }
 
@@ -417,6 +434,13 @@ export class ChildRuns {
       Object.isNull(found) ? ownName : found.name, cappedFrom, level, ceiling, ceilingName);
   }
 
+  private plansOnItsOwn(chat: Chat, handed: HandedTeammate | null): boolean {
+    if (Object.isNull(handed) || !chat.plansFirst(handed.teammate.id))
+      return false;
+    const mode = this.registry.get(handed.requested.kind).planMode;
+    return !Object.isNullOrUndefined(mode) && !String.isNullOrWhitespace(mode);
+  }
+
   private async checkedAsync(provider: Provider | null): Promise<Provider | null> {
     if (Object.isNull(provider) || !this.canReply(provider) || provider.authStatus !== AuthStatus.Unknown)
       return provider;
@@ -437,9 +461,9 @@ export class ChildRuns {
     return await this.handedAsync(message, teammate, lower ? ceiling.level : handed.ceiling, lower ? ceiling.name : handed.ceilingName);
   }
 
-  private async requireHelperUnchangedAsync(turn: ReplyWork, type: string, prepared: RequestedSettings, ceiling: ModeCeiling): Promise<void> {
-    const started = await this.startedRequestedAsync(turn.message);
-    const current = ChildRuns.cappedOf(started, this.registry.get(started.kind), ceiling, turn.provenance.requested);
+  private async requireHelperUnchangedAsync(turn: ReplyWork, parent: ReplyRun, type: string, prepared: RequestedSettings): Promise<void> {
+    const started = await this.currentRequestedAsync(turn.message, parent.requested);
+    const current = ChildRuns.cappedOf(started, this.registry.get(started.kind), parent.ceiling, parent.requested);
     if (current.kind !== prepared.kind || current.mode !== prepared.mode || current.planFirst !== prepared.planFirst)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatSubAgentTeammateChanged(type), [turn.message.id]);
   }
