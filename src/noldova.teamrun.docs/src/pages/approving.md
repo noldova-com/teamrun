@@ -145,6 +145,17 @@ When a task ends, the provider may start a new reply on its own, which shows as 
 
 Nothing reruns after a restart: a task still running when TeamRun closes is saved as stopped.
 
+### Move a command to the background
+
+On Claude Code, a command that holds up a reply shows **Move to background** under its step while it runs and Claude Code offers to move it.
+
+![A running npm run dev step with Move to background under it](/screenshots/approving-move.png)
+
+It moves the command to the background, as Ctrl+B does in Claude Code: the reply carries on, the command shows in **Background tasks**, and the teammate is woken when it ends.
+The reply notes "You moved the command to the background."
+A teammate's manager can do the same for its direct report, without asking you; the note then names the manager, and the manager learns which commands moved and which had already ended.
+If the reply is removed before TeamRun can save the note, the command still moves and the manager learns that the move went unrecorded.
+
 ## Permission requests
 
 When a teammate wants to do something its mode doesn't allow by itself, the reply shows a permission card, and the teammate waits.
@@ -170,6 +181,13 @@ Most cards offer **Allow once** and **Deny**, and some offer more:
   The teammate then keeps that access in this chat.
   You can revoke it on the **Computer use** page; see [Computer use](computer-use.md).
 - The Browser's requests can offer **Allow for this chat** or **Allow this site for the workspace**, and **I'll type it myself**, which puts you in the field to type it yourself.
+
+A teammate's message to another chat asks on a **Send a message to the chat** card, which names the chat, who the message starts, the provider and mode each of them runs on, with **Plan first** when they plan first, the folder and the message.
+The provider reads as on the **Providers** page, such as **Personal · Claude Code**; for a teammate with Sustain on whose own account is out, it is the fallback the reply would start on.
+The folder is where its links lead.
+If any of that changes before the message is sent, such as the chat's folder or a teammate's provider, nothing is sent and a new card asks you again with what changed.
+
+![A Send a message to the chat card naming the chat, who it starts, the provider and mode Bob runs on, the folder and the message, with Allow once and Deny](/screenshots/approving-send-card.png)
 
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 

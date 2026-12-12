@@ -34,6 +34,7 @@ import type { ChatWakes } from "./chat-wakes.js";
 import type { ChildRuns } from "./child-runs.js";
 import type { EngineServices } from "./engine-services.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
+import type { OwedWakes } from "./owed-wakes.js";
 import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
 import type { TurnState } from "./turn-state.js";
@@ -54,6 +55,7 @@ export class WakeTurns {
   private readonly wakes: ChatWakes;
   private readonly readTurnLimit: () => number;
   private readonly ownCompactions: OwnCompactions;
+  private readonly owedWakes: OwedWakes;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
@@ -71,7 +73,7 @@ export class WakeTurns {
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<void>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
-    readTurnLimit: () => number, ownCompactions: OwnCompactions) {
+    readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -87,6 +89,7 @@ export class WakeTurns {
     this.wakes = wakes;
     this.readTurnLimit = readTurnLimit;
     this.ownCompactions = ownCompactions;
+    this.owedWakes = owedWakes;
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
@@ -157,6 +160,12 @@ export class WakeTurns {
       await this.messages.insertAsync(created, transaction);
       if (!wake.precedesReply)
         await this.followLeadsAsync(source, created, now, transaction);
+      else
+        for (const id of this.owedWakes.ownersOf(source.chatId, wake.taskId)) {
+          const owner = await this.messages.findAsync(id, transaction);
+          if (!Object.isNull(owner))
+            await this.followLeadsAsync(owner, created, now, transaction);
+        }
       return created;
     }).catch((error: unknown) => {
       activity.leave(lease);

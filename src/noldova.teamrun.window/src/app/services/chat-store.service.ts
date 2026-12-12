@@ -61,6 +61,7 @@ import {
   ChatFindParams,
   ChatFindResult,
   MessageSearchResult,
+  CommandMoveParams,
   DataFolder,
   DefaultTeammate,
   DefaultTeammateSetParams,
@@ -1560,6 +1561,12 @@ export class ChatStoreService {
     return this.perform(async () => {
       await this.sendThrough(MethodName.MessageApprovePlan, new MessageIdParams(message.id).toJson());
     }, this.actionFailed(ChatAction.ApprovePlan, message.id, message.chatId));
+  }
+
+  public async moveCommand(message: Message, sequence: number): Promise<boolean> {
+    return this.perform(async () => {
+      await this.request(MethodName.MessageCommandMove, new CommandMoveParams(message.id, sequence).toJson());
+    }, this.actionFailed(ChatAction.MoveCommand, message.id, message.chatId));
   }
 
   public async findChats(query: string): Promise<ChatFindResult> {

@@ -385,6 +385,7 @@ export class Resources {
   public static readonly organizationPlaceTool: string = "teamrun_organization_place";
   public static readonly messageReportTool: string = "teamrun_message_report";
   public static readonly resetSessionTool: string = "teamrun_reset_session";
+  public static readonly moveCommandTool: string = "teamrun_move_command_to_background";
   public static readonly setChatSettingsTool: string = "teamrun_set_chat_settings";
   public static readonly readOrganizationTool: string = "teamrun_read_organization";
   public static readonly createOrganizationTool: string = "teamrun_create_organization";
@@ -419,6 +420,7 @@ export class Resources {
   public static readonly organizationPlaceTitle: string = "See your place in your organizations";
   public static readonly messageReportTitle: string = "Message a report";
   public static readonly resetSessionTitle: string = "Reset a session";
+  public static readonly moveCommandTitle: string = "Move a report's command to the background";
   public static readonly setChatSettingsTitle: string = "Set a teammate's model and effort in a chat";
   public static readonly readOrganizationTitle: string = "Read your organizations";
   public static readonly createOrganizationTitle: string = "Create an organization";
@@ -527,6 +529,14 @@ export class Resources {
   public static readonly newChatUnitIdDescription: string = "The id of the unit in that organization to place the chat under.";
   public static readonly newChatTeammateIdDescription: string = "The id of the teammate in that organization to place the chat under.";
   public static readonly reportIdDescription: string = "The id of your direct report.";
+  public static readonly moveCommandDescription: string = "Moves every command that one of your direct reports' running reply in a chat waits on "
+    + "to the background, as the person's Move to background does: the reply carries on, the command shows in Background tasks and wakes the report "
+    + "when it ends, and the chat shows that you moved it. Only a provider that can move a running command, such as Claude Code, offers one. "
+    + "It answers with the commands that moved, the ones that had already ended, the ones someone else was already moving, the ones that couldn't "
+    + "move, with why, and whether it stopped midway because you can no longer move them.";
+  public static readonly moveCommandChatIdDescription: string = "The id of the chat where the report's reply runs, such as its Organization chat "
+    + "that teamrun_organization_place gives.";
+  public static readonly moveCommandNoRunningTurn: string = "This call's turn has ended, so it can't move a command.";
   public static readonly resetTeammateIdDescription: string = "The id of the teammate in this chat whose session to reset; leave it out to reset your own.";
   public static readonly resetSessionDescription: string = "Resets a teammate's session in this chat, or yours: its next turn starts a new session that carries "
     + "nothing from before, neither the chat's messages nor a summary, and the chat shows a divider there. Use it between unrelated tasks; resetting "

@@ -409,6 +409,7 @@ export class Resources {
   public static readonly teammateWorkReading: string = "Reading…";
   public static readonly teammateNoBranch: string = "No branch checked out";
   public static readonly teammateNoFolder: string = "No working folder yet";
+  public static readonly teammateNoRepository: string = "No Git repository";
   public static readonly teammateNoChanges: string = "No changes";
   public static readonly teammateNoUpstream: string = "No upstream branch";
   public static readonly teammateGitMissing: string = "The Git module isn't installed";
@@ -460,6 +461,7 @@ export class Resources {
     [ReviewDecision.Approved]: "Approved"
   };
   public static readonly teammateDocumentSeparator: string = ", ";
+  public static readonly teammateDocumentsShown: number = 2;
   public static readonly teammateCiLabels: Readonly<Record<CheckState, CiLabel>> = {
     [CheckState.Failed]: new CiLabel("CI failed", "ci-failed"),
     [CheckState.Running]: new CiLabel("CI running", "ci-running"),
@@ -692,6 +694,7 @@ export class Resources {
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
+  public static readonly foldedMessageSlot: string = "foldedMessage";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
@@ -835,6 +838,8 @@ export class Resources {
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
+  public static readonly runningCommandLabel: string = "Running a command";
+  public static readonly endedCommandLabel: string = "Ran a command";
   public static readonly stepLabel: string = "Step";
   public static readonly deniedStepLabel: string = "Denied";
   public static readonly showMoreLabel: string = "Show more";
@@ -895,6 +900,11 @@ export class Resources {
   public static readonly sentenceEnd: RegExp = /[.!?][*_~`]*(?=\s|$)/;
   public static readonly preloadedCodeLanguages: readonly string[] = ["ts", "bash", "json", "js", "python", "diff", "yaml", "html", "css"];
   public static readonly markdownEscapePattern: RegExp = /\\([!-/:-@[-`{-~])/g;
+  public static readonly markdownBlockMarkPattern: RegExp = /^(?:[ \t]*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+))+/;
+  public static readonly markdownQuoteMarkPattern: RegExp = /^[ \t]*>\s?/;
+  public static readonly markdownQuoteMark: string = ">";
+  public static readonly markdownFenceOpenPattern: RegExp = /^[ \t]*(`{3,}|~{3,})/;
+  public static readonly markdownFenceClosePattern: RegExp = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
   public static readonly markdownEscapeBase: number = 0xe000;
   public static readonly markdownEscapedPattern: RegExp = /[\ue000-\ue07f]/g;
   public static readonly markdownEscapeMark: string = "\\";
@@ -928,6 +938,7 @@ export class Resources {
   public static readonly toolField: string = "tool";
   public static readonly titleField: string = "title";
   public static readonly toolUseIdField: string = "toolUseId";
+  public static readonly movableField: string = "movable";
   public static readonly isErrorField: string = "isError";
   public static readonly deniedField: string = "denied";
   public static readonly exitCodeField: string = "exitCode";
@@ -1015,6 +1026,7 @@ export class Resources {
   public static readonly sustainHandoverHeading: string = "The handover, the new session's first prompt";
   public static readonly sustainShowHandover: string = "Show handover";
   public static readonly sustainHideHandover: string = "Hide handover";
+  public static readonly terminalStepTools: readonly string[] = ["terminal_run", "terminal_write"];
   public static readonly commandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly readTools: readonly string[] = ["Read"];
   public static readonly searchTools: readonly string[] = ["Glob", "Grep", "WebSearch", "WebFetch", "webSearch"];
@@ -1110,6 +1122,7 @@ export class Resources {
   public static readonly planNotApproved: string = "Not approved";
   public static readonly planApproved: string = "Approved";
   public static readonly approvePlanLabel: string = "Approve plan";
+  public static readonly moveToBackgroundLabel: string = "Move to background";
   public static readonly planViewIcon: IconName = "checklist";
   public static readonly backgroundTasksViewName: string = "teamrun.backgroundTasks";
   public static readonly pagesViewName: string = "teamrun.pages";
@@ -1228,6 +1241,7 @@ export class Resources {
   public static readonly inlineTerminalComposerKeyCode: string = "Backquote";
   public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly windowsPlatformPrefix: string = "Win";
+  public static readonly claudeKind: string = "claude";
   public static readonly windowsProviderShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.PowerShell, TerminalShellKind.CommandPrompt];
   public static readonly macPlatformPrefix: string = "Mac";
   public static readonly macPlatform: string = "darwin";
@@ -1340,6 +1354,7 @@ export class Resources {
     [ChatAction.StopReplies]: "Couldn't stop the chat's replies",
     [ChatAction.Answer]: "Couldn't send the answer",
     [ChatAction.ApprovePlan]: "Couldn't approve the plan",
+    [ChatAction.MoveCommand]: "Couldn't move the command to the background",
     [ChatAction.ShowInFolder]: "Couldn't show the file in its folder",
     [ChatAction.OpenAttachment]: "Couldn't open the attached file",
     [ChatAction.OpenFile]: "Couldn't open the file",
@@ -2110,6 +2125,13 @@ export class Resources {
 
   public static formatPullRequestBranchKey(repository: string, branch: string): string {
     return `${repository}:${branch}`;
+  }
+
+  public static formatTeammateDocuments(names: readonly string[]): string {
+    const shown = names.slice(0, Resources.teammateDocumentsShown);
+    const rest = names.length - shown.length;
+    const listed = rest > 0 ? [...shown, `+${rest}`] : shown;
+    return `${names.length} ${names.length === 1 ? "file" : "files"} · ${listed.join(Resources.teammateDocumentSeparator)}`;
   }
 
   public static formatTeammateArtifact(kind: string, title: string): string {
@@ -3025,6 +3047,10 @@ export class Resources {
     return `${Resources.compactingLabel} ${duration}`;
   }
 
+  public static formatUsedTool(tool: string): string {
+    return `Used ${tool}`;
+  }
+
   public static formatCommandCount(count: number): string {
     return count === 1 ? "ran 1 command" : `ran ${count} commands`;
   }
@@ -3302,8 +3328,12 @@ export class Resources {
     return `An API key replaces the provider's own sign-in. Add ${vendor} keys under Settings, API keys.`;
   }
 
-  public static formatProviderApiKeyInUse(label: string | null): string {
-    return Object.isNull(label) ? "Runs on an API key" : `Runs on the API key ${label}`;
+  public static formatProviderApiKeyInUse(label: string | null, throughHelper: boolean = false, updates: boolean = false): string {
+    const named = Object.isNull(label) ? "Runs on an API key" : `Runs on the API key ${label}`;
+    if (!throughHelper)
+      return named;
+    return updates ? `${named}, through TeamRun's key helper. Update Claude Code to ${ProtocolResources.claudeKeyDescriptorVersion} `
+      + "or later so it reads the key once when it starts." : `${named}, through TeamRun's key helper.`;
   }
 
   public static formatApiKeyDescription(vendor: string, used: string): string {

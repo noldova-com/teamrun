@@ -136,7 +136,11 @@ export class Resources {
   public static readonly sendFolderLabel: string = "Folder";
   public static readonly sendMessageLabel: string = "Message";
   public static readonly sendStartsSeparator: string = ", ";
+  public static readonly sendRespondersLabel: string = "Runs on";
   public static readonly sendDefaultTeammate: string = "The chat's default teammate";
+  public static readonly sendDefaultMode: string = "its default mode";
+  public static readonly sendPlanFirst: string = "Plan first";
+  public static readonly sendAskRounds: number = 3;
   public static readonly sendStartsNoOne: string = "No reply: the message only joins the chat";
   public static readonly sendStopsAtLimit: string = "No reply: the chain has reached its hand-off limit";
   public static readonly sendNotAllowed: string = "The person didn't allow this send, so nothing was sent.";
@@ -447,6 +451,7 @@ export class Resources {
   public static readonly iconParameterName: string = "icon";
   public static readonly scopeParameterName: string = "scope";
   public static readonly taskIdParameterName: string = "taskId";
+  public static readonly toolUseIdParameterName: string = "toolUseId";
   public static readonly keyParameterName: string = "key";
   public static readonly descriptionParameterName: string = "description";
   public static readonly lastingTaskKey: string = "task:";
@@ -1004,6 +1009,7 @@ export class Resources {
   public static readonly handOffSource: string = "handOff";
   public static readonly wakeSource: string = "wake";
   public static readonly wentAheadSource: string = "wentAhead";
+  public static readonly commandMovedSource: string = "commandMoved";
   public static readonly wentAheadNote: string = "Later replies went ahead while this one waited for your answer.";
   public static readonly idleCompactionField: string = "idleCompaction";
   public static readonly compactionField: string = "compaction";
@@ -1535,6 +1541,46 @@ export class Resources {
 
   public static formatBackgroundTaskStopFailed(reason: string): string {
     return `The task could not be stopped: ${reason}`;
+  }
+
+  public static formatCommandMoveFailed(reason: string): string {
+    return `The command could not be moved to the background: ${reason}`;
+  }
+
+  public static formatCommandNotMovable(messageId: string, sequence: number): string {
+    return `Step ${sequence} of the reply "${messageId}" is no running command that can move to the background.`;
+  }
+
+  public static formatCommandEnded(messageId: string, sequence: number): string {
+    return `The command of step ${sequence} of the reply "${messageId}" had already ended.`;
+  }
+
+  public static formatCommandMoveFailure(command: string, reason: string): string {
+    return `${command}: ${reason}`;
+  }
+
+  public static formatMovableMarkNotKept(chatId: string, failureKind: string): string {
+    return `A command step's move offer in the chat ${chatId} wasn't kept: ${failureKind}.`;
+  }
+
+  public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string {
+    return `A command in the chat ${chatId} moved to the background, but the note naming who moved it wasn't saved: ${failureKind}.`;
+  }
+
+  public static formatNoMovableCommand(messageId: string): string {
+    return `The reply "${messageId}" waits on no command that can move to the background.`;
+  }
+
+  public static formatCommandMoved(by: string | null): string {
+    return `${by ?? "You"} moved the command to the background.`;
+  }
+
+  public static formatReplyNotRunning(messageId: string): string {
+    return `The reply "${messageId}" is not running.`;
+  }
+
+  public static formatNoReportReply(name: string, chatId: string): string {
+    return `${name} runs no reply in the chat "${chatId}".`;
   }
 
   public static formatTeammateTaskStopFailed(taskId: string, failureKind: string): string {
@@ -2522,6 +2568,14 @@ export class Resources {
 
   public static formatSendMessageRequest(title: string): string {
     return `Send a message to the chat "${title}"`;
+  }
+
+  public static formatSendResponder(name: string, provider: string, mode: string, planFirst: boolean): string {
+    return [`${name}: ${provider}`, mode, ...planFirst ? [Resources.sendPlanFirst] : []].join(Resources.sendStartsSeparator);
+  }
+
+  public static formatSendProvider(label: string, kind: string): string {
+    return label === kind ? kind : `${label}${Resources.providerSenderSeparator}${kind}`;
   }
 
   public static formatReplyInProgress(chatId: string): string {

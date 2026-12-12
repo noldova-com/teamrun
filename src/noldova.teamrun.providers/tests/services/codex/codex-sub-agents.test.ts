@@ -1101,7 +1101,7 @@ export class CodexSubAgentsTests {
       Assert.areEqual(TurnOutcome.Completed, after.outcome);
       Assert.isTrue(next.texts.includes("Done."));
       Assert.areEqual(BackgroundTaskStatus.Completed, listener.taskEnds[0]?.status);
-      Assert.areEqual(0, listener.wakes.length);
+      Assert.areEqual(JSON.stringify([0, 1, listener.owedTasks]), JSON.stringify([listener.wakes.length, listener.droppedWakes, listener.droppedTasks]));
     }
     finally { await adapter.shutdown(); }
   }
@@ -1215,7 +1215,7 @@ export class CodexSubAgentsTests {
   }
 
   @TestMethod
-  public async startsNoWakeWhenThePersonStopsTheTurnOnItsParentThreadThatTheSubAgentEndedDuring(): Promise<void> {
+  public async startsNoWakeAndSaysItDroppedItWhenThePersonStopsTheTurnOnItsParentThreadThatTheSubAgentEndedDuring(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host));
     const listener = new RecordingTurnListener();
@@ -1233,7 +1233,7 @@ export class CodexSubAgentsTests {
       await running;
 
       Assert.areEqual(BackgroundTaskStatus.Completed, listener.taskEnds[0]?.status);
-      Assert.areEqual(0, listener.wakes.length);
+      Assert.areEqual(JSON.stringify([0, 1, listener.owedTasks]), JSON.stringify([listener.wakes.length, listener.droppedWakes, listener.droppedTasks]));
     }
     finally { await adapter.shutdown(); }
   }

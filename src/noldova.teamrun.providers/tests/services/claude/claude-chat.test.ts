@@ -2865,7 +2865,8 @@ export class ClaudeChatTests {
       const result = await adapter.runTurn(host.createRequest("Again", null, "s-216", "sonnet"), new RecordingTurnListener(), new AbortController().signal);
 
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
-      Assert.areEqual(JSON.stringify(["server", 1, 0]), JSON.stringify([query.stoppedTasks.join(","), query.closeCount, first.wakes.length]));
+      Assert.areEqual(JSON.stringify(["server", 1, 0, 1, first.owedTasks]),
+        JSON.stringify([query.stoppedTasks.join(","), query.closeCount, first.wakes.length, first.droppedWakes, first.droppedTasks]));
     }
     finally { await adapter.shutdown(); }
   }
