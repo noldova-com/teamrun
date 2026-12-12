@@ -35,8 +35,9 @@ import {
   WaitingMessage,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
-import { AnnouncementPoliteness, Announcer, ThemeMode } from "@noldova/ui.components.angular";
+import { AnnouncementPoliteness, Announcer, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { userEvent } from "vitest/browser";
 
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
@@ -323,6 +324,88 @@ describe("ConversationComponent", () => {
   ])("in $look", ({ mode }) => {
     beforeEach(() => AppearanceFixture.apply(FixtureTheme.theme, mode));
     afterEach(() => AppearanceFixture.reset());
+
+    it("puts a finished reply's text 1rem above its steps toggle and the toggle 1rem above its footer, glyph to glyph in the app's theme, with the toggle's 24px target touching neither", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      context.answer(MethodName.ApprovalList, () => []);
+      const start = new Date(Date.now() - 60000).toISOString();
+      const request = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, "Check the release notes.", null, start)], null, start, null, start);
+      const agent = new SubAgent("r1", "Explore", "Change files against release notes", null, SubAgentStatus.Running, true, null, null, null).toJson();
+      const reply = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed, [
+        new MessageDetail(0, DetailKind.Text, "An agent is reading the change files against the notes.", null, start),
+        new MessageDetail(1, DetailKind.SubAgent, "Change files against release notes", agent, start),
+        new MessageDetail(2, DetailKind.Command, "> ls changes", { tool: "Bash", toolUseId: "r2" }, start, 1)
+      ], SampleData.provenance, start, start, start);
+      context.answer(MethodName.MessagePage, () => SampleData.page([request, reply], false, false).toJson());
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      shown.set(true);
+      await Wait.until(() => expect(store().isHistoryLoaded("c1")).toBe(true));
+      await settle();
+      await Wait.until(() => expect(element().querySelector(".run-text")).not.toBeNull(), MarkdownWait.coldImport);
+      const rows = element().querySelectorAll("nol-teamrun-history-message");
+      await userEvent.hover(Required.of(rows[rows.length - 1]));
+      await Wait.until(() => expect(element().querySelector(".activity-label")?.textContent).toContain("Worked for"));
+      await document.fonts.ready;
+      await settle();
+      const glyphs = (found: Element): DOMRect => {
+        const range = document.createRange();
+        range.selectNodeContents(found);
+        const rects = [...range.getClientRects()];
+        const top = Math.min(...rects.map(t => t.top));
+        return new DOMRect(0, top, 0, Math.max(...rects.map(t => t.bottom)) - top);
+      };
+      const one = (selector: string): Element => Required.of(element().querySelector(selector));
+      const text = glyphs([...element().querySelectorAll(".nol-markdown-paragraph")].at(-1) ?? one(".nol-markdown-paragraph"));
+      const toggle = glyphs(one(".run-text"));
+      const worked = glyphs(one(".activity-label"));
+      const rem = AppearanceFixture.measureLook("space-4");
+      const button = one(".run-toggle").getBoundingClientRect();
+      const target = getComputedStyle(one(".run-toggle"), "::before");
+      const hit = new DOMRect(button.left, button.top + Number.parseFloat(target.top), button.width, button.height - Number.parseFloat(target.top) - Number.parseFloat(target.bottom));
+      const footer = [...Required.of(rows[rows.length - 1]).querySelectorAll(".nol-message-footer button")].map(t => t.getBoundingClientRect());
+
+      AppearanceFixture.expectPixels(toggle.top - text.bottom, rem);
+      AppearanceFixture.expectPixels(worked.top - toggle.bottom, rem);
+      AppearanceFixture.expectPixels(hit.height, AppearanceFixture.measureLook("pointer-target"));
+      expect(hit.top).toBeGreaterThanOrEqual(text.bottom);
+      expect(footer.every(t => t.top >= hit.bottom)).toBe(true);
+    });
+
+    it("keeps the 24px targets of two steps toggles in a row and of the footer under them apart in the app's theme", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      context.answer(MethodName.ApprovalList, () => []);
+      const start = new Date(Date.now() - 60000).toISOString();
+      const request = new Message("m1", "c1", 0, MessageAuthor.User, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, "Tidy the change files.", null, start)], null, start, null, start);
+      const reply = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Cancelled, [
+        new MessageDetail(0, DetailKind.Command, "> ls changes", { tool: "Bash", toolUseId: "r1" }, start),
+        new MessageDetail(1, DetailKind.Text, "Two of them name the same issue.", null, start),
+        new MessageDetail(2, DetailKind.Command, "> git mv changes/1.md changes/2.md", { tool: "Bash", toolUseId: "r2" }, start)
+      ], SampleData.provenance, start, start, start);
+      context.answer(MethodName.MessagePage, () => SampleData.page([request, reply], false, false).toJson());
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      shown.set(true);
+      await Wait.until(() => expect(store().isHistoryLoaded("c1")).toBe(true));
+      await settle();
+      await Wait.until(() => expect(element().querySelectorAll(".run-toggle")).toHaveLength(2), MarkdownWait.coldImport);
+      const rows = element().querySelectorAll("nol-teamrun-history-message");
+      await userEvent.hover(Required.of(rows[rows.length - 1]));
+      await document.fonts.ready;
+      await settle();
+      const targets = [...element().querySelectorAll(".run-toggle")].map(t => {
+        const box = t.getBoundingClientRect();
+        const target = getComputedStyle(t, "::before");
+        return new DOMRect(box.left, box.top + Number.parseFloat(target.top), box.width, box.height - Number.parseFloat(target.top) - Number.parseFloat(target.bottom));
+      });
+      const upper = Required.of(targets[0]);
+      const lower = Required.of(targets[1]);
+      const footer = [...Required.of(rows[rows.length - 1]).querySelectorAll(".nol-message-footer button")].map(t => t.getBoundingClientRect());
+
+      expect(lower.top).toBeGreaterThanOrEqual(upper.bottom - 0.5);
+      expect(footer.length).toBeGreaterThan(0);
+      expect(footer.every(t => t.top >= lower.bottom - 0.5)).toBe(true);
+    });
 
     it.each([
       { reply: "a finished reply's footer row", status: MessageStatus.Completed },

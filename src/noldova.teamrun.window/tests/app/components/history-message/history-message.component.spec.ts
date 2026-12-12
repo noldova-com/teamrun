@@ -945,10 +945,12 @@ describe("HistoryMessageComponent", () => {
       const header = box(".nol-message-header");
       const others = [selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null];
 
+      const spaced = next.querySelector(":scope > .run-toggle-spaced");
+      const spacing = Object.isNull(spaced) ? 0 : Number.parseFloat(getComputedStyle(spaced).marginTop);
       context.changeSetting(setting, false);
       fixture.detectChanges();
       const after = next.getBoundingClientRect();
-      const gap = selector === ".activity-step" ? line.top - box(".activity-line").bottom : before.top - line.bottom;
+      const gap = selector === ".activity-step" ? line.top - box(".activity-line").bottom : before.top - line.bottom + spacing;
 
       expect([element().querySelector(selector), selector === ".wake-note" ? textOf(".activity-step-title") : textOf(".wake-note"), statsButton()?.textContent?.trim() ?? null])
         .toEqual([null, ...others]);

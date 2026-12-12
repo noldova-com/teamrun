@@ -355,3 +355,40 @@
 .run-toggle:hover .run-chevron {
   background-color: var(--nol-toolbar-hover);
 }
+
+.run-toggle,
+.footer-work .activity-toggle {
+  position: relative;
+  min-height: 0;
+  padding-inline-end: calc(var(--nol-space-2) + var(--nol-icon-button-target));
+}
+
+.run-toggle::before,
+.footer-work .activity-toggle::before {
+  position: absolute;
+  inset-block: calc((100% - var(--nol-pointer-target)) / 2);
+  inset-inline: 0;
+  content: "";
+}
+
+.run-text,
+.footer-work .activity-text {
+  text-box: trim-both text;
+}
+
+.run-toggle .run-chevron,
+.footer-work .activity-chevron {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 0;
+  margin-inline-start: 0;
+  translate: 0 -50%;
+}
+
+.run-toggle-spaced {
+  margin-block-start: calc(var(--nol-space-4) - var(--nol-message-block-gap));
+}
+
+.background-ended-note {
+  text-box: trim-both text;
+}

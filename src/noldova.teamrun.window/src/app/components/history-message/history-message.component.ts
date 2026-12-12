@@ -609,6 +609,15 @@ export class HistoryMessageComponent implements OnInit {
       return [...this.ownBlocks(), ...this.linkCardBlocks()];
     return this.isReadingRest() ? [new MessageSlot(Resources.readingRestSlot), ...this.replyBlocks()] : this.replyBlocks();
   });
+  protected readonly spacedRuns: Signal<ReadonlySet<string>> = computed(() => {
+    const runs = new Set(this.activitySegments().map(t => this.runSlotOf(t.key)));
+    const runOf = (block: MessageBlock | undefined): string | null => block instanceof MessageSlot && runs.has(block.id) ? block.id : null;
+    const blocks = this.blocks();
+    return new Set(blocks.flatMap((t, i) => {
+      const run = runOf(t);
+      return i > 0 && !Object.isNull(run) && Object.isNull(runOf(blocks[i - 1])) ? [run] : [];
+    }));
+  });
   protected readonly areSlotsShown: WritableSignal<boolean> = signal(true);
   protected readonly copyText: Signal<string | null> = computed(() => {
     if (this.isChatReply())
