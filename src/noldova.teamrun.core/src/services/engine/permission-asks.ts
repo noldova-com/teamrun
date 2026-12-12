@@ -89,7 +89,10 @@ export class PermissionAsks {
     const denial = Object.isNull(refusal) ? undefined : pending?.options.find(t => t.outcome === ApprovalOutcome.Denied);
     const params = Object.isUndefined(denial) ? asked : new ApprovalDecideParams(asked.approvalId, denial.id);
     const cancels = !Object.isNull(refusal) && Object.isUndefined(denial);
-    const { approval: decided, queued } = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<DecidedApproval> => {
+    const gated = allows && Object.isNull(refusal) ? reply : undefined;
+    const generation = gated?.modeGeneration ?? "";
+    const moved = (): boolean => !Object.isUndefined(gated) && gated.modeGeneration !== generation;
+    const saved = await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<DecidedApproval> => {
       const approval = await this.approvals.findAsync(params.approvalId, transaction);
       if (Object.isNull(approval))
         throw new ServiceException(ErrorCode.NotFound, Resources.formatApprovalNotFound(params.approvalId), [params.approvalId]);
@@ -103,21 +106,29 @@ export class PermissionAsks {
         return await this.decidePostedAsync(approval, params, replyTo, transaction);
 
       this.requireDecision(approval);
-      const decision = cancels ? approval.withCancellation(new Date().toISOString())
+      const decision = moved() ? PermissionAsks.refusedOf(approval) : cancels ? approval.withCancellation(new Date().toISOString())
         : approval.withDecision(params.optionId, new Date().toISOString(), PermissionAsks.keptAnswers(approval, params));
       await this.approvals.updateAsync(decision, transaction);
       return new DecidedApproval(decision, null);
     });
+    const { queued } = saved;
+    const late = moved();
+    const decided = late && saved.approval.status === ApprovalStatus.Approved ? PermissionAsks.refusedOf(saved.approval) : saved.approval;
+    if (decided !== saved.approval)
+      await this.approvals.updateAsync(decided);
+    const again = late && !Object.isUndefined(gated) ? await gated.grantVerdictAsync(ModeGatePath.ApprovalDecision) : verdict;
     this.events.publish(new Event(EventName.ApprovalUpdated, decided.toJson()));
     const run = this.state.runs.get(decided.messageId);
+    const delivered = late ? PermissionAsks.denialOf(decided) : cancels ? null : params;
     if (Object.isNull(ReplyRun.replyToOf(decided)) && !Object.isUndefined(run) && run.hasDecision(decided.id)) {
-      if (cancels)
+      if (Object.isNull(delivered))
         run.withdraw(decided.id);
       else
-        run.decide(params);
+        run.decide(delivered);
     }
-    if (!Object.isUndefined(reply) && !Object.isNull(refusal) && verdict?.stops === true)
-      reply.stopRefused(refusal);
+    const stop = again?.refusal ?? null;
+    if (!Object.isUndefined(reply) && !Object.isNull(stop) && again?.stops === true)
+      reply.stopRefused(stop);
     if (!Object.isNull(queued)) {
       this.queueAnswer(queued);
       await this.sendAnswersAsync(queued.params.chatId);
@@ -275,6 +286,17 @@ export class PermissionAsks {
     return new Approval(approval.id, approval.messageId, approval.kind, approval.nativeKind, approval.summary,
       { [Resources.replyToField]: replyTo, ...isUnsent ? { [Resources.answerUnsentField]: true } : {} }, approval.options, approval.status, approval.decision,
       approval.createdAt, approval.decidedAt, approval.questions, approval.answers);
+  }
+
+  private static refusedOf(approval: Approval): Approval {
+    const denial = PermissionAsks.denialOf(approval);
+    const now = new Date().toISOString();
+    return Object.isNull(denial) ? approval.withCancellation(now) : approval.withDecision(denial.optionId, now);
+  }
+
+  private static denialOf(approval: Approval): ApprovalDecideParams | null {
+    const denial = approval.options.find(t => t.outcome === ApprovalOutcome.Denied);
+    return Object.isUndefined(denial) ? null : new ApprovalDecideParams(approval.id, denial.id);
   }
 
   private static keptAnswers(approval: Approval, params: ApprovalDecideParams): QuestionAnswer[] | null {
