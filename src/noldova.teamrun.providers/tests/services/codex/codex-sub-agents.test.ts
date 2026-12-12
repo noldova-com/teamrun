@@ -9,7 +9,7 @@
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { existsSync, writeFileSync } from "node:fs";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeTurn } from "@noldova/teamrun.core";
+import { Resources as CoreResources, SessionTokens, TurnOutcome, TurnRequest, TurnTools, WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalKind, BackgroundTaskStatus, DetailKind, ErrorCode, ObservedSettings, QuestionAnswer, RequestedSettings, SenderEnvironment,
   SubAgentStatus } from "@noldova/teamrun.protocol";
 import { type AppServerClient, CodexItemReader, CodexSubAgents, CodexTurn, DeltaStream, type IOrphanSweep, Resources, UnsupportedServerRequestException }
@@ -972,6 +972,33 @@ export class CodexSubAgentsTests {
       Assert.areEqual(1, listener.wakes.length);
       Assert.areEqual(TurnOutcome.Completed, ended.outcome);
       Assert.isTrue(reply.texts.includes("Woken with: notes.txt says hello."));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async stopsAWakeWithANoteAndReloadsItsThreadWhenTheWakeMovedToAnotherAccountThanTheThreadLaunchedWith(): Promise<void> {
+    using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(CodexSubAgentsTests.endsOnSignal(host), host.command, host.timings, undefined, log);
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    const next = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, false, host.createProvider());
+    const wake = listener.wakeTurn.follow(reply, new AbortController().signal);
+    try {
+      const result = await adapter.runTurn(CodexSubAgentsTests.wakingRequest(host, null), listener, new AbortController().signal);
+      writeFileSync(host.directory.resolve("sub-agent-end"), "completed");
+      const ended = await wake;
+      await adapter.runTurn(new TurnRequest(null, host.directory.path, "role-payload", new RequestedSettings("codex", null, null), result.nativeSessionId),
+        next, new AbortController().signal);
+      const echoed = next.details.filter(t => t.kind === DetailKind.Text && t.text.startsWith("{")).map(t => t.text).join();
+
+      Assert.areEqual(TurnOutcome.Completed, ended.outcome);
+      Assert.isFalse(reply.texts.some(t => t.startsWith("Woken")));
+      Assert.isTrue(reply.details.some(t => t.kind === DetailKind.Note && t.text === CoreResources.wakeExceedsLaunch));
+      Assert.isTrue(log.lines.some(t => t.includes(Resources.formatCodexWakeExceedsLaunch(String(result.nativeSessionId)))));
+      Assert.areEqual(JSON.stringify([result.nativeSessionId]), JSON.stringify(JsonReader.parse(echoed).toJson()["archives"]));
     }
     finally { await adapter.shutdown(); }
   }

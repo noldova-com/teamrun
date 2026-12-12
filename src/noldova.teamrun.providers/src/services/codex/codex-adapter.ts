@@ -76,6 +76,7 @@ import { CodexThreadRelease } from "../../models/codex-thread-release.js";
 import { CodexToolGrant } from "../../models/codex-tool-grant.js";
 import { CodexVersionCheck } from "../../models/codex-version-check.js";
 import { CommandSource } from "../../models/command-source.js";
+import { LaunchReach } from "../../models/launch-reach.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
@@ -154,6 +155,7 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly keys: Map<string, string> = new Map();
   private readonly leftKeys: Map<string, Set<string>> = new Map();
   private readonly keepingOwnServers: WeakSet<Promise<AppServerClient>> = new WeakSet();
+  private readonly reaches: Map<string, LaunchReach> = new Map<string, LaunchReach>();
   private readonly totals: Map<string, TokenTotals> = new Map();
   private readonly reportedWindows: Map<string, number> = new Map();
   private readonly planningThreads: Set<string> = new Set();
@@ -550,6 +552,8 @@ export class CodexAdapter implements IProviderAdapter {
     const input = request.compacts ? null : CodexAdapter.inputOf(resumes ? request.prompt : request.freshPrompt ?? request.prompt, request.attachments);
     const review = CodexCommand.of(request)?.reviewTarget ?? null;
     const held = resumes ? resumed : null;
+    if (Object.isNull(held))
+      this.reaches.set(turn.threadId, LaunchReach.of(request, CodexAdapter.keepsOwnServers(request.provider)));
     const changes = Object.isNull(held) || Object.isNull(input) || !Object.isNull(review) ? null : await this.changesFor(client, held, requested, request.workingDirectory);
     return this.runTurnOnThread(client, turn, listener, input, before, signal, () => grant.revoke(), grant.connection?.token ?? null,
       SenderEnvironment.read(request.environment), tools, held, this.collaborationOf(requested, started),
@@ -954,6 +958,15 @@ export class CodexAdapter implements IProviderAdapter {
           signal.aborted ? null : Resources.codexWakeTaken);
         return;
       }
+      const reach = this.reaches.get(parent.threadId);
+      if (!Object.isUndefined(reach) && reach.exceeds(target)) {
+        if (!Object.isNull(this.log))
+          this.log.write(Resources.formatCodexWakeExceedsLaunch(parent.threadId));
+        held.reload = true;
+        await this.closeSessions([parent.threadId]);
+        await this.endUnrun(client, parent, target, held, TurnOutcome.Completed, CoreResources.wakeExceedsLaunch);
+        return;
+      }
       if (!Object.isNull(held.sender) && !target.adoptSender(held.sender))
         await this.refuseSenderAsync(target, parent.threadId);
       await target.onStartedAsync(new TurnStart(parent.threadId, true, null));
@@ -1052,6 +1065,7 @@ export class CodexAdapter implements IProviderAdapter {
       return;
     this.holds.get(client)!.delete(threadId);
     this.turnStarts.delete(threadId);
+    this.reaches.delete(threadId);
     await this.release(client, threadId, held.reload);
     for (const revoke of held.revokes)
       revoke();

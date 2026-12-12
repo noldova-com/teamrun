@@ -30,10 +30,12 @@ import { WakeLink } from "../../models/wake-link.js";
 import type { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import type { ChildRuns } from "./child-runs.js";
 import type { EngineServices } from "./engine-services.js";
 import type { McpToolCalls } from "./mcp-tool-calls.js";
+import { ReadOnlyLaunch } from "./read-only-launch.js";
 import type { OwedWakes } from "./owed-wakes.js";
 import type { OwnCompactions } from "./own-compactions.js";
 import { ParticipantContext } from "./participant-context.js";
@@ -45,6 +47,7 @@ export class WakeTurns {
   private readonly messages: IMessagesService;
   private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
+  private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
   private readonly state: TurnState;
   private readonly replyHops: Map<string, Map<string, ReplyStep>>;
@@ -79,6 +82,7 @@ export class WakeTurns {
     this.messages = services.messages;
     this.providers = services.providers;
     this.teammates = services.teammates;
+    this.registry = services.registry;
     this.events = services.events;
     this.state = state;
     this.replyHops = replyHops;
@@ -132,8 +136,10 @@ export class WakeTurns {
     const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
     const requested = await this.wakeRequestedAsync(source, provenance.requested);
-    const turn = new WakeTurn(SenderEnvironment.of(token), await this.plansFirstAsync(source.chatId, requested.kind, source.teammateId),
-      t => this.adoptSender(t, token), requested.mode);
+    const planFirst = await this.plansFirstAsync(source.chatId, requested.kind, source.teammateId);
+    const readOnly = this.registry.has(requested.kind) && ReadOnlyLaunch.isReadOnly(requested.withPlanFirst(planFirst), this.registry.get(requested.kind));
+    const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode, readOnly,
+      readOnly ? ReadOnlyLaunch.providerOf(provider) : provider);
     const step = this.replyHops.get(source.chatId)?.get(source.id);
     if (Object.isUndefined(step) || this.state.closing)
       return null;

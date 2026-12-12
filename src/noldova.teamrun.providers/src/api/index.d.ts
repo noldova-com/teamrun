@@ -7928,6 +7928,13 @@ export declare class Resources {
   public static formatClaudeWakeTokenRefused(sessionId: string | null): string;
 
   /**
+   * The log line for a Claude wake stopped because it may no longer reach the servers or the account its session launched with.
+   * @param sessionId The chat's Claude session.
+   * @returns The text.
+   */
+  public static formatClaudeWakeExceedsLaunch(sessionId: string | null): string;
+
+  /**
    * The log line for a task whose end the listener failed to take while its Claude chat closed.
    * @param taskId The task's id.
    * @param reason Why the end wasn't taken.
@@ -7990,6 +7997,14 @@ export declare class Resources {
    * @returns The text.
    */
   public static formatCodexHeldSenderRefused(threadId: string): string;
+
+  /**
+   * Formats the log line for a Codex wake stopped, and its thread reloaded, because it may no longer reach the servers or the account its thread
+   * launched with.
+   * @param threadId The thread.
+   * @returns The text.
+   */
+  public static formatCodexWakeExceedsLaunch(threadId: string): string;
 
   /**
    * Formats the log line for a session that couldn't be carried into another account's profile for a Sustain move.
@@ -9464,6 +9479,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
 
 /**
  * A wake turn whose output passes a `ClaudeHiddenListener` over it, while its sender, tools, interrupt, follow and end stay the wake turn's own.
+ * It keeps the wake turn's mode, whether it reads only, and its provider.
  */
 export declare class ClaudeHiddenWake extends WakeTurn {
   /**
@@ -10198,10 +10214,14 @@ export declare class ClaudeChat {
    * Claude Code's `/compact` in its live session as a wake the turn's listener may refuse, and closes when it does. A turn that comes while the
    * listener decides goes first: the chat stays open for it, and a wake given meanwhile ends interrupted without sending `/compact`. A wake the
    * listener fails to give is logged, and the chat closes at the idle limit.
+   * @param reach The servers and account the query launched with. A wake that {@link LaunchReach.exceeds} them ends with
+   * `Resources.wakeExceedsLaunch` from `@noldova/teamrun.core` before it runs, is logged, and retires the chat, so the next turn launches afresh.
+   * None by default, for a chat whose wakes all run.
    */
   public constructor(key: string, wait: number, streamInterval: number, wakeGrace: number, onClosed: (chat: ClaudeChat) => void, tasks?: ClaudeTasks,
     plan?: ClaudePlan, subAgents?: ClaudeSubAgents, token?: string | null, log?: ILog | null, requestTimeout?: number,
-    ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer, silenceLimit?: number, idleLimit?: number);
+    ownServersStarted?: ((query: IClaudeQuery, named: readonly string[]) => Promise<boolean>) | null, timer?: ITimer, silenceLimit?: number, idleLimit?: number,
+    reach?: LaunchReach | null);
 
   /**
    * The settings the query was started with.
@@ -15193,6 +15213,44 @@ export declare class AcpTerminalLaunch {
    * The variables the agent sets, each as `NAME=value`. A launch with any is always asked about, even for a command a permission approved.
    */
   public get assignments(): readonly string[];
+}
+
+/**
+ * The servers and the account a provider's session launched with, which a later wake on that session must not reach beyond.
+ */
+export declare class LaunchReach {
+  /**
+   * The launch's account, or `null` for the provider's own sign-in.
+   */
+  public readonly providerId: string | null;
+  public readonly apiKeyId: string | null;
+  public readonly profileDir: string | null;
+  /**
+   * Whether the session started the MCP servers the provider's own settings list.
+   */
+  public readonly ownServers: boolean;
+  /**
+   * Whether the session was given any of the chat's shared MCP servers.
+   */
+  public readonly sharedServers: boolean;
+
+  public constructor(providerId: string | null, apiKeyId: string | null, profileDir: string | null, ownServers: boolean, sharedServers: boolean);
+
+  /**
+   * Reads what a turn's session launches with.
+   * @param request The turn.
+   * @param ownServers Whether the session starts the provider's own MCP servers.
+   * @returns The reach.
+   */
+  public static of(request: TurnRequest, ownServers: boolean): LaunchReach;
+
+  /**
+   * Whether a wake on the session may no longer use what it launched with: a read-only wake while the session has any MCP server, or a wake for
+   * another account, key or profile, or one whose provider keeps its own servers off when the session started them.
+   * @param wake The wake.
+   * @returns `true` when the wake must not run on the session.
+   */
+  public exceeds(wake: WakeTurn): boolean;
 }
 
 /**

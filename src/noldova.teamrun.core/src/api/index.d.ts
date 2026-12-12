@@ -5084,6 +5084,11 @@ export declare class Resources {
   /** The payload field of an own-compaction note that holds when its summary was asked, so a reply that ended after that isn't lost. */
   public static readonly summaryAskedAtField: string;
   /**
+   * The note on a background wake that a provider stopped before it ran, because its live session reaches servers or an account the wake's chat no
+   * longer allows: the chat turned read-only, or its provider, API key or profile changed. The session is retired, so the next message launches anew.
+   */
+  public static readonly wakeExceedsLaunch: string;
+  /**
    * The note at the top of the reply that compacts an idle chat before its prompt cache expires.
    */
   public static readonly idleCompactionNote: string;
@@ -8495,12 +8500,29 @@ export declare class WakeTurn implements ITurnListener {
   public readonly mode: string | null;
 
   /**
+   * Whether the turn reads only, as a fresh launch now would, because the member plans first or its mode is marked read-only: such a turn may reach
+   * no shared server and none of the provider's own, so a provider whose live session was launched with any stops the turn and retires the session
+   * rather than run it there.
+   */
+  public readonly readOnly: boolean;
+
+  /**
+   * The provider a fresh launch would now use for the turn, read again when the turn begins, with its own servers off when the turn reads only;
+   * `null` for the kind's usual one. A provider whose live session was launched with another provider, API key or profile, or with its own servers
+   * when these are off, stops the turn and retires the session.
+   */
+  public readonly provider: Provider | null;
+
+  /**
    * @param environment The variables with the turn's sender token.
    * @param planFirst Whether the reply's member plans first when the turn begins.
    * @param adoptSender Routes another sender token to the turn's reply until it ends; refuses every token by default.
    * @param mode The id of the mode the chat holds for the reply's member when the turn begins, or `null` (the default).
+   * @param readOnly Whether the turn reads only; `false` by default.
+   * @param provider The provider a fresh launch would now use, or `null` (the default) for the kind's usual one.
    */
-  public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null);
+  public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
+    readOnly?: boolean, provider?: Provider | null);
 
   /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply
@@ -14818,6 +14840,12 @@ export declare class ReadOnlyLaunch {
   public static serversAsync(readOnly: boolean, provider: Provider | null,
     selectAsync: (provider: Provider | null) => Promise<SharedMcpSelection>): Promise<LaunchServers>;
 
+  /**
+   * The provider a read-only run launches on, which `serversAsync` gives it and a background wake is checked against.
+   * @param provider The provider the run launches on, or `null` for the kind's usual one.
+   * @returns A copy with its own servers off, or the provider as it is when it is `null` or they are already off.
+   */
+  public static providerOf(provider: Provider | null): Provider | null;
 }
 
 /**

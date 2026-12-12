@@ -402,6 +402,34 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
+  public async tellsAWakeWhetherItReadsOnlyAsAFreshLaunchWouldAndGivesItItsProviderWithItsOwnServersOffWhileItDoes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
+    host.adapter.readOnlyModes = ["plan"];
+    host.adapter.planMode = "plan";
+    const chat = await host.createChatAsync();
+    const provider = await host.providerOfAsync();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Tidy", new RequestedSettings("fake", null, null, null, "ask"), provider.id));
+    await host.engine.waitForIdle();
+    const listener = host.adapter.lastListener;
+    const wake = async (): Promise<string> => {
+      const turn = await listener?.onWakeAsync(new TurnWake(null, null));
+      turn?.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+      await host.engine.waitForIdle();
+      return `${turn?.readOnly}:${turn?.provider?.id === provider.id}:${turn?.provider?.ownMcpServers}`;
+    };
+
+    const writable = await wake();
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const planning = await wake();
+    await host.chats.approvePlanAsync(chat.id, null);
+    const approved = await wake();
+
+    Assert.isTrue(provider.ownMcpServers);
+    Assert.areEqual("false:true:true,true:true:false,false:true:true", [writable, planning, approved].join(","));
+  }
+
+  @TestMethod
   public async tellsTheAdapterTheSessionsOfAChatsRepliesStillRunningOnceTheChatPlansFirstAgainSoItsOpenQueriesPlanBeforeTheyWake(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["ask", "plan"];

@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
+import type { ObservedSettings, PlanWindow, Provider, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
 import type { ITurnListener } from "../interfaces/i-turn-listener.js";
 import { Resources } from "../resources.js";
@@ -28,6 +28,8 @@ export class WakeTurn implements ITurnListener {
   public readonly environment: Readonly<Record<string, string>>;
   public readonly planFirst: boolean;
   public readonly mode: string | null;
+  public readonly readOnly: boolean;
+  public readonly provider: Provider | null;
   private readonly result: PromiseWithResolvers<TurnResult> = Promise.withResolvers<TurnResult>();
   private readonly queued: { readonly run: (target: ITurnListener) => Promise<void>; readonly fail?: (error: unknown) => void }[] = [];
   private readonly replay: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -40,10 +42,12 @@ export class WakeTurn implements ITurnListener {
   private readonly senderAdopter: (token: string) => boolean;
 
   public constructor(environment: Readonly<Record<string, string>>, planFirst: boolean = false, adoptSender: (token: string) => boolean = () => false,
-    mode: string | null = null) {
+    mode: string | null = null, readOnly: boolean = false, provider: Provider | null = null) {
     this.environment = environment;
     this.planFirst = planFirst;
     this.mode = mode;
+    this.readOnly = readOnly;
+    this.provider = provider;
     this.senderAdopter = adoptSender;
   }
 
