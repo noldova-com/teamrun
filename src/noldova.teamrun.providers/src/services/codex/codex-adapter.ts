@@ -295,7 +295,6 @@ export class CodexAdapter implements IProviderAdapter {
       if (!Object.isNull(check))
         await CodexAdapter.waitUnlessAborted(check, signal);
       CodexAdapter.throwIfAborted(signal);
-      this.throwIfBarred(provider, released);
       const client = await CodexAdapter.untilAborted(this.connect(provider, released), signal);
       await this.useLeased(client, () => this.signInOn(client, signal, listener));
     }
@@ -386,7 +385,6 @@ export class CodexAdapter implements IProviderAdapter {
       const check = this.checkCurrent(request.provider);
       if (!Object.isNull(check) && !await CodexAdapter.waitUnlessAborted(check, signal))
         return CodexAdapter.stoppedBeforeStart(null);
-      this.throwIfBarred(request.provider, released);
       client = await this.connect(request.provider, released);
     }
     catch (error) {
@@ -1171,7 +1169,6 @@ export class CodexAdapter implements IProviderAdapter {
       const check = this.checkCurrent(provider);
       if (!Object.isNull(check))
         await check;
-      this.throwIfBarred(provider, released);
       const client = await this.connect(provider, released);
       return await this.useLeased(client, () => work(client));
     }

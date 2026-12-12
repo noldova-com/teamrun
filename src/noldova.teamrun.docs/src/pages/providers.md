@@ -165,6 +165,23 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
   Until then, the Codex row says so, and TeamRun's Codex chats show among the Codex app's recent chats.
 - **Memories:** Codex reads its memories in TeamRun, and TeamRun's chats don't add to them.
 - **Commands:** `/review`, `/fork`, `/rename` and `/archive` work in a chat; Codex's other commands run only in its own terminal app.
+- **API key:** a provider whose **Signs in with** names an OpenAI key from **Settings › API keys** runs on that key instead of its ChatGPT sign-in, and its row says "Runs on the API key" and the key's name.
+  Codex gets the key over its own input and keeps it in memory, never in its environment, on its command line or in a file, so the commands, hooks and MCP servers it starts never see it, and it sends its requests to OpenAI's API.
+  A key has no plan, so the row shows no plan usage, and **Sign out** signs out the provider's own ChatGPT sign-in and leaves the key.
+  Turning the provider off, removing its key or deleting it stops its Codex at once.
+
+![A Codex row that runs on an API key, with no plan usage](/screenshots/providers-codex-key.png)
+
+When TeamRun doesn't start Codex on the key, or stops a turn, it says why, and never shows Codex's own text, which could hold the key:
+
+- **TeamRun couldn't read this provider's API key from the system's secret store:** TeamRun starts nothing rather than fall back to the ChatGPT sign-in. Check the key in **Settings › API keys**.
+- **Codex's managed requirements set where its requests go or where it keeps its sign-in:** an administrator's requirements would send the key elsewhere or keep it on disk, so TeamRun keeps it back.
+- **TeamRun couldn't read Codex's settings:** TeamRun keeps the key back until it can read them.
+- **Codex refused the API key sign-in:** check the key in **Settings › API keys**.
+- **Codex chose another provider than OpenAI's for this API key:** a managed requirement can do that, so TeamRun didn't send the turn.
+- **Codex wasn't started because its provider is turned off:** turn the provider on in **Your providers**.
+- **Codex was stopped because its provider changed:** try again.
+- A turn whose key OpenAI refuses fails at once and names the key, instead of after Codex's retries.
 
 On Windows:
 
