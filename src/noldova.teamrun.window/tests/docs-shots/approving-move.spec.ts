@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal } from "@angular/core";
+import { type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
@@ -29,6 +29,7 @@ import { MarkdownWait } from "../fixtures/markdown-wait.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { ConversationComponent } from "../../src/app/components/conversation/conversation.component";
+import { ChatDetails } from "../../src/app/services/chat-details";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { Resources } from "../../src/resources";
 
@@ -42,6 +43,7 @@ describe("the approving page's docs shot", () => {
   const claude = new ProviderKind("claude", "Claude Code", true, false, null, null, false, null, false, null, false, null, SampleData.abilities());
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
+  let shown: WritableSignal<boolean>;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
@@ -51,9 +53,11 @@ describe("the approving page's docs shot", () => {
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.MessagePage, () => SampleData.page([asked, running], false, false).toJson());
     context.changeSetting(Resources.showLastTextOnlySetting, true);
+    ChatDetails.register(context);
+    shown = signal(false);
     TestBed.configureTestingModule({
       imports: [ConversationComponent],
-      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() },
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() },
         CodeHighlightingFixture.sharedShiki]
     });
     fixture = TestBed.createComponent(ConversationComponent);
@@ -66,6 +70,7 @@ describe("the approving page's docs shot", () => {
   });
 
   afterEach(() => {
+    ChatDetails.release(context);
     ChatStoreService.release(context);
     AppearanceFixture.reset();
   });
@@ -76,7 +81,12 @@ describe("the approving page's docs shot", () => {
       fixture.detectChanges();
       return reply()?.querySelector(selector) ?? null;
     };
-    await Wait.until(() => expect(ChatStoreService.of(context).loaded()).toBe(true));
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.loaded()).toBe(true));
+    await Wait.until(() => expect(store.kinds().map(t => t.id)).toEqual(["claude"]));
+    shown.set(true);
+    await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
+    await Wait.until(() => expect(element().querySelectorAll("nol-teamrun-history-message").length).toBe(2), MarkdownWait.coldImport);
     await Wait.until(() => expect(shownIn(".activity-toggle")).not.toBeNull(), MarkdownWait.coldImport);
     reply()?.querySelector<HTMLButtonElement>(".activity-toggle")?.click();
     await Wait.until(() => expect(shownIn("nol-teamrun-activity-block .step-move")).not.toBeNull(), MarkdownWait.coldImport);
