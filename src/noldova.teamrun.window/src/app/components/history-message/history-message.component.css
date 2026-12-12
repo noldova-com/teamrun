@@ -119,7 +119,6 @@
 }
 
 .run-toggle.under-header {
-  /* The gutter header already subtracts this inset for a line of text. */
   margin-block-start: calc((var(--nol-pointer-target) - var(--nol-line-panel)) / 2);
 }
 
