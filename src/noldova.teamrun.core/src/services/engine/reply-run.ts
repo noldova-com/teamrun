@@ -130,7 +130,6 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly windows: ToolWindows = new ToolWindows();
   private steerTo: ((steer: TurnSteer) => Promise<boolean>) | null = null;
   private failedTurn: TurnResult | null = null;
-  private stopNote: string | null = null;
   private afterTurn: AbortSignal = new AbortController().signal;
   private uncaptured: string | null = null;
   private readonly steerable: (() => Promise<void>) | null;
@@ -275,7 +274,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public noteStop(reason: string): void {
-    this.stopNote = Resources.formatTurnStopped(reason);
+    this.run.noteStop(Resources.formatTurnStopped(reason));
   }
 
   public async endStoppedAsync(): Promise<void> {
@@ -913,8 +912,9 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const status = result.outcome === TurnOutcome.Completed && !this.afterTurn.aborted ? MessageStatus.Completed : interrupted;
     if (status === MessageStatus.Completed)
       await this.notePlanFromAnswerAsync();
-    if (status === MessageStatus.Cancelled && !Object.isNull(this.stopNote))
-      await this.appendDetailAsync(DetailKind.Note, this.stopNote, null);
+    const stopNote = this.run.stopNote;
+    if (status === MessageStatus.Cancelled && !Object.isNull(stopNote))
+      await this.appendDetailAsync(DetailKind.Note, stopNote, null);
     await this.updateAsync(t => t.withStatus(status, ReplyRun.now()));
   }
 

@@ -5704,6 +5704,11 @@ export declare class Resources {
    */
   public static formatPlanFirstSwitchFailed(kind: string, failureKind: string): string;
   /**
+   * The log line when a step stopping a reply whose provider didn't confirm its switch to planning fails, with the reply's id and the failure's kind; the
+   * other steps still run.
+   */
+  public static formatPlanFirstStopFailed(messageId: string, failureKind: string): string;
+  /**
    * The note on a running reply TeamRun stopped because its provider didn't confirm it switched to planning when Plan first turned on.
    */
   public static formatPlanFirstNotConfirmed(provider: string): string;
@@ -7253,6 +7258,17 @@ export declare class ActiveRun {
    * True while `awaitDecision` is pending.
    */
   public get isAwaitingDecision(): boolean;
+
+  /**
+   * The note the reply ends with once its turn is cancelled, as {@link noteStop} kept it, or null.
+   */
+  public get stopNote(): string | null;
+
+  /**
+   * Keeps the note the reply ends with once its turn is cancelled, written by the reply's own run so no later write of the reply drops it.
+   * @param note The note.
+   */
+  public noteStop(note: string): void;
 
   /**
    * True until the run's decisions close: at {@link close}, unless {@link keepOpen} came first, and then at
