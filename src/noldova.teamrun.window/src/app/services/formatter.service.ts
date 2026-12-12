@@ -129,8 +129,17 @@ export class FormatterService {
   }
 
   public static plainTextOf(text: string): string {
-    return text.split(Resources.lineSeparator).map(t => FormatterService.plainOf(t.replace(Resources.markdownBlockMarkPattern, String.empty)))
-      .join(Resources.lineSeparator);
+    const lines: string[] = [];
+    let isFenced = false;
+    for (const line of text.split(Resources.lineSeparator)) {
+      const unquoted = line.replace(Resources.markdownQuoteMarkPattern, String.empty);
+      const unmarked = line.replace(Resources.markdownBlockMarkPattern, String.empty);
+      if (Resources.markdownFenceLinePattern.test(isFenced ? unquoted : unmarked))
+        isFenced = !isFenced;
+      else
+        lines.push(isFenced ? unquoted : FormatterService.plainOf(unmarked));
+    }
+    return lines.join(Resources.lineSeparator);
   }
 
   public static usageHandOffOf(message: Message): MessageDetail | null {

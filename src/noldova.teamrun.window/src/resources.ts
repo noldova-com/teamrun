@@ -897,7 +897,9 @@ export class Resources {
   public static readonly sentenceEnd: RegExp = /[.!?][*_~`]*(?=\s|$)/;
   public static readonly preloadedCodeLanguages: readonly string[] = ["ts", "bash", "json", "js", "python", "diff", "yaml", "html", "css"];
   public static readonly markdownEscapePattern: RegExp = /\\([!-/:-@[-`{-~])/g;
-  public static readonly markdownBlockMarkPattern: RegExp = /^ {0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+)/;
+  public static readonly markdownBlockMarkPattern: RegExp = /^(?:[ \t]*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+))+/;
+  public static readonly markdownQuoteMarkPattern: RegExp = /^(?:[ \t]*>\s?)+/;
+  public static readonly markdownFenceLinePattern: RegExp = /^[ \t]*(?:```|~~~)/;
   public static readonly markdownEscapeBase: number = 0xe000;
   public static readonly markdownEscapedPattern: RegExp = /[\ue000-\ue07f]/g;
   public static readonly markdownEscapeMark: string = "\\";

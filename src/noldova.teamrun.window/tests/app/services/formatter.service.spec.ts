@@ -72,6 +72,12 @@ describe("FormatterService", () => {
     expect(FormatterService.plainTextOf(text)).toBe("Development\nRead the plan\nRan npm test, twice\nDone\nKeeps 3 * 4 and a_b_c");
   });
 
+  it("drops a fenced block's fences and keeps its code as written, and every mark of a quoted or nested list item", () => {
+    const text = "```ts\nconst a = *b*;\n- kept\n```\n> - Done\n>   > 1. Quoted *twice*\n  - Nested **item**\n> ~~~\n> keeps `code` and *marks*\n> ~~~";
+
+    expect(FormatterService.plainTextOf(text)).toBe("const a = *b*;\n- kept\nDone\nQuoted twice\nNested item\nkeeps `code` and *marks*");
+  });
+
   it("reads a chat's wake from its payload, a reply's missing text as none, and leaves out a reply without a name or a status it knows", () => {
     const received = (replies: JsonValue): Message =>
       reply([detail(0, DetailKind.Note, "Received a message.", { source: "wakeReceived", wakeChatId: "c2", wakeReplies: replies })]);

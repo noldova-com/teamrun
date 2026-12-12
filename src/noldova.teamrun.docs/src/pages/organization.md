@@ -87,7 +87,7 @@ Choose **Cards show** in the header to choose the fields for every card, under *
   A line too long for the card ends in `…`; point at it to read all of it.
 - **Documents:** the Markdown and text files (`.md`, `.markdown` and `.txt`) its finished replies changed and left in place, newest first, up to 20, or **None**.
   The line shows how many and the first two names, such as `20 files · NOTE.md, 1080.md, +18`.
-  Choose it to list every name, and choose it again to fold the list.
+  With more than two files, choose the line to list every name, and choose it again to fold the list.
 - **Artifacts:** the pages and canvases it edited, such as `Canvas: Pricing`, or **No artifacts yet**; see [Tools teammates use](tools.md#teamruns-own-tools).
 
 To choose for one card only, open that card's own menu (its tune button) and tick its fields under, for example, **Builder's card shows**.
