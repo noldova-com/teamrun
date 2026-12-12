@@ -1431,6 +1431,8 @@ export class Resources {
   public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";
   public static readonly apiKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store. "
     + "Check the key in Settings, API keys.";
+  public static readonly claudeStoredKeysUnreadable: string = "TeamRun couldn't read its stored Anthropic API keys from the system's secret store, "
+    + "so it can't hide them in what Claude Code shows. Check the keys in Settings, API keys.";
   public static readonly claudeKeyTokenBytes: number = 32;
   public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
   public static readonly claudeKeyTokenFile: string = "token";

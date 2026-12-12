@@ -3238,6 +3238,35 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async hidesAStoredKeyInATurnOnTheProvidersOwnSignInAndFailsTheTurnWhenTheStoredKeysCantBeRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const stored = NamedApiKeys.valueOf("stored-work-key-0123456789");
+    const keys = new NamedApiKeys();
+    keys.vendorKeys.push(stored);
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, keys);
+    const own = host.createProvider("acc-1", "own");
+    host.factory.next = new FakeClaudeQuery([
+      SdkMessages.init("s-own", "none", null, []),
+      SdkMessages.assistant("11111111-1111-1111-1111-111111111111", [SdkMessages.text(`The .env holds ${stored}`)], "claude-opus-5"),
+      SdkMessages.success("s-own", `Read ${stored}`)]);
+    const listener = new RecordingTurnListener();
+    const request = new TurnRequest(own, host.directory.path, "Go", new RequestedSettings("claude", null, null, null, "acceptEdits", false), null, [], null,
+      null);
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    keys.vendorFailure = new Error("The keyring is locked.");
+    const refused = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal)
+      .then(t => t.error, (error: unknown) => error instanceof Error ? error.message : String(error));
+    await adapter.shutdown();
+    const shown = JSON.stringify({ details: listener.details.map(t => [t.text, t.payload]), error: result.error });
+
+    Assert.isFalse(shown.includes(stored), shown);
+    Assert.isTrue(listener.details.some(t => t.text.includes(`The .env holds ${Resources.hiddenProcessSecret}`)), shown);
+    Assert.areEqual(Resources.claudeStoredKeysUnreadable, refused);
+  }
+
+  @TestMethod
   public async hidesEveryStoredAnthropicKeyInACompactionSummaryWhoseProviderRunsOnItsOwnSignInOrAnotherKey(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();

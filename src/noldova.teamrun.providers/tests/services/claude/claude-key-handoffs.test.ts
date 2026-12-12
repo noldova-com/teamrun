@@ -10,11 +10,12 @@ import { existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ClaudeKeyHandoff, ClaudeKeyHandoffs, ClaudeKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
+import { ClaudeDiagnostics, ClaudeKeyHandoff, ClaudeKeyHandoffs, ClaudeKeyServer, InvalidOperationException, Resources } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FixedApiKeys } from "../../fixtures/fixed-api-keys.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
+import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { RefusingServer } from "../../fixtures/refusing-server.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 
@@ -40,6 +41,32 @@ export class ClaudeKeyHandoffsTests {
     Assert.isUndefined(handoff.flagSettings.apiKeyHelper);
     Assert.areEqual("[secret] and more", handoff.hide(`${FixedApiKeys.value} and more`));
     Assert.isFalse(existsSync(folder.resolve("keys")));
+  }
+
+  @TestMethod
+  public async keepsAMaskForEveryStoredKeyOnEveryHandoffAndRefusesOneWhenTheStoredKeysCantBeRead(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using folder = new TemporaryDirectory();
+    const keys = new NamedApiKeys();
+    const stored = NamedApiKeys.valueOf("stored-work-key-0123456789");
+    const current = NamedApiKeys.valueOf("current-home-key-9876543210");
+    keys.vendorKeys.push(stored);
+    const diagnostics = new ClaudeDiagnostics();
+    const handoffs = new ClaudeKeyHandoffs(keys, folder.resolve("keys"), "linux", undefined, undefined, ClaudeKeyHandoffsTests.noManaged, diagnostics);
+    const own = host.createProvider();
+    const keyed = host.createProvider().withApiKey("current-home-key-9876543210");
+
+    const ownHandoff = await handoffs.handOffAsync(own, null);
+    const keyedHandoff = await handoffs.handOffAsync(keyed, Resources.claudeKeyDescriptorVersion);
+    await handoffs.revokeAsync(keyedHandoff);
+    keys.vendorFailure = new Error("The keyring is locked.");
+    const refusals = [await Assert.throwsAsync(() => handoffs.handOffAsync(own, null), InvalidOperationException),
+      await Assert.throwsAsync(() => handoffs.handOffAsync(keyed, Resources.claudeKeyDescriptorVersion), InvalidOperationException)];
+
+    Assert.isTrue(ownHandoff === ClaudeKeyHandoff.none);
+    Assert.areEqual("[secret] and [secret]", diagnostics.hide(`${stored} and ${current}`));
+    Assert.areEqual(JSON.stringify([Resources.claudeStoredKeysUnreadable, Resources.claudeStoredKeysUnreadable]), JSON.stringify(refusals.map(t => t.message)));
+    Assert.areEqual(4, keys.vendorsRead.length);
   }
 
   @TestMethod

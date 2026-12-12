@@ -3575,6 +3575,7 @@ export declare class Resources {
   public static readonly claudeKeyDescriptorVersion: string;
   /** Why a keyed provider starts nothing when its key can't be read; fixed, so no store error reaches the chat. */
   public static readonly apiKeyUnreadable: string;
+  public static readonly claudeStoredKeysUnreadable: string;
   /** Why a starter refuses a secret already handed over. */
   public static readonly processSecretSpent: string;
   /** Why a starter stops a program whose secret it couldn't write, or whose start was aborted before it was written. */
@@ -9539,6 +9540,8 @@ export declare class ClaudeKeyHandoffs {
   /**
    * Reads the provider's key and hands it over by its route; nothing is handed over when the managed settings reroute the key, run a policy
    * helper or can't be read, or when the key can't be read, and each throws an `InvalidOperationException` with a fixed message.
+   * Whether or not the provider has a key, it also keeps a mask for every stored Anthropic key, so the process's output hides a key it meets
+   * that isn't its own, and throws with `Resources.claudeStoredKeysUnreadable` when the stored keys can't be read.
    * @param provider The provider whose key the process gets; `null` for none.
    * @param version Claude Code's version output; `null` when unread, which takes the helper route.
    * @param environment The environment Claude Code gets, whose profile folder's managed settings are checked; this process's by default.

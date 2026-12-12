@@ -86,12 +86,15 @@ export class ClaudeKeyHandoffs {
   }
 
   public async handOffAsync(provider: Provider | null, version: string | null, environment: NodeJS.ProcessEnv = process.env): Promise<ClaudeKeyHandoff> {
-    if (Object.isNull(provider) || Object.isNull(provider.apiKeyId))
+    if (Object.isNull(provider) || Object.isNull(provider.apiKeyId)) {
+      await this.keepStoredMasksAsync();
       return ClaudeKeyHandoff.none;
+    }
     await this.refuseManagedRouteAsync(environment);
     const key = await this.readAsync(provider);
     const mask = new SecretMask(key);
     this.diagnostics.keep(mask);
+    await this.keepStoredMasksAsync();
     if (!ClaudeKeyHandoffs.readsDescriptor(this.platform, version)) {
       const grant = await this.issueAsync(key);
       return new ClaudeKeyHandoff(grant, null, this.command.settingsOf(grant), Resources.claudeKeyRoute, {}, mask);
@@ -115,6 +118,15 @@ export class ClaudeKeyHandoffs {
     if (!Object.isNull(handoff.secret))
       handoff.secret.revoke();
     return this.server.revokeAsync(handoff.grant);
+  }
+
+  private async keepStoredMasksAsync(): Promise<void> {
+    try {
+      await this.keepMasksAsync(null);
+    }
+    catch {
+      throw new InvalidOperationException(Resources.claudeStoredKeysUnreadable);
+    }
   }
 
   private async refuseManagedRouteAsync(environment: NodeJS.ProcessEnv): Promise<void> {
