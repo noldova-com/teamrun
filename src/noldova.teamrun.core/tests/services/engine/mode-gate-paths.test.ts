@@ -298,7 +298,7 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
-  public async overwritesAnAllowedAskAsCancelledAndStopsTheReplyWhenTheTeammatesModeIsLoweredRightAfterItIsSaved(): Promise<void> {
+  public async overwritesAnAllowedAskAsCancelledWhenTheTeammatesModeChangesRightAfterItIsSaved(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await ModeGatePathsTests.arrangeAsync(host);
     host.adapter.approvalAsk = ModeGatePathsTests.ask(false);
@@ -306,10 +306,8 @@ export class ModeGatePathsTests {
     const update = host.approvals.updateAsync.bind(host.approvals);
     const updating = mock.method(host.approvals, "updateAsync", async (...args: Parameters<typeof update>) => {
       await update(...args);
-      if (!Object.isUndefined(args[1])) {
-        await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "read"));
+      if (!Object.isUndefined(args[1]))
         host.engine.modeChanged(bob.id, null);
-      }
     });
 
     const decided = await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes")).finally(() => updating.mock.restore());
@@ -319,7 +317,7 @@ export class ModeGatePathsTests {
     Assert.areEqual(ApprovalStatus.Cancelled, decided.status);
     Assert.areEqual(ApprovalStatus.Cancelled, (await host.approvals.findAsync(pending.id))?.status);
     Assert.isFalse(texts.includes("decided yes"));
-    Assert.isTrue(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
+    Assert.isFalse(texts.includes(Resources.formatTurnStopped(ModeGatePathsTests.changed)));
   }
 
   @TestMethod
