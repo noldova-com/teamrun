@@ -138,6 +138,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private allOut: string | null = null;
   private toolCalls: Promise<void> = Promise.resolve();
   private followed: Promise<void> = Promise.resolve();
+  private noting: Promise<unknown> = Promise.resolve();
+  private notes: number = 0;
 
   public constructor(
     message: Message,
@@ -1117,6 +1119,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async noteDetailAsync(reported: TurnDetail): Promise<void> {
+    await this.untilNotedAsync();
     this.windows.note(reported, Date.now());
     const id = reported.providerItemId;
     const known = Object.isNull(id) ? undefined : this.detailsByItem.get(id);
@@ -1234,23 +1237,41 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private async appendLateAsync(text: string, payload: JsonObject): Promise<void> {
     const stored = await this.messages.findAsync(this.message.id);
     if (Object.isNull(stored))
-      return;
+      throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(this.message.id), [this.message.chatId]);
     this.message = stored;
     await this.appendNoteAsync(text, payload);
   }
 
   private async appendNoteAsync(text: string, payload: JsonObject): Promise<void> {
-    for (;;) {
-      const before = this.message;
-      const detail = new MessageDetail(before.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
-      const noted = before.withDetail(detail);
-      await this.messages.updateAsync(noted);
-      if (this.message === before) {
-        this.message = noted;
-        this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(noted.id, detail).toJson()));
-        return;
-      }
+    await this.untilNotedAsync();
+    this.notes++;
+    const noted = this.saveNoteAsync(text, payload);
+    this.noting = Promise.allSettled([noted]);
+    try {
+      await noted;
     }
+    finally {
+      this.notes--;
+    }
+  }
+
+  private async saveNoteAsync(text: string, payload: JsonObject): Promise<void> {
+    const detail = new MessageDetail(this.message.details.length, DetailKind.Note, text, payload, ReplyRun.now(), null);
+    this.message = this.message.withDetail(detail);
+    try {
+      await this.messages.updateAsync(this.message);
+    }
+    catch (error) {
+      this.message = this.message.withDetails(this.message.details.filter(t => t !== detail));
+      await Promise.allSettled([this.messages.updateAsync(this.message)]);
+      throw error;
+    }
+    this.events.publish(new Event(EventName.DetailAppended, new DetailEventPayload(this.message.id, detail).toJson()));
+  }
+
+  private async untilNotedAsync(): Promise<void> {
+    while (this.notes > 0)
+      await this.noting;
   }
 
   private commandStepOf(toolUseId: string): MessageDetail | undefined {
@@ -1293,6 +1314,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async appendDetailAsync(kind: DetailKind, text: string, payload: JsonValue, parentSequence: number | null = null,
     itemId: string | null = null): Promise<MessageDetail> {
+    await this.untilNotedAsync();
     const detail = new MessageDetail(this.message.details.length, kind, text, payload, ReplyRun.now(), parentSequence);
     this.message = this.message.withDetail(detail);
     if (!Object.isNull(itemId))
@@ -1304,6 +1326,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private async noteMovedAsync(moved: string | null, payload: JsonValue, sequence: number | null): Promise<void> {
+    await this.untilNotedAsync();
     const early = Object.isNull(sequence) ? undefined : this.message.details.find(t => t.sequence === sequence);
     if (Object.isNull(moved)) {
       if (!Object.isUndefined(early))

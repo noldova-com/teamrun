@@ -1316,7 +1316,7 @@ export class ReplyRunTests {
     const refused = await Assert.throwsAsync(() => run.moveCommandAsync(0, null), ServiceException);
     const stored = await host.messages.findAsync(reply.id);
 
-    Assert.areEqual(JSON.stringify([["tu1"], ["tu9"]]), JSON.stringify(results.map(t => t.moved)));
+    Assert.areEqual(JSON.stringify([[["tu1"], []], [["tu9"], ["tu9"]]]), JSON.stringify(results.map(t => [t.moved, t.unrecorded])));
     Assert.areEqual(`${ErrorCode.Conflict} ${ErrorCode.Conflict}`, `${late.info.name} ${refused.info.name}`);
     Assert.areEqual(JSON.stringify([MessageStatus.Cancelled, Resources.formatCommandMoved(null)]),
       JSON.stringify([stored?.status, stored?.details.map(t => t.text).join()]));
@@ -1544,42 +1544,64 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  public async savesAMoveNoteAgainAfterADetailThatArrivedWhileItWasBeingSaved(): Promise<void> {
+  public async savesADetailThatArrivesWhileAMoveNoteIsSavedAfterTheNoteWhetherTheNoteIsSavedOrNot(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const reply = new Message("moving-reply", chat.id, 0, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t", null,
-      null, []);
-    await host.messages.insertAsync(reply);
-    const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path);
-    await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
-    const update = host.messages.updateAsync.bind(host.messages);
-    const reached = Promise.withResolvers<void>();
-    const go = Promise.withResolvers<void>();
-    let holding = true;
-    host.messages.updateAsync = async (message, transaction) => {
-      if (holding && !Object.isNull(ReplyRunTests.moveOf(message.details.at(-1)?.payload ?? null))) {
-        holding = false;
-        reached.resolve();
-        await go.promise;
-      }
-      await update(message, transaction);
-    };
-    run.onCommandMovable(new MovableCommand("tu1", () => Promise.resolve(true)));
+    const lines: string[] = [];
+    for (const [index, way] of ["saved", "failed"].entries()) {
+      const reply = new Message(`noting-${way}`, chat.id, index, MessageAuthor.Provider, null, MessageStatus.Pending, [], ReplyRunTests.provenance, "t",
+        null, null, []);
+      await host.messages.insertAsync(reply);
+      const run = new ReplyRun(reply, ReplyRunTests.provenance, new ActiveRun(reply.id), host.messages, host.approvals, host.events, host.directory.path,
+        null, host.log);
+      await run.onDetailAsync(new TurnDetail(DetailKind.Command, "npm test", { toolUseId: "tu1" }, "item-1"));
+      const update = host.messages.updateAsync.bind(host.messages);
+      const reached = Promise.withResolvers<void>();
+      const go = Promise.withResolvers<void>();
+      let holding = true;
+      let early = 0;
+      host.messages.updateAsync = async (message, transaction) => {
+        if (!holding && message.details.some(t => t.text === "Still building") && early >= 0)
+          early++;
+        if (holding && !Object.isNull(ReplyRunTests.moveOf(message.details.at(-1)?.payload ?? null))) {
+          holding = false;
+          reached.resolve();
+          await go.promise;
+          if (way === "failed")
+            throw new RangeError("disk full");
+        }
+        await update(message, transaction);
+      };
+      run.onCommandMovable(new MovableCommand("tu1", () => Promise.resolve(true)));
+      const seen = host.listener.events.length;
 
-    const moving = run.moveCommandAsync(0, null);
-    await reached.promise;
-    await run.onDetailAsync(new TurnDetail(DetailKind.Note, "Still building", null, "item-2"));
-    go.resolve();
-    const returned = await moving;
-    const stored = await host.messages.findAsync(reply.id);
-    await run.endStoppedAsync();
-    const notes = host.listener.events.filter(t => t.name === EventName.DetailAppended).map(t => DetailEventPayload.fromJson(t.payload).detail)
-      .filter(t => !Object.isNull(ReplyRunTests.moveOf(t.payload)));
+      const moving = run.moveCommandsAsync(null, ReplyRunTests.allowedAsync);
+      await reached.promise;
+      const building = run.onDetailAsync(new TurnDetail(DetailKind.Note, "Still building", null, "item-2"));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      const waited = early;
+      early = -1;
+      go.resolve();
+      const result = await moving;
+      await building;
+      host.messages.updateAsync = update;
+      const stored = await host.messages.findAsync(reply.id);
+      const appended = host.listener.events.slice(seen).filter(t => t.name === EventName.DetailAppended)
+        .map(t => DetailEventPayload.fromJson(t.payload).detail).map(t => `${t.sequence} ${t.text}`);
+      lines.push(`${way}: written early ${waited}, moved ${result.moved.join()}, unrecorded ${result.unrecorded.join()}`,
+        `  stored ${stored?.details.map(t => `${t.sequence} ${t.text}`).join(", ")}`, `  appended ${appended.join(", ")}`);
+      await run.endStoppedAsync();
+    }
 
-    const texts = JSON.stringify(["npm test", "Still building", Resources.formatCommandMoved(null)]);
-    Assert.areEqual(texts, JSON.stringify(stored?.details.map(t => t.text)));
-    Assert.areEqual(texts, JSON.stringify(returned.details.map(t => t.text)));
-    Assert.areEqual("2", notes.map(t => t.sequence).join());
+    const noted = Resources.formatCommandMoved(null);
+    Assert.areEqual([
+      "saved: written early 0, moved npm test, unrecorded ",
+      `  stored 0 npm test, 1 ${noted}, 2 Still building`,
+      `  appended 1 ${noted}, 2 Still building`,
+      "failed: written early 0, moved npm test, unrecorded npm test",
+      "  stored 0 npm test, 1 Still building",
+      "  appended 1 Still building"
+    ].join("\n"), lines.join("\n"));
   }
 
   private static async moveCaseAsync(host: CoreHost, chatId: string, index: number, caller: string, state: string, outcome: string,
