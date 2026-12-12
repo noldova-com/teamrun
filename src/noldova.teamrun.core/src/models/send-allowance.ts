@@ -7,9 +7,9 @@
  */
 
 export class SendAllowance {
-  public readonly starts: string | null;
+  public readonly binding: string | null;
 
-  public constructor(starts: string | null) {
-    this.starts = starts;
+  public constructor(binding: string | null) {
+    this.binding = binding;
   }
 }

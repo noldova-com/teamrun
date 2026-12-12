@@ -6,21 +6,27 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdirSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
+import { join, relative } from "node:path";
+
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { PermissionAnswer, PermissionAsk, QuestionAsk, Resources, type SendAsk, SignInCheck, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { AccountLimits, PermissionAnswer, PermissionAsk, QuestionAsk, Resources, type SendAsk, SignInCheck, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
   ApprovalKind,
   ApprovalQuestion,
   ApprovalStatus,
+  AttachmentInput,
   AuthStatus,
+  ChatCreateParams,
   ChatMemberModeParams,
   ChatIdParams,
   ChatMemberParams,
   ChatResponder,
+  ChatPlanFirstParams,
   ChatResponderParams,
   ErrorCode,
   EventName,
@@ -34,6 +40,7 @@ import {
   MessageStatus,
   PermissionPayload,
   ProviderEnabledParams,
+  ProjectOpenParams,
   ProviderIdParams,
   QuestionAnswer,
   QuestionOption,
@@ -41,7 +48,9 @@ import {
   RequestedSettings,
   SenderEnvironment,
   type Teammate,
-  TeammateCreateParams
+  TeammateCreateParams,
+  TeammateFallback,
+  TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -712,7 +721,8 @@ export class PermissionAsksTests {
 
     Assert.areEqual(JSON.stringify(["teamrun.sendMessage", "Send a message to the chat \"Bugs\"", { module: "teamrun", subject: second.id, risk: "Medium",
       details: [{ label: "Chat", kind: "Text", value: "Bugs" }, { label: "Starts", kind: "Text", value: "Bob" },
-        { label: "Folder", kind: "Code", value: project.rootPath },
+        { label: "Runs on", kind: "Text", value: "Bob: Bob · Fake provider, its default mode" },
+        { label: "Folder", kind: "Code", value: realpathSync.native(project.rootPath) },
         { label: "Message", kind: "AgentText", value: "@Bob what changed?" }] }, ["allowOnce", "deny"]]),
     JSON.stringify([card.nativeKind, card.summary, card.payload, card.options.map(t => t.id)]));
     Assert.areEqual(0, before.length);
@@ -844,7 +854,7 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
-  public async refusesAsStaleASendWhoseStartsChangedBeforeTheAllowAndSendsAnAllowedOneOnlyWhileItsStartsHolds(): Promise<void> {
+  public async asksAgainForASendWhoseStartsChangedBeforeTheAllowAndSendsAnAllowedOneOnlyWhileItsBindingHolds(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.allowsSends = false;
     const project = await host.openProjectAsync();
@@ -857,22 +867,227 @@ export class PermissionAsksTests {
 
     const sending = host.engine.sendAsync(params);
     const card = await PermissionAsksTests.pendingAsync(host, first.id);
+    const before = (await host.engine.describeSendAsync(params))?.binding ?? null;
     await host.chats.addMemberAsync(new ChatMemberParams(second.id, carol.id));
     await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(carol.id, null, null)));
     await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
-    const stale = await Assert.throwsAsync(() => sending, ServiceException);
-    const shown = await Assert.throwsAsync(() => host.engine.sendAllowedAsync(params, "No reply: the message only joins the chat"), ServiceException);
+    const again = await PermissionAsksTests.pendingAsync(host, first.id);
+    const shown = await Assert.throwsAsync(() => host.engine.sendAllowedAsync(params, before), ServiceException);
     const unasked = await Assert.throwsAsync(() => host.engine.sendAllowedAsync(params, null), ServiceException);
     const messages = (await PermissionAsksTests.chatAsync(host, second.id)).length;
-    const allowed = await host.engine.sendAllowedAsync(params, "Carol");
+    await host.engine.decideAsync(new ApprovalDecideParams(again.id, Resources.allowOnceOptionId));
+    const sent = await sending;
     const cards = PermissionAsksTests.cards(host);
-    await PermissionAsksTests.endAsync(host, turn, ...allowed.replies.map(t => t.id));
+    await PermissionAsksTests.endAsync(host, turn, ...sent.replies.map(t => t.id));
 
-    Assert.areEqual(JSON.stringify(Array(3).fill([ErrorCode.Conflict, Resources.sendChangedBeforeAllowed])),
-      JSON.stringify([stale, shown, unasked].map(t => [t.info.name, t.info.message])));
+    Assert.areEqual(JSON.stringify(Array(2).fill([ErrorCode.Conflict, Resources.sendChangedBeforeAllowed])),
+      JSON.stringify([shown, unasked].map(t => [t.info.name, t.info.message])));
+    Assert.areEqual(JSON.stringify([Resources.sendStartsNoOne, "Carol"]), JSON.stringify([card, again].map(t => PermissionAsksTests.detailOf(t, "Starts"))));
     Assert.areEqual(0, messages);
-    Assert.areEqual(carol.id, allowed.replies.map(t => t.teammateId).join(","));
-    Assert.areEqual(1, cards);
+    Assert.areEqual(carol.id, sent.replies.map(t => t.teammateId).join(","));
+    Assert.areEqual(2, cards);
+  }
+
+  @TestMethod
+  public async asksAgainForASendWhoseResponderMovedToAnotherProviderBeforeTheAllowThoughItStartsTheSameTeammate(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.allowsSends = false;
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
+    const [carol] = await PermissionAsksTests.teamAsync(host, "Carol");
+    Assert.isDefined(carol);
+    await host.chats.addMemberAsync(new ChatMemberParams(second.id, carol.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(carol.id, null, null)));
+    const other = await host.createProviderAsync();
+    const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
+    const params = PermissionAsksTests.from(host, second.id, "Look", []);
+
+    const sending = host.engine.sendAsync(params);
+    const card = await PermissionAsksTests.pendingAsync(host, first.id);
+    const before = await host.engine.describeSendAsync(params);
+    await host.teammates.updateAsync(new TeammateUpdateParams(carol.id, carol.name, carol.role, other.id, Harness.Provider, null, null));
+    const after = await host.engine.describeSendAsync(params);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    const again = await PermissionAsksTests.pendingAsync(host, first.id);
+    await host.engine.decideAsync(new ApprovalDecideParams(again.id, Resources.denyOptionId));
+    const denied = await Assert.throwsAsync(() => sending, ServiceException);
+    await PermissionAsksTests.endAsync(host, turn);
+
+    Assert.areEqual(JSON.stringify(["Carol", "Carol"]), JSON.stringify([before?.starts, after?.starts]));
+    Assert.areNotEqual(before?.binding, after?.binding);
+    Assert.areEqual(JSON.stringify(["Carol: Carol · Fake provider, its default mode", "Carol: Work · Fake provider, its default mode"]),
+      JSON.stringify([card, again].map(t => PermissionAsksTests.detailOf(t, "Runs on"))));
+    Assert.areEqual(JSON.stringify([ErrorCode.Unauthorized, Resources.sendNotAllowed]), JSON.stringify([denied.info.name, denied.info.message]));
+    Assert.areEqual(0, (await PermissionAsksTests.chatAsync(host, second.id)).length);
+  }
+
+  @TestMethod
+  public async stopsAskingForASendWhoseDefaultTeammatesPlanFirstKeepsChangingBeforeEachAllowAndSendsNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.allowsSends = false;
+    host.adapter.planMode = "plan";
+    host.adapter.modeIds = ["ask", "plan"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
+    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(null, new RequestedSettings("fake", null, null, null, "auto"),
+      (await host.providerOfAsync()).id)));
+    const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
+    const params = PermissionAsksTests.from(host, second.id, "Look", []);
+
+    const sending = host.engine.sendAsync(params);
+    const shown: (string | null)[] = [];
+    for (let round = 0; round < Resources.sendAskRounds; round++) {
+      const card = await PermissionAsksTests.pendingAsync(host, first.id);
+      shown.push(PermissionAsksTests.detailOf(card, "Runs on"));
+      await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(second.id, round % 2 === 0));
+      await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    }
+    const stale = await Assert.throwsAsync(() => sending, ServiceException);
+    const cards = PermissionAsksTests.cards(host);
+    await PermissionAsksTests.endAsync(host, turn);
+
+    const plain = "The chat's default teammate: fake · Fake provider, auto";
+    Assert.areEqual(JSON.stringify([plain, `${plain}, Plan first`, plain]), JSON.stringify(shown));
+    Assert.areEqual(JSON.stringify([ErrorCode.Conflict, Resources.sendChangedBeforeAllowed]), JSON.stringify([stale.info.name, stale.info.message]));
+    Assert.areEqual(Resources.sendAskRounds, cards);
+    Assert.areEqual(0, (await PermissionAsksTests.chatAsync(host, second.id)).length);
+  }
+
+  @TestMethod
+  public async refusesAnAllowedSendWhoseResponderSwitchesAfterItsLastPlanAndBeforeItIsStoredAndStoresNothing(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
+    const [bob, carol] = await PermissionAsksTests.teamAsync(host, "Bob", "Carol");
+    Assert.isDefined(bob);
+    Assert.isDefined(carol);
+    for (const teammate of [bob, carol])
+      await host.chats.addMemberAsync(new ChatMemberParams(second.id, teammate.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(bob.id, null, null)));
+    const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
+    const params = PermissionAsksTests.from(host, second.id, "Look", []);
+    const binding = (await host.engine.describeSendAsync(params))?.binding ?? null;
+    const save = host.attachments.save.bind(host.attachments);
+    let switched: Promise<unknown> | null = null;
+    host.attachments.save = inputs => {
+      switched ??= host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(carol.id, null, null)));
+      return save(inputs);
+    };
+
+    const stale = await Assert.throwsAsync(() => host.engine.sendAllowedAsync(params, binding), ServiceException);
+    await switched;
+    const messages = (await PermissionAsksTests.chatAsync(host, second.id)).length;
+    await PermissionAsksTests.endAsync(host, turn);
+
+    Assert.areEqual(JSON.stringify([ErrorCode.Conflict, Resources.sendChangedBeforeAllowed]), JSON.stringify([stale.info.name, stale.info.message]));
+    Assert.areEqual(0, messages);
+  }
+
+  @TestMethod
+  public async namesTheAccountASustainedResponderStartsOnAsTheFallbackItsTurnWouldTakeWhileItsOwnIsOut(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask"];
+    host.adapter.modeNames = new Map([["ask", "Ask before edits"]]);
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const chats = [await host.createChatAsync(project, "A"), await host.createChatAsync(project, "B"), await host.createChatAsync(project, "C"),
+      await host.createChatAsync(project, "D")];
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const other = await host.createProviderAsync("fake", "Other");
+    const created = await host.teammates.createAsync(new TeammateCreateParams("Carol", "Reviews", work.id, Harness.Provider, null, null));
+    const carol = await host.teammates.updateAsync(TeammateUpdateParams.of(created.id,
+      { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null), new TeammateFallback(other.id, null, null)] }));
+    const members = chats.slice(1).map(t => new ChatMemberParams(t.id, carol.id));
+    for (const member of members)
+      await host.chats.addMemberAsync(member);
+    await host.chats.setMemberSessionAsync(Listed.at(members, 1), "session-c", false, other.id);
+    await host.chats.setMemberSessionAsync(Listed.at(members, 2), "session-d", false, null);
+    const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
+    const describe = async (chatId: string): Promise<SendAsk | null> => host.engine.describeSendAsync(PermissionAsksTests.from(host, chatId, "@Carol look", [carol]));
+
+    const own = await describe(Listed.at(chats, 0).id);
+    await new AccountLimits(host.context).recordAsync(work.id, new Date(host.timer.now()).toISOString(), new Date(host.timer.now() + 3_600_000).toISOString());
+    const described: (SendAsk | null)[] = [];
+    for (const chat of chats)
+      described.push(await describe(chat.id));
+    await PermissionAsksTests.endAsync(host, turn);
+
+    Assert.areEqual(JSON.stringify(["Carol: Work · Fake provider, Ask before edits", "Carol: Spare · Fake provider, Ask before edits",
+      "Carol: Spare · Fake provider, Ask before edits", "Carol: Other · Fake provider, Ask before edits", "Carol: Spare · Fake provider, Ask before edits"]),
+      JSON.stringify([own, ...described].map(t => t?.responders ?? null)));
+    Assert.areNotEqual(own?.binding, described[0]?.binding);
+  }
+
+  @TestMethod
+  public async showsAndBindsASendsFolderWhereItsLinksLeadAndTheFolderAChatWithoutOneWouldGet(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const here = join(host.directory.path, "here");
+    const there = join(host.directory.path, "there");
+    const link = join(host.directory.path, "linked");
+    mkdirSync(here);
+    mkdirSync(there);
+    symlinkSync(here, link, "junction");
+    const linked = await host.chats.createAsync(new ChatCreateParams((await host.projects.openAsync(new ProjectOpenParams(link))).id, "Linked"));
+    const loose = await host.chats.createAsync(new ChatCreateParams(null, "Loose"));
+    await PermissionAsksTests.startTurnAsync(host, first.id);
+    const describe = async (chatId: string): Promise<SendAsk | null> => host.engine.describeSendAsync(PermissionAsksTests.from(host, chatId, "Look", []));
+
+    const before = await describe(linked.id);
+    unlinkSync(link);
+    symlinkSync(there, link, "junction");
+    const after = await describe(linked.id);
+    const unmade = await describe(loose.id);
+
+    Assert.areEqual(JSON.stringify([realpathSync.native(here), realpathSync.native(there)]), JSON.stringify([before?.folder, after?.folder]));
+    Assert.areNotEqual(before?.binding, after?.binding);
+    Assert.areEqual(join(realpathSync.native(host.directory.path), relative(host.directory.path, host.context.chatFolders.pathOf(loose.id))), unmade?.folder);
+  }
+
+  @TestMethod
+  public async namesTheDefaultTeammatesProviderByItsKindAloneWhenItHasNoneOfItsOwnOrIsLabelledAsItsKindAndBindsItsAccount(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
+    await PermissionAsksTests.startTurnAsync(host, first.id);
+    const token = PermissionAsksTests.from(host, second.id, "Look", []).senderToken;
+    const describe = async (providerId: string | null): Promise<SendAsk | null> => host.engine.describeSendAsync(
+      new MessageSendParams(second.id, "Look", new RequestedSettings("fake", null, null), providerId, [], [], null, token));
+
+    const unnamed = await describe(null);
+    const named = await host.createProviderAsync("fake", "Fake provider");
+    const labelled = await describe(named.id);
+    await host.providers.checkAsync(new ProviderIdParams(named.id));
+    const signedIn = await describe(named.id);
+
+    Assert.areEqual(JSON.stringify(Array.from({ length: 3 }, () => "The chat's default teammate: Fake provider, its default mode")),
+      JSON.stringify([unnamed?.responders, labelled?.responders, signedIn?.responders]));
+    Assert.areEqual(3, new Set([unnamed?.binding, labelled?.binding, signedIn?.binding]).size);
+  }
+
+  @TestMethod
+  public async bindsASendToItsTextAndToItsAttachmentsOnlyWhenItHasSome(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
+    await PermissionAsksTests.startTurnAsync(host, first.id);
+    const params = PermissionAsksTests.from(host, second.id, "Look", []);
+    const describe = async (text: string, attachments: readonly AttachmentInput[]): Promise<string | undefined> =>
+      (await host.engine.describeSendAsync(new MessageSendParams(params.chatId, text, null, null, attachments, [], null, params.senderToken)))?.binding;
+    const image = new AttachmentInput("a.png", "image/png", "aGk=", null, null);
+
+    const bindings = [await describe("Look", []), await describe("Look", []), await describe("Look again", []), await describe("Look", [image]),
+      await describe("Look", [new AttachmentInput("b.png", "image/png", "aGk=", null, null)])];
+
+    Assert.areEqual(bindings[0], bindings[1]);
+    Assert.areEqual(5 - 1, new Set(bindings).size);
   }
 
   @TestMethod
@@ -1069,6 +1284,10 @@ export class PermissionAsksTests {
   private static reasonOf(payload: Approval["payload"]): string | null {
     const reason = PermissionPayload.fromJson(payload).details.find(t => t.label === "Why you're asked");
     return Object.isUndefined(reason) ? null : reason.value;
+  }
+
+  private static detailOf(card: Approval, label: string): string | null {
+    return PermissionPayload.fromJson(card.payload).details.find(t => t.label === label)?.value ?? null;
   }
 
   private static cards(host: CoreHost): number {

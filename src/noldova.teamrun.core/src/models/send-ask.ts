@@ -12,12 +12,16 @@ export class SendAsk {
   public readonly title: string;
   public readonly starts: string;
   public readonly folder: string;
+  public readonly responders: string;
+  public readonly binding: string;
 
-  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string) {
+  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string, responders: string, binding: string) {
     this.chatId = chatId;
     this.chatTitle = chatTitle;
     this.title = title;
     this.starts = starts;
     this.folder = folder;
+    this.responders = responders;
+    this.binding = binding;
   }
 }

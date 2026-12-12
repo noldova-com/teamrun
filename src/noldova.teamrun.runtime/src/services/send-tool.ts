@@ -6,8 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { FailureCode } from "@noldova/desktop.protocol";
 import {
   type IToolHandler,
+  MethodFailureException,
   PermissionDetailKind,
   PermissionOption,
   type ToolCall,
@@ -68,19 +70,30 @@ export class SendTool implements IToolHandler {
   }
 
   private async sendAsync(call: ToolCall, params: MessageSendParams, tool: string): Promise<JsonObject> {
-    const ask = await this.sends.describeSendAsync(params);
-    if (!Object.isNull(ask))
-      await this.askAsync(call, ask, params, tool);
-    call.markSending();
-    try {
-      return (await this.sends.sendAllowedAsync(params, ask?.starts ?? null)).toJson();
-    }
-    catch (error) {
-      throw new ToolFailureException(MethodFailures.of(this.moduleId, DispatchedMethod.failureOf(error)));
+    for (let round = 1; ; round++) {
+      const ask = await this.sends.describeSendAsync(params);
+      if (Object.isNull(ask) || await this.askAsync(call, ask, params, tool)) {
+        call.markSending();
+        try {
+          return (await this.sends.sendAllowedAsync(params, ask?.binding ?? null)).toJson();
+        }
+        catch (error) {
+          const failure = DispatchedMethod.failureOf(error);
+          if (!SendTool.isChanged(failure))
+            throw new ToolFailureException(MethodFailures.of(this.moduleId, failure));
+          call.markNothingSent();
+        }
+      }
+      if (round >= CoreResources.sendAskRounds)
+        throw new ToolFailureException(new ToolFailure(ToolFailureCode.Stale, Resources.changedBeforeAllowed));
     }
   }
 
-  private async askAsync(call: ToolCall, ask: SendAsk, params: MessageSendParams, tool: string): Promise<void> {
+  private static isChanged(failure: MethodFailureException): boolean {
+    return failure.failure.code === FailureCode.Conflict && failure.failure.message === CoreResources.sendChangedBeforeAllowed;
+  }
+
+  private async askAsync(call: ToolCall, ask: SendAsk, params: MessageSendParams, tool: string): Promise<boolean> {
     const outcome = await call.requestPermissionAsync({
       action: Resources.formatPermissionAction(this.moduleId, tool),
       subject: ask.chatId,
@@ -88,6 +101,7 @@ export class SendTool implements IToolHandler {
       details: [
         { label: CoreResources.sendChatLabel, kind: PermissionDetailKind.Text, value: ask.chatTitle },
         { label: CoreResources.sendStartsLabel, kind: PermissionDetailKind.Text, value: ask.starts },
+        ...String.isNullOrEmpty(ask.responders) ? [] : [{ label: CoreResources.sendRespondersLabel, kind: PermissionDetailKind.Text, value: ask.responders }],
         { label: CoreResources.sendFolderLabel, kind: PermissionDetailKind.Code, value: ask.folder },
         { label: CoreResources.sendMessageLabel, kind: PermissionDetailKind.AgentText, value: params.text }
       ],
@@ -96,7 +110,6 @@ export class SendTool implements IToolHandler {
     });
     if (!outcome.isAllowed)
       throw new ToolFailureException(MethodFailures.ofDecision(outcome.decision));
-    if ((await this.sends.describeSendAsync(params))?.starts !== ask.starts)
-      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Stale, Resources.changedBeforeAllowed));
+    return (await this.sends.describeSendAsync(params))?.binding === ask.binding;
   }
 }
