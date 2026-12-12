@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type {
-  ApprovalAsk, ITurnListener, QuestionAsk, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn
+  ApprovalAsk, ITurnListener, MovableCommand, QuestionAsk, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer, TurnWake, WakeTurn
 } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage } from "@noldova/teamrun.protocol";
 
@@ -39,6 +39,8 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly owedTasks: (string | null)[] = [];
   public readonly droppedTasks: (string | null)[] = [];
   public readonly sharedFailures: SharedMcpFailure[] = [];
+  public readonly movables: MovableCommand[] = [];
+  public readonly settledCommands: string[] = [];
   public wakeTurn: WakeTurn | null = null;
   public readonly wakeTurns: WakeTurn[] = [];
   public heldWake: Promise<WakeTurn | null> | null = null;
@@ -158,6 +160,14 @@ export class RecordingTurnListener implements ITurnListener {
   public onTaskEndedAsync(end: TaskEnd): Promise<void> {
     this.taskEnds.push(end);
     return Promise.resolve();
+  }
+
+  public onCommandMovable(command: MovableCommand): void {
+    this.movables.push(command);
+  }
+
+  public onCommandSettled(toolUseId: string): void {
+    this.settledCommands.push(toolUseId);
   }
 
   public onWakeOwed(taskId: string | null): void {

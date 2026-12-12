@@ -186,6 +186,9 @@ import type {
   OrganizationChat,
   OrganizationCreateParams,
   OrganizationReportParams,
+  ReportCommandMoveParams,
+  CommandMoveParams,
+  CommandMoveResult,
   ChatMissingFolders,
   ChatPlace,
   ChatPlaceParams,
@@ -926,14 +929,16 @@ export interface ISenderSends {
   describeSendAsync(params: MessageSendParams): Promise<SendAsk | null>;
 
   /**
-   * Sends as `sendAsync` does, without its ask, once the caller's own ask was allowed, and only when who the send starts still reads `starts`.
+   * Sends as `sendAsync` does, without its ask, once the caller's own ask was allowed, and only while the send is still bound as the ask the person
+   * allowed: the same chat and folder, the same responders on the same providers, accounts and modes, the same stop, and the same message.
    * It isn't a method, so nothing a client sends reaches it.
    * @param params The send, with its sender token.
-   * @param starts The Starts the person allowed, or `null` when `describeSendAsync` found nothing to ask.
+   * @param binding The `SendAsk.binding` of the ask the person allowed, or `null` when `describeSendAsync` found nothing to ask.
    * @returns The stored message and zero or more pending replies.
-   * @throws ServiceException as `sendAsync` does, and named `ErrorCode.Conflict` when who the send starts no longer reads `starts`.
+   * @throws ServiceException as `sendAsync` does, and named `ErrorCode.Conflict` when the send is no longer bound as `binding`, checked again inside
+   * the transaction that stores it.
    */
-  sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult>;
+  sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult>;
   /**
    * Publishes `MessageSending` for a teammate's send that is starting: from the chat and teammate whose turn holds the send's
    * sender token, to the send's chat. Nothing is published for a send with no sender token, a turn that ended, or a turn no
@@ -1158,6 +1163,17 @@ export interface ITurnListener {
    *   can't, such as when its turn just ended; `null` withdraws it.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean>) | null): void;
+  /**
+   * Offers a way to move a command the turn waits on to the background, keyed by the `toolUseId` of the command's detail payload; absent on a
+   * listener that takes no move. The adapter withdraws it through `onCommandSettled` once the command ends or moved on its own.
+   * @param command The command's tool use id and its move.
+   */
+  onCommandMovable?(command: MovableCommand): void;
+  /**
+   * Withdraws the move of a command that ended or moved to the background; nothing for an unknown id.
+   * @param toolUseId The command's tool use id.
+   */
+  onCommandSettled?(toolUseId: string): void;
 
   /**
    * Reports that the provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
@@ -2004,6 +2020,15 @@ export interface IMessagesService {
    * @param transaction The transaction to work in, or none for its own.
    */
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * Replaces a message's stored form and logs the update when a stored message has its id, in one transaction, so a message removed meanwhile gets no
+   * update and no logged change.
+   * @param message The message.
+   * @param transaction The transaction to work in, or none for its own.
+   * @returns Whether a stored message had its id and was replaced.
+   */
+  updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   /**
    * Records the id of the checkpoint taken of the reply's folder before a reply.
    * @param messageId The reply's id.
@@ -2677,6 +2702,28 @@ export interface IChatEngine {
    * is refused.
    */
   cancelAsync(params: MessageIdParams): Promise<Message>;
+
+  /**
+   * Moves one command a running reply waits on to the background, through the provider's move for it: the reply carries on, the command
+   * turns into a background task whose end wakes its teammate, and the reply notes "You moved the command to the background.".
+   * @param params The reply and the sequence of its command detail.
+   * @returns The reply as it is after the move.
+   * @throws ServiceException named `ErrorCode.NotFound` when the message does not exist, `ErrorCode.Conflict` when the reply isn't running or
+   * the detail isn't a command its provider offered to move, and `ErrorCode.ProviderError` with the reason when the provider refused.
+   */
+  moveCommandAsync(params: CommandMoveParams): Promise<Message>;
+
+  /**
+   * Moves every command a direct report's running reply in a chat waits on to the background, for the teammate whose turn holds the token,
+   * without asking the person; the reply notes each move with that teammate's name. It checks the turn and the report again before each
+   * move.
+   * @param params The moving turn's token, the report and the chat.
+   * @returns The commands that moved, the ones that had already ended and the ones the provider couldn't move, with their reasons.
+   * @throws ServiceException named `ErrorCode.Unauthorized` when the turn has ended, `ErrorCode.NotFound` when the report or the chat doesn't
+   * exist, `ErrorCode.InvalidParams` when the report isn't the teammate's direct report, and `ErrorCode.Conflict` when the report runs no
+   * reply in the chat or its reply waits on no command that can move.
+   */
+  moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
    * Approves the plan a plan-first reply ended with: appends the plan text, approved, to the reply, records that its member's plan is approved, and
@@ -3383,9 +3430,25 @@ export declare class Resources {
    */
   public static readonly sendStartsSeparator: string;
   /**
+   * The label of a send card's row naming each responder's provider and mode.
+   */
+  public static readonly sendRespondersLabel: string;
+  /**
    * What a send's ask names when it starts the chat's default teammate.
    */
   public static readonly sendDefaultTeammate: string;
+  /**
+   * What a send's ask names as a responder's mode when neither the responder nor its provider names one.
+   */
+  public static readonly sendDefaultMode: string;
+  /**
+   * What a send's ask adds to a responder that plans for the person's approval before it changes anything.
+   */
+  public static readonly sendPlanFirst: string;
+  /**
+   * How many times a send asks the person before it gives up on a destination that keeps changing between the allow and the send.
+   */
+  public static readonly sendAskRounds: number;
   /**
    * What a send's ask says when it starts no one.
    */
@@ -4368,6 +4431,10 @@ export declare class Resources {
    */
   public static readonly taskIdParameterName: string;
   /**
+   * Parameter name of a command's tool use id.
+   */
+  public static readonly toolUseIdParameterName: string;
+  /**
    * Parameter name of a lasting work's key.
    */
   public static readonly keyParameterName: string;
@@ -5062,6 +5129,10 @@ export declare class Resources {
    * The `source` of the note that tells a reply waits on the person's answer while later replies in its chat go ahead.
    */
   public static readonly wentAheadSource: string;
+  /**
+   * The `source` of the note that tells a command of the reply moved to the background, and who moved it.
+   */
+  public static readonly commandMovedSource: string;
   /**
    * The note's text on a reply that waits on the person's answer while later replies in its chat go ahead.
    */
@@ -6545,6 +6616,56 @@ export declare class Resources {
   public static formatBackgroundTaskStopFailed(reason: string): string;
 
   /**
+   * Composes the message for a move to the background the provider refused, with its reason.
+   */
+  public static formatCommandMoveFailed(reason: string): string;
+
+  /**
+   * Composes the message for a step that isn't a running command its provider can move to the background.
+   */
+  public static formatCommandNotMovable(messageId: string, sequence: number): string;
+
+  /**
+   * Composes the message for a step whose command had already ended when the move reached it.
+   */
+  public static formatCommandEnded(messageId: string, sequence: number): string;
+
+  /**
+   * Composes a command move result's entry for a command the provider couldn't move: "{command}: {reason}".
+   */
+  public static formatCommandMoveFailure(command: string, reason: string): string;
+
+  /**
+   * Composes the log line for a command step whose move offer couldn't be written to the reply.
+   */
+  public static formatMovableMarkNotKept(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the log line for a command that moved to the background but whose note naming the mover couldn't be written to the reply.
+   */
+  public static formatCommandMoveNotRecorded(chatId: string, failureKind: string): string;
+
+  /**
+   * Composes the message for a reply that waits on no command that can move to the background.
+   */
+  public static formatNoMovableCommand(messageId: string): string;
+
+  /**
+   * Composes the note of a command moved to the background: "{by} moved the command to the background.", "You" for the person.
+   */
+  public static formatCommandMoved(by: string | null): string;
+
+  /**
+   * Composes the message for a reply that isn't running.
+   */
+  public static formatReplyNotRunning(messageId: string): string;
+
+  /**
+   * Composes the message for a direct report that runs no reply in a chat.
+   */
+  public static formatNoReportReply(name: string, chatId: string): string;
+
+  /**
    * Composes the log line for a stop the provider refused for a task of a teammate who left, with the task's id and the failure's kind, never
    * its command.
    */
@@ -6824,6 +6945,16 @@ export declare class Resources {
    * Composes a send's ask title, which names its chat.
    */
   public static formatSendMessageRequest(title: string): string;
+
+  /**
+   * Names a responder a send starts with the provider it runs on, its mode's name and, when it plans first, Plan first.
+   */
+  public static formatSendResponder(name: string, provider: string, mode: string, planFirst: boolean): string;
+
+  /**
+   * Names a provider as the Providers page does, its label then its kind, or the kind alone when the label is the kind's name.
+   */
+  public static formatSendProvider(label: string, kind: string): string;
 
   /**
    * Composes the conflict message for a conversation whose reply is still open.
@@ -8334,15 +8465,15 @@ export declare class OutsideReply {
  */
 export declare class SendAllowance {
   /**
-   * Whose reply the send started when it was allowed, as `SendAsk.starts` read; the send goes ahead only while it still reads the same.
+   * The `SendAsk.binding` of the ask the person allowed; the send goes ahead only while it is still bound the same.
    */
-  public readonly starts: string | null;
+  public readonly binding: string | null;
 
   /**
    * Creates the allowance.
-   * @param starts Whose reply the allowed send starts.
+   * @param binding The binding of the allowed ask.
    */
-  public constructor(starts: string | null);
+  public constructor(binding: string | null);
 }
 
 /**
@@ -8369,6 +8500,16 @@ export declare class SendAsk {
    * The folder the chat's replies run in: its project's, its attached one or its own.
    */
   public readonly folder: string;
+  /**
+   * Each responder the send starts with the provider it runs on and its mode, one per line; empty when it starts none.
+   */
+  public readonly responders: string;
+  /**
+   * The SHA-256 digest that binds the ask: the chat and its folder; for the chat's default teammate and each teammate the send starts, the teammate,
+   * its provider kind, provider, account, mode and plan-first choice; whether the chain stops at its limit; and the digest of the message, with
+   * one digest per attachment only when the send has attachments.
+   */
+  public readonly binding: string;
 
   /**
    * Creates the ask.
@@ -8377,8 +8518,10 @@ export declare class SendAsk {
    * @param title The ask's title.
    * @param starts Whose reply the send starts.
    * @param folder The folder the chat's replies run in.
+   * @param responders Each responder with its provider and mode.
+   * @param binding The digest that binds the ask.
    */
-  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string);
+  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string, responders: string, binding: string);
 }
 
 /**
@@ -8549,6 +8692,10 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onRetrying(retry: TurnRetry | null): void;
   /** @inheritdoc */
+  public onCommandMovable(command: MovableCommand): void;
+  /** @inheritdoc */
+  public onCommandSettled(toolUseId: string): void;
+  /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
 
   /**
@@ -8639,6 +8786,29 @@ export declare class TurnStart {
    * @throws ArgumentException when a resumed session has no id or a non-null id is blank.
    */
   public constructor(nativeSessionId: string | null, resumedNativeSession: boolean, roleApplied?: RoleApplication | null);
+}
+
+/**
+ * A command a turn waits on that its provider can move to the background, keyed by the `toolUseId` of its command detail.
+ */
+export declare class MovableCommand {
+  /**
+   * The `toolUseId` of the command's detail payload.
+   */
+  public readonly toolUseId: string;
+  /**
+   * Asks the provider to move the command to the background; resolves `false` when the provider found nothing to move, which drops the
+   * command, and rejects with the provider's reason when it refused, which keeps it.
+   */
+  public readonly move: () => Promise<boolean>;
+
+  /**
+   * Initializes the command.
+   * @param toolUseId The command's tool use id.
+   * @param move How to move it.
+   * @throws ArgumentException when `toolUseId` is blank.
+   */
+  public constructor(toolUseId: string, move: () => Promise<boolean>);
 }
 
 /**
@@ -9772,6 +9942,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
+  public updateFoundAsync(message: Message, transaction?: SqlTransaction): Promise<boolean>;
   public setCheckpointAsync(messageId: string, checkpointId: string, transaction?: SqlTransaction): Promise<void>;
   public setCheckpointFolderAsync(messageId: string, folderId: string, transaction?: SqlTransaction): Promise<void>;
 }
@@ -10376,10 +10551,11 @@ export declare class SustainRouter {
   /**
    * @param limits The accounts' kept usage limits.
    * @param usages Reads every account's latest plan usage.
-   * @param usableAsync Tells whether an entry's account can take a turn now, such as being enabled.
+   * @param usableAsync Tells whether an entry's account can take a turn now, such as being enabled, reading inside the given transaction when one is given.
    * @param timer Tells the time a limit's reset is judged by.
    */
-  public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string) => Promise<boolean>, timer: ITimer);
+  public constructor(limits: AccountLimits, usages: () => readonly PlanUsage[], usableAsync: (providerId: string, transaction?: SqlTransaction) => Promise<boolean>,
+    timer: ITimer);
 
   /**
    * Chooses the entry: the teammate's own while it has usage left or while Sustain is off, else the usable fallback with usage left on the session's
@@ -10389,9 +10565,11 @@ export declare class SustainRouter {
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, which it doesn't take again, the teammate's own included; none by default.
    * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
+   * @param transaction The transaction to read in, such as a send's that binds the account its reply starts on; none by default.
    * @returns The entry the turn runs on, `own` itself when it stays.
    */
-  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback>;
+  public chooseAsync(teammate: Teammate, own: TeammateFallback, tried?: ReadonlySet<string>, current?: string | null,
+    transaction?: SqlTransaction): Promise<TeammateFallback>;
 
   /**
    * Chooses the entry as `chooseAsync` does, but tells when none is left: the teammate's own while it has usage left and the chain hasn't tried it,
@@ -10400,16 +10578,19 @@ export declare class SustainRouter {
    * @param own The teammate's own entry, with the turn's model and effort.
    * @param tried The accounts the reply's chain already tried, the teammate's own included.
    * @param current The account the teammate's session in the chat is on, or `null` when it has none; `null` by default.
+   * @param transaction The transaction to read in; none by default.
    * @returns The entry, `own` itself when it stays, or `null` when no entry is left.
    */
-  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null): Promise<TeammateFallback | null>;
+  public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null,
+    transaction?: SqlTransaction): Promise<TeammateFallback | null>;
 
   /**
    * Tells whether an account has no usage left now: its kept limit hasn't ended, or its plan is used up.
    * @param providerId The account's provider id.
+   * @param transaction The transaction to read in; none by default.
    * @returns Whether it is out.
    */
-  public isAccountOutAsync(providerId: string): Promise<boolean>;
+  public isAccountOutAsync(providerId: string, transaction?: SqlTransaction): Promise<boolean>;
 
   /**
    * Reads when an account's usage resets: its kept limit's reset, else the reset of its used-up plan windows.
@@ -11881,6 +12062,43 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @returns `true` once the provider took it; `false` when the turn offers no steer, or its steer refused or failed, which is logged.
    */
   public steer(steer: TurnSteer): Promise<boolean>;
+
+  /**
+   * Keeps a command's move until it settles or moves; ignored after the run ends.
+   * @param command The command's tool use id and its move.
+   */
+  public onCommandMovable(command: MovableCommand): void;
+
+  /**
+   * Drops a command's move.
+   * @param toolUseId The command's tool use id.
+   */
+  public onCommandSettled(toolUseId: string): void;
+
+  /**
+   * Moves the command of a detail to the background and appends a note naming who moved it, with the `source` `commandMoved`, the
+   * `movedToolUseId` and the `byName`, to the reply as stored when the reply ended before the provider answered. The move takes the
+   * command's offer before it starts, so a second move of it at the same time is refused, and refuses on a stopped reply; a failed move
+   * offers it again unless the provider settled the command meanwhile or the reply stopped. A move the provider took stays taken when its
+   * note can't be saved: the note is kept in the reply only once it is saved, and the failure goes to the log.
+   * @param sequence The sequence of the command's detail.
+   * @param by The moving teammate's name, or `null` for the person.
+   * @returns The reply as the run holds it after the move.
+   * @throws ServiceException named `ErrorCode.Conflict` when the detail is no command with a move or its command had already ended, and
+   * `ErrorCode.ProviderError` with the reason when the move failed.
+   */
+  public moveCommandAsync(sequence: number, by: string | null): Promise<Message>;
+
+  /**
+   * Moves every command with a move to the background, in the order they were offered, noting each. Before each move it checks the mover
+   * again and takes that command's offer only then, so a command that ended, moved by another caller or whose reply ended meanwhile is
+   * left alone, and a failed move doesn't stop the others.
+   * @param by The moving teammate's name, or `null` for the person.
+   * @param allowAsync Checks the mover may still move, before each move; what it throws stops the remaining moves.
+   * @returns The commands that moved, the ones that had already ended and the ones whose move failed, named by their steps' first lines.
+   * @throws ServiceException named `ErrorCode.Conflict` when the reply has ended or offers none.
+   */
+  public moveCommandsAsync(by: string | null, allowAsync: () => Promise<void>): Promise<CommandMoveResult>;
 }
 
 /**
@@ -12059,7 +12277,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult>;
+  public sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult>;
   /**
    * @inheritdoc
    */
@@ -12107,6 +12325,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @inheritdoc
    */
   public cancelAsync(params: MessageIdParams): Promise<Message>;
+
+  /**
+   * @inheritdoc
+   */
+  public moveCommandAsync(params: CommandMoveParams): Promise<Message>;
+
+  /**
+   * @inheritdoc
+   */
+  public moveReportCommandsAsync(params: ReportCommandMoveParams): Promise<CommandMoveResult>;
 
   /**
    * @inheritdoc

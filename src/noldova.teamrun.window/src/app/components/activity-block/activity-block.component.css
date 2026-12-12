@@ -140,6 +140,11 @@
   margin-inline-start: calc(-1 * var(--nol-button-padding));
 }
 
+.step-move {
+  display: block;
+  margin-inline-start: var(--nol-icon);
+}
+
 .step-screenshot {
   max-width: 15rem;
 }

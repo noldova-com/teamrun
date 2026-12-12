@@ -1399,6 +1399,38 @@ export class Resources {
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
   public static readonly claudeSettingsArgument: string = "--settings";
+  public static readonly claudeKeyDescriptorVariable: string = "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR";
+  public static readonly processSecretDescriptor: number = 3;
+  public static readonly secretStdio: readonly "pipe"[] = ["pipe", "pipe", "pipe", "pipe"];
+  public static readonly processSecretBreakPattern: RegExp = /[\r\n\0]/u;
+  public static readonly processSecretBreak: string =
+    "A program reads its secret up to the first line break, so the secret can't hold a line break or a null character.";
+  public static readonly hiddenProcessSecret: string = "[secret]";
+  public static readonly claudeKeyDescriptorVersion: string = ProtocolResources.claudeKeyDescriptorVersion;
+  public static readonly anthropicApiAddress: string = "https://api.anthropic.com";
+  public static readonly claudeManagedSource: string = "managed";
+  public static readonly claudeManagedRoute: string = "Claude Code's managed settings set where API requests go or which key they use, "
+    + "so TeamRun didn't hand Claude Code the provider's API key.";
+  public static readonly claudeManagedRouteUnread: string = "TeamRun couldn't read Claude Code's managed settings, "
+    + "so it didn't hand Claude Code the provider's API key.";
+  public static readonly claudeManagedHelper: string = "Claude Code's managed settings run an administrator's policy helper, which TeamRun can't check, "
+    + "so TeamRun didn't hand Claude Code the provider's API key. Use the profile's own sign-in instead of the key, or ask your administrator.";
+  public static readonly claudePolicyClear: string = "clear";
+  public static readonly claudePolicyReroutes: string = "reroutes";
+  public static readonly claudePolicyHelper: string = "helper";
+  public static readonly claudePolicyVerdicts: readonly string[] = [Resources.claudePolicyClear, Resources.claudePolicyReroutes, Resources.claudePolicyHelper];
+  public static readonly claudePolicyTimeout: number = 30_000;
+  public static readonly electronRunAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
+  public static readonly secretMaskBase: number = 257;
+  public static readonly secretMaskModulus: number = 1_000_000_007;
+  public static readonly secretMaskShortestPiece: number = 24;
+  public static readonly secretMaskRunBreak: RegExp = /\s/u;
+  public static readonly claudeShownQuestionPrefix: string = "question-";
+  public static readonly processSecretSpent: string = "The program's secret was already handed to a process, so it can't be handed over again.";
+  public static readonly processStopGrace: number = 5000;
+  public static readonly processSecretUndelivered: string = "TeamRun couldn't hand the program its secret, so it stopped the program.";
+  public static readonly apiKeyUnreadable: string = "TeamRun couldn't read this provider's API key from the system's secret store. "
+    + "Check the key in Settings, API keys.";
   public static readonly claudeKeyTokenBytes: number = 32;
   public static readonly claudeKeyFolderPrefix: string = "teamrun-key-";
   public static readonly claudeKeyTokenFile: string = "token";
@@ -2553,6 +2585,9 @@ export class Resources {
     "ANTHROPIC_BEDROCK_MANTLE_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_AWS_BASE_URL",
     "ANTHROPIC_GOOGLE_CLOUD_BASE_URL", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_AUTH_TOKEN", "ANTHROPIC_AWS_API_KEY",
     "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_CLIENT_CERT", "CLAUDE_CODE_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE"];
+  public static readonly claudeKeyRoute: Readonly<Record<string, string>> = Object.fromEntries([
+    ...Resources.claudeServerClearedVariables.map(t => [t, String.empty]), [Resources.claudeBaseUrlVariable, Resources.anthropicApiAddress],
+    [Resources.claudeAuthTokenVariable, String.empty], [Resources.claudeApiKeyVariable, String.empty]]);
   public static readonly claudeMaxContextTokensVariable: string = "CLAUDE_CODE_MAX_CONTEXT_TOKENS";
   public static readonly claudeServerModelVariables: readonly string[] = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"];
@@ -2742,6 +2777,8 @@ export class Resources {
   public static readonly claudeBypassModeDescription: string = "Runs every tool without asking.";
 
   public static readonly executableParameterName: string = "executable";
+  public static readonly valueParameterName: string = "value";
+  public static readonly keyParameterName: string = "key";
   public static readonly pathParameterName: string = "path";
   public static readonly kindParameterName: string = "kind";
   public static readonly nameParameterName: string = "name";
@@ -3019,6 +3056,13 @@ export class Resources {
   public static readonly piBackgroundCommandsAbility: string = "it has no background commands";
   public static readonly fxBackgroundCommandsAbility: string = "it offers no way to stop one";
   public static readonly acpAgentBackgroundCommandsAbility: string = "for a command it runs in TeamRun's terminal that outlives its tool call or turn";
+  public static readonly codexMoveCommandAbility: string = "it has no request to move a running command; its shell tool returns to it after at most 30 seconds and leaves the command running";
+  public static readonly copilotMoveCommandAbility: string = "only its own developer kit can move one, not the agent protocol TeamRun uses";
+  public static readonly grokMoveCommandAbility: string = "TeamRun doesn't send Grok's own request to move one yet";
+  public static readonly cursorMoveCommandAbility: string = "its agent protocol server offers no way to move one";
+  public static readonly antigravityMoveCommandAbility: string = "it offers no way to move one";
+  public static readonly fxMoveCommandAbility: string = "it moves every command to the background on its own after 30 seconds";
+  public static readonly acpAgentMoveCommandAbility: string = "the agent protocol has no way to let a command TeamRun runs outlive its tool call without ending it";
   public static readonly claudeExplorerAbility: string = "Plan mode";
   public static readonly codexExplorerAbility: string = "a command a rule allows runs outside its sandbox, so an explorer could change files";
   public static readonly copilotExplorerAbility: string = "TeamRun doesn't support this for it yet; Copilot has a read-only mode, but TeamRun names none for it";

@@ -246,6 +246,7 @@ export class Resources {
   public static readonly toolField: string = "tool";
   public static readonly servedToolField: string = "servedTool";
   public static readonly servedInputField: string = "servedInput";
+  public static readonly commandTitleWrapper: RegExp = /^(?:(?:[\w.-]+:?\s+)?(["'`])([\s\S]*)\1|(?:[$>]|[\w.-]+:|run|execute)\s+([\s\S]+))$/iu;
   public static readonly shellCommandField: string = "shellCommand";
   public static readonly shellLanguageField: string = "shellLanguage";
   public static readonly shellOutputField: string = "shellOutput";
@@ -311,6 +312,9 @@ export class Resources {
   public static readonly currentSegmentsPattern: RegExp = /\/(?:\.\/)+/g;
   public static readonly trailingSeparatorsPattern: RegExp = /[\\/]+$/;
   public static readonly protocolVersion: string = "__PROTOCOL_VERSION__";
+  public static readonly claudeKeyDescriptorVersion: string = "2.1.300";
+  public static readonly claudeKeyDescriptorParts: readonly number[] = [2, 1, 300];
+  public static readonly claudeVersionPattern: RegExp = /(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?/u;
 
   public static readonly versionSeparator: string = ".";
   public static readonly versionTextPattern: RegExp = /^[0-9]+\.[0-9]+$/;
@@ -604,6 +608,13 @@ export class Resources {
   public static readonly briefField: string = "brief";
   public static readonly secondsField: string = "seconds";
   public static readonly endedField: string = "ended";
+  public static readonly movedField: string = "moved";
+  public static readonly failedField: string = "failed";
+  public static readonly skippedField: string = "skipped";
+  public static readonly unrecordedField: string = "unrecorded";
+  public static readonly interruptedField: string = "interrupted";
+  public static readonly movableField: string = "movable";
+  public static readonly movedToolUseIdField: string = "movedToolUseId";
   public static readonly runningField: string = "running";
   public static readonly questionsField: string = "questions";
   public static readonly answersField: string = "answers";
@@ -717,6 +728,7 @@ export class Resources {
   public static readonly abilityBackgroundSubAgentsName: string = "A background sub-agent outlives its turn";
   public static readonly abilityStopSubAgentName: string = "Stop one sub-agent";
   public static readonly abilityBackgroundCommandsName: string = "Follow and stop background commands";
+  public static readonly abilityMoveCommandName: string = "Move a running command to the background";
   public static readonly abilityExplorerName: string = "TeamRun's explorer sub-agent";
   public static readonly abilityGeneratedImagesName: string = "Generated images in the reply";
   public static readonly abilityTeamRunToolsName: string = "TeamRun's tools in a turn";

@@ -56,6 +56,7 @@ export class FakeClaudeQuery implements IClaudeQuery {
   public closeFailure: Error | null = null;
   public stopTaskFailure: Error | null = null;
   public stopTaskGate: GateStep | null = null;
+  public readonly backgroundedTools: string[] = [];
   public flagSettingsFailure: Error | null = null;
   public readonly flagSettings: { env?: Record<string, string> }[] = [];
   public readonly permissionModes: PermissionMode[] = [];
@@ -149,6 +150,11 @@ export class FakeClaudeQuery implements IClaudeQuery {
     this.stoppedTasks.push(taskId);
     this.stopped.resolve();
     return this.stopTaskGate?.opened ?? Promise.resolve();
+  }
+
+  public backgroundTasks(toolUseId?: string): Promise<boolean> {
+    this.backgroundedTools.push(toolUseId ?? String.empty);
+    return Promise.resolve(true);
   }
 
   public applyFlagSettings(settings: { env?: Record<string, string> }): Promise<void> {

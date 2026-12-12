@@ -13,7 +13,7 @@ LICENSE file in the root directory of this source tree.
       @if (gitBranch(); as branch) {
         <span class="work-branch">{{ branch }}</span>
       }
-      <span class="work-muted">{{ gitMeta() }}</span>
+      <span class="work-muted work-line" [title]="gitMeta()">{{ gitMeta() }}</span>
     </div>
   </div>
 }
@@ -42,7 +42,21 @@ LICENSE file in the root directory of this source tree.
   <div class="work" data-field="Documents">
     <span class="work-icon material-symbols-rounded" aria-hidden="true">{{ resources.teammateDocumentsIcon }}</span>
     <div class="work-body">
-      <span>{{ documentsText() }}</span>
+      @if (documentNames().length === 0) {
+        <span class="work-line" [title]="documentsText()">{{ documentsText() }}</span>
+      } @else if (documentsFold()) {
+        <button type="button" class="work-files" [attr.aria-expanded]="documentsOpen()" [title]="documentsTitle()"
+          (click)="documentsOpen.set(!documentsOpen())">{{ documentsSummary() }}</button>
+        @if (documentsOpen()) {
+          <ul class="work-files-list">
+            @for (name of documentNames(); track $index) {
+              <li>{{ name }}</li>
+            }
+          </ul>
+        }
+      } @else {
+        <span class="work-files" [title]="documentsTitle()">{{ documentsSummary() }}</span>
+      }
     </div>
   </div>
 }

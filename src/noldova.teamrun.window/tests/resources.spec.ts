@@ -90,6 +90,12 @@ describe("Resources", () => {
     expect(Resources.formatTeammateError("Alice", "Reply in progress")).toBe("@Alice: Reply in progress");
   });
 
+  it("counts a teammate's files, one as a file, and names the first two and how many more", () => {
+    const counted = [["PLAN.md"], ["PLAN.md", "README.md"], ["NOTE.md", "1080.md", "PLAN.md"]].map(t => Resources.formatTeammateDocuments(t));
+
+    expect(counted).toEqual(["1 file · PLAN.md", "2 files · PLAN.md, README.md", "3 files · NOTE.md, 1080.md, +1"]);
+  });
+
   it("never calls a provider an account in a text it holds or writes, leaving the organization chart's icon name alone", () => {
     const all = Object.getOwnPropertyNames(Resources).flatMap(t => texts(Object.getOwnPropertyDescriptor(Resources, t)?.value));
 

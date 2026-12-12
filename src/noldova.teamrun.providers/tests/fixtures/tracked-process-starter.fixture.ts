@@ -11,6 +11,7 @@ export class TrackedProcessStarter implements IProcessStarter {
   public readonly started: ProcessCommand[] = [];
   public readonly processes: StartedProcess[] = [];
   public readonly directories: (string | null)[] = [];
+  public onServerStart: (() => void) | null = null;
   private readonly inner: IProcessStarter = new NodeProcessStarter(new ProcessTerminator(process.platform));
 
   public start(command: ProcessCommand, environment: NodeJS.ProcessEnv, directory: string | null): StartedProcess {
@@ -18,6 +19,8 @@ export class TrackedProcessStarter implements IProcessStarter {
     this.started.push(command);
     this.processes.push(started);
     this.directories.push(directory);
+    if (command.executable === process.execPath)
+      this.onServerStart?.();
     return started;
   }
 
