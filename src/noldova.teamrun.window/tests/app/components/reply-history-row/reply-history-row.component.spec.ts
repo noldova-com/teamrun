@@ -170,7 +170,7 @@ describe("ReplyHistoryRowComponent", () => {
     expect(element().querySelector(".step-body")).toBeNull();
 
     await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("out 0"));
+    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
     element().querySelectorAll<HTMLButtonElement>("button.step")[1]?.click();
     await Wait.until(() => expect(element().querySelectorAll(".step-body")).toHaveLength(2));
     expect(context.count(MethodName.MessageDetails)).toBe(1);
@@ -205,7 +205,7 @@ describe("ReplyHistoryRowComponent", () => {
     await show(reply);
     first.resolve(running(2).toJson());
 
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("out 0"));
+    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
     expect(context.count(MethodName.MessageDetails)).toBe(1);
     expect(afters.map(t => `${t.afterSequence} [${t.sequences.join(",")}]`)).toEqual(["1 []"]);
     expect(element().querySelectorAll("button.step")).toHaveLength(3);
@@ -235,19 +235,19 @@ describe("ReplyHistoryRowComponent", () => {
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
     await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("out 0"));
+    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
 
     reply = SampleData.withStatus(reply, MessageStatus.Running, [
       new MessageDetail(0, DetailKind.Command, "> step 0\nchanged 0", { tool: "Bash", toolUseId: "t0" }, SampleData.timestamp), ...running(5).details.slice(1)]);
     history.restoreChanged("r1", new Set([0]));
     await show(reply);
 
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("changed 0"));
+    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nchanged 0"));
     expect(afters.map(t => `${t.afterSequence} [${t.sequences.join(",")}]`)).toEqual(["2 [0]"]);
     expect(context.count(MethodName.MessageDetails)).toBe(1);
     expect(element().querySelectorAll("button.step")).toHaveLength(5);
     element().querySelectorAll<HTMLButtonElement>("button.step")[4]?.click();
-    await Wait.until(() => expect(element().querySelectorAll(".step-body")[1]?.textContent).toBe("out 4"));
+    await Wait.until(() => expect(element().querySelectorAll(".step-body")[1]?.textContent).toBe("> step 4\nout 4"));
   });
 
   it("keeps the changed steps of a failed read for the next one", async () => {
@@ -257,7 +257,7 @@ describe("ReplyHistoryRowComponent", () => {
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
     await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("out 0"));
+    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
 
     fails = true;
     history.restoreChanged("r1", new Set([0]));
@@ -283,7 +283,7 @@ describe("ReplyHistoryRowComponent", () => {
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
     await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("out 0"));
+    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
 
     history.restoreChanged("r1", new Set([0]));
     reply = running(3);
@@ -305,7 +305,7 @@ describe("ReplyHistoryRowComponent", () => {
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
     await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("out 0"));
+    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
 
     history.restoreChanged("r1", new Set(Array.from({ length: Resources.changedDetailsLimit + 1 }, (_, index) => index)));
     reply = running(3);
@@ -337,7 +337,7 @@ describe("ReplyHistoryRowComponent", () => {
     fixture.componentRef.setInput("panel", ReplyPanel.Activity);
     await fixture.whenStable();
     await click("button.step");
-    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("out 0"));
+    await Wait.until(() => expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0"));
 
     reply = null;
     await show(running(3));
@@ -345,7 +345,7 @@ describe("ReplyHistoryRowComponent", () => {
     await settle(reads[1] as Promise<Message | null>);
 
     expect(context.count(MethodName.MessageDetails)).toBe(1);
-    expect(element().querySelector(".step-body")?.textContent).toBe("out 0");
+    expect(element().querySelector(".step-body")?.textContent).toBe("> step 0\nout 0");
     expect(element().querySelector("[role='alert']")).toBeNull();
   });
 

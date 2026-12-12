@@ -409,6 +409,7 @@ export class Resources {
   public static readonly teammateWorkReading: string = "Reading…";
   public static readonly teammateNoBranch: string = "No branch checked out";
   public static readonly teammateNoFolder: string = "No working folder yet";
+  public static readonly teammateNoRepository: string = "No Git repository";
   public static readonly teammateNoChanges: string = "No changes";
   public static readonly teammateNoUpstream: string = "No upstream branch";
   public static readonly teammateGitMissing: string = "The Git module isn't installed";
@@ -460,6 +461,7 @@ export class Resources {
     [ReviewDecision.Approved]: "Approved"
   };
   public static readonly teammateDocumentSeparator: string = ", ";
+  public static readonly teammateDocumentsShown: number = 2;
   public static readonly teammateCiLabels: Readonly<Record<CheckState, CiLabel>> = {
     [CheckState.Failed]: new CiLabel("CI failed", "ci-failed"),
     [CheckState.Running]: new CiLabel("CI running", "ci-running"),
@@ -692,6 +694,7 @@ export class Resources {
   public static readonly wakeNoteSlot: string = "wakeNote";
   public static readonly codeMark: string = "`";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
+  public static readonly foldedMessageSlot: string = "foldedMessage";
   public static readonly resumeNoteSlot: string = "resumeNote";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
@@ -835,6 +838,8 @@ export class Resources {
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingForTurnLabel: string = "Waiting for its turn";
   public static readonly didNotStartLabel: string = "Did not start";
+  public static readonly runningCommandLabel: string = "Running a command";
+  public static readonly endedCommandLabel: string = "Ran a command";
   public static readonly stepLabel: string = "Step";
   public static readonly deniedStepLabel: string = "Denied";
   public static readonly showMoreLabel: string = "Show more";
@@ -895,6 +900,11 @@ export class Resources {
   public static readonly sentenceEnd: RegExp = /[.!?][*_~`]*(?=\s|$)/;
   public static readonly preloadedCodeLanguages: readonly string[] = ["ts", "bash", "json", "js", "python", "diff", "yaml", "html", "css"];
   public static readonly markdownEscapePattern: RegExp = /\\([!-/:-@[-`{-~])/g;
+  public static readonly markdownBlockMarkPattern: RegExp = /^(?:[ \t]*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+))+/;
+  public static readonly markdownQuoteMarkPattern: RegExp = /^[ \t]*>\s?/;
+  public static readonly markdownQuoteMark: string = ">";
+  public static readonly markdownFenceOpenPattern: RegExp = /^[ \t]*(`{3,}|~{3,})/;
+  public static readonly markdownFenceClosePattern: RegExp = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
   public static readonly markdownEscapeBase: number = 0xe000;
   public static readonly markdownEscapedPattern: RegExp = /[\ue000-\ue07f]/g;
   public static readonly markdownEscapeMark: string = "\\";
@@ -1016,6 +1026,7 @@ export class Resources {
   public static readonly sustainHandoverHeading: string = "The handover, the new session's first prompt";
   public static readonly sustainShowHandover: string = "Show handover";
   public static readonly sustainHideHandover: string = "Hide handover";
+  public static readonly terminalStepTools: readonly string[] = ["terminal_run", "terminal_write"];
   public static readonly commandTools: readonly string[] = ["Bash", "PowerShell"];
   public static readonly readTools: readonly string[] = ["Read"];
   public static readonly searchTools: readonly string[] = ["Glob", "Grep", "WebSearch", "WebFetch", "webSearch"];
@@ -2142,6 +2153,13 @@ export class Resources {
     return `${repository}:${branch}`;
   }
 
+  public static formatTeammateDocuments(names: readonly string[]): string {
+    const shown = names.slice(0, Resources.teammateDocumentsShown);
+    const rest = names.length - shown.length;
+    const listed = rest > 0 ? [...shown, `+${rest}`] : shown;
+    return `${names.length} ${names.length === 1 ? "file" : "files"} · ${listed.join(Resources.teammateDocumentSeparator)}`;
+  }
+
   public static formatTeammateArtifact(kind: string, title: string): string {
     return `${kind}: ${title}`;
   }
@@ -3053,6 +3071,10 @@ export class Resources {
 
   public static formatCompactingFor(duration: string): string {
     return `${Resources.compactingLabel} ${duration}`;
+  }
+
+  public static formatUsedTool(tool: string): string {
+    return `Used ${tool}`;
   }
 
   public static formatCommandCount(count: number): string {

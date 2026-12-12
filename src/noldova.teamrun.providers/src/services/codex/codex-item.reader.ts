@@ -11,6 +11,7 @@ import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import { TurnDetail } from "@noldova/teamrun.core";
 import { ApprovalQuestion, DetailKind, QuestionOption, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import { ShellDialect } from "../../enums/shell-dialect.js";
 import { ShellStep } from "../../models/shell-step.js";
 import { TerminalToolResult } from "../../models/terminal-tool-result.js";
 import { Resources } from "../../resources.js";
@@ -21,6 +22,8 @@ import { PlanDetails } from "../plan-details.js";
 import { ShellCommandReader } from "../shell-command.reader.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
+import { ToolTitleResources } from "../tool-title-resources.js";
+import { ToolTitleReader } from "../tool-title.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
 export class CodexItemReader {
@@ -57,7 +60,7 @@ export class CodexItemReader {
         return CodexItemReader.readToolCall(item, id);
       case Resources.webSearchItemType:
         return new TurnDetail(DetailKind.Note, Resources.formatWebSearch(item.readString(Resources.queryField)),
-          { [Resources.toolField]: Resources.webSearchItemType, [Resources.readOnlyField]: true }, id);
+          { [Resources.toolField]: Resources.webSearchItemType, [Resources.readOnlyField]: true, title: ToolTitleReader.titleOf(Resources.webSearchItemType, item.toJson()) }, id);
       case Resources.contextCompactionItemType:
         return new TurnDetail(DetailKind.Note, Resources.formatContextCompacted(Resources.codexDisplayName), Resources.compactionPayload, id);
       case Resources.enteredReviewModeItemType:
@@ -155,7 +158,8 @@ export class CodexItemReader {
     const mayWrite = CodexItemReader.mayWrite(command);
     const readOnly = actions.length > 0 && actions.every(t => Resources.readingCommandActions.includes(t.readOptionalString(Resources.typeField) ?? String.empty))
       && !mayWrite;
-    const title = mayWrite ? null : CodexItemReader.titleOf(actions) ?? CommandTitleReader.titleOfCall(command);
+    const title = mayWrite ? null : CodexItemReader.titleOf(actions)
+      ?? CommandTitleReader.titleOf(inner ?? command, ShellCommandReader.dialectOf(command) ?? ShellDialect.Posix);
     const writes = WriteTargetReader.targetsOfCall(command);
     return new TurnDetail(DetailKind.Command, text, {
       command, cwd, exitCode, status, ...(denied ? { [Resources.deniedField]: true } : {}), ...(Object.isNull(writes) ? {} : writes.toJson()),
@@ -165,6 +169,11 @@ export class CodexItemReader {
   }
 
   private static titleOf(actions: readonly JsonReader[]): string | null {
+    if (actions.length > 1 && actions.every(t => t.readOptionalString(Resources.typeField) === Resources.readCommandAction && t.hasField(Resources.pathField))) {
+      const files = actions.map(t => t.readNullableString(Resources.pathField)).filter(t => !Object.isNull(t));
+      if (files.length === actions.length)
+        return ToolTitleReader.titleOf(Resources.acpReadKind, null, [...new Set(files)]);
+    }
     const action = actions[0];
     if (actions.length !== 1 || Object.isUndefined(action))
       return null;
@@ -203,6 +212,7 @@ export class CodexItemReader {
       : [...groups].map(([verb, names]) => Resources.formatFileChanges(verb, names.join(Resources.listSeparator))).join(Resources.changeGroupSeparator);
     const described = changes.map(t => ({ path: t.path, kind: t.kind, diff: t.diff }));
     return new TurnDetail(DetailKind.FileChange, text, { files: changes.map(t => t.path), status,
+      title: changes.length > 1 ? ToolTitleResources.edited(changes.map(t => t.path)) : text,
       ...(denied ? { [Resources.deniedField]: true } : {}), changes: described }, id);
   }
 
@@ -245,7 +255,7 @@ export class CodexItemReader {
     const served = server !== ProtocolResources.mcpServerName ? {}
       : { [ProtocolResources.servedToolField]: tool, ...(isKept ? { [ProtocolResources.servedInputField]: args } : {}) };
     return new TurnDetail(DetailKind.Note, String.isNullOrWhitespace(shown) ? call : `${call}${Resources.lineSeparator}${shown}`,
-      { server, tool, status, ...(isKept ? { [Resources.argumentsField]: args } : {}), ...deniedPayload, ...served }, id);
+      { server, tool, status, title: ToolTitleResources.used(tool), ...(isKept ? { [Resources.argumentsField]: args } : {}), ...deniedPayload, ...served }, id);
   }
 
   private static isTerminalStep(item: JsonReader): boolean {
@@ -274,6 +284,6 @@ export class CodexItemReader {
     const tool = item.readString(Resources.toolField);
     const status = item.readString(Resources.statusField);
 
-    return new TurnDetail(DetailKind.Note, Resources.formatToolCall(tool), { tool, status }, id);
+    return new TurnDetail(DetailKind.Note, Resources.formatToolCall(tool), { tool, status, title: ToolTitleResources.used(tool) }, id);
   }
 }

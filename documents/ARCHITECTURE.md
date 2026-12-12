@@ -1451,12 +1451,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A file word with a wildcard (`*`, `?` or `[`, and `*` or `?` in cmd; PowerShell's `-LiteralPath` stays literal) may name several files, so it gets no language; in POSIX an absolute path such as `/src/a.ts` is a file, where cmd takes `/` as a switch.
   The window passes the language only when the print succeeded and its output holds no ANSI escape, so an error or a colored log keeps its own plain or ANSI look.
   Any other output stays plain text in the colors its own ANSI escapes set, which the kit reads and never shows; coloring never changes the text, so Copy output copies the same characters.
-  The title is the provider's own where it gives one: Claude's `description`, and an ACP tool call's `title`, which is already the step's text.
-  Else, for Codex, it comes from the command's only parsed action, when that is a read, a listing or a search.
-  A Codex command that may write, by the check that keeps it from counting as read-only, has no title.
-  Else TeamRun's `CommandTitleReader` reads the command, in the quoting of the shell that runs it: a search, a read of whole files or of a file's start or end, a folder's listing, a change of folder, or a git status, diff or log.
-  A command those rules don't fit, such as one with a flag they don't know, one run by a relative path such as `bin/rg` or `tools\rg.exe`, or one behind a prefix such as `sudo`, or one that pipes, joins commands, redirects, expands a variable or runs over lines, keeps its own first line as its title.
-  The provider puts the title in the step's payload as `title`, and the window shows it in place of the first line.
+  A command step uses the provider's description, or an ACP title when it doesn't repeat the command.
+  Codex uses its parsed read, listing or search action, and groups reads of several files into a count.
+  Otherwise the provider's `CommandTitleReader` recognizes reads, listings, searches, changes of folder and git status, diff or log.
+  Codex skips this for commands that may write.
+  The provider keeps the title in the step's `title` field.
+  Other tool titles name the action and subject or the tool.
+  In the live line and the list of steps, a command with no usable title reads "Running a command" while running and "Ran a command" once finished.
+  Open the step to see its command and output.
+  Pi and local tools keep their output and error flag on the step itself.
 - A file-read tool's step colors its output the same way: the provider's `ReadStep` adds `readOutputLanguage`, the read file's extension in lower case, from the path in the tool's input, Claude's `Read` `file_path` and Pi's `read` `path`, or from the one location of an ACP agent's `read`-kind tool call.
   Claude's `Read` prints each line after its number, so its step also has `readOutputNumbered`, and the card keeps each line's number plain and colors the rest of the line in the language, with the kit's `isOutputNumbered`; Grok's ACP read numbers its lines too and has the same field; Pi's `read` prints the file's lines as they are, and the other ACP agents' reads are left unnumbered.
 - A call of Terminal's `terminal_run` or `terminal_write` shows as a command step that names its terminal, read by the Providers' one `TerminalToolReader` for every provider that names the tool it called.
@@ -2173,10 +2176,16 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   Every send with a sender token asks, whatever carries it.
   Core's `send` asks through the sending turn's own approval, so a `teamrun send` from a turn without the tools, such as Pi's, an ACP turn whose tools aren't listed, or a teammate's shell, shows the same card.
   The tool asks through its call's own permission request instead, since Noldova Desktop holds a tool call's deadline only while that request waits, and then sends through `ISenderSends.sendAllowedAsync`, a call inside the runtime that skips Core's ask; no method reaches it, so nothing in a payload marks a send as asked, and the person sees one card either way.
-  The ask is `teamrun.sendMessage` with the chat's id as its subject, titled `Send a message to the chat "<title>"`, with Allow once and Deny, and the details Chat, Starts and Message, as `ISenderSends.describeSendAsync` gives them; in an unrestricted mode, Core sends without it.
+  The ask is `teamrun.sendMessage` with the chat's id as its subject, titled `Send a message to the chat "<title>"`, with Allow once and Deny, and the details Chat, Starts, Runs on, Folder and Message, as `ISenderSends.describeSendAsync` gives them; in an unrestricted mode, Core sends without it.
+  Runs on names each responder, one per line, with its provider as the Providers page shows it, its label then its kind (`Personal · Claude Code`), its mode's name from the adapter's `modes`, or its `defaultMode`'s when it has none, and Plan first when it plans first; it is left out when the send starts no one.
+  A teammate's provider there is the account its first turn would take: with Sustain on and its own account out, the fallback `SustainRouter.chooseAsync` picks, on the account its session in the chat is on first.
   Starts names the teammates the send starts, as Core picks them: those the text mentions other than the caller, or else the chat's responder, a teammate that is in the chat and isn't the caller, or the chat's default teammate unless the caller is that default teammate in that chat.
   It leaves out a teammate whose provider is gone, turned off, signed out or of a kind TeamRun no longer has, for which Core starts no reply; when it starts no one, it says the message only joins the chat, or, for a send past the hand-off limit, that the chain has reached it.
-  After an allow, Core works Starts out again, and a send whose Starts changed meanwhile, such as one to a chat whose responder the person changed, sends nothing: Core's `send` fails it as `Conflict`, and the tool as `Stale`.
+  The ask carries a binding (`SendAsk.binding`), a SHA-256 digest of the chat and its folder, where its links lead (`CommandWrites.folderKey`, which also takes a chat folder not made yet), which is also the folder the card shows; for the chat's default teammate and each teammate the send starts, the teammate, its provider kind, provider, account (profile folder, API key, server address and signed-in email) and mode, with whether it plans first; whether the chain stops at its limit; and the digest of the message, with one digest per attachment only when the send has attachments, so a send without attachments binds its text alone.
+  After an allow, the tool works the ask out again and asks again when the binding changed.
+  Core then plans the send again inside the transaction that stores the message, reading the chat, its folder, the teammates, the chat's members and responder and each one's provider, mode and Plan first there, works out the binding from that plan and stores the replies that plan prepares; a send whose binding changed meanwhile, such as one to a chat whose responder, folder or responder's provider, mode or Plan first changed, stores nothing and fails as `Conflict` with `sendChangedBeforeAllowed`.
+  Core's `send` then asks again with the new card, and the tool, which marks the call as sending nothing (`ToolCall.markNothingSent`), asks again too; either gives up after `Resources.sendAskRounds` asks, Core as `Conflict` and the tool as `Stale`.
+  Any other failure after the tool marked the call as sending stays `OutcomeUncertain`.
   A send Core would refuse, such as one to a chat that doesn't exist, raises no request and fails as `send` does; a denial, an expiry or a withdrawal fails as a change tool's does, and nothing is sent.
   A send from a provider's own wake that waits behind its chat's other replies asks once that wake's reply starts, since the card belongs to that reply.
   Core's wait for the answer ends when the sending turn ends, and when the request's own signal aborts, such as when a `teamrun send` is stopped, which withdraws the card and sends nothing.

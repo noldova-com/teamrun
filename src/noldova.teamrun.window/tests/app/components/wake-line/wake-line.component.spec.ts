@@ -11,6 +11,7 @@ import { Chat, ChatListParams, DetailKind, Message, MessageAuthor, MessageDetail
   from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { userEvent } from "vitest/browser";
 
 import { MessageControlState } from "../../../../src/app/models/message-control-state";
 import { ChatDetails } from "../../../../src/app/services/chat-details";
@@ -218,6 +219,24 @@ describe("WakeLineComponent", () => {
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
+    it(`turns its chat link toward the text colour on hover with no underline, as a send line's place does (${mode})`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      part = await WakeLinePart.createAsync(new WakeReceived("c1", [reply], null, null));
+      await Wait.until(() => expect(part.text(".wake-chat")).toBe("from First"));
+      const chat = PartReads.one(part.root, ".wake-chat");
+      const probe = part.root.appendChild(document.createElement("span"));
+      probe.style.color = "color-mix(in srgb, var(--nol-link) 70%, var(--nol-text))";
+      const expected = getComputedStyle(probe).color;
+      probe.remove();
+      const resting = getComputedStyle(chat).color;
+
+      await userEvent.hover(chat);
+      const hovered = [getComputedStyle(chat).textDecorationLine, getComputedStyle(chat).color];
+      await userEvent.unhover(chat);
+
+      expect([hovered, resting === hovered[1]]).toEqual([["none", expected], false]);
+    });
+
     it(`renders a teammate's reply as Markdown, as a reply is, starting on its heading's edge, and opens its links through the window (${mode})`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const text = "### 1. Contradictions\n\n**PROPOSED** a fix\n\n- one\n- two\n\nRun `npm test`, see [the docs](https://example.com/docs).";

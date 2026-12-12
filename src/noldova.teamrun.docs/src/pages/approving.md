@@ -181,6 +181,13 @@ Most cards offer **Allow once** and **Deny**, and some offer more:
   You can revoke it on the **Computer use** page; see [Computer use](computer-use.md).
 - The Browser's requests can offer **Allow for this chat** or **Allow this site for the workspace**, and **I'll type it myself**, which puts you in the field to type it yourself.
 
+A teammate's message to another chat asks on a **Send a message to the chat** card, which names the chat, who the message starts, the provider and mode each of them runs on, with **Plan first** when they plan first, the folder and the message.
+The provider reads as on the **Providers** page, such as **Personal · Claude Code**; for a teammate with Sustain on whose own account is out, it is the fallback the reply would start on.
+The folder is where its links lead.
+If any of that changes before the message is sent, such as the chat's folder or a teammate's provider, nothing is sent and a new card asks you again with what changed.
+
+![A Send a message to the chat card naming the chat, who it starts, the provider and mode Bob runs on, the folder and the message, with Allow once and Deny](/screenshots/approving-send-card.png)
+
 While a request waits, the reply and its chat in the Explorer say **Waiting for permission**.
 
 A teammate in an unrestricted mode doesn't ask, except for a high-risk request, which always waits for you.

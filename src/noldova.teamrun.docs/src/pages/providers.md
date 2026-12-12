@@ -175,6 +175,8 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
   Until then, the Codex row says so, and TeamRun's Codex chats show among the Codex app's recent chats.
 - **Memories:** Codex reads its memories in TeamRun, and TeamRun's chats don't add to them.
 - **Commands:** `/review`, `/fork`, `/rename` and `/archive` work in a chat; Codex's other commands run only in its own terminal app.
+- **Persistent effort:** on a model that offers it, the **Persistent** level in the effort menus shows a note under its name: "Can run for hours and uses much more of your plan."
+  While such a turn waits, the reply shows a "Waiting up to …" line with the longest it may wait.
 
 On Windows:
 

@@ -52,6 +52,7 @@ import { FailureDescriber } from "../failure-describer.js";
 import { SummaryText } from "../summary-text.js";
 import { TerminalSecrets } from "../terminal-secrets.js";
 import { TerminalToolReader } from "../terminal-tool.reader.js";
+import { ToolTitleReader } from "../tool-title.reader.js";
 import { WriteTargetReader } from "../write-target.reader.js";
 
 export class ClaudeTurn {
@@ -432,7 +433,7 @@ export class ClaudeTurn {
       const command = ClaudeTurn.commandOf(block.name, input);
       if (!Object.isNull(command))
         this.tasks.noteCommand(block.id, command);
-      const title = Object.isNull(command) ? null : ClaudeTurn.titleOf(block.name, input, command);
+      const title = Object.isNull(command) ? ToolTitleReader.titleOf(block.name, input) : ClaudeTurn.titleOf(block.name, input, command);
       const writes = Object.isNull(command) ? null : WriteTargetReader.targetsOf(command, ClaudeTurn.dialectOf(block.name));
       const served = ClaudeTurn.servedToolOf(block.name);
       const payload = { tool: block.name, input, toolUseId: block.id, ...(Object.isNull(title) ? {} : { [Resources.titleField]: title }),
