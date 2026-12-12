@@ -18,7 +18,7 @@ test("the teammates page's shots: the Teammates tab with three teammates, Edit t
   const page = await app.openChatAsync(scene.variablesIn(app.work), [], DocsScene.SCALE_SWITCHES);
   const team = await DocsTeam.seedAsync(app, page, scene);
   const members = team.panel.locator("nol-teamrun-conversation-members");
-  await expect(members.getByText(DocsTeam.REVIEWER)).toBeVisible({ timeout: 60_000 });
+  await expect(members.getByRole("button", { name: DocsTeam.REVIEWER, exact: true })).toBeVisible({ timeout: 60_000 });
   await DocsShot.takeAsync(page, "teammates-members-bar", members);
 
   await TeamRunApp.showTabAsync(page, "Teammates");
