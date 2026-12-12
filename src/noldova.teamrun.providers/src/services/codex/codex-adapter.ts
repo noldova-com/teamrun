@@ -1278,7 +1278,7 @@ export class CodexAdapter implements IProviderAdapter {
         this.leased.splice(this.leased.indexOf(client), 1);
         if (this.leased.includes(client))
           return;
-        if (this.retired.has(client)) {
+        if (this.retired.delete(client)) {
           this.idle.delete(client);
           void this.stopQuietlyAsync(client);
         }
