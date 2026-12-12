@@ -814,7 +814,7 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   public async readCompaction(provider: Provider | null, nativeSessionId: string): Promise<string | null> {
     try {
-      await this.keys.keepMaskAsync(provider);
+      await this.keys.keepMasksAsync(provider);
     }
     catch {
       return null;

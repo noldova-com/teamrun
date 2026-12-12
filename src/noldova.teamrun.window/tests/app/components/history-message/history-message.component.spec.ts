@@ -48,6 +48,7 @@ import {
   LinkedPaths,
   MessageAttachment,
   MessageAuthor,
+  MessageContentReadParams,
   MessageDetail,
   MessageIdParams,
   MessagePage,
@@ -5682,6 +5683,60 @@ describe("HistoryMessageComponent", () => {
 
       expect([reply, received]).toEqual([expected, expected]);
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+    });
+
+    it("opens clipped text from another chat with each loading note under its preview and retries only the failed read", async () => {
+      await Wait.until(() => expect(store().loaded()).toBe(true));
+      const first = new DeferredResponse();
+      const last = new DeferredResponse();
+      const reads: number[] = [];
+      const full = "First".padEnd(4_096) + " **continued**";
+      const clip = new ContentClip(ContentClip.pathOf(["text"]), 300_000);
+      const message = sentFrom("c1", [
+        new MessageDetail(0, DetailKind.Text, full.slice(0, 4_096), null, SampleData.timestamp, null, [clip]),
+        detail(1, DetailKind.Text, "Middle"),
+        new MessageDetail(2, DetailKind.Text, "Last", null, SampleData.timestamp, null, [clip])
+      ]);
+      context.answer(MethodName.MessageContentRead, t => {
+        const sequence = MessageContentReadParams.fromJson(t).sequence;
+        reads.push(sequence);
+        if (sequence === 2)
+          return last.promise;
+        return reads.length === 1 ? first.promise : new ContentRange(full, full.length, true).toJson();
+      });
+      render(message);
+      await fixture.whenStable();
+      expect(element().querySelector(".clipped-note")).toBeNull();
+      await click(one(".sender-fold"));
+      await Wait.until(() => expect(textOf(".sent-markdown")).toBe("First"), MarkdownWait.coldImport);
+      const parts = element().querySelectorAll(".sent-text .sent-markdown, .sent-text .clipped-note");
+      expect([...parts].map(t => t.textContent?.trim())).toEqual(["First", Resources.loadingRestLabel, "Middle", "Last", Resources.loadingRestLabel]);
+
+      first.reject(new RefusedError("Gone.", ErrorCode.NotFound, message.id));
+      const content = TestBed.inject(ClippedContentService);
+      await Wait.until(() => {
+        fixture.detectChanges();
+        expect(one(".clipped-retry").textContent?.trim()).toBe(Resources.retryLabel);
+      });
+      const preview = box(".sent-markdown");
+      const note = box(".clipped-note");
+      AppearanceFixture.expectPixels(note.left, preview.left);
+      AppearanceFixture.expectPixels(note.top - preview.bottom, AppearanceFixture.measureLook("space-2"));
+      expect(box(".clipped-retry").right).toBeLessThanOrEqual(note.right + 0.5);
+      await click(one(".clipped-retry"));
+      await Wait.until(() => expect(content.withLoaded(message).details[0]?.text).toBe(full));
+      expect(reads).toEqual([0, 2, 0]);
+      last.resolve(new ContentRange("Last line", 9, true).toJson());
+      await Wait.until(() => expect(content.withLoaded(message).details[2]?.text).toBe("Last line"));
+      await show(content.withLoaded(message));
+      await Wait.until(() => expect(textOf(".sent-text strong")).toBe("continued"));
+      const loaded = element().querySelectorAll(".sent-text .sent-markdown");
+      expect([...loaded].slice(1).map(t => t.textContent?.trim())).toEqual(["Middle", "Last line"]);
+      expect(element().querySelector(".clipped-note")).toBeNull();
+      await click(one(".sender-fold"));
+      expect(element().querySelector(".sent-text")).toBeNull();
+      await click(one(".sender-fold"));
+      await Wait.until(() => expect(textOf(".sent-text strong")).toBe("continued"));
     });
 
     it("starts a To line's, a Reply to line's and a message from another chat's opened text one paragraph gap below its line", async () => {

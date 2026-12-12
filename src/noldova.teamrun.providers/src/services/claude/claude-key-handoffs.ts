@@ -13,7 +13,7 @@ import { resolveSettings, type ResolveSettingsOptions, type Settings } from "@an
 
 import "@noldova/context.core";
 import type { IProviderApiKeys } from "@noldova/teamrun.core";
-import { ClaudeKeyGate, type Provider } from "@noldova/teamrun.protocol";
+import { ApiKeyVendor, ClaudeKeyGate, type Provider } from "@noldova/teamrun.protocol";
 
 import { InvalidOperationException } from "../../exceptions/invalid-operation.exception.js";
 import type { ClaudeKeyGrant } from "../../models/claude-key-grant.js";
@@ -100,10 +100,15 @@ export class ClaudeKeyHandoffs {
       { [Resources.claudeKeyDescriptorVariable]: String(Resources.processSecretDescriptor) }, mask);
   }
 
-  public async keepMaskAsync(provider: Provider | null): Promise<void> {
-    if (Object.isNull(provider) || Object.isNull(provider.apiKeyId))
+  public async keepMasksAsync(provider: Provider | null): Promise<void> {
+    if (Object.isNull(this.apiKeys)) {
+      if (!Object.isNull(provider) && !Object.isNull(provider.apiKeyId))
+        throw new InvalidOperationException(Resources.apiKeyUnreadable);
       return;
-    this.diagnostics.keep(new SecretMask(await this.readAsync(provider)));
+    }
+    for (const key of await this.apiKeys.readVendorKeysAsync(ApiKeyVendor.Anthropic))
+      if (!String.isNullOrWhitespace(key))
+        this.diagnostics.keep(new SecretMask(key));
   }
 
   public revokeAsync(handoff: ClaudeKeyHandoff): Promise<void> {

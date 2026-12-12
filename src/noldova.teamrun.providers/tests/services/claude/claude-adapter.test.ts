@@ -19,11 +19,11 @@ import type {
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  Resources as CoreResources, ForkRequest, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException, TitleTurn,
-  TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeReach, WakeTurn
+  Resources as CoreResources, ForkRequest, type IProviderApiKeys, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
+  TitleTurn, TurnMemory, TurnOutcome, TurnRequest, TurnTools, WakeReach, WakeTurn
 } from "@noldova/teamrun.core";
-import { AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility, ReplyPlan,
-  type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport
+import { ApiKeyVendor, AuthStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, MessageAttachment, type OwnMcpServer, type Provider, ProviderAbility,
+  ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition, SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, InvalidOperationException, ProcessCommand,
   ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
@@ -40,6 +40,7 @@ import { GateStep } from "../../fixtures/gate-step.fixture.js";
 import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
+import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { RecordingModelServer } from "../../fixtures/recording-model-server.fixture.js";
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
@@ -3313,6 +3314,52 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async hidesEveryStoredAnthropicKeyInACompactionSummaryWhoseProviderRunsOnItsOwnSignInOrAnotherKey(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const earlier = NamedApiKeys.valueOf("earlier-work-key-0123456789");
+    const current = NamedApiKeys.valueOf("current-home-key-9876543210");
+    const own = host.createProvider("acc-1", "own");
+    const keyed = host.createProvider("acc-2", "keyed").withApiKey("current-home-key-9876543210");
+    for (const provider of [own, keyed]) {
+      mkdirSync(join(provider.profileDir, "projects", "D--work"), { recursive: true });
+      writeFileSync(join(provider.profileDir, "projects", "D--work", "s-1.jsonl"),
+        JSON.stringify({ type: "user", isCompactSummary: true, message: { role: "user", content: `The .env holds ${earlier} and ${current}` } }));
+    }
+    const keys = new NamedApiKeys();
+    keys.vendorKeys.push(earlier, " ", current);
+    const adapter = ClaudeAdapterTests.keyedOnLinux(host, data, keys);
+
+    const summaries = [await adapter.readCompaction(own, "s-1"), await adapter.readCompaction(keyed, "s-1")];
+    await adapter.shutdown();
+    const secret = Resources.hiddenProcessSecret;
+
+    Assert.areEqual(JSON.stringify([`The .env holds ${secret} and ${secret}`, `The .env holds ${secret} and ${secret}`]), JSON.stringify(summaries));
+    Assert.areEqual(JSON.stringify([ApiKeyVendor.Anthropic, ApiKeyVendor.Anthropic]), JSON.stringify(keys.vendorsRead));
+    Assert.areEqual(0, keys.reads);
+  }
+
+  @TestMethod
+  public async readsNoCompactionSummaryOfAKeyedProviderOnAnAdapterWithNoKeyStoreButReadsAnUnkeyedOnesSummary(): Promise<void> {
+    using host = new ClaudeTestHost();
+    using data = new TemporaryDirectory();
+    const own = host.createProvider("acc-1", "own");
+    const keyed = host.createProvider("acc-2", "keyed").withApiKey("k1");
+    for (const provider of [own, keyed]) {
+      mkdirSync(join(provider.profileDir, "projects", "D--work"), { recursive: true });
+      writeFileSync(join(provider.profileDir, "projects", "D--work", "s-1.jsonl"),
+        JSON.stringify({ type: "user", isCompactSummary: true, message: { role: "user", content: "The work so far" } }));
+    }
+    const adapter = new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
+      undefined, undefined, undefined, null, host.idleTimer, null, data.resolve("keys", "claude"), "linux");
+
+    const summaries = [await adapter.readCompaction(own, "s-1"), await adapter.readCompaction(keyed, "s-1")];
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify(["The work so far", null]), JSON.stringify(summaries));
+  }
+
+  @TestMethod
   public async hidesTheKeyAndAPieceOfItInACompactionSummaryOnAFreshAdapterAndInTheModelList(): Promise<void> {
     using host = new ClaudeTestHost();
     using data = new TemporaryDirectory();
@@ -5074,7 +5121,7 @@ export class ClaudeAdapterTests {
     }
   }
 
-  private static keyedOnLinux(host: ClaudeTestHost, data: TemporaryDirectory, keys: FixedApiKeys): ClaudeAdapter {
+  private static keyedOnLinux(host: ClaudeTestHost, data: TemporaryDirectory, keys: IProviderApiKeys): ClaudeAdapter {
     return new ClaudeAdapter(host.command, host.environment, "0.0.1-test", host.factory, host.runner, host.versionReader, host.timings, host.timer,
       undefined, undefined, undefined, null, host.idleTimer, keys, data.resolve("keys", "claude"), "linux");
   }

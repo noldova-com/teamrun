@@ -14,7 +14,7 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { MigrationBuilder, SqlConnection, SqlMigration, SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, CompareResult, DeleteFolderRequest, DeleteFolderResult, ListRequest,
-  PreviewRequest, PreviewResult, ReadRequest, ReadResult, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
+  PreviewRequest, PreviewResult, ReadRequest, ReadResult, ReleaseFolderRequest, RestoreRequest, RestoreResult } from "@noldova/checkpoints.protocol";
 import type { ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, IMcpToolHost, McpToolCallParams, McpToolListParams, ProviderSignInCommand } from "@noldova/teamrun.protocol";
 import type {
@@ -22,6 +22,7 @@ import type {
   ApiKeyCreateParams,
   ApiKeyIdParams,
   ApiKeyRenameParams,
+  ApiKeyVendor,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -2834,6 +2835,19 @@ export interface IChatEngine {
   releaseProjectAsync(project: Project): Promise<void>;
 
   /**
+   * Runs a change that may take a conversation off its work folder, such as a move, a delete or a folder detach, and returns once the
+   * change is done. Then, as background work the engine's idle wait and shutdown cover, it asks the checkpoints module to stop watching
+   * that folder when no conversation uses it any more; the folder's checkpoints stay. The release has no deadline, so one queued behind
+   * the folder's other checkpoint work still happens in its turn; shutdown aborts it. A release the module refuses is logged with
+   * `Resources.formatFolderNotReleased`, never thrown.
+   * @param chatId The conversation the change is for.
+   * @param change The change.
+   * @returns What the change returns.
+   * @throws Whatever the change throws, before any release.
+   */
+  leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
+
+  /**
    * Counts a project's checkpoints through the checkpoints module, for the confirmation of its forget. A count the module fails to give,
    * or doesn't give within `Resources.checkpointListDeadline`, is logged with why. Never rejects.
    * @param project The project.
@@ -3725,6 +3739,7 @@ export declare class Resources {
   public static formatApiKeysUnsupported(displayName: string): string;
   public static formatApiKeyOfAnotherVendor(displayName: string, vendor: string, label: string): string;
   public static formatApiKeyUnreadable(label: string, reason: string): string;
+  public static formatApiKeyNotReadable(label: string): string;
   public static formatApiKeyMissing(label: string): string;
   /**
    * The note a `/compact` reply shows when its provider's row says it can't compact.
@@ -6753,6 +6768,11 @@ export declare class Resources {
    * Composes the refusal of a folder to add that is missing, can't be read or didn't answer in time.
    */
   public static formatFolderNotAdded(path: string): string;
+
+  /**
+   * Composes the log line for a folder no conversation uses that the checkpoints module wasn't told to stop watching.
+   */
+  public static formatFolderNotReleased(folderId: string, reason: string): string;
 
   /**
    * Composes the refusal of a folder to attach whose path isn't absolute.
@@ -10838,6 +10858,7 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void>;
   listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
 
@@ -11253,6 +11274,14 @@ export declare class ReplyCheckpoints {
    * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
    */
   public deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Asks the checkpoints module to stop watching the work folder, which keeps its checkpoints.
+   * @param folder The work folder.
+   * @param signal Ends the release when it aborts.
+   * @throws {Error} When the module refuses the release, or the signal aborts it.
+   */
+  public releaseAsync(folder: WorkFolder, signal?: AbortSignal): Promise<void>;
 }
 
 /**
@@ -12291,6 +12320,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * See {@link IChatEngine.releaseProjectAsync}.
    */
   public releaseProjectAsync(project: Project): Promise<void>;
+
+  /**
+   * See {@link IChatEngine.leaveFolderAsync}.
+   */
+  public leaveFolderAsync<T>(chatId: string, change: () => Promise<T>): Promise<T>;
 
   /**
    * See {@link IChatEngine.countProjectCheckpointsAsync}.
@@ -14112,6 +14146,14 @@ export interface IProviderApiKeys {
    * @returns The label, or `null` when the provider runs on its own sign-in or its key is gone.
    */
   readLabelAsync(provider: Provider): Promise<string | null>;
+  /**
+   * The values of every stored key of the vendor, only to mask them where text written under an earlier key may quote one, never to hand one over.
+   * @param vendor The vendor whose keys are read; no other vendor's value is read.
+   * @returns The values, oldest key first, leaving out a key with no saved value on this computer.
+   * @throws ServiceException named `ErrorCode.Unavailable` when the secret store can't give a key's value, which names the key and leaves out
+   * the secret store's own reason, which could quote a value.
+   */
+  readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
 }
 
 /**
@@ -14129,6 +14171,7 @@ export declare class ApiKeyStore implements IProviderApiKeys {
   public requireAsync(id: string, transaction?: SqlTransaction): Promise<StoredApiKey>;
   public readAsync(provider: Provider): Promise<string | null>;
   public readLabelAsync(provider: Provider): Promise<string | null>;
+  public readVendorKeysAsync(vendor: ApiKeyVendor): Promise<readonly string[]>;
 }
 
 /**
