@@ -15710,14 +15710,6 @@ export declare class AcpAdapter implements IProviderAdapter {
   public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
 
   /**
-   * Notes that Plan first was turned on for these sessions, so a woken reply whose switch to the chat's earlier working mode was still pending is
-   * stopped before any tool once the switch ends.
-   * @param nativeSessionIds The chat's running sessions.
-   * @returns At once.
-   */
-  public plansFirst(nativeSessionIds: readonly string[]): Promise<void>;
-
-  /**
    * Retires the agents kept for these sessions, so each closes once its work ends, an idle one now, and no turn takes it; a session running
    * a turn is retired when that turn ends.
    * @param nativeSessionIds The deleted chat's sessions.

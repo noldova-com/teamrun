@@ -260,6 +260,7 @@ export class ClaudeHiddenListenerTests {
     const moved = await inner.movables[0]!.move();
     const refused = await Assert.throwsAsync(() => inner.movables[1]!.move(), Error);
     const wakeRefused = await Assert.throwsAsync(() => wakeTarget.movables[0]!.move(), Error);
+    const plansFirst = await wake!.plansFirstNowAsync();
     wake!.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", null, null, null), null));
     await wakeResult;
 
@@ -270,6 +271,7 @@ export class ClaudeHiddenListenerTests {
       JSON.stringify([inner.owedTasks, inner.droppedTasks, wakeTarget.owedTasks, wakeTarget.droppedTasks]));
     Assert.isFalse(refused.message.includes(key), refused.message);
     Assert.isFalse(wakeRefused.message.includes(key), wakeRefused.message);
+    Assert.isFalse(plansFirst);
   }
 
   private static showsPieceOf(text: string, key: string): boolean {

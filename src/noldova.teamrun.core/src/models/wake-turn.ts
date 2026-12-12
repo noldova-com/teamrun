@@ -38,17 +38,23 @@ export class WakeTurn implements ITurnListener {
   private readonly toolsHandlers: ((tools: TurnTools) => Promise<void>)[] = [];
   private readonly followHandlers: (() => void)[] = [];
   private readonly senderAdopter: (token: string) => boolean;
+  private readonly planFirstReader: () => Promise<boolean>;
 
   public constructor(environment: Readonly<Record<string, string>>, planFirst: boolean = false, adoptSender: (token: string) => boolean = () => false,
-    mode: string | null = null) {
+    mode: string | null = null, readPlanFirst: () => Promise<boolean> = () => Promise.resolve(planFirst)) {
     this.environment = environment;
     this.planFirst = planFirst;
     this.mode = mode;
     this.senderAdopter = adoptSender;
+    this.planFirstReader = readPlanFirst;
   }
 
   public adoptSender(token: string): boolean {
     return this.senderAdopter(token);
+  }
+
+  public plansFirstNowAsync(): Promise<boolean> {
+    return this.planFirstReader();
   }
 
   public onInterrupt(interrupt: () => void): void {

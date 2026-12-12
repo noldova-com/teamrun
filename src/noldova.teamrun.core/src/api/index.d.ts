@@ -8499,8 +8499,17 @@ export declare class WakeTurn implements ITurnListener {
    * @param planFirst Whether the reply's member plans first when the turn begins.
    * @param adoptSender Routes another sender token to the turn's reply until it ends; refuses every token by default.
    * @param mode The id of the mode the chat holds for the reply's member when the turn begins, or `null` (the default).
+   * @param readPlanFirst Reads whether the reply's member plans first now; answers `planFirst` by default.
    */
-  public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null);
+  public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
+    readPlanFirst?: () => Promise<boolean>);
+
+  /**
+   * Reads whether the reply's member plans first now, which may differ from `planFirst` once the chat changed it after the turn began, so a provider
+   * can check it again right before it lets the turn's tools run.
+   * @returns Whether the member plans first now.
+   */
+  public plansFirstNowAsync(): Promise<boolean>;
 
   /**
    * Routes the sender token of the turn whose process runs this one, which that process's environment still holds, to this turn's reply until the reply

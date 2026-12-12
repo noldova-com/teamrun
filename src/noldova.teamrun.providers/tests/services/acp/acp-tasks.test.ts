@@ -643,14 +643,15 @@ export class AcpTasksTests {
       const listener = new RecordingTurnListener();
       const reply = new RecordingTurnListener();
       reply.decisions.push("yes");
-      listener.wakeTurn = new WakeTurn({}, false, () => false, "ask");
+      let plansFirstNow = false;
+      listener.wakeTurn = new WakeTurn({}, false, () => false, "ask", () => Promise.resolve(plansFirstNow));
       const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
       const adapter = AcpTasksTests.adapter(host, host.elapsedIdleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "hold" });
 
-      const started = await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
+      await adapter.runTurn(host.request("background"), listener, new AbortController().signal);
       AcpTasksTests.endTask(host, { wakeReason: "approve" });
       await Wait.until(() => existsSync(host.directory.resolve("mode-held.txt")), "Grok did not hold the mode switch.");
-      await adapter.plansFirst(raises ? [String(started.nativeSessionId)] : ["other-session"]);
+      plansFirstNow = raises;
       writeFileSync(host.directory.resolve("mode-released.txt"), "");
       await woken;
 
