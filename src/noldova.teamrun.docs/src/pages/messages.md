@@ -90,12 +90,19 @@ When it cuts the work a chat sent to several chats, that chat shows one row, **N
 
 A message a teammate sends from another chat shows the same way, under the teammate's name with *its chat* and the **›** button.
 Such a message or reply shows folded to that line, so a long report doesn't fill the chat.
-Click **›** or press Enter on it to read the whole text, and again to fold it; select *its chat* to go there.
+Click **›** or press Enter on it to read the message, and again to fold it.
+Select *its chat* to go there.
 The opened text takes the line's muted color and smaller size, as an opened **To** or **Reply to** line's text does.
 For an organization chat, you might see **Bob · Operations ›**.
 The person's own messages, and the replies written in this chat, always show in full.
 
 ![A status report from Bob · Operations folded to its sender's line, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)
+
+For a long message, you may see a preview and **Loading the rest…** underneath it.
+If loading fails, TeamRun shows how many characters you can read.
+Choose **Retry** beside that count to load the rest of that part.
+
+![An opened message from another chat showing the first 4,096 of 300,000 characters and the Retry button](/screenshots/messages-retry.png)
 
 A message a teammate sends to its own chat shows like the chat's other messages.
 In the sending teammate's reply, the message it sent shows after the step that sent it, as **To** *the teammates* **in** *the chat* **›**.
