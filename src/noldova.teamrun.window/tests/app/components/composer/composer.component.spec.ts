@@ -6256,7 +6256,7 @@ describe("ComposerComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       AppearanceFixture.expectPixels(frame.left - form.left, Math.max(space(4) * 2, (form.width - AppearanceFixture.toPixels(55)) / 2));
       AppearanceFixture.expectPixels(form.right - frame.right, frame.left - form.left);
-      AppearanceFixture.expectPixels(frame.top - form.top, space(1));
+      AppearanceFixture.expectPixels(frame.top - form.top, space(4));
       AppearanceFixture.expectPixels(form.bottom - frame.bottom, space(6));
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopWidth), border());
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
