@@ -31,7 +31,7 @@ test("the approving page's ACP shot: an added ACP agent's Run a command card wit
   await dialog.getByRole("button", { name: "Local ACP command", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(ApprovingAcp.NAME);
   await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(process.execPath);
-  await dialog.getByRole("textbox", { name: "Arguments", exact: true }).fill(`${ApprovingAcp.DOUBLE}\n${pids}`);
+  await dialog.getByRole("textbox", { name: "Arguments", exact: true }).fill(`${ApprovingAcp.DOUBLE}\n${pids}\nnpm\nrun\ndev`);
   await dialog.getByRole("button", { name: "Add command", exact: true }).click();
   await expect(dialog.getByRole("list", { name: "Local ACP commands" })).toContainText(ApprovingAcp.NAME, { timeout: 60_000 });
   await dialog.getByRole("button", { name: "Done", exact: true }).click();

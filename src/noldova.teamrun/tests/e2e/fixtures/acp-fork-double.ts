@@ -17,6 +17,7 @@ const FORK: string = [
 ].join(" ");
 const pending = new Map<number, (message: JsonReader) => void>();
 const pidFile = process.argv[2] ?? "";
+const shown = process.argv.slice(3);
 let next = 1;
 let offersTerminals = false;
 
@@ -56,7 +57,8 @@ const prompt = async (id: number): Promise<void> => {
     write({ id, result: { stopReason: "end_turn" } });
     return;
   }
-  const created = await call("terminal/create", { sessionId: SESSION, command: process.execPath, args: ["-e", FORK], env: [{ name: "FORK_PIDS", value: pidFile }] });
+  const [command, ...args] = shown.length === 0 ? [process.execPath, "-e", FORK] : shown;
+  const created = await call("terminal/create", { sessionId: SESSION, command, args, env: [{ name: "FORK_PIDS", value: pidFile }] });
   const terminalId = created.readObject("result").readString("terminalId");
   const content = [{ type: "terminal", terminalId }];
   update({ sessionUpdate: "tool_call", toolCallId: "fork", kind: "execute", title: "Start the server", status: "in_progress", content });
