@@ -113,7 +113,7 @@ Point at a card, or reach it with Tab, to see its details:
 
 ## Messages you can watch
 
-When you send a message, you can watch it travel along the lines of the tree: a faint flow while it's being written, a pulse when it's sent, then a glow on the card that receives it.
+When you send a message, you can watch it travel along the lines of the tree: a dotted flow while it's being written, a pulse when it's sent, then a glow on the card that receives it.
 Teammates' messages to each other show the same way.
 A line takes the colour of the unit the message comes from, or else of the one it goes to.
 

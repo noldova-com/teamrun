@@ -188,6 +188,19 @@ describe("OrganizationViewComponent", () => {
   const end = async (selector: string): Promise<void> => {
     one(`.nol-teamrun-flow-overlay ${selector}`).dispatchEvent(new AnimationEvent("animationend"));
   };
+  const swatches = ["blue", "teal", "green", "amber", "orange", "red", "magenta", "purple"];
+  const opaque = (view: Element | null): string => {
+    const paint = Object.isNull(view) ? "rgb(0, 0, 0)" : getComputedStyle(view).backgroundColor;
+    return Object.isNull(view) || !/^rgba\(.*, 0\)$|^transparent$/u.test(paint) ? paint : opaque(view.parentElement);
+  };
+  const channels = (color: string): number[] => (color.match(/\d+(\.\d+)?/gu) ?? []).slice(0, 3).map(t => Number(t));
+  const writingContrast = (): number => {
+    const dots = getComputedStyle(one(".nol-teamrun-flow-overlay .writing"));
+    const background = opaque(one(".chart .tree"));
+    const opacity = Number.parseFloat(dots.opacity);
+    const seen = channels(dots.stroke).map((t, i) => Math.round(t * opacity + (channels(background).at(i) ?? 0) * (1 - opacity)));
+    return AppearanceFixture.contrast(`rgb(${seen.join(", ")})`, background);
+  };
   const holdFlows = (): void => {
     TestBed.overrideProvider(ClockService, { useValue: new FakeClock(Date.parse("2026-09-10T08:05:00.000Z")) });
     const still = document.createElement("style");
@@ -651,19 +664,33 @@ describe("OrganizationViewComponent", () => {
     await create();
     await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending));
     await Wait.until(() => expect(routes()).toEqual(["route writing"]));
-    const dots = getComputedStyle(one(".nol-teamrun-flow-overlay .writing"));
-    const opaque = (view: Element | null): string => {
-      const paint = Object.isNull(view) ? "rgb(0, 0, 0)" : getComputedStyle(view).backgroundColor;
-      return Object.isNull(view) || !/^rgba\(.*, 0\)$|^transparent$/u.test(paint) ? paint : opaque(view.parentElement);
-    };
-    const background = opaque(one(".chart .tree"));
-    const channels = (color: string): number[] => (color.match(/\d+(\.\d+)?/gu) ?? []).slice(0, 3).map(t => Number(t));
-    const opacity = Number.parseFloat(dots.opacity);
-    const seen = channels(dots.stroke).map((t, i) => Math.round(t * opacity + (channels(background).at(i) ?? 0) * (1 - opacity)));
 
-    expect(dots.stroke).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "accent"));
-    expect(AppearanceFixture.contrast(`rgb(${seen.join(", ")})`, background)).toBeGreaterThanOrEqual(3);
+    expect(getComputedStyle(one(".nol-teamrun-flow-overlay .writing")).stroke).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "accent"));
+    expect(writingContrast()).toBeGreaterThanOrEqual(3);
   });
+
+  it.each([ThemeMode.Light, ThemeMode.Dark].flatMap(t => swatches.map((u): [ThemeMode, string] => [t, u])))(
+    "draws a message being written in the default theme's %s mode from a unit whose own color is %s at 3:1 or more against the Tree's background", async (mode, swatch) => {
+      holdFlows();
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await create(() => {
+        organization = new Organization("my-organization", "My organization", null, 0, SampleData.timestamp, SampleData.timestamp,
+          [SampleData.departmentType, new NodeType("team", "Team", "groups", "teal", SampleData.timestamp, SampleData.timestamp)],
+          sample.departments.map(t => t.id === "design" ? new Department("design", "Design", "team", OrganizationParent.person, "alice", 0, "c", "u", swatch)
+            : t),
+          sample.placements);
+      });
+      await flow(asked, answer("r1", asked, "bob", MessageStatus.Pending));
+      await Wait.until(() => expect(routes()).toEqual(["route writing"]));
+      const probe = document.createElement("span");
+      probe.style.color = `var(--nol-swatch-${swatch})`;
+      element().append(probe);
+      const own = getComputedStyle(probe).color;
+      probe.remove();
+
+      expect(getComputedStyle(one(".nol-teamrun-flow-overlay .writing")).stroke).toBe(own);
+      expect(writingContrast()).toBeGreaterThanOrEqual(3);
+    });
 
   it("draws a teammate's send from its start to the teammate of the Organization chat it goes to, from its card up to the middle of its head's edge above it, and none to a chat with no Organization teammate or one the window doesn't know", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
