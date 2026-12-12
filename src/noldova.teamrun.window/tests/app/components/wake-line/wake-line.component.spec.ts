@@ -269,6 +269,17 @@ describe("WakeLineComponent", () => {
     await Wait.until(() => expect([part.context.openedFiles, part.context.links]).toEqual([["D:\\repo\\src/notes.md"], []]));
   });
 
+  it("opens a file link in a finished sub-agent's result from its own chat's folder", async () => {
+    part = await WakeLinePart.createAsync(new WakeReceived(null, [], null, new WakeTask(ProtocolResources.wakeSubAgentTask, "Explore", null,
+      "Found [the notes](src/notes.md).")));
+    await part.toggleAsync();
+    await Wait.until(() => expect(part.root.querySelector(".wake-replies a.nol-markdown-file-link")).not.toBeNull(), MarkdownWait.coldImport);
+
+    PartReads.one(part.root, ".wake-replies a.nol-markdown-file-link").click();
+
+    await Wait.until(() => expect([part.context.openedFiles, part.context.links]).toEqual([["D:\\repo\\src/notes.md"], []]));
+  });
+
   it("opens a menu of Open and the system's folder item on a right-click on a file's chip in a teammate's reply", async () => {
     part = await WakeLinePart.createPreparedAsync(new WakeReceived("c1", [new WakeReply("Alice", MessageStatus.Completed,
       "Read [the architecture](documents/ARCHITECTURE.md) first.")], null, null),
