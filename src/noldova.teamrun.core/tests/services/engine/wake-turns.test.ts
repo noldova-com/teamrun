@@ -606,6 +606,30 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
+  public async logsAStepThatFailsWhileStoppingAnUnconfirmedReplyAndStillStopsItWithItsNote(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    WakeTurnsTests.plans(host.adapter);
+    host.adapter.refusedPlans = ["session-1"];
+    host.adapter.closeSessions = (): Promise<void> => Promise.reject(new Error("The session could not be closed"));
+    const signals: AbortSignal[] = [];
+    host.adapter.holdTurn = (_request, signal) => WakeTurnsTests.untilStopped(signals, signal);
+    const chat = await host.createChatAsync();
+    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Start", new RequestedSettings("fake", null, null, null, "ask"),
+      (await host.providerOfAsync()).id));
+    await host.until("the held turn", () => signals.length === 1);
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+
+    await host.engine.planFirstAsync(chat.id);
+    await host.engine.waitForIdle();
+
+    const reply = await host.messages.findAsync(Listed.at(sent.replies, 0).id);
+    Assert.areEqual(MessageStatus.Cancelled, reply?.status);
+    Assert.areEqual(Resources.formatPlanFirstNotConfirmed(host.adapter.descriptor.displayName),
+      String(reply?.details.findLast(d => d.kind === DetailKind.Note)?.text));
+    Assert.areEqual(true, host.log.lines.includes(Resources.formatPlanFirstStopFailed(Listed.at(sent.replies, 0).id, "Error")));
+  }
+
+  @TestMethod
   public async failsAWakeReplyAndClosesItsToolsWhenHandingThemToTheProviderFails(): Promise<void> {
     const tools = new FakeTurnToolSessions();
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, tools);
