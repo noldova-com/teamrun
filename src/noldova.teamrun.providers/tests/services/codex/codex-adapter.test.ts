@@ -1729,6 +1729,36 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async waitsAtShutdownForAReleasesStopThatFailsAfterShutdownBeganAndStopsTheAppServerAsync(): Promise<void> {
+    using host = new CodexTestHost();
+    const starter = new FlakyStopStarter({ TEAMRUN_FAKE_CODEX_IGNORE_STDIN_END: "1" }, 1);
+    const held = Promise.withResolvers<void>();
+    starter.holding = held.promise;
+    const adapter = new CodexAdapter(host.command, host.environment, host.clientInfo, host.programs.wrap(starter),
+      new ProviderTimings(5000, 5000, 60_000, 60_000, 1000, 300, 1, 500, 200, 1, 20), host.versionReader, new NodeTimer(), undefined, null, null,
+      undefined, undefined, host.idleTimer, null, new NamedApiKeys());
+    const keyed = host.createProvider().withApiKey("k1");
+    await adapter.checkSignIn(keyed);
+    const releasing = adapter.releaseProviderAsync(keyed);
+    await Wait.until(() => starter.stopsAsked === 1, "The release's stop did not begin.");
+    let shut = false;
+    const shutting = adapter.shutdown().then(() => {
+      shut = true;
+    });
+    await Wait.delay(100);
+    const shutBeforeTheStopEnded = shut;
+    held.resolve();
+    await Assert.throwsAsync(() => releasing, Error);
+    await shutting;
+
+    Assert.isFalse(shutBeforeTheStopEnded);
+    Assert.isTrue(starter.refusalsUsed);
+    Assert.areEqual(2, starter.stopsAsked);
+    Assert.areEqual(0, adapter.clientCount);
+    await host.programs.endedAt(1);
+  }
+
+  @TestMethod
   public async describesItselfAndChecksSignIn(): Promise<void> {
     using host = new CodexTestHost();
     const adapter = host.createAdapter();
