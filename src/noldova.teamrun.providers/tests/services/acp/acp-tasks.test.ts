@@ -689,11 +689,15 @@ export class AcpTasksTests {
     reply.decisions.push("yes");
     listener.wakeTurn = new WakeTurn({}, false, () => false, "ask");
     const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
-    const environment = { ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify({ agentCapabilities: { loadSession: true } }) };
+    const capabilities = { agentCapabilities: { loadSession: true, promptCapabilities: { image: false },
+      _meta: { "x.ai/hooks": { blockingEvents: ["PreToolUse", "Stop", "SubagentStop"], decisions: ["block"] } } } };
+    const environment = { ...host.environment, TEAMRUN_FAKE_ACP_CAPABILITIES: JSON.stringify(capabilities) };
 
     const started = await AcpTasksTests.adapter(host, host.elapsedIdleTimer, environment).runTurn(host.request("background"), listener,
       new AbortController().signal);
     AcpTasksTests.endTask(host, { wakeReason: "approve" });
+    const stopped = Resources.formatWakeStoppedForUncheckedMode(Resources.grokDisplayName, Resources.grokAskModeName);
+    await Wait.until(() => reply.texts.includes(stopped), `The woken reply was not stopped: ${reply.texts.join(" | ")}`);
     await woken;
 
     Assert.areEqual(TurnOutcome.Completed, started.outcome);
