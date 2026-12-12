@@ -36,14 +36,7 @@ export class InstructionsService implements IInstructionsService {
     const defaultText = Resources.instructionDefaultOf(params.key);
     if (Resources.lockedInstructions.has(params.key))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatInstructionLocked(Resources.instructionNames[params.key]), [params.key]);
-    const variables = InstructionsService.variablesOf(defaultText);
-    const named = InstructionsService.variablesOf(params.text);
-    const missing = variables.filter(t => !named.includes(t));
-    if (missing.length > 0)
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatInstructionVariablesMissing(missing), [params.key]);
-    const unknown = named.filter(t => !variables.includes(t));
-    if (unknown.length > 0)
-      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatInstructionVariablesUnknown(unknown, variables), [params.key]);
+    InstructionsService.checkVariables(params.key, params.text, defaultText);
     if (params.text === defaultText) {
       await this.removeAsync([params.key]);
       return InstructionsService.instructionOf(params.key, null);
@@ -66,7 +59,9 @@ export class InstructionsService implements IInstructionsService {
       const current = (await this.context.instructionEdits.readAllAsync(transaction)).find(t => t.key === key);
       if (Object.isUndefined(current))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.formatInstructionNotEdited(Resources.instructionNames[key]), [key]);
-      const edit = new StoredInstructionEdit(current.key, current.text, Resources.instructionDefaultOf(current.key), current.editedAt);
+      const defaultText = Resources.instructionDefaultOf(current.key);
+      InstructionsService.checkVariables(current.key, current.text, defaultText);
+      const edit = new StoredInstructionEdit(current.key, current.text, defaultText, current.editedAt);
       await this.writeAsync(edit, transaction, current);
       return edit;
     });
@@ -95,6 +90,17 @@ export class InstructionsService implements IInstructionsService {
 
   private publishChanged(): void {
     this.events.publish(new Event(EventName.InstructionsChanged, null));
+  }
+
+  private static checkVariables(key: InstructionKey, text: string, defaultText: string): void {
+    const variables = InstructionsService.variablesOf(defaultText);
+    const named = InstructionsService.variablesOf(text);
+    const missing = variables.filter(t => !named.includes(t));
+    if (missing.length > 0)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatInstructionVariablesMissing(missing), [key]);
+    const unknown = named.filter(t => !variables.includes(t));
+    if (unknown.length > 0)
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatInstructionVariablesUnknown(unknown, variables), [key]);
   }
 
   private static instructionOf(key: InstructionKey, edit: StoredInstructionEdit | null): Instruction {

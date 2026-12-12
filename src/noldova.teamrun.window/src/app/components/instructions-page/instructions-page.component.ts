@@ -10,7 +10,7 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Component, type Signal, type WritableSignal, computed, inject, signal } from "@angular/core";
 
 import "@noldova/context.core";
-import type { Instruction } from "@noldova/teamrun.protocol";
+import type { Instruction, InstructionKey } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -121,18 +121,24 @@ export class InstructionsPageComponent {
       this.show(instruction, InstructionMode.View);
   }
 
-  protected async reset(instruction: Instruction): Promise<void> {
-    if (await this.store.resetInstructions(instruction.key, t => this.error.set(t)) && this.open() === instruction.key)
-      this.mode.set(InstructionMode.View);
+  protected reset(instruction: Instruction): void {
+    if (this.open() === instruction.key)
+      this.leave(() => void this.resetNow(instruction.key));
+    else
+      void this.resetNow(instruction.key);
   }
 
-  protected async resetAll(): Promise<void> {
-    if (await this.store.resetInstructions(null, t => this.error.set(t)))
-      this.mode.set(InstructionMode.View);
+  protected resetAll(): void {
+    this.leave(() => void this.resetNow(null));
   }
 
   protected async retry(): Promise<void> {
     await this.list();
+  }
+
+  private async resetNow(key: InstructionKey | null): Promise<void> {
+    if (await this.store.resetInstructions(key, t => this.error.set(t)) && (Object.isNull(key) || this.open() === key))
+      this.mode.set(InstructionMode.View);
   }
 
   private show(instruction: Instruction, mode: InstructionMode): void {

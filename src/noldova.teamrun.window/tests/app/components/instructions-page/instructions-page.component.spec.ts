@@ -128,6 +128,26 @@ describe("InstructionsPageComponent", () => {
     expect(page.context.count(MethodName.InstructionEdit)).toBe(0);
   });
 
+  it("asks before a reset drops the open editor's unsaved changes", async () => {
+    await page.openAsync();
+    await userEvent.click(page.button("Edit", page.row(InstructionKey.Scratch)));
+    await userEvent.type(page.one<HTMLTextAreaElement>(".nol-markdown-editor-field"), " More.");
+
+    await userEvent.click(page.one(".nol-teamrun-instructions-reset-all"));
+    await Wait.until(() => expect(page.inDialog(".nol-dialog-title").textContent?.trim()).toBe(Resources.instructionDiscardTitle));
+    page.inDialog<HTMLButtonElement>(".nol-teamrun-cancel").click();
+    await Wait.until(() => expect(document.querySelector("nol-dialog")).toBeNull());
+    const kept = page.one<HTMLTextAreaElement>(".nol-markdown-editor-field").value;
+    await userEvent.click(page.button("Reset", page.row(InstructionKey.Scratch)));
+    await Wait.until(() => expect(document.querySelector("nol-dialog .nol-teamrun-confirm")).not.toBeNull());
+    page.inDialog<HTMLButtonElement>(".nol-teamrun-confirm").click();
+
+    await Wait.until(() => expect(page.element().querySelector(".nol-markdown-editor-field")).toBeNull());
+    expect(kept.endsWith(" More.")).toBe(true);
+    const resets = page.context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.InstructionReset));
+    expect(resets.map(t => InstructionKeyParams.fromJson(Required.of(t.parameters)).key)).toEqual([InstructionKey.Scratch]);
+  });
+
   it("finds a text by its name, when it's sent or its words, marks the match and says when only the text matched", async () => {
     await page.openAsync();
 

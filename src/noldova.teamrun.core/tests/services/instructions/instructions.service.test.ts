@@ -121,6 +121,22 @@ export class InstructionsServiceTests {
   }
 
   @TestMethod
+  public async refusesToKeepAnEditThatLacksAVariableTheNewDefaultNamesAndLeavesItMarked(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const service = InstructionsServiceTests.service(host);
+    await InstructionsServiceTests.storeAsync(host, InstructionKey.Scratch, "Keep notes.", "An earlier default.");
+
+    const refused = await Assert.throwsAsync(() => service.keepAsync(new InstructionKeyParams(InstructionKey.Scratch)), ServiceException);
+    const marked = Listed.at((await service.listAsync()).filter(t => t.key === InstructionKey.Scratch), 0);
+
+    Assert.areEqual(ErrorCode.InvalidParams, refused.info.name);
+    Assert.areEqual("Keep {scratch folder} in the text: TeamRun fills it in.", refused.message);
+    Assert.isTrue(marked.defaultChanged);
+    Assert.areEqual("An earlier default.", marked.baseText);
+    Assert.areEqual(0, host.listener.names().filter(t => t === EventName.InstructionsChanged).length);
+  }
+
+  @TestMethod
   public async skipsAStoredKeyTeamRunNoLongerNamesAndNeverGivesALockedTextToATurn(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await InstructionsServiceTests.storeAsync(host, "Retired", "Old.", "Old.");
