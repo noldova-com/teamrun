@@ -81,6 +81,7 @@ The card names the module and the tool, the teammate and its chat, such as `Git 
 A link to a GitHub issue or pull request in a message, yours or a teammate's, shows as a chip with GitHub's mark.
 The same chip appears in a message from another chat, a sub-agent's result or a thought in the **Activity** panel.
 Its card shows the item's state, number, title, repository and author, and each part opens its page on GitHub.
+A link to a GitHub Actions run, one of its jobs, or a commit shows as a chip too: a run's card shows its workflow, conclusion, duration, branch and commit, and a commit's its message, author and lines changed.
 
 - `owner/repository#123` counts too.
 - A bare `#123` counts as an item of the chat's own repository, when the folder's Git remote is on `github.com`.
