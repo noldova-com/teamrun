@@ -1050,7 +1050,7 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
-  public async namesTheDefaultTeammatesProviderByItsKindAloneWhenItHasNoneOfItsOwnOrIsLabelledAsItsKind(): Promise<void> {
+  public async namesTheDefaultTeammatesProviderByItsKindAloneWhenItHasNoneOfItsOwnOrIsLabelledAsItsKindAndBindsItsAccount(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const first = await host.createChatAsync(project);
@@ -1063,10 +1063,12 @@ export class PermissionAsksTests {
     const unnamed = await describe(null);
     const named = await host.createProviderAsync("fake", "Fake provider");
     const labelled = await describe(named.id);
+    await host.providers.checkAsync(new ProviderIdParams(named.id));
+    const signedIn = await describe(named.id);
 
-    Assert.areEqual(JSON.stringify(["The chat's default teammate: Fake provider, its default mode", "The chat's default teammate: Fake provider, its default mode"]),
-      JSON.stringify([unnamed?.responders, labelled?.responders]));
-    Assert.areNotEqual(unnamed?.binding, labelled?.binding);
+    Assert.areEqual(JSON.stringify(Array.from({ length: 3 }, () => "The chat's default teammate: Fake provider, its default mode")),
+      JSON.stringify([unnamed?.responders, labelled?.responders, signedIn?.responders]));
+    Assert.areEqual(3, new Set([unnamed?.binding, labelled?.binding, signedIn?.binding]).size);
   }
 
   @TestMethod
