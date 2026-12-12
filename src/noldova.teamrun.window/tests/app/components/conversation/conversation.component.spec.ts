@@ -42,7 +42,6 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
-import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { WaitingListEdges } from "../../../fixtures/waiting-list-edges.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -53,6 +52,7 @@ import { MessageFocus } from "../../../../src/app/models/message-focus";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
 import { Resources } from "../../../../src/resources";
+import { Required } from "../../../fixtures/required.fixture";
 
 describe("ConversationComponent", () => {
   const answer = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", MessageStatus.Completed,
@@ -62,6 +62,7 @@ describe("ConversationComponent", () => {
   const elsewhere = new Message("n0", "c2", 0, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "From the *second* tab")], null,
     SampleData.timestamp, null, SampleData.timestamp);
   let context: FakeWindowPartContext;
+  let replied: Message = answer;
   let shown: WritableSignal<boolean>;
   let fixture: ComponentFixture<ConversationComponent>;
 
@@ -73,10 +74,11 @@ describe("ConversationComponent", () => {
   };
 
   beforeEach(() => {
+    replied = answer;
     shown = signal(false);
     context = SampleData.createContext()
       .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
-      .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "c2" ? [elsewhere] : [SampleData.userMessage, answer], false, false)
+      .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "c2" ? [elsewhere] : [SampleData.userMessage, replied], false, false)
         .toJson())
       .answer(MethodName.ChatRename, () => (store().conversation("c1") ?? SampleData.conversation).withTitle("Renamed", SampleData.timestamp).toJson());
     TestBed.configureTestingModule({
@@ -324,7 +326,7 @@ describe("ConversationComponent", () => {
 
     it("spaces the folded activity summary equally between the reply header and the first paragraph", async () => {
       AppearanceFixture.apply(undefined, mode);
-      const completed = SampleData.withStatus(answer, MessageStatus.Completed, [
+      replied = SampleData.withStatus(answer, MessageStatus.Completed, [
         SampleData.detail(0, DetailKind.Reasoning, "Check the parser."),
         new MessageDetail(1, DetailKind.Command, "git status", { tool: "Bash", shellCommand: "git status", toolUseId: "s" }, SampleData.timestamp),
         new MessageDetail(2, DetailKind.Note, "Clean", { toolUseId: "s", isError: false }, SampleData.timestamp),
@@ -332,7 +334,6 @@ describe("ConversationComponent", () => {
         new MessageDetail(4, DetailKind.Note, "3 tests passed", { toolUseId: "t", isError: false }, SampleData.timestamp),
         SampleData.detail(5, DetailKind.Text, "All three parser tests passed.")
       ]);
-      context.answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, completed], false, false).toJson());
       element().style.width = "1024px";
       shown.set(true);
       await Wait.until(() => expect(WaitingListEdges.replyTextOf(element())?.textContent).toContain("parser tests"), MarkdownWait.coldImport);
@@ -365,6 +366,26 @@ describe("ConversationComponent", () => {
       const paragraph = Required.of(WaitingListEdges.replyTextOf(element())).getBoundingClientRect();
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       expect((paragraph.top - header.bottom) / rem).toBeCloseTo(0.3125, 4);
+    });
+
+    it.each([
+      { reply: "a finished reply's footer row", status: MessageStatus.Completed },
+      { reply: "a running reply's row with Stop", status: MessageStatus.Running }
+    ])("leaves a space step between $reply, the history's last row, and the composer's top edge", async ({ status }) => {
+      const steps = Array.from({ length: 24 }, (_, index) => `Step ${index + 1} is done.`).join("\n\n");
+      replied = new Message("m2", "c1", 1, MessageAuthor.Provider, "m1", status, [SampleData.detail(0, DetailKind.Text, steps)], SampleData.provenance,
+        SampleData.timestamp, SampleData.timestamp, status === MessageStatus.Completed ? SampleData.timestamp : null);
+      context.answer(MethodName.ApprovalList, () => []);
+      shown.set(true);
+      await Wait.until(() => expect(element().querySelector(".history")?.textContent).toContain("Step 24 is done."), MarkdownWait.coldImport);
+      await settle();
+      const gap = (): number => {
+        const last = Required.of([...element().querySelectorAll("nol-teamrun-history-message")].at(-1));
+        return Required.of(element().querySelector(".nol-teamrun-composer-card")).getBoundingClientRect().top
+          - Required.of(last.querySelector(".nol-message-footer")).getBoundingClientRect().bottom;
+      };
+
+      await Wait.until(() => expect(Math.abs(gap() - AppearanceFixture.measureLook("space-4"))).toBeLessThan(1));
     });
 
     it("starts the history right under the teammate row, with no line between them", async () => {

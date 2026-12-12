@@ -6256,7 +6256,7 @@ describe("ComposerComponent", () => {
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
       AppearanceFixture.expectPixels(frame.left - form.left, Math.max(space(4) * 2, (form.width - AppearanceFixture.toPixels(55)) / 2));
       AppearanceFixture.expectPixels(form.right - frame.right, frame.left - form.left);
-      AppearanceFixture.expectPixels(frame.top - form.top, space(1));
+      AppearanceFixture.expectPixels(frame.top - form.top, space(4));
       AppearanceFixture.expectPixels(form.bottom - frame.bottom, space(6));
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopWidth), border());
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopLeftRadius), AppearanceFixture.measureLook("radius-large"));
@@ -6268,7 +6268,7 @@ describe("ComposerComponent", () => {
       expect(getComputedStyle(field()).borderTopStyle).toBe("none");
     });
 
-    it("insets the card in a panel a space-3 from the sides and bottom and a space-1 from the top, wide and folded tight alike", async () => {
+    it("insets the card in a panel a space-3 from the sides and bottom and a space-4 from the top, wide and folded tight alike", async () => {
       await prepare();
       await render();
       fixture.componentRef.setInput("inPanel", true);
@@ -6280,7 +6280,7 @@ describe("ComposerComponent", () => {
         const frame = box(card());
         AppearanceFixture.expectPixels(frame.left - form.left, space(3));
         AppearanceFixture.expectPixels(form.right - frame.right, space(3));
-        AppearanceFixture.expectPixels(frame.top - form.top, space(1));
+        AppearanceFixture.expectPixels(frame.top - form.top, space(4));
         AppearanceFixture.expectPixels(form.bottom - frame.bottom, space(3));
       };
 

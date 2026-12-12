@@ -121,6 +121,17 @@ Nothing is moved or deleted, so the old memory stays where it was.
 With Follow the teammate, teammates that work in the same folder no longer share its memory: each starts with a copy of what they shared, then keeps its own.
 For a project whose path is longer than 200 characters, Claude Code ends the folder's name with a hash TeamRun doesn't match, so The usual folder may not be the one your own Claude Code uses for it, and memory saved under Claude Code's name isn't copied in.
 
+## API keys
+
+Open **Settings › API keys** to manage keys by vendor.
+Under **Add an API key**, choose the **Vendor**, give the key a **Name** you'll recognise, enter the **Key** and choose **Add key**.
+For [Claude Code](providers.md#claude-code), choose Anthropic.
+
+Above the form, the page lists each key by name with its value hidden and shows which providers use it.
+TeamRun keeps the value in your system's secret store.
+You can rename a key or remove it.
+Removal takes effect immediately, without confirmation, and switches every provider using the key back to its own sign-in.
+
 ## Outside sessions
 
 **Outside sessions**, off by default, lets a coding agent running outside TeamRun on this computer list your recent chats, post into them or into a teammate's own chat for outside messages, and read the replies to its own messages.
@@ -156,8 +167,10 @@ See [What each provider can do](provider-features.md).
   By default they are `h:mm a`, such as 6:00 PM, and `MMM d, yyyy, h:mm a`.
 - **Computer use (preview)**, off by default, lets teammates see your screen and use your apps, on Windows and macOS; **Show a border while an agent uses the computer**, on by default, draws a border around every display while a teammate controls it.
   See [Computer use](computer-use.md).
-- **Open a link you click**, **In the app's browser** by default, or **In your browser**: where a link you click in the app opens; Ctrl+click (Cmd+click on macOS) opens it in the other place.
+- **Open a link you click**, **In the app's browser** by default, or **In your browser**: where links in the app open.
+  Ctrl+click (Cmd+click on macOS) opens them in the other place.
   **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
+  Inside a [Browser page](browser.md#follow-a-link-yourself), those shortcuts open links in a background tab.
   A provider's sign-in page always opens in your own browser.
 - **Accounts and hosts** is where you sign in to GitHub and Azure DevOps.
   See [Git and GitHub](git.md).

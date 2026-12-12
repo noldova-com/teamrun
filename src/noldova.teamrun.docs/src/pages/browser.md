@@ -11,10 +11,16 @@ Open it with the Browser button in the top bar, or **Open the chat's Browser pag
 
 ![A chat with its Browser page open beside it, and the reply's Browser step](/screenshots/browser-chat-page.png)
 
+### Follow a link yourself
+
+When you follow a link inside the Browser page, the site opens and joins the workspace's allowed sites if it isn't there already.
+Inside that page, middle-click or Ctrl+click (Cmd+click on macOS) opens a link in a background tab so you can keep your place.
+A teammate's clicks stay within the sites the workspace allows.
+
 ### What teammates may do
 
-- **Read a page, take a screenshot, and open a page on a site the project allows:** no card.
-- **Open a site the project doesn't allow yet:** a card asks you; you can allow it once, or allow the site for the workspace.
+- **Read a page, take a screenshot, and open a page on a site the workspace allows:** no card.
+- **Open a site the workspace doesn't allow yet:** a card asks you; you can allow it once, or allow the site for the workspace.
 - **Click and type:** a card asks you, unless you allowed it earlier for the chat.
   In an unrestricted mode, only a high-risk one asks, such as typing into a password field or sending a form that has one.
   A card can offer **I'll type it myself**: you type into the field yourself, for example a password, and the teammate never sees it.

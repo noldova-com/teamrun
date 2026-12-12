@@ -25,6 +25,8 @@ import type { AcpMcpTool } from "../../models/acp-mcp-tool.js";
 import type { AcpPlan } from "../../models/acp-plan.js";
 import { AcpRoutedCall } from "../../models/acp-routed-call.js";
 import { AcpServedTool } from "../../models/acp-served-tool.js";
+import { AcpTerminalGrant } from "../../models/acp-terminal-grant.js";
+import type { AcpTerminalLaunch } from "../../models/acp-terminal-launch.js";
 import { AcpToolCall } from "../../models/acp-tool-call.js";
 import { AcpUnreadImage } from "../../models/acp-unread-image.js";
 import { ReadStep } from "../../models/read-step.js";
@@ -76,6 +78,7 @@ export class AcpTurn implements IAcpClientListener {
   private restarting: boolean = false;
   private readonly asking: Map<string, AbortController> = new Map();
   private readonly cancelled: Set<string> = new Set();
+  private readonly grants: AcpTerminalGrant[] = [];
   private readonly tools: Map<string, JsonObject> = new Map();
   private readonly images: Map<string, SavedImage> = new Map();
   private readonly unreadImages: Map<string, AcpUnreadImage> = new Map();
@@ -175,10 +178,34 @@ export class AcpTurn implements IAcpClientListener {
       this.images.clear();
     }
     this.cancelled.clear();
+    this.grants.length = 0;
   }
 
   public get isActive(): boolean {
     return this.active;
+  }
+
+  public async authorizeTerminalAsync(id: string, launch: AcpTerminalLaunch): Promise<boolean> {
+    if (!this.active || !this.canAsk || this.readOnlyChat || this.cancelled.delete(id))
+      return false;
+    if (this.allowsAll && !this.planning)
+      return true;
+    const granted = launch.assignments.length > 0 || !launch.isPlain ? -1 : this.grants.findIndex(t => t.command === launch.commandLine
+      && (Object.isNull(t.directory) ? launch.folder : t.directory) === launch.directory);
+    if (granted >= 0) {
+      this.grants.splice(granted, 1);
+      return true;
+    }
+    const cancel = new AbortController();
+    this.asking.set(id, cancel);
+    const allow = new ApprovalOption(Resources.acpTerminalRunOption, Resources.acpTerminalAllowName, ApprovalOutcome.Approved, ApprovalScope.Once);
+    const options = [allow, new ApprovalOption(Resources.acpTerminalSkipOption, Resources.acpTerminalRejectName, ApprovalOutcome.Denied, ApprovalScope.Once)];
+    const summary = AcpTurn.cleaned(Resources.formatAcpTerminalAsk(launch.commandLine, launch.directory, launch.assignments));
+    const input = { [Resources.commandField]: launch.commandLine, [Resources.cwdField]: launch.directory,
+      ...(launch.assignments.length === 0 ? {} : { [Resources.acpEnvField]: { ...launch.variables } }) };
+    const choice = await this.listener.onApprovalRequested(new ApprovalAsk(`${this.sessionId}:${id}`, ApprovalKind.Command, Resources.acpExecuteKind, summary,
+      input, options), cancel.signal).finally(() => this.asking.delete(id));
+    return !cancel.signal.aborted && this.active && choice === allow.id;
   }
 
   public get keepsSubAgents(): boolean {
@@ -466,6 +493,8 @@ export class AcpTurn implements IAcpClientListener {
     const toolCallId = tool.readOptionalString(Resources.acpToolCallIdField);
     if (options.some(t => t.id === choice && t.outcome === ApprovalOutcome.Denied) && !Object.isUndefined(toolCallId))
       await this.denyAsync(AcpTurn.keyOf(toolCallId, scope));
+    if (!Object.isNull(command) && options.some(t => t.id === choice && t.outcome === ApprovalOutcome.Approved))
+      this.grants.push(new AcpTerminalGrant(command, AcpTurn.cwdOf(tool)));
     return { outcome: { outcome: Resources.acpSelected, optionId: choice } };
   }
 
@@ -931,6 +960,11 @@ export class AcpTurn implements IAcpClientListener {
 
   private static commandOf(tool: JsonReader): string | null {
     return AcpTurn.commandIn(tool.toJson())?.trim() ?? null;
+  }
+
+  private static cwdOf(tool: JsonReader): string | null {
+    const cwd = AcpTurn.objectOf(tool.toJson()[Resources.acpRawInputField])?.[Resources.cwdField];
+    return Object.isString(cwd) ? cwd : null;
   }
 
   private static commandIn(tool: JsonObject): string | null {
