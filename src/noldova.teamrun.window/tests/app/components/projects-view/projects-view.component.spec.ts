@@ -1330,13 +1330,14 @@ describe("ProjectsViewComponent", () => {
 
     it("draws chat rows 1.5rem high and 0.125rem apart under the window's tree look, and New chat, Open folder and headers 1.625rem high, 0.25rem apart",
       async () => {
-        conversations = [SampleData.conversation, second, scratch];
+        const notes = scratchOf("c6", "Notes", "2026-09-12T08:00:00.000Z");
+        conversations = [SampleData.conversation, scratch, notes];
         await create();
         AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
         TreeRowLook.paint(document.body);
         try {
           const box = (target: Element): DOMRect => target.getBoundingClientRect();
-          const [first, next] = [conversationRow(second.title), conversationRow(scratch.title)];
+          const [first, next] = [conversationRow(scratch.title), conversationRow(notes.title)];
           const [newChat, openFolder] = [action(Resources.newConversationLabel), action(Resources.openProjectLabel)];
 
           AppearanceFixture.expectPixels(box(first).height, AppearanceFixture.toPixels(1.5));
