@@ -17,6 +17,7 @@ import { ButtonComponent, ButtonVariant, IconButtonComponent, ScrollEndFollower,
 
 import { Resources } from "../../../resources";
 import { BackgroundTaskStoreService } from "../../services/background-task-store.service";
+import { ChatDetails } from "../../services/chat-details";
 import { ChatStoreService } from "../../services/chat-store.service";
 
 @Component({
@@ -44,6 +45,8 @@ export class BackgroundTasksViewComponent {
   private readonly clearButton: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("clearButton", { read: ElementRef });
   private readonly finishedList: Signal<ElementRef<HTMLElement> | undefined> = viewChild("finishedList", { read: ElementRef });
   private readonly views: WritableSignal<ReadonlyMap<string, ToolCallViews>> = signal(new Map());
+  private readonly folds: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
+  private opensFailed: boolean = ChatDetails.openFailedSteps();
   private readonly isAllShown: WritableSignal<boolean> = signal(false);
   private follower: ScrollEndFollower = new ScrollEndFollower(Resources.listFollowDistance);
 
@@ -88,6 +91,12 @@ export class BackgroundTasksViewComponent {
       this.conversationId();
       this.follower = new ScrollEndFollower(Resources.listFollowDistance);
     });
+    effect(() => {
+      const opens = ChatDetails.openFailedSteps();
+      if (opens && !this.opensFailed)
+        untracked(() => this.readOpenedOutputs());
+      this.opensFailed = opens;
+    });
     afterRenderEffect(() => {
       const isOpen = this.isFinishedOpen();
       if (this.running().length + (isOpen ? this.shownFinished().length : 0) > 0 && this.host.isConnected)
@@ -99,11 +108,16 @@ export class BackgroundTasksViewComponent {
     this.follower.see(this.host);
   }
 
-  protected viewsOf(task: BackgroundTask): ToolCallViews {
-    return this.views().get(task.id) ?? ToolCallViews.empty;
+  protected viewsOf(task: BackgroundTask, call: ToolCall): ToolCallViews {
+    const views = this.views().get(task.id) ?? ToolCallViews.empty;
+    const folded = this.folds().get(task.id);
+    return !Object.isUndefined(folded) ? views.withExpanded(call, !folded)
+      : task.status === BackgroundTaskStatus.Failed ? views.withExpanded(call, ChatDetails.openFailedSteps()) : views;
   }
 
-  protected remember(task: BackgroundTask, views: ToolCallViews): void {
+  protected remember(task: BackgroundTask, call: ToolCall, views: ToolCallViews): void {
+    if (this.viewsOf(task, call).isExpanded(call) !== views.isExpanded(call))
+      this.folds.update(t => new Map([...t, [task.id, !views.isExpanded(call)]]));
     this.views.update(t => new Map([...t, [task.id, views]]));
   }
 
@@ -156,6 +170,14 @@ export class BackgroundTasksViewComponent {
 
   protected retry(conversationId: string): void {
     this.tasks.retry(conversationId);
+  }
+
+  private readOpenedOutputs(): void {
+    const loading = this.tasks.outputLoading();
+    const failed = this.tasks.outputFailed();
+    for (const task of this.shownFinished().filter(t => this.isFinishedOpen() && t.status === BackgroundTaskStatus.Failed && Object.isNull(t.output)
+      && Object.isUndefined(this.folds().get(t.id)) && !loading.has(t.id) && !failed.has(t.id)))
+      void this.tasks.readOutput(task);
   }
 
   private outputStateOf(task: BackgroundTask): ToolCallOutputState {

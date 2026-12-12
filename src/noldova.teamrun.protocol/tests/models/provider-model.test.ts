@@ -142,6 +142,24 @@ export class ProviderModelTests {
   }
 
   @TestMethod
+  public keepsEffortNotesThroughJsonWritesNoneWhenEmptyAndRefusesABlankNoteOrOneForALevelNotListed(): void {
+    const model = new ProviderModel("astra", "Astra", "", ["medium", "persistent"], true, null, null, "medium", {}, [], null, null, null, null,
+      { persistent: "Runs for hours." });
+    const plain = new ProviderModel("id", "Label", "", ["low"], false, null, null, "low");
+
+    Assert.areEqual("Runs for hours.", ProviderModel.fromJson(model.toJson()).effortNotes["persistent"]);
+    Assert.isFalse(Object.hasOwn(plain.toJson(), "effortNotes"));
+    Assert.areEqual(0, Object.keys(ProviderModel.fromJson(plain.toJson()).effortNotes).length);
+    Assert.areEqual("$.effortNotes.low", Assert.throws(() => ProviderModel.fromJson({ ...plain.toJson(), effortNotes: { low: 1 } }), JsonException).path);
+    Assert.areEqual("effortNotes", Assert.throws(() => new ProviderModel("id", "Label", "", ["low"], false, null, null, null, {}, [], null, null, null, null,
+      { low: " " }), ArgumentException).parameterName);
+    Assert.areEqual("effortNotes", Assert.throws(() => new ProviderModel("id", "Label", "", ["low"], false, null, null, null, {}, [], null, null, null, null,
+      { max: "Max" }), ArgumentException).parameterName);
+    Assert.areEqual("effortNotes", Assert.throws(() => new ProviderModel("id", "Label", "", null, false, null, null, null, {}, [], null, null, null, null,
+      { low: "Low" }), ArgumentException).parameterName);
+  }
+
+  @TestMethod
   public keepsTheConfiguredEffortAndItsNameThroughJsonEvenWhenTheModelDoesNotListItAndWritesNoneWhenUnset(): void {
     const model = new ProviderModel("astra", "Astra", "", ["low", "medium"], true, null, null, "low", { xhigh: "Extra high" }, [], null, null, null, "xhigh");
     const plain = new ProviderModel("id", "Label", "", ["low"], false, null, null, "low");

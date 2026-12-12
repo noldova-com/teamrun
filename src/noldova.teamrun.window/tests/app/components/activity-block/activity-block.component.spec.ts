@@ -473,6 +473,36 @@ describe("ActivityBlockComponent", () => {
     expect([[...expansion.activity()], [...expansion.activityClosed()]]).toEqual([[3], []]);
   });
 
+  it("folds a failed step and a failed call in a sub-agent with Open failed steps off, each marked Failed, and opens both once it's on", async () => {
+    const context = SampleData.createContext();
+    context.changeSetting(Resources.openFailedStepsSetting, false);
+    ChatDetails.register(context);
+    const failed: Message = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
+      new MessageDetail(0, DetailKind.Command, "> make\nmake: no rule", { tool: "Bash", toolUseId: "t1" }, SampleData.timestamp),
+      new MessageDetail(1, DetailKind.Note, "exit 2", { toolUseId: "t1", isError: true }, SampleData.timestamp),
+      new MessageDetail(2, DetailKind.SubAgent, "Explore the parser",
+        new SubAgent("a0", "Explore", "Explore the parser", "claude-haiku-5", SubAgentStatus.Completed, false, 1, 100).toJson(), SampleData.timestamp),
+      new MessageDetail(3, DetailKind.Command, "> ls lexer\nls: no such file", { tool: "Bash", toolUseId: "t3" }, SampleData.timestamp, 2),
+      new MessageDetail(4, DetailKind.Note, "exit 1", { toolUseId: "t3", isError: true }, SampleData.timestamp, 2)
+    ]);
+    const expansion = new ReplyExpansion();
+    expansion.activity.set(new Set([2]));
+    const fixture = render(expansion, failed);
+    const element = fixture.nativeElement as HTMLElement;
+    const expanded = (): (string | null)[] => [...element.querySelectorAll("button.nol-tool-call-toggle")].map(t => t.getAttribute("aria-expanded"));
+    const off = expanded();
+    const glyphs = element.querySelectorAll(".nol-tool-call-state.nol-tool-call-failed").length;
+
+    context.changeSetting(Resources.openFailedStepsSetting, true);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const on = expanded();
+    ChatDetails.release(context);
+
+    expect([off, glyphs]).toEqual([["false", "true", "false"], 2]);
+    expect(on).toEqual(["true", "true", "true"]);
+  });
+
   it("renders a thought's Markdown as a reply's text is rendered, with no raw marks", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
     const thinking = SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
