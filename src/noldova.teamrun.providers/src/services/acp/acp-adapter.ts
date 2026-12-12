@@ -994,13 +994,14 @@ export class AcpAdapter implements IProviderAdapter {
 
   private switchWakeMode(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, planned: TurnRequest): Promise<string | null> {
     const modeId = this.sessionModeOf(planned.requested.mode);
-    if (Object.isNull(client) || Object.isNull(sessionId) || Object.isNull(modeId))
-      return Promise.resolve(null);
-    return client.request(Resources.acpSessionSetMode, { sessionId, modeId }).then(() => {
-      this.sessionModes.set(client, modeId);
-      return null;
-    }, (error: unknown) => this.stopWakeAsync(client, sessionId, wake, Resources.formatWakeStoppedForMode(this.descriptor.displayName,
-      FailureDescriber.describe(error))));
+    let switched = Promise.resolve<string | null>(null);
+    if (!Object.isNull(client) && !Object.isNull(sessionId) && !Object.isNull(modeId))
+      switched = client.request(Resources.acpSessionSetMode, { sessionId, modeId }).then(() => {
+        this.sessionModes.set(client, modeId);
+        return null;
+      }, (error: unknown) => this.stopWakeAsync(client, sessionId, wake, Resources.formatWakeStoppedForMode(this.descriptor.displayName,
+        FailureDescriber.describe(error))));
+    return switched;
   }
 
   private async stopWakeAsync(client: AcpClient | null, sessionId: string | null, wake: WakeTurn, note: string): Promise<string> {
