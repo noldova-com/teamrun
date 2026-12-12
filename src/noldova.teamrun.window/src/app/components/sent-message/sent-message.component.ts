@@ -58,8 +58,8 @@ export class SentMessageComponent {
     const { teammateIds, teammateId } = this.sent();
     return teammateIds.length > 0 || Object.isNull(teammateId) ? teammateIds : [teammateId];
   });
-  protected readonly label: Signal<string> = computed(() => Resources.formatSentNames(this.recipients()));
-  protected readonly toggleLabel: Signal<string> = computed(() => Resources.formatSentToggleLabel(this.chat()?.title ?? null));
+  protected readonly label: Signal<string> = computed(() => Resources.formatSentNames(this.recipients(), this.sent().isReply));
+  protected readonly toggleLabel: Signal<string> = computed(() => this.sent().isReply ? this.label() : Resources.formatSentToggleLabel(this.chat()?.title ?? null));
   protected readonly isOpen: Signal<boolean> = computed(() => this.state().sentChoices().get(this.sent().sequence) ?? ChatDetails.otherChatsOpen());
   protected readonly mentions: Signal<readonly MentionCandidate[]> = computed(() =>
     new TeammateCandidates().of(this.store.teammates(), t => ({ unavailable: this.store.isTeammateUnavailable(t.id) })));
