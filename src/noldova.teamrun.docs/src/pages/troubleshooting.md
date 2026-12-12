@@ -55,6 +55,22 @@ To keep work going on another account or provider, see [When usage runs out](sus
 **A teammate stopped messaging other chats.**
 A chain of teammates messaging each other stops at **Teammate hand-offs** in [Settings](settings.md#replies).
 
+## TeamRun's database
+
+**The database file is large.**
+Before 0.0.24, TeamRun kept a copy of a whole message each time it changed, so a busy install's database could grow by gigabytes a day.
+From 0.0.24 it keeps only the latest copy, and the first start after the update deletes the older ones.
+The file then shrinks in the background, once the window has opened, and the space goes back to the disk.
+**Show in folder**, in Settings › TeamRun › **Data folder**, shows the file; see [Settings](settings.md#data).
+
+**TeamRun pauses for a few seconds after the update.**
+When more than half of the file is space the update freed, TeamRun rewrites the file once, which takes a few seconds for a file of several gigabytes; chats and replies wait until it's done.
+It does so only when the disk has room for the rewritten copy and its log; otherwise, or if the rewrite fails, the log says why, and TeamRun gives the space back in small steps instead, a few minutes for several gigabytes, without pausing.
+
+**The file is still large after a restart.**
+When you quit TeamRun before the file shrank, or while a tool was reading the database, the next start carries on.
+**Help › Open log folder** shows what each start did.
+
 ## Tools and servers
 
 **An MCP server's dot is amber.**
