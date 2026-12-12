@@ -3625,18 +3625,25 @@ export declare class Resources {
   public static readonly owedReclaimsMigrationId: string;
   /** The table of the reclaim work `DatabaseContext` still owes, one row per kind of work, so a debt survives a restart and a migration's debt commits with the migration. */
   public static readonly owedReclaimsTable: string;
-  /** The owed reclaims table's one column, the kind of work owed: `mergeWork` or `vacuumWork`. */
+  /** The owed reclaims table's one column, the kind of work owed: `mergeWork`, `vacuumWork` or `indexWork`. */
   public static readonly workColumn: string;
   /** The work of merging the `messageText` search index, owed after a delete that may have left a deleted message's entries in its segments. */
   public static readonly mergeWork: string;
   /** The work of giving the free pages back and checkpointing the write-ahead log, owed after any delete. */
   public static readonly vacuumWork: string;
+  /**
+   * The work of making the `messageText` search index again, owed right before a `VACUUM` that may renumber the messages and cleared in
+   * the transaction that remakes the index, so a remake a crash or a full disk stopped runs at the next reclaim.
+   */
+  public static readonly indexWork: string;
   /** The column of the generation a kind of owed work is at: 1 when first owed, one more each time it's owed again. */
   public static readonly generationColumn: string;
   /** Reads the kinds of reclaim work owed, each with its generation. */
   public static readonly selectOwedReclaims: string;
   /** Records a kind of reclaim work as owed, at generation 1, or raises its generation when it's owed already. */
   public static readonly oweReclaim: string;
+  /** Records `indexWork` as owed, as `oweReclaim` does, and reads its generation back as `countColumn`. */
+  public static readonly oweIndex: string;
   /** Records `mergeWork` and `vacuumWork` as owed in one statement, as `oweReclaim` does for each, so neither is owed without the other. */
   public static readonly oweReclaims: string;
   /** Records a kind of reclaim work as done, only at the generation the reclaim read, so work owed again meanwhile stays owed. */
@@ -4574,10 +4581,6 @@ export declare class Resources {
   public static readonly vacuumStepPages: number;
   /** The free pages a reclaim's first vacuum step gives back, few enough that it holds the runtime briefly however slow a step turns out. */
   public static readonly firstVacuumStepPages: number;
-  /** Reads the database's count of pages, free ones included. */
-  public static readonly selectPageCount: string;
-  /** Reads the database's page size in bytes. */
-  public static readonly selectPageSize: string;
   /** How much more room than the pages in use a `VACUUM` needs for its temporary copy and for its write-ahead log, each. */
   public static readonly vacuumSpaceMargin: number;
   /** The most bytes in use a reclaim rewrites with one `VACUUM`, about 8 seconds on the macOS test machine; a larger file is given back in steps. */
@@ -4587,6 +4590,23 @@ export declare class Resources {
    * `CoalescedChangesMigration`, where it took 4.1 s, in one hold of the runtime, for the 1 GB left of a 9.2 GB file that the timed steps took 315 s to shrink.
    */
   public static readonly vacuumStatement: string;
+  /**
+   * Reads, in one statement, what decides a reclaim's `VACUUM`: the pages as `pagesColumn`, the free pages as `freeColumn`, the page size
+   * in bytes as `pageSizeColumn` and the rowids below the largest one `messages` lacks as `gapsColumn`.
+   */
+  public static readonly selectVacuumInputs: string;
+  /** The column of `selectVacuumInputs` with the database's pages, free ones included. */
+  public static readonly pagesColumn: string;
+  /** The column of `selectVacuumInputs` with the free pages. */
+  public static readonly freeColumn: string;
+  /** The column of `selectVacuumInputs` with the page size in bytes. */
+  public static readonly pageSizeColumn: string;
+  /** The column of `selectVacuumInputs` with the rowids below the largest one `messages` lacks. */
+  public static readonly gapsColumn: string;
+  /** Ends the connection's transaction inside its turn, so the `VACUUM` that can't run in a transaction runs in that same turn. */
+  public static readonly commitStatement: string;
+  /** Begins a transaction again after that `VACUUM`, for the connection to commit as it ends its turn. */
+  public static readonly beginStatement: string;
   /**
    * The time one vacuum step may hold the runtime's thread: each next step gives back as many pages as the last step's pace fits in it, at
    * most twice the last step's and at most `vacuumStepPages`, and at least one. A step that must move live pages down past a long free
@@ -8863,7 +8883,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
 
   /**
    * Opens the data directory's database through `DbContextOptionsBuilder.useSQLite`, creating the
-   * directory and file when absent, and applies pending migrations, each in its own transaction.
+   * directory and file when absent, and applies pending migrations, each in its own transaction. Then it makes the `messageText` search
+   * index again when `Resources.indexWork` is owed, as `remakeOwedSearchIndexAsync` does, before any search or write can use it.
    * @param dataDirectory The data directory; must not be blank.
    * @param log Where a reclaim that fails is logged; none by default.
    * @returns A promise of the context, which the caller disposes with `await using`.
@@ -8872,6 +8893,17 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * as for a database a newer version wrote.
    */
   public static openAsync(dataDirectory: string, log?: ILog | null): Promise<DatabaseContext>;
+
+  /**
+   * Makes the `messageText` search index again when `Resources.indexWork` is owed, as after a `VACUUM` that renumbered the messages
+   * whose remake a crash or a full disk stopped: in one transaction it runs `Resources.clearMessageText`, then
+   * `Resources.indexMessageText`, then clears `Resources.indexWork` at the generation it read, and logs `Resources.messageTextRemade`.
+   * Nothing owed does nothing. `openAsync` calls it, and the runtime calls it right after it attaches to Noldova Desktop's module database,
+   * so search never runs on an index keyed by rowids the messages no longer have.
+   * @returns A promise that resolves once the index is made again, or nothing was owed.
+   * @throws DataException when the remake fails; the work stays owed.
+   */
+  public remakeOwedSearchIndexAsync(): Promise<void>;
 
   /**
    * Opens a database whose schema its host has migrated, applying no migrations.
@@ -8909,9 +8941,14 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * `messageText` search index in steps of `Resources.mergeMessageTextStep`, yielding to the event loop between them, until a step does no
    * work or `Resources.mergeStepLimit` steps ran, so no index segment keeps a deleted message's entries, then gives the free pages back with
    * one `Resources.vacuumStatement` when more than half the file is free, its pages in use hold at most `Resources.vacuumLiveBytesLimit`,
-   * since the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, and `VacuumRoom` finds room on the disks;
-   * after it, a change in `Resources.selectMessageRowidGaps` means the `VACUUM` renumbered the messages, so it makes the index again in one
-   * transaction, `Resources.clearMessageText` then `Resources.indexMessageText`, and logs `Resources.messageTextRemade`. Else, when a
+   * since the `VACUUM` holds the runtime and every module sharing it for as long as it copies them, and `VacuumRoom` finds room on the disks.
+   * It makes those checks and the `VACUUM` in one turn of the connection, so no other write on it runs in between: in the connection's
+   * transaction it reads the pages, the free pages, the page size and the message rowid gaps with one `Resources.selectVacuumInputs`, and
+   * when a `VACUUM` is due, owes `Resources.indexWork` with `Resources.oweIndex`, ends the transaction with `Resources.commitStatement`,
+   * runs the `VACUUM`, begins again with `Resources.beginStatement` for the connection to commit, and reads the gaps again. Gaps that didn't
+   * change clear `Resources.indexWork` in that transaction, and a `VACUUM` that fails clears it at once, since it renumbered nothing; else
+   * the `VACUUM` renumbered the messages, and once the turn ends it makes the index again as `remakeOwedSearchIndexAsync` does, which a
+   * reclaim also does first whenever it finds `Resources.indexWork` owed. Else, when a
    * disk's free space can't be read, logged with `Resources.formatVacuumSpaceUnread`, or when the `VACUUM` fails, it gives them back in steps of
    * `Resources.formatVacuumStep`, each sized to hold the runtime for about `Resources.vacuumStepMilliseconds`, yielding between them too and
    * reading the free pages again after each, until none is left. Disposal stops it before a merge step, a vacuum step or the `VACUUM`
@@ -9321,6 +9358,8 @@ export declare class ProjectsService implements IProjectsService {
   /**
    * Forgets a project and deletes its conversations with their messages and approvals and logs the deletion with the project's last JSON; the folder is left
    * untouched, and the conversations' draft files go once its own transaction is committed, or once the work is done in the transaction given.
+   * It owes the reclaim work in that transaction, as a chat's deletion does, even for a project without conversations, so the space the
+   * project's rows and change-feed entries leave is given back, at once or after a restart.
    * @param params The project id.
    * @param transaction The transaction to work in, or none for its own.
    * @returns The ids of the conversations it deleted.

@@ -54,6 +54,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     try {
       DatabaseContext.assertCompatible(await context.database.getAppliedMigrationsAsync());
       await context.database.migrateAsync();
+      await context.remakeOwedSearchIndexAsync();
       return context;
     }
     catch (error) {
@@ -75,6 +76,12 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   public async oweReclaimAsync(transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.oweReclaims));
+  }
+
+  public async remakeOwedSearchIndexAsync(): Promise<void> {
+    const index = (await this.readOwedAsync()).get(Resources.indexWork);
+    if (!Object.isUndefined(index))
+      await this.remakeMessageTextAsync(index);
   }
 
   public reclaimSpace(): void {
@@ -118,6 +125,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       if (owed.size === 0)
         return;
       await DatabaseContext.yieldAsync();
+      await this.remakeOwedSearchIndexAsync();
       const isMerged = await this.mergeOwedAsync(owed.get(Resources.mergeWork), signal);
       const vacuum = owed.get(Resources.vacuumWork);
       if (!Object.isUndefined(vacuum) && await this.vacuumAsync(signal) && await this.checkpointAsync() && isMerged)
@@ -168,11 +176,11 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   private async vacuumAsync(signal: AbortSignal): Promise<boolean> {
-    if (signal.aborted || await this.readCountAsync(Resources.selectAutoVacuum) !== Resources.incrementalAutoVacuum)
+    if (signal.aborted || await DatabaseContext.readCountAsync(this.database.connection, Resources.selectAutoVacuum) !== Resources.incrementalAutoVacuum)
       return false;
     if (await this.vacuumWholeAsync(signal))
       return true;
-    for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await this.readCountAsync(Resources.selectFreePages) > 0;) {
+    for (let pages = Resources.firstVacuumStepPages; !signal.aborted && await DatabaseContext.readCountAsync(this.database.connection, Resources.selectFreePages) > 0;) {
       const started = performance.now();
       await this.database.connection.queryAsync(new SqlQuery(Resources.formatVacuumStep(pages)));
       pages = DatabaseContext.nextStepPages(pages, performance.now() - started);
@@ -182,11 +190,27 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   private async vacuumWholeAsync(signal: AbortSignal): Promise<boolean> {
-    const free = await this.readCountAsync(Resources.selectFreePages);
-    const pages = await this.readCountAsync(Resources.selectPageCount);
-    if (free * 2 <= pages)
+    try {
+      if (!await this.database.connection.runInTransactionAsync(t => this.vacuumInTurnAsync(t, signal)))
+        return false;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatVacuumFailed(Resources.formatFailureReason(error)));
       return false;
-    const room = new VacuumRoom((pages - free) * await this.readCountAsync(Resources.selectPageSize));
+    }
+    await this.remakeOwedSearchIndexAsync();
+    return true;
+  }
+
+  private async vacuumInTurnAsync(transaction: SqlTransaction, signal: AbortSignal): Promise<boolean> {
+    const [file] = await transaction.queryAsync(new SqlQuery(Resources.selectVacuumInputs));
+    if (Object.isUndefined(file))
+      throw new DataException(Resources.formatCountUnread(Resources.selectVacuumInputs));
+    const pages = file.readInteger(Resources.pagesColumn);
+    const free = file.readInteger(Resources.freeColumn);
+    if (signal.aborted || free * 2 <= pages)
+      return false;
+    const room = new VacuumRoom((pages - free) * file.readInteger(Resources.pageSizeColumn));
     if (!room.isWithinLimit)
       return false;
     const refusal = DatabaseContext.refusalOf(room, this.dataDirectory);
@@ -194,25 +218,29 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
       this.log?.write(refusal);
       return false;
     }
-    const gaps = await this.readCountAsync(Resources.selectMessageRowidGaps);
-    if (signal.aborted)
-      return false;
+    const gaps = file.readInteger(Resources.gapsColumn);
+    const index = await DatabaseContext.readCountAsync(transaction, Resources.oweIndex);
+    await transaction.executeAsync(new SqlQuery(Resources.commitStatement));
     try {
-      await this.database.connection.executeAsync(new SqlQuery(Resources.vacuumStatement));
+      await transaction.executeAsync(new SqlQuery(Resources.vacuumStatement));
     }
     catch (error) {
-      this.log?.write(Resources.formatVacuumFailed(Resources.formatFailureReason(error)));
-      return false;
+      await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, index]));
+      throw error;
     }
-    if (await this.readCountAsync(Resources.selectMessageRowidGaps) !== gaps)
-      await this.remakeMessageTextAsync();
+    finally {
+      await transaction.executeAsync(new SqlQuery(Resources.beginStatement));
+    }
+    if (await DatabaseContext.readCountAsync(transaction, Resources.selectMessageRowidGaps) === gaps)
+      await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, index]));
     return true;
   }
 
-  private async remakeMessageTextAsync(): Promise<void> {
+  private async remakeMessageTextAsync(generation: number): Promise<void> {
     await this.database.connection.runInTransactionAsync(async transaction => {
       await transaction.executeAsync(new SqlQuery(Resources.clearMessageText));
       await transaction.executeAsync(new SqlQuery(Resources.indexMessageText));
+      await transaction.executeAsync(new SqlQuery(Resources.forgetReclaim, [Resources.indexWork, generation]));
     });
     this.log?.write(Resources.messageTextRemade);
   }
@@ -242,13 +270,13 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   }
 
   private async mergeStepAsync(): Promise<boolean> {
-    const before = await this.readCountAsync(Resources.selectTotalChanges);
+    const before = await DatabaseContext.readCountAsync(this.database.connection, Resources.selectTotalChanges);
     await this.database.connection.executeAsync(new SqlQuery(Resources.mergeMessageTextStep));
-    return await this.readCountAsync(Resources.selectTotalChanges) - before > 1;
+    return await DatabaseContext.readCountAsync(this.database.connection, Resources.selectTotalChanges) - before > 1;
   }
 
-  private async readCountAsync(statement: string): Promise<number> {
-    const [row] = await this.database.connection.queryAsync(new SqlQuery(statement));
+  private static async readCountAsync(source: SqlConnection | SqlTransaction, statement: string): Promise<number> {
+    const [row] = await source.queryAsync(new SqlQuery(statement));
     if (Object.isUndefined(row))
       throw new DataException(Resources.formatCountUnread(statement));
     return row.readInteger(Resources.countColumn);

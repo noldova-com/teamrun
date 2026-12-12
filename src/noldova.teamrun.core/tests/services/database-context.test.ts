@@ -22,6 +22,7 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import { LegacyDatabaseContext } from "../fixtures/legacy-database-context.fixture.js";
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
+import { StatementTrap } from "../fixtures/statement-trap.fixture.js";
 import { TemporaryDataDirectory } from "../fixtures/temporary-data-directory.fixture.js";
 
 @TestClass
@@ -30,6 +31,8 @@ export class DatabaseContextTests {
   private static readonly KEPT: string = "{\"kept\":true}";
   private static readonly SYNCHRONOUS_FULL: number = 2;
   private static readonly VACUUM_STEP: string = "PRAGMA incremental_vacuum(";
+  private static readonly SELECT_LIVE_BYTES: string =
+    "SELECT (page_count - freelist_count) * page_size AS count FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()";
   private static readonly TEMPORARY_VARIABLES: readonly string[] = ["TMPDIR", "TMP", "TEMP"];
   private static readonly SELECT_SCHEMA: string =
     "SELECT sql FROM sqlite_master AS t WHERE sql IS NOT NULL AND tbl_name NOT IN ('__migrations', '__changes', 'sqlite_sequence') "
@@ -63,19 +66,23 @@ export class DatabaseContextTests {
     await using context = await DatabaseContext.openAsync(directory, log);
     const connection = context.database.connection;
     await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 2);
-    const execute = connection.executeAsync.bind(connection);
-    const vacuum = mock.method(connection, "executeAsync", async (statement: SqlQuery) => {
-      if (failsVacuum && statement.text === Resources.vacuumStatement)
-        throw new DataException("The disk is full.");
-      return execute(statement);
-    });
-
     await DatabaseContextTests.oweBothAsync(context);
-    context.reclaimSpace();
-    await context.whenReclaimedAsync();
-    const vacuums = vacuum.mock.calls.filter(t => t.arguments[0].text === Resources.vacuumStatement).length;
-    vacuum.mock.restore();
+    let vacuums = 0;
+    {
+      using trap = new StatementTrap(connection, t => {
+        if (failsVacuum && t.text === Resources.vacuumStatement)
+          throw new DataException("The disk is full.");
+        return t;
+      });
+      context.reclaimSpace();
+      await context.whenReclaimedAsync();
+      vacuums = trap.count(Resources.vacuumStatement);
+    }
     return `${vacuums} ${await DatabaseContextTests.countFreeAsync(connection)} ${await DatabaseContextTests.owedAsync(connection)}`;
+  }
+
+  private static renumber(statement: SqlQuery): SqlQuery {
+    return statement.text === Resources.selectMessageRowidGaps ? new SqlQuery("SELECT -1 AS count") : statement;
   }
 
   private static async keepPagesAsync(connection: SqlConnection, pages: number): Promise<void> {
@@ -270,19 +277,17 @@ export class DatabaseContextTests {
     await using context = await DatabaseContext.openAsync(directory.path, log);
     const connection = context.database.connection;
     await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 2);
-    const execute = mock.method(connection, "executeAsync");
-    const query = mock.method(connection, "queryAsync");
-
     await DatabaseContextTests.oweBothAsync(context);
+    const trap = new StatementTrap(connection);
+
     context.reclaimSpace();
     await context.whenReclaimedAsync();
-    const vacuums = execute.mock.calls.filter(t => t.arguments[0].text === Resources.vacuumStatement).length;
-    const steps = query.mock.calls.filter(t => t.arguments[0].text.startsWith(DatabaseContextTests.VACUUM_STEP)).length;
-    execute.mock.restore();
-    query.mock.restore();
+    trap[Symbol.dispose]();
 
-    Assert.areEqual(1, vacuums);
-    Assert.areEqual(0, steps);
+    Assert.areEqual(1, trap.count(Resources.vacuumStatement));
+    Assert.areEqual(0, trap.countStarting(DatabaseContextTests.VACUUM_STEP));
+    Assert.areEqual([Resources.commitStatement, Resources.vacuumStatement, Resources.beginStatement].join("|"),
+      trap.statements.filter(t => [Resources.commitStatement, Resources.vacuumStatement, Resources.beginStatement].includes(t)).join("|"));
     Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
     Assert.areEqual("", log.lines.join("|"));
@@ -484,7 +489,7 @@ export class DatabaseContextTests {
         query.mock.calls.filter(t => t.arguments[0].text === Resources.limitJournalSize).length);
     }
 
-    Assert.areEqual("2,1,2,0,2,1", counts.join(","));
+    Assert.areEqual("3,1,2,0,3,1", counts.join(","));
   }
 
   @TestMethod
@@ -496,21 +501,18 @@ export class DatabaseContextTests {
       const connection = context.database.connection;
       await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 2);
       await DatabaseContextTests.oweBothAsync(context);
-      const execute = mock.method(connection, "executeAsync");
-      const query = connection.queryAsync.bind(connection);
       let disposing = Promise.resolve();
-      const stopping = mock.method(connection, "queryAsync", async (statement: SqlQuery) => {
-        if (stopsAtGaps && statement.text === Resources.selectMessageRowidGaps)
+      const trap = new StatementTrap(connection, t => {
+        if (stopsAtGaps && t.text === Resources.selectVacuumInputs)
           disposing = context[Symbol.asyncDispose]();
-        return query(statement);
+        return t;
       });
       context.reclaimSpace();
       if (!stopsAtGaps)
         disposing = context[Symbol.asyncDispose]();
       await context.whenReclaimedAsync();
-      vacuums.push(execute.mock.calls.filter(t => t.arguments[0].text === Resources.vacuumStatement).length);
-      stopping.mock.restore();
-      execute.mock.restore();
+      trap[Symbol.dispose]();
+      vacuums.push(trap.count(Resources.vacuumStatement));
       await disposing;
     }
     await using reopened = await DatabaseContext.openAsync(directory.path);
@@ -671,20 +673,50 @@ export class DatabaseContextTests {
     const connection = context.database.connection;
     await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 2);
     await connection.executeAsync(new SqlQuery("INSERT INTO messageText (rowid, text) VALUES (999, 'stray entry')"));
-    const query = connection.queryAsync.bind(connection);
-    let reads = 0;
-    const renumbering = mock.method(connection, "queryAsync", async (statement: SqlQuery) =>
-      query(statement.text === Resources.selectMessageRowidGaps && ++reads === 2 ? new SqlQuery("SELECT 1 AS count") : statement));
-
     await DatabaseContextTests.oweBothAsync(context);
+    const trap = new StatementTrap(connection, DatabaseContextTests.renumber);
+
     context.reclaimSpace();
     await context.whenReclaimedAsync();
-    renumbering.mock.restore();
+    trap[Symbol.dispose]();
     const [indexed] = await connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messageText"));
 
-    Assert.areEqual(2, reads);
+    Assert.areEqual(1, trap.count(Resources.selectMessageRowidGaps));
+    Assert.areEqual(1, trap.count(Resources.clearMessageText));
     Assert.areEqual(0, indexed?.readInteger("count"));
     Assert.areEqual(Resources.messageTextRemade, log.lines.join("|"));
+    Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
+  }
+
+  @TestMethod
+  public async keepsTheSearchIndexRebuildOwedWhenItFailsAndTheNextReclaimDoesIt(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const log = new RecordingLog();
+    await using context = await DatabaseContext.openAsync(directory.path, log);
+    const connection = context.database.connection;
+    await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 2);
+    await connection.executeAsync(new SqlQuery("INSERT INTO messageText (rowid, text) VALUES (999, 'stray entry')"));
+    await DatabaseContextTests.oweBothAsync(context);
+    let clears = 0;
+    const trap = new StatementTrap(connection, t => {
+      if (t.text === Resources.clearMessageText && ++clears === 1)
+        throw new DataException("The disk is full.");
+      return DatabaseContextTests.renumber(t);
+    });
+
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    trap[Symbol.dispose]();
+    const owedAfterFailure = await DatabaseContextTests.owedAsync(connection);
+    const [kept] = await connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messageText"));
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    const [indexed] = await connection.queryAsync(new SqlQuery("SELECT count(*) AS count FROM messageText"));
+
+    Assert.areEqual(`${Resources.indexWork},${Resources.vacuumWork}`, owedAfterFailure);
+    Assert.areEqual(1, kept?.readInteger("count"));
+    Assert.areEqual(0, indexed?.readInteger("count"));
+    Assert.areEqual([Resources.formatSpaceNotReclaimed("DataException"), Resources.messageTextRemade].join("|"), log.lines.join("|"));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
   }
 
@@ -695,22 +727,72 @@ export class DatabaseContextTests {
     await using context = await DatabaseContext.openAsync(directory.path, log);
     const connection = context.database.connection;
     await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 2);
-    const query = connection.queryAsync.bind(connection);
-    const large = mock.method(connection, "queryAsync", async (statement: SqlQuery) =>
-      query(statement.text === Resources.selectPageSize ? new SqlQuery(`SELECT ${Resources.vacuumLiveBytesLimit} AS count`) : statement));
-    const execute = mock.method(connection, "executeAsync");
-
     await DatabaseContextTests.oweBothAsync(context);
+    const trap = new StatementTrap(connection, t =>
+      t.text === Resources.selectVacuumInputs ? new SqlQuery(t.text.replace("page_size AS pageSize", `${Resources.vacuumLiveBytesLimit} AS pageSize`)) : t);
+
     context.reclaimSpace();
     await context.whenReclaimedAsync();
-    large.mock.restore();
-    const vacuums = execute.mock.calls.filter(t => t.arguments[0].text === Resources.vacuumStatement).length;
-    execute.mock.restore();
+    trap[Symbol.dispose]();
 
-    Assert.areEqual(0, vacuums);
+    Assert.areEqual(0, trap.count(Resources.vacuumStatement));
+    Assert.isTrue(trap.countStarting(DatabaseContextTests.VACUUM_STEP) > 0);
     Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
     Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
     Assert.areEqual("", log.lines.join("|"));
+  }
+
+  @TestMethod
+  public async checksTheLimitAgainstAWriteQueuedBeforeTheVacuumsTurnAndGivesThePagesBackInStepsWhenItCrossesIt(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const log = new RecordingLog();
+    await using context = await DatabaseContext.openAsync(directory.path, log);
+    const connection = context.database.connection;
+    await connection.executeAsync(new SqlQuery("CREATE TABLE late (text TEXT)"));
+    await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 8);
+    await DatabaseContextTests.oweBothAsync(context);
+    const [live] = await connection.queryAsync(new SqlQuery(DatabaseContextTests.SELECT_LIVE_BYTES));
+    const limit = (live?.readInteger("count") ?? 0) + Resources.vacuumStepPages * 2048;
+    const scaled = `CAST(page_size * ${Resources.vacuumLiveBytesLimit} / ${limit} AS INTEGER) AS pageSize`;
+    let writing = Promise.resolve(0);
+    const trap = new StatementTrap(connection, t => {
+      if (t.text === Resources.selectAutoVacuum)
+        writing = connection.executeAsync(new SqlQuery("INSERT INTO late (text) VALUES (?)", ["l".repeat(Resources.vacuumStepPages * 4096)]));
+      return t.text === Resources.selectVacuumInputs ? new SqlQuery(t.text.replace("page_size AS pageSize", scaled)) : t;
+    });
+
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    trap[Symbol.dispose]();
+    await writing;
+    const written = trap.statements.findIndex(t => t.startsWith("INSERT INTO late"));
+
+    Assert.isTrue(written >= 0 && written < trap.statements.indexOf(Resources.selectVacuumInputs), trap.statements.join("|"));
+    Assert.areEqual(0, trap.count(Resources.vacuumStatement));
+    Assert.isTrue(trap.countStarting(DatabaseContextTests.VACUUM_STEP) > 0);
+    Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
+    Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
+    Assert.areEqual("", log.lines.join("|"));
+  }
+
+  @TestMethod
+  public async aReclaimThatReadsNoVacuumInputsFailsTheVacuumWithTheFailureLoggedAndGivesThePagesBackInSteps(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const log = new RecordingLog();
+    await using context = await DatabaseContext.openAsync(directory.path, log);
+    const connection = context.database.connection;
+    await DatabaseContextTests.freePagesAsync(connection, Resources.vacuumStepPages * 2);
+    await DatabaseContextTests.oweBothAsync(context);
+    const trap = new StatementTrap(connection, t => t.text === Resources.selectVacuumInputs ? new SqlQuery(`${t.text} WHERE 0`) : t);
+
+    context.reclaimSpace();
+    await context.whenReclaimedAsync();
+    trap[Symbol.dispose]();
+
+    Assert.areEqual(0, trap.count(Resources.vacuumStatement));
+    Assert.areEqual(0, await DatabaseContextTests.countFreeAsync(connection));
+    Assert.areEqual("", await DatabaseContextTests.owedAsync(connection));
+    Assert.areEqual(Resources.formatVacuumFailed("DataException"), log.lines.join("|"));
   }
 
   @TestMethod

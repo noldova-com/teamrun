@@ -269,9 +269,12 @@ export class Resources {
   public static readonly workColumn: string = "work";
   public static readonly mergeWork: string = "merge";
   public static readonly vacuumWork: string = "vacuum";
+  public static readonly indexWork: string = "index";
   public static readonly generationColumn: string = "generation";
   public static readonly selectOwedReclaims: string = "SELECT work, generation FROM owedReclaims";
   public static readonly oweReclaim: string = "INSERT INTO owedReclaims (work, generation) VALUES (?, 1) ON CONFLICT (work) DO UPDATE SET generation = generation + 1";
+  public static readonly oweIndex: string = `INSERT INTO owedReclaims (work, generation) VALUES ('${Resources.indexWork}', 1) `
+    + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1 RETURNING generation AS count";
   public static readonly oweReclaims: string = `INSERT INTO owedReclaims (work, generation) VALUES ('${Resources.mergeWork}', 1), ('${Resources.vacuumWork}', 1) `
     + "ON CONFLICT (work) DO UPDATE SET generation = generation + 1";
   public static readonly forgetReclaim: string = "DELETE FROM owedReclaims WHERE work = ? AND generation = ?";
@@ -843,11 +846,17 @@ export class Resources {
   public static readonly limitJournalSize: string = "PRAGMA journal_size_limit = 0";
   public static readonly vacuumStepPages: number = 1024;
   public static readonly firstVacuumStepPages: number = 16;
-  public static readonly selectPageCount: string = "SELECT page_count AS count FROM pragma_page_count()";
-  public static readonly selectPageSize: string = "SELECT page_size AS count FROM pragma_page_size()";
   public static readonly vacuumSpaceMargin: number = 1.1;
   public static readonly vacuumLiveBytesLimit: number = 2_000_000_000;
   public static readonly vacuumStatement: string = "VACUUM";
+  public static readonly selectVacuumInputs: string = "SELECT page_count AS pages, freelist_count AS free, page_size AS pageSize, "
+    + "(SELECT coalesce(max(rowid), 0) - count(*) FROM messages) AS gaps FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()";
+  public static readonly pagesColumn: string = "pages";
+  public static readonly freeColumn: string = "free";
+  public static readonly pageSizeColumn: string = "pageSize";
+  public static readonly gapsColumn: string = "gaps";
+  public static readonly commitStatement: string = "COMMIT";
+  public static readonly beginStatement: string = "BEGIN IMMEDIATE";
   public static readonly vacuumStepMilliseconds: number = 50;
   public static readonly jsonColumn: string = "json";
   public static readonly textColumnType: string = "TEXT";
