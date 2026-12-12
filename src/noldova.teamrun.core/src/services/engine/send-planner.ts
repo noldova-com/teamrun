@@ -6,12 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { JsonObject } from "@noldova/context.json";
+import { createHash } from "node:crypto";
+
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { type Chat, ChatMemberParams, type Department, DetailKind, ErrorCode, Event, EventName, Message, type MessageAttachment,
   MessageAuthor, MessageDetail, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus, type Organization, OrganizationParent,
-  type RequestedSettings, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
+  type Provider, type RequestedSettings, type Teammate, TeammateMention } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
 import { ChatWakeState } from "../../enums/chat-wake-state.js";
@@ -65,6 +67,8 @@ export class SendPlanner {
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
   private readonly canReply: IEngineCallbacks["canReply"];
+  private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
+  private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly findGroup: IEngineCallbacks["findGroup"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly releaseWake: IEngineCallbacks["releaseWake"];
@@ -102,6 +106,8 @@ export class SendPlanner {
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
     this.canReply = callbacks.canReply;
+    this.chatModeOfAsync = callbacks.chatModeOfAsync;
+    this.plansFirstAsync = callbacks.plansFirstAsync;
     this.findGroup = callbacks.findGroup;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.releaseWake = callbacks.releaseWake;
@@ -159,11 +165,10 @@ export class SendPlanner {
       await this.refuseUnrestrictedAsync(params.requested, params.requested.mode, params.providerId);
     }
     let plan = await this.planSendAsync(params, true, null, outside);
+    let shown: string | null = null;
     if (!Object.isNull(plan.origin)) {
-      const shown = Object.isNull(allowed) ? await this.permissions.askSendAsync(plan.origin, await this.askOfAsync(plan), params.text, signal) : allowed.starts;
+      shown = Object.isNull(allowed) ? await this.permissions.askSendAsync(plan.origin, await this.askOfAsync(plan, params), params.text, signal) : allowed.binding;
       plan = await this.planSendAsync(params, true, plan.origin);
-      if ((await this.askOfAsync(plan)).starts !== shown)
-        throw new ServiceException(ErrorCode.Conflict, Resources.sendChangedBeforeAllowed, [plan.chat.id]);
     }
     const { chat, folder, origin, sender, group, mentions, called, participants, defaultReply, providerId, hop, stopped } = plan;
     const projectLease = this.context.projectActivity.enterTurn(folder.path);
@@ -185,6 +190,8 @@ export class SendPlanner {
           throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
         if (!Object.isNull(group) && joining !== group)
           throw new ServiceException(ErrorCode.Conflict, Resources.replyEndedWhileSent, [chat.id]);
+        if (!Object.isNull(origin) && (await this.askOfAsync(plan, params, transaction)).binding !== shown)
+          throw new ServiceException(ErrorCode.Conflict, Resources.sendChangedBeforeAllowed, [chat.id]);
         const sequence = await this.messages.nextSequenceAsync(chat.id, transaction);
         const opening = SendPlanner.openingOf(chat, sequence, params.text, attachments);
         const told = Object.isNull(prompt) ? await this.organizationRoleAsync(chat, sender ?? outside, transaction) : { [Resources.promptField]: prompt };
@@ -357,20 +364,46 @@ export class SendPlanner {
     return new SendPlan(chat, folder, origin, sender, group, mentions, called, participants, defaultReply, providerId, hop, limit, turns, turnLimit);
   }
 
-  public async askOfAsync(plan: SendPlan): Promise<SendAsk> {
+  public async askOfAsync(plan: SendPlan, params: MessageSendParams, transaction?: SqlTransaction): Promise<SendAsk> {
     const starts: string[] = [];
+    const responders: string[] = [];
+    const bound: JsonValue[] = [plan.chat.id, plan.folder.path, plan.stopped];
     if (plan.stopped)
       starts.push(Resources.sendStopsAtLimit);
     else {
-      if (!Object.isNull(plan.defaultReply))
+      if (!Object.isNull(plan.defaultReply)) {
+        const settings = plan.defaultReply;
+        const provider = await this.resolveProviderAsync(settings, plan.providerId, transaction);
         starts.push(Resources.sendDefaultTeammate);
-      for (const participant of plan.participants)
-        if (this.canReply(await this.providers.findAsync(participant.providerId)))
-          starts.push(participant.name);
+        responders.push(Resources.formatSendResponder(Resources.sendDefaultTeammate, provider?.label ?? settings.kind, settings.mode));
+        bound.push([null, settings.kind, ...SendPlanner.accountOf(provider), settings.mode, settings.planFirst]);
+      }
+      for (const participant of plan.participants) {
+        const provider = await this.providers.findAsync(participant.providerId, transaction);
+        if (Object.isNull(provider) || !this.canReply(provider))
+          continue;
+        const mode = await this.chatModeOfAsync(participant, provider.kind, plan.chat.id, false, transaction);
+        starts.push(participant.name);
+        responders.push(Resources.formatSendResponder(participant.name, provider.label, mode));
+        bound.push([participant.id, provider.kind, ...SendPlanner.accountOf(provider), mode,
+          await this.plansFirstAsync(plan.chat.id, provider.kind, participant.id, transaction)]);
+      }
     }
+    bound.push(SendPlanner.digestOf(params.text));
+    if (params.attachments.length > 0)
+      bound.push(params.attachments.map(t => SendPlanner.digestOf(JSON.stringify([t.name, t.mediaType, t.data, t.path, t.grant]))));
     const title = plan.chat.title;
     return new SendAsk(plan.chat.id, title, Resources.formatSendMessageRequest(title),
-      starts.length === 0 ? Resources.sendStartsNoOne : starts.join(Resources.sendStartsSeparator), plan.folder.path);
+      starts.length === 0 ? Resources.sendStartsNoOne : starts.join(Resources.sendStartsSeparator), plan.folder.path,
+      responders.join(Resources.lineSeparator), SendPlanner.digestOf(JSON.stringify(bound)));
+  }
+
+  private static accountOf(provider: Provider | null): JsonValue[] {
+    return Object.isNull(provider) ? [null] : [provider.id, provider.profileDir, provider.apiKeyId, provider.serverAddress, provider.identity?.email ?? null];
+  }
+
+  private static digestOf(text: string): string {
+    return createHash("sha256").update(text).digest("hex");
   }
 
   private async usableResponderOfAsync(chat: Chat, sender: MessageSender): Promise<UsableResponder | null> {

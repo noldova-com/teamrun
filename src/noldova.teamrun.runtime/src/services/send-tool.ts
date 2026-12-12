@@ -73,7 +73,7 @@ export class SendTool implements IToolHandler {
       await this.askAsync(call, ask, params, tool);
     call.markSending();
     try {
-      return (await this.sends.sendAllowedAsync(params, ask?.starts ?? null)).toJson();
+      return (await this.sends.sendAllowedAsync(params, ask?.binding ?? null)).toJson();
     }
     catch (error) {
       throw new ToolFailureException(MethodFailures.of(this.moduleId, DispatchedMethod.failureOf(error)));
@@ -88,6 +88,7 @@ export class SendTool implements IToolHandler {
       details: [
         { label: CoreResources.sendChatLabel, kind: PermissionDetailKind.Text, value: ask.chatTitle },
         { label: CoreResources.sendStartsLabel, kind: PermissionDetailKind.Text, value: ask.starts },
+        ...String.isNullOrEmpty(ask.responders) ? [] : [{ label: CoreResources.sendRespondersLabel, kind: PermissionDetailKind.Text, value: ask.responders }],
         { label: CoreResources.sendFolderLabel, kind: PermissionDetailKind.Code, value: ask.folder },
         { label: CoreResources.sendMessageLabel, kind: PermissionDetailKind.AgentText, value: params.text }
       ],
@@ -96,7 +97,7 @@ export class SendTool implements IToolHandler {
     });
     if (!outcome.isAllowed)
       throw new ToolFailureException(MethodFailures.ofDecision(outcome.decision));
-    if ((await this.sends.describeSendAsync(params))?.starts !== ask.starts)
+    if ((await this.sends.describeSendAsync(params))?.binding !== ask.binding)
       throw new ToolFailureException(new ToolFailure(ToolFailureCode.Stale, Resources.changedBeforeAllowed));
   }
 }

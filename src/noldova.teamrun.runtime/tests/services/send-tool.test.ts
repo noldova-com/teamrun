@@ -33,9 +33,9 @@ export class SendToolTests {
     Assert.areEqual(JSON.stringify([["teamrun.sendMessage", "c2", "Send a message to the chat \"Bugs\"", "Medium", ["AllowOnce", "Deny"],
       [["Chat", "Text", "Bugs"], ["Starts", "Text", "Bo"], ["Folder", "Code", "/work/bugs"], ["Message", "AgentText", "@Bo please check this, @Nobody"]]]]),
     JSON.stringify(permissions.requests.map(t => [t.action, t.subject, t.title, t.risk, t.options, t.details.map(u => [u.label, u.kind, u.value])])));
-    Assert.areEqual(JSON.stringify([["c2", "@Bo please check this, @Nobody", ["t2"], "token-1", null, null, false, "Bo"]]),
+    Assert.areEqual(JSON.stringify([["c2", "@Bo please check this, @Nobody", ["t2"], "token-1", null, null, false, "bound to Bo"]]),
       JSON.stringify(sends.sent.map(t => [t.params.chatId, t.params.text, t.params.mentionedTeammateIds, t.params.senderToken, t.params.requested,
-        t.params.responderTeammateId, t.params.wakeWhenDone, t.starts])));
+        t.params.responderTeammateId, t.params.wakeWhenDone, t.binding])));
     Assert.areEqual(2, sends.described.length);
     Assert.areEqual("c2 token-1", sends.announced.map(t => `${t.chatId} ${t.senderToken}`).join(","));
     Assert.areEqual(0, sends.abandoned.length);
@@ -47,8 +47,19 @@ export class SendToolTests {
   }
 
   @TestMethod
+  public async namesEachResponderWithItsProviderAndModeOnTheCardBelowStarts(): Promise<void> {
+    const sends = new ScriptedSends(SendToolTests.askOf("Bo", "bound to Bo", "Bo: Claude, bypassPermissions"));
+    const permissions = SendToolTests.allowing();
+
+    await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
+
+    Assert.areEqual(JSON.stringify([["Chat", "Bugs"], ["Starts", "Bo"], ["Runs on", "Bo: Claude, bypassPermissions"], ["Folder", "/work/bugs"], ["Message", "Check this"]]),
+      JSON.stringify(permissions.requests.flatMap(t => t.details.map(u => [u.label, u.value]))));
+  }
+
+  @TestMethod
   public async asksWithTheChatTitleCleanedOfControlAndBidirectionalControlCharactersAndShowsTheChatAsItIs(): Promise<void> {
-    const sends = new ScriptedSends(new SendAsk("c2", "Bu\tgs\u202E", "Send a message to the chat \"Bu\tgs\u202E\"", "Bo", "/work/bugs"));
+    const sends = new ScriptedSends(new SendAsk("c2", "Bu\tgs\u202E", "Send a message to the chat \"Bu\tgs\u202E\"", "Bo", "/work/bugs", String.empty, "bound to Bo"));
     const permissions = SendToolTests.allowing();
 
     await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
@@ -61,7 +72,7 @@ export class SendToolTests {
   @TestMethod
   public async keepsAJoinedEmojiInTheTitleWhileRemovingAnOverride(): Promise<void> {
     const sends = new ScriptedSends(new SendAsk("c2", "\u{1F469}\u200D\u{1F4BB} Bugs\u202E",
-      "Send a message to the chat \"\u{1F469}\u200D\u{1F4BB} Bugs\u202E\"", "Bo", "/work/bugs"));
+      "Send a message to the chat \"\u{1F469}\u200D\u{1F4BB} Bugs\u202E\"", "Bo", "/work/bugs", String.empty, "bound to Bo"));
     const permissions = SendToolTests.allowing();
 
     await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
@@ -75,7 +86,7 @@ export class SendToolTests {
   @TestData("\u200E")
   @TestData("\u200F")
   public async asksWithTheChatTitleCleanedOfAMarkDesktopRefusesAndSendsIt(mark: string): Promise<void> {
-    const sends = new ScriptedSends(new SendAsk("c2", `Bu${mark}gs`, `Send a message to the chat "Bu${mark}gs"`, "Bo", "/work/bugs"));
+    const sends = new ScriptedSends(new SendAsk("c2", `Bu${mark}gs`, `Send a message to the chat "Bu${mark}gs"`, "Bo", "/work/bugs", String.empty, "bound to Bo"));
     const permissions = SendToolTests.allowing();
 
     await SendToolTests.toolOf(sends).handleAsync(SendToolTests.callOf("s1", { chat_id: "c2", text: "Check this" }, permissions));
@@ -113,8 +124,9 @@ export class SendToolTests {
   }
 
   @TestMethod
-  public async refusesAsStaleASendWhoseStartsChangedOrThatCoreWouldRefuseOnceThePersonAllowedIt(): Promise<void> {
+  public async refusesAsStaleASendWhoseBindingChangedOrThatCoreWouldRefuseOnceThePersonAllowedIt(): Promise<void> {
     const cases: readonly ScriptedSends[] = [new ScriptedSends(SendToolTests.askOf("Bo"), SendToolTests.askOf("Ada")),
+      new ScriptedSends(SendToolTests.askOf("Bo"), SendToolTests.askOf("Bo", "bound to Bo on another account")),
       new ScriptedSends(SendToolTests.askOf("Bo"), null)];
 
     for (const sends of cases) {
@@ -154,7 +166,7 @@ export class SendToolTests {
     Assert.areEqual("Refused This call's turn has ended, so it can't send as its teammate.", `${gone.failure.code} ${gone.failure.message}`);
     Assert.isFalse(ended.hasMarkedSending);
     Assert.areEqual("OutcomeUncertain teamrun.notFound No such chat.", `${missing.failure.code} ${missing.failure.moduleCode} ${missing.failure.message}`);
-    Assert.areEqual(JSON.stringify([["c99", null]]), JSON.stringify(sends.sent.map(t => [t.params.chatId, t.starts])));
+    Assert.areEqual(JSON.stringify([["c99", null]]), JSON.stringify(sends.sent.map(t => [t.params.chatId, t.binding])));
     Assert.areEqual(0, permissions.requests.length);
     Assert.areEqual("c99:send-1", `${sends.announced.map(t => t.chatId).join(",")}:${sends.abandoned.join(",")}`);
   }
@@ -174,8 +186,8 @@ export class SendToolTests {
     Assert.isFalse(call.hasMarkedSending);
   }
 
-  private static askOf(starts: string): SendAsk {
-    return new SendAsk("c2", "Bugs", "Send a message to the chat \"Bugs\"", starts, "/work/bugs");
+  private static askOf(starts: string, binding: string = `bound to ${starts}`, responders: string = String.empty): SendAsk {
+    return new SendAsk("c2", "Bugs", "Send a message to the chat \"Bugs\"", starts, "/work/bugs", responders, binding);
   }
 
   private static allowing(): ScriptedPermissions {
@@ -199,11 +211,11 @@ class SessionTokens implements ISenderTokens {
 
 class SentParams {
   public readonly params: MessageSendParams;
-  public readonly starts: string | null;
+  public readonly binding: string | null;
 
-  public constructor(params: MessageSendParams, starts: string | null) {
+  public constructor(params: MessageSendParams, binding: string | null) {
     this.params = params;
-    this.starts = starts;
+    this.binding = binding;
   }
 }
 
@@ -228,8 +240,8 @@ class ScriptedSends implements ISenderSends {
     return Promise.resolve(this.asks[Math.min(this.described.length, this.asks.length) - 1] ?? null);
   }
 
-  public sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult> {
-    this.sent.push(new SentParams(params, starts));
+  public sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult> {
+    this.sent.push(new SentParams(params, binding));
 
     return Object.isNull(this.failure) ? Promise.resolve(this.result) : Promise.reject(this.failure);
   }

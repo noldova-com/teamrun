@@ -871,14 +871,16 @@ export interface ISenderSends {
   describeSendAsync(params: MessageSendParams): Promise<SendAsk | null>;
 
   /**
-   * Sends as `sendAsync` does, without its ask, once the caller's own ask was allowed, and only when who the send starts still reads `starts`.
+   * Sends as `sendAsync` does, without its ask, once the caller's own ask was allowed, and only while the send is still bound as the ask the person
+   * allowed: the same chat and folder, the same responders on the same providers, accounts and modes, the same stop, and the same message.
    * It isn't a method, so nothing a client sends reaches it.
    * @param params The send, with its sender token.
-   * @param starts The Starts the person allowed, or `null` when `describeSendAsync` found nothing to ask.
+   * @param binding The `SendAsk.binding` of the ask the person allowed, or `null` when `describeSendAsync` found nothing to ask.
    * @returns The stored message and zero or more pending replies.
-   * @throws ServiceException as `sendAsync` does, and named `ErrorCode.Conflict` when who the send starts no longer reads `starts`.
+   * @throws ServiceException as `sendAsync` does, and named `ErrorCode.Conflict` when the send is no longer bound as `binding`, checked again inside
+   * the transaction that stores it.
    */
-  sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult>;
+  sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult>;
   /**
    * Publishes `MessageSending` for a teammate's send that is starting: from the chat and teammate whose turn holds the send's
    * sender token, to the send's chat. Nothing is published for a send with no sender token, a turn that ended, or a turn no
@@ -3292,6 +3294,10 @@ export declare class Resources {
    * What joins the teammates a send starts.
    */
   public static readonly sendStartsSeparator: string;
+  /**
+   * The label of a send card's row naming each responder's provider and mode.
+   */
+  public static readonly sendRespondersLabel: string;
   /**
    * What a send's ask names when it starts the chat's default teammate.
    */
@@ -6687,6 +6693,11 @@ export declare class Resources {
   public static formatSendMessageRequest(title: string): string;
 
   /**
+   * Names a responder a send starts with the provider it runs on and its mode, or its default mode when it has none.
+   */
+  public static formatSendResponder(name: string, provider: string, mode: string | null): string;
+
+  /**
    * Composes the conflict message for a conversation whose reply is still open.
    */
   public static formatReplyInProgress(chatId: string): string;
@@ -8195,15 +8206,15 @@ export declare class OutsideReply {
  */
 export declare class SendAllowance {
   /**
-   * Whose reply the send started when it was allowed, as `SendAsk.starts` read; the send goes ahead only while it still reads the same.
+   * The `SendAsk.binding` of the ask the person allowed; the send goes ahead only while it is still bound the same.
    */
-  public readonly starts: string | null;
+  public readonly binding: string | null;
 
   /**
    * Creates the allowance.
-   * @param starts Whose reply the allowed send starts.
+   * @param binding The binding of the allowed ask.
    */
-  public constructor(starts: string | null);
+  public constructor(binding: string | null);
 }
 
 /**
@@ -8230,6 +8241,16 @@ export declare class SendAsk {
    * The folder the chat's replies run in: its project's, its attached one or its own.
    */
   public readonly folder: string;
+  /**
+   * Each responder the send starts with the provider it runs on and its mode, one per line; empty when it starts none.
+   */
+  public readonly responders: string;
+  /**
+   * The SHA-256 digest that binds the ask: the chat and its folder; for the chat's default teammate and each teammate the send starts, the teammate,
+   * its provider kind, provider, account, mode and plan-first choice; whether the chain stops at its limit; and the digest of the message, with
+   * one digest per attachment only when the send has attachments.
+   */
+  public readonly binding: string;
 
   /**
    * Creates the ask.
@@ -8238,8 +8259,10 @@ export declare class SendAsk {
    * @param title The ask's title.
    * @param starts Whose reply the send starts.
    * @param folder The folder the chat's replies run in.
+   * @param responders Each responder with its provider and mode.
+   * @param binding The digest that binds the ask.
    */
-  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string);
+  public constructor(chatId: string, chatTitle: string, title: string, starts: string, folder: string, responders: string, binding: string);
 }
 
 /**
@@ -11778,7 +11801,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   /**
    * @inheritdoc
    */
-  public sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult>;
+  public sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult>;
   /**
    * @inheritdoc
    */

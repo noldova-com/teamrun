@@ -502,7 +502,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public async describeSendAsync(params: MessageSendParams): Promise<SendAsk | null> {
     try {
-      return await this.sendPlanner.askOfAsync(await this.sendPlanner.planSendAsync(params, false));
+      return await this.sendPlanner.askOfAsync(await this.sendPlanner.planSendAsync(params, false), params);
     }
     catch (error) {
       if (error instanceof ServiceException)
@@ -511,8 +511,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     }
   }
 
-  public async sendAllowedAsync(params: MessageSendParams, starts: string | null): Promise<MessageSendResult> {
-    return this.sendPlanner.sendMessageAsync(params, null, new SendAllowance(starts), undefined);
+  public async sendAllowedAsync(params: MessageSendParams, binding: string | null): Promise<MessageSendResult> {
+    return this.sendPlanner.sendMessageAsync(params, null, new SendAllowance(binding), undefined);
   }
 
   public announceSend(params: MessageSendParams): string | null {

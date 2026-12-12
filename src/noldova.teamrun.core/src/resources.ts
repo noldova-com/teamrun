@@ -136,6 +136,7 @@ export class Resources {
   public static readonly sendFolderLabel: string = "Folder";
   public static readonly sendMessageLabel: string = "Message";
   public static readonly sendStartsSeparator: string = ", ";
+  public static readonly sendRespondersLabel: string = "Runs on";
   public static readonly sendDefaultTeammate: string = "The chat's default teammate";
   public static readonly sendStartsNoOne: string = "No reply: the message only joins the chat";
   public static readonly sendStopsAtLimit: string = "No reply: the chain has reached its hand-off limit";
@@ -2517,6 +2518,10 @@ export class Resources {
 
   public static formatSendMessageRequest(title: string): string {
     return `Send a message to the chat "${title}"`;
+  }
+
+  public static formatSendResponder(name: string, provider: string, mode: string | null): string {
+    return `${name}: ${provider}, ${mode ?? "its default mode"}`;
   }
 
   public static formatReplyInProgress(chatId: string): string {

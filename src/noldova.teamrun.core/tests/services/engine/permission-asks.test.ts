@@ -16,6 +16,7 @@ import {
   ApprovalKind,
   ApprovalQuestion,
   ApprovalStatus,
+  AttachmentInput,
   AuthStatus,
   ChatMemberModeParams,
   ChatIdParams,
@@ -41,7 +42,8 @@ import {
   RequestedSettings,
   SenderEnvironment,
   type Teammate,
-  TeammateCreateParams
+  TeammateCreateParams,
+  TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -712,6 +714,7 @@ export class PermissionAsksTests {
 
     Assert.areEqual(JSON.stringify(["teamrun.sendMessage", "Send a message to the chat \"Bugs\"", { module: "teamrun", subject: second.id, risk: "Medium",
       details: [{ label: "Chat", kind: "Text", value: "Bugs" }, { label: "Starts", kind: "Text", value: "Bob" },
+        { label: "Runs on", kind: "Text", value: "Bob: Bob, its default mode" },
         { label: "Folder", kind: "Code", value: project.rootPath },
         { label: "Message", kind: "AgentText", value: "@Bob what changed?" }] }, ["allowOnce", "deny"]]),
     JSON.stringify([card.nativeKind, card.summary, card.payload, card.options.map(t => t.id)]));
@@ -844,7 +847,7 @@ export class PermissionAsksTests {
   }
 
   @TestMethod
-  public async refusesAsStaleASendWhoseStartsChangedBeforeTheAllowAndSendsAnAllowedOneOnlyWhileItsStartsHolds(): Promise<void> {
+  public async refusesAsStaleASendWhoseStartsChangedBeforeTheAllowAndSendsAnAllowedOneOnlyWhileItsBindingHolds(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.allowsSends = false;
     const project = await host.openProjectAsync();
@@ -857,14 +860,15 @@ export class PermissionAsksTests {
 
     const sending = host.engine.sendAsync(params);
     const card = await PermissionAsksTests.pendingAsync(host, first.id);
+    const before = (await host.engine.describeSendAsync(params))?.binding ?? null;
     await host.chats.addMemberAsync(new ChatMemberParams(second.id, carol.id));
     await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(carol.id, null, null)));
     await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
     const stale = await Assert.throwsAsync(() => sending, ServiceException);
-    const shown = await Assert.throwsAsync(() => host.engine.sendAllowedAsync(params, "No reply: the message only joins the chat"), ServiceException);
+    const shown = await Assert.throwsAsync(() => host.engine.sendAllowedAsync(params, before), ServiceException);
     const unasked = await Assert.throwsAsync(() => host.engine.sendAllowedAsync(params, null), ServiceException);
     const messages = (await PermissionAsksTests.chatAsync(host, second.id)).length;
-    const allowed = await host.engine.sendAllowedAsync(params, "Carol");
+    const allowed = await host.engine.sendAllowedAsync(params, (await host.engine.describeSendAsync(params))?.binding ?? null);
     const cards = PermissionAsksTests.cards(host);
     await PermissionAsksTests.endAsync(host, turn, ...allowed.replies.map(t => t.id));
 
@@ -873,6 +877,55 @@ export class PermissionAsksTests {
     Assert.areEqual(0, messages);
     Assert.areEqual(carol.id, allowed.replies.map(t => t.teammateId).join(","));
     Assert.areEqual(1, cards);
+  }
+
+  @TestMethod
+  public async refusesAsStaleASendWhoseResponderMovedToAnotherProviderBeforeTheAllowThoughItStartsTheSameTeammate(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.allowsSends = false;
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
+    const [carol] = await PermissionAsksTests.teamAsync(host, "Carol");
+    Assert.isDefined(carol);
+    await host.chats.addMemberAsync(new ChatMemberParams(second.id, carol.id));
+    await host.chats.setResponderAsync(new ChatResponderParams(second.id, new ChatResponder(carol.id, null, null)));
+    const other = await host.createProviderAsync();
+    const turn = await PermissionAsksTests.startTurnAsync(host, first.id);
+    const params = PermissionAsksTests.from(host, second.id, "Look", []);
+
+    const sending = host.engine.sendAsync(params);
+    const card = await PermissionAsksTests.pendingAsync(host, first.id);
+    const before = await host.engine.describeSendAsync(params);
+    await host.teammates.updateAsync(new TeammateUpdateParams(carol.id, carol.name, carol.role, other.id, Harness.Provider, null, null));
+    const after = await host.engine.describeSendAsync(params);
+    await host.engine.decideAsync(new ApprovalDecideParams(card.id, Resources.allowOnceOptionId));
+    const stale = await Assert.throwsAsync(() => sending, ServiceException);
+    await PermissionAsksTests.endAsync(host, turn);
+
+    Assert.areEqual(JSON.stringify(["Carol", "Carol"]), JSON.stringify([before?.starts, after?.starts]));
+    Assert.areNotEqual(before?.binding, after?.binding);
+    Assert.areEqual(JSON.stringify([ErrorCode.Conflict, Resources.sendChangedBeforeAllowed]), JSON.stringify([stale.info.name, stale.info.message]));
+    Assert.areEqual(0, (await PermissionAsksTests.chatAsync(host, second.id)).length);
+  }
+
+  @TestMethod
+  public async bindsASendToItsTextAndToItsAttachmentsOnlyWhenItHasSome(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project);
+    const second = await host.createChatAsync(project, "Bugs");
+    await PermissionAsksTests.startTurnAsync(host, first.id);
+    const params = PermissionAsksTests.from(host, second.id, "Look", []);
+    const describe = async (text: string, attachments: readonly AttachmentInput[]): Promise<string | undefined> =>
+      (await host.engine.describeSendAsync(new MessageSendParams(params.chatId, text, null, null, attachments, [], null, params.senderToken)))?.binding;
+    const image = new AttachmentInput("a.png", "image/png", "aGk=", null, null);
+
+    const bindings = [await describe("Look", []), await describe("Look", []), await describe("Look again", []), await describe("Look", [image]),
+      await describe("Look", [new AttachmentInput("b.png", "image/png", "aGk=", null, null)])];
+
+    Assert.areEqual(bindings[0], bindings[1]);
+    Assert.areEqual(5 - 1, new Set(bindings).size);
   }
 
   @TestMethod
