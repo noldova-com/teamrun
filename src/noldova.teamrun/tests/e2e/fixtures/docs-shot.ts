@@ -1,0 +1,49 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { type Locator, type Page, expect } from "playwright/test";
+
+export class DocsShot {
+  public static readonly FOLDER_VARIABLE: string = "TEAMRUN_DOCS_SHOTS";
+  public static readonly DARK_SUFFIX: string = "-dark";
+  public static readonly EXTENSION: string = ".png";
+  private static readonly NAME: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+  private static readonly LOOKS: readonly ("light" | "dark")[] = ["light", "dark"];
+
+  public static get folder(): string | null {
+    const folder = process.env[DocsShot.FOLDER_VARIABLE];
+    return Object.isUndefined(folder) || folder.length === 0 ? null : path.resolve(folder);
+  }
+
+  public static fileOf(name: string, look: "light" | "dark"): string {
+    return `${name}${look === "dark" ? DocsShot.DARK_SUFFIX : String.empty}${DocsShot.EXTENSION}`;
+  }
+
+  public static async takeAsync(page: Page, name: string, target: Locator | null = null): Promise<void> {
+    expect(name, "a docs shot's name, lowercase words joined by dashes").toMatch(DocsShot.NAME);
+    expect(name.endsWith(DocsShot.DARK_SUFFIX), "a docs shot's name, which gets -dark added for its dark twin").toBe(false);
+    const folder = DocsShot.folder;
+    for (const look of DocsShot.LOOKS) {
+      await page.emulateMedia({ colorScheme: look });
+      await expect.poll(() => page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches), { message: `the window shown in ${look}` }).toBe(look === "dark");
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      const shot = Object.isNull(target)
+        ? await page.screenshot({ animations: "disabled", caret: "hide" })
+        : await target.screenshot({ animations: "disabled", caret: "hide" });
+      expect(shot.length, `${name} in ${look}`).toBeGreaterThan(0);
+      if (!Object.isNull(folder)) {
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(path.join(folder, DocsShot.fileOf(name, look)), shot);
+      }
+    }
+    await page.emulateMedia({ colorScheme: null });
+  }
+}

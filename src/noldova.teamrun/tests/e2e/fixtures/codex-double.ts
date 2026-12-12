@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -68,6 +68,7 @@ class HttpMcpClient implements IMcpClient {
 
 export class CodexDouble {
   public static readonly LOG_VARIABLE: string = "TEAMRUN_E2E_CODEX_LOG";
+  public static readonly SCENE_VARIABLE: string = "TEAMRUN_E2E_CODEX_SCENE";
   public static readonly RUN_PREFIX: string = "run: ";
   public static readonly CODE_PREFIX: string = "code: ";
   public static readonly REPLY_PREFIX: string = "reply: ";
@@ -112,6 +113,7 @@ export class CodexDouble {
   private readonly listed: Map<string, readonly string[]> = new Map();
   private threadCounter: number = 0;
   private turnCounter: number = 0;
+  private readonly scene: JsonReader | null = CodexDouble.readScene();
 
   public static log(text: string): void {
     const file = process.env[CodexDouble.LOG_VARIABLE];
@@ -161,13 +163,13 @@ export class CodexDouble {
         this.respond(id, { userAgent: `codex-cli/${CodexDouble.VERSION} (double)`, codexHome: process.env["CODEX_HOME"] ?? null });
         break;
       case "account/read":
-        this.respond(id, { account: { type: "chatgpt", email: "double@example.com", planType: "plus" } });
+        this.respond(id, this.sceneOf("account/read") ?? { account: { type: "chatgpt", email: "double@example.com", planType: "plus" } });
         break;
       case "account/rateLimits/read":
-        this.respond(id, { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
+        this.respond(id, this.sceneOf("account/rateLimits/read") ?? { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
         break;
       case "model/list":
-        this.respond(id, { data: [{ model: "double-model", hidden: false, displayName: "Double", description: "The end-to-end double", isDefault: true,
+        this.respond(id, this.sceneOf("model/list") ?? { data: [{ model: "double-model", hidden: false, displayName: "Double", description: "The end-to-end double", isDefault: true,
           supportedReasoningEfforts: [{ reasoningEffort: "medium" }], inputModalities: ["text", "image"] }], nextCursor: null });
         break;
       case "config/read":
@@ -231,6 +233,11 @@ export class CodexDouble {
   private async runTurnAsync(threadId: string, turnId: string, prompt: string): Promise<void> {
     const turn = { threadId, turnId };
     const command = prompt.startsWith(CodexDouble.RUN_PREFIX) ? prompt.slice(CodexDouble.RUN_PREFIX.length).trim() : null;
+    const scripted = this.scriptedTurnOf(prompt);
+    if (scripted !== null) {
+      await this.playAsync(turn, scripted);
+      return;
+    }
     if (prompt.trim() === CodexDouble.TOOLS_PROMPT) {
       await this.listToolsAsync(turn);
       return;
@@ -459,6 +466,49 @@ export class CodexDouble {
       client.stop();
     }
     this.answer(turn, CodexDouble.SIGN_IN_SENT);
+  }
+
+  private static readScene(): JsonReader | null {
+    const file = process.env[CodexDouble.SCENE_VARIABLE];
+    return file === undefined || file.length === 0 ? null : JsonReader.parse(readFileSync(file, "utf8"));
+  }
+
+  private sceneOf(method: string): Json | null {
+    const answers = this.scene?.hasField("answers") === true ? this.scene.readObject("answers") : null;
+    return answers?.hasField(method) === true ? answers.readObject(method).toJson() : null;
+  }
+
+  private scriptedTurnOf(prompt: string): JsonReader | null {
+    const turns = this.scene?.hasField("turns") === true ? this.scene.readObjectArray("turns") : [];
+    return turns.find(t => prompt.trim().endsWith(t.readString("asked").trim())) ?? null;
+  }
+
+  private async playAsync(turn: { threadId: string; turnId: string }, scripted: JsonReader): Promise<void> {
+    CodexDouble.log(`scene: ${scripted.readString("asked")}`);
+    for (const item of scripted.hasField("items") ? scripted.readObjectArray("items") : []) {
+      const shown = item.toJson();
+      this.notify("item/started", { ...turn, item: { ...shown, status: "inProgress" } });
+      this.notify("item/completed", { ...turn, item: shown });
+    }
+    const tools = scripted.hasField("tools") ? scripted.readObjectArray("tools") : [];
+    const command = scripted.hasField("command") ? scripted.readString("command") : null;
+    if (tools.length > 0 || command !== null) {
+      const client = this.connect(turn.threadId);
+      try {
+        await client.startAsync();
+        for (const [index, tool] of tools.entries())
+          await this.callOrFailAsync(client, turn, `scene-${index}`, tool.readString("name"), tool.readObject("arguments").toJson());
+        if (command !== null) {
+          const opened = await this.callAsync(client, turn, "scene-open", "terminal_open", { explanation: "Run the tests in a terminal of this chat." });
+          const terminalId = String(opened.readObject("structuredContent").readValue("terminal_id"));
+          await this.runOnceStartedAsync(client, turn, { terminal_id: terminalId, command, explanation: "Run the project's tests to see what fails.", yield_ms: 2000 });
+        }
+      }
+      finally {
+        client.stop();
+      }
+    }
+    this.answer(turn, scripted.readString("answer"));
   }
 
   private static askedOf(text: string): string {
